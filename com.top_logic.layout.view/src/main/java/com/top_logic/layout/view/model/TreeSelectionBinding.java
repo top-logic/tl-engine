@@ -167,6 +167,12 @@ public class TreeSelectionBinding {
 	 * instead - or the nearest node above it the tree still holds and displays -, and
 	 * <code>null</code> where there is no such node.
 	 * </p>
+	 *
+	 * <p>
+	 * A surviving selected node is revealed where it hangs somewhere else than before - below other
+	 * nodes than it was displayed below, after a rebuild for another input as after its object was
+	 * moved. One that stayed where it was is not: a subtree above it the user closed stays closed.
+	 * </p>
 	 */
 	public void structureChanged() {
 		// A value that only announced the deletion of displayed objects is answered here, not
@@ -174,11 +180,15 @@ public class TreeSelectionBinding {
 		boolean deletionAnnounced = DeletedObjects.dropsDeletedOnly(_displayed.keySet(), _channel.get());
 
 		Set<DefaultTreeUINode> survivors = new LinkedHashSet<>();
+		Set<DefaultTreeUINode> moved = new LinkedHashSet<>();
 		List<List<Object>> vanishedAncestors = new ArrayList<>();
 		for (Map.Entry<Object, List<Object>> entry : _displayed.entrySet()) {
 			DefaultTreeUINode node = locate(entry.getKey());
 			if (node != null) {
 				survivors.add(node);
+				if (!samePlace(ancestors(node), entry.getValue())) {
+					moved.add(node);
+				}
 			} else {
 				vanishedAncestors.add(entry.getValue());
 			}
@@ -186,20 +196,24 @@ public class TreeSelectionBinding {
 		boolean displayedNodeGone = !vanishedAncestors.isEmpty();
 
 		Set<DefaultTreeUINode> selection;
-		boolean reveal;
+		Set<DefaultTreeUINode> revealed;
 		if (survivors.isEmpty() && displayedNodeGone) {
 			// The user's place in the tree is the node the selection hung in, not its root.
 			selection = nearestDisplayedAncestor(vanishedAncestors);
-			reveal = true;
+			revealed = selection;
 		} else {
 			selection = survivors;
-			reveal = false;
+			// A node that stayed where it was is left as the user left it: the nodes above it the
+			// user closed stay closed, and the display is not scrolled back to it. One that moved
+			// went where the user has not looked, possibly below a closed node or one that had no
+			// children before, so it is made visible there.
+			revealed = moved;
 		}
 
 		// A tree built anew has other nodes, so what survived is selected on the nodes of the tree
 		// displayed now - the selection holding nodes of a tree nobody displays any more would be
 		// shown nowhere.
-		showSelection(selection, reveal);
+		showSelection(selection, revealed);
 		recordDisplayed(selection);
 
 		if (!deletionAnnounced) {
@@ -272,11 +286,36 @@ public class TreeSelectionBinding {
 
 		Map<Object, List<Object>> displayed = new LinkedHashMap<>();
 		for (DefaultTreeUINode node : nodes) {
-			List<Object> path = TLTreeModelUtil.createPathToRootUserObject(node);
-			List<Object> ancestors = new ArrayList<>(path.subList(1, path.size()));
-			displayed.put(TLTreeModelUtil.getInnerBusinessObject(node), ancestors);
+			displayed.put(TLTreeModelUtil.getInnerBusinessObject(node), ancestors(node));
 		}
 		_displayed = displayed;
+	}
+
+	/**
+	 * Whether two lists of {@link #ancestors(DefaultTreeUINode) ancestors} put a node at the same
+	 * place of the displayed tree.
+	 *
+	 * <p>
+	 * A root the tree does not display is no part of that place: a tree built anew from another
+	 * root object holding the same nodes below it displays them at the same place.
+	 * </p>
+	 */
+	private boolean samePlace(List<Object> ancestors, List<Object> otherAncestors) {
+		DefaultTreeUINodeModel treeModel = _treeModel.get();
+		if (treeModel == null || treeModel.isRootVisible() || ancestors.isEmpty() || otherAncestors.isEmpty()) {
+			return ancestors.equals(otherAncestors);
+		}
+		return ancestors.subList(0, ancestors.size() - 1)
+			.equals(otherAncestors.subList(0, otherAncestors.size() - 1));
+	}
+
+	/**
+	 * The business objects of the nodes above the given one, from its parent up to the root: where
+	 * in the tree the node is.
+	 */
+	private static List<Object> ancestors(DefaultTreeUINode node) {
+		List<Object> path = TLTreeModelUtil.createPathToRootUserObject(node);
+		return new ArrayList<>(path.subList(1, path.size()));
 	}
 
 	/**
@@ -320,40 +359,40 @@ public class TreeSelectionBinding {
 			return;
 		}
 		if (value == null) {
-			showSelection(Set.of(), false);
+			showSelection(Set.of(), Set.of());
 			return;
 		}
 		if (value instanceof Collection<?> objects) {
 			if (!_display.canDisplaySeveral()) {
 				// A tree selecting one node at a time has no way of showing a selection of several.
-				showSelection(Set.of(), false);
+				showSelection(Set.of(), Set.of());
 				return;
 			}
 			Set<DefaultTreeUINode> nodes = locateAll(objects);
 			if (!nodes.isEmpty()) {
-				showSelection(nodes, true);
+				showSelection(nodes, nodes);
 			}
 			return;
 		}
 		DefaultTreeUINode node = locate(value);
 		if (node != null) {
-			showSelection(Set.of(node), true);
+			showSelection(Set.of(node), Set.of(node));
 		}
 	}
 
 	/**
 	 * Makes the given nodes the tree's selection, see
-	 * {@link TreeSelectionDisplay#showSelection(Set, boolean)}.
+	 * {@link TreeSelectionDisplay#showSelection(Set, Set)}.
 	 *
 	 * @param nodes
 	 *        The nodes to select, empty to select nothing.
-	 * @param reveal
-	 *        Whether to make the given nodes visible.
+	 * @param revealed
+	 *        The nodes among the given ones to make visible.
 	 */
-	private void showSelection(Set<DefaultTreeUINode> nodes, boolean reveal) {
+	private void showSelection(Set<DefaultTreeUINode> nodes, Set<DefaultTreeUINode> revealed) {
 		_applyingFromChannel = true;
 		try {
-			_display.showSelection(nodes, reveal);
+			_display.showSelection(nodes, revealed);
 		} finally {
 			_applyingFromChannel = false;
 		}

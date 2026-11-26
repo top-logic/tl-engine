@@ -66,8 +66,9 @@ import com.top_logic.util.model.ModelService;
  * Tests that {@link StructuredTextControl} of the classic UI applies the rule for a masked element
  * to the object links of a formatted text: a reader who may not discover the linked object
  * receives a placeholder, and no label, no link, no identity and no type icon of the object.
- * Saving the text keeps each hidden link that the reader did not delete. Following a link to such
- * an object gets the answer of a link to an object that does not exist.
+ * Saving the text keeps each hidden link that the reader did not delete, and keeps a link that the
+ * client sends only if the reader may discover its object. Following a link to such an object gets
+ * the answer of a link to an object that does not exist.
  *
  * <p>
  * The test model {@value #MODULE} and its access rights are installed from the configuration next
@@ -322,6 +323,52 @@ public class TestStructuredTextControlMasking extends TestControl {
 		send(editor, "<p>See " + placeholder("foreign") + " for details.</p>");
 
 		assertEquals("<p>See  for details.</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an object the reader may not discover is not saved:
+	 * its text stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToUndiscoverableObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+
+		send(editor, "<p>Text " + link(_hidden, "forged") + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an identity without an object is not saved: its text
+	 * stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToNoObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+
+		send(editor, "<p>Text " + anchor(GONE_HREF, GONE_LABEL) + "</p>");
+
+		assertEquals("<p>Text " + GONE_LABEL + "</p>", storedSource(field));
+	}
+
+	/**
+	 * A new link to an object the reader may discover is saved as the client wrote it, with a label
+	 * of the reader's own.
+	 */
+	public void testSaveKeepsNewLinkToDiscoverableObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+		String text = "<p>Text " + link(_shown, "other label") + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
 	}
 
 	/**

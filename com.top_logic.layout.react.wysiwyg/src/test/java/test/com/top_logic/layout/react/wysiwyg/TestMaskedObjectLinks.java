@@ -92,8 +92,8 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
  * Tests that an object link in a formatted text follows the rule for a masked element: a reader who
  * may not discover the linked object receives a placeholder, and no label, no link and no identity
  * of the object, from the editor as from the outputs derived from the text. Saving the text keeps
- * each hidden link that the reader did not delete. Following a link to such an object leads
- * nowhere.
+ * each hidden link that the reader did not delete, and keeps a link that the client sends only if
+ * the reader may discover its object. Following a link to such an object leads nowhere.
  *
  * <p>
  * The test model {@value #MODULE} and its access rights are installed from the configuration next
@@ -359,6 +359,93 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 		send(editor, clientValue(editor).replace("for details", "for all details"));
 
 		assertEquals("<p>See " + link + " for all details.</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an object the writer may not discover is not saved:
+	 * its text stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToUndiscoverableObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + link(_hidden, "forged") + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an identity without an object is not saved: its text
+	 * stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToNoObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + anchor(GONE_HREF, GONE_LABEL) + "</p>");
+
+		assertEquals("<p>Text " + GONE_LABEL + "</p>", storedSource(field));
+	}
+
+	/**
+	 * A new link to an object the writer may discover is saved as the client wrote it, a mention
+	 * from the list as well as a link with a label of the writer's own.
+	 */
+	public void testSaveKeepsNewLinkToDiscoverableObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+		String text = "<p>Text " + mention(_shown, SHOWN_LABEL) + " and " + link(_shown, "other label") + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
+	}
+
+	/**
+	 * The stored text gives no exemption: a link to an object the writer may not discover is not
+	 * saved where the client sends it as a link, also where the stored text holds it. Otherwise a
+	 * guessed link would tell which object a placeholder stands for.
+	 */
+	public void testSaveDropsLinkOfStoredTextSentAsLink() {
+		becomeUser(_reader);
+		StructuredText stored = textWith(link(_hidden, HIDDEN_LABEL));
+		AbstractFieldModel field = field(stored, true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, stored.getSourceCode().replace("for details", "for all details"));
+
+		assertEquals("<p>See " + HIDDEN_LABEL + " for all details.</p>", storedSource(field));
+	}
+
+	/**
+	 * A link whose CSS class the client writes with a character reference is checked as well: the
+	 * client takes it as an object link.
+	 */
+	public void testSaveDropsLinkWithEncodedClass() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + link(_hidden, "forged").replace("tlObject", "tl&#79;bject") + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * A new link that is saved gets the destination that the engine writes for its object, without
+	 * the host and the query of the client.
+	 */
+	public void testSaveGivesNewLinkTheDestinationOfItsObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + anchor("https://host.invalid/app/" + href(_shown) + "&section=s1", "label") + "</p>");
+
+		assertEquals("<p>Text " + link(_shown, "label") + "</p>", storedSource(field));
 	}
 
 	/**

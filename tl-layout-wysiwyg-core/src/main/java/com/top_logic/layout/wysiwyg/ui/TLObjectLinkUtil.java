@@ -17,6 +17,7 @@ import java.util.function.Predicate;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
@@ -293,6 +294,80 @@ public class TLObjectLinkUtil {
 			placeholder.remove();
 		}
 		return !placeholders.isEmpty();
+	}
+
+	/**
+	 * The given HTML of a client with each object link checked as a link that a save brings into
+	 * a text.
+	 *
+	 * <p>
+	 * Applies the rule of the mention list to each object link that a client sends: the current
+	 * user must be allowed to discover its object, see {@link #getDiscoverableObject(String)}. A
+	 * link to an object that the user may not discover, or to no object, is replaced by its text. A
+	 * link that stays gets the destination that {@link #getLinkDestination(TLObject, String)} writes
+	 * for its object, so that it holds no host or query of the client. Its label stays as the client
+	 * wrote it.
+	 * </p>
+	 *
+	 * <p>
+	 * Serves the editors of the engine when they save a text of the client. An editor sends a link
+	 * to an object that the user may not discover only as a placeholder, see
+	 * {@link #maskLinks(String, Function)}. So the editor checks the text before it puts back the
+	 * links of the placeholders with {@link #restoreLinks(String, Function)}: a link of a placeholder
+	 * comes from the stored text and is not checked. The stored text gives no other exemption: a
+	 * link that the client sends as a link is checked also where the stored text holds it, so that
+	 * a save does not tell which link a placeholder stands for.
+	 * </p>
+	 *
+	 * @param html
+	 *        The HTML of a formatted text as the client sent it. May be <code>null</code>.
+	 * @return The checked HTML; the given HTML itself if no link changed.
+	 */
+	@FrameworkInternal
+	public static String checkClientLinks(String html) {
+		// No quick test for the CSS class in the source: a character reference in the attribute
+		// value hides the class from a text search, but not from the client.
+		if (html == null || html.isEmpty()) {
+			return html;
+		}
+		Document document = parseFragment(html);
+		return checkClientLinks(document) ? document.body().html() : html;
+	}
+
+	/**
+	 * Checks each object link of the given parsed text of a client, see
+	 * {@link #checkClientLinks(String)}.
+	 *
+	 * <p>
+	 * For an editor that works on the parsed text anyway, so that the text is not written and
+	 * parsed again in another syntax.
+	 * </p>
+	 *
+	 * @param document
+	 *        The parsed text of the client, changed in place.
+	 * @return Whether a link changed.
+	 */
+	@FrameworkInternal
+	public static boolean checkClientLinks(Document document) {
+		boolean changed = false;
+		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
+			if (link.ownerDocument() != document) {
+				// Inside a link that is replaced by its text already.
+				continue;
+			}
+			Wrapper target = getDiscoverableObject(link.attr(HREF_ATTR));
+			if (target == null) {
+				link.replaceWith(new TextNode(link.text()));
+				changed = true;
+				continue;
+			}
+			String destination = getLinkDestination(target, null);
+			if (!destination.equals(link.attr(HREF_ATTR))) {
+				link.attr(HREF_ATTR, destination);
+				changed = true;
+			}
+		}
+		return changed;
 	}
 
 	private static Document parseFragment(String html) {

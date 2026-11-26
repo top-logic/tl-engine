@@ -284,6 +284,17 @@ An object link follows the rules for a masked element (R11):
   in the same text copies it. In the classic editor, a copied placeholder pastes as text: it brings
   in no link. A placeholder whose token the editor did not hand out for the text it shows brings in
   no link. Markup that a command inserts at the cursor is masked in the same way, with fresh tokens.
+- A link that a save brings into a text follows the rule of the mention list: the user who saves
+  must be allowed to discover its object. Each object link that the client sends as a link is such
+  a link, because an editor sends a link to an object that the user may not discover only as a
+  placeholder. The stored text gives no exemption: a link that the client sends as a link is
+  checked also where the stored text holds it, so that a save does not tell which link a
+  placeholder stands for. The editor checks the links of the client before it puts back the links
+  of the placeholders. A link to an object that the user may not discover, or to no object, is
+  replaced by its text; the save is not refused. A link that stays gets the destination that the
+  engine writes for its object, as a link of the mention list has it, and no host or query of the
+  client. Its label stays the text of the user. A link whose object became hidden for the user
+  after the editor showed the text is replaced by its text when the text is saved.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the
@@ -301,13 +312,16 @@ An object link follows the rules for a masked element (R11):
 One function applies the rule: `TLObjectLinkUtil.maskLinks` (with `restoreLinks` for the editor).
 The editors of the React UI and of the classic UI, which keep their tokens in `MaskedLinkTokens`,
 the derived outputs and the label of a formatted text (its label provider) call it. Both UIs follow
-a link through `TLObjectLinkUtil.getDiscoverableObject`. The label masks by default, so that every
-display of it masks. Only a computation on behalf of the system gets the stored text: an unsecured
-TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.computeForUser`).
+a link through `TLObjectLinkUtil.getDiscoverableObject`. When the editors of both UIs save a text
+of the client, they check its links with `TLObjectLinkUtil.checkClientLinks`. The label masks by
+default, so that every display of it masks. Only a computation on behalf of the system gets the
+stored text: an unsecured TL-Script evaluation, which sets this mode for its duration
+(`DiscoverRight.computeForUser`).
 
-Not yet covered: an object link that a client writes by hand into the stored text (#30518), the
-full-text index and the tables of the classic UI (#30543), and the view element `<html>` and the
-REST services that give a formatted text that a script computes (#30544).
+Not yet covered: an object link that a save without an editor brings into a text, for example
+through a tool of an agent run or a REST service that writes a formatted text, the full-text index
+and the tables of the classic UI (#30543), and the view element `<html>` and the REST services that
+give a formatted text that a script computes (#30544).
 
 ### R12 - secured and unsecured script kinds
 

@@ -88,7 +88,9 @@ import com.top_logic.util.error.TopLogicException;
  * reaches the client as a placeholder without label, link, identity and type icon, see
  * {@link TLObjectLinkUtil#maskLinks(Document, java.util.function.Function)}. The placeholder holds a
  * token of this editor. A text received from the client gets back the link of each token it holds,
- * so that saving keeps each hidden link that the user did not delete.
+ * so that saving keeps each hidden link that the user did not delete. Each object link that the
+ * client sends as a link is kept only if the current user may discover its object, see
+ * {@link TLObjectLinkUtil#checkClientLinks(Document)}.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -752,7 +754,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 
 	/**
 	 * {@link com.top_logic.layout.form.control.AbstractFormFieldControlBase.ValueChanged} that
-	 * additionally checks the transmitted HTML for safety.
+	 * additionally checks the transmitted HTML for safety and checks its object links.
 	 */
 	protected static class DataChanged extends ValueChanged {
 
@@ -779,13 +781,16 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		 * The value to store for the given text of the client.
 		 *
 		 * <p>
-		 * The masked object links are taken back first, so that the safety check and the image
-		 * handling see the text as it is stored. They are taken back in the parsed text, so that
-		 * the text is not written and parsed again in another syntax.
+		 * The object links of the client are checked first, before the masked object links are
+		 * taken back, so that a link of a placeholder, which comes from the stored text, is not
+		 * checked. The masked links are taken back before the safety check and the image handling,
+		 * so that these see the text as it is stored. Both work on the parsed text, so that the
+		 * text is not written and parsed again in another syntax.
 		 * </p>
 		 */
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
 			Document newGUIValue = parseDocument((String) newValue);
+			TLObjectLinkUtil.checkClientLinks(newGUIValue);
 			((StructuredTextControl) formFieldControl)._maskedLinks.restore(newGUIValue);
 			try {
 				SafeHTML.getInstance().check(formatDocument(newGUIValue));

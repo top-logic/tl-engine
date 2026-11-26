@@ -44,6 +44,7 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.gui.Theme;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -81,6 +82,14 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Editor for {@link StructuredText} in a WYSIWYG style.
+ * 
+ * <p>
+ * An {@link TLObjectLinkUtil#TL_OBJECT object link} whose object the current user may not discover
+ * reaches the client as a placeholder without label, link, identity and type icon, see
+ * {@link TLObjectLinkUtil#maskLinks(Document, java.util.function.Function)}. The placeholder holds a
+ * token of this editor. A text received from the client gets back the link of each token it holds,
+ * so that saving keeps each hidden link that the user did not delete.
+ * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -192,6 +201,20 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * </p>
 	 */
 	protected StructuredText _shadowCopy;
+
+	/**
+	 * The tokens of the object links the client received masked.
+	 *
+	 * <p>
+	 * A token is valid for the object whose text the editor shows. A field of an attribute edits
+	 * the attribute of one object while the control lives, so its tokens stay valid: a text that the
+	 * client sends after the server changed the value still gets its links back. An editor of a
+	 * value that is no attribute of an object has no object to bind its tokens to: it forgets them
+	 * when the server sets another value, see
+	 * {@link #internalHandleValueChanged(FormField, Object, Object)}.
+	 * </p>
+	 */
+	private final MaskedLinkTokens _maskedLinks = new MaskedLinkTokens();
 
 	/**
 	 * Creates a {@link StructuredTextControl} for the given {@link FormField}.
@@ -470,6 +493,12 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	/**
 	 * Resolves placeholders of the source code like images or icons.
 	 * 
+	 * <p>
+	 * Each object link to an object that the current user may not discover is replaced by a
+	 * placeholder with a token of this editor, see {@link #_maskedLinks}. The links are masked
+	 * first, so that a masked link gets no icon of its type.
+	 * </p>
+	 * 
 	 * @param context
 	 *        {@link DisplayContext} of this control..
 	 * @param sourceCode
@@ -481,6 +510,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			return sourceCode;
 		}
 		Document document = parseDocument(sourceCode);
+		_maskedLinks.mask(document);
 		resolveImageSources(context, document);
 		if (getFieldModel().isImmutable()) {
 			addTLObjectLinkIcons(context, document);
@@ -668,6 +698,16 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		requestRepaint();
 	}
 
+	/**
+	 * Sends the new value to the client.
+	 *
+	 * <p>
+	 * When the editor edits no attribute of an object, it forgets the tokens of the former value,
+	 * so that their number does not grow while the editor lives. The client receives the new value
+	 * with new tokens. A text that the client sent with a token of the former value brings in no
+	 * link for it.
+	 * </p>
+	 */
 	@Override
 	protected void internalHandleValueChanged(FormField field, Object oldValue, Object newValue) {
 		String id = getID();
@@ -676,6 +716,9 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			return;
 		}
 		_shadowCopy = null;
+		if (AttributeFormFactory.getAttributeUpdate(field) == null) {
+			_maskedLinks.forget();
+		}
 		addUpdate(new JSSnipplet(new DynamicText() {
 
 			@Override
@@ -732,15 +775,24 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			super.updateValue(commandContext, formFieldControl, clientValue, arguments);
 		}
 
+		/**
+		 * The value to store for the given text of the client.
+		 *
+		 * <p>
+		 * The masked object links are taken back first, so that the safety check and the image
+		 * handling see the text as it is stored. They are taken back in the parsed text, so that
+		 * the text is not written and parsed again in another syntax.
+		 * </p>
+		 */
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
-			String newHtml = (String) newValue;
+			Document newGUIValue = parseDocument((String) newValue);
+			((StructuredTextControl) formFieldControl)._maskedLinks.restore(newGUIValue);
 			try {
-				SafeHTML.getInstance().check(newHtml);
+				SafeHTML.getInstance().check(formatDocument(newGUIValue));
 			} catch (I18NException ex) {
 				throw new I18NRuntimeException(I18NConstants.UNSAFE_HTML_ERROR, ex);
 			}
 			FormField fieldModel = formFieldControl.getFieldModel();
-			Document newGUIValue = parseDocument(newHtml);
 
 			StructuredText structuredText =
 				getUpdatedStructuredText(formFieldControl, newGUIValue, fieldModel);

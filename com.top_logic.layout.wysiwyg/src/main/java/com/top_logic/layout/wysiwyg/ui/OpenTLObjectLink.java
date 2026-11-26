@@ -32,9 +32,16 @@ import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
 import com.top_logic.tool.boundsec.commandhandlers.OpenViewForModelCommand;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Handler to open a top-logic object link in a Popup Dialog.
+ *
+ * <p>
+ * A link to an object that the user may not discover gets the answer of a link to an object that
+ * does not exist, see {@link TLObjectLinkUtil#getDiscoverableObject(String)}. So a link written by
+ * hand does not tell whether such an object exists or where it is displayed.
+ * </p>
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
  */
@@ -76,23 +83,24 @@ public class OpenTLObjectLink extends ControlCommand {
 	@Override
 	protected HandlerResult execute(DisplayContext commandContext, Control control, Map<String, Object> arguments) {
 		String objectArgument = (String) arguments.get(OBJECT_ARGUMENT);
-		Wrapper object = TLObjectLinkUtil.getObject(objectArgument);
-		if (object != null) {
-			goToObject(commandContext, control, object);
+		Wrapper object = TLObjectLinkUtil.getDiscoverableObject(objectArgument);
+		if (object == null) {
+			throw new TopLogicException(I18NConstants.ERROR_LINKED_OBJECT_NOT_FOUND);
+		}
+		goToObject(commandContext, control, object);
 
-			String gotoSectionArgument = (String) arguments.get(SECTION_ARGUMENT);
-			if (gotoSectionArgument != null) {
-				FrameScope frameScope = commandContext.getWindowScope().getTopLevelFrameScope();
-				frameScope.addClientAction(new JSSnipplet(new AbstractDisplayValue() {
+		String gotoSectionArgument = (String) arguments.get(SECTION_ARGUMENT);
+		if (gotoSectionArgument != null) {
+			FrameScope frameScope = commandContext.getWindowScope().getTopLevelFrameScope();
+			frameScope.addClientAction(new JSSnipplet(new AbstractDisplayValue() {
 
-					@Override
-					public void append(DisplayContext context, Appendable out) throws IOException {
-						out.append("services.wysiwyg.StructuredText.goto('");
-						out.append(gotoSectionArgument);
-						out.append("');");
-					}
-				}));
-			}
+				@Override
+				public void append(DisplayContext context, Appendable out) throws IOException {
+					out.append("services.wysiwyg.StructuredText.goto('");
+					out.append(gotoSectionArgument);
+					out.append("');");
+				}
+			}));
 		}
 
 		return HandlerResult.DEFAULT_RESULT;

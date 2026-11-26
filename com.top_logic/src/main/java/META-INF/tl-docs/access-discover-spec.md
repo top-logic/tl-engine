@@ -268,20 +268,22 @@ label is a copy, written when the link was made, and the `href` holds the identi
 An object link follows the rules for a masked element (R11):
 
 - For an object the user may not discover, the client receives the placeholder (`*****`) in the
-  place of the link: no label, no link and no identity. A link whose `href` names no existing
-  object is masked as well, for every user, so that the placeholder does not tell whether a hidden
-  object exists.
-- Following a link to such an object gives the answer of a link to an object that does not exist.
-  So a link written by hand does not tell whether the object exists or where it is displayed.
+  place of the link: no label, no link, no identity and no icon of its type. A link whose `href`
+  names no existing object is masked as well, for every user, so that the placeholder does not tell
+  whether a hidden object exists. This holds for the display and the editor of the React UI and of
+  the classic UI.
+- Following a link to such an object gives the answer of a link to an object that does not exist,
+  in the React UI and in the classic UI. So a link written by hand does not tell whether the object
+  exists or where it is displayed.
 - The stored text keeps its form. A user who edits the text keeps each masked link that the user
   does not delete: the editor gives each placeholder a token of its own and puts the stored link
   back when the text is saved. A token is a random value that no other editor hands out. It is
   valid for the object whose text the editor shows: the editor forgets its tokens when it shows
   the text of another object. An editor of a value that is no attribute of an object forgets its
   tokens when the server sets another value. A deleted placeholder deletes the link, a moved one moves it, and a copy
-  in the same text copies it. A placeholder whose token the editor did not hand out for the text it
-  shows brings in no link. Markup that a command inserts at the cursor is masked in the same way,
-  with fresh tokens.
+  in the same text copies it. In the classic editor, a copied placeholder pastes as text: it brings
+  in no link. A placeholder whose token the editor did not hand out for the text it shows brings in
+  no link. Markup that a command inserts at the cursor is masked in the same way, with fresh tokens.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the
@@ -297,15 +299,15 @@ An object link follows the rules for a masked element (R11):
   account of the run may not read masked, as the run reads no other trace of such an object.
 
 One function applies the rule: `TLObjectLinkUtil.maskLinks` (with `restoreLinks` for the editor).
-The React editor, the derived outputs and the label of a formatted text (its label provider) call
-it. The label masks by default, so that every display of it masks. Only a computation on behalf of
-the system gets the stored text: an unsecured TL-Script evaluation, which sets this mode for its
-duration (`DiscoverRight.computeForUser`).
+The editors of the React UI and of the classic UI, which keep their tokens in `MaskedLinkTokens`,
+the derived outputs and the label of a formatted text (its label provider) call it. Both UIs follow
+a link through `TLObjectLinkUtil.getDiscoverableObject`. The label masks by default, so that every
+display of it masks. Only a computation on behalf of the system gets the stored text: an unsecured
+TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.computeForUser`).
 
-Not yet covered: the display and the editor of a formatted text in the classic UI (#30517), an
-object link that a client writes by hand into the stored text (#30518), the full-text index and the
-tables of the classic UI (#30543), and the view element `<html>` and the REST services that give a
-formatted text that a script computes (#30544).
+Not yet covered: an object link that a client writes by hand into the stored text (#30518), the
+full-text index and the tables of the classic UI (#30543), and the view element `<html>` and the
+REST services that give a formatted text that a script computes (#30544).
 
 ### R12 - secured and unsecured script kinds
 

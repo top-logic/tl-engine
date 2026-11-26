@@ -54,6 +54,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_INVALID_HTML_IMAGES__VALUE;
 
+	/**
+	 * @en The linked object cannot be found.
+	 */
+	public static ResKey ERROR_LINKED_OBJECT_NOT_FOUND;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -146,7 +146,8 @@ public class TLObjectLinkUtil {
 	 * <p>
 	 * Serves the controls and outputs of the engine that send a stored formatted text to a client.
 	 * An editor gives each masked link a token and takes the links back with
-	 * {@link #restoreLinks(String, Function)} when the text comes back from the client. An output
+	 * {@link #restoreLinks(String, Function)} when the text comes back from the client, see
+	 * {@link MaskedLinkTokens}. An output
 	 * that does not come back, for example a preview, a label or an export, gives no tokens.
 	 * </p>
 	 *
@@ -262,10 +263,28 @@ public class TLObjectLinkUtil {
 			return html;
 		}
 		Document document = parseFragment(html);
+		return restoreLinks(document, links) ? document.body().html() : html;
+	}
+
+	/**
+	 * Replaces each placeholder of {@link #maskLinks(String, Function)} in the given document by
+	 * the object link that its token names, see {@link #restoreLinks(String, Function)}.
+	 *
+	 * <p>
+	 * For an editor that works on the parsed text anyway, so that the text is not written and
+	 * parsed again in another syntax: the link is parsed with the parser of the given document.
+	 * </p>
+	 *
+	 * @param document
+	 *        The parsed text of the client, changed in place.
+	 * @param links
+	 *        Gives the markup of the link that a token names, <code>null</code> for a token that
+	 *        names no link.
+	 * @return Whether the document contained a placeholder.
+	 */
+	@FrameworkInternal
+	public static boolean restoreLinks(Document document, Function<String, String> links) {
 		Elements placeholders = document.select(SPAN + "[" + DATA_MASKED + "]");
-		if (placeholders.isEmpty()) {
-			return html;
-		}
 		for (Element placeholder : placeholders) {
 			String link = links.apply(placeholder.attr(DATA_MASKED));
 			if (link != null) {
@@ -273,7 +292,7 @@ public class TLObjectLinkUtil {
 			}
 			placeholder.remove();
 		}
-		return document.body().html();
+		return !placeholders.isEmpty();
 	}
 
 	private static Document parseFragment(String html) {

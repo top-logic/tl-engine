@@ -295,10 +295,12 @@ An object link follows the rules for a masked element (R11):
   checked also where the stored text holds it, so that a save does not tell which link a
   placeholder stands for. The editor checks the links of the client before it puts back the links
   of the placeholders. A link to an object that the user may not discover, or to no object, is
-  replaced by its text; the save is not refused. A link that stays gets the destination that the
+  removed together with its wrapper and the icon of the object's type; its content, the label,
+  stays in its place, and the save is not refused. A link that stays gets the destination that the
   engine writes for its object, as a link of the mention list has it, and no host or query of the
-  client. Its label stays the text of the user. A link whose object became hidden for the user
-  after the editor showed the text is replaced by its text when the text is saved.
+  client. Its label stays the text of the user. A user who lost the right to discover the object
+  after the editor showed the text keeps the label of the link as text when the text is saved,
+  and every reader of the text then sees this label.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the

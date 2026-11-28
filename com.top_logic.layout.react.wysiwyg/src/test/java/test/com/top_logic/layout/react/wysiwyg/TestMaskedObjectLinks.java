@@ -449,6 +449,38 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A link that is not saved is removed together with its wrapper, which holds the icon of the
+	 * object's type; its label stays.
+	 */
+	public void testSaveDropsWrapperOfDroppedLink() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+		String wrapper = "<span class=\"" + TLObjectLinkUtil.TL_OBJECT_WRAPPER + "\"><img src=\"/type-icon.png\">&nbsp;"
+			+ link(_hidden, "forged") + "</span>";
+
+		send(editor, "<p>Text " + wrapper + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * The content of a link that is not saved stays in its place, so that a placeholder in it gets
+	 * back its link.
+	 */
+	public void testSaveKeepsPlaceholderInDroppedLink() {
+		becomeUser(_reader);
+		String link = link(_hidden, HIDDEN_LABEL);
+		AbstractFieldModel field = field(textWith(link), true);
+		ReactWysiwygControl editor = control(field);
+		String placeholder = placeholders(clientValue(editor)).get(0);
+
+		send(editor, "<p>See " + anchor(GONE_HREF, "x " + placeholder) + " for details.</p>");
+
+		assertEquals("<p>See x " + link + " for details.</p>", storedSource(field));
+	}
+
+	/**
 	 * A new link that is saved gets the destination that the engine writes for its object, without
 	 * the host and the query of the client.
 	 */

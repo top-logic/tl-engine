@@ -9,6 +9,7 @@ import static com.top_logic.mig.html.HTMLConstants.*;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -17,7 +18,6 @@ import java.util.function.Predicate;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.jsoup.nodes.TextNode;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
@@ -241,18 +241,27 @@ public class TLObjectLinkUtil {
 			if (target != null && shown.test(target)) {
 				continue;
 			}
-			Element hidden = link;
-			for (Element ancestor : link.parents()) {
-				// The outermost wrapper, also where the link stands in formatting within it.
-				if (ancestor.is(SPAN + "." + TL_OBJECT_WRAPPER)) {
-					hidden = ancestor;
-				}
-			}
+			Element hidden = withWrapper(link);
 			String token = tokens == null ? "" : tokens.apply(hidden.outerHtml());
 			hidden.replaceWith(new Element(SPAN).attr(DATA_MASKED, token).text(MaskedValues.placeholder()));
 			masked = true;
 		}
 		return masked;
+	}
+
+	/**
+	 * The given object link with its {@link #TL_OBJECT_WRAPPER wrapper}, which holds the icon of
+	 * the object's type: the outermost wrapper where there are several, also where the link stands
+	 * in formatting within it, and the link itself where it has no wrapper.
+	 */
+	private static Element withWrapper(Element link) {
+		Element result = link;
+		for (Element ancestor : link.parents()) {
+			if (ancestor.is(SPAN + "." + TL_OBJECT_WRAPPER)) {
+				result = ancestor;
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -318,10 +327,12 @@ public class TLObjectLinkUtil {
 	 * <p>
 	 * Applies the rule of the mention list to each object link that a client sends: the current
 	 * user must be allowed to discover its object, see {@link #getDiscoverableObject(String)}. A
-	 * link to an object that the user may not discover, or to no object, is replaced by its text. A
-	 * link that stays gets the destination that {@link #getLinkDestination(TLObject, String)} writes
-	 * for its object, so that it holds no host or query of the client. Its label stays as the client
-	 * wrote it.
+	 * link to an object that the user may not discover, or to no object, is removed together with
+	 * its {@link #TL_OBJECT_WRAPPER wrapper}, which holds the icon of the object's type. The content
+	 * of the link, its label, stays in their place and is checked as well: a link in it is checked,
+	 * and a placeholder in it is taken back. A link that stays gets the destination that
+	 * {@link #getLinkDestination(TLObject, String)} writes for its object, so that it holds no host
+	 * or query of the client. Its label stays as the client wrote it.
 	 * </p>
 	 *
 	 * <p>
@@ -365,12 +376,14 @@ public class TLObjectLinkUtil {
 		boolean changed = false;
 		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
 			if (link.ownerDocument() != document) {
-				// Inside a link that is replaced by its text already.
+				// Inside a wrapper that is removed already.
 				continue;
 			}
 			Wrapper target = getDiscoverableObject(link.attr(HREF_ATTR));
 			if (target == null) {
-				link.replaceWith(new TextNode(link.text()));
+				Element removed = withWrapper(link);
+				removed.parent().insertChildren(removed.siblingIndex(), new ArrayList<>(link.childNodes()));
+				removed.remove();
 				changed = true;
 				continue;
 			}

@@ -281,9 +281,10 @@ An object link follows the rules for a masked element (R11):
   valid for the object whose text the editor shows: the editor forgets its tokens when it shows
   the text of another object. An editor of a value that is no attribute of an object forgets its
   tokens when the server sets another value. A deleted placeholder deletes the link, a moved one moves it, and a copy
-  in the same text copies it. In the classic editor, a copied placeholder pastes as text: it brings
-  in no link. A placeholder whose token the editor did not hand out for the text it shows brings in
-  no link. Markup that a command inserts at the cursor is masked in the same way, with fresh tokens.
+  in the same text copies it. In the classic editor, a placeholder that goes through the clipboard
+  (copy, cut and paste, drag) pastes as text: it brings in no link. A placeholder whose token the
+  editor did not hand out for the text it shows brings in no link. Markup that a command inserts at
+  the cursor is masked in the same way, with fresh tokens.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the

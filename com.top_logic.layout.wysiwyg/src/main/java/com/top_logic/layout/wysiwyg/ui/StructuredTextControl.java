@@ -26,8 +26,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 
@@ -622,6 +624,35 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		return document.html();
 	}
 
+	/**
+	 * The given text of the client as the HTML parser reads it, in the form of
+	 * {@link #parseDocument(String)}.
+	 *
+	 * <p>
+	 * The browser and the React editor read a text as HTML. The XML parser of
+	 * {@link #parseDocument(String)} reads some texts in another form, for example a CDATA section
+	 * or a comment in a style element. So the editor reads the text of the client as HTML and
+	 * works on and stores this form. A stored text that the two parsers read in different forms
+	 * therefore changes its form at its next save in this editor.
+	 * </p>
+	 *
+	 * <p>
+	 * The content of a script or a style element becomes text with its character references
+	 * resolved, as the XML parser reads it, so that a stored script or style keeps its form.
+	 * </p>
+	 */
+	static Document parseClientText(String html) {
+		Document read = Jsoup.parseBodyFragment(html);
+		for (Element element : read.body().getAllElements()) {
+			for (DataNode data : new ArrayList<>(element.dataNodes())) {
+				data.replaceWith(new TextNode(Parser.unescapeEntities(data.getWholeData(), false)));
+			}
+		}
+		Document result = parseDocument("");
+		result.appendChildren(new ArrayList<>(read.body().childNodes()));
+		return result;
+	}
+
 	private static Set<String> linkImageSources(String urlPrefix, Elements localImages) {
 		Set<String> linkedImageIDs = new HashSet<>();
 
@@ -788,6 +819,12 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		 * The value to store for the given text of the client.
 		 *
 		 * <p>
+		 * The text is read as the HTML parser reads it, see
+		 * {@link StructuredTextControl#parseClientText(String)}: the checks below and the stored
+		 * value see the text in this form.
+		 * </p>
+		 *
+		 * <p>
 		 * The object links of the client are checked first, before the masked object links are
 		 * taken back, so that a link of a placeholder, which comes from the stored text, is not
 		 * checked. The masked links are taken back before the safety check and the image handling,
@@ -796,7 +833,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		 * </p>
 		 */
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
-			Document newGUIValue = parseDocument((String) newValue);
+			Document newGUIValue = parseClientText((String) newValue);
 			TLObjectLinkUtil.checkClientLinks(newGUIValue);
 			((StructuredTextControl) formFieldControl)._maskedLinks.restore(newGUIValue);
 			try {

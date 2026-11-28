@@ -15,6 +15,9 @@ import java.util.regex.Pattern;
 
 import junit.framework.Test;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
@@ -26,6 +29,7 @@ import test.com.top_logic.layout.TestControl;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.encryption.SecureRandomService;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
@@ -408,6 +412,96 @@ public class TestStructuredTextControlMasking extends TestControl {
 		send(editor, text);
 
 		assertEquals(text, storedSource(field));
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, the start of a CDATA
+	 * section is a comment, and the link after it is a link of the text.
+	 */
+	public void testSaveReadsCdataStartAsHtml() {
+		assertSavedWithoutLink("<p><![CDATA[x>" + link(_hidden, "f") + "]]></p>");
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, a style element ends
+	 * at its first end tag, also within a comment.
+	 */
+	public void testSaveReadsCommentInStyleAsHtml() {
+		assertSavedWithoutLink("<p><style><!--</style>" + link(_hidden, "f") + "--></style></p>");
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, a script element
+	 * ends at its first end tag, also within a comment.
+	 */
+	public void testSaveReadsCommentInScriptAsHtml() {
+		assertSavedWithoutLink(
+			"<p><script type=\"text/tlscript\"><!--</script>" + link(_hidden, "f") + "--></script></p>");
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, <code>&lt;!--&gt;</code>
+	 * is a whole comment.
+	 */
+	public void testSaveReadsShortCommentAsHtml() {
+		assertSavedWithoutLink("<p><!-->" + link(_hidden, "f") + "--></p>");
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, a processing
+	 * instruction is a comment that ends at its first <code>&gt;</code>. In XML syntax, this comment
+	 * is written as a processing instruction again, which the safety check refuses.
+	 */
+	public void testSaveReadsProcessingInstructionAsHtml() {
+		assertSavedWithoutLink("<p><?x > " + link(_hidden, "f") + " ?></p>");
+	}
+
+	/**
+	 * A text in the form the editor stores it keeps this form when it is saved: text with
+	 * character references and a non-breaking space, a table, a style element, a TL-Script element
+	 * and a link to an object the reader may discover.
+	 */
+	public void testSaveKeepsFormOfEditorText() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+		String text = "<p>A&#xa0;B &amp; C &lt;D&gt;<br />E</p>"
+			+ "<table><tbody><tr><td>x</td><td colspan=\"2\">y</td></tr></tbody></table>"
+			+ "<style>p &gt; b { color: red; }</style>"
+			+ "<script type=\"text/tlscript\">$x.get(`a`) &amp;&amp; 1 &lt; 2</script>"
+			+ "<p>" + link(_shown, SHOWN_LABEL) + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
+	}
+
+	/**
+	 * Saves the given text of the client as {@link #_reader} and asserts that the HTML parser finds
+	 * no link to {@link #_hidden} in the stored text.
+	 *
+	 * <p>
+	 * The safety check may refuse the text as a whole; then the field keeps its former text.
+	 * </p>
+	 */
+	private void assertSavedWithoutLink(String text) {
+		becomeUser(_reader);
+		String former = "<p>Text</p>";
+		FormField field = field(new StructuredText(former), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+
+		try {
+			send(editor, text);
+		} catch (I18NRuntimeException ex) {
+			assertEquals(former, storedSource(field));
+		}
+
+		String stored = storedSource(field);
+		for (Element link : Jsoup.parseBodyFragment(stored).select("a")) {
+			assertFalse(stored, link.attr("href").contains(idArgument(_hidden)));
+		}
 	}
 
 	/**

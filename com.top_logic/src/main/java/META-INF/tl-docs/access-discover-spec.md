@@ -285,6 +285,9 @@ An object link follows the rules for a masked element (R11):
   (copy, cut and paste, drag) pastes as text: it brings in no link. A placeholder whose token the
   editor did not hand out for the text it shows brings in no link. Markup that a command inserts at
   the cursor is masked in the same way, with fresh tokens.
+- The classic UI masks the text that it sends again in the form in which the browser reads it: a
+  link that only the browser finds, for example in a CDATA section, is masked without a token, so
+  that saving the text deletes it.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the

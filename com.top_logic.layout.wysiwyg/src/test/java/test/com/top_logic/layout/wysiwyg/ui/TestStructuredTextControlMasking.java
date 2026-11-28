@@ -208,6 +208,32 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * A link in a CDATA section is no element for the XML parser of the control, but the browser
+	 * reads it as a link: it is masked as well.
+	 */
+	public void testLinkInCdataSectionIsMasked() {
+		becomeUser(_reader);
+		String text = "<p>See <![CDATA[>" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
+		String html = writeControl(control(field(new StructuredText(text), false)));
+
+		assertMasked(html, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * A link in a comment of a script is no element for the XML parser of the control, but the
+	 * browser ends the script at its first end tag and reads the link that follows: it is masked as
+	 * well.
+	 */
+	public void testLinkInScriptCommentIsMasked() {
+		becomeUser(_reader);
+		String text = "<p>See</p><script type=\"text/tlscript\"><!--</script>" + link(_hidden, HIDDEN_LABEL)
+			+ "--></script>";
+		String html = writeControl(control(field(new StructuredText(text), false)));
+
+		assertMasked(html, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
 	 * A text that reaches a displayed editor later, as an update of the value, is masked as well.
 	 */
 	public void testUpdatedTextMasksUndiscoverableLink() {

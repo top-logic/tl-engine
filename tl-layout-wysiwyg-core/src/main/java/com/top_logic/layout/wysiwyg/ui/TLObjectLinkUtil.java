@@ -18,6 +18,7 @@ import java.util.function.Predicate;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
@@ -257,11 +258,49 @@ public class TLObjectLinkUtil {
 	private static Element withWrapper(Element link) {
 		Element result = link;
 		for (Element ancestor : link.parents()) {
-			if (ancestor.is(SPAN + "." + TL_OBJECT_WRAPPER)) {
+			if (isWrapper(ancestor)) {
 				result = ancestor;
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Whether the given element is a {@link #TL_OBJECT_WRAPPER wrapper} of an object link.
+	 */
+	private static boolean isWrapper(Element element) {
+		return element.is(SPAN + "." + TL_OBJECT_WRAPPER);
+	}
+
+	/**
+	 * Removes the given object link and its {@link #TL_OBJECT_WRAPPER wrappers}, but not their
+	 * content: the content of the link and the content of each wrapper stay in their place, except
+	 * the icon of the object's type, see {@link #removeIcons(Element)}.
+	 */
+	private static void unwrapLink(Element link) {
+		for (Element ancestor : link.parents()) {
+			if (isWrapper(ancestor)) {
+				removeIcons(ancestor);
+				ancestor.unwrap();
+			}
+		}
+		link.unwrap();
+	}
+
+	/**
+	 * Removes the icon of the object's type from the given wrapper: each child element without
+	 * text, link and placeholder, and a no-break space right after it.
+	 */
+	private static void removeIcons(Element wrapper) {
+		for (Element child : new ArrayList<>(wrapper.children())) {
+			if (child.hasText() || !child.select(ANCHOR + ", " + SPAN + "[" + DATA_MASKED + "]").isEmpty()) {
+				continue;
+			}
+			if (child.nextSibling() instanceof TextNode space && NBSP.equals(space.getWholeText())) {
+				space.remove();
+			}
+			child.remove();
+		}
 	}
 
 	/**
@@ -328,11 +367,11 @@ public class TLObjectLinkUtil {
 	 * Applies the rule of the mention list to each object link that a client sends: the current
 	 * user must be allowed to discover its object, see {@link #getDiscoverableObject(String)}. A
 	 * link to an object that the user may not discover, or to no object, is removed together with
-	 * its {@link #TL_OBJECT_WRAPPER wrapper}, which holds the icon of the object's type. The content
-	 * of the link, its label, stays in their place and is checked as well: a link in it is checked,
-	 * and a placeholder in it is taken back. A link that stays gets the destination that
-	 * {@link #getLinkDestination(TLObject, String)} writes for its object, so that it holds no host
-	 * or query of the client. Its label stays as the client wrote it.
+	 * the icon of the object's type in its {@link #TL_OBJECT_WRAPPER wrapper}. The content of the
+	 * link, its label, and the other content of the wrapper stay in their place and are checked as
+	 * well: a link in it is checked, and a placeholder in it is taken back. A link that stays gets
+	 * the destination that {@link #getLinkDestination(TLObject, String)} writes for its object, so
+	 * that it holds no host or query of the client. Its label stays as the client wrote it.
 	 * </p>
 	 *
 	 * <p>
@@ -378,15 +417,9 @@ public class TLObjectLinkUtil {
 	public static boolean checkClientLinks(Document document) {
 		boolean changed = false;
 		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
-			if (link.ownerDocument() != document) {
-				// Inside a wrapper that is removed already.
-				continue;
-			}
 			Wrapper target = getDiscoverableObject(link.attr(HREF_ATTR));
 			if (target == null) {
-				Element removed = withWrapper(link);
-				removed.parent().insertChildren(removed.siblingIndex(), new ArrayList<>(link.childNodes()));
-				removed.remove();
+				unwrapLink(link);
 				changed = true;
 				continue;
 			}

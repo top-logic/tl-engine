@@ -465,6 +465,24 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * Only the type icon of the wrapper of a link that is not saved is removed: the other content of
+	 * the wrapper stays, also a placeholder, which gets back its link.
+	 */
+	public void testSaveKeepsOtherContentOfWrapperOfDroppedLink() {
+		becomeUser(_reader);
+		String link = link(_hidden, HIDDEN_LABEL);
+		AbstractFieldModel field = field(textWith(link), true);
+		ReactWysiwygControl editor = control(field);
+		String placeholder = placeholders(clientValue(editor)).get(0);
+		String wrapper = "<span class=\"" + TLObjectLinkUtil.TL_OBJECT_WRAPPER + "\"><img src=\"/type-icon.png\">&nbsp;"
+			+ anchor(GONE_HREF, "a") + " and " + placeholder + "</span>";
+
+		send(editor, "<p>See " + wrapper + " for details.</p>");
+
+		assertEquals("<p>See a and " + link + " for details.</p>", storedSource(field));
+	}
+
+	/**
 	 * The content of a link that is not saved stays in its place, so that a placeholder in it gets
 	 * back its link.
 	 */

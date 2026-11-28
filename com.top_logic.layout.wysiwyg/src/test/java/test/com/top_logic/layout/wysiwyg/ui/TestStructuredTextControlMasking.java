@@ -440,19 +440,19 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
-	 * The save reads the text of the client as the HTML parser reads it: there, <code>&lt;!--&gt;</code>
-	 * is a whole comment.
+	 * A link to an object the reader may not discover is not stored where it follows
+	 * <code>&lt;!--&gt;</code>: the HTML parser and the XML parser both read this as a whole
+	 * comment, so the link is checked.
 	 */
-	public void testSaveReadsShortCommentAsHtml() {
+	public void testSaveStoresNoLinkAfterShortComment() {
 		assertSavedWithoutLink("<p><!-->" + link(_hidden, "f") + "--></p>");
 	}
 
 	/**
-	 * The save reads the text of the client as the HTML parser reads it: there, a processing
-	 * instruction is a comment that ends at its first <code>&gt;</code>. In XML syntax, this comment
-	 * is written as a processing instruction again, which the safety check refuses.
+	 * A link to an object the reader may not discover is not stored where it stands in a processing
+	 * instruction: the safety check refuses a text with a processing instruction.
 	 */
-	public void testSaveReadsProcessingInstructionAsHtml() {
+	public void testSaveStoresNoLinkInProcessingInstruction() {
 		assertSavedWithoutLink("<p><?x > " + link(_hidden, "f") + " ?></p>");
 	}
 

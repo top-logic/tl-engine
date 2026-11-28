@@ -340,9 +340,7 @@ public class TLObjectLinkUtil {
 	 */
 	@FrameworkInternal
 	public static String checkClientLinks(String html) {
-		// No quick test for the CSS class in the source: a character reference in the attribute
-		// value hides the class from a text search, but not from the client.
-		if (html == null || html.isEmpty()) {
+		if (html == null || !mayContainLink(html)) {
 			return html;
 		}
 		Document document = parseFragment(html);

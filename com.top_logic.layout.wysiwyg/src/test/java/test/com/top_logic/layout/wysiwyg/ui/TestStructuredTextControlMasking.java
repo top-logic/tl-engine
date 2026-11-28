@@ -196,6 +196,19 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * A link whose class is written with a character reference is an object link for the parser
+	 * and the browser, and is masked like any other.
+	 */
+	public void testLinkWithEncodedClassIsMasked() {
+		becomeUser(_reader);
+		String link = link(_hidden, HIDDEN_LABEL).replace(TLObjectLinkUtil.TL_OBJECT,
+			TLObjectLinkUtil.TL_OBJECT.replace("O", "&#79;"));
+		String html = writeControl(control(field(textWith(link), false)));
+
+		assertMasked(html, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
 	 * A text that reaches a displayed editor later, as an update of the value, is masked as well.
 	 */
 	public void testUpdatedTextMasksUndiscoverableLink() {

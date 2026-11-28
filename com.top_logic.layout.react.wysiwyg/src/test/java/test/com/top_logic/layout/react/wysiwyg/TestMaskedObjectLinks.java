@@ -243,6 +243,20 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A link whose class is written with a character reference is an object link for the parser
+	 * and the browser: the editor and the label of the text mask it like any other.
+	 */
+	public void testLinkWithEncodedClassIsMasked() {
+		becomeUser(_reader);
+		String link = encodedClassLink(_hidden, HIDDEN_LABEL);
+		ReactWysiwygControl editor = control(field(textWith(link), true));
+
+		assertMasked(editor.stateAsJSON(), _hidden, HIDDEN_LABEL);
+		assertEquals("See " + MaskedValues.placeholder() + " for details.",
+			MetaLabelProvider.INSTANCE.getLabel(textWith(link)));
+	}
+
+	/**
 	 * A mention, stored as a chip, of an object the reader may not discover is masked like any
 	 * other object link.
 	 */
@@ -890,6 +904,11 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	private static String anchor(String href, String label) {
 		return "<a class=\"" + TLObjectLinkUtil.TL_OBJECT + "\" href=\"" + href.replace("&", "&amp;") + "\">" + label
 			+ "</a>";
+	}
+
+	/** An object link whose class is written with a character reference for the letter "O". */
+	private static String encodedClassLink(TLObject object, String label) {
+		return link(object, label).replace(TLObjectLinkUtil.TL_OBJECT, TLObjectLinkUtil.TL_OBJECT.replace("O", "&#79;"));
 	}
 
 	/** An object link as the editor stores it for a mention presented as chip. */

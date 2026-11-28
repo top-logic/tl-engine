@@ -186,11 +186,26 @@ public class TLObjectLinkUtil {
 	}
 
 	private static String maskLinks(String html, Predicate<? super TLObject> shown, Function<String, String> tokens) {
-		if (html == null || !html.contains(TL_OBJECT)) {
+		if (html == null || !mayContainLink(html)) {
 			return html;
 		}
 		Document document = parseFragment(html);
 		return maskLinks(document, shown, tokens) ? document.body().html() : html;
+	}
+
+	/**
+	 * Whether the given HTML may contain an element <code>a</code>.
+	 *
+	 * <p>
+	 * The parser reads the name of an element only from the letters right after <code>&lt;</code>,
+	 * never from a character reference, so a text without <code>&lt;a</code> and
+	 * <code>&lt;A</code> holds no link. The class of a link is not checked here: the text can give
+	 * it in each form that the parser accepts, for example with a character reference, so it is
+	 * checked in the parsed text only.
+	 * </p>
+	 */
+	private static boolean mayContainLink(String html) {
+		return html.contains("<a") || html.contains("<A");
 	}
 
 	/**

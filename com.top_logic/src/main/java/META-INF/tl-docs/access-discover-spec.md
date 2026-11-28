@@ -281,9 +281,13 @@ An object link follows the rules for a masked element (R11):
   valid for the object whose text the editor shows: the editor forgets its tokens when it shows
   the text of another object. An editor of a value that is no attribute of an object forgets its
   tokens when the server sets another value. A deleted placeholder deletes the link, a moved one moves it, and a copy
-  in the same text copies it. In the classic editor, a copied placeholder pastes as text: it brings
-  in no link. A placeholder whose token the editor did not hand out for the text it shows brings in
-  no link. Markup that a command inserts at the cursor is masked in the same way, with fresh tokens.
+  in the same text copies it. In the classic editor, a placeholder that goes through the clipboard
+  (copy, cut and paste, drag) pastes as text: it brings in no link. A placeholder whose token the
+  editor did not hand out for the text it shows brings in no link. Markup that a command inserts at
+  the cursor is masked in the same way, with fresh tokens.
+- The classic UI masks the text that it sends again in the form in which the browser reads it: a
+  link that only the browser finds, for example in a CDATA section, is masked without a token, so
+  that saving the text deletes it.
 - A link that a save brings into a text follows the rule of the mention list: the user who saves
   must be allowed to discover its object. Each object link that the client sends as a link is such
   a link, because an editor sends a link to an object that the user may not discover only as a

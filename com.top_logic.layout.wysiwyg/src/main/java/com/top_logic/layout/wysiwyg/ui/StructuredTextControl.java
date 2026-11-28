@@ -500,7 +500,14 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * placeholder with a token of this editor, see {@link #_maskedLinks}. The links are masked
 	 * first, so that a masked link gets no icon of its type.
 	 * </p>
-	 * 
+	 *
+	 * <p>
+	 * The text is parsed as XML, but the browser reads the result as HTML, which finds links where
+	 * the XML parser finds none, for example in a CDATA section, a comment or a processing
+	 * instruction. Therefore the result is masked again as HTML. A link that only the browser sees
+	 * is masked without a token, so that saving the text deletes it.
+	 * </p>
+	 *
 	 * @param context
 	 *        {@link DisplayContext} of this control..
 	 * @param sourceCode
@@ -517,7 +524,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		if (getFieldModel().isImmutable()) {
 			addTLObjectLinkIcons(context, document);
 		}
-		return formatDocument(document);
+		return TLObjectLinkUtil.maskLinks(formatDocument(document), null);
 	}
 
 	/**

@@ -294,7 +294,9 @@ An object link follows the rules for a masked element (R11):
   placeholder. The stored text gives no exemption: a link that the client sends as a link is
   checked also where the stored text holds it, so that a save does not tell which link a
   placeholder stands for. The editor checks the links of the client before it puts back the links
-  of the placeholders. A link to an object that the user may not discover, or to no object, is
+  of the placeholders, and the link of a placeholder is not checked: it comes from the stored text
+  or from markup that a command of the application inserts at the cursor. The application makes
+  such markup on the server and is responsible for its links. A link to an object that the user may not discover, or to no object, is
   removed together with its wrapper and the icon of the object's type; its content, the label,
   stays in its place, and the save is not refused. A link that stays gets the destination that the
   engine writes for its object, as a link of the mention list has it, and no host or query of the

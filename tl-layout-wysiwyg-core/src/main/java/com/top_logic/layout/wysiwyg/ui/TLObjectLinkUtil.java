@@ -339,10 +339,13 @@ public class TLObjectLinkUtil {
 	 * Serves the editors of the engine when they save a text of the client. An editor sends a link
 	 * to an object that the user may not discover only as a placeholder, see
 	 * {@link #maskLinks(String, Function)}. So the editor checks the text before it puts back the
-	 * links of the placeholders with {@link #restoreLinks(String, Function)}: a link of a placeholder
-	 * comes from the stored text and is not checked. The stored text gives no other exemption: a
-	 * link that the client sends as a link is checked also where the stored text holds it, so that
-	 * a save does not tell which link a placeholder stands for.
+	 * links of the placeholders with {@link #restoreLinks(String, Function)}, and the link of a
+	 * placeholder is not checked. It comes from the stored text, or from markup that a command of
+	 * the application inserted at the cursor ({@link MaskedLinkTokens#maskInserted(String)}). Such
+	 * markup is made by the application on the server, which is responsible for its links. The
+	 * stored text gives no other exemption: a link that the client sends as a link is checked also
+	 * where the stored text holds it, so that a save does not tell which link a placeholder stands
+	 * for.
 	 * </p>
 	 *
 	 * @param html

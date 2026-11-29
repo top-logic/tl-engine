@@ -204,7 +204,7 @@ colour, so it follows a new value on the channel and an edit of the object it ho
 `input`, it is a constant, e.g. a text in the languages of the application. An empty result or
 `null` leaves the text without a tooltip. A touch screen has no pointer that rests on the text: there
 a tap on the text shows the tooltip, as a tap shows the tooltip of every element without an action
-of its own.
+of its own. In a cell of a table, whose row a tap selects, a tap selects and shows no tooltip.
 
 ```xml
 <text

@@ -59,14 +59,28 @@ const MIN_HEIGHT = 100;
  */
 const DEFAULT_MARGIN = 24;
 
-/** The largest width a window may take in a browser window of the given width. */
-function maxWindowWidth(viewportWidth: number, margin: number): number {
-  return Math.max(MIN_WIDTH, viewportWidth - 2 * margin);
+/**
+ * The largest width a window may take in a browser window of the given width: the maximum width that the stylesheet
+ * gives the surface (dialog.css: the margin on each side is at least `--tl-space-lg` and at least the safe area of the
+ * screen), else the browser window less twice the given margin.
+ */
+function maxWindowWidth(surface: Element | null, viewportWidth: number, margin: number): number {
+  return Math.max(MIN_WIDTH, surfaceLimit(surface, 'maxWidth') ?? viewportWidth - 2 * margin);
 }
 
-/** The largest height a window may take in a browser window of the given height. */
-function maxWindowHeight(viewportHeight: number, margin: number): number {
-  return Math.max(MIN_HEIGHT, viewportHeight - 2 * margin);
+/** The largest height a window may take in a browser window of the given height, as {@link maxWindowWidth}. */
+function maxWindowHeight(surface: Element | null, viewportHeight: number, margin: number): number {
+  return Math.max(MIN_HEIGHT, surfaceLimit(surface, 'maxHeight') ?? viewportHeight - 2 * margin);
+}
+
+/**
+ * The maximum size of the surface in pixels, as the browser computes it from the stylesheet, or `null` before the
+ * surface is mounted and where the stylesheet gives no length (a maximized surface, no design system). The safe
+ * area of the screen is known only to CSS (`env()`), so the limit is read from the surface, not computed here.
+ */
+function surfaceLimit(surface: Element | null, property: 'maxWidth' | 'maxHeight'): number | null {
+  const value = surface ? getComputedStyle(surface)[property] : '';
+  return value.endsWith('px') ? parseFloat(value) : null;
 }
 
 /**
@@ -192,16 +206,18 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const windowRef = useRef<HTMLDivElement>(null);
   const floating = useFloatingFrame();
 
-  // The surface's margin to the viewport (--tl-space-lg): the scrim has no padding, the surface caps at the
-  // viewport minus 2 x this margin; read for resizing and for checking a remembered size.
+  // The surface's margin to the viewport (--tl-space-lg): the scrim has no padding. The surface caps at the viewport
+  // minus 2 x a margin of at least this token and at least the safe area of the screen (dialog.css). Resizing and the
+  // check of a remembered size read that cap from the surface; this token is the fallback before the surface is
+  // mounted.
   const margin = useTokenPx(windowRef, '--tl-space-lg', DEFAULT_MARGIN);
   const marginRef = useRef(margin);
   marginRef.current = margin;
 
   const viewport = useViewportSize();
   const customFits = customWidth != null && customHeight != null
-    && customWidth <= maxWindowWidth(viewport.width, margin)
-    && customHeight <= maxWindowHeight(viewport.height, margin);
+    && customWidth <= maxWindowWidth(windowRef.current, viewport.width, margin)
+    && customHeight <= maxWindowHeight(windowRef.current, viewport.height, margin);
   const dragState = useRef<{
     dir: ResizeDir;
     startX: number;
@@ -296,8 +312,9 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
 
         // The window never grows beyond the browser window, so the size reported and remembered
         // for it fits again when the window is opened next time.
-        const newW = Math.min(maxWindowWidth(window.innerWidth, marginRef.current), Math.max(MIN_WIDTH, w));
-        const newH = Math.min(maxWindowHeight(window.innerHeight, marginRef.current), Math.max(MIN_HEIGHT, h));
+        const surface = windowRef.current;
+        const newW = Math.min(maxWindowWidth(surface, window.innerWidth, marginRef.current), Math.max(MIN_WIDTH, w));
+        const newH = Math.min(maxWindowHeight(surface, window.innerHeight, marginRef.current), Math.max(MIN_HEIGHT, h));
 
         if (ds.symmetric) {
           // Keep center fixed: position shifts by half the size change.
@@ -456,7 +473,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
           : {}),
         // A minimum wins over the maximum of the stylesheet, so the grown height is capped here.
         ...(growing && grownHeight > 0
-          ? { minHeight: Math.min(grownHeight, maxWindowHeight(viewport.height, margin)) + 'px' }
+          ? { minHeight: Math.min(grownHeight, maxWindowHeight(windowRef.current, viewport.height, margin)) + 'px' }
           : {}),
         ...(position
           ? { position: 'absolute' as const, left: position.x + 'px', top: position.y + 'px' }

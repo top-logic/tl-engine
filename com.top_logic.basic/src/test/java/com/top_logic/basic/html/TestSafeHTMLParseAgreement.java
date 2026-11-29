@@ -90,6 +90,14 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
+	 * A script element of the TL-Script type is checked for its attributes as each other element.
+	 */
+	public void testTLScriptElementWithEventAttribute() {
+		assertRefused("<p><script type=\"text/tlscript\" style=\"display:block\" "
+			+ "onanimationstart=\"window.tlProbe=1\">x</script></p>");
+	}
+
+	/**
 	 * Texts with namespace forms pass both readings: a declaration of a namespace, an attribute and
 	 * an element with a declared prefix.
 	 */
@@ -110,8 +118,8 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
-	 * An element with a prefix and the local name script is no script element for the browser. The
-	 * browser shows it and runs its event attributes.
+	 * An element with a prefix and the local name script is checked for its attributes as each
+	 * other element.
 	 */
 	public void testPrefixedScriptElement() {
 		assertRefused("<p xmlns:x=\"urn:x\"><x:script type=\"text/tlscript\" onclick=\"window.tlProbe=1\">"

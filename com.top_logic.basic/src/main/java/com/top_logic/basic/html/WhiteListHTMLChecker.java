@@ -127,11 +127,7 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 */
 	private void checkTag(XMLStreamReader in) throws I18NException {
 		String localName = in.getLocalName();
-		String prefix = in.getPrefix();
-		boolean prefixed = prefix != null && !prefix.isEmpty();
-		if (!checkElementName(localName, prefixed, in.getAttributeValue(null, SafeHTML.TYPE_ATTR))) {
-			return;
-		}
+		checkElementName(localName, in.getAttributeValue(null, SafeHTML.TYPE_ATTR));
 		for (int n = 0, cnt = in.getAttributeCount(); n < cnt; n++) {
 			String attributeName = in.getAttributeLocalName(n);
 			String attributeValue = in.getAttributeValue(n);
@@ -166,16 +162,15 @@ class WhiteListHTMLChecker implements HTMLChecker {
 			}
 			String name = element.normalName();
 			String tag = localName(name);
-			boolean prefixed = !tag.equals(name);
-			if (isPageElement(document, element)
-				|| checkElementName(tag, prefixed, element.attr(SafeHTML.TYPE_ATTR))) {
-				for (Attribute attribute : element.attributes()) {
-					String attributeName = attribute.getKey();
-					if (isNamespaceDeclaration(attributeName)) {
-						continue;
-					}
-					checkAttribute(tag, localName(attributeName), attribute.getValue());
+			if (!isPageElement(document, element)) {
+				checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR));
+			}
+			for (Attribute attribute : element.attributes()) {
+				String attributeName = attribute.getKey();
+				if (isNamespaceDeclaration(attributeName)) {
+					continue;
 				}
+				checkAttribute(tag, localName(attributeName), attribute.getValue());
 			}
 		}
 	}
@@ -208,27 +203,26 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	/**
 	 * Checks the name of an element.
 	 *
+	 * <p>
+	 * A script element of the type {@value SafeHTML#TEXT_TLSSCRIPT_TYPE} is allowed: the browser
+	 * does not run it, it is shown only to edit it in the HTML editor. Its attributes are checked
+	 * as the attributes of each other element.
+	 * </p>
+	 *
 	 * @param tag
 	 *        The local name of the element.
-	 * @param prefixed
-	 *        Whether the name of the element has a prefix.
 	 * @param type
 	 *        The value of the attribute {@value SafeHTML#TYPE_ATTR} of the element,
 	 *        <code>null</code> if it has none.
-	 * @return Whether the attributes of the element must be checked. A script element of the type
-	 *         {@value SafeHTML#TEXT_TLSSCRIPT_TYPE} is allowed with all its attributes: the
-	 *         browser does not run it, it is shown only to edit it in the HTML editor. An element
-	 *         with a prefix is no script element for the browser, but an element that it shows and
-	 *         whose event attributes it runs.
 	 * @throws I18NException
 	 *         If the element is not allowed.
 	 */
-	private boolean checkElementName(String tag, boolean prefixed, String type) throws I18NException {
+	private void checkElementName(String tag, String type) throws I18NException {
 		if (isAllowedTagName(tag)) {
-			return true;
+			return;
 		}
-		if (!prefixed && SafeHTML.SCRIPT_TAG.equals(tag) && SafeHTML.TEXT_TLSSCRIPT_TYPE.equals(type)) {
-			return false;
+		if (SafeHTML.SCRIPT_TAG.equals(tag) && SafeHTML.TEXT_TLSSCRIPT_TYPE.equals(type)) {
+			return;
 		}
 		throw new UnsafeHTMLException(I18NConstants.INVALID_TAG_NAME.fill(tag));
 	}

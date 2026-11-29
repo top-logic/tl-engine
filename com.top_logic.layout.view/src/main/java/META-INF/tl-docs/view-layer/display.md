@@ -202,7 +202,9 @@ It is a TL-Script expression. With an `input`, it sees the channel value as a va
 the channel, or by the name given with `as`, and is recomputed together with the text and the
 colour, so it follows a new value on the channel and an edit of the object it holds. Without an
 `input`, it is a constant, e.g. a text in the languages of the application. An empty result or
-`null` leaves the text without a tooltip.
+`null` leaves the text without a tooltip. A touch screen has no pointer that rests on the text: there
+a tap on the text shows the tooltip, as a tap shows the tooltip of every element without an action
+of its own.
 
 ```xml
 <text

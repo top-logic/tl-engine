@@ -261,6 +261,22 @@ describe('a popover opened by hovering', () => {
 
     expect(sent).not.toHaveBeenCalledWith(CMD_CLOSE, expect.anything());
   });
+
+  it('opens on a tap on the trigger and closes on a tap beside it, since a finger has no hover', async () => {
+    const sent = mountAdapter(TLPopover, popoverState({ mode: 'hover' }));
+
+    await userEvent.pointer({ keys: '[TouchA]', target: trigger() });
+    await settle();
+    expect(sent).toHaveBeenCalledWith(CMD_OPEN, {});
+
+    patchState({ open: true, content: CONTENT });
+    expect(surface()).not.toBeNull();
+    sent.mockClear();
+
+    await userEvent.pointer({ keys: '[TouchA]', target: document.body });
+    await settle();
+    expect(sent).toHaveBeenCalledWith(CMD_CLOSE, {});
+  });
 });
 
 describe('a popover in a table row (ButtonDefaults small)', () => {

@@ -1,6 +1,8 @@
 // The tooltip of an element whose text is cut off by an ellipsis: without a tooltip of its own the element offers its
 // full text, with one the full text stands as the first line above it - as long as the text is cut off and the tooltip
 // does not name it already, and also when the tooltip is fetched or resolved on demand.
+//
+// On a touch screen, which has no hover, a tap on an element without an action of its own shows the same tooltip.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
@@ -22,7 +24,7 @@ vi.mock('./page-context', async (importOriginal) => ({
   getApiBase: () => '/app/',
 }));
 
-import { HOVER_DELAY_MS, TOOLTIP_ATTR, initTooltipHost } from './tooltip-host';
+import { HOVER_DELAY_MS, TAP_SHOW_MS, TOOLTIP_ATTR, initTooltipHost } from './tooltip-host';
 import type { TooltipResolveDetail } from './tooltip-host';
 import type { TooltipData } from './TooltipPopover';
 
@@ -298,5 +300,262 @@ describe('tooltip of a cut-off element', () => {
     hover(dynamicLabel(false, null));
     await rest();
     expect(shownTooltip()).toBeNull();
+  });
+});
+
+/** The number of the next pointer; each gesture is a pointer of its own, as in the browser. */
+let nextPointerId = 1;
+
+/** The events of one pointer of the given type on the given element, in the order the browser sends them. */
+function pointer(type: string, pointerType: string, pointerId: number): PointerEvent {
+  return new PointerEvent(type, { bubbles: true, pointerType, pointerId, isPrimary: true });
+}
+
+/** Waits until a tooltip opening at once has resolved its content and opened. */
+async function settle() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+/**
+ * A finger taps the given element: it touches the element and is lifted without moving. The browser sends the touch
+ * the pointer events of a pointer that arrives, presses, is lifted and leaves, then the click.
+ */
+async function tap(element: Element, holdMs: number = 0) {
+  const id = nextPointerId++;
+  await act(async () => {
+    element.dispatchEvent(pointer('pointerover', 'touch', id));
+    element.dispatchEvent(pointer('pointerdown', 'touch', id));
+  });
+  if (holdMs > 0) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(holdMs);
+    });
+  }
+  await act(async () => {
+    element.dispatchEvent(pointer('pointerup', 'touch', id));
+    element.dispatchEvent(pointer('pointerout', 'touch', id));
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await settle();
+}
+
+/** A mouse clicks the given element: it presses and releases the button on it. */
+async function click(element: Element) {
+  const id = nextPointerId++;
+  await act(async () => {
+    element.dispatchEvent(pointer('pointerdown', 'mouse', id));
+    element.dispatchEvent(pointer('pointerup', 'mouse', id));
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await settle();
+}
+
+/** An icon without text in the given element, as a status mark shows one. */
+function icon(parent: Element): HTMLElement {
+  const element = document.createElement('i');
+  element.className = 'bi bi-lock';
+  parent.append(element);
+  return element;
+}
+
+describe('a tap on a touch screen', () => {
+  it('shows the tooltip of an element without an action at once, the same element as hovering shows', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    await tap(element);
+
+    expect(body()).toBe(DESCRIPTION);
+    expect(tooltip().closest('#tl-tooltip-host')).not.toBeNull();
+  });
+
+  it('keeps the tooltip after the finger is lifted', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAP_SHOW_MS - 1);
+    });
+
+    expect(body()).toBe(DESCRIPTION);
+  });
+
+  it('shows the nearest tooltip outward of the tapped element', async () => {
+    const status = document.createElement('span');
+    status.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+    control.append(status);
+    await tap(icon(status));
+
+    expect(body()).toBe(DESCRIPTION);
+  });
+
+  it('shows the full text of a cut-off text', async () => {
+    await tap(label(LABEL, null, true));
+
+    expect(fullTextLine()).toBeNull();
+    expect(body()).toBe(LABEL);
+  });
+
+  it('shows the full text of a cut-off text above its own tooltip', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, true));
+
+    expect(fullTextLine()).toBe(LABEL);
+    expect(body()).toBe(DESCRIPTION);
+  });
+
+  it('shows a tooltip fetched for a key', async () => {
+    answers.set('lock.tooltip', { text: DESCRIPTION });
+    await tap(label(LABEL, 'key:lock.tooltip', false));
+
+    expect(body()).toBe(DESCRIPTION);
+  });
+
+  it('shows nothing on an element without a tooltip', async () => {
+    await tap(label(LABEL, null, false));
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('shows no tooltip on a button, a link or a field', async () => {
+    for (const tag of ['button', 'a', 'input']) {
+      const element = document.createElement(tag);
+      element.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+      control.append(element);
+      await tap(element);
+      expect(shownTooltip(), tag).toBeNull();
+    }
+  });
+
+  it('shows no tooltip on the icon of a button', async () => {
+    const button = document.createElement('button');
+    button.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+    control.append(button);
+    await tap(icon(button));
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('shows no tooltip on an element with a role that acts', async () => {
+    for (const role of ['button', 'menuitem', 'option', 'tab', 'checkbox', 'switch', 'treeitem']) {
+      const element = label(LABEL, 'text:' + DESCRIPTION, false);
+      element.setAttribute('role', role);
+      await tap(element);
+      expect(shownTooltip(), role).toBeNull();
+    }
+  });
+
+  it('shows no tooltip on a cut-off text in a row that a tap selects', async () => {
+    const row = document.createElement('div');
+    row.setAttribute('role', 'row');
+    row.setAttribute('aria-selected', 'false');
+    control.append(row);
+    const cell = label(LABEL, null, true);
+    row.append(cell);
+    await tap(cell);
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('shows no tooltip on an element that shows the hand cursor of a click', async () => {
+    const tile = label(LABEL, 'text:' + DESCRIPTION, false);
+    tile.style.cursor = 'pointer';
+    await tap(tile);
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('shows no tooltip when the finger scrolls instead of tapping', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    await act(async () => {
+      element.dispatchEvent(pointer('pointerdown', 'touch', 900));
+      element.dispatchEvent(pointer('pointercancel', 'touch', 900));
+      element.dispatchEvent(pointer('pointerup', 'touch', 900));
+    });
+    await settle();
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('shows no tooltip after a long press', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false), 1000);
+
+    expect(shownTooltip()).toBeNull();
+  });
+});
+
+describe('a tooltip shown by a tap', () => {
+  it('closes after a few seconds', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+    expect(shownTooltip()).not.toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAP_SHOW_MS);
+    });
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('closes on the next tap anywhere', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+    expect(shownTooltip()).not.toBeNull();
+
+    await tap(document.body);
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('closes on the next tap on the same element', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    await tap(element);
+    expect(shownTooltip()).not.toBeNull();
+
+    await tap(element);
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('gives way to the tooltip of the next element tapped', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+    await tap(label('Other', 'text:Second', false));
+
+    expect(body()).toBe('Second');
+  });
+
+  it('closes when the page scrolls', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+    expect(shownTooltip()).not.toBeNull();
+
+    await act(async () => {
+      control.dispatchEvent(new Event('scroll'));
+    });
+    expect(shownTooltip()).toBeNull();
+  });
+});
+
+describe('a mouse', () => {
+  it('shows the tooltip after resting on the element, not at once', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    await act(async () => {
+      element.dispatchEvent(pointer('pointerover', 'mouse', nextPointerId++));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HOVER_DELAY_MS - 1);
+    });
+    expect(shownTooltip()).toBeNull();
+
+    await rest();
+    expect(body()).toBe(DESCRIPTION);
+  });
+
+  it('shows no tooltip on a click', async () => {
+    await click(label(LABEL, 'text:' + DESCRIPTION, false));
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('keeps a hover tooltip while the page scrolls', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    hover(element);
+    await rest();
+    await act(async () => {
+      control.dispatchEvent(new Event('scroll'));
+    });
+
+    expect(body()).toBe(DESCRIPTION);
   });
 });

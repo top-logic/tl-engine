@@ -47,6 +47,14 @@
  * the press brings up - a menu, a dialog - must not sit under it. The element the tooltip of the
  * pressed spot stands at then offers none until the pointer has left it. A press inside an open
  * tooltip leaves it alone.</p>
+ *
+ * <p>A finger has no hover. A tap - a touch lifted where it pressed, before it is a long press and
+ * without the page scrolling - on an element without an action of its own shows the tooltip
+ * hovering would show there, at once and in the same popover. A tap on an element that acts (see
+ * {@link actsOnTap}) does what it does and shows no tooltip. The tooltip of a tap closes after
+ * {@link TAP_SHOW_MS}, on the next press anywhere (a second tap on the same element only closes it)
+ * and when the page scrolls. The decision is made per pointer, by its type, not per device: the
+ * touch screen of a notebook with a mouse has no hover either.</p>
  */
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -55,9 +63,24 @@ import { getApiBase, getWindowName } from './page-context';
 import { TooltipPopover, TooltipData } from './TooltipPopover';
 import { wrapRoot } from './root-wrapper';
 import { ANCHORED_OVERLAY_ATTR } from './focus-trap';
+import { INTERACTIVE_SELECTOR } from './interactive';
+import { LONG_PRESS_MS } from './touch-drag';
 
 /** How long the pointer rests on an element before the surface it opens by hovering appears. */
 export const HOVER_DELAY_MS = 400;
+
+/**
+ * How long a tooltip shown by a tap stays: no pointer leaves the element to close it. Long enough to
+ * read a few lines, as long as a snackbar shows its message by default.
+ */
+export const TAP_SHOW_MS = 5000;
+
+/**
+ * The elements a tap acts on: the interactive ones, a tab, an entry of a tree, and every element a
+ * tap selects, which says so by {@code aria-selected} (a table row, an option).
+ */
+const ACTS_ON_TAP_SELECTOR = INTERACTIVE_SELECTOR + ', [role="tab"], [role="treeitem"], [aria-selected]';
+
 const CLOSE_DELAY_MS_PASSIVE = 150;
 /**
  * How long a surface the pointer can enter - an interactive tooltip, a popover opened by hovering -
@@ -131,6 +154,26 @@ interface Active {
   data: TooltipData;
   /** The full text of the cut-off element the tooltip stands for, shown above {@link data}. */
   fullText?: string;
+  /** Whether a tap opened the tooltip, which then closes by itself and on scrolling. */
+  tapped: boolean;
+}
+
+/** A tooltip found at an element, with the content still to resolve. */
+interface Found {
+  anchor: Element;
+  pending: Promise<TooltipData | null>;
+  /** The full text of the cut-off element the tooltip stands for, see {@link cutOffTextOf}. */
+  fullText: string | null;
+}
+
+/** A finger touching the screen, whose lifting may be a tap. */
+interface Touch {
+  pointerId: number;
+  target: Element;
+  /** The time stamp of the press, to tell a tap from a long press. */
+  pressedAt: number;
+  /** The anchor of the tooltip the press closed: a tap there only closes it. */
+  closed: Element | null;
 }
 
 /**
@@ -160,6 +203,9 @@ let _activations = 0;
 /** The tooltip anchor pressed last, whose tooltip is held back until the pointer leaves it. */
 let _suppressed: Element | null = null;
 
+/** The finger on the screen, as long as lifting it would be a tap. */
+let _touch: Touch | null = null;
+
 /**
  * Watches the document while a tooltip is shown and closes it as soon as its anchor leaves the
  * document - an anchor removed under the resting pointer sends no pointerout.
@@ -177,32 +223,83 @@ export function initTooltipHost(): void {
   document.addEventListener('pointerover', onPointerOver, true);
   document.addEventListener('pointerout', onPointerOut, true);
   document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('pointerup', onPointerUp, true);
+  document.addEventListener('pointercancel', onPointerCancel, true);
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+}
+
+/** Whether the given event comes from a finger, which has no hover. */
+function isTouch(e: PointerEvent): boolean {
+  return e.pointerType === 'touch';
 }
 
 function onPointerDown(e: PointerEvent): void {
   const target = e.target as Element | null;
   if (target && _hostDiv && _hostDiv.contains(target)) return;
 
+  const closed = _active?.anchor ?? null;
   cancelOpen();
   cancelClose();
   _active = null;
   renderActive();
 
+  if (isTouch(e)) {
+    // A finger brings no hover to hold back. Whether it shows a tooltip is decided when it is lifted.
+    _touch = target ? { pointerId: e.pointerId, target, pressedAt: e.timeStamp, closed } : null;
+    return;
+  }
   const spec = target ? findSpec(target) : null;
   _suppressed = spec && target ? tooltipAnchor(spec, target) : null;
 }
 
+function onPointerUp(e: PointerEvent): void {
+  const touch = _touch;
+  if (!touch || touch.pointerId !== e.pointerId) return;
+  _touch = null;
+  if (e.timeStamp - touch.pressedAt >= LONG_PRESS_MS || actsOnTap(touch.target)) return;
+
+  const spec = findSpec(touch.target);
+  const found = spec ? tooltipOf(spec, touch.target) : null;
+  if (!found || found.anchor === touch.closed) return;
+  scheduleOpen(found, true);
+}
+
+/** The browser took the touch over, for scrolling or zooming: lifting it is no tap. */
+function onPointerCancel(e: PointerEvent): void {
+  if (_touch && _touch.pointerId === e.pointerId) _touch = null;
+}
+
+/**
+ * Closes the tooltip of a tap when the page scrolls: it would float over content that is no longer
+ * the one tapped. A tooltip shown by hovering follows the pointer instead.
+ */
+function onScroll(): void {
+  if (!_active?.tapped) return;
+  cancelClose();
+  _active = null;
+  renderActive();
+}
+
+/**
+ * Whether a tap on the given element does something of its own, so that it must not show a tooltip:
+ * the element or one around it is one of {@link ACTS_ON_TAP_SELECTOR}, or it shows the hand cursor,
+ * with which the design system marks every element a click acts on (a tile that opens, the title
+ * bar of a minimized panel). The click handler of such an element is not visible in the document.
+ */
+function actsOnTap(target: Element): boolean {
+  return target.closest(ACTS_ON_TAP_SELECTOR) != null || getComputedStyle(target).cursor === 'pointer';
+}
+
 function onPointerOver(e: PointerEvent): void {
+  if (isTouch(e)) return;
   const target = e.target as Element | null;
   if (!target) return;
   if (_suppressed && _suppressed.contains(target)) return;
   const spec = findSpec(target);
   if (!spec) return;
 
-  const fullText = cutOffTextOf(spec, target);
-  const declared = resolveSpec(spec, target);
-  const pending = declared ?? (fullText ? Promise.resolve(null) : null);
-  if (!pending) {
+  const found = tooltipOf(spec, target);
+  if (!found) {
     // A declaration that yields nothing - an element whose own text is empty, a host declining
     // to answer - at text that is not cut off leaves the pointer on an element without a tooltip, which
     // closes what is open. The pointer arriving here suppressed the close its pointerout would
@@ -215,10 +312,23 @@ function onPointerOver(e: PointerEvent): void {
   cancelClose();
   cancelOpen();
 
-  scheduleOpen(tooltipAnchor(spec, target), pending, fullText);
+  scheduleOpen(found, false);
+}
+
+/**
+ * The tooltip the given declaration yields at the given element, or {@code null} when it yields
+ * nothing there.
+ */
+function tooltipOf(spec: Spec, target: Element): Found | null {
+  const fullText = cutOffTextOf(spec, target);
+  const declared = resolveSpec(spec, target);
+  const pending = declared ?? (fullText ? Promise.resolve(null) : null);
+  return pending ? { anchor: tooltipAnchor(spec, target), pending, fullText } : null;
 }
 
 function onPointerOut(e: PointerEvent): void {
+  // A lifted finger leaves the element it tapped: that does not end the tooltip of the tap.
+  if (isTouch(e)) return;
   const related = e.relatedTarget as Element | null;
   if (_suppressed && !(related && _suppressed.contains(related))) _suppressed = null;
   if (related && _hostDiv && _hostDiv.contains(related)) return;
@@ -513,13 +623,14 @@ function cachedTooltip(controlId: string, key: string): Promise<TooltipData | nu
 }
 
 /**
- * Opens the tooltip at the given anchor once the pointer has rested there and the content is
- * resolved.
+ * Opens the given tooltip once the content is resolved: after the pointer has rested on its anchor,
+ * or at once for a tap, which then closes it after {@link TAP_SHOW_MS}.
  *
- * @param fullText The full text of the cut-off element the tooltip stands for, shown above the
- *        resolved content, or alone when the content resolves to nothing.
+ * <p>The full text of the cut-off element the tooltip stands for is shown above the resolved content,
+ * or alone when the content resolves to nothing.</p>
  */
-function scheduleOpen(anchor: Element, pending: Promise<TooltipData | null>, fullText: string | null): void {
+function scheduleOpen(found: Found, tapped: boolean): void {
+  const { anchor, pending, fullText } = found;
   _openTimer = window.setTimeout(async () => {
     _openTimer = null;
     let data: TooltipData | null = null;
@@ -538,9 +649,16 @@ function scheduleOpen(anchor: Element, pending: Promise<TooltipData | null>, ful
       return;
     }
     const prefix = fullText && !namesText(data, fullText) ? fullText : undefined;
-    _active = { id: ++_activations, anchor, data, fullText: prefix };
+    _active = { id: ++_activations, anchor, data, fullText: prefix, tapped };
     renderActive();
-  }, HOVER_DELAY_MS);
+    if (tapped) {
+      _closeTimer = window.setTimeout(() => {
+        _closeTimer = null;
+        _active = null;
+        renderActive();
+      }, TAP_SHOW_MS);
+    }
+  }, tapped ? 0 : HOVER_DELAY_MS);
 }
 
 /**

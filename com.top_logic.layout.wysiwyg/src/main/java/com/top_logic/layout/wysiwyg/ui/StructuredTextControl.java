@@ -155,6 +155,12 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	private boolean _useComponentScrollPosition;
 
 	/**
+	 * Whether the next stored text that the HTML safety check refuses is reported as a warning.
+	 * Further refusals of this control are logged at the debug level, see {@link #reportRefusal()}.
+	 */
+	private boolean _warnRefusal = true;
+
+	/**
 	 * Overridden control commands for {@link StructuredTextControl}.
 	 */
 	@SuppressWarnings("hiding")
@@ -471,12 +477,34 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		try {
 			SafeHTML.getInstance().checkDisplay(formatDocument(parseDocument(sourceCode)));
 		} catch (I18NException ex) {
-			Logger.warn("The HTML safety check refuses the stored text of the field '"
-				+ getFieldModel().getQualifiedName() + "', it is shown as plain text.",
-				StructuredTextControl.class);
+			reportRefusal();
 			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(sourceCode, null));
 		}
 		return resolveSourceCode(context, sourceCode);
+	}
+
+	/**
+	 * Logs that the stored text is shown as plain text, without the text.
+	 */
+	private void reportRefusal() {
+		String message = "The HTML safety check refuses the stored text of the field '"
+			+ getFieldModel().getQualifiedName() + "', it is shown as plain text.";
+		if (_warnRefusal) {
+			_warnRefusal = false;
+			Logger.warn(message, StructuredTextControl.class);
+		} else {
+			Logger.debug(message, StructuredTextControl.class);
+		}
+	}
+
+	/**
+	 * Logs each stored text that the HTML safety check refuses at the debug level, for a control
+	 * that a renderer creates for each value it writes.
+	 *
+	 * @see HTMLRenderer
+	 */
+	void reportRefusalsAtDebugLevel() {
+		_warnRefusal = false;
 	}
 
 	/**

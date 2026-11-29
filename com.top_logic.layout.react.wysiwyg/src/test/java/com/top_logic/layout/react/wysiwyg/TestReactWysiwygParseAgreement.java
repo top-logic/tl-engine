@@ -175,6 +175,22 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 	}
 
 	/**
+	 * An editor logs at most one warning for the refused texts it shows.
+	 */
+	public void testOneWarningPerEditor() {
+		AbstractFieldModel model = new AbstractFieldModel(new StructuredText(CDATA_SECTION));
+		CollectingLogListener warnings = new CollectingLogListener(Set.of(Level.WARN), true);
+		try {
+			ReactWysiwygControl editor = new ReactWysiwygControl(context(), model);
+			model.setValue(new StructuredText(ABRUPT_COMMENT));
+			assertPlainText(ABRUPT_COMMENT, value(editor));
+		} finally {
+			warnings.deactivate();
+		}
+		assertEquals(1, warnings.getLogEntries().size());
+	}
+
+	/**
 	 * An ordinary text is displayed unchanged and without a warning.
 	 */
 	public void testDisplayOrdinaryText() {

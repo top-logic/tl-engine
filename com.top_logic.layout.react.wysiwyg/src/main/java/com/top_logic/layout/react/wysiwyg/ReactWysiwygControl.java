@@ -279,6 +279,12 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** Whether the editor applies the HTML safety check, see {@link #setCheckHtml(boolean)}. */
 	private boolean _checkHtml = true;
 
+	/**
+	 * Whether the next stored text that the HTML safety check refuses is reported as a warning.
+	 * Further refusals of this editor are logged at the debug level, see {@link #reportRefusal()}.
+	 */
+	private boolean _warnRefusal = true;
+
 	/** The mentions the editor offers by their trigger characters, see {@link #setMentions(List)}. */
 	private Map<String, Mention> _mentions = Map.of();
 
@@ -885,11 +891,23 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			SafeHTML.getInstance().checkDisplay(clientHtml);
 			return clientHtml;
 		} catch (I18NException ex) {
-			Object object = editedObject();
-			Logger.warn("The HTML safety check refuses the stored text of the editor '" + getID() + "'"
-				+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.",
-				ReactWysiwygControl.class);
+			reportRefusal();
 			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
+		}
+	}
+
+	/**
+	 * Logs that the stored text is shown as plain text, without the text.
+	 */
+	private void reportRefusal() {
+		Object object = editedObject();
+		String message = "The HTML safety check refuses the stored text of the editor '" + getID() + "'"
+			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.";
+		if (_warnRefusal) {
+			_warnRefusal = false;
+			Logger.warn(message, ReactWysiwygControl.class);
+		} else {
+			Logger.debug(message, ReactWysiwygControl.class);
 		}
 	}
 

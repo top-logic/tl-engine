@@ -233,6 +233,23 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	}
 
 	/**
+	 * A renderer that writes a control for each value logs a refused stored text at the debug
+	 * level, so that a table of such texts does not fill the log with warnings.
+	 */
+	public void testRendererLogsNoWarning() throws IOException {
+		StringWriter buffer = new StringWriter();
+		CollectingLogListener warnings = new CollectingLogListener(Set.of(Level.WARN), true);
+		try {
+			HTMLRenderer.INSTANCE.write(displayContext(), new TagWriter(buffer), new StructuredText(CDATA_SECTION));
+		} finally {
+			warnings.deactivate();
+		}
+		assertEquals(0, warnings.getLogEntries().size());
+		Element frame = Jsoup.parse(buffer.toString()).selectFirst(".immutableSourceCodeFrame");
+		assertEquals(CDATA_SECTION, frame.wholeText());
+	}
+
+	/**
 	 * Sends the given text from the editor, as the client does, and gives the stored text,
 	 * <code>null</code> if nothing is stored.
 	 */

@@ -593,6 +593,28 @@ describe('a tooltip shown by a tap', () => {
     expect(shownTooltip()).toBeNull();
   });
 
+  it('keeps its close rules when the finger touches it, also an interactive one', async () => {
+    answers.set('help.tooltip', { text: DESCRIPTION, interactive: true });
+    await tap(label(LABEL, 'key:help.tooltip', false));
+    const shown = tooltip();
+    const id = nextPointerId++;
+    await act(async () => {
+      shown.dispatchEvent(pointer('pointerover', 'touch', id));
+      shown.dispatchEvent(pointer('pointerdown', 'touch', id));
+      shown.dispatchEvent(pointer('pointerup', 'touch', id));
+      shown.dispatchEvent(pointer('pointerout', 'touch', id));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(body()).toBe(DESCRIPTION);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAP_SHOW_MS);
+    });
+    expect(shownTooltip()).toBeNull();
+  });
+
   it('closes when the document scrolls', async () => {
     await tap(label(LABEL, 'text:' + DESCRIPTION, false));
 

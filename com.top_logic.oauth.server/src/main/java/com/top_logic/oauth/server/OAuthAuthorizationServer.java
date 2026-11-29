@@ -928,12 +928,17 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * @return The URI to send the browser to: the redirect URI of the request with the code and the
 	 *         state of the client.
 	 * @throws OAuthException
-	 *         If the person is not logged in, or the pending authorization does not exist (any more)
-	 *         or expired.
+	 *         If the person is not logged in, is an {@link Person#isAgentAccount() agent account}, or
+	 *         the pending authorization does not exist (any more) or expired.
 	 */
 	public URI approve(String pendingId, Person owner) throws OAuthException {
 		if (owner == null || PersonManager.getManager().isAnonymous(owner)) {
 			throw new OAuthException(OAuth2Error.ACCESS_DENIED, I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN);
+		}
+		if (owner.isAgentAccount()) {
+			// An agent account never logs in, so it gets no grant either, also not through a script
+			// tool of one of its runs.
+			throw new OAuthException(OAuth2Error.ACCESS_DENIED, I18NConstants.ERROR_CONSENT_OF_AGENT_ACCOUNT);
 		}
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_ISSUE_CODE)) {
 			OAuthPendingAuthorization pending = livePending(pendingId);
@@ -1253,8 +1258,9 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * @param resource
 	 *        The resource URI of the endpoint the request is for.
 	 * @throws OAuthException
-	 *         {@link BearerTokenError#INVALID_TOKEN} if the token is unknown, revoked, expired or
-	 *         issued for another resource.
+	 *         {@link BearerTokenError#INVALID_TOKEN} if the token is unknown, revoked, expired,
+	 *         issued for another resource, or the grant belongs to an
+	 *         {@link Person#isAgentAccount() agent account}.
 	 */
 	public OAuthGrant authenticate(String presented, String resource) throws OAuthException {
 		if (!SecretTokens.hasFormat(ACCESS_TOKEN_PREFIX, presented)) {
@@ -1272,6 +1278,10 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (!normalizeResource(grant.getResource()).equals(normalizeResource(resource))) {
 			throw new OAuthException(BearerTokenError.INVALID_TOKEN,
 				I18NConstants.ERROR_ACCESS_TOKEN_FOR_OTHER_RESOURCE__RESOURCE.fill(resource));
+		}
+		if (grant.getOwner().isAgentAccount()) {
+			// A grant made before its owner became an agent account.
+			throw new OAuthException(BearerTokenError.INVALID_TOKEN, I18NConstants.ERROR_ACCESS_TOKEN_OF_AGENT_ACCOUNT);
 		}
 		try {
 			touch(grant, now);

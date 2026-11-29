@@ -53,6 +53,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_ACCESS_TOKEN_EXPIRED;
 
 	/**
+	 * @en The personal access token belongs to an agent account. An agent account has no access token of its own.
+	 * @de Das persönliche Zugriffstoken gehört einem Agentenkonto. Ein Agentenkonto hat kein eigenes Zugriffstoken.
+	 */
+	public static ResKey ERROR_ACCESS_TOKEN_OF_AGENT_ACCOUNT;
+
+	/**
 	 * An endpoint serves nobody because no authentication is configured for it.
 	 *
 	 * @en The endpoint {0} is not available: this application configures no authentication for it,

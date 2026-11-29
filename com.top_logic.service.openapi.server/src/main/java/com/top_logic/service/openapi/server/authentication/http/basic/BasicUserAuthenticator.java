@@ -14,6 +14,10 @@ import com.top_logic.util.TLContext;
 
 /**
  * {@link Authenticator} that authenticates system users against the built-in password database.
+ *
+ * <p>
+ * An {@link Person#isAgentAccount() agent account} never logs in, so its password admits nobody.
+ * </p>
  */
 public class BasicUserAuthenticator extends BasicAuthenticator {
 
@@ -35,7 +39,11 @@ public class BasicUserAuthenticator extends BasicAuthenticator {
 			if (!authenticated) {
 				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
 			}
-			
+			// Only after the password was verified, so that the answer discloses nothing to a stranger.
+			if (person.isAgentAccount()) {
+				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_AGENT_ACCOUNT);
+			}
+
 			return person;
 		});
 	}

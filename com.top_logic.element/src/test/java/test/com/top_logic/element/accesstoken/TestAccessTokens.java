@@ -17,12 +17,15 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.util.ElementWebTestSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.element.accesstoken.I18NConstants;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
@@ -219,6 +222,21 @@ public class TestAccessTokens extends BasicTestCase {
 			fail("A permission that binds to the session requires a session.");
 		} catch (IllegalArgumentException ex) {
 			// Expected.
+		}
+	}
+
+	/** An agent account gets no token of its own. */
+	public void testNoTokenForAnAgentAccount() {
+		Person agent = TestPerson.createPerson("accessTokenAgent");
+		try {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				agent.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+				tx.commit();
+			}
+			assertRefused(I18NConstants.ERROR_AGENT_ACCOUNT_TOKEN,
+				() -> _created.add(AccessTokens.create(agent, "agent", null, List.of(A), null).token()));
+		} finally {
+			TestPerson.deletePersonAndUser(agent);
 		}
 	}
 

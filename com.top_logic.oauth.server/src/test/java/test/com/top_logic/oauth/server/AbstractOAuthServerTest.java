@@ -262,6 +262,28 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	}
 
 	/**
+	 * Creates an agent account with the given login name.
+	 */
+	protected static Person createAgentAccount(String name) {
+		try (Transaction tx = kb().beginTransaction()) {
+			Person result = Person.create(kb(), name, null);
+			result.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			tx.commit();
+			return result;
+		}
+	}
+
+	/**
+	 * Deletes the given account.
+	 */
+	protected static void deleteAccount(Person account) {
+		try (Transaction tx = kb().beginTransaction()) {
+			account.tDelete();
+			tx.commit();
+		}
+	}
+
+	/**
 	 * Moves the expiry of the stored access or refresh token into the past.
 	 */
 	protected static void expireToken(String plain) {

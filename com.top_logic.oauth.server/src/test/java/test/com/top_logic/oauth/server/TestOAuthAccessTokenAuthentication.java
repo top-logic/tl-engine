@@ -26,6 +26,8 @@ import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.oauth.server.I18NConstants;
 import com.top_logic.oauth.server.OAuthAccessTokenAuthentication;
@@ -106,6 +108,27 @@ public class TestOAuthAccessTokenAuthentication extends AbstractOAuthServerTest 
 			fail("Only a grant can be revoked.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_NOT_A_GRANT, ex.getErrorKey());
+		}
+	}
+
+	/**
+	 * A token of a grant whose owner is an agent account is refused, also when the grant was made
+	 * before the account became an agent account.
+	 */
+	public void testTokenOfAnAgentAccount() throws Exception {
+		Tokens tokens = signIn(register(REDIRECT_URI));
+		OAuthGrant grant = grantOf(tokens.getAccessToken().getValue());
+		Person agent = createAgentAccount("oauthTokenAgent");
+		try {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				grant.setOwner(agent);
+				tx.commit();
+			}
+
+			assertRefused(RESOURCE_PATH, tokens.getBearerAccessToken(), BearerTokenError.INVALID_TOKEN);
+		} finally {
+			server().revoke(grant);
+			deleteAccount(agent);
 		}
 	}
 

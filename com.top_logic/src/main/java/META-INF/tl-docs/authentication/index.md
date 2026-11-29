@@ -52,6 +52,13 @@ refusal comes only after the identity is established. `SessionService.loginUser`
 ends its running sessions. An agent account is never the acting person of a call
 (`ActingPerson.require()`).
 
+An agent account also holds no token of its own: `AccessTokens.create` refuses it as owner of a
+personal access token, the OAuth server of the application refuses its consent, and a personal
+access token or an OAuth grant whose owner became an agent account later is refused at use. The
+HTTP Basic login of the OpenAPI server (`BasicUserAuthenticator`) refuses the password of an agent
+account. A credential of another system that names an agent account, for example an API key with
+`user-id` of an endpoint, is no login: the request acts as the agent account.
+
 Only an administrator changes the mark and the responsible person of an agent account
 (`tl.accounts:Person#responsiblePerson`): their model rights grant `Write` to no role. A commit that
 makes an agent account an administrator, or an agent account the responsible person of an account,

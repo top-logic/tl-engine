@@ -25,7 +25,8 @@ import com.top_logic.util.TLContext;
  * A token with {@value #UI_OBSERVE_PERMISSION} lets the agent read the session the token was issued
  * from, a token with {@value #UI_ACT_PERMISSION} (which includes the former) lets it act in that
  * session as well. Both permissions bind to that session. A token without one of them, an
- * unknown, revoked or expired token, and a token of a deleted account admit nobody. Every admission
+ * unknown, revoked or expired token, and a token of a deleted account or of an agent account admit
+ * nobody. Every admission
  * is recorded on the token, so its owner sees that an agent is using it.
  * </p>
  *
@@ -78,7 +79,7 @@ public class AccessTokenAuthenticator extends AbstractConfiguredInstance<AccessT
 				return null;
 			}
 			Person owner = token.getOwner();
-			if (owner == null || !owner.tValid()) {
+			if (owner == null || !owner.tValid() || AccessTokens.isOfAgentAccount(token)) {
 				return null;
 			}
 

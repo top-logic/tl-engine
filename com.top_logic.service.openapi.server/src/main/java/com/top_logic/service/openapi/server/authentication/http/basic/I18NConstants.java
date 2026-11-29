@@ -24,6 +24,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey AUTH_FAILED_WRONG_AUTHENTICATION_DATA;
 
 	/**
+	 * @en This account is the account of an agent and cannot log in with its password.
+	 */
+	public static ResKey AUTH_FAILED_AGENT_ACCOUNT;
+
+	/**
 	 * @en Invalid authentication data for scheme basic.
 	 */
 	public static ResKey AUTH_FAILED_NO_BASIC_AUTH;

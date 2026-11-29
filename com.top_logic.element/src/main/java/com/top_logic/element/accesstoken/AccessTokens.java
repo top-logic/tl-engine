@@ -136,11 +136,15 @@ public final class AccessTokens {
 	 *        permissions {@link AccessTokenPermissions#isBindingSession(Collection) binds to the
 	 *        session}, and required then.
 	 * @throws TopLogicException
-	 *         If the name is empty, the validity is not positive, no permission is given or a
-	 *         permission is not offered by the application.
+	 *         If the owner is an {@link Person#isAgentAccount() agent account}, the name is empty,
+	 *         the validity is not positive, no permission is given or a permission is not offered
+	 *         by the application.
 	 */
 	public static Created create(Person owner, String name, Integer validForDays, Collection<String> permissions,
 			String sessionKey) {
+		if (owner.isAgentAccount()) {
+			throw new TopLogicException(I18NConstants.ERROR_AGENT_ACCOUNT_TOKEN);
+		}
 		if (name == null || name.isBlank()) {
 			throw new TopLogicException(I18NConstants.ERROR_TOKEN_NAME_MISSING);
 		}
@@ -244,6 +248,20 @@ public final class AccessTokens {
 	public static boolean isExpired(AccessToken token, Instant now) {
 		Date expiresAt = token.getExpiresAt();
 		return expiresAt != null && !now.isBefore(expiresAt.toInstant());
+	}
+
+	/**
+	 * Whether {@code token} is refused because its owner is an {@link Person#isAgentAccount() agent
+	 * account}.
+	 *
+	 * <p>
+	 * An agent account never logs in, so it holds no token of its own. A token created before its
+	 * owner became an agent account is refused from then on.
+	 * </p>
+	 */
+	public static boolean isOfAgentAccount(AccessToken token) {
+		Person owner = token.getOwner();
+		return owner != null && owner.isAgentAccount();
 	}
 
 	/**

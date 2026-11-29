@@ -48,6 +48,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_UNKNOWN_PERMISSION__NAME;
 
+	/**
+	 * @en An agent account cannot have an access token of its own.
+	 * @de Ein Agentenkonto kann kein eigenes Zugriffstoken haben.
+	 */
+	public static ResKey ERROR_AGENT_ACCOUNT_TOKEN;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

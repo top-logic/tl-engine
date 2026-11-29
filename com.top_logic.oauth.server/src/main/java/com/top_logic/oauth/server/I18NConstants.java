@@ -314,6 +314,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_ACCESS_TOKEN_FOR_OTHER_RESOURCE__RESOURCE;
 
 	/**
+	 * @en The access token belongs to an agent account. An agent account holds no token of its own.
+	 * @de Das Access-Token gehört einem Agentenkonto. Ein Agentenkonto hat kein eigenes Token.
+	 */
+	public static ResKey ERROR_ACCESS_TOKEN_OF_AGENT_ACCOUNT;
+
+	/**
 	 * @en Register OAuth client
 	 * @de OAuth-Client registrieren
 	 */
@@ -450,6 +456,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Nur ein angemeldetes Konto kann einen Client autorisieren.
 	 */
 	public static ResKey ERROR_CONSENT_WITHOUT_LOGIN;
+
+	/**
+	 * @en An agent account cannot authorize a client.
+	 * @de Ein Agentenkonto kann keinen Client autorisieren.
+	 */
+	public static ResKey ERROR_CONSENT_OF_AGENT_ACCOUNT;
 
 	/**
 	 * @en Sign-in not possible

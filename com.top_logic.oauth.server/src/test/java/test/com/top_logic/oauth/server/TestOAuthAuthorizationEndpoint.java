@@ -31,6 +31,7 @@ import com.nimbusds.oauth2.sdk.util.URLUtils;
 
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.oauth.server.AuthorizationRefusal;
 import com.top_logic.oauth.server.I18NConstants;
 import com.top_logic.oauth.server.OAuthAuthorizationServer;
@@ -306,6 +307,23 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		assertRefused(I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN, () -> server().approve(pending, null));
 		// Still pending.
 		assertNotNull(server().pendingAuthorization(pending));
+	}
+
+	/**
+	 * An agent account cannot allow a request, for example through a script tool of one of its runs.
+	 */
+	public void testApproveRefusesAgentAccount() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		String pending = pendingId(get(authorizePath(request(clientId, REDIRECT_URI, new CodeVerifier(),
+			resource(RESOURCE_PATH), new State(), CodeChallengeMethod.S256))));
+		Person agent = createAgentAccount("oauthConsentAgent");
+		try {
+			assertRefused(I18NConstants.ERROR_CONSENT_OF_AGENT_ACCOUNT, () -> server().approve(pending, agent));
+			// Still pending.
+			assertNotNull(server().pendingAuthorization(pending));
+		} finally {
+			deleteAccount(agent);
+		}
 	}
 
 	/**

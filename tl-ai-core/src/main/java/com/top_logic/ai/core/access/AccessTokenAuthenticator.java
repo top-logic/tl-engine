@@ -40,6 +40,11 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  * created for other endpoints only - to drive the user interface, say - is refused exactly like
  * an unknown one, so a client learns nothing about tokens it may not use here.
  * </p>
+ *
+ * <p>
+ * A token of an {@link Person#isAgentAccount() agent account} is refused: an agent account holds no
+ * token of its own, see {@link AccessTokens#isOfAgentAccount(AccessToken)}.
+ * </p>
  */
 public class AccessTokenAuthenticator implements Authenticator {
 
@@ -69,6 +74,9 @@ public class AccessTokenAuthenticator implements Authenticator {
 		Instant now = Instant.now();
 		if (AccessTokens.isExpired(token, now)) {
 			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_EXPIRED, "invalid_token");
+		}
+		if (AccessTokens.isOfAgentAccount(token)) {
+			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_OF_AGENT_ACCOUNT, "invalid_token");
 		}
 
 		try {

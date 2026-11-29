@@ -33,8 +33,10 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.view.agent.AccessTokenAuthenticator;
 import com.top_logic.layout.view.agent.AgentAccess;
@@ -163,6 +165,31 @@ public class TestAgentAccessTokens extends BasicTestCase {
 		}
 
 		assertEquals(HttpServletResponse.SC_UNAUTHORIZED, status(get(PATH_WINDOWS), created.plain()));
+	}
+
+	/**
+	 * A token of an agent account admits nobody, also when it was created before the account
+	 * became an agent account.
+	 */
+	public void testTokenOfAnAgentAccountAdmitsNobody() throws Exception {
+		AccessTokens.Created created = create(List.of(AccessTokenAuthenticator.UI_ACT_PERMISSION), SESSION_KEY);
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		Person agent;
+		try (Transaction tx = kb.beginTransaction()) {
+			agent = Person.create(kb, "agentTokenAccount", null);
+			agent.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			created.token().setOwner(agent);
+			tx.commit();
+		}
+		try {
+			assertEquals(HttpServletResponse.SC_UNAUTHORIZED, status(get(PATH_WINDOWS), created.plain()));
+		} finally {
+			try (Transaction tx = kb.beginTransaction()) {
+				created.token().tDelete();
+				agent.tDelete();
+				tx.commit();
+			}
+		}
 	}
 
 	private String token(List<String> permissions, String sessionKey) {

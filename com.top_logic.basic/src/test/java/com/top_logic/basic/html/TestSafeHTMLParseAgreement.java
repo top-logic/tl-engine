@@ -87,6 +87,8 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 		check.check("<p><img src=\"ref:image.png\" alt=\"x\" width=\"320\" height=\"180\" /></p>");
 		check.check("<p><span class=\"tlObjectWrapper\"><a class=\"tlObject\" data-section=\"s\" "
 			+ "href=\"?id=1&amp;type=Topic&amp;section=s\">Topic</a></span></p>");
+		check.check("<p><img src=\"data:image/png;base64,iVBORw0KGgo=\" /> <a href=\"mailto:a@example.com\">mail</a>"
+			+ " <a href=\"https://www.top-logic.com/a?b=c&amp;d=e\">link</a></p>");
 	}
 
 	/**
@@ -95,6 +97,24 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	public void testTLScriptElementWithEventAttribute() {
 		assertRefused("<p><script type=\"text/tlscript\" style=\"display:block\" "
 			+ "onanimationstart=\"window.tlProbe=1\">x</script></p>");
+	}
+
+	/**
+	 * A link is checked as the URL parser of the browser reads it: it removes tab and line breaks,
+	 * and leading spaces.
+	 */
+	public void testLinkWithControlCharacters() {
+		assertRefused("<p><a href=\"jav&#x09;ascript:window.tlProbe=1\">x</a></p>");
+		assertRefused("<p><a href=\"java&#x0A;script:window.tlProbe=1\">x</a></p>");
+		assertRefused("<p><a href=\"java&#x0D;script:window.tlProbe=1\">x</a></p>");
+		assertRefused("<p><a href=\" &#x09;javascript:window.tlProbe=1\">x</a></p>");
+	}
+
+	/**
+	 * The source of an element is checked as a link.
+	 */
+	public void testSourceWithScriptURL() {
+		assertRefused("<p><img src=\"javascript:window.tlProbe=1\" /></p>");
 	}
 
 	/**

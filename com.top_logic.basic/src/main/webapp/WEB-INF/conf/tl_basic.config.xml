@@ -61,6 +61,7 @@
 			<instance class="com.top_logic.basic.html.SafeHTML">
 				<attribute-checkers>
 					<attribute-checker name="href" class="com.top_logic.basic.html.LinkAttributeChecker" />
+					<attribute-checker name="src" class="com.top_logic.basic.html.LinkAttributeChecker" />
 				</attribute-checkers>
 				<allowed-attributes>
 					<attribute name="accesskey" />

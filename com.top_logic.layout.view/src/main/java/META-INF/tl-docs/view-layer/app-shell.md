@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the safe areas of a phone screen (viewport-fit=cover, env(safe-area-inset-*)), and the state marks for transitions.
 order: 80
 ---
 
@@ -37,6 +37,16 @@ order: 80
 `<session-timeout-notice/>` counts down to the end of the session and warns `lead-seconds` (300) before it. Every request that carries the session restarts the container's inactivity timeout, whatever servlet answers it - a React command, a page, a stylesheet, an application's own servlet - and the `SessionActivityFilter` of `tl-layout-react`, mapped to every request, tells the notice about each of them (`ReactWindowRegistry.noteActivity`). A servlet of an application therefore needs nothing of its own for the notice to count from its requests.
 
 An application that defines its whole shell itself writes `<app-shell config:override="true">` in its copy; the copy then takes the place of the shipped shell as a whole (channels of its `<view>` are still added to the shell's, which has none). `com.top_logic.demo.react`'s `app.view.xml` is a complete overlay example; `TestAppShellOverlay` pins the merge behavior.
+
+### The screen of a phone: safe areas
+
+The page fills the whole screen of a phone, also beside the notch and below the home indicator: `ViewServlet` writes `viewport-fit=cover` into the viewport meta tag. The browser then gives the areas that the page must not cover as `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`. The stylesheets of the design system keep text and controls out of these areas, and the backgrounds go to the edge of the screen:
+
+- the app bar at the top and at its sides, the bottom bar at the bottom and at its sides, the notices at their sides;
+- the content of the shell at its sides, and at the bottom when the shell has no footer. A sidebar that is the content of the shell extends its rail into this area, so that the rail goes to the edge and its items do not;
+- a drawer at the edge of the browser window, a maximized window, the margin of a window that is not maximized, the snackbar, a floating action button at the browser window, the full-screen image view and the login backdrop.
+
+On a device without such areas, all values are 0 and nothing changes. There is no configuration. A stylesheet of an application that puts an element of its own at an edge of the screen does the same, for example `padding-bottom: max(var(--tl-space-sm), env(safe-area-inset-bottom))` for a bar at the bottom.
 
 ## The sidebar: item kinds, badges and the rail chrome
 

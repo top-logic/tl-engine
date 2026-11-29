@@ -36,4 +36,14 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+  /* Sicherer Bereich (viewport-fit=cover): der Inhalt bleibt im Querformat neben der Notch. Kopf (AppBar) und Fuß
+     (BottomBar) halten ihren Rand selbst, damit ihre Fläche bis an den Rand reicht. Ohne sichere Bereiche ist env()
+     0. */
+  padding-right: env(safe-area-inset-right);
+  padding-left: env(safe-area-inset-left);
+}
+
+/* Ohne Fuß liegt der Inhalt am unteren Rand: er bleibt über dem Home-Balken. */
+.tl-app-shell:not(:has(> .tl-app-shell__footer)) > .tl-app-shell__content {
+  padding-bottom: env(safe-area-inset-bottom);
 }

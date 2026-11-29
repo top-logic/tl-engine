@@ -47,6 +47,7 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
 | Bewegung | `transform` über `--tl-duration-base`, kommend `--tl-easing-entrance`, gehend `--tl-easing-exit` |
 | Kopf | `tl-titlebar` |
 | Körper | Innenabstand `--tl-space-md` |
+| Sicherer Bereich am Viewport | Die Fläche reicht bis an den Rand; der Innenabstand der Schublade ist der sichere Bereich (`safe-area-inset-*`) ihrer Ränder: an der Seite oben, unten und ihre Seite, unten die beiden Seiten und unten. Die Breite bleibt. Im Behälter nichts. |
 | Ring im Behälter | innen, um `--tl-focus-offset` eingerückt |
 
 ## Attribute

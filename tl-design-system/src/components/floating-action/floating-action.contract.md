@@ -38,7 +38,7 @@ Das Control ist `TLFloatingAction` (`ReactFloatingActionControl`, `FloatingActio
 
 | Teil | Token |
 |---|---|
-| Lage | Abstand `--tl-space-md` zu Kante und Seite |
+| Lage | Abstand `--tl-space-md` zu Kante und Seite; am Fenster (`data-tl-anchor="viewport"`) ab dem sicheren Bereich (`safe-area-inset-*`, an der Seite der größere der beiden seitlichen) |
 | Ebene | `--tl-layer-overlay` |
 | Hauptknopf | `--tl-size-fab`, `--tl-radius-full`, `--tl-shadow-popover` |
 | Aktion | `--tl-size-fab-action`, `--tl-radius-full`, `--tl-surface-overlay`, `--tl-shadow-popover` |

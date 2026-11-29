@@ -47,7 +47,8 @@ Zwei Controls, ein Baustein: `TLDialog` (`ReactDialogControl`) rendert den Scrim
 
 | Teil | Token |
 |---|---|
-| Scrim | `--tl-surface-scrim`, Ebene `--tl-layer-overlay`; der Rand `--tl-space-lg` steckt in den Höchstmaßen der Fläche (`--tl-size-viewport-width` / `--tl-size-viewport-height` minus 2 × Rand), nicht im Scrim |
+| Scrim | `--tl-surface-scrim`, Ebene `--tl-layer-overlay`; der Rand `--tl-space-lg` steckt in den Höchstmaßen der Fläche (`--tl-size-viewport-width` / `--tl-size-viewport-height` minus 2 × Rand), nicht im Scrim; der Rand ist mindestens so breit wie der sichere Bereich (`safe-area-inset-*`) |
+| Sicherer Bereich, maximiert | Die Fläche reicht bis an den Rand; ihr Innenabstand ist der sichere Bereich (`safe-area-inset-*`), Kopf, Körper und Fuß stehen darin. |
 | Fläche | `--tl-surface-overlay`, Schrift `--tl-text-primary`, Rahmen `--tl-border-width-sm` `--tl-border-separator`, Ecke `--tl-radius-md`, Schatten `--tl-shadow-dialog` |
 | Kopf | `tl-titlebar` |
 | Fuß | Abstand `--tl-space-sm` `--tl-space-md`, Lücke `--tl-space-xs`, Linie oben `--tl-border-separator` |

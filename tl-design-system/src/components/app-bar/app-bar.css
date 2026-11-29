@@ -8,8 +8,11 @@
   align-items: center;
   gap: var(--tl-space-xs);
   box-sizing: border-box;
-  height: var(--tl-size-shell-bar);
-  padding: 0 var(--tl-space-sm);
+  /* Sicherer Bereich (viewport-fit=cover): die Fläche reicht bis an den Rand, der Inhalt bleibt unter der Notch und im
+     Querformat neben ihr. Ohne sichere Bereiche ist env() 0 und die Leiste wie vorher. */
+  height: calc(var(--tl-size-shell-bar) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(var(--tl-space-sm), env(safe-area-inset-right)) 0
+    max(var(--tl-space-sm), env(safe-area-inset-left));
   background: var(--tl-surface-layer);
   color: var(--tl-text-primary);
 }

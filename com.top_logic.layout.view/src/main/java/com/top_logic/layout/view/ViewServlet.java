@@ -1317,9 +1317,12 @@ public class ViewServlet extends TopLogicServlet {
 		// The theme switch, put into effect before the first paint: a page carrying no theme yet
 		// follows the operating system's appearance preference.
 		themes.writeThemeScript(out);
+		// viewport-fit=cover: on a phone with a notch, the page fills the whole screen instead of
+		// leaving empty strips beside it. The stylesheets of the design system keep the text and the
+		// controls out of the safe areas (env(safe-area-inset-*)).
 		out.beginBeginTag(HTMLConstants.META);
 		out.writeAttribute("name", "viewport");
-		out.writeAttribute("content", "width=device-width, initial-scale=1.0");
+		out.writeAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover");
 		out.endEmptyTag();
 		out.beginBeginTag(HTMLConstants.TITLE);
 		out.endBeginTag();

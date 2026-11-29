@@ -32,6 +32,9 @@ Das Control ist `TLAppShell` (`ReactAppShellControl`).
 
 Keine Fläche, kein Maß der Shell selbst; Kopf und Fuß bringen ihre (`--tl-size-shell-bar`).
 
+Sicherer Bereich: der Inhalt hat seitlich den Innenabstand `safe-area-inset-left` / `-right`, ohne Fuß auch unten
+`safe-area-inset-bottom`. Kopf und Fuß halten ihren Rand selbst, damit ihre Fläche bis an den Rand reicht.
+
 ## Attribute
 
 | Attribut | Wann |

@@ -3,6 +3,10 @@
    Balken ein role="button"; den Ring gibt base.css jedem [tabindex]. */
 
 .tl-notice-bar {
+  /* Sicherer Bereich (viewport-fit=cover): der Balken reicht bis an den Rand, der Text im Querformat nicht unter die
+     Notch. */
+  padding-right: max(var(--tl-space-md), env(safe-area-inset-right));
+  padding-left: max(var(--tl-space-md), env(safe-area-inset-left));
   border-radius: 0;
   border-block-start-width: 0;
   border-inline-end-width: 0;

@@ -37,6 +37,25 @@
   transform: translateY(100%);
 }
 
+/* Sicherer Bereich (viewport-fit=cover): eine Schublade am Viewport reicht mit ihrer Fläche bis an den Rand und hält
+   mit ihrem Innenabstand die Bereiche ihrer Ränder frei: an der Seite oben, unten und ihre Seite, unten die beiden
+   Seiten und unten. Ihre Breite bleibt, der Inhalt rückt ein. Im Behälter hält der Behälter den Bereich frei. Ohne
+   sichere Bereiche ist env() 0. */
+.tl-drawer--start:not(.tl-drawer--container),
+.tl-drawer--end:not(.tl-drawer--container) {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tl-drawer--start:not(.tl-drawer--container) { padding-left: env(safe-area-inset-left); }
+.tl-drawer--end:not(.tl-drawer--container) { padding-right: env(safe-area-inset-right); }
+.tl-drawer--start:not(.tl-drawer--container):dir(rtl) { padding-right: env(safe-area-inset-right); padding-left: 0; }
+.tl-drawer--end:not(.tl-drawer--container):dir(rtl) { padding-right: 0; padding-left: env(safe-area-inset-left); }
+
+.tl-drawer--bottom:not(.tl-drawer--container) {
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
 /* Offen: an seinem Platz, kommend mit der Eingangskurve. Den Schatten trägt nur die offene Schublade: geschlossen
    steht sie genau außerhalb des Randes, und ihr Schatten risse sonst in die Seite. */
 .tl-drawer[data-tl-state~="open"] {

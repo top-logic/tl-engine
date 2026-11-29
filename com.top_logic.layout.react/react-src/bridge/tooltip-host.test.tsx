@@ -592,6 +592,26 @@ describe('a tooltip shown by a tap', () => {
     });
     expect(shownTooltip()).toBeNull();
   });
+
+  it('closes when the document scrolls', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+
+    await act(async () => {
+      document.dispatchEvent(new Event('scroll'));
+    });
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('stays when a container beside the tapped element scrolls', async () => {
+    const other = document.createElement('div');
+    control.append(other);
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+
+    await act(async () => {
+      other.dispatchEvent(new Event('scroll'));
+    });
+    expect(body()).toBe(DESCRIPTION);
+  });
 });
 
 describe('a mouse', () => {

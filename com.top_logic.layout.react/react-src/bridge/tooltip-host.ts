@@ -287,15 +287,22 @@ function onPointerCancel(e: PointerEvent): void {
 }
 
 /**
- * Closes the tooltip of a tap when the page scrolls, and drops one still opening: it would float over
- * content that is no longer the one tapped. A tooltip shown by hovering follows the pointer instead.
+ * Closes the tooltip of a tap when the document or a container around its anchor scrolls, and drops
+ * one still opening: it would float over content that is no longer the one tapped. A container
+ * beside the anchor scrolling (a list that moves on by itself) leaves it alone. A tooltip shown by
+ * hovering follows the pointer instead.
  */
-function onScroll(): void {
-  if (_openingTap) cancelOpen();
-  if (!_active?.tapped) return;
+function onScroll(e: Event): void {
+  if (_openingTap && movesAnchor(e, _openingTap)) cancelOpen();
+  if (!_active?.tapped || !movesAnchor(e, _active.anchor)) return;
   cancelClose();
   _active = null;
   renderActive();
+}
+
+/** Whether the given scroll moves the given anchor: the document or a container around it scrolls. */
+function movesAnchor(e: Event, anchor: Element): boolean {
+  return e.target instanceof Node && e.target.contains(anchor);
 }
 
 /**

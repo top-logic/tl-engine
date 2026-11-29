@@ -1,6 +1,7 @@
 import {
   React, useTLState, useTLCommand, useI18N, startPointerDrag, rootClassName, stateAttr, tooltipProps, usePart,
   useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT,
+  useScrollStrip,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { useRovingFocus } from './useRovingFocus';
@@ -230,9 +231,16 @@ const GRANULARITIES: { key: Granularity; label: keyof typeof I18N_KEYS }[] = [
   { key: 'YEAR', label: 'js.calendar.year' },
 ];
 
+/** The chosen segment of the view choice. */
+function chosenSegment(bar: HTMLElement): Element | null {
+  return bar.querySelector('[aria-checked="true"]');
+}
+
 /**
  * The choice of the view: a radio group of segments. Exactly the chosen segment is in the tab
  * order; the arrows choose the next or previous view, as in every radio group (TLSegmentedChoice).
+ * Where the bar scrolls (touch-only devices, choice.css), it keeps the chosen and the focused
+ * segment in view, as TLSegmentedChoice does.
  */
 const ViewChoice: React.FC<{
   granularity: Granularity;
@@ -241,6 +249,7 @@ const ViewChoice: React.FC<{
 }> = ({ granularity, i18n, send }) => {
   const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const chosen = GRANULARITIES.findIndex((g) => g.key === granularity);
+  const strip = useScrollStrip({ revealKey: chosen, target: chosenSegment });
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     let step = 0;
@@ -257,12 +266,21 @@ const ViewChoice: React.FC<{
     const focused = segmentRefs.current.indexOf(e.target as HTMLButtonElement);
     const from = focused >= 0 ? focused : chosen;
     const next = (from + step + GRANULARITIES.length) % GRANULARITIES.length;
-    segmentRefs.current[next]?.focus();
+    // Without scrolling: the bar reveals the focused segment by itself, a focus scrolling into view
+    // would scroll every ancestor as well.
+    segmentRefs.current[next]?.focus({ preventScroll: true });
     send('switchGranularity', { granularity: GRANULARITIES[next].key });
   };
 
   return (
-    <div className="tl-segmented" role="radiogroup" aria-label={i18n['js.calendar.view']} onKeyDown={onKeyDown}>
+    <div
+      ref={strip.listRef}
+      className="tl-segmented"
+      role="radiogroup"
+      aria-label={i18n['js.calendar.view']}
+      onKeyDown={onKeyDown}
+      onFocus={(e) => strip.reveal(e.target, true)}
+    >
       {GRANULARITIES.map((g, index) => (
         <button
           key={g.key}

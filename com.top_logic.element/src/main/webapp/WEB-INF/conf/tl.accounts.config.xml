@@ -58,6 +58,17 @@
 						<!-- Deny writing for all. -->
 						<grant operation="Write"/>
 					</part>
+					<!--
+						The mark of an agent account and its responsible person decide which account a run
+						without a person acts as. Deny writing for all, so that only an administrator
+						changes them.
+					-->
+					<part name="tl.accounts:Person#agentAccount">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#responsiblePerson">
+						<grant operation="Write"/>
+					</part>
 					<!-- See the role AccessTokenOwner above. -->
 					<class name="tl.accounts:AccessToken">
 						<grant

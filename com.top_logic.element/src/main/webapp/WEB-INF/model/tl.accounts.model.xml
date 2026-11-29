@@ -519,6 +519,35 @@
 						</dynamic-visibility>
 					</annotations>
 				</property>
+				<property name="agentAccount"
+					type="tl.core:Boolean"
+				>
+					<annotations>
+						<delete-protected/>
+						<!-- Changed only by an administrator: the write grant in tl.accounts.config.xml. -->
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
+						</dynamic-visibility>
+						<constraints>
+							<constraint class="com.top_logic.knowledge.wrap.person.AgentAccountNoAdministrator"/>
+						</constraints>
+					</annotations>
+				</property>
+				<reference name="responsiblePerson"
+					kind="forwards"
+					type="Person"
+				>
+					<annotations>
+						<delete-protected/>
+						<!-- Changed only by an administrator: the write grant in tl.accounts.config.xml. -->
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
+						</dynamic-visibility>
+						<constraints>
+							<constraint class="com.top_logic.knowledge.wrap.person.ResponsiblePersonNoAgentAccount"/>
+						</constraints>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 		<class name="PersistentView">

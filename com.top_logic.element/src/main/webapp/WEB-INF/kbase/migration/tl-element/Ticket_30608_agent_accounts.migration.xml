@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Adds the mark of an agent account and its responsible person to the accounts. An existing account
+	is no agent account and has no responsible person.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30608_agent_accounts"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30565_composition_container_ends"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<create-property name="tl.accounts:Person#agentAccount"
+			type="tl.core:Boolean"
+		>
+			<annotations>
+				<delete-protected/>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
+				</dynamic-visibility>
+				<constraints>
+					<constraint class="com.top_logic.knowledge.wrap.person.AgentAccountNoAdministrator"/>
+				</constraints>
+			</annotations>
+		</create-property>
+		<reorder-part name="tl.accounts:Person#agentAccount"/>
+		<create-reference name="tl.accounts:Person#responsiblePerson"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<delete-protected/>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
+				</dynamic-visibility>
+				<constraints>
+					<constraint class="com.top_logic.knowledge.wrap.person.ResponsiblePersonNoAgentAccount"/>
+				</constraints>
+			</annotations>
+		</create-reference>
+		<reorder-part name="tl.accounts:Person#responsiblePerson"/>
+	</processors>
+	<post-processors/>
+</migration>

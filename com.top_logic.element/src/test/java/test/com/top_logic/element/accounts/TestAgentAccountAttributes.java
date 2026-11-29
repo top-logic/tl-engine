@@ -1,0 +1,190 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.element.accounts;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.element.util.ElementWebTestSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
+
+import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.exception.I18NFailure;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.I18NConstants;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.boundsec.manager.AccessManager;
+
+/**
+ * Test of the mark {@link Person#isAgentAccount()} and the responsible person of an account: only
+ * an administrator writes them, an agent account is no administrator, and the responsible person is
+ * no agent account.
+ */
+public class TestAgentAccountAttributes extends BasicTestCase {
+
+	private static final String RESPONSIBLE_PERSON_ATTR = "responsiblePerson";
+
+	private static final String FIRST_NAME_ATTR = "firstName";
+
+	private Person _member;
+
+	private Person _administrator;
+
+	private Person _agent;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_member = TestPerson.createPerson("agentAttributesMember");
+		_administrator = TestPerson.createPerson("agentAttributesAdmin");
+		_agent = TestPerson.createPerson("agentAttributesAgent");
+		try (Transaction tx = kb().beginTransaction()) {
+			_administrator.setAdmin(true);
+			_agent.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			tx.commit();
+		}
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		ThreadContext.inSystemContext(TestAgentAccountAttributes.class, () -> {
+			try (Transaction tx = kb().beginTransaction()) {
+				for (Person account : new Person[] { _member, _administrator, _agent }) {
+					if (account.tValid()) {
+						account.tDelete();
+					}
+				}
+				tx.commit();
+			}
+		});
+		super.tearDown();
+	}
+
+	/**
+	 * The model rights let nobody but an administrator write the mark and the responsible person,
+	 * also not where the person may fill in the other attributes of an account.
+	 */
+	public void testOnlyAnAdministratorWritesTheMarkAndTheResponsiblePerson() {
+		ThreadContext.withSecurityChecks(true, () -> {
+			ModelAccessRights rights = ModelAccessRights.getInstance();
+			TLStructuredTypePart mark = part(Person.AGENT_ACCOUNT_ATTR);
+			TLStructuredTypePart responsible = part(RESPONSIBLE_PERSON_ATTR);
+
+			assertTrue("Without a grant of its own, the attribute follows the account.",
+				rights.isAllowedInitial(_member, _member, part(FIRST_NAME_ATTR), SimpleBoundCommandGroup.WRITE));
+			assertFalse(rights.isAllowedInitial(_member, _member, mark, SimpleBoundCommandGroup.WRITE));
+			assertFalse(rights.isAllowedInitial(_member, _member, responsible, SimpleBoundCommandGroup.WRITE));
+			assertFalse(rights.isAllowed(_member, _agent, mark, SimpleBoundCommandGroup.WRITE));
+			assertFalse(rights.isAllowed(_member, _agent, responsible, SimpleBoundCommandGroup.WRITE));
+
+			assertTrue(rights.isAllowed(_administrator, _agent, mark, SimpleBoundCommandGroup.WRITE));
+			assertTrue(rights.isAllowed(_administrator, _agent, responsible, SimpleBoundCommandGroup.WRITE));
+		});
+	}
+
+	/** An agent account cannot be an administrator, in whichever order the two are set. */
+	public void testAnAgentAccountIsNoAdministrator() {
+		assertRefused(I18NConstants.ERROR_AGENT_ACCOUNT_IS_ADMINISTRATOR, () -> _agent.setAdmin(true));
+		assertRefused(I18NConstants.ERROR_AGENT_ACCOUNT_IS_ADMINISTRATOR,
+			() -> _administrator.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true));
+		assertRefused(I18NConstants.ERROR_AGENT_ACCOUNT_IS_ADMINISTRATOR, () -> {
+			_member.setAdmin(true);
+			_member.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+		});
+		assertFalse(_agent.isAdmin());
+		assertFalse(_administrator.isAgentAccount());
+	}
+
+	/** The responsible person of an account is a person, never an agent account. */
+	public void testTheResponsiblePersonIsNoAgentAccount() {
+		Person other = TestPerson.createPerson("agentAttributesOtherAgent");
+		try {
+			try (Transaction tx = kb().beginTransaction()) {
+				other.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+				tx.commit();
+			}
+			assertRefused(I18NConstants.ERROR_RESPONSIBLE_PERSON_IS_AGENT_ACCOUNT__ACCOUNT.fill(other.getName()),
+				() -> _agent.tUpdate(part(RESPONSIBLE_PERSON_ATTR), other));
+
+			try (Transaction tx = kb().beginTransaction()) {
+				_agent.tUpdate(part(RESPONSIBLE_PERSON_ATTR), _member);
+				tx.commit();
+			}
+			assertSame(_member, _agent.tValue(part(RESPONSIBLE_PERSON_ATTR)));
+		} finally {
+			TestPerson.deletePersonAndUser(other);
+		}
+	}
+
+	/**
+	 * Asserts that the change made by the given job is refused at commit with the given reason, in
+	 * the chain of the exception or in the arguments of a message there.
+	 */
+	private static void assertRefused(ResKey reason, Runnable change) {
+		try (Transaction tx = kb().beginTransaction()) {
+			change.run();
+			tx.commit();
+		} catch (RuntimeException ex) {
+			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+				if (cause instanceof I18NFailure failure && mentions(failure.getErrorKey(), reason)) {
+					return;
+				}
+			}
+			throw new AssertionError("Refused for another reason than " + reason + ".", ex);
+		}
+		fail("The commit must be refused: " + reason);
+	}
+
+	private static boolean mentions(ResKey key, ResKey reason) {
+		if (key == null) {
+			return false;
+		}
+		if (key.equals(reason)) {
+			return true;
+		}
+		for (Object argument : key.arguments()) {
+			if (argument instanceof ResKey nested && mentions(nested, reason)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static TLStructuredTypePart part(String name) {
+		TLStructuredTypePart result = ((TLClass) Person.getPersonType()).getPart(name);
+		assertNotNull("No attribute '" + name + "' of accounts.", result);
+		return result;
+	}
+
+	private static KnowledgeBase kb() {
+		return PersistencyLayer.getKnowledgeBase();
+	}
+
+	/**
+	 * The suite of tests to execute.
+	 */
+	public static Test suite() {
+		Test suite = ServiceTestSetup.createSetup(new TestSuite(TestAgentAccountAttributes.class),
+			TLSecurityDeviceManager.Module.INSTANCE, PersonManager.Module.INSTANCE,
+			InitialRolesManager.Module.INSTANCE, AccessManager.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE);
+		return ElementWebTestSetup.createElementWebTestSetup(suite);
+	}
+
+}

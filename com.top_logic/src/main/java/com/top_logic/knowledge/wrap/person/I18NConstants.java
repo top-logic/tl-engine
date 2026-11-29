@@ -63,6 +63,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED;
 
+	/**
+	 * @en An agent account cannot be an administrator.
+	 */
+	public static ResKey ERROR_AGENT_ACCOUNT_IS_ADMINISTRATOR;
+
+	/**
+	 * @en The responsible person cannot be the agent account "{0}".
+	 */
+	public static ResKey1 ERROR_RESPONSIBLE_PERSON_IS_AGENT_ACCOUNT__ACCOUNT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

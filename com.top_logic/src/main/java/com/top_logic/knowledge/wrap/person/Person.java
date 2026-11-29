@@ -113,6 +113,13 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public static final String LOCKED_ATTR = "locked";
 
+	/**
+	 * The attribute "agentAccount" of type {@link #PERSON_TYPE}.
+	 *
+	 * @see #isAgentAccount()
+	 */
+	public static final String AGENT_ACCOUNT_ATTR = "agentAccount";
+
 	/** Full qualified name of the {@link TLType} of a {@link Person}. */
 	public static final String PERSON_TYPE = "tl.accounts:Person";
 
@@ -637,6 +644,17 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public void setLocked(boolean value) {
 		tSetDataBoolean(LOCKED_ATTR, value);
+	}
+
+	/**
+	 * Whether this account is an agent account: the account of an agent that runs without a person.
+	 *
+	 * <p>
+	 * An agent account is never an administrator. Only an administrator sets or clears the mark.
+	 * </p>
+	 */
+	public boolean isAgentAccount() {
+		return tGetDataBooleanValue(AGENT_ACCOUNT_ATTR);
 	}
 
 	/**

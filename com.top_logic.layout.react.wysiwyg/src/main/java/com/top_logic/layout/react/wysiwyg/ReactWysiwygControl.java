@@ -34,6 +34,7 @@ import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -106,7 +107,8 @@ import de.haumacher.msgbuf.data.DataObject;
  *
  * <p>
  * A text received from the client is stored only if it passes the application's HTML safety check
- * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}.
+ * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}. A stored text that the check refuses is
+ * shown as plain text.
  * </p>
  *
  * <p>
@@ -375,7 +377,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			+ "&windowName=" + context.getWindowName() + KEY_PARAM;
 
 		initShadowCopy();
-		putState(FieldState.VALUE__PROP, toClientHtml(extractHtml(_shadowCopy)));
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 
 		_insertChannel = insertChannel == null ? null : new DefaultViewChannel(insertChannel);
 		if (_insertChannel != null) {
@@ -647,7 +649,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			forgetTokens();
 		}
 		_shadowCopy = toStructuredText(newValue);
-		putState(FieldState.VALUE__PROP, toClientHtml(extractHtml(_shadowCopy)));
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 	}
 
 	/**
@@ -845,6 +847,31 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			}
 		}
 		return doc.body().html();
+	}
+
+	/**
+	 * The value the client shows for the given HTML of the stored text.
+	 *
+	 * <p>
+	 * The client puts the value into the page as HTML. A stored text can come from another source
+	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
+	 * Therefore, the text is checked again. A text that the check refuses is sent as plain text:
+	 * the reader sees its characters, and the browser builds no element from it. A link to an
+	 * object that the reader may not discover is masked also in the plain text.
+	 * </p>
+	 *
+	 * @see #toClientHtml(String)
+	 */
+	private String clientValue(String html) {
+		ResKey problem = htmlProblem(html);
+		if (problem == null) {
+			return toClientHtml(html);
+		}
+		Object object = editedObject();
+		Logger.warn("The HTML safety check refuses the stored text of the editor '" + getID() + "'"
+			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text: "
+			+ problem, ReactWysiwygControl.class);
+		return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
 	}
 
 	/**

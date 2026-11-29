@@ -443,11 +443,36 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 */
 	@SuppressWarnings("deprecation")
 	private void writeContents(DisplayContext context, TagWriter out, boolean tlObjectIcons) throws IOException {
-		String newSourceCode = resolveSourceCode(context, getSourceCode());
+		String newSourceCode = displayedSourceCode(context, getSourceCode());
 
 		out.writeContent(newSourceCode);
 	}
 	
+	/**
+	 * The HTML that shows the given stored text in the page.
+	 *
+	 * <p>
+	 * A stored text can come from another source than this editor, or from a time with an older
+	 * HTML safety check ({@link SafeHTML}). Therefore, the text is checked again before it goes
+	 * into the page. A text that the check refuses is shown as plain text: the reader sees its
+	 * characters, and the browser builds no element from it. A link to an object that the reader
+	 * may not discover is masked also in the plain text.
+	 * </p>
+	 *
+	 * @see #resolveSourceCode(DisplayContext, String)
+	 */
+	private String displayedSourceCode(DisplayContext context, String sourceCode) {
+		try {
+			SafeHTML.getInstance().check(sourceCode);
+		} catch (I18NException ex) {
+			Logger.warn("The HTML safety check refuses the stored text of the field '"
+				+ getFieldModel().getQualifiedName() + "', it is shown as plain text: " + ex.getErrorKey(),
+				StructuredTextControl.class);
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(sourceCode, null));
+		}
+		return resolveSourceCode(context, sourceCode);
+	}
+
 	/**
 	 * Change all resolved source attribute values for the appropriate image tags with the
 	 * corresponding linked source and remove all unused images.
@@ -693,7 +718,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			}
 
 			private String getContent(DisplayContext context) {
-				return resolveSourceCode(context, getSourceCode());
+				return displayedSourceCode(context, getSourceCode());
 			}
 
 			private String getSourceCode() {

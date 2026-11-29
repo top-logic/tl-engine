@@ -5,6 +5,7 @@
  */
 package com.top_logic.basic.html;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.exception.I18NException;
 
 /**
@@ -53,6 +54,7 @@ public interface HTMLChecker {
 	 * @throws I18NException
 	 *         If the given HTML contains content that is not guaranteed to be safe.
 	 */
+	@FrameworkInternal
 	default void checkDisplay(String html) throws I18NException {
 		check(html);
 	}

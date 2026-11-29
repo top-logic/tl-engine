@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedPolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Key;
@@ -52,6 +53,7 @@ public class SafeHTML extends ManagedClass {
 	 * also when it is empty.
 	 * </p>
 	 */
+	@FrameworkInternal
 	public static final Set<String> RAW_TEXT_ELEMENTS =
 		Set.of("style", "script", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript");
 

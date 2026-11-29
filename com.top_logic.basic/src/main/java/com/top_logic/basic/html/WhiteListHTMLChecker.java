@@ -79,10 +79,8 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * Checks the given text as XML and as the HTML parser of a browser reads it.
 	 *
 	 * <p>
-	 * The two readings can build different elements from the same text. For example, the browser
-	 * reads a CDATA section as a comment that ends at the first <code>&gt;</code>, and it ends the
-	 * content of a <code>style</code> element at its end tag, also within a comment. A text passes
-	 * only if both readings contain only allowed elements and attributes.
+	 * The HTML parser of a browser can build other elements from a text than an XML parser.
+	 * Therefore, a text passes only if both readings contain only allowed elements and attributes.
 	 * </p>
 	 */
 	@Override

@@ -76,13 +76,16 @@ export const HOVER_DELAY_MS = 400;
 export const TAP_SHOW_MS = 5000;
 
 /**
- * The elements a tap acts on: the interactive ones, a tab, an entry of a tree, and every element a
- * tap selects, which says so by {@code aria-selected} (a table row, an option) - each only while the
+ * The elements a tap acts on: the interactive ones, editable content, the label of a field (which
+ * focuses the field or toggles a checkbox; its explanation stays reachable through the help icon of
+ * the field), the summary of a disclosure, a tab, an entry of a tree, and every element a tap
+ * selects, which says so by {@code aria-selected} (a table row, an option) - each only while the
  * user can operate it. A disabled or read-only element does nothing on a tap, and its tooltip often
  * says why: a tap shows it.
  */
-const ACTS_ON_TAP_SELECTOR = operableSelector(
-  INTERACTIVE_SELECTOR + ', [role="tab"], [role="treeitem"], [aria-selected]');
+const ACTS_ON_TAP_SELECTOR = operableSelector(INTERACTIVE_SELECTOR
+  + ', [contenteditable]:not([contenteditable="false"]), label[for], summary'
+  + ', [role="tab"], [role="treeitem"], [aria-selected]');
 
 const CLOSE_DELAY_MS_PASSIVE = 150;
 /**

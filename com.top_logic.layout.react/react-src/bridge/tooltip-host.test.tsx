@@ -478,6 +478,37 @@ describe('a tap on a touch screen', () => {
     }
   });
 
+  it('shows no tooltip on the label of a field, which focuses the field', async () => {
+    const caption = document.createElement('label');
+    caption.htmlFor = 'name-field';
+    caption.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+    caption.textContent = LABEL;
+    control.append(caption);
+    await tap(caption);
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('shows no tooltip on editable content or the summary of a disclosure', async () => {
+    for (const [tag, editable] of [['div', ''], ['div', 'plaintext-only'], ['summary', null]] as const) {
+      const element = document.createElement(tag);
+      if (editable != null) element.setAttribute('contenteditable', editable);
+      element.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+      element.textContent = LABEL;
+      control.append(element);
+      await tap(element);
+      expect(shownTooltip(), tag + ' ' + editable).toBeNull();
+    }
+  });
+
+  it('shows the tooltip of content that is explicitly not editable', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    element.setAttribute('contenteditable', 'false');
+    await tap(element);
+
+    expect(body()).toBe(DESCRIPTION);
+  });
+
   it('shows no tooltip on a cut-off text in a row that a tap selects', async () => {
     const row = document.createElement('div');
     row.setAttribute('role', 'row');

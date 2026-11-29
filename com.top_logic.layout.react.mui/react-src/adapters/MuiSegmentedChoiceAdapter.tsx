@@ -53,7 +53,8 @@ function pressedSegment(group: HTMLElement): Element | null {
  * segments keep their full labels on one line, and the group scrolls sideways in its frame. It is
  * a scroll strip as the tab strip is (useScrollStrip): it keeps the chosen segment of a field
  * choosing one in view, the first chosen one when it appears, and each segment that gets the
- * focus. Where the group does not scroll, this changes nothing.</p>
+ * focus. Where the group does not scroll, this changes nothing. The group sits in the content of a
+ * form and leaves the mouse wheel to it.</p>
  *
  * <p>Not reproduced: the radio keyboard pattern of a field choosing one (TLSegmentedChoice is one
  * tab stop whose arrow keys move the choice); the MUI group has no such mode. Not used: label,
@@ -67,7 +68,9 @@ const MuiSegmentedChoiceAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const multiSelect = state.multiSelect === true;
   // A field choosing several reveals its first chosen segment only when the group appears: a reveal
   // on each change would scroll away from the segment just pressed.
-  const strip = useScrollStrip({ revealKey: multiSelect ? undefined : value[0]?.value, target: pressedSegment });
+  const strip = useScrollStrip({
+    revealKey: multiSelect ? undefined : value[0]?.value, target: pressedSegment, wheel: false,
+  });
 
   if (state.hidden === true) {
     return null;

@@ -249,7 +249,7 @@ const ViewChoice: React.FC<{
 }> = ({ granularity, i18n, send }) => {
   const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const chosen = GRANULARITIES.findIndex((g) => g.key === granularity);
-  const strip = useScrollStrip({ revealKey: chosen, target: chosenSegment });
+  const strip = useScrollStrip({ revealKey: chosen, target: chosenSegment, wheel: false });
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     let step = 0;

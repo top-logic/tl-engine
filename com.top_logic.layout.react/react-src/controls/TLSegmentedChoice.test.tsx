@@ -217,6 +217,17 @@ describe('a segmented choice wider than its bar', () => {
     expect(scrolledTo()).toEqual([100]);
     expect(bar().scrollLeft).toBe(300);
   });
+
+  it('leaves a turn of the mouse wheel to the content around it', () => {
+    mountSegmented({ value: [OPTIONS[0]] });
+    const turn = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true });
+
+    act(() => { bar().dispatchEvent(turn); });
+
+    // The field sits in scrolled content: the page scrolls on, the bar stays.
+    expect(turn.defaultPrevented).toBe(false);
+    expect(bar().scrollLeft).toBe(0);
+  });
 });
 
 describe('a segmented choice that fits its bar', () => {

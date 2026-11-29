@@ -1,7 +1,9 @@
 /* Responsives Master-Detail — Spec 2026-10-16 Welle 4c §7 (Q18). Den Wechsel zwischen Split, Auswahl mit Drawer und
    Auswahl/Detail entscheidet der Server (DisplayClass der AppShell). Kompakt steht über dem Inhalt die Breadcrumb des
    Pakets (tl-breadcrumb) in einer Leiste. Der Behälter ist der Anker des Detail-Drawers (tl-drawer--container) und
-   beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht scrollen, auch nicht durch Fokus. */
+   beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht scrollen, auch nicht durch Fokus. Der Inhalt
+   ist eine begrenzte Region (tl-region): kompakt gibt er dem Detail seine Höhe wie die Split-Fläche breit, und ein
+   höherer Inhalt scrollt in ihm. */
 
 .tl-adaptive-detail {
   position: relative;
@@ -26,5 +28,5 @@
 .tl-adaptive-detail__content {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
 }

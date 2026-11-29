@@ -48,7 +48,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
           />
         </div>
       )}
-      <div className="tl-adaptive-detail__content">{!!content && <TLChild control={content} />}</div>
+      <div className="tl-adaptive-detail__content tl-region">{!!content && <TLChild control={content} />}</div>
       {overlay ? <TLChild control={overlay} /> : null}
     </div>
   );

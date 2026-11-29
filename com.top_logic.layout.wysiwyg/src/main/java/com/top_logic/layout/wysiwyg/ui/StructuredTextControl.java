@@ -28,6 +28,7 @@ import jakarta.servlet.http.Part;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 
@@ -454,16 +455,21 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * <p>
 	 * A stored text can come from another source than this editor, or from a time with an older
 	 * HTML safety check ({@link SafeHTML}). Therefore, the text is checked again before it goes
-	 * into the page. A text that the check refuses is shown as plain text: the reader sees its
-	 * characters, and the browser builds no element from it. A link to an object that the reader
-	 * may not discover is masked also in the plain text.
+	 * into the page, see {@link com.top_logic.basic.html.HTMLChecker#checkDisplay(String)}. A text
+	 * that the check refuses is shown as plain text: the reader sees its characters, and the
+	 * browser builds no element from it. A link to an object that the reader may not discover is
+	 * masked also in the plain text.
 	 * </p>
 	 *
-	 * @see #resolveSourceCode(DisplayContext, String)
+	 * <p>
+	 * The check reads the text in the form that {@link #resolveSourceCode(DisplayContext, String)}
+	 * writes it, before the download URLs of the images and the icons of the links are added: the
+	 * XML parser of this form can build other elements from a text than the readings of the check.
+	 * </p>
 	 */
 	private String displayedSourceCode(DisplayContext context, String sourceCode) {
 		try {
-			SafeHTML.getInstance().check(sourceCode);
+			SafeHTML.getInstance().checkDisplay(formatDocument(parseDocument(sourceCode)));
 		} catch (I18NException ex) {
 			Logger.warn("The HTML safety check refuses the stored text of the field '"
 				+ getFieldModel().getQualifiedName() + "', it is shown as plain text.",
@@ -602,9 +608,22 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	}
 
 	/**
+	 * The HTML of the given document.
+	 *
+	 * <p>
+	 * An element whose content the browser reads as raw text, see
+	 * {@link SafeHTML#RAW_TEXT_ELEMENTS}, is written with its end tag also when it is empty.
+	 * </p>
+	 *
 	 * @see #parseDocument(String)
 	 */
 	static String formatDocument(Document document) {
+		for (Element element : document.getAllElements()) {
+			if (element.childNodeSize() == 0 && SafeHTML.RAW_TEXT_ELEMENTS.contains(element.normalName())) {
+				// With content, the XML output writes an end tag instead of an empty-element tag.
+				element.appendChild(new TextNode(""));
+			}
+		}
 		return document.html();
 	}
 
@@ -759,16 +778,15 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
 			String newHtml = (String) newValue;
-			try {
-				SafeHTML.getInstance().check(newHtml);
-			} catch (I18NException ex) {
-				throw new I18NRuntimeException(I18NConstants.UNSAFE_HTML_ERROR, ex);
-			}
+			checkHtml(newHtml);
 			FormField fieldModel = formFieldControl.getFieldModel();
 			Document newGUIValue = parseDocument(newHtml);
 
 			StructuredText structuredText =
 				getUpdatedStructuredText(formFieldControl, newGUIValue, fieldModel);
+			// The XML parser of the stored form can build other elements from a text than the
+			// readings of the check, so the text is checked also as it is stored.
+			checkHtml(structuredText.getSourceCode());
 			Object clientValue;
 			if (((StructuredTextControl) formFieldControl).containsTextOnly()) {
 				clientValue = structuredText.getSourceCode();
@@ -776,6 +794,14 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 				clientValue = structuredText;
 			}
 			return clientValue;
+		}
+
+		private static void checkHtml(String html) {
+			try {
+				SafeHTML.getInstance().check(html);
+			} catch (I18NException ex) {
+				throw new I18NRuntimeException(I18NConstants.UNSAFE_HTML_ERROR, ex);
+			}
 		}
 
 		private StructuredText getUpdatedStructuredText(AbstractFormFieldControlBase formFieldControl,

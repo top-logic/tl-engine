@@ -22,6 +22,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.parser.Parser;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -86,11 +87,28 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 */
 	@Override
 	public void check(String html) throws I18NException {
-		checkXML(html);
+		checkXML(html, true);
 		checkBrowserReading(html);
 	}
 
-	private void checkXML(String html) throws I18NException {
+	/**
+	 * Checks the given text as the HTML parser of a browser reads it, and the elements and
+	 * attributes that the XML reading finds up to an error of the XML syntax.
+	 */
+	@Override
+	public void checkDisplay(String html) throws I18NException {
+		checkBrowserReading(html);
+		checkXML(html, false);
+	}
+
+	/**
+	 * Checks the given text as XML.
+	 *
+	 * @param wellFormed
+	 *        Whether a text that is no well-formed XML is refused. Otherwise, the check ends at the
+	 *        first error of the XML syntax.
+	 */
+	private void checkXML(String html, boolean wellFormed) throws I18NException {
 		try {
 			XMLStreamReader in =
 				XMLStreamUtil.getDefaultInputFactory().createXMLStreamReader(new StringReader(xml(html)));
@@ -118,7 +136,9 @@ class WhiteListHTMLChecker implements HTMLChecker {
 				in.close();
 			}
 		} catch (XMLStreamException ex) {
-			throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ex.getMessage()));
+			if (wellFormed) {
+				throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ex.getMessage()));
+			}
 		}
 	}
 
@@ -148,6 +168,12 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * </p>
 	 *
 	 * <p>
+	 * An element whose content the browser reads as raw text, see
+	 * {@link SafeHTML#RAW_TEXT_ELEMENTS}, must be closed by its own end tag within the text, so that
+	 * its content ends within the text.
+	 * </p>
+	 *
+	 * <p>
 	 * The names are checked as the XML reading checks them: a namespace declaration is no
 	 * attribute, and a name with a prefix, such as <code>xml:lang</code>, is checked by its local
 	 * part. For the browser, a name with a prefix names no element and no attribute that has a
@@ -155,12 +181,15 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * </p>
 	 */
 	private void checkBrowserReading(String html) throws I18NException {
-		Document document = Jsoup.parse(html);
+		Document document = Jsoup.parse(html, Parser.htmlParser().setTrackPosition(true));
 		for (Element element : document.getAllElements()) {
 			if (element == document) {
 				continue;
 			}
 			String name = element.normalName();
+			if (SafeHTML.RAW_TEXT_ELEMENTS.contains(name) && element.endSourceRange().isImplicit()) {
+				throw new UnsafeHTMLException(I18NConstants.MISSING_END_TAG.fill(name));
+			}
 			String tag = localName(name);
 			if (!isPageElement(document, element)) {
 				checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR));

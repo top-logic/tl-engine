@@ -7,6 +7,7 @@ package com.top_logic.basic.html;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedPolymorphicConfiguration;
@@ -40,6 +41,19 @@ public class SafeHTML extends ManagedClass {
 	 * the UI only for editing them in the HTML editor, not for executing them).
 	 */
 	public static final String TEXT_TLSSCRIPT_TYPE = "text/tlscript";
+
+	/**
+	 * Names of the elements whose content the HTML parser of a browser reads as raw text up to the
+	 * end tag of the element.
+	 *
+	 * <p>
+	 * The browser ignores the closing slash of an empty-element tag of such an element, for example
+	 * <code>&lt;style/&gt;</code>. An HTML output must therefore write the end tag of such an element
+	 * also when it is empty.
+	 * </p>
+	 */
+	public static final Set<String> RAW_TEXT_ELEMENTS =
+		Set.of("style", "script", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript");
 
 	/**
 	 * Configuration for {@link SafeHTML} specifying which attribute names, tag names and attribute

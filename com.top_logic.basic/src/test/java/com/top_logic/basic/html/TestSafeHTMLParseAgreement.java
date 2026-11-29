@@ -100,6 +100,16 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
+	 * An element whose content the browser reads as raw text must be closed by its own end tag, so
+	 * that it does not take a following text of the page as its content.
+	 */
+	public void testUnclosedRawTextElement() {
+		assertRefused("<p>a</p><style/>");
+		assertRefused("<p>a</p><style>p { color: red; }");
+		assertRefused("<p><script type=\"text/tlscript\">$x</p>");
+	}
+
+	/**
 	 * A link is checked as the URL parser of the browser reads it: it removes tab and line breaks,
 	 * and leading spaces.
 	 */
@@ -145,6 +155,35 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 		assertRefused("<p xmlns:x=\"urn:x\"><x:script type=\"text/tlscript\" onclick=\"window.tlProbe=1\">"
 			+ "Text</x:script></p>");
 		assertRefused("<p><!--><x:script type=\"text/tlscript\" onclick=\"window.tlProbe=1\">Text</x:script>--></p>");
+	}
+
+	/**
+	 * The check of a displayed text does not refuse a text only because it is no well-formed XML.
+	 */
+	public void testDisplayOfTextThatIsNoXML() throws I18NException {
+		String html = "<p>a & b<br>c</p><p>d<o:p></o:p>";
+		SafeHTML.getInstance().checkDisplay(html);
+		assertRefused(html);
+	}
+
+	/**
+	 * The check of a displayed text refuses what one of the readings refuses for an element or an
+	 * attribute.
+	 */
+	public void testDisplayRefusesElementsAndAttributes() {
+		assertDisplayRefused("<p><!--><img src=\"x\" " + HANDLER + ">--></p>");
+		assertDisplayRefused("<p><style><img src=\"x\" " + HANDLER + " /></style></p>");
+		assertDisplayRefused("<p>a & b<br><a href=\"&#x01;javascript:window.tlProbe=1\">x</a></p>");
+		assertDisplayRefused("<p>a & b</p><style>p { color: red; }");
+	}
+
+	private static void assertDisplayRefused(String html) {
+		try {
+			SafeHTML.getInstance().checkDisplay(html);
+		} catch (I18NException ex) {
+			return;
+		}
+		fail("Accepted for display: " + html);
 	}
 
 	private static void assertRefused(String html) {

@@ -866,23 +866,31 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * <p>
 	 * The client puts the value into the page as HTML. A stored text can come from another source
 	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
-	 * Therefore, the text is checked again, unless the editor applies no check, see
-	 * {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain text: the
-	 * reader sees its characters, and the browser builds no element from it. A link to an object
-	 * that the reader may not discover is masked also in the plain text.
+	 * Therefore, the HTML that the client receives is checked again, unless the editor applies no
+	 * check, see {@link #setCheckHtml(boolean)} and
+	 * {@link com.top_logic.basic.html.HTMLChecker#checkDisplay(String)}. A text that the check
+	 * refuses is sent as plain text: the reader sees its characters, and the browser builds no
+	 * element from it. A link to an object that the reader may not discover is masked also in the
+	 * plain text.
 	 * </p>
 	 *
 	 * @see #toClientHtml(String)
 	 */
 	private String clientValue(String html) {
-		if (!_checkHtml || htmlProblem(html) == null) {
-			return toClientHtml(html);
+		String clientHtml = toClientHtml(html);
+		if (!_checkHtml) {
+			return clientHtml;
 		}
-		Object object = editedObject();
-		Logger.warn("The HTML safety check refuses the stored text of the editor '" + getID() + "'"
-			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.",
-			ReactWysiwygControl.class);
-		return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
+		try {
+			SafeHTML.getInstance().checkDisplay(clientHtml);
+			return clientHtml;
+		} catch (I18NException ex) {
+			Object object = editedObject();
+			Logger.warn("The HTML safety check refuses the stored text of the editor '" + getID() + "'"
+				+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.",
+				ReactWysiwygControl.class);
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
+		}
 	}
 
 	/**

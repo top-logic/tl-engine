@@ -38,6 +38,26 @@ public interface HTMLChecker {
 	void check(String html) throws I18NException;
 
 	/**
+	 * Checks the given HTML before it is written into a page as it is, for example the stored text
+	 * of a display.
+	 * 
+	 * <p>
+	 * Other than {@link #check(String)}, this check does not refuse a text only because it is no
+	 * well-formed XML. A text passes if the HTML parser of a browser builds only allowed elements
+	 * and attributes from it, and if the XML reading finds no element or attribute that is not
+	 * allowed up to the first error of the XML syntax.
+	 * </p>
+	 * 
+	 * @param html
+	 *        The HTML string that is written into a page.
+	 * @throws I18NException
+	 *         If the given HTML contains content that is not guaranteed to be safe.
+	 */
+	default void checkDisplay(String html) throws I18NException {
+		check(html);
+	}
+
+	/**
 	 * Checks the given tag name.
 	 * 
 	 * @param tag

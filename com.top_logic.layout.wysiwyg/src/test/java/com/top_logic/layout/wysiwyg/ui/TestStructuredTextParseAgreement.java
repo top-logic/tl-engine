@@ -7,6 +7,7 @@ package com.top_logic.layout.wysiwyg.ui;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +16,7 @@ import junit.framework.Test;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
+import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -58,6 +60,23 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	private static final String ABRUPT_COMMENT = "<p><!--><img src=\"x\" " + HANDLER + ">--></p>";
 
 	private static final String PROCESSING_INSTRUCTION = "<p><?x > <img src=\"x\" " + HANDLER + "> ?></p>";
+
+	/**
+	 * A comment in a style element that starts with a closing angle bracket, and an end tag of the
+	 * paragraph in it.
+	 */
+	private static final String ABRUPT_COMMENT_IN_STYLE =
+		"<p><style><!--></p><img src=\"x\" " + HANDLER + ">--></style></p>";
+
+	/** A text that ends with an empty style element written as an empty-element tag. */
+	private static final String EMPTY_STYLE = "<p>a</p><style/>";
+
+	/** A text with an end tag of a style element in a comment, shown after {@link #EMPTY_STYLE}. */
+	private static final String STYLE_END_TAG_IN_COMMENT =
+		"<p><!--</style><img src=\"x\" " + HANDLER + ">--></p>";
+
+	/** A text with an element of an undeclared namespace prefix, which is no well-formed XML. */
+	private static final String UNDECLARED_PREFIX = "<p>Text<o:p></o:p></p>";
 
 	private static final String PLAIN_TEXT = "<p>text</p>";
 
@@ -168,17 +187,49 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	 * A changed value that the HTML check refuses is sent to the client as plain text.
 	 */
 	public void testUpdateRefusedTextAsPlainText() {
-		StringField field = FormFactory.newStringField("text");
-		field.setValue(PLAIN_TEXT);
-		StructuredTextControl control = new StructuredTextControl(field);
-		writeControl(control);
+		Element content = Jsoup.parseBodyFragment(update(ABRUPT_COMMENT)).body();
+		assertEquals(ABRUPT_COMMENT, content.wholeText());
+		assertEquals(0, content.childrenSize());
+	}
 
-		field.setValue(ABRUPT_COMMENT);
-		String update = update(control);
-		// The update holds the content as a JavaScript string within XML. There, the plain text has
-		// its characters as entities, and markup has its "<" as a JavaScript escape.
-		assertTrue(update, update.contains("&amp;lt;p&amp;gt;&amp;lt;!--&amp;gt;&amp;lt;img"));
-		assertFalse(update, update.contains("\\u003Cimg"));
+	/** Displays a stored comment in a style element that starts with a closing angle bracket. */
+	public void testDisplayAbruptCommentInStyle() {
+		assertNoEventHandler("Displayed", display(ABRUPT_COMMENT_IN_STYLE));
+	}
+
+	/** Saves a comment in a style element that starts with a closing angle bracket. */
+	public void testSaveAbruptCommentInStyle() {
+		assertNoEventHandler("Stored", save(ABRUPT_COMMENT_IN_STYLE));
+	}
+
+	/** Sends a changed value with a comment in a style element that starts with a closing angle bracket. */
+	public void testUpdateAbruptCommentInStyle() {
+		assertNoEventHandler("Updated", update(ABRUPT_COMMENT_IN_STYLE));
+	}
+
+	/** Displays a text with an empty style element before another text in the same page. */
+	public void testDisplayEmptyStyleBeforeOtherText() {
+		assertNoEventHandler("Displayed", display(EMPTY_STYLE) + display(STYLE_END_TAG_IN_COMMENT));
+	}
+
+	/** Saves a text with an empty style element, shown before another text in the same page. */
+	public void testSaveEmptyStyleBeforeOtherText() {
+		assertNoEventHandler("Stored", nonNull(save(EMPTY_STYLE)) + nonNull(save(STYLE_END_TAG_IN_COMMENT)));
+	}
+
+	/** Sends a changed value with an empty style element before another text in the same page. */
+	public void testUpdateEmptyStyleBeforeOtherText() {
+		assertNoEventHandler("Updated", update(EMPTY_STYLE) + update(STYLE_END_TAG_IN_COMMENT));
+	}
+
+	/**
+	 * A stored text that is no well-formed XML, but has only allowed elements for the browser, is
+	 * displayed as HTML.
+	 */
+	public void testDisplayTextThatIsNoXML() {
+		Element frame = Jsoup.parse(display(UNDECLARED_PREFIX)).selectFirst(".immutableSourceCodeFrame");
+		assertEquals(1, frame.select("p").size());
+		assertEquals(0, _warnings.size());
 	}
 
 	/**
@@ -223,12 +274,73 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	}
 
 	/**
-	 * The update that the given control sends to the client.
+	 * The content that an editor receives when its value changes to the given text.
 	 */
-	private String update(StructuredTextControl control) {
+	private String update(String html) {
+		StringField field = FormFactory.newStringField("text");
+		field.setValue(PLAIN_TEXT);
+		StructuredTextControl control = new StructuredTextControl(field);
+		writeControl(control);
+
+		field.setValue(html);
 		StringWriter buffer = new StringWriter();
 		revalidate(control, buffer);
-		return buffer.toString();
+		String script = Jsoup.parse(buffer.toString(), "", Parser.xmlParser()).wholeText();
+		int call = script.indexOf("StructuredText.replaceContent(");
+		assertTrue(script, call >= 0);
+		List<String> arguments = jsStrings(script, call);
+		assertEquals(script, 3, arguments.size());
+		return arguments.get(2);
+	}
+
+	/**
+	 * The values of the JavaScript string literals in the given script from the given position up
+	 * to the end of the call.
+	 */
+	private static List<String> jsStrings(String script, int start) {
+		List<String> result = new ArrayList<>();
+		StringBuilder value = null;
+		char quote = 0;
+		for (int n = start; n < script.length(); n++) {
+			char c = script.charAt(n);
+			if (value == null) {
+				if (c == '\'' || c == '"') {
+					quote = c;
+					value = new StringBuilder();
+				} else if (c == ')') {
+					break;
+				}
+			} else if (c == quote) {
+				result.add(value.toString());
+				value = null;
+			} else if (c == '\\') {
+				char escaped = script.charAt(++n);
+				switch (escaped) {
+					case 'u':
+						value.append((char) Integer.parseInt(script.substring(n + 1, n + 5), 16));
+						n += 4;
+						break;
+					case 'n':
+						value.append('\n');
+						break;
+					case 'r':
+						value.append('\r');
+						break;
+					case 't':
+						value.append('\t');
+						break;
+					default:
+						value.append(escaped);
+				}
+			} else {
+				value.append(c);
+			}
+		}
+		return result;
+	}
+
+	private static String nonNull(String html) {
+		return html == null ? "" : html;
 	}
 
 	private static void assertNoEventHandler(String what, String html) {

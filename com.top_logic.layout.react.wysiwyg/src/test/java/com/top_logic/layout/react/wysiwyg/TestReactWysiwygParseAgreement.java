@@ -164,6 +164,17 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 	}
 
 	/**
+	 * A stored text that is no well-formed XML, but has only allowed elements for the browser, is
+	 * displayed as HTML.
+	 */
+	public void testDisplayTextThatIsNoXML() {
+		Element body = Jsoup.parseBodyFragment(display("<p>a & b<br>c</p><p>d")).body();
+		assertEquals(2, body.select("p").size());
+		assertEquals(1, body.select("br").size());
+		assertEquals(0, _warnings.size());
+	}
+
+	/**
 	 * An ordinary text is displayed unchanged and without a warning.
 	 */
 	public void testDisplayOrdinaryText() {

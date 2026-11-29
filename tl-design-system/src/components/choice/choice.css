@@ -313,9 +313,9 @@
   background: transparent;
 }
 
-/* Reine Finger-Geräte, dieselbe Regel wie die 16-px-Felder in base.css (Ticket 30477): dort zeigt kein Tooltip ein
+/* Reine Finger-Geräte (Ticket 30590), dieselbe Regel wie die 16-px-Felder in base.css (Ticket 30477): dort zeigt kein Tooltip ein
    gekürztes Label, denn ein Tipp wählt das Segment. Darum schrumpft dort kein Segment, und die Leiste scrollt in
-   ihrem Rahmen waagerecht ohne eigenen Balken, wie die Reiterreihe (Ticket 30590). Das gewählte Segment hält der
+   ihrem Rahmen waagerecht ohne eigenen Balken, wie die Reiterreihe (Ticket 29983). Das gewählte Segment hält der
    Client im Blick. Mit Maus oder Trackpad bleibt es bei Schrumpfen und Ellipse. */
 @media (hover: none) and (pointer: coarse) {
   .tl-segmented {

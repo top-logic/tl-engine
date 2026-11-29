@@ -255,6 +255,7 @@ Stored agents and skills (`tl.ai.core:Agent`, `tl.ai.core:Skill`) are under the 
 | `<security-config>` `Read` for `SecurityStructure.user`, not inherited | every member of the group `user` - every new account - sees the stored agents and skills, as before |
 | `<part>` grants on `Agent#mcpServers` and `Agent#infrastructure` with no role | nobody but an administrator changes them: every run of an agent reaches the tools of its MCP servers, and the engine runs an infrastructure agent in its own code |
 | `<part>` grant on `Agent#account` with no role | nobody but an administrator links a stored agent to its agent account: a person who names a strong account would get its rights for the runs of the agent |
+| model check `AgentWithAccountAdministratorOnly` of `Agent#account` | once a stored agent has an agent account, nobody but an administrator changes the agent: its prompt, tools, skills and delegations decide what the runs do with the rights of the account. A commit of another person is refused with a message that names the agent. A grant cannot do this, because it cannot depend on a value of the agent |
 
 `Create`, `Write` and `Delete` of the two base types are granted to nobody. Who may create an agent where is a model right that each application writes into its own security configuration. Administrators and code in a system context bypass the check as everywhere.
 

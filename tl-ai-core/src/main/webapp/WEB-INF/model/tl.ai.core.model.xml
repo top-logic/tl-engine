@@ -189,7 +189,8 @@
 				<!--
 					The agent account of this agent: the account for the runs of the agent that no
 					person starts. Only an administrator links it, see
-					tl-ai-core.agentSecurity.config.xml.
+					tl-ai-core.agentSecurity.config.xml, and only an administrator changes an agent
+					that has one.
 				-->
 				<reference name="account"
 					type="tl.accounts:Person"
@@ -203,6 +204,7 @@
 						</options>
 						<constraints>
 							<constraint class="com.top_logic.ai.core.agent.AccountIsAgentAccountConstraint"/>
+							<constraint class="com.top_logic.ai.core.agent.AgentWithAccountAdministratorOnly"/>
 						</constraints>
 					</annotations>
 				</reference>

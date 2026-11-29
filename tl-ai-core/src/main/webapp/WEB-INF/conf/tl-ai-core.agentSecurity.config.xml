@@ -22,7 +22,9 @@
 	     other roles with a <grant> of its own on the same <part>.
 	  4. Nobody but an administrator links a stored agent to its agent account (Agent#account): a
 	     person who names a strong account would get its rights for the runs of the agent. Do not
-	     give Write on this attribute to a role.
+	     give Write on this attribute to a role. Once an agent has an agent account, nobody but an
+	     administrator changes the agent at all: a model check of Agent#account refuses the commit,
+	     because a grant cannot depend on a value of the agent.
 
 	Nothing is inherited. A specialization of the base types starts closed: without rules of the
 	application, nobody but an administrator reads it. A specialization in a composition follows its

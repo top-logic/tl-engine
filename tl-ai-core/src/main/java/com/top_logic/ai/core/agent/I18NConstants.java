@@ -220,6 +220,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_NO_AGENT_ACCOUNT_LINKED__ACCOUNT;
 
+	/**
+	 * @en Only an administrator can change the agent ''{0}'', because it has an agent account.
+	 * @de Nur ein Administrator kann den Agenten ''{0}'' ändern, weil er ein Agentenkonto hat.
+	 */
+	public static ResKey1 ERROR_AGENT_WITH_ACCOUNT_ADMINISTRATOR_ONLY__AGENT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

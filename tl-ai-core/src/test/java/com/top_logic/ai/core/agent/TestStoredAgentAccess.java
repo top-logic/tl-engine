@@ -263,7 +263,7 @@ public class TestStoredAgentAccess extends BasicTestCase {
 	/** Who may create an agent still may not set its MCP servers: they are the administrator's. */
 	public void testTheMcpServersOfANewAgentAreTheAdministrators() {
 		AgentAuthoringTool tool = new AgentAuthoringTool();
-		ModelSecurity mayCreate = new Narrowed(rights(member), true, null);
+		ModelSecurity mayCreate = new Narrowed(rights(member), true, false, null);
 
 		String withServer = answerAs(member, () -> tool.createAgent(NEW_AGENT, null, "You help.", null,
 			List.of("some-server"), null, null, runOf(mayCreate)));
@@ -318,11 +318,53 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A person who may write a stored agent changes it until an administrator links an agent account
+	 * to it. From then on only an administrator changes it, and the refusal names the agent.
+	 */
+	public void testOnlyAnAdministratorChangesAnAgentWithAnAccount() {
+		AgentAuthoringTool tool = new AgentAuthoringTool();
+		ModelSecurity mayWrite = new Narrowed(rights(member), false, true, null);
+
+		String before = answerAs(member, () -> tool.updateAgent(STORED_AGENT, null, "Changed before the link.", null,
+			null, null, null, runOf(mayWrite)));
+		assertTrue(before, before.contains("\"success\":true"));
+
+		Person agentAccount = TestPerson.createPerson("stored-access-linked-account");
+		try {
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					tx.commit();
+				}
+			});
+			linkAccount(storedAgent(STORED_AGENT), agentAccount);
+
+			String after = answerAs(member, () -> tool.updateAgent(STORED_AGENT, null, "Changed after the link.", null,
+				null, null, null, runOf(mayWrite)));
+			assertFalse(after, after.contains("\"success\":true"));
+			assertTrue("The refusal names the agent: " + after, after.contains(STORED_AGENT));
+			assertEquals("Changed before the link.", storedAgent(STORED_AGENT).getSystemPrompt());
+
+			String byAdministrator = answerAs(administrator, () -> tool.updateAgent(STORED_AGENT, null,
+				"Changed by the administrator.", null, null, null, null, runOf(administrator)));
+			assertTrue(byAdministrator, byAdministrator.contains("\"success\":true"));
+		} finally {
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					storedAgent(STORED_AGENT).setAccount(null);
+					agentAccount.tDelete();
+					tx.commit();
+				}
+			});
+		}
+	}
+
 	/** The tool hands out an attribute only where the run may read it. */
 	public void testTheToolAnswersOnlyTheReadableAttributes() {
 		AgentAuthoringTool tool = new AgentAuthoringTool();
 		ModelSecurity withoutInstructions =
-			new Narrowed(rights(member), false, TlAiCoreFactory.getSystemPromptAgentAttr());
+			new Narrowed(rights(member), false, false, TlAiCoreFactory.getSystemPromptAgentAttr());
 
 		String detail = answerAs(member, () -> tool.getAgent(STORED_AGENT, runOf(withoutInstructions)));
 		assertTrue(detail, detail.contains("\"exists\":true"));
@@ -508,8 +550,9 @@ public class TestStoredAgentAccess extends BasicTestCase {
 	}
 
 	/**
-	 * The model rights of an account, with Create granted on top or the Read of one attribute taken
-	 * away: shapes an application configures, which the shipped definition does not have.
+	 * The model rights of an account, with Create or Write granted on top or the Read of one
+	 * attribute taken away: shapes an application configures, which the shipped definition does not
+	 * have.
 	 */
 	private static final class Narrowed implements ModelSecurity {
 
@@ -517,11 +560,14 @@ public class TestStoredAgentAccess extends BasicTestCase {
 
 		private final boolean _mayCreate;
 
+		private final boolean _mayWrite;
+
 		private final TLStructuredTypePart _hidden;
 
-		Narrowed(ModelSecurity base, boolean mayCreate, TLStructuredTypePart hidden) {
+		Narrowed(ModelSecurity base, boolean mayCreate, boolean mayWrite, TLStructuredTypePart hidden) {
 			_base = base;
 			_mayCreate = mayCreate;
+			_mayWrite = mayWrite;
 			_hidden = hidden;
 		}
 
@@ -537,12 +583,12 @@ public class TestStoredAgentAccess extends BasicTestCase {
 
 		@Override
 		public boolean canWrite(TLObject obj) {
-			return _base.canWrite(obj);
+			return _mayWrite || _base.canWrite(obj);
 		}
 
 		@Override
 		public boolean canWrite(TLObject obj, TLStructuredTypePart attribute) {
-			return _base.canWrite(obj, attribute);
+			return _mayWrite || _base.canWrite(obj, attribute);
 		}
 
 		@Override

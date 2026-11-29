@@ -18,6 +18,11 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.exception.I18NException;
@@ -66,8 +71,23 @@ class WhiteListHTMLChecker implements HTMLChecker {
 		_allowedAttributePrefixes = new ArrayList<>(config.getAllowedAttributePrefixes());
 	}
 
+	/**
+	 * Checks the given text as XML and as the HTML parser of a browser reads it.
+	 *
+	 * <p>
+	 * The two readings can build different elements from the same text. For example, the browser
+	 * reads a CDATA section as a comment that ends at the first <code>&gt;</code>, and it ends the
+	 * content of a <code>style</code> element at its end tag, also within a comment. A text passes
+	 * only if both readings contain only allowed elements and attributes.
+	 * </p>
+	 */
 	@Override
 	public void check(String html) throws I18NException {
+		checkXML(html);
+		checkBrowserReading(html);
+	}
+
+	private void checkXML(String html) throws I18NException {
 		try {
 			XMLStreamReader in =
 				XMLStreamUtil.getDefaultInputFactory().createXMLStreamReader(new StringReader(xml(html)));
@@ -104,28 +124,75 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 */
 	private void checkTag(XMLStreamReader in) throws I18NException {
 		String localName = in.getLocalName();
-		if (!isAllowedTagName(localName)) {
-			// Allow script tags, if they are of type "text/tlscript". This is required to edit
-			// HTML
-			// fragments containing those scripts in the UI. Those scripts are not executed by
-			// the
-			// browser anyway.
-			if (SafeHTML.SCRIPT_TAG.equals(localName)) {
-				String type = in.getAttributeValue(null, SafeHTML.TYPE_ATTR);
-				if (SafeHTML.TEXT_TLSSCRIPT_TYPE.equals(type)) {
-					// It's safe to render those scripts (only for editing them in the UI, they
-					// are
-					// not executed).
-					return;
-				}
-			}
-			throw new UnsafeHTMLException(I18NConstants.INVALID_TAG_NAME.fill(localName));
+		if (!checkElementName(localName, in.getAttributeValue(null, SafeHTML.TYPE_ATTR))) {
+			return;
 		}
 		for (int n = 0, cnt = in.getAttributeCount(); n < cnt; n++) {
 			String attributeName = in.getAttributeLocalName(n);
 			String attributeValue = in.getAttributeValue(n);
 			checkAttribute(localName, attributeName, attributeValue);
 		}
+	}
+
+	/**
+	 * Checks the elements that the HTML parser of a browser builds from the given text.
+	 *
+	 * <p>
+	 * The text is read as the content of a page, as the browser reads it when it loads a page that
+	 * shows the text. When the browser loads a page, a start tag <code>html</code> or
+	 * <code>body</code> in the text gives its attributes to that element of the page. A browser
+	 * that reads the text as the content of a single element ignores these start tags. Each page
+	 * has the elements <code>html</code>, <code>head</code> and <code>body</code>, so only their
+	 * attributes are checked.
+	 * </p>
+	 */
+	private void checkBrowserReading(String html) throws I18NException {
+		Document document = Jsoup.parse(html);
+		for (Element element : document.getAllElements()) {
+			if (element == document) {
+				continue;
+			}
+			String tag = element.normalName();
+			if (isPageElement(document, element) || checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR))) {
+				for (Attribute attribute : element.attributes()) {
+					checkAttribute(tag, attribute.getKey(), attribute.getValue());
+				}
+			}
+		}
+	}
+
+	/**
+	 * Whether the given element is the element <code>html</code>, <code>head</code> or
+	 * <code>body</code> of the given page.
+	 */
+	private static boolean isPageElement(Document document, Element element) {
+		Element root = document.firstElementChild();
+		return element == root
+			|| (element.parent() == root && (element.nameIs("head") || element.nameIs("body")));
+	}
+
+	/**
+	 * Checks the name of an element.
+	 *
+	 * @param tag
+	 *        The name of the element.
+	 * @param type
+	 *        The value of the attribute {@value SafeHTML#TYPE_ATTR} of the element,
+	 *        <code>null</code> if it has none.
+	 * @return Whether the attributes of the element must be checked. A script element of the type
+	 *         {@value SafeHTML#TEXT_TLSSCRIPT_TYPE} is allowed with all its attributes: the
+	 *         browser does not run it, it is shown only to edit it in the HTML editor.
+	 * @throws I18NException
+	 *         If the element is not allowed.
+	 */
+	private boolean checkElementName(String tag, String type) throws I18NException {
+		if (isAllowedTagName(tag)) {
+			return true;
+		}
+		if (SafeHTML.SCRIPT_TAG.equals(tag) && SafeHTML.TEXT_TLSSCRIPT_TYPE.equals(type)) {
+			return false;
+		}
+		throw new UnsafeHTMLException(I18NConstants.INVALID_TAG_NAME.fill(tag));
 	}
 
 	@Override

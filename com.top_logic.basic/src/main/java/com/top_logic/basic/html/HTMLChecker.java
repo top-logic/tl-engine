@@ -24,6 +24,12 @@ public interface HTMLChecker {
 	 * comments. Only certain tag and attribute names are allow in safe content.
 	 * </p>
 	 * 
+	 * <p>
+	 * The browser reads the content with its HTML parser, which can build other elements from it
+	 * than an XML parser. Therefore, safe content contains only allowed elements and attributes
+	 * also as the HTML parser of a browser reads it.
+	 * </p>
+	 * 
 	 * @param html
 	 *        The HTML string to be checked.
 	 * @throws I18NException

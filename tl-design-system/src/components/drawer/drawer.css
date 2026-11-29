@@ -38,9 +38,9 @@
 }
 
 /* Sicherer Bereich (viewport-fit=cover): eine Schublade am Viewport reicht mit ihrer Fläche bis an den Rand und hält
-   mit ihrem Innenabstand die Bereiche ihrer Ränder frei: an der Seite oben, unten und ihre Seite, unten die beiden
-   Seiten und unten. Ihre Breite bleibt, der Inhalt rückt ein. Im Behälter hält der Behälter den Bereich frei. Ohne
-   sichere Bereiche ist env() 0. */
+   mit ihrem Innenabstand die Bereiche ihrer Ränder frei. Seitliche Schublade: oben, unten und ihr Rand; untere
+   Schublade: links, rechts und unten. Ihre Breite bleibt, der Inhalt rückt ein. Im Behälter hält der Behälter den
+   Bereich frei. Ohne sichere Bereiche ist env() 0. */
 .tl-drawer--start:not(.tl-drawer--container),
 .tl-drawer--end:not(.tl-drawer--container) {
   padding-top: env(safe-area-inset-top);

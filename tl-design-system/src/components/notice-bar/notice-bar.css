@@ -3,13 +3,16 @@
    Balken ein role="button"; den Ring gibt base.css jedem [tabindex]. */
 
 .tl-notice-bar {
-  /* Sicherer Bereich (viewport-fit=cover): der Balken reicht bis an den Rand, der Text im Querformat nicht unter die
-     Notch. */
-  padding-right: max(var(--tl-space-md), env(safe-area-inset-right));
-  padding-left: max(var(--tl-space-md), env(safe-area-inset-left));
   border-radius: 0;
   border-block-start-width: 0;
   border-inline-end-width: 0;
+}
+
+/* Sicherer Bereich (viewport-fit=cover): in den Hinweisen der AppShell reicht der Balken bis an den Rand, der Text im
+   Querformat nicht unter die Notch. Ein Balken im Inhalt steht schon im freien Bereich der AppShell. */
+.tl-app-shell__notices .tl-notice-bar {
+  padding-right: max(var(--tl-space-md), env(safe-area-inset-right));
+  padding-left: max(var(--tl-space-md), env(safe-area-inset-left));
 }
 
 .tl-notice-bar[role="button"] {

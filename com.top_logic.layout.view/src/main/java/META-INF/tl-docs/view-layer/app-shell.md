@@ -40,13 +40,13 @@ An application that defines its whole shell itself writes `<app-shell config:ove
 
 ### The screen of a phone: safe areas
 
-The page fills the whole screen of a phone, also beside the notch and below the home indicator: `ViewServlet` writes `viewport-fit=cover` into the viewport meta tag. The browser then gives the areas that the page must not cover as `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`. The stylesheets of the design system keep text and controls out of these areas, and the backgrounds go to the edge of the screen:
+The page fills the whole screen of a phone, also behind the notch and the home indicator: `ViewServlet` writes `viewport-fit=cover` into the viewport meta tag. The browser then gives the areas where text and controls must not be as `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`. The stylesheets of the design system keep text and controls out of these areas, and the backgrounds go to the edge of the screen:
 
 - the app bar at the top and at its sides, the bottom bar at the bottom and at its sides, the notices at their sides;
-- the content of the shell at its sides, and at the bottom when the shell has no footer. A sidebar that is the content of the shell extends its rail into this area, so that the rail goes to the edge and its items do not;
+- the content of the shell at its sides, and at the bottom when the shell has no footer; the shell at the top when it has no header. A sidebar that is the content of the shell extends its rail into this area, so that the rail goes to the edge and its items do not;
 - a drawer at the edge of the browser window, a maximized window, the margin of a window that is not maximized, the snackbar, a floating action button at the browser window, the full-screen image view and the login backdrop.
 
-On a device without such areas, all values are 0 and nothing changes. There is no configuration. A stylesheet of an application that puts an element of its own at an edge of the screen does the same, for example `padding-bottom: max(var(--tl-space-sm), env(safe-area-inset-bottom))` for a bar at the bottom.
+On a device without such areas, all values are 0 and nothing changes. There is no configuration. An element of the application in the `footer` slot that is not the bottom bar keeps the bottom area free itself. The Material UI renderer (`com.top_logic.layout.react.mui`) keeps the areas free in its app bar, maximized window, snackbar and floating action button in the same way. A stylesheet of an application that puts an element of its own at an edge of the screen does the same, for example `padding-bottom: max(var(--tl-space-sm), env(safe-area-inset-bottom))` for a bar at the bottom.
 
 ## The sidebar: item kinds, badges and the rail chrome
 

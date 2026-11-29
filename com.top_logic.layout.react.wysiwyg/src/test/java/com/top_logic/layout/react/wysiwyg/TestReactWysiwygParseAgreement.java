@@ -65,6 +65,12 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 
 	private static final String PLAIN_TEXT = "<p>text</p>";
 
+	/** A text with an element that the HTML check refuses, from a writer that the editor trusts. */
+	private static final String TRUSTED_TEXT = "<p>Clip <video src=\"clip.mp4\"></video></p>";
+
+	/** Another text from a trusted writer. */
+	private static final String OTHER_TRUSTED_TEXT = "<p>Other clip <video src=\"other.mp4\"></video></p>";
+
 	private static final String FORMER_TEXT = "<p>former</p>";
 
 	/**
@@ -174,7 +180,24 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 
 		model.setValue(new StructuredText(ABRUPT_COMMENT));
 
-		assertPlainText(ABRUPT_COMMENT, (String) editor.scriptingScalarState().get(FieldState.VALUE__PROP));
+		assertPlainText(ABRUPT_COMMENT, value(editor));
+	}
+
+	/**
+	 * An editor without the HTML check trusts the writers of its texts: it shows a stored text that
+	 * the check refuses as HTML, also after a change of the value.
+	 */
+	public void testDisplayWithoutCheck() {
+		AbstractFieldModel model = new AbstractFieldModel(new StructuredText(TRUSTED_TEXT));
+		model.setEditable(false);
+		ReactWysiwygControl display = new ReactWysiwygControl(context(), model);
+		assertPlainText(TRUSTED_TEXT, value(display));
+
+		display.setCheckHtml(false);
+		assertEquals(TRUSTED_TEXT, value(display));
+
+		model.setValue(new StructuredText(OTHER_TRUSTED_TEXT));
+		assertEquals(OTHER_TRUSTED_TEXT, value(display));
 	}
 
 	/**
@@ -205,7 +228,14 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 			warnings.deactivate();
 		}
 		_warnings = warnings.getLogEntries();
-		return (String) display.scriptingScalarState().get(FieldState.VALUE__PROP);
+		return value(display);
+	}
+
+	/**
+	 * The value that the given control sends to the client.
+	 */
+	private static String value(ReactWysiwygControl control) {
+		return (String) control.scriptingScalarState().get(FieldState.VALUE__PROP);
 	}
 
 	private static DefaultReactContext context() {

@@ -276,7 +276,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** Whether the model holds the HTML source as {@link String}, see {@link #setTextOnly(boolean)}. */
 	private boolean _textOnly;
 
-	/** Whether the text received from the client is checked, see {@link #setCheckHtml(boolean)}. */
+	/** Whether the editor applies the HTML safety check, see {@link #setCheckHtml(boolean)}. */
 	private boolean _checkHtml = true;
 
 	/** The mentions the editor offers by their trigger characters, see {@link #setMentions(List)}. */
@@ -498,7 +498,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Whether a text received from the client is stored only if it passes the application's HTML
-	 * safety check ({@link SafeHTML}).
+	 * safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as plain
+	 * text.
 	 */
 	public boolean isCheckHtml() {
 		return _checkHtml;
@@ -506,7 +507,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Sets whether a text received from the client is stored only if it passes the application's
-	 * HTML safety check ({@link SafeHTML}).
+	 * HTML safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as
+	 * plain text.
 	 *
 	 * <p>
 	 * A text the check rejects is not stored: the field reports the problem the check finds and
@@ -514,11 +516,20 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * </p>
 	 *
 	 * <p>
+	 * An editor without the check trusts the writers of its texts: it shows each stored text as
+	 * HTML. The value the client shows follows a change of this setting.
+	 * </p>
+	 *
+	 * <p>
 	 * An editor checks the text unless told otherwise.
 	 * </p>
 	 */
 	public void setCheckHtml(boolean checkHtml) {
+		if (checkHtml == _checkHtml) {
+			return;
+		}
 		_checkHtml = checkHtml;
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 	}
 
 	/**
@@ -855,15 +866,16 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * <p>
 	 * The client puts the value into the page as HTML. A stored text can come from another source
 	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
-	 * Therefore, the text is checked again. A text that the check refuses is sent as plain text:
-	 * the reader sees its characters, and the browser builds no element from it. A link to an
-	 * object that the reader may not discover is masked also in the plain text.
+	 * Therefore, the text is checked again, unless the editor applies no check, see
+	 * {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain text: the
+	 * reader sees its characters, and the browser builds no element from it. A link to an object
+	 * that the reader may not discover is masked also in the plain text.
 	 * </p>
 	 *
 	 * @see #toClientHtml(String)
 	 */
 	private String clientValue(String html) {
-		if (htmlProblem(html) == null) {
+		if (!_checkHtml || htmlProblem(html) == null) {
 			return toClientHtml(html);
 		}
 		Object object = editedObject();

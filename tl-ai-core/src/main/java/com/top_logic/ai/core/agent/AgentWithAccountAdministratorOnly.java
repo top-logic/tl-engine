@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.agent;
 
 import com.top_logic.ai.core.model.impl.AgentBase;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
@@ -35,6 +36,7 @@ import com.top_logic.util.TLContext;
  * context, not for {@link ThreadContext#isAdmin()}.
  * </p>
  */
+@FrameworkInternal
 public class AgentWithAccountAdministratorOnly implements ConstraintCheck {
 
 	@Override

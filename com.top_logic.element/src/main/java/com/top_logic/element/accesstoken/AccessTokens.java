@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -259,6 +260,7 @@ public final class AccessTokens {
 	 * owner became an agent account is refused from then on.
 	 * </p>
 	 */
+	@FrameworkInternal
 	public static boolean isOfAgentAccount(AccessToken token) {
 		Person owner = token.getOwner();
 		return owner != null && owner.isAgentAccount();

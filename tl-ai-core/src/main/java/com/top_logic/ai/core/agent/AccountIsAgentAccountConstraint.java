@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.agent;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -22,6 +23,7 @@ import com.top_logic.model.util.Pointer;
  * The runs of an agent without a person must not act as an account with which a person logs in.
  * </p>
  */
+@FrameworkInternal
 public class AccountIsAgentAccountConstraint implements ConstraintCheck {
 
 	@Override

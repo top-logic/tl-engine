@@ -5,6 +5,7 @@
  */
 package com.top_logic.knowledge.wrap.person;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLObject;
@@ -22,6 +23,7 @@ import com.top_logic.model.util.Pointer;
  * An agent account never signs in, so it cannot do this.
  * </p>
  */
+@FrameworkInternal
 public class ResponsiblePersonNoAgentAccount implements ConstraintCheck {
 
 	@Override

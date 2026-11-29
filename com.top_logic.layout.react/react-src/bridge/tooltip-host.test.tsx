@@ -541,6 +541,19 @@ describe('a tap on a touch screen', () => {
     expect(shownTooltip()).toBeNull();
   });
 
+  it('shows no tooltip when the finger moved away before it was lifted', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    const at = (type: string, clientX: number) =>
+      new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: 901, isPrimary: true, clientX, clientY: 10 });
+    await act(async () => {
+      element.dispatchEvent(at('pointerdown', 10));
+      element.dispatchEvent(at('pointerup', 40));
+    });
+    await settle();
+
+    expect(shownTooltip()).toBeNull();
+  });
+
   it('shows no tooltip after a long press', async () => {
     await tap(label(LABEL, 'text:' + DESCRIPTION, false), 1000);
 

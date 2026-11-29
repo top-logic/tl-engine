@@ -48,8 +48,8 @@
  * pressed spot stands at then offers none until the pointer has left it. A press inside an open
  * tooltip leaves it alone.</p>
  *
- * <p>A finger has no hover. A tap - a touch lifted where it pressed, before it is a long press and
- * without the page scrolling - on an element without an action of its own shows the tooltip
+ * <p>A finger has no hover. A tap - a touch lifted within {@link PRESS_SLOP_PX} of where it pressed,
+ * before it is a long press and without the browser taking it over for scrolling - on an element without an action of its own shows the tooltip
  * hovering would show there, at once and in the same popover. A tap on an element that acts (see
  * {@link actsOnTap}) does what it does and shows no tooltip. The tooltip of a tap closes after
  * {@link TAP_SHOW_MS}, on the next press anywhere (a second tap on the same element only closes it)
@@ -64,7 +64,7 @@ import { TooltipPopover, TooltipData } from './TooltipPopover';
 import { wrapRoot } from './root-wrapper';
 import { ANCHORED_OVERLAY_ATTR } from './focus-trap';
 import { INTERACTIVE_SELECTOR, operableSelector } from './interactive';
-import { LONG_PRESS_MS } from './touch-drag';
+import { LONG_PRESS_MS, PRESS_SLOP_PX } from './touch-drag';
 
 /** How long the pointer rests on an element before the surface it opens by hovering appears. */
 export const HOVER_DELAY_MS = 400;
@@ -178,6 +178,9 @@ interface Touch {
   target: Element;
   /** The time stamp of the press, to tell a tap from a long press. */
   pressedAt: number;
+  /** Where the finger pressed, to tell a tap from a move. */
+  x: number;
+  y: number;
   /** The anchor of the tooltip the press closed: a tap there only closes it. */
   closed: Element | null;
 }
@@ -262,7 +265,9 @@ function onPointerDown(e: PointerEvent): void {
 
   if (isTouch(e)) {
     // A finger brings no hover to hold back. Whether it shows a tooltip is decided when it is lifted.
-    _touch = target ? { pointerId: e.pointerId, target, pressedAt: e.timeStamp, closed } : null;
+    _touch = target
+      ? { pointerId: e.pointerId, target, pressedAt: e.timeStamp, x: e.clientX, y: e.clientY, closed }
+      : null;
     return;
   }
   const spec = target ? findSpec(target) : null;
@@ -273,7 +278,9 @@ function onPointerUp(e: PointerEvent): void {
   const touch = _touch;
   if (!touch || touch.pointerId !== e.pointerId) return;
   _touch = null;
-  if (e.timeStamp - touch.pressedAt >= LONG_PRESS_MS || actsOnTap(touch.target)) return;
+  if (e.timeStamp - touch.pressedAt >= LONG_PRESS_MS) return;
+  if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > PRESS_SLOP_PX) return;
+  if (actsOnTap(touch.target)) return;
 
   const spec = findSpec(touch.target);
   const found = spec ? tooltipOf(spec, touch.target) : null;

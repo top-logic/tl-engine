@@ -73,6 +73,37 @@ function drag(handle: Element, dx: number, dy: number) {
   pointer(handle, 'pointerup', dx, dy);
 }
 
+/** The width of a phone in landscape, and the maximum width its stylesheet gives a window there. */
+const SCREEN_WIDTH = 844;
+const MAX_WIDTH = 750;
+
+/** The space each side keeps free: the safe area beside the notch, larger than the margin of 24 pixels. */
+const SIDE_MARGIN = (SCREEN_WIDTH - MAX_WIDTH) / 2;
+
+/**
+ * A browser window of a phone in landscape, where the stylesheet keeps the safe areas at the sides
+ * free: the window reports the maximum width that CSS computes from env(), which jsdom cannot.
+ */
+function onScreenWithSafeAreas() {
+  vi.stubGlobal('innerWidth', SCREEN_WIDTH);
+  const computed = window.getComputedStyle.bind(window);
+  vi.stubGlobal('getComputedStyle', (element: Element, pseudo?: string | null) => {
+    const style = computed(element, pseudo);
+    if (element !== windowElement()) {
+      return style;
+    }
+    return new Proxy(style, {
+      get: (target, property) => {
+        if (property === 'maxWidth') {
+          return MAX_WIDTH + 'px';
+        }
+        const value = (target as unknown as Record<string | symbol, unknown>)[property];
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  });
+}
+
 beforeEach(() => {
   // jsdom implements no pointer capture, which a drag gesture of the bridge relies on.
   HTMLElement.prototype.setPointerCapture = () => {};
@@ -219,6 +250,28 @@ describe('TLWindow as MUI dialog surface', () => {
     expect(windowElement().style.height).toBe('');
   });
 
+  it('keeps the side margins of the stylesheet when it is resized to the edge', async () => {
+    mountWindow({ resizable: true });
+    onScreenWithSafeAreas();
+    // The centered window as the browser lays it out.
+    vi.spyOn(windowElement(), 'getBoundingClientRect').mockReturnValue(new DOMRect(172, 50, 500, 290));
+
+    drag(windowElement().querySelector('[data-resize="e"]')!, 400, 0);
+
+    expect(windowElement().style.width).toBe(MAX_WIDTH + 'px');
+    expect(windowElement().style.left).toBe(SIDE_MARGIN + 'px');
+  });
+
+  it('keeps the side margins of the stylesheet when it is moved to the edge', async () => {
+    mountWindow({});
+    onScreenWithSafeAreas();
+    vi.spyOn(windowElement(), 'getBoundingClientRect').mockReturnValue(new DOMRect(172, 50, 500, 290));
+    Object.defineProperty(windowElement(), 'offsetWidth', { value: 500 });
+
+    drag(within(windowElement()).getByText('Bearbeiten'), -400, 0);
+
+    expect(windowElement().style.left).toBe(SIDE_MARGIN + 'px');
+  });
   it('renders nothing while hidden', () => {
     mountWindow({ hidden: true });
 

@@ -73,9 +73,34 @@ export const RESIZE_HANDLE_STYLES: Record<ResizeDir, React.CSSProperties> = {
   sw: { bottom: -EDGE / 2, left: -EDGE / 2, width: CORNER, height: CORNER },
 };
 
-/** The largest width a window may take in a browser window of the given width. */
-function maxWindowWidth(viewportWidth: number): number {
-  return Math.max(MIN_WIDTH, viewportWidth - 2 * VIEWPORT_MARGIN);
+/**
+ * The largest width a window may take in a browser window of the given width: it keeps at least
+ * {@link VIEWPORT_MARGIN} and at least the given side margin of the stylesheet free on each side.
+ */
+function maxWindowWidth(viewportWidth: number, sideMargin: number | null): number {
+  return Math.max(MIN_WIDTH, viewportWidth - 2 * Math.max(VIEWPORT_MARGIN, sideMargin ?? 0));
+}
+
+/**
+ * The space the stylesheet keeps free between the window and each side of the browser window: the
+ * browser window less the maximum width of the window, halved. The maximum width keeps at least the
+ * safe area of the screen free (the page has `viewport-fit=cover`), which only CSS knows (env()),
+ * so it is read from the element. `null` where the maximum width is no length in pixels: before the
+ * window is mounted, or without layout (a test).
+ */
+function sideMargin(element: Element | null): number | null {
+  const maxWidth = element ? getComputedStyle(element).maxWidth : '';
+  return maxWidth.endsWith('px') ? Math.max(0, (window.innerWidth - parseFloat(maxWidth)) / 2) : null;
+}
+
+/**
+ * The horizontal position of a window of the given width, kept inside the side margins of the
+ * stylesheet, so that the window does not reach into the safe area of the screen. Without a side
+ * margin, the bounds are the edges of the browser window.
+ */
+function clampX(x: number, width: number, margin: number | null): number {
+  const side = margin ?? 0;
+  return Math.max(side, Math.min(x, window.innerWidth - side - width));
 }
 
 /** The largest height a window may take in a browser window of the given height. */
@@ -139,8 +164,9 @@ export function useWindowFrame(
   const customWidth = state.customWidth ?? null;
   const customHeight = state.customHeight ?? null;
   const viewport = useViewportSize();
+  const windowRef = useRef<HTMLDivElement | null>(null);
   const customFits = customWidth != null && customHeight != null
-    && customWidth <= maxWindowWidth(viewport.width)
+    && customWidth <= maxWindowWidth(viewport.width, sideMargin(windowRef.current))
     && customHeight <= maxWindowHeight(viewport.height);
 
   // The size during and after a resize gesture; null: the size of the state.
@@ -155,8 +181,6 @@ export function useWindowFrame(
 
   const [maximized, setMaximized] = useState(false);
   const regularBoundsRef = useRef<{ x: number; y: number; w: number | null; h: number | null } | null>(null);
-
-  const windowRef = useRef<HTMLDivElement | null>(null);
 
   const place = (pos: Point | null) => {
     positionRef.current = pos;
@@ -185,6 +209,7 @@ export function useWindowFrame(
     }
     const startW = rect.width;
     const startH = rect.height;
+    const margin = sideMargin(el);
 
     startPointerDrag(e, {
       cursor: RESIZE_CURSORS[dir],
@@ -202,7 +227,7 @@ export function useWindowFrame(
 
         // The window never grows beyond the browser window, so the size reported and remembered
         // for it fits again when the window is opened next time.
-        const newW = Math.min(maxWindowWidth(window.innerWidth), Math.max(MIN_WIDTH, w));
+        const newW = Math.min(maxWindowWidth(window.innerWidth, margin), Math.max(MIN_WIDTH, w));
         const newH = Math.min(maxWindowHeight(window.innerHeight), Math.max(MIN_HEIGHT, h));
 
         let posXDelta = 0;
@@ -218,7 +243,8 @@ export function useWindowFrame(
         }
 
         size(newW, newH);
-        place({ x: startPos.x + posXDelta, y: startPos.y + posYDelta });
+        const x = startPos.x + posXDelta;
+        place({ x: margin == null ? x : clampX(x, newW, margin), y: startPos.y + posYDelta });
       },
 
       onEnd: (_event, dragged) => {
@@ -262,17 +288,18 @@ export function useWindowFrame(
     const startPos = positionRef.current ?? { x: rect.left, y: rect.top };
     const offsetX = e.clientX - startPos.x;
     const offsetY = e.clientY - startPos.y;
+    const margin = sideMargin(el);
 
     // The server keeps no position, so a finished move reports nothing.
     startPointerDrag(e, {
       cursor: 'grabbing',
 
       onMove: (ev) => {
-        // The window stays inside the browser window.
-        const maxX = window.innerWidth - el.offsetWidth;
+        // The window stays inside the browser window, and at the sides inside the margins of the
+        // stylesheet.
         const maxY = window.innerHeight - el.offsetHeight;
         place({
-          x: Math.max(0, Math.min(ev.clientX - offsetX, maxX)),
+          x: clampX(ev.clientX - offsetX, el.offsetWidth, margin),
           y: Math.max(0, Math.min(ev.clientY - offsetY, maxY)),
         });
       },

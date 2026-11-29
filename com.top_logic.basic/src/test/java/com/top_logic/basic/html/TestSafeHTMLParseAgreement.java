@@ -89,6 +89,36 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 			+ "href=\"?id=1&amp;type=Topic&amp;section=s\">Topic</a></span></p>");
 	}
 
+	/**
+	 * Texts with namespace forms pass both readings: a declaration of a namespace, an attribute and
+	 * an element with a declared prefix.
+	 */
+	public void testNamespaceForms() throws I18NException {
+		HTMLChecker check = SafeHTML.getInstance();
+		check.check("<p xml:lang=\"de\">Text</p>");
+		check.check("<p xmlns:o=\"urn:schemas-microsoft-com:office:office\">Text<o:p></o:p></p>");
+		check.check("<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Text</p></div>");
+	}
+
+	/**
+	 * An event attribute with a prefix is refused by its local part, also where only the browser
+	 * reads it.
+	 */
+	public void testPrefixedEventAttribute() {
+		assertRefused("<p xmlns:x=\"urn:x\" x:onclick=\"window.tlProbe=1\">Text</p>");
+		assertRefused("<p><!--><span x:onclick=\"window.tlProbe=1\">Text</span>--></p>");
+	}
+
+	/**
+	 * An element with a prefix and the local name script is no script element for the browser. The
+	 * browser shows it and runs its event attributes.
+	 */
+	public void testPrefixedScriptElement() {
+		assertRefused("<p xmlns:x=\"urn:x\"><x:script type=\"text/tlscript\" onclick=\"window.tlProbe=1\">"
+			+ "Text</x:script></p>");
+		assertRefused("<p><!--><x:script type=\"text/tlscript\" onclick=\"window.tlProbe=1\">Text</x:script>--></p>");
+	}
+
 	private static void assertRefused(String html) {
 		try {
 			SafeHTML.getInstance().check(html);

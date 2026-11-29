@@ -39,7 +39,7 @@ public class TestRunFacts extends BasicTestCase {
 
 	private static AgentDefinition agent(AgentFact fact) {
 		return new AgentDefinition("TestAgent", null, "d", null, "", List.of(), List.of(), List.of(),
-			List.of(), AgentSource.CONFIG, List.of(fact), false);
+			List.of(), AgentSource.CONFIG, List.of(fact), false, null);
 	}
 
 	/**

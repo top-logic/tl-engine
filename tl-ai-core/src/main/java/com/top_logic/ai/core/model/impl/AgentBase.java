@@ -18,6 +18,15 @@ public interface AgentBase extends com.top_logic.model.TLNamed {
 	String AGENT_TYPE = "Agent";
 
 	/**
+	 * Part <code>account</code> of <code>Agent</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.accounts:Person</code> in configuration.
+	 * </p>
+	 */
+	String ACCOUNT_ATTR = "account";
+
+	/**
 	 * Part <code>delegations</code> of <code>Agent</code>
 	 * 
 	 * <p>
@@ -111,6 +120,20 @@ public interface AgentBase extends com.top_logic.model.TLNamed {
 	 * Name of the table storing {@link #AGENT_TYPE} objects.
 	 */
 	String TABLE_NAME = "AIAgent";
+
+	/**
+	 * Getter for part {@link #ACCOUNT_ATTR}.
+	 */
+	default com.top_logic.knowledge.wrap.person.Person getAccount() {
+		return (com.top_logic.knowledge.wrap.person.Person) tValueByName(ACCOUNT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #ACCOUNT_ATTR}.
+	 */
+	default void setAccount(com.top_logic.knowledge.wrap.person.Person newValue) {
+		tUpdateByName(ACCOUNT_ATTR, newValue);
+	}
 
 	/**
 	 * Getter for part {@link #DELEGATIONS_ATTR}.

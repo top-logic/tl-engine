@@ -184,6 +184,42 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 WARNING_TOOL_CHOICE_NOT_ACCEPTED__MODEL_CHOICES;
 
+	/**
+	 * @en There is no agent named ''{0}''.
+	 * @de Es gibt keinen Agenten mit dem Namen ''{0}''.
+	 */
+	public static ResKey1 ERROR_UNKNOWN_AGENT__AGENT;
+
+	/**
+	 * @en The agent ''{0}'' has no agent account. An administrator links an agent account to it.
+	 * @de Der Agent ''{0}'' hat kein Agentenkonto. Ein Administrator verknüpft ihn mit einem Agentenkonto.
+	 */
+	public static ResKey1 ERROR_NO_AGENT_ACCOUNT__AGENT;
+
+	/**
+	 * @en The account ''{1}'' of the agent ''{0}'' does not exist.
+	 * @de Das Konto ''{1}'' des Agenten ''{0}'' existiert nicht.
+	 */
+	public static ResKey2 ERROR_UNKNOWN_AGENT_ACCOUNT__AGENT_ACCOUNT;
+
+	/**
+	 * @en The account ''{1}'' of the agent ''{0}'' is no agent account.
+	 * @de Das Konto ''{1}'' des Agenten ''{0}'' ist kein Agentenkonto.
+	 */
+	public static ResKey2 ERROR_NOT_AN_AGENT_ACCOUNT__AGENT_ACCOUNT;
+
+	/**
+	 * @en The agent account ''{1}'' of the agent ''{0}'' is locked.
+	 * @de Das Agentenkonto ''{1}'' des Agenten ''{0}'' ist gesperrt.
+	 */
+	public static ResKey2 ERROR_AGENT_ACCOUNT_LOCKED__AGENT_ACCOUNT;
+
+	/**
+	 * @en The account ''{0}'' is no agent account. Only an agent account can be linked to an agent.
+	 * @de Das Konto ''{0}'' ist kein Agentenkonto. Nur ein Agentenkonto kann mit einem Agenten verknüpft werden.
+	 */
+	public static ResKey1 ERROR_NO_AGENT_ACCOUNT_LINKED__ACCOUNT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -20,6 +20,9 @@
 	     agent: every run of the agent reaches the tools of its MCP servers, and the engine runs an
 	     infrastructure agent in its own code. An application gives Write on the two attributes to
 	     other roles with a <grant> of its own on the same <part>.
+	  4. Nobody but an administrator links a stored agent to its agent account (Agent#account): a
+	     person who names a strong account would get its rights for the runs of the agent. Do not
+	     give Write on this attribute to a role.
 
 	Nothing is inherited. A specialization of the base types starts closed: without rules of the
 	application, nobody but an administrator reads it. A specialization in a composition follows its
@@ -85,6 +88,9 @@
 						<grant operation="Write"/>
 					</part>
 					<part name="tl.ai.core:Agent#infrastructure">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.core:Agent#account">
 						<grant operation="Write"/>
 					</part>
 				</security-config>

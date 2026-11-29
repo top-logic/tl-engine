@@ -52,6 +52,11 @@
 							type="tl.core:Boolean"
 						/>
 						<field
+							attribute="account"
+							fullQualifiedName="tl.ai.core:Agent#account"
+							type="tl.accounts:Person"
+						/>
+						<field
 							attribute="systemPrompt"
 							fullQualifiedName="tl.ai.core:Agent#systemPrompt"
 							type="tl.core:Text"
@@ -181,6 +186,26 @@
 						</options>
 					</annotations>
 				</property>
+				<!--
+					The agent account of this agent: the account for the runs of the agent that no
+					person starts. Only an administrator links it, see
+					tl-ai-core.agentSecurity.config.xml.
+				-->
+				<reference name="account"
+					type="tl.accounts:Person"
+				>
+					<annotations>
+						<options>
+							<options-by-expression>
+								<function><![CDATA[agent -> all(`tl.accounts:Person`)
+    .filter(account -> $account.get(`tl.accounts:Person#agentAccount`))]]></function>
+							</options-by-expression>
+						</options>
+						<constraints>
+							<constraint class="com.top_logic.ai.core.agent.AccountIsAgentAccountConstraint"/>
+						</constraints>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 		<class name="Skill">

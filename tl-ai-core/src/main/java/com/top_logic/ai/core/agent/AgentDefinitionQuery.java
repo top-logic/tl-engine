@@ -16,6 +16,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.WrapperFactory;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLNamed;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.model.Agent;
@@ -377,7 +378,22 @@ public class AgentDefinitionQuery {
 			skillNames,
 			delegationNames,
 			source,
-			agent.getInfrastructure());
+			agent.getInfrastructure(),
+			accountName(agent));
+	}
+
+	/**
+	 * The login name of the agent account the record links, or <code>null</code>.
+	 *
+	 * <p>
+	 * Only the link of the record counts, also where the record overrides a configured agent: a
+	 * person who may create a stored agent of the name of a configured one must not write the
+	 * prompt for the account an administrator linked to the configured agent.
+	 * </p>
+	 */
+	private static String accountName(Agent agent) {
+		Person account = agent.getAccount();
+		return account == null ? null : account.getName();
 	}
 
 	/**

@@ -37,6 +37,13 @@ public class TlAiCoreFactory extends com.top_logic.element.meta.kbbased.Abstract
 	}
 
 	/**
+	 * Lookup {@link Agent#ACCOUNT_ATTR} of {@link Agent}.
+	 */
+	public static com.top_logic.model.TLReference getAccountAgentAttr() {
+		return (com.top_logic.model.TLReference) getAgentType().getPart(Agent.ACCOUNT_ATTR);
+	}
+
+	/**
 	 * Lookup {@link Agent#DELEGATIONS_ATTR} of {@link Agent}.
 	 */
 	public static com.top_logic.model.TLProperty getDelegationsAgentAttr() {

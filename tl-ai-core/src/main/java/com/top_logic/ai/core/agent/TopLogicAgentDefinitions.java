@@ -102,6 +102,7 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		AgentConfig.MCP_SERVERS,
 		AgentConfig.SYSTEM_PROMPT,
 		AgentConfig.FACTS,
+		AgentConfig.ACCOUNT,
 	})
 	public interface AgentConfig extends NamedConfigMandatory {
 
@@ -143,6 +144,9 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 
 		/** Configuration property name for {@link #getRemovedDelegations()}. */
 		String REMOVED_DELEGATIONS = "removed-delegations";
+
+		/** Configuration property name for {@link #getAccount()}. */
+		String ACCOUNT = "account";
 
 		/**
 		 * Human-readable description of the agent.
@@ -318,6 +322,21 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		@EntryTag("removed-delegation")
 		List<DelegationRef> getRemovedDelegations();
 
+		/**
+		 * The login name of the agent account of this agent: the account for the runs of the agent
+		 * that no person starts.
+		 *
+		 * <p>
+		 * The account must be an agent account. Only an administrator changes the configuration of
+		 * the agents, so only an administrator links an agent to its account. A stored agent of the
+		 * same name has its own link and does not take this one.
+		 * </p>
+		 */
+		@Name(ACCOUNT)
+		@Label("Agent account")
+		@Nullable
+		String getAccount();
+
 	}
 
 	/**
@@ -491,7 +510,8 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 				effectiveNames(cfg.getDelegations(), cfg.getRemovedDelegations()),
 				AgentSource.CONFIG,
 				toFacts(cfg.getFacts()),
-				cfg.isInfrastructure()));
+				cfg.isInfrastructure(),
+				cfg.getAccount()));
 		}
 		_agents = Collections.unmodifiableMap(agents);
 

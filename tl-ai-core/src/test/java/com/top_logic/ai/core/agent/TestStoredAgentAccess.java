@@ -275,6 +275,49 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		assertTrue(withoutServer, withoutServer.contains("\"success\":true"));
 	}
 
+	/**
+	 * Nobody but an administrator links a stored agent to its agent account, also not where the
+	 * person may fill in the other attributes of an agent.
+	 */
+	public void testOnlyAnAdministratorLinksTheAgentAccount() {
+		Agent agent = storedAgent(STORED_AGENT);
+		TLStructuredTypePart account = TlAiCoreFactory.getAccountAgentAttr();
+
+		assertTrue("Without a grant of its own, an attribute follows the agent.",
+			rights(member).canSetInitial(agent, TlAiCoreFactory.getSystemPromptAgentAttr()));
+		assertFalse(rights(member).canSetInitial(agent, account));
+		assertFalse(rights(member).canWrite(agent, account));
+		assertTrue(rights(administrator).canWrite(agent, account));
+	}
+
+	/** A stored agent links only an agent account, never an account with which a person logs in. */
+	public void testTheLinkedAccountIsAnAgentAccount() {
+		Person agentAccount = TestPerson.createPerson("stored-access-agent-account");
+		try {
+			Agent agent = storedAgent(STORED_AGENT);
+			assertRefused(I18NConstants.ERROR_NO_AGENT_ACCOUNT_LINKED__ACCOUNT,
+				() -> linkAccount(agent, agentAccount));
+
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					tx.commit();
+				}
+			});
+			linkAccount(agent, agentAccount);
+			assertEquals(agentAccount.getName(),
+				query().findAgentByName(STORED_AGENT, ModelSecurity.UNCHECKED).account());
+		} finally {
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					storedAgent(STORED_AGENT).setAccount(null);
+					agentAccount.tDelete();
+					tx.commit();
+				}
+			});
+		}
+	}
+
 	/** The tool hands out an attribute only where the run may read it. */
 	public void testTheToolAnswersOnlyTheReadableAttributes() {
 		AgentAuthoringTool tool = new AgentAuthoringTool();
@@ -376,6 +419,16 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		TLContextManager.<Void, RuntimeException, RuntimeException> inPersonContext(account, () -> {
 			job.run();
 			return null;
+		});
+	}
+
+	/** Links the given agent to the given account in a system context, as an administrator does. */
+	private static void linkAccount(Agent agent, Person account) {
+		ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				agent.setAccount(account);
+				tx.commit();
+			}
 		});
 	}
 

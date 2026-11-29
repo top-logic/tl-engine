@@ -1,0 +1,67 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.agent;
+
+import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.error.TopLogicException;
+
+/**
+ * The agent account of an agent: the account for the runs of the agent that no person starts.
+ *
+ * <p>
+ * A configured agent names its account by its login name ({@link TopLogicAgentDefinitions.AgentConfig#getAccount()}),
+ * a stored agent by the reference <code>tl.ai.core:Agent#account</code>. Only an administrator sets
+ * either link. A stored agent that overrides a configured one has its own link only.
+ * </p>
+ */
+@FrameworkInternal
+public final class AgentAccounts {
+
+	private AgentAccounts() {
+		// Static access only.
+	}
+
+	/**
+	 * The agent account of the agent with the given name.
+	 *
+	 * <p>
+	 * The agent is looked up without the model rights of a reader
+	 * ({@link ModelSecurity#UNCHECKED}): the engine decides which account a run without a person
+	 * acts as, not the account that asks.
+	 * </p>
+	 *
+	 * @param agentName
+	 *        The name of the agent.
+	 * @return The agent account, never <code>null</code>.
+	 * @throws TopLogicException
+	 *         If no agent has the given name, the agent has no agent account, the linked account does
+	 *         not exist, is no agent account or is locked. The message names the agent.
+	 */
+	public static Person require(String agentName) {
+		AgentDefinition agent = AgentDefinitionQuery.getInstance().findAgentByName(agentName, ModelSecurity.UNCHECKED);
+		if (agent == null) {
+			throw new TopLogicException(I18NConstants.ERROR_UNKNOWN_AGENT__AGENT.fill(agentName));
+		}
+		String login = agent.account();
+		if (login == null) {
+			throw new TopLogicException(I18NConstants.ERROR_NO_AGENT_ACCOUNT__AGENT.fill(agentName));
+		}
+		Person account = Person.byName(login);
+		if (account == null) {
+			throw new TopLogicException(I18NConstants.ERROR_UNKNOWN_AGENT_ACCOUNT__AGENT_ACCOUNT.fill(agentName, login));
+		}
+		if (!account.isAgentAccount()) {
+			throw new TopLogicException(I18NConstants.ERROR_NOT_AN_AGENT_ACCOUNT__AGENT_ACCOUNT.fill(agentName, login));
+		}
+		if (account.isLocked()) {
+			throw new TopLogicException(I18NConstants.ERROR_AGENT_ACCOUNT_LOCKED__AGENT_ACCOUNT.fill(agentName, login));
+		}
+		return account;
+	}
+
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- typed configuration for TestAgentAccounts -->
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+
+	<services>
+
+		<!-- A configured agent that names its agent account by the login name. -->
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+				<agents>
+					<agent name="TL_ModelExplorer"
+						account="agentAccountsConfigured"
+					/>
+				</agents>
+			</instance>
+		</config>
+
+	</services>
+
+</application>

@@ -66,6 +66,10 @@ import com.top_logic.ai.core.agent.environment.AgentFact;
  *                              as TL-Script evaluated in the acting user's context at run start
  * @param infrastructure        whether the application runs this agent <em>for</em> a user rather
  *                              than letting them talk to it - see below
+ * @param account               the login name of the agent account of this agent, the account for
+ *                              its runs that no person starts; {@code null} for an agent without
+ *                              one. A stored agent names its own account only, also where it
+ *                              overrides a configured agent. See {@link AgentAccounts}.
  */
 public record AgentDefinition(
 		String name,
@@ -79,7 +83,8 @@ public record AgentDefinition(
 		List<String> delegations,
 		AgentSource source,
 		List<AgentFact> facts,
-		boolean infrastructure) {
+		boolean infrastructure,
+		String account) {
 
 	/** */
 	public AgentDefinition {
@@ -100,7 +105,7 @@ public record AgentDefinition(
 			String systemPrompt, List<String> tools, List<String> mcpServers, List<String> skills,
 			List<String> delegations, AgentSource source) {
 		this(name, displayName, description, summary, systemPrompt, tools, mcpServers, skills,
-			delegations, source, List.of(), false);
+			delegations, source, List.of(), false, null);
 	}
 
 	/**
@@ -108,9 +113,9 @@ public record AgentDefinition(
 	 */
 	public AgentDefinition(String name, ResKey displayName, String description, ResKey summary,
 			String systemPrompt, List<String> tools, List<String> mcpServers, List<String> skills,
-			List<String> delegations, AgentSource source, boolean infrastructure) {
+			List<String> delegations, AgentSource source, boolean infrastructure, String account) {
 		this(name, displayName, description, summary, systemPrompt, tools, mcpServers, skills,
-			delegations, source, List.of(), infrastructure);
+			delegations, source, List.of(), infrastructure, account);
 	}
 
 	/**
@@ -118,6 +123,6 @@ public record AgentDefinition(
 	 */
 	public AgentDefinition withMcpServers(List<String> newMcpServers) {
 		return new AgentDefinition(name, displayName, description, summary, systemPrompt, tools,
-			newMcpServers, skills, delegations, source, facts, infrastructure);
+			newMcpServers, skills, delegations, source, facts, infrastructure, account);
 	}
 }

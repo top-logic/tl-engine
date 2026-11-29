@@ -142,7 +142,7 @@ public class TestStructuredTextParseAgreement extends TestControl {
 
 	/**
 	 * A stored text that the HTML check refuses is shown as plain text, and one warning is logged
-	 * that does not contain the text.
+	 * that contains nothing of the text.
 	 */
 	public void testDisplayRefusedTextAsPlainText() {
 		Element frame = Jsoup.parse(display(CDATA_SECTION)).selectFirst(".immutableSourceCodeFrame");
@@ -152,6 +152,7 @@ public class TestStructuredTextParseAgreement extends TestControl {
 		assertEquals(1, _warnings.size());
 		String warning = _warnings.get(0).getMessage();
 		assertFalse(warning, warning.contains("tlProbe"));
+		assertFalse(warning, warning.contains("onerror"));
 	}
 
 	/**

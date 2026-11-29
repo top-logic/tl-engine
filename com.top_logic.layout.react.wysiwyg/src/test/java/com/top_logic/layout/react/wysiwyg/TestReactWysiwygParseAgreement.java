@@ -146,7 +146,7 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 
 	/**
 	 * A stored text that the HTML check refuses is shown as plain text, and one warning is logged
-	 * that does not contain the text.
+	 * that contains nothing of the text.
 	 */
 	public void testDisplayRefusedTextAsPlainText() {
 		assertPlainText(CDATA_SECTION, display(CDATA_SECTION));
@@ -154,6 +154,7 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 		assertEquals(1, _warnings.size());
 		String warning = _warnings.get(0).getMessage();
 		assertFalse(warning, warning.contains("tlProbe"));
+		assertFalse(warning, warning.contains("onerror"));
 	}
 
 	/**

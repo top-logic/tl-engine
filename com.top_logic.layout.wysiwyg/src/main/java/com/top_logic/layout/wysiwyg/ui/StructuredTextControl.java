@@ -466,7 +466,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			SafeHTML.getInstance().check(sourceCode);
 		} catch (I18NException ex) {
 			Logger.warn("The HTML safety check refuses the stored text of the field '"
-				+ getFieldModel().getQualifiedName() + "', it is shown as plain text: " + ex.getErrorKey(),
+				+ getFieldModel().getQualifiedName() + "', it is shown as plain text.",
 				StructuredTextControl.class);
 			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(sourceCode, null));
 		}

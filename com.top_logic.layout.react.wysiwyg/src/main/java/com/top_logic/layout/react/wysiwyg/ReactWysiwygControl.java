@@ -863,14 +863,13 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * @see #toClientHtml(String)
 	 */
 	private String clientValue(String html) {
-		ResKey problem = htmlProblem(html);
-		if (problem == null) {
+		if (htmlProblem(html) == null) {
 			return toClientHtml(html);
 		}
 		Object object = editedObject();
 		Logger.warn("The HTML safety check refuses the stored text of the editor '" + getID() + "'"
-			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text: "
-			+ problem, ReactWysiwygControl.class);
+			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.",
+			ReactWysiwygControl.class);
 		return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
 	}
 

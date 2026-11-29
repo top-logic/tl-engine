@@ -3,7 +3,8 @@
    Pakets (tl-breadcrumb) in einer Leiste. Der Behälter ist der Anker des Detail-Drawers (tl-drawer--container) und
    beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht scrollen, auch nicht durch Fokus. Der Inhalt
    ist eine begrenzte Region (tl-region): kompakt gibt er dem Detail seine Höhe wie die Split-Fläche breit, und ein
-   höherer Inhalt scrollt in ihm. */
+   höherer Inhalt scrollt in ihm. Er beendet die Füllkette nicht: ein füllender Inhalt meldet sein Füllen an den
+   Behälter von <adaptive-detail>. */
 
 .tl-adaptive-detail {
   position: relative;

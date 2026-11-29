@@ -650,8 +650,11 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 * Whether this account is an agent account: the account of an agent that runs without a person.
 	 *
 	 * <p>
-	 * An agent account is never an administrator. Only an administrator sets or clears the mark.
+	 * An agent account never logs in, is never bound to a session and is never the person for whom
+	 * a call acts. It is never an administrator. Only an administrator sets or clears the mark.
 	 * </p>
+	 * 
+	 * @see com.top_logic.base.accesscontrol.Login#checkMayLogIn(Person)
 	 */
 	public boolean isAgentAccount() {
 		return tGetDataBooleanValue(AGENT_ACCOUNT_ATTR);

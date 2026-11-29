@@ -43,7 +43,9 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * No acting person exists in a system context, in a scheduled task, in a request to an endpoint of
  * the application for MCP, A2A or the <code>OpenAPI</code> server, and in each run that one of these
- * starts. The anonymous account is never an acting person, because all visitors share it.
+ * starts. The anonymous account is never an acting person, because all visitors share it. An
+ * {@link Person#isAgentAccount() agent account} is never an acting person, because no person is
+ * present in its runs.
  * </p>
  *
  * <p>
@@ -105,8 +107,8 @@ public final class ActingPerson {
 	 * </p>
 	 *
 	 * @param person
-	 *        The acting person, <code>null</code> for none. The anonymous account is never an acting
-	 *        person, also when it is bound.
+	 *        The acting person, <code>null</code> for none. The anonymous account and an agent
+	 *        account are never an acting person, also when they are bound.
 	 * @return The handle whose {@link ThreadLocalBinding.Handle#close() close()} restores the acting
 	 *         person bound before (or its absence).
 	 */
@@ -130,8 +132,8 @@ public final class ActingPerson {
 	}
 
 	/**
-	 * Whether the newest committed version of the given account exists, is not locked and is not the
-	 * anonymous account.
+	 * Whether the newest committed version of the given account exists, is not locked, is not the
+	 * anonymous account and is no agent account.
 	 *
 	 * <p>
 	 * A long run reads the knowledge base at the revision it last committed or updated to, so the
@@ -144,7 +146,7 @@ public final class ActingPerson {
 	private static boolean isActive(Person person) {
 		KnowledgeBase kb = person.getKnowledgeBase();
 		long newest = kb.getHistoryManager().getLastRevision();
-		return kb.inRevision(newest, () -> person.tValid() && !person.isLocked()
+		return kb.inRevision(newest, () -> person.tValid() && !person.isLocked() && !person.isAgentAccount()
 			&& !PersonManager.getManager().isAnonymous(person));
 	}
 

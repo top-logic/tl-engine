@@ -231,24 +231,29 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	}
 
 	/**
-	 * A {@link LoginDeniedException} reporting that the account logging in is
-	 * {@link Person#isLocked() locked}.
-	 * 
+	 * A {@link LoginDeniedException} reporting that the account logging in may never log in: it is
+	 * {@link Person#isLocked() locked}, or it is an {@link Person#isAgentAccount() agent account}.
+	 *
 	 * <p>
-	 * Its {@link #getReason() reason} tells the user that the account is locked. It is thrown only
+	 * Its {@link #getReason() reason} tells the user which of the two applies. It is thrown only
 	 * after the identity of the user is established (e.g. the password was verified), so that the
 	 * answer does not disclose the state of an account to someone who does not own it.
 	 * </p>
-	 * 
+	 *
 	 * @see Login#checkNotLocked(Person)
+	 * @see Login#checkMayLogIn(Person)
 	 */
 	public static class AccountLockedException extends LoginDeniedException {
 
 		/**
-		 * Creates a {@link AccountLockedException} for the given account.
+		 * Creates a {@link AccountLockedException} for the given locked account.
 		 */
 		public AccountLockedException(Person account) {
-			super(I18NConstants.ERROR_ACCOUNT_LOCKED, "Account '" + account.getName() + "' is locked.");
+			this(I18NConstants.ERROR_ACCOUNT_LOCKED, "Account '" + account.getName() + "' is locked.");
+		}
+
+		AccountLockedException(ResKey reason, String message) {
+			super(reason, message);
 		}
 
 	}
@@ -556,20 +561,39 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 * 
 	 * <p>
 	 * Called on every login after the identity of the user is established: refuses a
-	 * {@link #checkNotLocked(Person) locked} account and, while a maintenance window is active, an
-	 * account that is not {@link #checkAllowedGroups(Person) allowed in maintenance mode}.
+	 * {@link #checkNotLocked(Person) locked} account, an {@link Person#isAgentAccount() agent
+	 * account} and, while a maintenance window is active, an account that is not
+	 * {@link #checkAllowedGroups(Person) allowed in maintenance mode}.
 	 * </p>
-	 * 
+	 *
 	 * @param account
 	 *        The authenticated account.
 	 * @throws AccountLockedException
-	 *         If the account is locked.
+	 *         If the account is locked or is an agent account.
 	 * @throws InMaintenanceModeException
 	 *         If the account is not allowed to log in during maintenance mode.
 	 */
 	public void checkMayLogIn(Person account) throws AccountLockedException, InMaintenanceModeException {
-		checkNotLocked(account);
+		checkMayHaveSession(account);
 		checkAllowedGroups(account);
+	}
+
+	/**
+	 * Refuses an account that is never bound to a session: a {@link Person#isLocked() locked}
+	 * account and an {@link Person#isAgentAccount() agent account}.
+	 *
+	 * <p>
+	 * An agent account runs without a person, so nobody signs in with it. A request that names an
+	 * agent account through a credential of another system, e.g. an API key of an endpoint, is no
+	 * login and is checked by {@link #checkNotLocked(Person)} only.
+	 * </p>
+	 */
+	static void checkMayHaveSession(Person account) throws AccountLockedException {
+		checkNotLocked(account);
+		if (account.isAgentAccount()) {
+			throw new AccountLockedException(I18NConstants.ERROR_AGENT_ACCOUNT_LOGIN,
+				"Account '" + account.getName() + "' is an agent account.");
+		}
 	}
 
 	/**

@@ -230,6 +230,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_ACCOUNT_LOCKED;
 
+	/**
+	 * @en This account is the account of an agent and cannot log in.
+	 */
+	public static ResKey ERROR_AGENT_ACCOUNT_LOGIN;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

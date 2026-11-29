@@ -327,8 +327,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	}
 
 	/**
-	 * Terminates the sessions of all {@link Person}s deleted or {@link Person#isLocked() locked} in
-	 * the given commit.
+	 * Terminates the sessions of all {@link Person}s deleted, {@link Person#isLocked() locked} or
+	 * marked as {@link Person#isAgentAccount() agent account} in the given commit.
 	 */
 	private void handleUpdate(KnowledgeBase sender, UpdateEvent event) {
 		if (_sessionMap.isEmpty()) {
@@ -342,7 +342,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 			}
 		}
 		for (Map.Entry<ObjectKey, KnowledgeItem> update : event.getUpdatedObjects().entrySet()) {
-			if (isPerson(update.getKey()) && isLocked(update.getValue())) {
+			if (isPerson(update.getKey()) && hasNoSession(update.getValue())) {
 				endedAccounts.add(update.getKey());
 			}
 		}
@@ -361,7 +361,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 					try {
 						terminateSession(sessionId);
 					} catch (RuntimeException ex) {
-						Logger.error("Failed to terminate session of deleted or locked user.", ex,
+						Logger.error("Failed to terminate session of deleted, locked or agent account.", ex,
 							SessionService.class);
 					}
 				}
@@ -372,8 +372,13 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		return Person.OBJECT_NAME.equals(key.getObjectType().getName());
 	}
 
-	private static boolean isLocked(KnowledgeItem item) {
-		return item.isAlive() && item.getWrapper() instanceof Person account && account.isLocked();
+	/**
+	 * Whether the given account may not be bound to a session, see
+	 * {@link Login#checkMayHaveSession(Person)}.
+	 */
+	private static boolean hasNoSession(KnowledgeItem item) {
+		return item.isAlive() && item.getWrapper() instanceof Person account
+			&& (account.isLocked() || account.isAgentAccount());
 	}
 
 	private SessionInfo info(String sessionId) {
@@ -592,7 +597,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 *        The user to log in.
 	 * @return The session of the request.
 	 * @throws Login.AccountLockedException
-	 *         If the user is {@link Person#isLocked() locked}. The session is left unchanged.
+	 *         If the user is {@link Person#isLocked() locked} or an {@link Person#isAgentAccount()
+	 *         agent account}. The session is left unchanged.
 	 */
 	@FrameworkInternal
 	public HttpSession loginUser(HttpServletRequest request, HttpServletResponse response, Person aUser) {
@@ -631,8 +637,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 *
 	 * <p>
 	 * Whether the user may log in at all (e.g. in maintenance mode) is checked by the caller, see
-	 * {@link Login#checkMayLogIn(Person)}. Only a {@link Person#isLocked() locked} user is refused
-	 * here as well.
+	 * {@link Login#checkMayLogIn(Person)}. Only a {@link Person#isLocked() locked} user and an
+	 * {@link Person#isAgentAccount() agent account} are refused here as well.
 	 * </p>
 	 *
 	 * @param request
@@ -647,7 +653,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 *         If the session of the request is registered, but the current interaction has no
 	 *         sub-session of that session installed.
 	 * @throws Login.AccountLockedException
-	 *         If the user is {@link Person#isLocked() locked}. The session is left unchanged.
+	 *         If the user is {@link Person#isLocked() locked} or an {@link Person#isAgentAccount()
+	 *         agent account}. The session is left unchanged.
 	 */
 	public HttpSession loginUserInWindow(HttpServletRequest request, HttpServletResponse response, Person user) {
 		return login(request, response, user, this::assignToWindow);
@@ -674,21 +681,21 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 
 		HttpSession session = request.getSession(false);
 		if (session == null) {
-			Login.checkNotLocked(user);
+			Login.checkMayHaveSession(user);
 			return getNewSessionForUser(request, response, user);
 		}
 
 		String oldId = session.getId();
 		Registration registration = _sessionMap.get(oldId);
 		if (registration == null) {
-			Login.checkNotLocked(user);
+			Login.checkMayHaveSession(user);
 			request.changeSessionId();
 			return getNewSessionForUser(request, response, user);
 		}
 
 		TLSessionContext sessionContext = registration.context();
 		Runnable setUser = assignment.prepare(sessionContext, user);
-		Login.checkNotLocked(user);
+		Login.checkMayHaveSession(user);
 
 		sendEvent(oldId, registration.info().getUser(), user, UserEvent.EventType.LOGGED_OUT);
 

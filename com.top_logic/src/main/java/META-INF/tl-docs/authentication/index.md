@@ -1,5 +1,5 @@
 ---
-description: Read before changing how users log in to a TopLogic application - the login dialog of the classic UI (OpenLoginDialogHook, LoginViewDialog, <login-hooks> on MainLayout$GlobalConfig, the LoginHook interfaces) and of the React view UI (login.view.xml, login-form.view.xml, LoginAction / <login>, <login-commands> fed by LoginCommandsConfig, the single sign-on buttons <login-methods> fed by LoginMethodConfig / LoginMethodProvider / LoginMethod, e.g. Pac4jLoginMethodProvider), finding the account of an external login (ExternalUserMapping, ExternalIdentity, the refusal reason of LoginDeniedException), locked accounts (Person#isLocked, Login#checkMayLogIn, AccountLockedException), the login steps after the authentication (LoginStepsConfig, LoginStep, LoginFlow, the expired password, the second factor through the configured SecondFactor methods, a configured <dialog-step> ended by <continue-login/>), login throttling with LoginFailuresModule, and where multi-factor authentication, passkeys and the self-service flows are described.
+description: Read before changing how users log in to a TopLogic application - the login dialog of the classic UI (OpenLoginDialogHook, LoginViewDialog, <login-hooks> on MainLayout$GlobalConfig, the LoginHook interfaces) and of the React view UI (login.view.xml, login-form.view.xml, LoginAction / <login>, <login-commands> fed by LoginCommandsConfig, the single sign-on buttons <login-methods> fed by LoginMethodConfig / LoginMethodProvider / LoginMethod, e.g. Pac4jLoginMethodProvider), finding the account of an external login (ExternalUserMapping, ExternalIdentity, the refusal reason of LoginDeniedException), locked accounts (Person#isLocked, Login#checkMayLogIn, AccountLockedException), agent accounts that never log in (Person#isAgentAccount), the login steps after the authentication (LoginStepsConfig, LoginStep, LoginFlow, the expired password, the second factor through the configured SecondFactor methods, a configured <dialog-step> ended by <continue-login/>), login throttling with LoginFailuresModule, and where multi-factor authentication, passkeys and the self-service flows are described.
 order: 25
 ---
 
@@ -40,6 +40,22 @@ request authenticated for a locked account as an authentication failure (`Login.
 Locking an account ends its running sessions: `SessionService` listens for commits and terminates
 the sessions of every account that is locked (or deleted) in a commit, also for commits of another
 cluster node.
+
+### Agent accounts
+
+An agent account (`tl.accounts:Person#agentAccount`, `Person.isAgentAccount()`) is the account of an
+agent that runs without a person, for example in a scheduled task. Nobody logs in with it:
+`Login.checkMayLogIn(account)` refuses it on every login path, with an `AccountLockedException` whose
+reason tells the user that the account is the account of an agent. As for a locked account, the
+refusal comes only after the identity is established. `SessionService.loginUser` /
+`loginUserInWindow` refuse an agent account as a backstop, and marking an account as agent account
+ends its running sessions. An agent account is never the acting person of a call
+(`ActingPerson.require()`).
+
+Only an administrator changes the mark and the responsible person of an agent account
+(`tl.accounts:Person#responsiblePerson`): their model rights grant `Write` to no role. A commit that
+makes an agent account an administrator, or an agent account the responsible person of an account,
+is refused.
 
 ## Login in the classic UI
 

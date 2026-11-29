@@ -121,6 +121,21 @@ public class TestActingPerson extends BasicTestCase {
 		});
 	}
 
+	/**
+	 * An agent account is never an acting person, also when it is bound: no person is present in
+	 * its runs.
+	 */
+	public void testAgentAccount() {
+		try (Transaction tx = kb().beginTransaction()) {
+			_anna.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			tx.commit();
+		}
+		asActingPerson(_anna, () -> {
+			assertRefused(I18NConstants.ERROR_NO_ACTING_PERSON);
+			return null;
+		});
+	}
+
 	/** Closing a binding restores the acting person bound before. */
 	public void testBindingRestores() {
 		TLContextManager.inPersonContext(_anna, () -> {

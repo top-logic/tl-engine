@@ -63,7 +63,7 @@ import { getApiBase, getWindowName } from './page-context';
 import { TooltipPopover, TooltipData } from './TooltipPopover';
 import { wrapRoot } from './root-wrapper';
 import { ANCHORED_OVERLAY_ATTR } from './focus-trap';
-import { INTERACTIVE_SELECTOR } from './interactive';
+import { INTERACTIVE_SELECTOR, operableSelector } from './interactive';
 import { LONG_PRESS_MS } from './touch-drag';
 
 /** How long the pointer rests on an element before the surface it opens by hovering appears. */
@@ -77,9 +77,12 @@ export const TAP_SHOW_MS = 5000;
 
 /**
  * The elements a tap acts on: the interactive ones, a tab, an entry of a tree, and every element a
- * tap selects, which says so by {@code aria-selected} (a table row, an option).
+ * tap selects, which says so by {@code aria-selected} (a table row, an option) - each only while the
+ * user can operate it. A disabled or read-only element does nothing on a tap, and its tooltip often
+ * says why: a tap shows it.
  */
-const ACTS_ON_TAP_SELECTOR = INTERACTIVE_SELECTOR + ', [role="tab"], [role="treeitem"], [aria-selected]';
+const ACTS_ON_TAP_SELECTOR = operableSelector(
+  INTERACTIVE_SELECTOR + ', [role="tab"], [role="treeitem"], [aria-selected]');
 
 const CLOSE_DELAY_MS_PASSIVE = 150;
 /**

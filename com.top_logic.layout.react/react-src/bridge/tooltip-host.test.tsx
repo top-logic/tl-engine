@@ -433,6 +433,42 @@ describe('a tap on a touch screen', () => {
     expect(shownTooltip()).toBeNull();
   });
 
+  it('shows the tooltip of a disabled button, which says why it cannot be pressed', async () => {
+    const button = document.createElement('button');
+    button.disabled = true;
+    button.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+    control.append(button);
+    await tap(icon(button));
+
+    expect(body()).toBe(DESCRIPTION);
+  });
+
+  it('shows the tooltip of an element with a role that acts while it is disabled or read-only', async () => {
+    for (const [role, state] of [['button', 'aria-disabled'], ['checkbox', 'aria-readonly']]) {
+      const element = label(LABEL, 'text:' + DESCRIPTION, false);
+      element.setAttribute('role', role);
+      element.setAttribute(state, 'true');
+      await tap(element);
+      expect(body(), role).toBe(DESCRIPTION);
+      await tap(document.body);
+    }
+  });
+
+  it('selects a row on a tap on a disabled checkbox in it, without a tooltip', async () => {
+    const row = document.createElement('div');
+    row.setAttribute('role', 'row');
+    row.setAttribute('aria-selected', 'false');
+    control.append(row);
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.disabled = true;
+    checkbox.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+    row.append(checkbox);
+    await tap(checkbox);
+
+    expect(shownTooltip()).toBeNull();
+  });
+
   it('shows no tooltip on an element with a role that acts', async () => {
     for (const role of ['button', 'menuitem', 'option', 'tab', 'checkbox', 'switch', 'treeitem']) {
       const element = label(LABEL, 'text:' + DESCRIPTION, false);

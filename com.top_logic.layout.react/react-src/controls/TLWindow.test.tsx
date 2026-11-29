@@ -172,6 +172,29 @@ describe('the height of a window without a configured height', () => {
     expect(surface().style.minHeight).toBe((VIEWPORT_HEIGHT - 2 * MARGIN) + 'px');
   });
 
+  it('never grows higher than the maximum height the stylesheet gives the surface', () => {
+    // The stylesheet caps the surface with a margin of at least the safe area of the screen, which only CSS knows.
+    const computed = window.getComputedStyle.bind(window);
+    vi.stubGlobal('getComputedStyle', (element: Element, pseudo?: string | null) => {
+      const style = computed(element, pseudo);
+      if (element !== surface()) {
+        return style;
+      }
+      return new Proxy(style, {
+        get: (target, property) => {
+          if (property === 'maxHeight') {
+            return '600px';
+          }
+          const value = (target as unknown as Record<string | symbol, unknown>)[property];
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    mountWindow({ width: '500px' });
+    laidOut(900);
+    expect(surface().style.minHeight).toBe('600px');
+  });
+
   it('starts at the height of its content when opened again', async () => {
     mountWindow({ width: '500px' });
     laidOut(500);

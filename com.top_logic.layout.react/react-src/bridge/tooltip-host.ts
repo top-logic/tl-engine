@@ -202,6 +202,17 @@ const _cache = new Map<string, CachedTooltip>();
 let _hostDiv: HTMLDivElement | null = null;
 let _root: Root | null = null;
 let _openTimer: number | null = null;
+
+/**
+ * Number of the latest opening; each cancel increases it. A resolution that arrives for an older
+ * number was overtaken - by a press, by a scroll, by the pointer leaving or moving on - and shows
+ * nothing.
+ */
+let _openings = 0;
+
+/** The anchor of the tooltip of a tap that is still opening, or {@code null}. */
+let _openingTap: Element | null = null;
+
 let _closeTimer: number | null = null;
 let _active: Active | null = null;
 let _activations = 0;
@@ -276,10 +287,11 @@ function onPointerCancel(e: PointerEvent): void {
 }
 
 /**
- * Closes the tooltip of a tap when the page scrolls: it would float over content that is no longer
- * the one tapped. A tooltip shown by hovering follows the pointer instead.
+ * Closes the tooltip of a tap when the page scrolls, and drops one still opening: it would float over
+ * content that is no longer the one tapped. A tooltip shown by hovering follows the pointer instead.
  */
 function onScroll(): void {
+  if (_openingTap) cancelOpen();
   if (!_active?.tapped) return;
   cancelClose();
   _active = null;
@@ -637,6 +649,8 @@ function cachedTooltip(controlId: string, key: string): Promise<TooltipData | nu
  */
 function scheduleOpen(found: Found, tapped: boolean): void {
   const { anchor, pending, fullText } = found;
+  const opening = ++_openings;
+  _openingTap = tapped ? anchor : null;
   _openTimer = window.setTimeout(async () => {
     _openTimer = null;
     let data: TooltipData | null = null;
@@ -645,6 +659,8 @@ function scheduleOpen(found: Found, tapped: boolean): void {
     } catch (problem) {
       console.warn('Tooltip resolution failed.', problem);
     }
+    if (opening !== _openings) return;
+    _openingTap = null;
     // A resolution arriving empty or failing leaves the full text of a cut-off element alone. Without
     // one, and with an anchor gone from the document, the pointer rests on an element without a
     // tooltip: whatever is open goes with it.
@@ -658,6 +674,7 @@ function scheduleOpen(found: Found, tapped: boolean): void {
     _active = { id: ++_activations, anchor, data, fullText: prefix, tapped };
     renderActive();
     if (tapped) {
+      cancelClose();
       _closeTimer = window.setTimeout(() => {
         _closeTimer = null;
         _active = null;
@@ -697,8 +714,11 @@ function scheduleClose(): void {
   }, delay);
 }
 
+/** Drops the opening that waits for its delay or its content. */
 function cancelOpen(): void {
   if (_openTimer != null) { window.clearTimeout(_openTimer); _openTimer = null; }
+  _openings++;
+  _openingTap = null;
 }
 
 function cancelClose(): void {

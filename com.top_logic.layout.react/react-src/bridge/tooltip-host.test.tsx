@@ -626,3 +626,73 @@ describe('a mouse', () => {
     expect(body()).toBe(DESCRIPTION);
   });
 });
+
+describe('a tooltip still loading', () => {
+  // Each test asks for a key of its own: a fetched tooltip is cached for its control.
+
+  /** Lets the server answer the next tooltip request only when the returned function is called. */
+  function answerLater(answer: TooltipData): () => Promise<void> {
+    let respond: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { respond = resolve; })));
+    return async () => {
+      await act(async () => {
+        respond(new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    };
+  }
+
+  it('does not open after the next tap has closed it', async () => {
+    const respond = answerLater({ text: DESCRIPTION });
+    await tap(label(LABEL, 'key:slow1.tooltip', false));
+    expect(shownTooltip()).toBeNull();
+
+    await tap(document.body);
+    await respond();
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('does not open after the page has scrolled', async () => {
+    const respond = answerLater({ text: DESCRIPTION });
+    await tap(label(LABEL, 'key:slow4.tooltip', false));
+
+    await act(async () => {
+      control.dispatchEvent(new Event('scroll'));
+    });
+    await respond();
+
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('does not replace the tooltip of a later tap, nor keep it open longer', async () => {
+    const respond = answerLater({ text: DESCRIPTION });
+    await tap(label(LABEL, 'key:slow2.tooltip', false));
+    await tap(label('Other', 'text:Second', false));
+    expect(body()).toBe('Second');
+
+    await respond();
+    expect(body()).toBe('Second');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAP_SHOW_MS);
+    });
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('does not open after the mouse has left the element', async () => {
+    const respond = answerLater({ text: DESCRIPTION });
+    const element = label(LABEL, 'key:slow3.tooltip', false);
+    hover(element);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+    });
+    element.dispatchEvent(new MouseEvent('pointerout', { bubbles: true }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    await respond();
+    expect(shownTooltip()).toBeNull();
+  });
+});

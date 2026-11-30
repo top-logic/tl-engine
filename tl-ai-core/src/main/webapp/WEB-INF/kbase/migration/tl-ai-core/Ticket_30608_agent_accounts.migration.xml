@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Adds the agent account of a stored agent (tl.ai.core:Agent#account) and shows it in the form of
+	the agent. An existing agent has no agent account.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30608_agent_accounts"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30608_agent_accounts"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30419_tl_layout_view_migration_module"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30419_create_ai_models"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-reference name="tl.ai.core:Agent#account"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
+				</dynamic-visibility>
+				<options>
+					<options-by-expression>
+						<function><![CDATA[agent -> all(`tl.accounts:Person`)
+    .filter(account -> $account.get(`tl.accounts:Person#agentAccount`))]]></function>
+					</options-by-expression>
+				</options>
+				<constraints>
+					<constraint class="com.top_logic.ai.core.agent.AccountIsAgentAccountConstraint"/>
+					<constraint class="com.top_logic.ai.core.agent.AgentWithAccountAdministratorOnly"/>
+				</constraints>
+			</annotations>
+		</create-reference>
+		<reorder-part name="tl.ai.core:Agent#account"/>
+		<remove-annotations name="tl.ai.core:Agent">
+			<annotation class="com.top_logic.element.layout.formeditor.definition.TLFormDefinition"/>
+		</remove-annotations>
+		<add-annotations name="tl.ai.core:Agent">
+			<annotations>
+				<form-definition>
+					<form>
+						<field
+							attribute="name"
+							fullQualifiedName="tl.ai.core:Agent#name"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="displayName"
+							fullQualifiedName="tl.ai.core:Agent#displayName"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="description"
+							fullQualifiedName="tl.ai.core:Agent#description"
+							type="tl.core:String"
+						>
+							<annotations>
+								<label-position value="above-value"/>
+								<render-whole-line/>
+							</annotations>
+						</field>
+						<field
+							attribute="summary"
+							fullQualifiedName="tl.ai.core:Agent#summary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<label-position value="above-value"/>
+								<render-whole-line/>
+							</annotations>
+						</field>
+						<field
+							attribute="infrastructure"
+							fullQualifiedName="tl.ai.core:Agent#infrastructure"
+							type="tl.core:Boolean"
+						/>
+						<field
+							attribute="account"
+							fullQualifiedName="tl.ai.core:Agent#account"
+							type="tl.accounts:Person"
+						/>
+						<field
+							attribute="systemPrompt"
+							fullQualifiedName="tl.ai.core:Agent#systemPrompt"
+							type="tl.core:Text"
+						>
+							<annotations>
+								<label-position value="above-value"/>
+								<render-whole-line/>
+							</annotations>
+						</field>
+						<field
+							attribute="tools"
+							fullQualifiedName="tl.ai.core:Agent#tools"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="mcpServers"
+							fullQualifiedName="tl.ai.core:Agent#mcpServers"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="skills"
+							fullQualifiedName="tl.ai.core:Agent#skills"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="delegations"
+							fullQualifiedName="tl.ai.core:Agent#delegations"
+							type="tl.core:String"
+						/>
+					</form>
+				</form-definition>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors/>
+</migration>

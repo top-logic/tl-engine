@@ -105,7 +105,7 @@ public final class ConfigurationFormatAdapter extends Format {
 
 			if (isNew) {
 				if (detail != null) {
-					return I18NConstants.JOIN__A_B.fill(message, detail);
+					return com.top_logic.basic.I18NConstants.JOIN__A_B.fill(message, detail);
 				} else {
 					return message;
 				}

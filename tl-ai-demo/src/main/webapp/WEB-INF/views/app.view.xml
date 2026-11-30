@@ -42,6 +42,13 @@
 		-->
 		<channel name="albertBadge"/>
 		<channel name="albertOpen"/>
+		<!--
+			The account of the session: an anonymous visitor reads the events and nothing else, so the
+			chat dock is not there for it.
+		-->
+		<derived-channel name="currentUser"
+			expr="currentUser()"
+		/>
 	</channels>
 
 	<app-shell>
@@ -78,6 +85,10 @@
 						goes into the application section of the engine's shell, ahead of its
 						Administration.
 						
+						An anonymous visitor reads the events and nothing else: every other item carries
+						a visibility condition on the session's account, and the footer has no dock for
+						it.
+						
 						It is the chat page tl-chat ships, tl-chat/albert.view.xml: a <data-list> of this
 						user's chats, a <chat-conversation>, and a <side-rail> whose sections are
 						configured. The demo's own parts - its facts, first questions, mentions, the
@@ -91,6 +102,7 @@
 							<en>Chat</en>
 							<de>Chat</de>
 						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<!--
 							The chat page declares a "chatDraft" of its own, so it also works standalone;
 							this binding hands it *this* view's channel instead, which is the one the
@@ -133,6 +145,7 @@
 							<en>Venues</en>
 							<de>Veranstaltungsorte</de>
 						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<view-ref view="tl-ai-demo/venues/venues-stack.view.xml"/>
 					</nav-item>
 
@@ -168,6 +181,7 @@
 							<en>Rail badges</en>
 							<de>Badges der Leiste</de>
 						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<view-ref view="tl-ai-demo/rail-badges.view.xml"/>
 					</nav-item>
 
@@ -183,6 +197,7 @@
 							<en>My settings</en>
 							<de>Meine Einstellungen</de>
 						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<view-ref view="tl-ai-demo/profile.view.xml"/>
 					</nav-item>
 				</section>
@@ -217,42 +232,51 @@
 				<page-selection> elements of the pages (Issue #928). It draws nothing.
 			-->
 			<chat-channels channels="pageSelection"/>
-			<chat-dock
-				badge="albertBadge"
-				icon="css:bi bi-stars"
-				open-channel="albertOpen"
+			<!-- The chat has no anonymous mode: a visitor who is not logged in gets no dock. -->
+			<switch id="dock"
+				input="currentUser"
 			>
-				<label>
-					<en>Albert</en>
-					<de>Albert</de>
-				</label>
-				<!--
-					The chat page tl-chat ships, with this demo's overlay, as on the Chat item. Its
-					"chatDraft" is the shell's own, so "Dazu fragen" on the page behind the dock puts
-					its question here (#440); its "pageSelection" is the shell's, so the conversation
-					states what that page has open. Its "railBadge" is the launcher's badge, and its
-					"chatShown" follows the dock, so that what comes in while the dock is closed stays
-					new.
-				-->
-				<view-ref view="tl-chat/albert.view.xml">
-					<bind
-						channel="chatDraft"
-						to="chatDraft"
-					/>
-					<bind
-						channel="pageSelection"
-						to="pageSelection"
-					/>
-					<bind
-						channel="railBadge"
-						to="albertBadge"
-					/>
-					<bind
-						channel="chatShown"
-						to="albertOpen"
-					/>
-				</view-ref>
-			</chat-dock>
+				<case id="account"
+					test="!$currentUser.accountIsAnonymous()"
+				>
+					<chat-dock
+						badge="albertBadge"
+						icon="css:bi bi-stars"
+						open-channel="albertOpen"
+					>
+						<label>
+							<en>Albert</en>
+							<de>Albert</de>
+						</label>
+						<!--
+							The chat page tl-chat ships, with this demo's overlay, as on the Chat item. Its
+							"chatDraft" is the shell's own, so "Dazu fragen" on the page behind the dock puts
+							its question here (#440); its "pageSelection" is the shell's, so the conversation
+							states what that page has open. Its "railBadge" is the launcher's badge, and its
+							"chatShown" follows the dock, so that what comes in while the dock is closed stays
+							new.
+						-->
+						<view-ref view="tl-chat/albert.view.xml">
+							<bind
+								channel="chatDraft"
+								to="chatDraft"
+							/>
+							<bind
+								channel="pageSelection"
+								to="pageSelection"
+							/>
+							<bind
+								channel="railBadge"
+								to="albertBadge"
+							/>
+							<bind
+								channel="chatShown"
+								to="albertOpen"
+							/>
+						</view-ref>
+					</chat-dock>
+				</case>
+			</switch>
 		</footer>
 	</app-shell>
 </view>

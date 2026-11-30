@@ -41,6 +41,34 @@ The ceilings an administrator may put on what this installation carries and what
 
 The settings are read through `RunLimitSettings` from the running services, so a changed ceiling takes effect when `AgentRuntimeService` is restarted and a changed budget when `AgentPolicyService` is; with the service not up, every accessor answers the shipped default. The pools (`BoundedWorkerPool`) read their size and queue on every use and build a new pool when they changed; the tasks the previous pool accepted end there.
 
+### Turn them on
+
+Nothing is limited until a figure is set. An application that sets none gets the runs of before: no run is refused for a limit, and no budget is read. An application turns a limit on in its own configuration of the service, for example in `WEB-INF/conf/<app>.conf.config.xml`:
+
+```xml
+<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
+		<capacity concurrent-runs-per-account="3"/>
+	</instance>
+</config>
+<config service-class="com.top_logic.ai.core.agent.AgentPolicyService">
+	<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+		<budget token-budget="500000"/>
+	</instance>
+</config>
+```
+
+Then the cap and the budget apply to each run of an account: each agent run (the chat, `aiAgentChat`, `aiAgentChatAsync`, a scheduled task, A2A) and each call of `aiChat`. A refused call of `aiAgentChat` or `aiChat` fails in the script with `RunLimitExceededException`. Its message is the line of the log: it names the account, the spent tokens and the budget.
+
+### See them
+
+With a budget that one call spends, the second call is refused. For example in `tl-ai-demo`, with a language model:
+
+1. Add `<budget token-budget="10"/>` to `AgentPolicyService` in the configuration of the application and start it.
+2. As `root`, execute `aiChat("Answer only with the word hello.")` in *Administration > Development > Script console*. The model answers: an admitted call always gets its first turn, and this turn spends more than 10 tokens.
+3. Execute the same call again. The script fails with `Permission to run denied: account 'root' spent 341 tokens in the last 24h, which is its budget of 10.` (the figure of the spent tokens depends on the model). The model is not called. `aiAgentChat` with any agent is refused with the same text.
+4. The log `top-logic.tl-ai.log` has one INFO line of `RunLimits` for each refusal.
+
 ### The chat pool
 
 `ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds:

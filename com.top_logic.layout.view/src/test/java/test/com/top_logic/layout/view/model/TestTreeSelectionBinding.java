@@ -659,6 +659,60 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that a tree control built anew from another root object, which it does not display,
+	 * holding the selected node at the same displayed place, reveals the node again: the tree
+	 * starts afresh with the node above it closed, which the user did not close.
+	 */
+	public void testOtherHiddenRootClosingTheSelectionRevealsItInTree() {
+		bindTree();
+		doTestOtherHiddenRootClosingTheSelectionRevealsIt();
+	}
+
+	/**
+	 * Tests that a table built anew from another root object, which it does not display, holding
+	 * the selected row at the same displayed place, reveals the row again: the table starts afresh
+	 * with the row above it collapsed, which the user did not collapse.
+	 */
+	public void testOtherHiddenRootClosingTheSelectionRevealsItInTable() {
+		bindTable();
+		doTestOtherHiddenRootClosingTheSelectionRevealsIt();
+	}
+
+	private void doTestOtherHiddenRootClosingTheSelectionRevealsIt() {
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(A, B, C)));
+		_channel.set(A1);
+		assertTrue(isVisible(A1));
+
+		_input.set(OTHER_ROOT);
+
+		assertEquals(OTHER_ROOT, root().getBusinessObject());
+		assertTrue("The node above the selection is opened again.", isOpen(A));
+		assertTrue("The selected node is displayed.", isVisible(A1));
+		assertFalse("A node the selection does not need stays closed.", isOpen(B));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a table built anew from another root object, which it does not display, holding
+	 * the selected row at the same displayed place, leaves the row above it the user collapsed
+	 * collapsed.
+	 */
+	public void testOtherHiddenRootAtTheSamePlaceDoesNotRevealInTable() {
+		bindTable();
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(A, B, C)));
+		_channel.set(A1);
+		collapse(A);
+
+		_input.set(OTHER_ROOT);
+
+		assertEquals(OTHER_ROOT, root().getBusinessObject());
+		assertFalse("The row above the selection the user collapsed stays collapsed.", isOpen(A));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
 	 * Tests that a tree control built anew with the same structure keeps the subtrees the user
 	 * opened and closed: an open one above the selected node stays open, a closed one stays closed.
 	 */
@@ -851,7 +905,19 @@ public class TestTreeSelectionBinding extends TestCase {
 			}
 
 			@Override
-			public void treeReplaced(DefaultTreeUINodeModel treeModel) {
+			public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+					boolean rootChanged) {
+				// As the element displaying a tree as rows does: a tree of another root object
+				// starts afresh, with exactly the opened rows expanded.
+				List<Object> keys = new ArrayList<>();
+				for (DefaultTreeUINode node : opened) {
+					keys.add(node.getBusinessObject());
+				}
+				if (rootChanged) {
+					source.setExpandedKeys(keys);
+				} else {
+					source.expand(keys);
+				}
 				nodesChanged();
 			}
 		});
@@ -874,13 +940,15 @@ public class TestTreeSelectionBinding extends TestCase {
 			}
 
 			@Override
-			public void treeReplaced(DefaultTreeUINodeModel treeModel) {
+			public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+					boolean rootChanged) {
 				_tree = treeModel;
-				display.treeReplaced(treeModel);
+				display.treeReplaced(treeModel, opened, rootChanged);
 			}
 		};
 		ObservableTreeModel observable = new ObservableTreeModel(_treeDisplay, _tree,
 			values -> OTHER_ROOT.equals(values[0]) ? OTHER_ROOT : ROOT, builder(), null, Set.of(), List.of(_input));
+		observable.addRebuildListener(_binding::beforeRebuild);
 		observable.addStructureListener(_binding::structureChanged);
 		_input.addListener(observable);
 	}

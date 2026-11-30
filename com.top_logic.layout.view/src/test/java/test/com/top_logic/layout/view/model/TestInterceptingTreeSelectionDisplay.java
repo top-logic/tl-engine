@@ -65,6 +65,11 @@ public class TestInterceptingTreeSelectionDisplay extends TestCase {
 		}
 
 		@Override
+		public boolean isRevealed(DefaultTreeUINode node) {
+			return true;
+		}
+
+		@Override
 		public Registration addSelectionListener(Listener listener) {
 			_listeners.add(listener);
 			return Registration.onDispose(() -> _listeners.remove(listener));

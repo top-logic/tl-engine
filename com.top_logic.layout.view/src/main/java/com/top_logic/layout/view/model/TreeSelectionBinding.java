@@ -8,6 +8,7 @@ package com.top_logic.layout.view.model;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -66,6 +67,14 @@ import com.top_logic.model.TLObject;
  * visible, and it becomes the selection. That is what a command creating an object and writing it
  * to the channel needs - and since the tree may hold no node for it yet, the value is applied again
  * after every change of the tree, so the object is selected as soon as its node exists.
+ * </p>
+ *
+ * <p>
+ * A selected node that survives a change of the tree is revealed where the user would otherwise
+ * lose sight of it: where it hangs below other nodes than before - the tree was built anew with
+ * another structure, or its object was moved -, and where the tree was built anew with a node
+ * above it closed that was open before. A node that stayed where the user saw it is left as it is,
+ * so a node above it the user closed stays closed, see {@link #structureChanged()}.
  * </p>
  *
  * <p>
@@ -173,6 +182,17 @@ public class TreeSelectionBinding {
 	private Map<Object, List<Object>> _displayed = Map.of();
 
 	/**
+	 * The business objects among the {@link #_displayed} ones whose nodes the display showed when
+	 * the tree was about to be built anew, see {@link #beforeRebuild()}.
+	 *
+	 * <p>
+	 * Empty where the tree changed without being built anew: that change kept the nodes and with
+	 * them whether they are open.
+	 * </p>
+	 */
+	private Set<Object> _revealedBeforeRebuild = Set.of();
+
+	/**
 	 * Creates a {@link TreeSelectionBinding} and applies the channel's current value to the tree.
 	 *
 	 * @param display
@@ -236,6 +256,9 @@ public class TreeSelectionBinding {
 	 * A surviving selected node is revealed where it hangs somewhere else than before - below other
 	 * nodes than it was displayed below, after a rebuild for another input as after its object was
 	 * moved. One that stayed where it was is not: a subtree above it the user closed stays closed.
+	 * Only where the tree was built anew and the display showed the node {@link #beforeRebuild()
+	 * before}, but the tree built anew left a node above it closed, it is revealed again: the user
+	 * did not close that node.
 	 * </p>
 	 */
 	public void structureChanged() {
@@ -244,19 +267,21 @@ public class TreeSelectionBinding {
 		boolean deletionAnnounced = DeletedObjects.dropsDeletedOnly(_displayed.keySet(), channelValue());
 
 		Set<DefaultTreeUINode> survivors = new LinkedHashSet<>();
-		Set<DefaultTreeUINode> moved = new LinkedHashSet<>();
+		Set<DefaultTreeUINode> displacedOrHidden = new LinkedHashSet<>();
 		List<List<Object>> vanishedAncestors = new ArrayList<>();
 		for (Map.Entry<Object, List<Object>> entry : _displayed.entrySet()) {
 			DefaultTreeUINode node = locate(entry.getKey());
 			if (node != null) {
 				survivors.add(node);
-				if (!samePlace(ancestors(node), entry.getValue())) {
-					moved.add(node);
+				if (!samePlace(ancestors(node), entry.getValue())
+					|| (_revealedBeforeRebuild.contains(entry.getKey()) && !_display.isRevealed(node))) {
+					displacedOrHidden.add(node);
 				}
 			} else {
 				vanishedAncestors.add(entry.getValue());
 			}
 		}
+		_revealedBeforeRebuild = Set.of();
 		boolean displayedNodeGone = !vanishedAncestors.isEmpty();
 
 		Set<DefaultTreeUINode> selection;
@@ -270,8 +295,9 @@ public class TreeSelectionBinding {
 			// A node that stayed where it was is left as the user left it: the nodes above it the
 			// user closed stay closed, and the display is not scrolled back to it. One that moved
 			// went where the user has not looked, possibly below a closed node or one that had no
-			// children before, so it is made visible there.
-			revealed = moved;
+			// children before, so it is made visible there - as one the user saw before the tree was
+			// built anew with nodes above it closed, which the user did not close.
+			revealed = displacedOrHidden;
 		}
 
 		// A tree built anew has other nodes, so what survived is selected on the nodes of the tree
@@ -289,6 +315,28 @@ public class TreeSelectionBinding {
 			// selects now - which is no selection at all when no node is left to select.
 			writeSelection(_displayed.keySet());
 		}
+	}
+
+	/**
+	 * Remembers which nodes of the selection the display shows, before the tree is built anew.
+	 *
+	 * <p>
+	 * To be called by the owner of the tree before it builds the tree anew, which is what
+	 * {@link ObservableTreeModel#addRebuildListener(Runnable)} announces. A tree built anew opens
+	 * the nodes the tree before opened only where it is built from the same root object, so a
+	 * selected node the user saw may end up below a closed node without anybody closing it;
+	 * {@link #structureChanged()} reveals it again.
+	 * </p>
+	 */
+	public void beforeRebuild() {
+		Set<Object> revealed = new HashSet<>();
+		for (Object object : _displayed.keySet()) {
+			DefaultTreeUINode node = locate(object);
+			if (node != null && _display.isRevealed(node)) {
+				revealed.add(object);
+			}
+		}
+		_revealedBeforeRebuild = revealed;
 	}
 
 	/**

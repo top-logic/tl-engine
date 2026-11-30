@@ -337,6 +337,30 @@ public class TestOidcProvisioningUserMapping extends BasicTestCase {
 			identity("sub-linked-agent", "pLinkedAgent", null, null, null, false));
 	}
 
+	/**
+	 * An agent account with the confirmed e-mail address of an identity does not stand in the way:
+	 * the identity links the person with the same address, or gets an account of its own.
+	 */
+	public void testAgentAccountWithSameEmail() {
+		Person agent = account("pMailAgent");
+		setEMail(agent, "agent.mail@example.com");
+		setAgentAccount(agent);
+		Person person = account("pMailPerson");
+		setEMail(person, "agent.mail@example.com");
+		OidcProvisioningUserMapping mapping =
+			mapping(Config.LINK_BY_EMAIL, true, Config.LINK_BY_NAME, false, Config.CREATE_ACCOUNTS, true);
+
+		assertSame(person,
+			login(mapping, identity("sub-mail-person", "pMailOther", null, null, "agent.mail@example.com", true)));
+
+		setEMail(person, "other.mail@example.com");
+		Person created =
+			login(mapping, identity("sub-mail-new", "pMailNew", null, null, "agent.mail@example.com", true));
+		assertNotSame(agent, created);
+		assertEquals("pMailNew", created.getName());
+		assertTrue(OidcIdentities.getIdentities(agent).isEmpty());
+	}
+
 	private static void setAgentAccount(Person account) {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			account.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);

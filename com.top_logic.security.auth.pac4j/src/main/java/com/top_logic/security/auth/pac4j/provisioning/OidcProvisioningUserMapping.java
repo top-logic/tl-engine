@@ -526,7 +526,8 @@ public class OidcProvisioningUserMapping extends AbstractConfiguredInstance<Oidc
 	 * @throws UnknownAccountException
 	 *         If the account found is not {@link Person#isAlive() alive}.
 	 * @throws Login.AccountLockedException
-	 *         If the account found is an {@link Person#isAgentAccount() agent account}.
+	 *         If the account found by subject or name is an {@link Person#isAgentAccount() agent
+	 *         account}. An agent account is never found by its e-mail address.
 	 */
 	private Person findAccount(KnowledgeBase kb, ExternalIdentity identity) {
 		String loginName = getLoginName(identity);
@@ -536,9 +537,12 @@ public class OidcProvisioningUserMapping extends AbstractConfiguredInstance<Oidc
 		}
 
 		if (getConfig().getLinkByEmail() && isEmailVerified(identity)) {
-			List<Person> withEmail = Person.allByEMail(getEmail(identity));
+			// An agent account never logs in, so its address names no person to link.
+			List<Person> withEmail = Person.allByEMail(getEmail(identity)).stream()
+				.filter(account -> !account.isAgentAccount())
+				.toList();
 			Person single = withEmail.size() == 1 ? withEmail.get(0) : null;
-			Person byEmail = notAgentAccount(ExternalUserMapping.checkAlive(single, loginName));
+			Person byEmail = ExternalUserMapping.checkAlive(single, loginName);
 			if (byEmail != null) {
 				return link(byEmail, identity);
 			}

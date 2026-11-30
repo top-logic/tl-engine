@@ -196,6 +196,10 @@
 					type="tl.accounts:Person"
 				>
 					<annotations>
+						<!-- The model rights do not protect it in the classic user interface. -->
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
+						</dynamic-visibility>
 						<options>
 							<options-by-expression>
 								<function><![CDATA[agent -> all(`tl.accounts:Person`)

@@ -10,7 +10,11 @@ import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.ConstraintCheck;
@@ -31,9 +35,11 @@ import com.top_logic.util.TLContext;
  *
  * <p>
  * Each commit checks all attributes of a changed agent, so this check on the agent account refuses
- * the change of any attribute. An administrator and a system context are not refused. The commit
- * runs its checks with the security checks switched off, so the check asks for the person of the
- * context, not for {@link ThreadContext#isAdmin()}.
+ * the change of any attribute. The agent has an agent account if the new value or the value of the
+ * last committed version names one: otherwise a commit that removes the account could change the
+ * agent in the same step. Only an administrator and a system context change such an agent. The
+ * commit runs its checks with the security checks switched off, so the check asks for the person of
+ * the context, not for {@link ThreadContext#isAdmin()}.
  * </p>
  */
 @FrameworkInternal
@@ -41,15 +47,41 @@ public class AgentWithAccountAdministratorOnly implements ConstraintCheck {
 
 	@Override
 	public ResKey check(TLObject object, TLStructuredTypePart attribute) {
-		if (object.tValue(attribute) == null || ThreadContext.isSystemContext()) {
+		if (ThreadContext.isSystemContext()) {
 			return null;
 		}
 		Person person = TLContext.currentUser();
-		if (person == null || person.isAdmin()) {
+		if (person != null && person.isAdmin()) {
+			return null;
+		}
+		if (object.tValue(attribute) == null && committedValue(object, attribute) == null) {
 			return null;
 		}
 		return I18NConstants.ERROR_AGENT_WITH_ACCOUNT_ADMINISTRATOR_ONLY__AGENT
 			.fill(object.tValueByName(AgentBase.NAME_ATTR));
+	}
+
+	/**
+	 * The value of the given attribute in the last committed version of the agent, or
+	 * <code>null</code> for an agent that is not committed yet.
+	 */
+	private static Object committedValue(TLObject object, TLStructuredTypePart attribute) {
+		TLObject agent = editedObject(object);
+		if (agent.tTransient() || agent.tHandle().getState() != KnowledgeItem.State.PERSISTENT) {
+			return null;
+		}
+		TLObject committed = WrapperHistoryUtils.getWrapper(
+			HistoryUtils.getLastRevision(agent.tHandle().getKnowledgeBase().getHistoryManager()), agent);
+		return committed == null ? null : committed.tValue(attribute);
+	}
+
+	/** The persistent agent that the given object is, or that a form edits. */
+	private static TLObject editedObject(TLObject object) {
+		TLObject result = object;
+		while (result instanceof TLFormObjectBase form && form.getEditedObject() != null) {
+			result = form.getEditedObject();
+		}
+		return result;
 	}
 
 	@Override

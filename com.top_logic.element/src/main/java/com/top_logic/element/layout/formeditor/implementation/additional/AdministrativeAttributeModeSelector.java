@@ -24,8 +24,8 @@ import com.top_logic.model.util.Pointer;
 import com.top_logic.util.TLContext;
 
 /**
- * {@link ModeSelector} for an attribute of an {@link Person account} that only an administrator
- * changes, and none on his own account.
+ * {@link ModeSelector} for an attribute that only an administrator changes, for example of an
+ * {@link Person account}, and none on his own account.
  *
  * <p>
  * While the account is edited, the attribute is disabled unless the current user is an

@@ -360,6 +360,43 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A person who is no administrator cannot remove the agent account of a stored agent and change
+	 * the agent in the same commit, also where no model right is checked, as in the classic user
+	 * interface.
+	 */
+	public void testOnlyAnAdministratorRemovesTheAgentAccount() {
+		Person agentAccount = TestPerson.createPerson("stored-access-removed-account");
+		try {
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					tx.commit();
+				}
+			});
+			linkAccount(storedAgent(STORED_AGENT), agentAccount);
+
+			assertRefused(I18NConstants.ERROR_AGENT_WITH_ACCOUNT_ADMINISTRATOR_ONLY__AGENT,
+				() -> asPerson(member, () -> ThreadContext.withSecurityChecks(false, () -> {
+					try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+						Agent agent = storedAgent(STORED_AGENT);
+						agent.setAccount(null);
+						agent.setSystemPrompt("Changed without the agent account.");
+						tx.commit();
+					}
+				})));
+			assertEquals(agentAccount, storedAgent(STORED_AGENT).getAccount());
+		} finally {
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					storedAgent(STORED_AGENT).setAccount(null);
+					agentAccount.tDelete();
+					tx.commit();
+				}
+			});
+		}
+	}
+
 	/** The tool hands out an attribute only where the run may read it. */
 	public void testTheToolAnswersOnlyTheReadableAttributes() {
 		AgentAuthoringTool tool = new AgentAuthoringTool();

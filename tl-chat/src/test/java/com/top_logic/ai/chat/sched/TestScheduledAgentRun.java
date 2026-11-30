@@ -156,6 +156,29 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	}
 
 	/**
+	 * The scheduler computes the subject with nobody to approve anything, as the prompt: a nested
+	 * call of the expression is bounded by the background allowlist.
+	 *
+	 * <p>
+	 * The expression computes no subject only if the allowlist refuses its nested call. Any other
+	 * answer is a text, which is not one object and ends the task before the prompt is sent.
+	 * </p>
+	 */
+	public void testTheSubjectExpressionIsBoundedByTheAllowlist() throws Exception {
+		Person root = PersonManager.getManager().getRoot();
+		ProbeTask task = task("<task %s name='Nightly' run-as='" + root.getName() + "'>"
+			+ "<prompt>Summarise today.</prompt><subject-expression>"
+			+ "if(aiCallTool(\"" + AGENT_META_TOOL + "\", null).stringContains(\"background allowlist\"),"
+			+ " null, \"escaped\")"
+			+ "</subject-expression></task>");
+		task.drive();
+
+		assertFalse("The nested call of the subject expression must be refused by the allowlist, result: "
+			+ resultType(task), tracker(task).getChat().getMessages().isEmpty());
+		assertEquals("Summarise today.", sentMessage(task));
+	}
+
+	/**
 	 * A run started while the previous one is still working is skipped, and says so.
 	 *
 	 * <p>

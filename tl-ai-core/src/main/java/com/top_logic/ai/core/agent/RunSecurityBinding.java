@@ -26,7 +26,8 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * The engine binds it for the whole run: {@code AgentFactory} while it builds and runs an agent, the
  * subagent worker for its detached run, the tool dispatch for each tool call
  * ({@link com.top_logic.ai.core.tools.ToolExecutions}, also for an MCP request), the scheduler's
- * {@code AgentTask} while it computes its prompt, and an MCP resource while it computes its content.
+ * {@code AgentTask} while it computes its prompt and its subject, and an MCP resource while it
+ * computes its content.
  * Outside a run nothing is bound, so a script of a person or of the script console runs as before.
  * As a {@link ThreadLocalBinding}, the value goes with the other bindings of the run onto the threads
  * that the run starts, for example the worker threads of a parallel tool batch.

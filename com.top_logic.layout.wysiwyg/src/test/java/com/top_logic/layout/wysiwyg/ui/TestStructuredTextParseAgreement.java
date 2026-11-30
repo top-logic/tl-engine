@@ -75,6 +75,20 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	private static final String STYLE_END_TAG_IN_COMMENT =
 		"<p><!--</style><img src=\"x\" " + HANDLER + ">--></p>";
 
+	/** A text with a CDATA section that holds the start of a comment. */
+	private static final String CDATA_WITH_COMMENT_START = "<p><![CDATA[><!--]]></p>";
+
+	/**
+	 * A text with a processing instruction that holds the start of a comment, after a comment that
+	 * is no well-formed XML.
+	 */
+	private static final String PROCESSING_INSTRUCTION_WITH_COMMENT_START =
+		"<p><!-- a -- b --></p><?x a='><!--'?>";
+
+	/** A text with a CDATA section in a style element that holds the end of a comment. */
+	private static final String COMMENT_END_IN_STYLE =
+		"<p>x</p><style><![CDATA[--><img src=\"x\" " + HANDLER + ">]]></style>";
+
 	/** A text with an element of an undeclared namespace prefix, which is no well-formed XML. */
 	private static final String UNDECLARED_PREFIX = "<p>Text<o:p></o:p></p>";
 
@@ -164,8 +178,8 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	 * that contains nothing of the text.
 	 */
 	public void testDisplayRefusedTextAsPlainText() {
-		Element frame = Jsoup.parse(display(CDATA_SECTION)).selectFirst(".immutableSourceCodeFrame");
-		assertEquals(CDATA_SECTION, frame.wholeText());
+		Element frame = Jsoup.parse(display(ABRUPT_COMMENT)).selectFirst(".immutableSourceCodeFrame");
+		assertEquals(ABRUPT_COMMENT, frame.wholeText());
 		assertEquals(0, frame.childrenSize());
 
 		assertEquals(1, _warnings.size());
@@ -222,6 +236,40 @@ public class TestStructuredTextParseAgreement extends TestControl {
 		assertNoEventHandler("Updated", update(EMPTY_STYLE) + update(STYLE_END_TAG_IN_COMMENT));
 	}
 
+	/** Displays a text with a CDATA section before another text in the same page. */
+	public void testDisplayCdataBeforeOtherText() {
+		assertNoEventHandler("Displayed", display(CDATA_WITH_COMMENT_START) + display(COMMENT_END_IN_STYLE));
+	}
+
+	/** Saves a text with a CDATA section, shown before another text in the same page. */
+	public void testSaveCdataBeforeOtherText() {
+		assertNoEventHandler("Stored",
+			nonNull(save(CDATA_WITH_COMMENT_START)) + nonNull(save(COMMENT_END_IN_STYLE)));
+	}
+
+	/** Sends a changed value with a CDATA section before another text in the same page. */
+	public void testUpdateCdataBeforeOtherText() {
+		assertNoEventHandler("Updated", update(CDATA_WITH_COMMENT_START) + update(COMMENT_END_IN_STYLE));
+	}
+
+	/** Displays a text with a processing instruction before another text in the same page. */
+	public void testDisplayProcessingInstructionBeforeOtherText() {
+		assertNoEventHandler("Displayed",
+			display(PROCESSING_INSTRUCTION_WITH_COMMENT_START) + display(COMMENT_END_IN_STYLE));
+	}
+
+	/** Saves a text with a processing instruction, shown before another text in the same page. */
+	public void testSaveProcessingInstructionBeforeOtherText() {
+		assertNoEventHandler("Stored",
+			nonNull(save(PROCESSING_INSTRUCTION_WITH_COMMENT_START)) + nonNull(save(COMMENT_END_IN_STYLE)));
+	}
+
+	/** Sends a changed value with a processing instruction before another text in the same page. */
+	public void testUpdateProcessingInstructionBeforeOtherText() {
+		assertNoEventHandler("Updated",
+			update(PROCESSING_INSTRUCTION_WITH_COMMENT_START) + update(COMMENT_END_IN_STYLE));
+	}
+
 	/**
 	 * A stored text that is no well-formed XML, but has only allowed elements for the browser, is
 	 * displayed as HTML.
@@ -240,13 +288,13 @@ public class TestStructuredTextParseAgreement extends TestControl {
 		StringWriter buffer = new StringWriter();
 		CollectingLogListener warnings = new CollectingLogListener(Set.of(Level.WARN), true);
 		try {
-			HTMLRenderer.INSTANCE.write(displayContext(), new TagWriter(buffer), new StructuredText(CDATA_SECTION));
+			HTMLRenderer.INSTANCE.write(displayContext(), new TagWriter(buffer), new StructuredText(ABRUPT_COMMENT));
 		} finally {
 			warnings.deactivate();
 		}
 		assertEquals(0, warnings.getLogEntries().size());
 		Element frame = Jsoup.parse(buffer.toString()).selectFirst(".immutableSourceCodeFrame");
-		assertEquals(CDATA_SECTION, frame.wholeText());
+		assertEquals(ABRUPT_COMMENT, frame.wholeText());
 	}
 
 	/**

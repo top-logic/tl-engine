@@ -26,9 +26,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.CDataNode;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.DocumentType;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.ProcessingInstruction;
 import org.jsoup.nodes.TextNode;
+import org.jsoup.nodes.XmlDeclaration;
 import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 
@@ -639,7 +644,9 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * The HTML of the given document.
 	 *
 	 * <p>
-	 * An element whose content the browser reads as raw text, see
+	 * The document is written as the browser reads HTML content: a CDATA section is written as
+	 * its text, and a processing instruction or a declaration, which has no meaning in HTML
+	 * content, is left out. An element whose content the browser reads as raw text, see
 	 * {@link SafeHTML#RAW_TEXT_ELEMENTS}, is written with its end tag also when it is empty.
 	 * </p>
 	 *
@@ -647,6 +654,14 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 */
 	static String formatDocument(Document document) {
 		for (Element element : document.getAllElements()) {
+			for (Node child : new ArrayList<>(element.childNodes())) {
+				if (child instanceof CDataNode cdata) {
+					child.replaceWith(new TextNode(cdata.text()));
+				} else if (child instanceof ProcessingInstruction || child instanceof XmlDeclaration
+					|| child instanceof DocumentType) {
+					child.remove();
+				}
+			}
 			if (element.childNodeSize() == 0 && SafeHTML.RAW_TEXT_ELEMENTS.contains(element.normalName())) {
 				// With content, the XML output writes an end tag instead of an empty-element tag.
 				element.appendChild(new TextNode(""));

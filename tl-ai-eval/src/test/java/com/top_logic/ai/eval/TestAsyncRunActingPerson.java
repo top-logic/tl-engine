@@ -99,7 +99,7 @@ public class TestAsyncRunActingPerson extends BasicTestCase {
 	public void testRunOfAPresentPersonActsForThePerson() throws Exception {
 		String handle;
 		try (ThreadLocalBinding<Person>.Handle acting = ActingPerson.bind(_owner)) {
-			handle = AIScriptFunctions.agentChatAsync(LEAD, PROMPT);
+			handle = AIScriptFunctions.agentChatAsync(LEAD, PROMPT, null);
 		}
 		awaitCompletion(handle);
 
@@ -108,7 +108,7 @@ public class TestAsyncRunActingPerson extends BasicTestCase {
 
 	/** Started by the account without a present person: the run and its subagent act for nobody. */
 	public void testRunWithoutPresentPersonActsForNobody() throws Exception {
-		String handle = AIScriptFunctions.agentChatAsync(LEAD, PROMPT);
+		String handle = AIScriptFunctions.agentChatAsync(LEAD, PROMPT, null);
 		awaitCompletion(handle);
 
 		assertEquals(Set.of(Optional.empty()), Set.copyOf(ACTING));

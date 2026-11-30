@@ -198,7 +198,7 @@ A write is checked by the tool that makes it, and the turn commits what its tool
 The agents and skills of a project are parts of the project ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)): no rule of the fixture names `pm:ProjectAgent` or `pm:ProjectSkill`, they follow their project as composition parts. Create one as `root` in the script console with *execute and save changes*:
 
 ```
-all(`pm:Project`).filter(p -> $p.get(`pm:Project#name`) == "Alpha").first()
+all(`pm:Project`).filter(p -> $p.get(`pm:Project#name`) == "Alpha").firstElement()
   .add(`pm:Project#agents`, new(`pm:ProjectAgent`)..set(`tl.ai.core:Agent#name`, "alpha-planner")
     ..set(`tl.ai.core:Agent#systemPrompt`, "Plan the releases of Alpha."))
 ```

@@ -136,3 +136,45 @@ The rights are those of the run, `SecurityContext.modelSecurity()`. Java code as
 **An allowlist and a new agent.** Under `<agent-access>` with a `<grants>` list, a role reaches only the names its list gives - an agent that a person creates at runtime has a name that no list names yet, so the holders of that role cannot run it until an administrator adds the name. Recommended: keep `<agent-access default="all">` and list only the forbidden agents in `<denies>`. Then a new stored agent works at once, and its model rights alone decide who uses it.
 
 The access definition that the engine ships for the two types, and recipes for the agents of a team and for personal agents, are in the [administration reference](doc:ai/security/administration#the-shipped-access-definition-for-stored-agents-and-skills).
+
+### Turn it on
+
+There is no switch. The rule applies in each application with `tl-ai-core`, and the engine ships the access definition `tl-ai-core.agentSecurity.config.xml` for `tl.ai.core:Agent` and `tl.ai.core:Skill`. An application that writes no rule of its own gets this:
+
+- Each member of the group `user` sees and uses each stored agent and skill of the two base types, as before. Each new account is a member of this group.
+- An account outside the group `user` that is not an administrator sees no stored agent and no stored skill.
+- A specialization of the two types that no composition holds is visible to administrators only.
+- No role creates, changes or deletes a stored agent or skill. An administrator and code in a system context can do it. Only an administrator changes `Agent#mcpServers` and `Agent#infrastructure`.
+
+An application limits its agents with its own model rights. Each way has a recipe in the [administration reference](doc:ai/security/administration#the-shipped-access-definition-for-stored-agents-and-skills):
+
+- **The agents of a team.** A specialization of `tl.ai.core:Agent` in a composition of the team. It needs no security rule: an account that may read the team sees and starts its agents, and an account that may write the team creates them.
+
+  ```xml
+  <class name="Team">
+  	<attributes>
+  		<reference name="agents" composite="true" multiple="true" kind="forwards" type="TeamAgent"/>
+  	</attributes>
+  </class>
+  <class name="TeamAgent">
+  	<generalizations>
+  		<generalization type="tl.ai.core:Agent"/>
+  	</generalizations>
+  </class>
+  ```
+
+- **Personal agents.** A specialization with an `owner` reference, a role that a role rule derives from the owner, and `Read` for this role ([recipe](doc:ai/security/administration#recipe-personal-agents)).
+- **Hidden instructions.** A `<part>` grant on `tl.ai.core:Agent#systemPrompt` and `tl.ai.core:Skill#content`. A run of the agent still gets its instructions.
+- **Java code** that finds a stored agent gives the reader of its run: `AgentDefinitionQuery.findAgentByName(name, context.security().modelSecurity())`.
+
+### See it
+
+The [security test bed](doc:ai/security/test-bed#stored-agents-of-a-project) of `tl-ai-demo` shows the rule. No language model is necessary.
+
+1. Turn on the test bed ([enabling](doc:ai/security/test-bed#enabling-and-resetting)) and start the demo.
+2. As `root`, create the agent `alpha-planner` in the project Alpha with the script of the test bed: *Administration > Development > Script console*, *execute and save changes*.
+3. As `anna` (a partner of Alpha), open the chat, click `+`, select *Agent* and type `alpha`. The menu shows `alpha-planner`. As `dora` (a partner of no project), the menu shows no agent ("Nichts passt zu „alpha“" in the German user interface).
+4. As `dora`, execute `aiAgentChat("alpha-planner", "Hello")` in the script console. The script fails with `No agent found with name 'alpha-planner'.`, the same text as for a name that does not exist. As `anna`, the same call finds the agent and continues to the model.
+5. As `root`, create an agent of the base type with *execute and save changes*: ``new(`tl.ai.core:Agent`)..set(`tl.ai.core:Agent#name`, "shared-helper")..set(`tl.ai.core:Agent#systemPrompt`, "Answer short questions.")``. As `dora`, ``all(`tl.ai.core:Agent`)`` in the script console shows `shared-helper` and not `alpha-planner`. This is the behavior of an application without rules of its own.
+
+The tab [Effective permissions](doc:ai/security/tool-access-editor#effective-permissions) of the agent security view says for a selected account when it may not read a stored agent.

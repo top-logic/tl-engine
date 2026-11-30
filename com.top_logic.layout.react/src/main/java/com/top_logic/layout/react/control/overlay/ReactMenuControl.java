@@ -92,6 +92,9 @@ public class ReactMenuControl extends ReactControl {
 				if (entry.active()) {
 					map.put(MenuState.Entry.ACTIVE__PROP, true);
 				}
+				if (entry.toggle()) {
+					map.put(MenuState.Entry.TOGGLE__PROP, true);
+				}
 				if (entry.cssClasses() != null) {
 					map.put(MenuState.Entry.CSS_CLASSES__PROP, entry.cssClasses());
 				}
@@ -181,6 +184,9 @@ public class ReactMenuControl extends ReactControl {
 	 * @param active
 	 *        Whether the effect of the command this entry renders is currently in force, so that
 	 *        the entry is marked as the chosen one among its alternatives.
+	 * @param toggle
+	 *        Whether the entry switches a setting on and off, so that it is drawn as a switch whose
+	 *        position is {@code active}.
 	 * @param tone
 	 *        The kind of action the command this entry renders stands for; a
 	 *        {@link ButtonTone#DANGER destructive} entry is drawn as such. Never {@code null}.
@@ -189,7 +195,7 @@ public class ReactMenuControl extends ReactControl {
 	 *        cannot be selected -, or {@code null} for nothing to explain.
 	 */
 	public record MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
-			String cssClasses, boolean active, ButtonTone tone, String tooltip) {
+			String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip) {
 
 		/**
 		 * Creates a {@link MenuEntry}.
@@ -202,8 +208,8 @@ public class ReactMenuControl extends ReactControl {
 		 * Creates a {@link MenuEntry} without tooltip.
 		 */
 		public MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
-				String cssClasses, boolean active, ButtonTone tone) {
-			this(type, id, label, icon, state, cssClasses, active, tone, null);
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone) {
+			this(type, id, label, icon, state, cssClasses, active, toggle, tone, null);
 		}
 
 		/**
@@ -251,7 +257,16 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
 				String cssClasses, boolean active, ButtonTone tone) {
-			return item(id, label, icon, state, cssClasses, active, tone, null);
+			return item(id, label, icon, state, cssClasses, active, false, tone, null);
+		}
+
+		/**
+		 * Creates a menu item for a command that may be a {@link MenuEntry#toggle() toggle}, see
+		 * {@link #item(String, String, String, ExecutableState, String, boolean, ButtonTone)}.
+		 */
+		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone) {
+			return item(id, label, icon, state, cssClasses, active, toggle, tone, null);
 		}
 
 		/**
@@ -261,7 +276,16 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
 				String cssClasses, boolean active, ButtonTone tone, String tooltip) {
-			return new MenuEntry(EntryType.ITEM, id, label, icon, state, cssClasses, active, tone, tooltip);
+			return item(id, label, icon, state, cssClasses, active, false, tone, tooltip);
+		}
+
+		/**
+		 * Creates a menu item for a command that may be a {@link MenuEntry#toggle() toggle} and may
+		 * be explained by a {@link MenuEntry#tooltip() tooltip}.
+		 */
+		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip) {
+			return new MenuEntry(EntryType.ITEM, id, label, icon, state, cssClasses, active, toggle, tone, tooltip);
 		}
 
 		/**
@@ -269,7 +293,7 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry separator() {
 			return new MenuEntry(EntryType.SEPARATOR, null, null, null, ExecutableState.EXECUTABLE, null, false,
-				ButtonTone.DEFAULT);
+				false, ButtonTone.DEFAULT);
 		}
 
 		/**
@@ -278,7 +302,7 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry header(String label) {
 			return new MenuEntry(EntryType.HEADER, null, label, null, ExecutableState.EXECUTABLE, null, false,
-				ButtonTone.DEFAULT);
+				false, ButtonTone.DEFAULT);
 		}
 	}
 

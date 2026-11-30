@@ -592,6 +592,48 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A grant of an operation the access parent decides alone is reported as ignored; with the
+	 * object itself as candidate of the access parent, the grants decide as well.
+	 */
+	public void testIgnoredGrant() {
+		TypeCoverage entry = coverage("TestAccessParentOperations:Entry");
+		CoverageFinding finding = singleFinding(entry, FindingKind.IGNORED_GRANT);
+		assertEquals(SimpleBoundCommandGroup.READ, finding.getOperation());
+		assertEquals("Inherited from the generalization.", Set.of("TestAccessParentOperations.EntryEditor"),
+			roleNames(finding.getRoles()));
+		assertEquals(CoverageStatus.INCOMPLETE, entry.status());
+
+		TypeCoverage session = coverage("TestAccessParentAnyOf:Session");
+		assertFalse("The grants of a type naming itself as candidate decide: " + session,
+			session.hasFinding(FindingKind.IGNORED_GRANT));
+		assertEquals(session.toString(), CoverageStatus.DELEGATED, session.status());
+	}
+
+	/**
+	 * A type deciding itself beside an access parent delegating every operation has a role source
+	 * through the access parent; its grant no rule delivers is a dead grant.
+	 */
+	public void testSelfCandidateWithoutRoleRule() {
+		TypeCoverage coverage = coverage("TestAccessParentAnyOf:SelfPart");
+		assertFalse("The folder decides every operation as well: " + coverage,
+			coverage.hasFinding(FindingKind.NO_ROLE_SOURCE));
+		CoverageFinding finding = singleFinding(coverage, FindingKind.DEAD_GRANT);
+		assertEquals(SimpleBoundCommandGroup.READ, finding.getOperation());
+	}
+
+	/**
+	 * A type naming itself as candidate of an access parent without having any grant is delegated
+	 * completely, as if the access parent were its only candidate.
+	 */
+	public void testSelfCandidateWithoutGrants() {
+		TypeCoverage bare = coverage("TestAccessParentAnyOf:BarePart");
+		TypeCoverage direct = coverage("TestAccessParentAnyOf:Direct");
+		assertEquals(bare.toString(), direct.status(), bare.status());
+		assertEquals(bare.toString(), CoverageStatus.DELEGATED, bare.status());
+		assertTrue("No finding: " + bare, bare.findings().isEmpty());
+	}
+
 	private TypeCoverage coverage(String qualifiedTypeName) {
 		TypeCoverage result = _coverage.get(qualifiedTypeName);
 		assertNotNull("No coverage computed for '" + qualifiedTypeName + "'.", result);

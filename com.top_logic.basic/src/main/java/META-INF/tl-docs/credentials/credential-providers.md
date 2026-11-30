@@ -248,6 +248,79 @@ Another consumer must read `isPersonal()` and refuse a personal provider with a 
 
 The message names the service.
 
+### Use it in an application
+
+There is no switch, and an application configures nothing for the acting person: the engine sets it in each request of a browser window and hands it over to the runs that it starts. An application that does nothing gets no change. `isPersonal()` is `false` by default, no provider of the engine is personal, and each consumer sends the credentials of the application as before.
+
+To send the credentials of the person, an application writes a personal provider:
+
+```java
+public class PersonalTokenCredentials extends AbstractConfiguredInstance<PersonalTokenCredentials.Config>
+		implements CredentialProvider {
+
+	/** Configuration of {@link PersonalTokenCredentials}. */
+	public interface Config extends PolymorphicConfiguration<PersonalTokenCredentials> {
+		// No properties.
+	}
+
+	// Kept in memory for the example. A real provider keeps the tokens in a secure store.
+	private final Map<Person, String> _tokens = new ConcurrentHashMap<>();
+
+	/** Creates a {@link PersonalTokenCredentials} from configuration. */
+	public PersonalTokenCredentials(InstantiationContext context, Config config) {
+		super(context, config);
+	}
+
+	/** Called by the view in which a person connects the account of the other system. */
+	public void connect(Person person, String token) {
+		_tokens.put(person, token);
+	}
+
+	@Override
+	public boolean isPersonal() {
+		return true;
+	}
+
+	@Override
+	public void authenticate(RequestAuthentication request) {
+		// Refuses the call, with the reason, when no person acts.
+		Person person = ActingPerson.require();
+		String token = _tokens.get(person);
+		if (token == null) {
+			throw new I18NRuntimeException(I18NConstants.CONNECT_YOUR_ACCOUNT);
+		}
+		request.setHeader(AUTHORIZATION, BEARER + " " + token);
+	}
+
+	@Override
+	public void invalidate() {
+		_tokens.remove(ActingPerson.require());
+	}
+}
+```
+
+The application configures it as the `<credentials>` of a consumer that authenticates each request on the thread of its caller, for example a provider of `LLMProviderService`:
+
+```xml
+<provider class="com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig"
+	base-url="https://llm.example.com"
+	models="team-model"
+	name="team"
+>
+	<credentials class="my.module.PersonalTokenCredentials"/>
+</provider>
+```
+
+Its test extends `AbstractPersonalCredentialProviderTest` ([rules](#rules-of-a-personal-provider)).
+
+### See it
+
+The difference between the two cases shows in `tl-ai-demo` with a language model:
+
+1. Write a personal provider in `tl-ai-demo` like the example above, but let `authenticate` send the key of the model for each person, after the call of `ActingPerson.require()`. Configure it as the `<credentials>` of the model provider in place of its `<api-key>`.
+2. As `root`, send a message in the chat. The model answers: the chat run acts for `root`, and the provider adds the key.
+3. As `root`, start the task `DailyEventBriefing` with *Run now* in the scheduler of the administration. The task names `run-as="root"`, but no person started it. The conversation of the task shows `No credentials available: This call needs the own account of a person, but no person started it, or the account of that person is locked or deleted.` No request goes to the model.
+
 ## A consumer of an HTTP service
 
 An own consumer declares `credentials` and, if its service takes a static key in a known header, the `api-key` shorthand:

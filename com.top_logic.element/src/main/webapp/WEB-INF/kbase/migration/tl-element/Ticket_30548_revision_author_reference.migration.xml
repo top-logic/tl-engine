@@ -10,7 +10,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30183_account_lock"
+		<dependency name="Ticket_30419_create_changelog_and_access_tokens"
 			module="tl-element"
 		/>
 	</dependencies>

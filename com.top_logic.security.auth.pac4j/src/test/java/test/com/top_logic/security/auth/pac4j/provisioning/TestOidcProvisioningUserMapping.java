@@ -316,6 +316,34 @@ public class TestOidcProvisioningUserMapping extends BasicTestCase {
 		assertNotNull(OidcIdentities.getIdentity(account, CLIENT));
 	}
 
+	/**
+	 * An agent account is refused wherever the identity finds it, before an identity is linked to
+	 * it or its groups are synchronized: an agent account never logs in.
+	 */
+	public void testAgentAccountRefused() {
+		OidcProvisioningUserMapping mapping = mapping();
+		Person agent = account("pAgent");
+		setAgentAccount(agent);
+
+		assertRefused(com.top_logic.base.accesscontrol.I18NConstants.ERROR_AGENT_ACCOUNT_LOGIN, mapping,
+			identity("sub-agent", "pAgent", null, null, null, false));
+		assertTrue(OidcIdentities.getIdentities(agent).isEmpty());
+
+		Person linked = account("pLinkedAgent");
+		assertSame(linked, login(mapping, identity("sub-linked-agent", "pLinkedAgent", null, null, null, false)));
+		setAgentAccount(linked);
+
+		assertRefused(com.top_logic.base.accesscontrol.I18NConstants.ERROR_AGENT_ACCOUNT_LOGIN, mapping,
+			identity("sub-linked-agent", "pLinkedAgent", null, null, null, false));
+	}
+
+	private static void setAgentAccount(Person account) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			account.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			tx.commit();
+		}
+	}
+
 	private Person login(OidcProvisioningUserMapping mapping, ExternalIdentity identity) {
 		Person account = mapping.findAccountForIdentity(identity);
 		_accountNames.add(account.getName());

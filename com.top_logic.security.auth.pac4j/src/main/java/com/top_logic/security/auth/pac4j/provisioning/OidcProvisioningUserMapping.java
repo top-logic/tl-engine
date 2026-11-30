@@ -15,6 +15,7 @@ import com.top_logic.base.accesscontrol.DefaultExternalUserMapping;
 import com.top_logic.base.accesscontrol.ExternalIdentity;
 import com.top_logic.base.accesscontrol.ExternalLoginListener;
 import com.top_logic.base.accesscontrol.ExternalUserMapping;
+import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.LoginDeniedException;
 import com.top_logic.base.accesscontrol.Login.UnknownAccountException;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
@@ -524,31 +525,51 @@ public class OidcProvisioningUserMapping extends AbstractConfiguredInstance<Oidc
 	 * @return The account, <code>null</code> if none was found.
 	 * @throws UnknownAccountException
 	 *         If the account found is not {@link Person#isAlive() alive}.
+	 * @throws Login.AccountLockedException
+	 *         If the account found is an {@link Person#isAgentAccount() agent account}.
 	 */
 	private Person findAccount(KnowledgeBase kb, ExternalIdentity identity) {
 		String loginName = getLoginName(identity);
 		Person bySubject = findBySubject(kb, identity);
 		if (bySubject != null) {
-			return ExternalUserMapping.checkAlive(bySubject, loginName);
+			return notAgentAccount(ExternalUserMapping.checkAlive(bySubject, loginName));
 		}
 
 		if (getConfig().getLinkByEmail() && isEmailVerified(identity)) {
 			List<Person> withEmail = Person.allByEMail(getEmail(identity));
 			Person single = withEmail.size() == 1 ? withEmail.get(0) : null;
-			Person byEmail = ExternalUserMapping.checkAlive(single, loginName);
+			Person byEmail = notAgentAccount(ExternalUserMapping.checkAlive(single, loginName));
 			if (byEmail != null) {
 				return link(byEmail, identity);
 			}
 		}
 
 		if (getConfig().getLinkByName()) {
-			Person byName = ExternalUserMapping.lookupAccount(loginName);
+			Person byName = notAgentAccount(ExternalUserMapping.lookupAccount(loginName));
 			if (byName != null) {
 				return link(byName, identity);
 			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * The given account, refused if it is an {@link Person#isAgentAccount() agent account}.
+	 *
+	 * <p>
+	 * The refusal comes before an identity is linked to the account and before its groups are
+	 * synchronized: an agent account never logs in, so a login must not change it.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account found, or <code>null</code>.
+	 */
+	private static Person notAgentAccount(Person account) {
+		if (account != null) {
+			Login.checkNotAgentAccount(account);
+		}
+		return account;
 	}
 
 	/**

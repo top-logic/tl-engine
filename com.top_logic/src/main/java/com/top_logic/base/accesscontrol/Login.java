@@ -590,6 +590,24 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 */
 	static void checkMayHaveSession(Person account) throws AccountLockedException {
 		checkNotLocked(account);
+		checkNotAgentAccount(account);
+	}
+
+	/**
+	 * Refuses an {@link Person#isAgentAccount() agent account}, which never logs in.
+	 * 
+	 * <p>
+	 * The check of {@link #checkMayLogIn(Person)} for a login that changes the account it finds
+	 * before that check, e.g. by linking an external identity to it or by synchronizing its groups:
+	 * such a login must not change an agent account.
+	 * </p>
+	 * 
+	 * @param account
+	 *        The authenticated account.
+	 * @throws AccountLockedException
+	 *         If the account is an agent account.
+	 */
+	public static void checkNotAgentAccount(Person account) throws AccountLockedException {
 		if (account.isAgentAccount()) {
 			throw new AccountLockedException(I18NConstants.ERROR_AGENT_ACCOUNT_LOGIN,
 				"Account '" + account.getName() + "' is an agent account.");

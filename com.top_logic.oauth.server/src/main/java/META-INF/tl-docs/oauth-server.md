@@ -74,6 +74,15 @@ The authorization endpoint checks the request with `validateAuthorizationRequest
   never complete.
 - An unknown client or a redirect URI the client did not register is shown to the person as a page
   with status `400`; the browser is never sent to an address nobody vouched for.
+- A client ID metadata document that was rejected (e.g. no grant type `authorization_code`, a
+  `client_id` other than its URL, a client secret, not JSON) or could not be fetched (private host,
+  unreachable, HTTP status, timeout, too large) is shown the same way, with the reason. The reason
+  is not passed in the URL of the refusal page, since anybody can send a person to that page with
+  any parameters: the server remembers the reason of the latest refusal per client ID for
+  `refusal-reason-lifetime` (on the cluster node that refused it), and the page asks for it. Once
+  the reason has expired, the page says only that the document was rejected or could not be
+  fetched; the log names the reason in any case. A rejected document is not cached: the next
+  request fetches it again.
 - Any other refusal - wrong response type, missing PKCE challenge or method other than `S256`, no
   or a foreign resource - goes back to the redirect URI with `error` and the `state` of the client.
 - An accepted request is stored as *pending authorization* (`OAuthPendingAuthorization`) under a
@@ -295,12 +304,14 @@ Configured on the service `com.top_logic.oauth.server.OAuthAuthorizationServer`:
 | `refresh-token-lifetime` | `30d` | How long a refresh token can be exchanged; each exchange starts it anew. |
 | `authorization-code-lifetime` | `1min` | How long an authorization code can be exchanged. |
 | `consent-page` | none | Context-relative path of the page on which a person decides about a request; contributed by `tl-oauth-server-view`. |
+| `refusal-page` | none | Context-relative path of the page telling the person why a request is refused, with the query parameters `reason` and `detail`; contributed by `tl-oauth-server-view` (`oauth-refused.view.xml`). Without it, the authorization endpoint answers with a plain page of its own. |
 | `pending-authorization-lifetime` | `10min` | How long a person has to decide about a request, logging in included. |
 | `dynamic-client-registration` | `true` | Whether `/oauth/register` accepts registrations. |
 | `client-id-metadata-documents` | `true` | Whether an `https` URL is accepted as client ID. |
 | `client-metadata-fetcher` | `HttpClientMetadataFetcher` | How a metadata document is fetched. |
 | `client-metadata-cache-size` | `1000` | Number of fetched documents kept in memory. |
 | `client-metadata-cache-lifetime` | `1h` | How long a fetched document is used. |
+| `refusal-reason-lifetime` | `10min` | How long the reason why a document was rejected or could not be fetched is kept for the refusal page; at most `client-metadata-cache-size` reasons are kept. |
 | `max-registered-clients` | `1000` | Number of dynamically registered clients beyond which registration is refused. |
 | `unused-client-lifetime` | `1d` | How long a registered client nobody authorized is kept after its registration. |
 | `abandoned-client-lifetime` | `90d` | How long a registered client without authorizations is kept after its last use. |

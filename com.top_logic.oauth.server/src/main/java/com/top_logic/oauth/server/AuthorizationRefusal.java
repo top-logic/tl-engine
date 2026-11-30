@@ -40,13 +40,27 @@ public enum AuthorizationRefusal {
 	INSECURE_CONNECTION(I18NConstants.ERROR_AUTHORIZATION_WITHOUT_TLS__URL),
 
 	/**
-	 * The client is not known or its metadata are not acceptable.
+	 * The client is not known or its stored metadata are not acceptable.
 	 *
 	 * <p>
 	 * Detail: the client ID.
 	 * </p>
 	 */
 	UNKNOWN_CLIENT(I18NConstants.REFUSAL_UNKNOWN_CLIENT__CLIENT),
+
+	/**
+	 * The client ID is the URL of a client ID metadata document, and the document was rejected or
+	 * could not be fetched.
+	 *
+	 * <p>
+	 * Detail: the client ID. The reason is not taken from the URL, since anybody can send a person
+	 * to the refusal page with any parameters; the message asks the server for it, see
+	 * {@link OAuthAuthorizationServer#refusalReason(String)}.
+	 * </p>
+	 *
+	 * @see OAuthAuthorizationServer#isMetadataDocumentClientId(String)
+	 */
+	REJECTED_CLIENT(I18NConstants.REFUSAL_REJECTED_CLIENT__CLIENT),
 
 	/**
 	 * The redirect URI is not registered for the client.
@@ -89,7 +103,24 @@ public enum AuthorizationRefusal {
 		if (detail == null || detail.isEmpty()) {
 			return I18NConstants.REFUSAL_UNKNOWN_REASON;
 		}
+		if (this == REJECTED_CLIENT) {
+			ResKey reason = rejectionReason(detail);
+			if (reason != null) {
+				return I18NConstants.REFUSAL_REJECTED_CLIENT__CLIENT_REASON.fill(detail, reason);
+			}
+		}
 		return _message.fill(detail);
+	}
+
+	/**
+	 * The reason the running {@link OAuthAuthorizationServer} remembers for the refusal of the
+	 * given client.
+	 *
+	 * @return The reason, <code>null</code> if none is remembered.
+	 */
+	private static ResKey rejectionReason(String clientId) {
+		OAuthAuthorizationServer server = OAuthAuthorizationServer.getInstance();
+		return server == null ? null : server.refusalReason(clientId);
 	}
 
 	/**
@@ -103,6 +134,9 @@ public enum AuthorizationRefusal {
 			String localUrl = localUrl(detail);
 			return localUrl == null ? I18NConstants.REFUSAL_HINT_INSECURE_CONNECTION
 				: I18NConstants.REFUSAL_HINT_INSECURE_CONNECTION__LOCAL_URL.fill(localUrl);
+		}
+		if (this == REJECTED_CLIENT) {
+			return I18NConstants.REFUSAL_HINT_REJECTED_CLIENT;
 		}
 		return I18NConstants.REFUSAL_HINT_RETRY;
 	}

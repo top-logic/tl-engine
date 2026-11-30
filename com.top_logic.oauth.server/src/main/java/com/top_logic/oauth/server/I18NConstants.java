@@ -468,6 +468,27 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 REFUSAL_UNKNOWN_CLIENT__CLIENT;
 
 	/**
+	 * Message of the refusal {@link AuthorizationRefusal#REJECTED_CLIENT} when the reason is no
+	 * longer known.
+	 *
+	 * @en The application "{0}" asking for access to your account could not be accepted: its client
+	 *     ID metadata document could not be retrieved or is not acceptable.
+	 * @de Die Anwendung "{0}", die um Zugriff auf Ihr Konto bittet, konnte nicht angenommen werden:
+	 *     Ihr Client-ID-Metadatendokument konnte nicht abgerufen werden oder ist nicht annehmbar.
+	 */
+	public static ResKey1 REFUSAL_REJECTED_CLIENT__CLIENT;
+
+	/**
+	 * Message of the refusal {@link AuthorizationRefusal#REJECTED_CLIENT} with the reason why the
+	 * client ID metadata document was rejected or could not be fetched.
+	 *
+	 * @en The application "{0}" asking for access to your account could not be accepted: {1}
+	 * @de Die Anwendung "{0}", die um Zugriff auf Ihr Konto bittet, konnte nicht angenommen werden:
+	 *     {1}
+	 */
+	public static ResKey2 REFUSAL_REJECTED_CLIENT__CLIENT_REASON;
+
+	/**
 	 * Message of the refusal {@link AuthorizationRefusal#UNREGISTERED_REDIRECT_URI}.
 	 *
 	 * @en After the sign-in, your browser would be sent to "{0}", an address the requesting
@@ -527,6 +548,18 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     weiter, wenden Sie sich an die Administration dieser Anwendung.
 	 */
 	public static ResKey REFUSAL_HINT_RETRY;
+
+	/**
+	 * What to do about the refusal {@link AuthorizationRefusal#REJECTED_CLIENT}.
+	 *
+	 * @en Contact the provider of the requesting application or the administrator of this
+	 *     application, who finds the details in the log. Starting the sign-in again only helps once
+	 *     the problem is solved.
+	 * @de Wenden Sie sich an den Anbieter der anfragenden Anwendung oder an die Administration dieser
+	 *     Anwendung, die die Einzelheiten im Protokoll findet. Ein erneuter Anmeldeversuch hilft erst,
+	 *     wenn das Problem behoben ist.
+	 */
+	public static ResKey REFUSAL_HINT_REJECTED_CLIENT;
 
 	/**
 	 * {@link com.top_logic.service.openapi.server.authentication.conf.EndpointCredential#credential()

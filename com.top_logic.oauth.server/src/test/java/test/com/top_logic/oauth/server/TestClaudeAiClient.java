@@ -33,16 +33,20 @@ import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.nimbusds.oauth2.sdk.util.URLUtils;
 
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.oauth.server.AuthorizationRefusal;
 import com.top_logic.oauth.server.I18NConstants;
 import com.top_logic.oauth.server.OAuthAuthorizationServer;
 import com.top_logic.oauth.server.OAuthClientInfo;
 import com.top_logic.oauth.server.OAuthException;
+import com.top_logic.oauth.server.OAuthFunctions;
 import com.top_logic.oauth.server.ValidatedAuthorization;
 
 /**
  * Test of the sign-in of claude.ai, which identifies itself with a client ID metadata document
- * listing a grant type the {@link OAuthAuthorizationServer} does not offer.
+ * listing a grant type the {@link OAuthAuthorizationServer} does not offer, and of the refusal page
+ * telling why such a document is rejected or could not be fetched.
  */
 public class TestClaudeAiClient extends AbstractOAuthServerTest {
 
@@ -75,8 +79,11 @@ public class TestClaudeAiClient extends AbstractOAuthServerTest {
 	/** The consent page configured for the test. */
 	private static final String CONSENT_PAGE = "/view/oauth-consent.view.xml";
 
-	/** The HTTP header naming the target of a redirect. */
-	private static final String LOCATION_HEADER = "Location";
+	/** A client ID other than the URL of the document, which a document may wrongly name. */
+	private static final String OTHER_CLIENT_ID = "https://claude.ai/oauth/other-client";
+
+	/** The client ID in {@link #CLAUDE_DOCUMENT}, as it appears there. */
+	private static final String CLAUDE_CLIENT_ID_ENTRY = "\"client_id\": \"" + CLAUDE_CLIENT_ID + "\"";
 
 	private boolean _autoRedirect;
 
@@ -106,14 +113,7 @@ public class TestClaudeAiClient extends AbstractOAuthServerTest {
 
 		URI resource = resource(RESOURCE_PATH);
 		State state = new State();
-		AuthorizationRequest request = new AuthorizationRequest.Builder(ResponseType.CODE,
-			new ClientID(CLAUDE_CLIENT_ID))
-				.redirectionURI(CLAUDE_REDIRECT_URI)
-				.codeChallenge(new CodeVerifier(), CodeChallengeMethod.S256)
-				.resource(resource)
-				.state(state)
-				.build();
-		WebResponse response = get(OAuthAuthorizationServer.AUTHORIZATION_PATH + '?' + request.toQueryString());
+		WebResponse response = authorizationRequest(CLAUDE_CLIENT_ID, state);
 
 		assertEquals(response.getText(), 302, response.getResponseCode());
 		String location = response.getHeaderField(LOCATION_HEADER);
@@ -176,6 +176,154 @@ public class TestClaudeAiClient extends AbstractOAuthServerTest {
 			assertEquals(I18NConstants.ERROR_UNSUPPORTED_GRANT_TYPES__TYPES.fill("").getKey(),
 				((ResKey) problem).getKey());
 		}
+	}
+
+	/**
+	 * A document without the grant type <code>authorization_code</code> sends the browser to the
+	 * refusal page as {@link AuthorizationRefusal#REJECTED_CLIENT}, whose message names the reason.
+	 */
+	public void testRejectedDocumentShowsReason() throws Exception {
+		String grantTypes = "\"grant_types\": [\"" + GrantType.REFRESH_TOKEN.getValue() + "\"]";
+		StaticFetcher.DOCUMENTS.put(CLAUDE_CLIENT_ID, CLAUDE_DOCUMENT.replace(CLAUDE_GRANT_TYPES, grantTypes));
+
+		ResKey reason = assertRejected();
+		assertEquals(I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill("", "").getKey(), reason.getKey());
+		assertEquals(CLAUDE_CLIENT_ID, reason.arguments()[0]);
+		assertEquals(I18NConstants.ERROR_UNSUPPORTED_GRANT_TYPES__TYPES
+			.fill(Set.of(GrantType.REFRESH_TOKEN).toString()), reason.arguments()[1]);
+		assertEquals(I18NConstants.REFUSAL_HINT_REJECTED_CLIENT,
+			OAuthFunctions.refusalHint(AuthorizationRefusal.REJECTED_CLIENT.name(), CLAUDE_CLIENT_ID));
+	}
+
+	/**
+	 * A document naming another client ID than its URL is rejected with that reason.
+	 */
+	public void testDocumentWithOtherClientIdShowsReason() throws Exception {
+		assertTrue(CLAUDE_DOCUMENT.contains(CLAUDE_CLIENT_ID_ENTRY));
+		StaticFetcher.DOCUMENTS.put(CLAUDE_CLIENT_ID,
+			CLAUDE_DOCUMENT.replace(CLAUDE_CLIENT_ID_ENTRY, "\"client_id\": \"" + OTHER_CLIENT_ID + "\""));
+
+		assertEquals(I18NConstants.ERROR_CLIENT_ID_MISMATCH__URL_CLIENT.fill(CLAUDE_CLIENT_ID, OTHER_CLIENT_ID),
+			assertRejected());
+	}
+
+	/**
+	 * A document with a client secret is rejected with that reason.
+	 */
+	public void testDocumentWithSecretShowsReason() throws Exception {
+		StaticFetcher.DOCUMENTS.put(CLAUDE_CLIENT_ID,
+			CLAUDE_DOCUMENT.replace(CLAUDE_CLIENT_ID_ENTRY, CLAUDE_CLIENT_ID_ENTRY + ", \"client_secret\": \"secret\""));
+
+		assertEquals(I18NConstants.ERROR_CLIENT_METADATA_WITH_SECRET__CLIENT.fill(CLAUDE_CLIENT_ID), assertRejected());
+	}
+
+	/**
+	 * A document that is no JSON object is rejected with that reason.
+	 */
+	public void testDocumentNotJsonShowsReason() throws Exception {
+		StaticFetcher.DOCUMENTS.put(CLAUDE_CLIENT_ID, "<html>Not a client ID metadata document</html>");
+
+		ResKey reason = assertRejected();
+		assertEquals(I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill("", "").getKey(), reason.getKey());
+		assertEquals(CLAUDE_CLIENT_ID, reason.arguments()[0]);
+	}
+
+	/**
+	 * A document that cannot be fetched is rejected with the reason of the
+	 * {@link com.top_logic.oauth.server.ClientMetadataFetcher}.
+	 */
+	public void testUnreachableDocumentShowsReason() throws Exception {
+		StaticFetcher.DOCUMENTS.remove(CLAUDE_CLIENT_ID);
+
+		assertEquals(I18NConstants.ERROR_CLIENT_METADATA_STATUS__URL_STATUS.fill(CLAUDE_CLIENT_ID, Integer.valueOf(404)),
+			assertRejected());
+	}
+
+	/**
+	 * A client ID that is neither a registered client nor the URL of a client ID metadata document
+	 * is an {@link AuthorizationRefusal#UNKNOWN_CLIENT}.
+	 */
+	public void testOtherClientIdIsUnknown() throws Exception {
+		for (String clientId : new String[] { "http://claude.ai/oauth/mcp-oauth-client-metadata",
+			OAuthAuthorizationServer.CLIENT_ID_PREFIX + "unknown" }) {
+			assertEquals(clientId,
+				assertRefusalPage(authorizationRequest(clientId, new State()), AuthorizationRefusal.UNKNOWN_CLIENT));
+			assertEquals(I18NConstants.REFUSAL_UNKNOWN_CLIENT__CLIENT.fill(clientId),
+				OAuthFunctions.refusalMessage(AuthorizationRefusal.UNKNOWN_CLIENT.name(), clientId));
+			assertEquals(I18NConstants.REFUSAL_HINT_RETRY,
+				OAuthFunctions.refusalHint(AuthorizationRefusal.UNKNOWN_CLIENT.name(), clientId));
+		}
+	}
+
+	/**
+	 * Once the reason has expired, the message says only that the document was rejected or could
+	 * not be fetched.
+	 */
+	public void testExpiredReasonGivesGeneralMessage() throws Exception {
+		StaticFetcher.DOCUMENTS.remove(CLAUDE_CLIENT_ID);
+		OAuthAuthorizationServer.Config config = server().getConfig();
+		PropertyDescriptor property =
+			config.descriptor().getProperty(OAuthAuthorizationServer.Config.REFUSAL_REASON_LIFETIME);
+		Object lifetime = config.value(property);
+		config.update(property, Long.valueOf(0));
+		try {
+			assertEquals(CLAUDE_CLIENT_ID, assertRefusalPage(authorizationRequest(CLAUDE_CLIENT_ID, new State()),
+				AuthorizationRefusal.REJECTED_CLIENT));
+			assertNull(server().refusalReason(CLAUDE_CLIENT_ID));
+			assertEquals(I18NConstants.REFUSAL_REJECTED_CLIENT__CLIENT.fill(CLAUDE_CLIENT_ID),
+				OAuthFunctions.refusalMessage(AuthorizationRefusal.REJECTED_CLIENT.name(), CLAUDE_CLIENT_ID));
+		} finally {
+			config.update(property, lifetime);
+		}
+	}
+
+	/**
+	 * A rejected document is fetched again with the next request: once it is fixed, the sign-in
+	 * reaches the consent page and no reason is remembered any more.
+	 */
+	public void testFixedDocumentIsAccepted() throws Exception {
+		StaticFetcher.DOCUMENTS.remove(CLAUDE_CLIENT_ID);
+		assertRejected();
+
+		StaticFetcher.DOCUMENTS.put(CLAUDE_CLIENT_ID, CLAUDE_DOCUMENT);
+		WebResponse response = authorizationRequest(CLAUDE_CLIENT_ID, new State());
+
+		assertEquals(response.getText(), 302, response.getResponseCode());
+		String location = response.getHeaderField(LOCATION_HEADER);
+		assertTrue(location, URI.create(location).getPath().endsWith(CONSENT_PAGE));
+		assertNull(server().refusalReason(CLAUDE_CLIENT_ID));
+	}
+
+	/**
+	 * Sends an authorization request of claude.ai, checks that it is refused on the refusal page as
+	 * {@link AuthorizationRefusal#REJECTED_CLIENT}, and that its message names the reason the
+	 * server remembers.
+	 *
+	 * @return The reason the message names.
+	 */
+	private ResKey assertRejected() throws Exception {
+		String detail = assertRefusalPage(authorizationRequest(CLAUDE_CLIENT_ID, new State()),
+			AuthorizationRefusal.REJECTED_CLIENT);
+		assertEquals(CLAUDE_CLIENT_ID, detail);
+
+		ResKey reason = server().refusalReason(CLAUDE_CLIENT_ID);
+		assertNotNull(reason);
+		assertEquals(I18NConstants.REFUSAL_REJECTED_CLIENT__CLIENT_REASON.fill(CLAUDE_CLIENT_ID, reason),
+			OAuthFunctions.refusalMessage(AuthorizationRefusal.REJECTED_CLIENT.name(), detail));
+		return reason;
+	}
+
+	/**
+	 * Sends an authorization request of the given client with the redirect URI of claude.ai.
+	 */
+	private WebResponse authorizationRequest(String clientId, State state) throws Exception {
+		AuthorizationRequest request = new AuthorizationRequest.Builder(ResponseType.CODE, new ClientID(clientId))
+			.redirectionURI(CLAUDE_REDIRECT_URI)
+			.codeChallenge(new CodeVerifier(), CodeChallengeMethod.S256)
+			.resource(resource(RESOURCE_PATH))
+			.state(state)
+			.build();
+		return get(OAuthAuthorizationServer.AUTHORIZATION_PATH + '?' + request.toQueryString());
 	}
 
 	/**

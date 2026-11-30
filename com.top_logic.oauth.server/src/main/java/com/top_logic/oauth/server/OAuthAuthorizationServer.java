@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +62,7 @@ import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.col.LRUCache;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
@@ -259,6 +259,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		String CLIENT_METADATA_CACHE_LIFETIME = "client-metadata-cache-lifetime";
 
 		/**
+		 * Configuration name of {@link #getRefusalReasonLifetime()}.
+		 */
+		String REFUSAL_REASON_LIFETIME = "refusal-reason-lifetime";
+
+		/**
 		 * Configuration name of {@link #getMaxRegisteredClients()}.
 		 */
 		String MAX_REGISTERED_CLIENTS = "max-registered-clients";
@@ -348,6 +353,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 
 		/**
 		 * The number of client ID metadata documents kept in memory.
+		 *
+		 * <p>
+		 * The same number bounds the remembered reasons why a client ID metadata document was
+		 * rejected, see {@link #getRefusalReasonLifetime()}.
+		 * </p>
 		 */
 		@Name(CLIENT_METADATA_CACHE_SIZE)
 		@IntDefault(1000)
@@ -360,6 +370,24 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		@Format(MillisFormat.class)
 		@LongDefault(DateUtil.HOUR_MILLIS)
 		long getClientMetadataCacheLifetime();
+
+		/**
+		 * How long the reason why a client ID metadata document was rejected or could not be
+		 * fetched is remembered for the {@link #getRefusalPage() refusal page}.
+		 *
+		 * <p>
+		 * The refusal page is shown without a login and takes its parameters from the URL, so it
+		 * does not show a reason from the URL but asks the server for the reason of the latest
+		 * refusal of the client. After this time, the page shows a general message. A rejected
+		 * document is fetched again with the next request regardless of this setting.
+		 * </p>
+		 *
+		 * @see OAuthAuthorizationServer#refusalReason(String)
+		 */
+		@Name(REFUSAL_REASON_LIFETIME)
+		@Format(MillisFormat.class)
+		@LongDefault(10 * DateUtil.MINUTE_MILLIS)
+		long getRefusalReasonLifetime();
 
 		/**
 		 * The number of dynamically registered clients beyond which no further client is
@@ -470,9 +498,23 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		// Pure value.
 	}
 
+	/**
+	 * Why a client ID metadata document was rejected or could not be fetched.
+	 *
+	 * @param reason
+	 *        The reason, the message of the {@link OAuthException} the client was refused with.
+	 * @param refusedAt
+	 *        When the client was refused.
+	 */
+	private record ClientRefusal(ResKey reason, long refusedAt) {
+		// Pure value.
+	}
+
 	private final ClientMetadataFetcher _fetcher;
 
 	private final Map<String, CachedClient> _clientCache;
+
+	private final Map<String, ClientRefusal> _clientRefusals;
 
 	/**
 	 * Creates a {@link OAuthAuthorizationServer} from configuration.
@@ -481,12 +523,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		super(context, config);
 		_fetcher = context.getInstance(config.getClientMetadataFetcher());
 		int cacheSize = config.getClientMetadataCacheSize();
-		_clientCache = new LinkedHashMap<>(16, 0.75f, true) {
-			@Override
-			protected boolean removeEldestEntry(Map.Entry<String, CachedClient> eldest) {
-				return size() > cacheSize;
-			}
-		};
+		_clientCache = new LRUCache<>(cacheSize);
+		_clientRefusals = new LRUCache<>(cacheSize);
 	}
 
 	/**
@@ -602,11 +640,16 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			throw new OAuthException(OAuth2Error.INVALID_REQUEST, I18NConstants.ERROR_NO_CLIENT_ID);
 		}
 		if (isMetadataDocumentClientId(clientId)) {
-			if (!getConfig().getClientIdMetadataDocuments()) {
-				throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-					I18NConstants.ERROR_CLIENT_METADATA_DOCUMENTS_DISABLED__CLIENT.fill(clientId));
+			try {
+				if (!getConfig().getClientIdMetadataDocuments()) {
+					throw new OAuthException(OAuth2Error.INVALID_CLIENT,
+						I18NConstants.ERROR_CLIENT_METADATA_DOCUMENTS_DISABLED__CLIENT.fill(clientId));
+				}
+				return metadataDocumentClient(clientId);
+			} catch (OAuthException ex) {
+				rememberRefusal(clientId, ex.getErrorKey());
+				throw ex;
 			}
-			return metadataDocumentClient(clientId);
 		}
 		OAuthClient registered = findRegisteredClient(clientId);
 		if (registered == null) {
@@ -634,7 +677,46 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		synchronized (_clientCache) {
 			_clientCache.put(clientId, new CachedClient(client, now));
 		}
+		synchronized (_clientRefusals) {
+			_clientRefusals.remove(clientId);
+		}
 		return client;
+	}
+
+	private void rememberRefusal(String clientId, ResKey reason) {
+		synchronized (_clientRefusals) {
+			_clientRefusals.put(clientId, new ClientRefusal(reason, System.currentTimeMillis()));
+		}
+	}
+
+	/**
+	 * Why the client ID metadata document of the given client was rejected or could not be fetched
+	 * the last time it was asked for.
+	 *
+	 * <p>
+	 * The reason is remembered on the cluster node that refused the client, for
+	 * {@link Config#getRefusalReasonLifetime()}, at most for {@link Config#getClientMetadataCacheSize()}
+	 * clients.
+	 * </p>
+	 *
+	 * @param clientId
+	 *        The client ID, the URL of its client ID metadata document.
+	 * @return The reason, or <code>null</code> if none is remembered: the client was not refused,
+	 *         it was accepted afterwards, or the reason has expired.
+	 */
+	public ResKey refusalReason(String clientId) {
+		if (clientId == null) {
+			return null;
+		}
+		ClientRefusal refusal;
+		synchronized (_clientRefusals) {
+			refusal = _clientRefusals.get(clientId);
+		}
+		if (refusal == null
+			|| System.currentTimeMillis() - refusal.refusedAt() >= getConfig().getRefusalReasonLifetime()) {
+			return null;
+		}
+		return refusal.reason();
 	}
 
 	private OAuthClientInfo fetchMetadataDocumentClient(String clientId) throws OAuthException {

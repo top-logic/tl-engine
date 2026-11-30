@@ -43,6 +43,7 @@ import com.top_logic.model.security.RefererRelation;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -92,6 +93,10 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 
 	private static final String MESH = MODULE + ":Mesh";
 
+	private static final String SHARED = MODULE + ":Shared";
+
+	private static final String HIDDEN = MODULE + ":Hidden";
+
 	/** Number of nodes of a complete graph of access parents. */
 	private static final int MESH_SIZE = 12;
 
@@ -105,9 +110,26 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 
 	private static final String COMMENT = MODULE + ":Comment";
 
+	private static final String SESSION = MODULE + ":Session";
+
+	private static final String BARE_PART = MODULE + ":BarePart";
+
+	private static final String ROLE_SESSION_OWNER = MODULE + ".SessionOwner";
+
+	private static final String ROLE_DOC_READER = MODULE + ".DocReader";
+
+	private static final String ROLE_FOLDER_OWNER = MODULE + ".FolderOwner";
+
+	private static final String ROLE_FOLDER_READER = MODULE + ".FolderReader";
+
+	private static final String ROLE_DOC_EDITOR = MODULE + ".DocEditor";
+
 	private Person _folderOwner;
 
 	private Person _folderReader;
+
+	/** May only discover {@link #_folder}. */
+	private Person _folderDiscoverer;
 
 	private Person _otherOwner;
 
@@ -118,6 +140,8 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 	private Person _taskOwner;
 
 	private Person _other;
+
+	private Person _sessionOwner;
 
 	/** Member of {@link #_rootOwners}. */
 	private Person _rootOwner;
@@ -165,6 +189,17 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 
 	private TLObject _direct;
 
+	private TLObject _barePart;
+
+	/** Part of {@link #_folder}, related by {@link #_document}. */
+	private TLObject _shared;
+
+	/** Part of {@link #_folder}, related by no document. */
+	private TLObject _unrelatedShared;
+
+	/** Part of {@link #_folder}. */
+	private TLObject _hidden;
+
 	private final List<TLObject> _created = new ArrayList<>();
 
 	@Override
@@ -174,11 +209,13 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 		inTransaction(() -> {
 			_folderOwner = createPerson("anyOfFolderOwner");
 			_folderReader = createPerson("anyOfFolderReader");
+			_folderDiscoverer = createPerson("anyOfFolderDiscoverer");
 			_otherOwner = createPerson("anyOfOtherOwner");
 			_docReader = createPerson("anyOfDocReader");
 			_docEditor = createPerson("anyOfDocEditor");
 			_taskOwner = createPerson("anyOfTaskOwner");
 			_other = createPerson("anyOfOther");
+			_sessionOwner = createPerson("anyOfSessionOwner");
 			_rootOwner = createPerson("anyOfRootOwner");
 
 			_rootOwners = Group.createGroup("TestAccessParentAnyOfRootOwners");
@@ -189,6 +226,7 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 
 			_folder = createFolder(_folderOwner);
 			_folder.tUpdateByName("reader", _folderReader);
+			_folder.tUpdateByName("discoverer", _folderDiscoverer);
 			_folder2 = createFolder(_folderOwner);
 			_otherFolder = createFolder(_otherOwner);
 		});
@@ -204,6 +242,13 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 			_folder.tUpdateByName("singles", List.of(_single));
 			_direct = create(DIRECT);
 			_folder.tUpdateByName("directs", List.of(_direct));
+			_barePart = create(BARE_PART);
+			_folder.tUpdateByName("bareParts", List.of(_barePart));
+			_shared = create(SHARED);
+			_unrelatedShared = create(SHARED);
+			_folder.tUpdateByName("shareds", List.of(_shared, _unrelatedShared));
+			_hidden = create(HIDDEN);
+			_folder.tUpdateByName("hiddens", List.of(_hidden));
 
 			_document = create(DOCUMENT);
 			_document.tUpdateByName("reader", _docReader);
@@ -211,6 +256,7 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 			_document.tUpdateByName("author", _contact);
 			_document.tUpdateByName("relatedParts", List.of(_part));
 			_document.tUpdateByName("relatedMixed", List.of(_mixed));
+			_document.tUpdateByName("relatedShared", List.of(_shared));
 
 			_hiddenDocument = create(DOCUMENT);
 			_hiddenDocument.tUpdateByName("author", _hiddenContact);
@@ -765,8 +811,176 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 			rights().getAccessibleTypes(_rootOwner, SimpleBoundCommandGroup.WRITE).contains(type(PART)));
 	}
 
+	/**
+	 * A session decides by its own grants and delegates Read to its subject in addition, through
+	 * the candidate <code>&lt;self/&gt;</code>.
+	 */
+	public void testSelfCandidateCombinesOwnGrantsWithParent() {
+		TLObject session = createSession(_document);
+
+		assertTrue(allowed(_sessionOwner, session, SimpleBoundCommandGroup.READ));
+		assertTrue(allowed(_sessionOwner, session, SimpleBoundCommandGroup.WRITE));
+		assertTrue("Discover is implied by the own grants.",
+			allowed(_sessionOwner, session, SimpleBoundCommandGroup.DISCOVER));
+		assertTrue("The reader of the subject reads the session.",
+			allowed(_docReader, session, SimpleBoundCommandGroup.READ));
+		assertTrue("Discover is delegated together with Read.",
+			allowed(_docReader, session, SimpleBoundCommandGroup.DISCOVER));
+		assertFalse("Write is not delegated to the subject.",
+			allowed(_docEditor, session, SimpleBoundCommandGroup.WRITE));
+		assertFalse(allowed(_other, session, SimpleBoundCommandGroup.READ));
+		assertFalse(allowed(_folderOwner, session, SimpleBoundCommandGroup.READ));
+	}
+
+	/**
+	 * A session without subject is decided by its own grants alone: it does not become
+	 * inaccessible for lack of an access parent.
+	 */
+	public void testSelfCandidateWithoutParentObject() {
+		TLObject session = createSession(null);
+
+		assertTrue(allowed(_sessionOwner, session, SimpleBoundCommandGroup.READ));
+		assertTrue(allowed(_sessionOwner, session, SimpleBoundCommandGroup.WRITE));
+		assertFalse(allowed(_docReader, session, SimpleBoundCommandGroup.READ));
+	}
+
+	/**
+	 * The session itself holds roles deciding a delegated operation beside its access parent.
+	 */
+	public void testRoleHoldersOfSelfCandidate() {
+		TLObject session = createSession(_document);
+
+		assertEquals(Set.of(session, _document), Set.copyOf(holders(session, SimpleBoundCommandGroup.READ)));
+		assertEquals(List.of(session), holders(session, SimpleBoundCommandGroup.WRITE));
+
+		BoundedRole sessionOwner = BoundedRole.getRoleByName(ROLE_SESSION_OWNER);
+		BoundedRole docReader = BoundedRole.getRoleByName(ROLE_DOC_READER);
+		BoundedRole docEditor = BoundedRole.getRoleByName(ROLE_DOC_EDITOR);
+		assertEquals(Map.of(session, Set.of(sessionOwner), _document, Set.of(docReader, docEditor)),
+			rights().getAdmittingRolesByHolder(session, SimpleBoundCommandGroup.READ));
+		assertEquals(Map.of(session, Set.of(sessionOwner)),
+			rights().getAdmittingRolesByHolder(session, SimpleBoundCommandGroup.WRITE));
+	}
+
+	/**
+	 * A grant on an attribute of a session is checked on the session as well as on its subject.
+	 */
+	public void testAttributeOfSelfCandidate() {
+		TLObject session = createSession(_document);
+		TLStructuredTypePart subject = type(SESSION).getPart("subject");
+
+		assertTrue(rights().isAllowed(_sessionOwner, session, subject, SimpleBoundCommandGroup.READ));
+		assertTrue(rights().isAllowed(_docReader, session, subject, SimpleBoundCommandGroup.READ));
+		assertFalse(rights().isAllowed(_other, session, subject, SimpleBoundCommandGroup.READ));
+	}
+
+	/**
+	 * On the type level, a session is read through the type of its subject.
+	 */
+	public void testTypeLevelOfSelfCandidate() {
+		assertTrue(rights().getAccessibleTypes(_rootDocReader, SimpleBoundCommandGroup.READ).contains(type(SESSION)));
+		assertFalse("Write is not delegated, and the own grants are not held on the security root.",
+			rights().getAccessibleTypes(_rootDocReader, SimpleBoundCommandGroup.WRITE).contains(type(SESSION)));
+	}
+
+	/**
+	 * The object itself as candidate admits nobody when its type has no grants: the access parent
+	 * decides as if it were the only candidate.
+	 */
+	public void testSelfCandidateWithoutGrantsEqualsDirect() {
+		for (BoundCommandGroup operation : rights().getObjectOperations(_direct).getOperations()) {
+			for (Person person : persons()) {
+				assertEquals(operation.getID() + " for " + person.getName(),
+					allowed(person, _direct, operation), allowed(person, _barePart, operation));
+			}
+		}
+		for (Person person : persons()) {
+			assertEquals(person.getName(),
+				rights().isAllowedCreate(person, _folder, type(FOLDER).getPart("directs"), type(DIRECT)),
+				rights().isAllowedCreate(person, _folder, type(FOLDER).getPart("bareParts"), type(BARE_PART)));
+			assertEquals(person.getName(),
+				rights().isAllowedCreate(person, type(DIRECT), _folder),
+				rights().isAllowedCreate(person, type(BARE_PART), _folder));
+		}
+		assertTrue(allowed(_folderOwner, _barePart, SimpleBoundCommandGroup.WRITE));
+		assertTrue(allowed(_folderReader, _barePart, SimpleBoundCommandGroup.READ));
+		assertFalse(allowed(_folderReader, _barePart, SimpleBoundCommandGroup.WRITE));
+		assertFalse(allowed(_other, _barePart, SimpleBoundCommandGroup.READ));
+	}
+
+	/**
+	 * Who may only discover the folder discovers the objects delegating Discover to it, but not
+	 * those whose container candidate leaves Discover to the delegated operations.
+	 */
+	public void testImpliedDiscoverHidesFromParentDiscoverer() {
+		assertTrue(allowed(_folderDiscoverer, _folder, SimpleBoundCommandGroup.DISCOVER));
+		assertFalse(allowed(_folderDiscoverer, _folder, SimpleBoundCommandGroup.READ));
+		assertTrue("Discover is delegated to the folder together with every operation.",
+			allowed(_folderDiscoverer, _part, SimpleBoundCommandGroup.DISCOVER));
+
+		for (TLObject object : List.of(_shared, _unrelatedShared, _hidden)) {
+			assertFalse("Discover on the folder alone does not reveal " + object,
+				allowed(_folderDiscoverer, object, SimpleBoundCommandGroup.DISCOVER));
+			assertFalse(allowed(_folderDiscoverer, object, SimpleBoundCommandGroup.READ));
+		}
+	}
+
+	/**
+	 * An object whose container candidate leaves Discover to the delegated operations is
+	 * discoverable for those the folder allows one of them, and through the other candidates.
+	 */
+	public void testImpliedDiscoverFollowsDelegatedOperations() {
+		for (TLObject object : List.of(_shared, _unrelatedShared, _hidden)) {
+			assertTrue("Read on the folder implies Discover on " + object,
+				allowed(_folderReader, object, SimpleBoundCommandGroup.DISCOVER));
+			assertTrue(allowed(_folderReader, object, SimpleBoundCommandGroup.READ));
+			assertTrue(allowed(_folderOwner, object, SimpleBoundCommandGroup.DISCOVER));
+			assertFalse(allowed(_other, object, SimpleBoundCommandGroup.DISCOVER));
+		}
+
+		assertTrue("The referer candidate delegates Discover together with Read.",
+			allowed(_docReader, _shared, SimpleBoundCommandGroup.DISCOVER));
+		assertTrue(allowed(_docReader, _shared, SimpleBoundCommandGroup.READ));
+		assertFalse("No document relating it.", allowed(_docReader, _unrelatedShared, SimpleBoundCommandGroup.DISCOVER));
+		assertFalse(allowed(_docReader, _hidden, SimpleBoundCommandGroup.DISCOVER));
+	}
+
+	/**
+	 * The roles admitting Discover on an object whose container candidate leaves Discover to the
+	 * delegated operations are those admitting one of them on the folder.
+	 */
+	public void testAdmittingRolesOfImpliedDiscover() {
+		BoundedRole folderOwner = BoundedRole.getRoleByName(ROLE_FOLDER_OWNER);
+		BoundedRole folderReader = BoundedRole.getRoleByName(ROLE_FOLDER_READER);
+		assertEquals(Map.of(_folder, Set.of(folderOwner, folderReader)),
+			rights().getAdmittingRolesByHolder(_hidden, SimpleBoundCommandGroup.DISCOVER));
+		assertEquals("Discover is decided by the hidden object itself, beside the folder deciding Read and Write.",
+			List.of(_hidden), holders(_hidden, SimpleBoundCommandGroup.DISCOVER));
+	}
+
+	/**
+	 * On the type level, Discover on an object whose container candidate leaves Discover to the
+	 * delegated operations follows the operations on the type of the folder.
+	 */
+	public void testTypeLevelOfImpliedDiscover() {
+		assertTrue(rights().getAccessibleTypes(_rootOwner, SimpleBoundCommandGroup.DISCOVER).contains(type(HIDDEN)));
+		assertTrue(rights().getAccessibleTypes(_rootOwner, SimpleBoundCommandGroup.DISCOVER).contains(type(SHARED)));
+		assertFalse("The document reader role grants nothing on a folder.",
+			rights().getAccessibleTypes(_rootDocReader, SimpleBoundCommandGroup.DISCOVER).contains(type(HIDDEN)));
+	}
+
+	private TLObject createSession(TLObject subject) {
+		return inTransaction(() -> {
+			TLObject result = create(SESSION);
+			result.tUpdateByName("owner", _sessionOwner);
+			result.tUpdateByName("subject", subject);
+			return result;
+		});
+	}
+
 	private List<Person> persons() {
-		return List.of(_folderOwner, _folderReader, _docReader, _docEditor, _taskOwner, _other);
+		return List.of(_folderOwner, _folderReader, _folderDiscoverer, _docReader, _docEditor, _taskOwner, _other,
+			_sessionOwner);
 	}
 
 	private static List<TLObject> holders(TLObject object, BoundCommandGroup operation) {

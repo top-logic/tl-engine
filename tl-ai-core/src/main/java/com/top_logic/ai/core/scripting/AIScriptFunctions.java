@@ -64,7 +64,6 @@ import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentRunner;
-import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
@@ -876,16 +875,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					ExecutionRecorder.conversationIdOf(session))),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken);
 
-		// Cluster-safe cancellation: this node runs the job and holds the token, so a listener on
-		// this thread observes the persisted cancel marker (committed by aiAgentRunCancel from any
-		// node) at each turn and flips the local token. No cross-node in-memory registry is needed -
-		// only the request must cross nodes, which the KB marker carries.
-		CancelSignalObserver cancelObserver =
-			new CancelSignalObserver(context.executionHandle(), cancellationToken);
-
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
 			recordUserTurn(env.logListener().log(), request);
-			AgentRunner.run(agentName, conversation, null, context, cancelObserver, null,
+			AgentRunner.run(agentName, conversation, null, context, NO_LISTENER, null,
 				env.logListener().log(), session, null);
 		} catch (Throwable ex) {
 			// AgentRunner records ERROR itself once the loop has started (the recorder publishes the
@@ -1188,15 +1180,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Requests cancellation of a running async agent run started with
-	 * {@link #agentChatAsync(String, Object)}.
+	 * Requests cancellation of a running agent run: an async run started with
+	 * {@link #agentChatAsync(String, Object)}, a chat run, a scheduled run or any other recorded
+	 * run. The background subagents of the run stop with it.
 	 *
 	 * <p>
 	 * Cluster-safe: the handle is resolved to its top-level execution and the run's persisted
 	 * cancel marker is set and committed - a normal KB write that works from any node, so the node
-	 * receiving the cancel need not be the node running the job. The running node observes the
-	 * marker at its next agent-loop turn and cancels the run, which then finalizes as
-	 * {@code CANCELLED}. Cancellation is therefore asynchronous: poll
+	 * receiving the cancel need not be the node running the job. The running node sees the marker
+	 * within a few seconds, also during a long model call or tool call, and cancels the run, which
+	 * then finalizes as {@code CANCELLED}. Cancellation is therefore asynchronous: poll
 	 * {@link #agentRunStatus(Object, boolean)} to observe the run reach {@code CANCELLED}.
 	 * </p>
 	 *

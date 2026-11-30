@@ -340,12 +340,21 @@ public final class SecretReferences {
 			}
 		}
 
+		/**
+		 * Whether the given configuration creates a {@link SecretSource} to list.
+		 *
+		 * <p>
+		 * A source that is itself a {@link CredentialProvider}, e.g. a token provider, issues its
+		 * secret from other secrets, which the overview lists on their own.
+		 * </p>
+		 */
 		private static boolean isSecretSource(ConfigurationItem item) {
 			if (!(item instanceof PolymorphicConfiguration<?> config)) {
 				return false;
 			}
 			Class<?> implementation = config.getImplementationClass();
-			return implementation != null && SecretSource.class.isAssignableFrom(implementation);
+			return implementation != null && SecretSource.class.isAssignableFrom(implementation)
+				&& !CredentialProvider.class.isAssignableFrom(implementation);
 		}
 
 		private static String entryName(PropertyDescriptor property, String key) {

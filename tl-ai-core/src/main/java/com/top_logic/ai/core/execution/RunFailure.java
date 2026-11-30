@@ -7,6 +7,7 @@ package com.top_logic.ai.core.execution;
 
 import java.time.Instant;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -73,8 +74,8 @@ public final class RunFailure {
 	 * The {@link ProviderException#errorKey()} of a provider failure, otherwise the
 	 * {@link I18NFailure#getErrorKey()} of a failure that has a message for the user - such as the
 	 * {@link com.top_logic.util.error.TopLogicException} naming the secrets a run needs when no
-	 * provider is available to choose its model - looked for one level down as well, like
-	 * {@link #providerFailure(Throwable)}.
+	 * provider is available to choose its model - the outermost one of the cause chain, see
+	 * {@link ExceptionUtil#findI18NFailure(Throwable)}.
 	 * </p>
 	 */
 	public static ResKey messageKey(Throwable ex) {
@@ -82,8 +83,7 @@ public final class RunFailure {
 		if (provider != null) {
 			return provider.errorKey();
 		}
-		I18NFailure failure = ex instanceof I18NFailure own ? own
-			: ex.getCause() instanceof I18NFailure cause ? cause : null;
+		I18NFailure failure = ExceptionUtil.findI18NFailure(ex);
 		return failure != null ? failure.getErrorKey() : null;
 	}
 
@@ -92,7 +92,8 @@ public final class RunFailure {
 	 *
 	 * <p>
 	 * The text of {@link #messageKey(Throwable)}; where there is none, or its text is empty, the
-	 * provider's own words for a provider failure, otherwise the exception's message.
+	 * provider's own words for a provider failure, otherwise the
+	 * {@link ExceptionUtil#reason(Throwable) reason} of the exception.
 	 * </p>
 	 *
 	 * <p>
@@ -101,11 +102,11 @@ public final class RunFailure {
 	 * message names the secret to provide.
 	 * </p>
 	 *
-	 * @return The message; <code>null</code> if the exception has none.
+	 * @return The message; <code>null</code> for a provider failure without key and words.
 	 */
 	public static String message(Throwable ex) {
 		ProviderException provider = providerFailure(ex);
-		String words = provider != null ? provider.getMessage() : ex.getMessage();
+		String words = provider != null ? provider.getMessage() : ExceptionUtil.reason(ex);
 		return userMessage(words, messageKey(ex));
 	}
 
@@ -133,7 +134,7 @@ public final class RunFailure {
 	 * @param ex
 	 *        What ended the run.
 	 * @return The event, with {@link #kind(Throwable)}, {@link #message(Throwable)} - the class
-	 *         name where the exception has no message - and {@link #messageKey(Throwable)}.
+	 *         name for a provider failure without message - and {@link #messageKey(Throwable)}.
 	 */
 	public static AgentEvent.ProviderError event(String runId, int turnNumber, Throwable ex) {
 		String message = message(ex);

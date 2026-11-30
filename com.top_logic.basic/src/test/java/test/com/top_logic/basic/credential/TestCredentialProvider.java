@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
 
@@ -22,9 +23,11 @@ import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
@@ -64,6 +67,7 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		CountingSecretSource.INVALIDATIONS.set(0);
 		System.clearProperty(TEST_VARIABLE);
 		_dir = Files.createTempDirectory(TestCredentialProvider.class.getSimpleName());
 	}
@@ -136,6 +140,74 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 		String expected = "Basic " + Base64.getEncoder()
 			.encodeToString("service-user:pässwörd".getBytes(StandardCharsets.UTF_8));
 		assertEquals(Collections.singletonMap("Authorization", expected), headers);
+	}
+
+	public void testBasicWithUserPasswordSecret() throws ConfigurationException {
+		Map<String, String> headers = authenticate(provider(
+			"<credentials class='" + BasicCredentials.class.getName() + "' password='unencrypted:svc:pa:ss'/>"));
+
+		String expected = "Basic " + Base64.getEncoder()
+			.encodeToString("svc:pa:ss".getBytes(StandardCharsets.UTF_8));
+		assertEquals(Collections.singletonMap("Authorization", expected), headers);
+	}
+
+	public void testBasicWithUserPasswordSecretWithoutSeparator() throws ConfigurationException {
+		String secret = "no-separator-s3cr3t";
+		CredentialProvider provider = provider(
+			"<credentials class='" + BasicCredentials.class.getName() + "' password='unencrypted:" + secret + "'/>");
+
+		try {
+			authenticate(provider);
+			fail("A secret without separator cannot provide user name and password.");
+		} catch (I18NRuntimeException ex) {
+			assertEquals(I18NConstants.ERROR_USER_PASSWORD_SECRET_WITHOUT_SEPARATOR, ex.getErrorKey());
+			assertFalse("The message must not contain the secret.",
+				String.valueOf(ex.getMessage()).contains(secret));
+			assertFalse("The error key must not contain the secret.",
+				String.valueOf(ex.getErrorKey()).contains(secret));
+		}
+	}
+
+	public void testBasicUserWithSeparatorInPassword() throws ConfigurationException {
+		Map<String, String> headers = authenticate(provider(
+			"<credentials class='" + BasicCredentials.class.getName() + "' user='u' password='unencrypted:p:w'/>"));
+
+		assertEquals(Collections.singletonMap("Authorization", BasicCredentials.basicAuthorization("u", "p:w")),
+			headers);
+	}
+
+	public void testBasicInvalidatesPassword() throws ConfigurationException {
+		CredentialProvider provider = provider("<credentials class='" + BasicCredentials.class.getName()
+			+ "' user='u'>"
+			+ "<password class='" + CountingSecretSource.class.getName() + "'/>"
+			+ "</credentials>");
+
+		provider.invalidate();
+
+		assertEquals(1, CountingSecretSource.INVALIDATIONS.get());
+	}
+
+	public void testHeaderInvalidatesSecret() throws ConfigurationException {
+		CredentialProvider provider = provider("<credentials class='" + HeaderCredentials.class.getName() + "'>"
+			+ "<secret class='" + CountingSecretSource.class.getName() + "'/>"
+			+ "</credentials>");
+
+		provider.invalidate();
+
+		assertEquals(1, CountingSecretSource.INVALIDATIONS.get());
+	}
+
+	public void testUserPasswordSecret() {
+		assertEquals("a:b:c", BasicCredentials.userPasswordSecret("a", "b:c"));
+	}
+
+	public void testUserPasswordSecretRejectsSeparatorInUser() {
+		try {
+			BasicCredentials.userPasswordSecret("a:b", "c");
+			fail("A user name with separator must be rejected.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
 	}
 
 	public void testNoCredentials() throws ConfigurationException {
@@ -277,6 +349,34 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 		CredentialProvider provider = provider("<credentials class='" + NoCredentials.class.getName() + "'/>");
 
 		assertTrue(provider.isAvailable());
+	}
+
+	/**
+	 * {@link SecretSource} counting the calls to {@link #invalidate()}.
+	 */
+	public static class CountingSecretSource extends AbstractConfiguredInstance<CountingSecretSource.Config>
+			implements SecretSource {
+
+		static final AtomicInteger INVALIDATIONS = new AtomicInteger();
+
+		public interface Config extends PolymorphicConfiguration<CountingSecretSource> {
+			// No properties.
+		}
+
+		public CountingSecretSource(InstantiationContext context, Config config) {
+			super(context, config);
+		}
+
+		@Override
+		public String getSecret() {
+			return "s3cr3t";
+		}
+
+		@Override
+		public void invalidate() {
+			INVALIDATIONS.incrementAndGet();
+		}
+
 	}
 
 	private CredentialProvider envHeaderProvider() throws ConfigurationException {

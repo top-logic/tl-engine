@@ -14,9 +14,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.translation.TranslationService;
 import com.top_logic.basic.util.ResKey;
@@ -156,7 +156,7 @@ public class TranslateDialog extends SimpleTemplateDialog {
 						KBUtils.inTransaction(() -> translate(page, sourceLocale));
 					} catch (Throwable ex) {
 						Logger.info("Failed translating page '" + page.getName() + "'.", ex, TranslateDialog.class);
-						errors.add(I18NConstants.ERROR_TRANSLATION_FAILED__PAGE_DETAIL.fill(page, toMessage(ex)));
+						errors.add(I18NConstants.ERROR_TRANSLATION_FAILED__PAGE_DETAIL.fill(page, ExceptionUtil.reasonKey(ex)));
 					}
 				}
 
@@ -169,14 +169,6 @@ public class TranslateDialog extends SimpleTemplateDialog {
 				return true;
 			}
 		};
-	}
-
-	static ResKey toMessage(Throwable ex) {
-		if (ex instanceof I18NFailure) {
-			return ((I18NFailure) ex).getErrorKey();
-		} else {
-			return ResKey.text(ex.getClass().getName() + (ex.getMessage() != null ? ": " + ex.getMessage() : ""));
-		}
 	}
 
 	/**

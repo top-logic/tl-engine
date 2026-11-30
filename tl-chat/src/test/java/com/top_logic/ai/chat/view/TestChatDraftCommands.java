@@ -174,6 +174,23 @@ public class TestChatDraftCommands extends BasicTestCase {
 	}
 
 	/**
+	 * A fact of the page that fails or whose value is empty is no fact of the run: an empty line
+	 * tells the model nothing.
+	 */
+	public void testAPageFactThatFailsOrIsEmptyIsLeftOut() throws Exception {
+		ChatCommandDriver.Conversation conversation = _driver.conversation(anna, "<context>"
+			+ "<fact name='Broken' stable='true'><value>throw(\"boom\")</value></fact>"
+			+ "<fact name='Empty' stable='false'><value>\"\"</value></fact>"
+			+ "<fact name='Application' stable='true'><value>\"Demo\"</value></fact>"
+			+ "</context>");
+		try {
+			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.binding().facts());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/**
 	 * The files the state of the given control shows for the given chat session, an empty list for
 	 * a session without files.
 	 */

@@ -24,6 +24,7 @@ import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.ExprFormat;
@@ -133,6 +134,64 @@ public class TestRunFacts extends BasicTestCase {
 		}
 
 		assertEquals(List.of(), list.sources());
+	}
+
+	/**
+	 * A fact of the agent whose value is empty gives no line: the line tells the model nothing and
+	 * costs tokens on every request.
+	 */
+	public void testAFactWithAnEmptyValueGivesNoLine() throws ConfigurationException {
+		AgentFact empty = new AgentFact("Empty", true, ExprFormat.INSTANCE.getValue("value", "''"));
+		AgentFact nothing = new AgentFact("Nothing", true, ExprFormat.INSTANCE.getValue("value", "null"));
+
+		assertEquals(List.of(), AgentFactory.runFacts(agentWith(empty, nothing), null));
+	}
+
+	/** A fact of the agent that fails gives no line, and the run goes on. */
+	public void testAFactThatFailsGivesNoLine() throws ConfigurationException {
+		AgentFact broken = new AgentFact("Broken", true, ExprFormat.INSTANCE.getValue("value", "throw('boom')"));
+		AgentFact tenant = new AgentFact("Tenant", true, ExprFormat.INSTANCE.getValue("value", "'ACME'"));
+
+		assertEquals(List.of(new EnvironmentFact("Tenant", "ACME", true)),
+			AgentFactory.runFacts(agentWith(broken, tenant), null));
+	}
+
+	/**
+	 * A run about an object gets the facts that the application states for the type of the object,
+	 * right after the subject line.
+	 */
+	public void testARunAboutAnObjectGetsTheFactsOfItsType() throws ConfigurationException {
+		TLObject subject = PersonManager.getManager().getRoot();
+		AgentApplicationService service = new AgentApplicationService(
+			new DefaultInstantiationContext(TestRunFacts.class),
+			ServiceConfigFixture.read(AgentApplicationService.class,
+				ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
+					<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+						<subject-types>
+							<subject-type type="tl.accounts:Person">
+								<fact name="Login">
+									<value>p -> $p.get(`tl.accounts:Person#name`)</value>
+								</fact>
+							</subject-type>
+						</subject-types>
+					</instance>""")));
+		service.startUp();
+		try {
+			String block = blockAbout(subject, agent());
+
+			List<String> factLines =
+				Stream.of(block.split("\\R", -1)).filter(line -> line.startsWith("- ")).toList();
+			assertEquals(block, List.of(
+				"- " + AgentFactory.SUBJECT_FACT + ": " + ReadFilter.identityJson(subject),
+				"- Login: root"), factLines);
+		} finally {
+			service.shutDown();
+		}
+	}
+
+	private static AgentDefinition agentWith(AgentFact... facts) {
+		return new AgentDefinition("TestAgent", null, "d", null, "", List.of(), List.of(), List.of(),
+			List.of(), AgentSource.CONFIG, List.of(facts), false);
 	}
 
 	/** A run without a subject gets the block it got before there was one. */

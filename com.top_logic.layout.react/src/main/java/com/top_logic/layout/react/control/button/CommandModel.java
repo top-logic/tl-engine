@@ -99,11 +99,13 @@ public interface CommandModel {
 	}
 
 	/**
-	 * Whether the command is a toggle, which is either {@link #isActive() active} or not.
+	 * Whether the command is a toggle, which switches a setting on and off and is either
+	 * {@link #isActive() active} (on) or not.
 	 *
 	 * <p>
 	 * The button of a toggle reports whether it is pressed or not, e.g. a button opening and closing
-	 * a panel; the button of another command reports only while it is active.
+	 * a panel; the button of another command reports only while it is active. A menu renders a
+	 * toggle as a switch instead of an ordinary entry.
 	 * </p>
 	 */
 	default boolean isToggle() {

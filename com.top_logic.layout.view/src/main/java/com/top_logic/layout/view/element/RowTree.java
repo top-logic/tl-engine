@@ -405,6 +405,11 @@ public final class RowTree {
 			.withRowIndependentInputs(rowIndependentInputs)
 			.withCellInputs(cellInputs)
 			.withInitialExpansionDepth(_initialExpansionDepth);
+		_observation.addRebuildListener(() -> {
+			if (_selectionBinding != null) {
+				_selectionBinding.beforeRebuild();
+			}
+		});
 		_observation.addStructureListener(() -> {
 			if (_selectionBinding != null) {
 				_selectionBinding.structureChanged();

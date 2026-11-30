@@ -170,7 +170,7 @@ public class TestAiChatRunLimits extends BasicTestCase {
 	}
 
 	private static String aiAgentChat() {
-		return AIScriptFunctions.agentChat(AGENT, "Hello");
+		return AIScriptFunctions.agentChat(AGENT, "Hello", null);
 	}
 
 	/** Calls the function as the given account, as a script of that account calls it. */

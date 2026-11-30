@@ -9,6 +9,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -108,11 +109,12 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	/**
 	 * Checks the given text as XML.
 	 *
-	 * @param wellFormed
-	 *        Whether a text that is no well-formed XML is refused. Otherwise, the check ends at the
-	 *        first error of the XML syntax.
+	 * @param save
+	 *        Whether the text is read for a save. For a display, a text that is no well-formed XML
+	 *        is not refused for this alone: the check ends at the first error of the XML syntax.
+	 *        And the names are read without case, as the browser reads them.
 	 */
-	private void checkXML(String html, boolean wellFormed) throws I18NException {
+	private void checkXML(String html, boolean save) throws I18NException {
 		try {
 			XMLStreamReader in =
 				XMLStreamUtil.getDefaultInputFactory().createXMLStreamReader(new StringReader(xml(html)));
@@ -121,7 +123,7 @@ class WhiteListHTMLChecker implements HTMLChecker {
 					int event = in.next();
 					switch (event) {
 						case XMLStreamConstants.START_ELEMENT:
-							checkTag(in);
+							checkTag(in, save);
 							break;
 						case XMLStreamConstants.START_DOCUMENT:
 						case XMLStreamConstants.END_DOCUMENT:
@@ -140,7 +142,7 @@ class WhiteListHTMLChecker implements HTMLChecker {
 				in.close();
 			}
 		} catch (XMLStreamException ex) {
-			if (wellFormed) {
+			if (save) {
 				throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ex.getMessage()));
 			}
 		}
@@ -148,15 +150,22 @@ class WhiteListHTMLChecker implements HTMLChecker {
 
 	/**
 	 * Checks the current tag that the given reader has started to read.
+	 *
+	 * @param withCase
+	 *        Whether names are compared with their case.
 	 */
-	private void checkTag(XMLStreamReader in) throws I18NException {
-		String localName = in.getLocalName();
+	private void checkTag(XMLStreamReader in, boolean withCase) throws I18NException {
+		String localName = name(in.getLocalName(), withCase);
 		checkElementName(localName, in.getAttributeValue(null, SafeHTML.TYPE_ATTR));
 		for (int n = 0, cnt = in.getAttributeCount(); n < cnt; n++) {
-			String attributeName = in.getAttributeLocalName(n);
+			String attributeName = name(in.getAttributeLocalName(n), withCase);
 			String attributeValue = in.getAttributeValue(n);
 			checkAttribute(localName, attributeName, attributeValue);
 		}
+	}
+
+	private static String name(String name, boolean withCase) {
+		return withCase ? name : name.toLowerCase(Locale.ROOT);
 	}
 
 	/**

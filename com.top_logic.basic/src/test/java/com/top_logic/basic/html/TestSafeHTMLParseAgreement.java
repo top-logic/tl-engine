@@ -122,6 +122,15 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
+	 * The check of a displayed text reads element and attribute names without case, as the
+	 * browser does.
+	 */
+	public void testDisplayOfUpperCaseNames() throws I18NException {
+		SafeHTML.getInstance().checkDisplay("<P STYLE=\"color: red\">x<BR/></P>");
+		assertDisplayRefused("<P ONCLICK=\"window.tlProbe=1\">x</P>");
+	}
+
+	/**
 	 * A link is checked as the URL parser of the browser reads it: it removes tab and line breaks,
 	 * and leading spaces.
 	 */

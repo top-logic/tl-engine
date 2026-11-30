@@ -89,6 +89,9 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	private static final String COMMENT_END_IN_STYLE =
 		"<p>x</p><style><![CDATA[--><img src=\"x\" " + HANDLER + ">]]></style>";
 
+	/** A text with names in upper case, as older texts have them. */
+	private static final String UPPER_CASE_NAMES = "<P STYLE=\"color: red\">x</P>";
+
 	/** A text with an element of an undeclared namespace prefix, which is no well-formed XML. */
 	private static final String UNDECLARED_PREFIX = "<p>Text<o:p></o:p></p>";
 
@@ -268,6 +271,16 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	public void testUpdateProcessingInstructionBeforeOtherText() {
 		assertNoEventHandler("Updated",
 			update(PROCESSING_INSTRUCTION_WITH_COMMENT_START) + update(COMMENT_END_IN_STYLE));
+	}
+
+	/**
+	 * A stored text with names in upper case is displayed as HTML, since the browser reads names
+	 * without case.
+	 */
+	public void testDisplayUpperCaseNames() {
+		Element frame = Jsoup.parse(display(UPPER_CASE_NAMES)).selectFirst(".immutableSourceCodeFrame");
+		assertEquals(1, frame.select("p[style]").size());
+		assertEquals(0, _warnings.size());
 	}
 
 	/**

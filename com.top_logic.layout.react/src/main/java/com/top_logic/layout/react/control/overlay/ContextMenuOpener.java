@@ -284,6 +284,7 @@ public class ContextMenuOpener {
 				cmd.getExecutableState(),
 				cmd.getCssClasses(),
 				cmd.isActive(),
+				cmd.isToggle(),
 				cmd.getTone(),
 				cmd.getTooltip()));
 			currentClique = clique;

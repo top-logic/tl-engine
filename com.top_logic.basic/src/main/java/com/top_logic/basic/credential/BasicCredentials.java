@@ -55,7 +55,7 @@ import com.top_logic.basic.util.ResKey;
  * <pre>
  * &lt;credentials class="com.top_logic.basic.credential.BasicCredentials" user="x-access-token"&gt;
  *   &lt;password class="com.top_logic.credential.oauth.ClientCredentialsProvider"
- *       token-endpoint="https://auth.example.com/oauth/token" client-id="my-app"&gt;
+ *       token-url="https://auth.example.com/oauth/token" client-id="my-app"&gt;
  *     &lt;client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication"&gt;
  *       &lt;secret name="my_app_client_secret"/&gt;
  *     &lt;/client-authentication&gt;

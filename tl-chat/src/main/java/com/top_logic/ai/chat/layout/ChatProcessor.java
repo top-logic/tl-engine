@@ -45,6 +45,7 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentResult;
 import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
@@ -451,7 +452,9 @@ public class ChatProcessor {
 					// catalog evicted has to disappear from the session too, or the next run restores
 					// tools that are no longer loaded.
 					chatState.loadLoadedSkills(loadedSkills);
-					return new Answer(withStopNotice(runResult.response(), runResult.result(), toolContext));
+					AgentResult agentResult = runResult.result();
+					state.setStopReason(agentResult == null ? null : agentResult.stopReason());
+					return new Answer(withStopNotice(runResult.response(), agentResult, toolContext));
 				} catch (RunLimitExceededException ex) {
 					// A ceiling of this installation, not a failure: the account's budget was already
 					// spent when the run wanted to start, or the last free slot went to another request
@@ -1482,6 +1485,9 @@ public class ChatProcessor {
 		private volatile boolean _completed = false;
 		private volatile Throwable _error = null;
 
+		/** Why the agent loop of the run stopped; see {@link #getStopReason()}. */
+		private volatile StopReason _stopReason = null;
+
 		// Current task ID for progress tracking
 		private volatile String _currentTaskId = null;
 
@@ -1569,6 +1575,7 @@ public class ChatProcessor {
 				_processing = true;
 				_completed = false;
 				_error = null;
+				_stopReason = null;
 				_pendingMessages.clear();
 			}
 		}
@@ -1623,6 +1630,30 @@ public class ChatProcessor {
 		/** The error if processing failed; null otherwise. */
 		public Throwable getError() {
 			return _error;
+		}
+
+		/**
+		 * Why the agent loop of the run stopped.
+		 *
+		 * <p>
+		 * <code>null</code> while the run is working, and for a run that ended without a result of
+		 * the agent loop: a conversation answered by a {@link ConversationBackend}, a run that was
+		 * not started because a limit of the installation was reached, or a lead turn that found no
+		 * news. For a run that failed, {@link #getError()} is what decides its outcome, whatever this
+		 * says.
+		 * </p>
+		 */
+		public StopReason getStopReason() {
+			return _stopReason;
+		}
+
+		/**
+		 * Records why the agent loop of the run stopped.
+		 *
+		 * @see #getStopReason()
+		 */
+		void setStopReason(StopReason stopReason) {
+			_stopReason = stopReason;
 		}
 
 		/**

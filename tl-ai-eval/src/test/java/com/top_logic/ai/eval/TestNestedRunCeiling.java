@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.eval;
 
+import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -23,6 +25,7 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -36,13 +39,16 @@ import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
 import com.top_logic.ai.core.execution.AgentEnvironment;
@@ -60,6 +66,11 @@ import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.tools.ToolExecutions;
@@ -80,6 +91,11 @@ import com.top_logic.util.model.ModelService;
  * {@code script} and {@code data.write}, so that {@code changeData} may run the script;
  * {@code agent.meta} and {@code workspace} stay off it. The agent {@code Eval_Facts} of the test
  * application has a fact that calls a tool of {@code agent.meta}.
+ * </p>
+ *
+ * <p>
+ * The nested run of {@code aiAgentChat} has the subject of the outer run, or the object that the
+ * script names if the outer run may read it.
  * </p>
  */
 public class TestNestedRunCeiling extends BasicTestCase {
@@ -135,6 +151,9 @@ public class TestNestedRunCeiling extends BasicTestCase {
 
 	private static final List<String> NESTED_TOOL_RESULTS = new CopyOnWriteArrayList<>();
 
+	/** The system prompts of the nested runs, in order. */
+	private static final List<String> NESTED_PROMPTS = new CopyOnWriteArrayList<>();
+
 	private final List<ToolAccessPolicy.Grant> _added = new ArrayList<>();
 
 	@Override
@@ -143,6 +162,7 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		OUTER_TOOL_RESULTS.clear();
 		NESTED_OFFERED.clear();
 		NESTED_TOOL_RESULTS.clear();
+		NESTED_PROMPTS.clear();
 		FACTS.clear();
 		ASYNC_TOOL_RESULTS.clear();
 		ScriptedProvider.install(TestNestedRunCeiling::reply);
@@ -192,11 +212,64 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		_outerScript = "aiAgentChat(\"" + NESTED_AGENT + "\", \"" + NESTED_TASK + "\")";
 		runInBackground(root);
 
-		assertFalse("The nested run must not be offered the workspace tool: " + NESTED_OFFERED,
-			NESTED_OFFERED.contains("listTasks"));
-		String nested = String.valueOf(NESTED_TOOL_RESULTS);
-		assertTrue("The nested run must be refused the workspace tool, naming the allowlist: " + nested
-			+ ", outer run: " + OUTER_TOOL_RESULTS, nested.contains(ALLOWLIST));
+		assertNestedRunIsBounded();
+	}
+
+	/**
+	 * {@code aiAgentChat} with a subject in a script of a background run: the nested run is about the
+	 * object that the script names, which the outer run may read, and keeps the ceiling of the outer
+	 * run.
+	 */
+	public void testAiAgentChatWithAReadableSubjectInsideABackgroundRun() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+		AgentSession outerSubject = subject(root);
+		AgentSession namedSubject = subject(root);
+
+		_outerScript = nestedChatAbout(namedSubject);
+		run(root, OUTER_AGENT, () -> backgroundRunAbout(root, outerSubject, security -> security));
+
+		assertEquals("The nested run must be about the named object: " + NESTED_PROMPTS,
+			List.of(subjectLine(namedSubject)), subjectLines(nestedPrompt()));
+		assertNestedRunIsBounded();
+	}
+
+	/**
+	 * {@code aiAgentChat} with a subject that the outer run may not read: the nested run has no subject,
+	 * also not the subject of the outer run, and keeps the ceiling of the outer run.
+	 *
+	 * <p>
+	 * The account may read the object. The model rights of the outer run may not, as a factory of an
+	 * application can narrow them: the rights of the run decide, not the rights of the account.
+	 * </p>
+	 */
+	public void testAiAgentChatWithAnUnreadableSubjectInsideABackgroundRun() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+		AgentSession outerSubject = subject(root);
+		AgentSession hiddenSubject = subject(root);
+
+		_outerScript = nestedChatAbout(hiddenSubject);
+		run(root, OUTER_AGENT,
+			() -> backgroundRunAbout(root, outerSubject, security -> new Hides(security, hiddenSubject)));
+
+		assertEquals("The nested run must have no subject: " + NESTED_PROMPTS,
+			List.of(), subjectLines(nestedPrompt()));
+		assertNestedRunIsBounded();
+	}
+
+	/**
+	 * {@code aiAgentChat} without a subject in a script of a background run: the nested run has the
+	 * subject of the outer run, as a delegate has it, and keeps the ceiling of the outer run.
+	 */
+	public void testAiAgentChatWithoutASubjectInsideABackgroundRun() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+		AgentSession outerSubject = subject(root);
+
+		_outerScript = "aiAgentChat(\"" + NESTED_AGENT + "\", \"" + NESTED_TASK + "\")";
+		run(root, OUTER_AGENT, () -> backgroundRunAbout(root, outerSubject, security -> security));
+
+		assertEquals("The nested run must have the subject of the outer run: " + NESTED_PROMPTS,
+			List.of(subjectLine(outerSubject)), subjectLines(nestedPrompt()));
+		assertNestedRunIsBounded();
 	}
 
 	/** {@code aiChat} with tools in a script of a background run is refused a tool off the allowlist. */
@@ -322,6 +395,97 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The nested run of {@link #NESTED_TASK} keeps the ceiling of the background run: it is not
+	 * offered the workspace tool, and its call of it is refused by the allowlist.
+	 */
+	private static void assertNestedRunIsBounded() {
+		assertFalse("The nested run must not be offered the workspace tool: " + NESTED_OFFERED,
+			NESTED_OFFERED.contains("listTasks"));
+		String nested = String.valueOf(NESTED_TOOL_RESULTS);
+		assertTrue("The nested run must be refused the workspace tool, naming the allowlist: " + nested
+			+ ", outer run: " + OUTER_TOOL_RESULTS, nested.contains(ALLOWLIST));
+	}
+
+	/** The system prompt of the one nested run. */
+	private static String nestedPrompt() {
+		assertEquals("One nested run must have been asked, outer run: " + OUTER_TOOL_RESULTS, 1,
+			NESTED_PROMPTS.size());
+		return NESTED_PROMPTS.get(0);
+	}
+
+	/** The lines of the environment block in the given system prompt that state a subject. */
+	private static List<String> subjectLines(String systemPrompt) {
+		return systemPrompt.lines().filter(line -> line.startsWith("- " + AgentFactory.SUBJECT_FACT + ":")).toList();
+	}
+
+	/** The line of the environment block that states the given subject. */
+	private static String subjectLine(TLObject subject) {
+		return "- " + AgentFactory.SUBJECT_FACT + ": " + ReadFilter.identityJson(subject);
+	}
+
+	/** A new conversation of the given account, as the subject of a run. */
+	private static AgentSession subject(Person owner) {
+		AgentSession session = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner,
+			"subject-" + UUID.randomUUID());
+		HistoryUtils.updateSessionRevision();
+		return session;
+	}
+
+	/** A script that starts a nested run of {@link #NESTED_TASK} about the given conversation. */
+	private static String nestedChatAbout(AgentSession subject) {
+		return "aiAgentChat(\"" + NESTED_AGENT + "\", \"" + NESTED_TASK + "\", " + lookUp(subject) + ")";
+	}
+
+	/** TL-Script that finds the given conversation by its title. */
+	private static String lookUp(AgentSession session) {
+		return "all(`tl.ai.execution:AgentSession`)"
+			+ ".filter(s -> $s.get(`tl.ai.execution:AgentSession#title`) == '" + session.getTitle() + "')"
+			+ ".firstElement()";
+	}
+
+	/**
+	 * A background run about the given object, as an MCP request starts one, with its security
+	 * context narrowed by the given function.
+	 */
+	private static ToolContext backgroundRunAbout(Person account, TLObject subject,
+			UnaryOperator<SecurityContext> narrowing) {
+		CancellationToken cancellationToken = new CancellationToken();
+		SecurityContext security = narrowing.apply(
+			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.MCP, true, null, subject)));
+		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
+			cancellationToken).unattended();
+	}
+
+	/**
+	 * Model rights of a run that may not read one object, as the factory of an application can narrow
+	 * them.
+	 */
+	private static final class Hides extends SecurityContextProxy {
+
+		private final TLObject _hidden;
+
+		Hides(SecurityContext impl, TLObject hidden) {
+			super(impl);
+			_hidden = hidden;
+		}
+
+		@Override
+		protected SecurityContext copy(SecurityContext narrowed) {
+			return new Hides(narrowed, _hidden);
+		}
+
+		@Override
+		public ModelSecurity modelSecurity() {
+			ModelSecurity rights = super.modelSecurity();
+			return (ModelSecurity) Proxy.newProxyInstance(ModelSecurity.class.getClassLoader(),
+				new Class<?>[] { ModelSecurity.class },
+				(proxy, method, args) -> method.getName().equals("canRead") && args[0] == _hidden
+					? Boolean.FALSE
+					: method.invoke(rights, args));
+		}
+	}
+
 	/** The fact that the one run of {@link #FACTS_AGENT} was told. */
 	private static String theFact() {
 		assertEquals("The agent with the fact must have run once: " + FACTS, 1, FACTS.size());
@@ -425,11 +589,12 @@ public class TestNestedRunCeiling extends BasicTestCase {
 	}
 
 	/**
-	 * The model of a nested run: it notes the tools it is offered, then calls the given tool whether
-	 * it was offered or not, as a model that guesses a tool name does.
+	 * The model of a nested run: it notes its system prompt and the tools it is offered, then calls the
+	 * given tool whether it was offered or not, as a model that guesses a tool name does.
 	 */
 	private static Reply nestedReply(ProviderRequest request, int turn, String toolName, String last) {
 		if (turn == 0) {
+			NESTED_PROMPTS.add(request.systemPrompt());
 			for (ToolSchema schema : request.tools()) {
 				NESTED_OFFERED.add(schema.name());
 			}

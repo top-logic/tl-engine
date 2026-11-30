@@ -681,13 +681,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * and model access against that account's rights, and the call is refused outright when the
 	 * calling thread has no user. There is no unrestricted mode to fall back to. A script has no
 	 * approval surface, so the tool calls the account is permitted to make are auto-approved rather
-	 * than confirmed by a human.
+	 * than confirmed by a human. Started by a script of an agent run, for example the script of a
+	 * tool, the run keeps every limit of that run.
 	 * </p>
 	 *
 	 * <p>
 	 * A run about an object names it as {@code subject}. The agent reads it in the environment block
 	 * of its run, as {@code - Subject:} with the identity of the object, if the account may read it.
-	 * The session of the run gets no subject.
+	 * The session of the run gets no subject. Started by a script of an agent run, the run has the
+	 * subject of that run if the script names none, and the named object only if that run may read
+	 * it.
 	 * </p>
 	 *
 	 * <p>
@@ -787,7 +790,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * A run about an object names it as {@code subject}, as for
 	 * {@link #agentChat(String, Object, TLObject)}. The object is taken here, on the calling thread,
-	 * and is checked when the run starts.
+	 * and is checked when the run starts. Started by a script of an agent run, the async run has the
+	 * subject of that run if the script names none, and the named object only if that run may read
+	 * it.
 	 * </p>
 	 *
 	 * <p>
@@ -901,7 +906,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		// Started by the script of a run, it keeps every limit of that run, as a detached subagent does:
 		// a context built for the account instead would lose them, for example allow-writes="false" of
 		// an A2A run.
-		SecurityContext security = outer != null ? outer.withBackgroundCeiling()
+		SecurityContext security = outer != null
+			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
 			: RunSecurity.contextFor(new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
 				ExecutionRecorder.conversationIdOf(session), subject));
 		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,

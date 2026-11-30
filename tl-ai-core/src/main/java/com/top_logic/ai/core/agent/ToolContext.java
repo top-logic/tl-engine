@@ -101,7 +101,7 @@ public class ToolContext implements ToolExecutionContext {
 	 * every limit of it: the {@code <background-allowlist>} of a background run, and each narrowing that
 	 * the entry point of the run added. A nested run is therefore never wider than the run that
 	 * executes it. A new context for the account instead would have the limits of the account only,
-	 * not the limits of the run.
+	 * not the limits of the run. The nested run also has the subject of that run.
 	 * </p>
 	 *
 	 * @throws IllegalStateException
@@ -117,7 +117,10 @@ public class ToolContext implements ToolExecutionContext {
 	 *
 	 * @param subject
 	 *        The object the run is about, or <code>null</code> for none. The context names it only if
-	 *        the user may read it - see {@link RunSecurity#contextFor(RunPrincipal)}.
+	 *        the user may read it - see {@link RunSecurity#contextFor(RunPrincipal)}. In a script that
+	 *        a run executes, the context names it only if that run may read it, and <code>null</code>
+	 *        gives the subject of that run - see
+	 *        {@link RunSecurity#forNestedRun(SecurityContext, TLObject)}.
 	 * @throws IllegalStateException
 	 *         If no run is bound and no user is bound to the calling thread - see
 	 *         {@link #forCurrentUser()}.
@@ -125,7 +128,7 @@ public class ToolContext implements ToolExecutionContext {
 	public static ToolContext forCurrentUser(TLObject subject) {
 		CancellationToken cancellationToken = new CancellationToken();
 		SecurityContext outer = RunSecurityBinding.current();
-		SecurityContext security = outer != null ? outer
+		SecurityContext security = outer != null ? RunSecurity.forNestedRun(outer, subject)
 			: RunSecurity.contextFor(
 				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, false, null, subject));
 		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),

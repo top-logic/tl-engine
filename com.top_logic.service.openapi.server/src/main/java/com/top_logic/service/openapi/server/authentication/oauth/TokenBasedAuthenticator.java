@@ -50,6 +50,19 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 
 	private static final TokenStorage<String, Object> TOKENS = new TokenStorage<>();
 
+	/**
+	 * The account of a token in {@link #TOKENS}.
+	 *
+	 * @param account
+	 *        The account the token acts as.
+	 * @param byToken
+	 *        Whether the claims of the token name the account, see
+	 *        {@link TokenBasedAuthenticator#isNamedByToken(TokenIntrospectionSuccessResponse)}.
+	 */
+	private record CachedAccount(Person account, boolean byToken) {
+		// Pure value.
+	}
+
 	@Override
 	public Person authenticate(HttpServletRequest req, HttpServletResponse resp)
 			throws AuthenticationFailure {
@@ -62,7 +75,12 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 			if (storedAccount == NO_ACCOUNT) {
 				return null;
 			}
-			return (Person) storedAccount;
+			CachedAccount cached = (CachedAccount) storedAccount;
+			if (cached.byToken()) {
+				// The account may have become an agent account since the token was cached.
+				checkNotAgentAccount(cached.account());
+			}
+			return cached.account();
 		}
 		HTTPResponse response = sendInspectRequest(token);
 		TokenIntrospectionResponse tokenResponse = parseInspectResponse(response);
@@ -89,6 +107,7 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 
 		Person account;
 		String accountName = findAccountName(successResponse, req, resp);
+		boolean byToken = false;
 		if (accountName == null) {
 			account = null;
 		} else {
@@ -96,11 +115,52 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 			if (account == null) {
 				throw new AuthenticationFailure(I18NConstants.NO_SUCH_ACCOUNT__USER.fill(accountName));
 			}
+			byToken = isNamedByToken(successResponse);
+			if (byToken) {
+				checkNotAgentAccount(account);
+			}
 		}
 		// Cache token for later reuse
-		TOKENS.storeToken(tokenString, account != null ? account : NO_ACCOUNT, expirationTime);
+		TOKENS.storeToken(tokenString, account != null ? new CachedAccount(account, byToken) : NO_ACCOUNT,
+			expirationTime);
 
 		return account;
+	}
+
+	/**
+	 * Refuses an {@link Person#isAgentAccount() agent account} that the claims of a token name.
+	 *
+	 * <p>
+	 * An agent account never signs in at an identity provider, so a token whose user is an agent
+	 * account is no credential of it.
+	 * </p>
+	 */
+	private static void checkNotAgentAccount(Person account) throws AuthenticationFailure {
+		// A request thread has no interaction to read the account in.
+		String agentAccount = ThreadContext.inSystemContext(TokenBasedAuthenticator.class,
+			() -> account.isAgentAccount() ? account.getName() : null);
+		if (agentAccount != null) {
+			throw new AuthenticationFailure(
+				com.top_logic.service.openapi.server.authentication.oauth.I18NConstants.ERROR_AGENT_ACCOUNT_IN_TOKEN__USER
+					.fill(agentAccount));
+		}
+	}
+
+	/**
+	 * Whether {@link #findAccountName(TokenIntrospectionSuccessResponse, HttpServletRequest, HttpServletResponse)}
+	 * takes the account from the claims of the token, not from the configuration of the
+	 * administrator.
+	 *
+	 * <p>
+	 * The claims of a token never name an {@link Person#isAgentAccount() agent account}, also not
+	 * for a token that is cached. The configuration of the administrator may name one.
+	 * </p>
+	 *
+	 * @return By default <code>true</code>: an account is taken from the claims unless the
+	 *         authenticator knows that its configuration names it.
+	 */
+	protected boolean isNamedByToken(TokenIntrospectionSuccessResponse introspectionResponse) {
+		return true;
 	}
 
 	private Person accountByName(String accountName) {

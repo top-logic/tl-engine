@@ -34,6 +34,7 @@ import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.provider.LabelProviderService;
@@ -456,6 +457,43 @@ public class TestResources extends BasicTestCase {
 		ResKey msgKey = I18NConstants.LABELS_FOR_BUSINESS_OBJECTS.fill(root);
 		assertEquals("Label EN: " + label, Resources.getInstance(Locale.ENGLISH).getString(msgKey));
 		assertEquals("Label DE: " + label, Resources.getInstance(Locale.GERMAN).getString(msgKey));
+	}
+
+	public void testAcceptLanguageFirstSupportedRange() {
+		assertEquals(Locale.GERMAN, Resources.getAcceptLanguageLocale("fr, de;q=0.8"));
+	}
+
+	public void testAcceptLanguageWeightBeforeOrder() {
+		assertEquals(Locale.GERMAN, Resources.getAcceptLanguageLocale("en;q=0.3, de;q=0.7"));
+		assertEquals(Locale.ENGLISH, Resources.getAcceptLanguageLocale("de;q=0.3, en;q=0.7"));
+	}
+
+	public void testAcceptLanguagePrefixMatch() {
+		assertEquals(Locale.GERMAN, Resources.getAcceptLanguageLocale("de-AT"));
+		assertEquals(Locale.ENGLISH, Resources.getAcceptLanguageLocale("en-US,de;q=0.7,en;q=0.3"));
+	}
+
+	public void testAcceptLanguageUnsupported() {
+		assertEquals(applicationDefaultLocale(), Resources.getAcceptLanguageLocale("fr"));
+	}
+
+	public void testAcceptLanguageWildcard() {
+		assertEquals(applicationDefaultLocale(), Resources.getAcceptLanguageLocale("*"));
+	}
+
+	public void testAcceptLanguageMissing() {
+		assertEquals(applicationDefaultLocale(), Resources.getAcceptLanguageLocale(null));
+		assertEquals(applicationDefaultLocale(), Resources.getAcceptLanguageLocale(""));
+	}
+
+	public void testAcceptLanguageMalformed() {
+		assertEquals(applicationDefaultLocale(), Resources.getAcceptLanguageLocale(";;q=x"));
+	}
+
+	private static Locale applicationDefaultLocale() {
+		Locale result = ResourcesModule.getInstance().getDefaultLocale();
+		assertNotNull(result);
+		return result;
 	}
 
     public static Test suite () {

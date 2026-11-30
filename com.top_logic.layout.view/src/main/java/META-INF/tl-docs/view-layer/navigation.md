@@ -13,7 +13,7 @@ order: 70
 | --- | --- | --- |
 | `REGULAR` (wide) | `split` (the default) | Selector and detail side by side in a draggable `ReactSplitPanelControl`. |
 | `REGULAR` (wide) | `drawer` | The selector keeps the full width; the detail overlays it from the right edge in a drawer of `drawer-size` pixels. |
-| `COMPACT` (narrow) | either | Drill-in: the selector full-bleed, replaced by the detail while something is selected, with a breadcrumb back to it. |
+| `COMPACT` (narrow) | either | Drill-in: the selector full-bleed, replaced by the detail while something is selected, with a link back to the previous level. |
 
 ```xml
 <adaptive-detail
@@ -40,7 +40,8 @@ order: 70
 - **The drawer follows the selection channel, and only that.** It opens when the channel takes a value, carries that value's label as its title, and closes when the channel is cleared. Selecting another row swaps what the drawer shows without closing it: the detail is built once and follows the channel itself, opening and closing being a transform of the panel rather than an exchange of its contents.
 - **Dismissing clears the selection.** The drawer's close button and Escape write `null` to the selection channel, and *that* is what closes the drawer — which is also what lets the same row be selected again to bring it back. A detail with unsaved changes vetoes that channel write (see "Unsaved changes are asked before a channel write"), and the drawer stays open.
 - **The drawer is anchored inside the element** (`ReactDrawerControl.Anchor.CONTAINER`), not in the viewport: it slides in over the selector within the element's own area, so the enclosing panel's title bar, toolbar and the rest of the page chrome stay visible and interactive. There is no backdrop; the selector underneath keeps taking input.
-- **The compact fallback is the drill-in either way.** On a narrow viewport a `drawer` element renders exactly like a `split` one — selector, then detail, with the breadcrumb whose home crumb (`<home-label>`) clears the selection. A drawer as wide as a phone is a full-screen panel, which is what the drill-in already is, done with the breadcrumb the nested levels share.
+- **The compact fallback is the drill-in either way.** On a narrow viewport a `drawer` element renders exactly like a `split` one: selector, then detail. A drawer as wide as a phone is a full-screen panel, which is what the drill-in already is.
+- **The bar above the detail is a link back to the previous level.** Nested `<adaptive-detail>` elements share one bar, which the outermost element shows while something is selected. It holds a left arrow and the name of the previous level: the selected object of the level above, or on the first detail the first level, named by `<home-label>` ("Overview" without it). A long name is cut to one line. Tapping the link clears the selections from that level down. The bar shows no full path: on a phone the path wraps over several lines, and the shown level names itself, as in the apps of iOS and Android. The link is at least 44 px high, and a screen reader reads it as "Back to" with the name of the previous level. On the first level, the list, there is no bar.
 - Both demos live in `com.top_logic.demo.react`: `demo/responsive-md-demo.view.xml` (the split presentation, nested scopes → milestones) and `demo/detail-drawer-demo.view.xml` (the drawer presentation over a full-width ticket table).
 
 ## Drill-down navigation with `<tile-stack>`

@@ -265,7 +265,7 @@ test('Wizard: die Paare der Scheibe stehen im Kontrast-Gate', async () => {
     assert.ok(P.includes(p), p);
 });
 
-test('AdaptiveDetail: Behälter des Drawers, Leiste der Breadcrumb auf size-bar mit Linie', () => {
+test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () => {
   const r = decl('adaptive-detail', '.tl-adaptive-detail');
   assert.match(r, /position:\s*relative/);
   assert.match(r, /overflow:\s*clip/);

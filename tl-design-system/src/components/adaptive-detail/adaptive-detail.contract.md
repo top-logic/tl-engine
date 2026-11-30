@@ -5,25 +5,28 @@ TopLogic garantiert Navigation und Fokus, nicht das Aussehen.
 
 ## Zustand
 
-`content`, `overlay`, `breadcrumb[{depth,label}]`. Der erste Eintrag heißt ohne Konfiguration „Übersicht“.
+`content`, `overlay`, `breadcrumb[{depth,label}]`: die Ebenen von der ersten bis zur gezeigten. Der erste Eintrag heißt ohne
+Konfiguration „Übersicht“. Die Leiste zeigt nur die vorletzte Ebene als Link zurück; die gezeigte Ebene nennt sich selbst.
 
 ## Aktionen
 
 | Befehl | Wann |
 |---|---|
-| `navigate` | Stufe der Breadcrumb; Argument `depth` |
+| `navigate` | Link zurück; Argument `depth` der vorigen Ebene |
 
 ## Tokens
 
 | Teil | Token |
 |---|---|
 | Leiste | Mindesthöhe `--tl-size-bar`, seitlicher Abstand `--tl-space-md`, Linie unten `--tl-border-width-sm` in `--tl-border-separator` |
+| Link zurück | Mindesthöhe `--tl-size-8` (Ziel für den Finger), sonst die Tokens von `tl-button--link` |
 
 ## Attribute
 
 | Attribut | Wann |
 |---|---|
 | `tl-adaptive-detail` | Wurzel, Behälter und Anker des Drawers |
-| `tl-adaptive-detail__bar` | Leiste um `tl-breadcrumb`; die letzte Krume trägt `aria-current="page"`, `aria-label` aus `js.breadcrumb.label` |
+| `tl-adaptive-detail__bar` | Leiste um den Link zurück; nur da, wenn etwas gewählt ist |
+| `tl-adaptive-detail__back` | der Link zurück, ein `<button type="button">` mit `tl-button tl-button--link tl-type-body`: Pfeil (`aria-hidden`) und Name der vorigen Ebene in `tl-button__label`, auf eine Zeile gekürzt; `aria-label` aus `js.adaptiveDetail.back` mit dem Namen |
 | `tl-adaptive-detail__content` | Inhalt |
 | `tl-drawer--container` | der Detail-Drawer, im Behälter verankert |

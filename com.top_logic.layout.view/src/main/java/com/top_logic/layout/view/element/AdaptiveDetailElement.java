@@ -153,14 +153,13 @@ public class AdaptiveDetailElement implements UIElement {
 		List<ChannelRef> getResetOn();
 
 		/**
-		 * Label of the breadcrumb's home crumb (the one that returns to the empty selector). Without one, the first crumb reads "Overview".
+		 * Label of the first level, the selector without a selection. Without one, the first level reads "Overview".
 		 *
 		 * <p>
-		 * Only meaningful on the outermost {@code <adaptive-detail>}: in compact mode it renders a
-		 * single breadcrumb spanning all nested levels ({@code home > selected-master >
-		 * selected-detail ...}); tapping a crumb clears the selections from that level down. Nested
-		 * elements contribute their selected object's label and do not render a breadcrumb of their
-		 * own.
+		 * Only meaningful on the outermost {@code <adaptive-detail>}: in compact mode it shows one bar
+		 * above the detail for all nested levels, with a link back to the previous level. On the
+		 * first detail, the link names the first level with this label. Nested elements contribute
+		 * their selected object's label as the name of their level and show no bar of their own.
 		 * </p>
 		 */
 		@Name(HOME_LABEL)

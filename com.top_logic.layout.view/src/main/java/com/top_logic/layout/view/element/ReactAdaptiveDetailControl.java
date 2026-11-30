@@ -63,9 +63,10 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * </p>
  *
  * <p>
- * In compact mode the <em>outermost</em> (coordinator) control renders a single breadcrumb spanning
- * all nested levels (home + one crumb per selected object down the chain); tapping a crumb clears
- * the selections from that level down. Nested controls render no breadcrumb of their own.
+ * In compact mode the <em>outermost</em> (coordinator) control sends the levels of all nested
+ * elements (home + one level per selected object down the chain). The client shows a link back to
+ * the previous level; tapping it clears the selections from that level down. Nested controls send
+ * no levels of their own.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>

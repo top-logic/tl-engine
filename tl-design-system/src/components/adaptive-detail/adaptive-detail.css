@@ -1,6 +1,6 @@
 /* Responsives Master-Detail — Spec 2026-10-16 Welle 4c §7 (Q18). Den Wechsel zwischen Split, Auswahl mit Drawer und
-   Auswahl/Detail entscheidet der Server (DisplayClass der AppShell). Kompakt steht über dem Inhalt die Breadcrumb des
-   Pakets (tl-breadcrumb) in einer Leiste. Der Behälter ist der Anker des Detail-Drawers (tl-drawer--container) und
+   Auswahl/Detail entscheidet der Server (DisplayClass der AppShell). Kompakt steht über dem Detail eine Leiste mit einem
+   Link zurück zur vorigen Ebene; der ganze Pfad bräche auf einem Telefon um. Der Behälter ist der Anker des Detail-Drawers (tl-drawer--container) und
    beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht scrollen, auch nicht durch Fokus. */
 
 .tl-adaptive-detail {
@@ -21,6 +21,14 @@
   min-height: var(--tl-size-bar);
   padding-inline: var(--tl-space-md);
   border-bottom: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
+/* Der Link ist ein Ziel für den Finger: mindestens 44 px hoch (size-8). Er schrumpft in der Leiste, damit ein langer
+   Name auf einer Zeile mit Auslassung endet (tl-button__label). Der Selektor über die Leiste schlägt min-height: auto von
+   tl-button--link, das im Paket später steht. */
+.tl-adaptive-detail__bar .tl-adaptive-detail__back {
+  min-width: 0;
+  min-height: var(--tl-size-8);
 }
 
 .tl-adaptive-detail__content {

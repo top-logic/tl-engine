@@ -451,6 +451,14 @@
 								<step attribute="TestAccessParentAnyOf:Document#editor"/>
 							</path>
 						</rule>
+						<rule id="TestAccessParentAnyOf_sessionOwner"
+							meta-element="TestAccessParentAnyOf:Session"
+							role="TestAccessParentAnyOf.SessionOwner"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Session#owner"/>
+							</path>
+						</rule>
 						<rule id="TestAccessParentAnyOf_taskOwner"
 							meta-element="TestAccessParentAnyOf:Task"
 							role="TestAccessParentAnyOf.TaskOwner"
@@ -984,6 +992,48 @@
 							roles="TestAccessParentAnyOf.TaskOwner"
 						/>
 					</class>
+					<!-- The grant has no role source, the folder still decides every operation. -->
+					<class name="TestAccessParentAnyOf:SelfPart">
+						<access-parent>
+							<any-of>
+								<self/>
+								<container/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.DocReader"
+						/>
+					</class>
+					<!-- Without grants, the object itself admits nobody: the folder decides as for Direct. -->
+					<class name="TestAccessParentAnyOf:BarePart">
+						<access-parent>
+							<any-of>
+								<self/>
+								<container/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- The own grants decide together with the subject, which decides Read only. -->
+					<class name="TestAccessParentAnyOf:Session">
+						<access-parent>
+							<any-of>
+								<self/>
+								<target
+									operations="Read"
+									reference="TestAccessParentAnyOf:Session#subject"
+								/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.SessionOwner"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentAnyOf.SessionOwner"
+						/>
+					</class>
 					<class name="TestAccessParentAnyOf:Contact">
 						<access-parent>
 							<any-of>
@@ -1226,6 +1276,7 @@
 					<role name="TestAccessParentAnyOf.DocReader"/>
 					<role name="TestAccessParentAnyOf.DocEditor"/>
 					<role name="TestAccessParentAnyOf.TaskOwner"/>
+					<role name="TestAccessParentAnyOf.SessionOwner"/>
 				</roles>
 			</instance>
 		</config>

@@ -19,8 +19,10 @@
 
 	    claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 
-	An MCP call is an unattended run, so what the published tools may do is capped by the
-	<background-allowlist> of AiToolAccessService in tl-ai-demo.conf.config.xml.
+	Every account of the demo may read and change data over MCP, within its own access rights: an
+	MCP call is an unattended run, and the <baseline> and <background-allowlist> of
+	AiToolAccessService in tl-ai-demo.conf.config.xml grant model.read, data.read, data.write and
+	script to every account and to such runs.
 -->
 <application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"

@@ -153,8 +153,8 @@ workers read (developer article `ai/deep-research`).
 `WEB-INF/conf/research.config.xml`, on in `metaConf.txt`, supplies what that needs: Brave as search
 engine, with the plain key in the environment variable `tl_brave_api_key`, and a
 `<background-allowlist>` with `model.read`, `data.read` and `egress` - without it a spawned subagent
-reaches no tool at all. The allowlist also bounds the scheduled task above. Turn the aspect off when
-you turn on the security test bed, whose allowlist keeps `egress` out on purpose.
+reaches no tool at all. The allowlist also bounds the scheduled task above. The security test bed
+replaces the allowlist by its own, which keeps `egress` out on purpose.
 
 ## Search by meaning
 
@@ -182,9 +182,10 @@ claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 
 `WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml` configures the
 authentications, the instructions and the published tools: the model outline and search, the model
-browser, `query`, the TL-Script function reference and `change_data`. An MCP call is an unattended
-run, so the `<background-allowlist>` in `WEB-INF/conf/tl-ai-demo.conf.config.xml` is its ceiling
-(developer article `ai/security/mcp-endpoint`).
+browser, `query`, the TL-Script function reference and `change_data`. `WEB-INF/conf/tl-ai-demo.conf.config.xml`
+grants every account reading, changing data and TL-Script (`<baseline>`), and opens the same to
+unattended runs (`<background-allowlist>`), which an MCP call is: every account that signs in reads and
+changes data over MCP within its own access rights (developer article `ai/security/mcp-endpoint`).
 
 ## Layout of the module
 

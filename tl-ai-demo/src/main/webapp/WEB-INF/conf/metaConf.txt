@@ -7,7 +7,7 @@ tl-ai-demo.conf.xml
 ai-index.config.xml
 
 # Web research: Brave search (key in tl_brave_api_key) and the background allowlist that lets a
-# spawned research worker reach webSearch and webFetch. Comment it out when secdemo.config.xml is on.
+# spawned research worker reach webSearch and webFetch. The security test bed (secdemo.config.xml) replaces that allowlist.
 research.config.xml
 
 # Agent security test bed (pm model, declarative role rules, accounts, tool policy, seed data).

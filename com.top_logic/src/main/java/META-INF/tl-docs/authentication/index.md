@@ -50,19 +50,23 @@ reason tells the user that the account is the account of an agent. As for a lock
 refusal comes only after the identity is established. `SessionService.loginUser` /
 `loginUserInWindow` refuse an agent account as a backstop, and marking an account as agent account
 ends its running sessions. An agent account is never the acting person of a call
-(`ActingPerson.require()`).
+(`ActingPerson.require()`). A login that changes the account it finds before `checkMayLogIn`, as
+the OpenID Connect provisioning does when it links an external identity or synchronizes the groups,
+refuses an agent account first (`Login.checkNotAgentAccount`). A script session in another account
+(`LiveActionExecutor`) runs `checkMayLogIn` as well.
 
 An agent account also holds no token of its own: `AccessTokens.create` refuses it as owner of a
 personal access token, the OAuth server of the application refuses its consent, and a personal
 access token or an OAuth grant whose owner became an agent account later is refused at use. The
 HTTP Basic login of the OpenAPI server (`BasicUserAuthenticator`) refuses the password of an agent
-account. A credential of another system that names an agent account, for example an API key with
+account, and its client credentials authentication refuses an agent account that the claims of a
+token name. A credential of another system that names an agent account, for example an API key with
 `user-id` of an endpoint, is no login: the request acts as the agent account.
 
 Only an administrator changes the mark and the responsible person of an agent account
 (`tl.accounts:Person#responsiblePerson`): their model rights grant `Write` to no role. A commit that
-makes an agent account an administrator, or an agent account the responsible person of an account,
-is refused.
+makes an agent account an administrator, an agent account the responsible person of an account, or
+an account its own responsible person, is refused.
 
 ## Login in the classic UI
 

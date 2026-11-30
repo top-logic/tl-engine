@@ -130,7 +130,7 @@ public class TestRunFacts extends BasicTestCase {
 	public void testTheSubjectIsNotPutOnTheReadingList() {
 		ReadingList list = new ReadingList();
 		try (ReadingListBinding.Binding binding = ReadingListBinding.bind(list)) {
-			AgentFactory.runFacts(agent(), PersonManager.getManager().getRoot());
+			AgentFactory.runFacts(agent(), PersonManager.getManager().getRoot(), List.of());
 		}
 
 		assertEquals(List.of(), list.sources());
@@ -144,7 +144,7 @@ public class TestRunFacts extends BasicTestCase {
 		AgentFact empty = new AgentFact("Empty", true, ExprFormat.INSTANCE.getValue("value", "''"));
 		AgentFact nothing = new AgentFact("Nothing", true, ExprFormat.INSTANCE.getValue("value", "null"));
 
-		assertEquals(List.of(), AgentFactory.runFacts(agentWith(empty, nothing), null));
+		assertEquals(List.of(), AgentFactory.runFacts(agentWith(empty, nothing), null, List.of()));
 	}
 
 	/** A fact of the agent that fails gives no line, and the run goes on. */
@@ -153,7 +153,7 @@ public class TestRunFacts extends BasicTestCase {
 		AgentFact tenant = new AgentFact("Tenant", true, ExprFormat.INSTANCE.getValue("value", "'ACME'"));
 
 		assertEquals(List.of(new EnvironmentFact("Tenant", "ACME", true)),
-			AgentFactory.runFacts(agentWith(broken, tenant), null));
+			AgentFactory.runFacts(agentWith(broken, tenant), null, List.of()));
 	}
 
 	/**
@@ -213,21 +213,22 @@ public class TestRunFacts extends BasicTestCase {
 	 */
 	private static String blockAbout(TLObject subject, AgentDefinition agent, EnvironmentFact... pageFacts) {
 		try (RunFactsBinding.Binding binding = RunFactsBinding.bind(List.of(pageFacts))) {
-			return RunEnvironment.compose(null, agent.name(), "test-model", AgentFactory.runFacts(agent, subject))
+			return RunEnvironment.compose(null, agent.name(), "test-model",
+				AgentFactory.runFacts(agent, subject, AgentFactory.subjectFacts(agent, subject)))
 				.block();
 		}
 	}
 
 	/** A headless run of an agent that states nothing is told nothing by the page either. */
 	public void testAHeadlessRunHasNoPageFacts() {
-		assertEquals(List.of(), AgentFactory.runFacts(agent(), null));
+		assertEquals(List.of(), AgentFactory.runFacts(agent(), null, List.of()));
 	}
 
 	/** What a chat bound for the run reaches the agent that runs in it. */
 	public void testTheBoundFactsReachTheRun() {
 		EnvironmentFact project = new EnvironmentFact("Project", "Airport expansion", true);
 		try (RunFactsBinding.Binding binding = RunFactsBinding.bind(List.of(project))) {
-			assertEquals(List.of(project), AgentFactory.runFacts(agent(), null));
+			assertEquals(List.of(project), AgentFactory.runFacts(agent(), null, List.of()));
 			assertEquals(List.of(project), RunFactsBinding.facts());
 		}
 

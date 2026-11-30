@@ -1,5 +1,5 @@
 ---
-description: Read before changing what an agent run is told about its situation - the <environment> block and its {{...}} placeholders (PromptPlaceholders, PlaceholderConstraint, RunEnvironment, EnvironmentTemplate, tl.ai.environment.template), application facts (<facts> on an agent, <chat-conversation><context>, RunFactsBinding), prompt contributors (SystemPromptContributor, TextPromptContributor), the per-turn <turn-context> block (TurnContext, ensureTurnContext), user preferences (Person#aiPreferences, max-preferences-length) and user memories (remember, recall, MemoryConsent, <user-memory>, aiMemoryDelete), and the subject of a run (RunPrincipal#subject, the one read check in RunSecurity.contextFor, the line "- Subject:", subject-expression of AgentTask, the subject argument of aiAgentChat, A2ASubjectResolver).
+description: Read before changing what an agent run is told about its situation - the <environment> block and its {{...}} placeholders (PromptPlaceholders, PlaceholderConstraint, RunEnvironment, EnvironmentTemplate, tl.ai.environment.template), application facts (<facts> on an agent, <chat-conversation><context>, RunFactsBinding), facts by subject type (<subject-types>, <subject-type>, SubjectTypes, AgentFilter), prompt contributors (SystemPromptContributor, TextPromptContributor), the per-turn <turn-context> block (TurnContext, ensureTurnContext), user preferences (Person#aiPreferences, max-preferences-length) and user memories (remember, recall, MemoryConsent, <user-memory>, aiMemoryDelete), and the subject of a run (RunPrincipal#subject, the one read check in RunSecurity.contextFor, the line "- Subject:", subject-expression of AgentTask, the subject argument of aiAgentChat, A2ASubjectResolver).
 order: 60
 ---
 
@@ -80,7 +80,7 @@ The wording is the resource `tl.ai.environment.template` (`WEB-INF/conf/resource
 
 ## Application facts
 
-A host states facts in two places, and a run gets both, the agent's own first.
+A host states facts in three places: for the [type of the subject](#facts-and-instructions-by-subject-type), on the agent and on the page. A run gets all of them: the facts about its subject first, then the agent's own, then the page's.
 
 **On the agent definition**, for facts that need no page - TL-Script without arguments, evaluated in the acting user's context when the run starts, so a headless and a scheduled run get them too:
 
@@ -108,7 +108,7 @@ A host states facts in two places, and a run gets both, the agent's own first.
 
 `ChatConversationControl` evaluates them on the server when a message is sent or an answer regenerated (the `send` and `regenerate` commands of the chat controls read them from `ChatViewBinding.facts()`), and `ChatProcessor.sendMessage` binds them for the run through `RunFactsBinding`, which is also how a delegate and a subagent are told the same. The values are computed on the server in the acting account's context, and the browser carries none of them: what a run is told about the page is what the page's own configuration states. A page compiles its facts when it is built, so an expression that does not compile fails the page.
 
-**No value, no line.** One code evaluates every fact (`AgentFact.evaluate`): a fact of an agent and a fact of a page. A fact that cannot be evaluated gives no line and one log line, and the run goes on. A fact whose value is empty or blank gives no line: the line `- Name: ` tells the model nothing and costs tokens on every request. An application that wants to say "none" gives it as the value, as the `Selection` fact above does. The same holds for the `<selection>` of a page.
+**No value, no line.** One code evaluates every fact (`AgentFact.evaluate`): a fact of a subject type, of an agent and of a page. A fact that cannot be evaluated gives no line and one log line, and the run goes on. A fact whose value is empty or blank gives no line: the line `- Name: ` tells the model nothing and costs tokens on every request. An application that wants to say "none" gives it as the value, as the `Selection` fact above does. The same holds for the `<selection>` of a page.
 
 **Each fact value is one line, in both blocks.** The name and the value of every fact go through `TurnContext.flatten`, in the environment block and in the [per-turn block](#the-per-turn-block), and so does the text of every [memory](#user-memories) in the environment block. Each line terminator (`\R`: CR LF, LF, CR, vertical tab, form feed, U+0085, U+2028, U+2029) becomes a space. The `<` that starts a tag of either block becomes `&lt;`, as `UntrustedEnvelope` does it, so the text stays readable. A tag is matched in the loose form a model also reads as one: any case, with white space around the slash, with attributes or self-closing (`</ environment>`, `< /environment>`, `<environment source='x'>`, `<environment/>`; the same for `turn-context`). A value can therefore neither add a line to a block nor open or close one. This matters because a fact often shows data that a user can write, for example the label of an object, and the environment block tells the model that what the application states is authoritative.
 
@@ -202,6 +202,40 @@ A delegate and a subagent get the security context of their parent, and with it 
 **Not on the session.** A run does not write its subject onto its session (`AgentSession#subject`). Only the chat gives a session a subject: the subject of `<chat-conversation subject>` or of `chatStart`, when it creates the conversation. The session of a script, of a scheduled task and of an A2A conversation has no subject, and it is not in the list of the conversations about the object. The reason: a role rule over `AgentSession#subject` can let further accounts read a session ([the shipped access policy for conversations](doc:ai/security/administration#the-shipped-access-policy-for-conversations)). These runs can act as an account other than the readers of the object, for example a scheduled task with `run-as="root"`. With a subject on its session, the transcript of such a run would be open to each account that may read the object.
 
 **A2A.** The engine checks the subject, not the `A2ASubjectResolver`. The header of an A2A message names the calling agent but not the subject. A subject that the calling account may not read is named nowhere: not to the agent, not in the answer to the other application (the task metadata `subject`), and not to an `A2AArtifactContributor`. The A2A client sends the checked subject of the run as `metadata.tlAi.subject`, and never the subject of the session.
+
+## Facts and instructions by subject type
+
+An application states once what its agents must know about an object of a model type. Each run about such an object gets it, from every entry point that states a subject: the chat, `aiAgentChat`, a scheduled task and A2A. It holds for an agent created in the running application too, which has no facts of its own. The entries are `<subject-types>` of `AgentApplicationService`:
+
+```xml
+<config service-class="com.top_logic.ai.core.agent.AgentApplicationService">
+	<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+		<subject-types>
+			<subject-type type="demo.events:Event">
+				<fact name="Free places">
+					<value>e -> $e.get(`demo.events:Event#remainingCapacity`)</value>
+				</fact>
+			</subject-type>
+		</subject-types>
+	</instance>
+</config>
+```
+
+A run about an event then reads, right after the subject line:
+
+```
+- Subject: {"_tid":"...","_type":"demo.events:Event","_display":"Summer party 2026"}
+- Free places: 12
+```
+
+- **`type`** is a class of the model. The entry holds for the objects of this type and of its subtypes. A type that the model does not have is refused when the service editor saves. At startup the model cannot be read yet, so a run leaves such an entry out, with one log line.
+- **`agents`** names the agents that get the entry: the same choice, check and rule "empty means every agent" as for `TextPromptContributor` (`AgentFilter`).
+- **`<fact name stable>`** with `<value>` has the form of the facts of an agent and of a page. The value is a TL-Script function of the subject. `stable` is true by default, and the line stands in the environment block. A fact with `stable="false"` goes into the [per-turn block](#the-per-turn-block). The rule "no value, no line" of the [application facts](#application-facts) holds.
+- **Several entries.** All entries whose type is the type of the subject or one of its generalizations apply, in the order of the configuration. When two entries state a fact of the same name, the entry of the more specific type wins, and of two entries of the same type the first one. Only the winner is evaluated: when it fails or has no value, the run gets no line of that name, and the fact of the more general type does not take its place. The search index uses another rule (the nearest configured type only), because it needs one set of texts for each object; knowledge adds up.
+- **Order and names.** The facts about the subject come after the subject line and before the facts of the agent and of the page. A fact of a subject type and a fact of the agent or of the page with the same name both give a line.
+- **Rights.** The functions run when the run starts, with the rights of the account of the run, as the facts of an agent do. A run that may not read the object has no subject ([the read check](#the-read-check)), so it gets nothing of the entry.
+- **Where it applies.** Every run that `AgentFactory.buildConfig` builds: the run of an entry point, and a delegate and a subagent, each for its own agent. A conversation that an external backend answers (`ConversationBackendService`) runs no agent of the engine and gets nothing. `aiChat` runs no agent and gets nothing either.
+- **Which place.** Knowledge about the subject belongs here. A fact of a page is for what only the page knows: a filter, the selection.
 
 ## Prompt contributors
 
@@ -309,6 +343,7 @@ The filled block is written onto the run as `tl.ai.execution:AgentExecution#envi
 | `agent/environment/EnvironmentConfig`, `EnvironmentSettings` | the `<environment>` section and the resource behind it |
 | `agent/environment/AgentFact`, `EnvironmentFact`, `RunFactsBinding` | facts: declared, evaluated, bound for a run |
 | `security/RunPrincipal`, `security/RunSecurity#contextFor`, `AgentFactory#runFacts` | the subject of a run: stated, checked, its line |
+| `agent/environment/SubjectTypeConfig`, `SubjectTypes`, `agent/AgentFilter` | facts by subject type, and the agents an entry is for |
 | `agent/environment/TurnContext`, `AgentLoop#ensureTurnContext` | the per-turn block and where it is attached |
 | `agent/environment/UserPreferences`, `PreferencesLengthConstraint` | the preference text and its cap |
 | `agent/environment/UserMemories`, `UserMemoryBinding`, `UserMemoryConfig`, `UserMemorySettings` | the memory section and its configuration |

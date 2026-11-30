@@ -829,7 +829,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// The environment block is composed last, so that a placeholder written into a skill or a
 		// delegate description is filled too, and so that the block is the last thing the model reads
 		// when the prompt does not say where it goes.
-		List<EnvironmentFact> facts = runFacts(agent, subject);
+		List<EnvironmentFact> facts = runFacts(agent, subject, subjectFacts(agent, subject));
 		RunEnvironment environment =
 			RunEnvironment.compose(agent.displayName(), agent.name(), model, facts);
 		systemPrompt = environment.apply(systemPrompt);
@@ -911,24 +911,51 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Everything the host stated about this run: the subject of the run, what the agent definition
-	 * itself says, plus what the entry point bound for the run - the chat's {@code <context>},
-	 * evaluated where the page was.
+	 * What the application states about the subject of the run, for the type of the subject.
+	 *
+	 * <p>
+	 * Evaluated here, where the configuration of the run is built, and nowhere else: here the
+	 * functions run as the account of the run, as the facts of an agent do, and a delegate or a
+	 * subagent evaluates them again for its own agent.
+	 * </p>
+	 *
+	 * @param subject
+	 *        The checked subject of the run, or <code>null</code> for none.
+	 */
+	static List<EnvironmentFact> subjectFacts(AgentDefinition agent, TLObject subject) {
+		if (subject == null) {
+			return List.of();
+		}
+		// What these functions read is no read of a tool either: see runFacts.
+		try (ReadingListBinding.Binding none = ReadingListBinding.bind(null)) {
+			return AgentApplicationService.subjectTypes().factsFor(agent.name(), subject);
+		}
+	}
+
+	/**
+	 * Everything the host stated about this run: the subject of the run, what the application states
+	 * about it, what the agent definition itself says, plus what the entry point bound for the run -
+	 * the chat's {@code <context>}, evaluated where the page was.
 	 *
 	 * <p>
 	 * The subject comes first, as the fact {@value #SUBJECT_FACT} with the identity of the object as
 	 * JSON: it names the object that words such as "here" or "this" in the user's message point to,
 	 * and every agent gets it without a change to its definition. It is stable, because a run keeps
-	 * its subject for the whole conversation. The agent's own facts come next because they hold for
-	 * every run of that agent, whereas the page's facts hold for this conversation only. A fact that
-	 * cannot be evaluated or has no value gives no line; see {@link AgentFact#evaluate(Object...)}.
+	 * its subject for the whole conversation. The facts about the subject follow it, so that they are
+	 * read with it. The agent's own facts come next because they hold for every run of that agent,
+	 * whereas the page's facts hold for this conversation only. A fact that cannot be evaluated or has
+	 * no value gives no line; see {@link AgentFact#evaluate(Object...)}.
 	 * </p>
 	 *
 	 * @param subject
 	 *        The checked subject of the run, or <code>null</code> for none. The identity of the
 	 *        object is only written for an object the run may read.
+	 * @param subjectFacts
+	 *        What the application states about the subject, see
+	 *        {@link #subjectFacts(AgentDefinition, TLObject)}.
 	 */
-	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject) {
+	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject,
+			List<EnvironmentFact> subjectFacts) {
 		List<EnvironmentFact> facts = new ArrayList<>();
 		if (subject != null) {
 			// Naming the subject is not a read of a tool: the configuration of a delegate is built
@@ -937,6 +964,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				facts.add(new EnvironmentFact(SUBJECT_FACT, ReadFilter.identityJson(subject), true));
 			}
 		}
+		facts.addAll(subjectFacts);
 		for (AgentFact declared : agent.facts()) {
 			EnvironmentFact fact = declared.evaluate();
 			if (fact != null) {

@@ -1,0 +1,195 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.agent.environment;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import com.top_logic.basic.Logger;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLType;
+import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.ai.core.agent.AgentFilter;
+
+/**
+ * The {@link SubjectTypeConfig entries} of the agent application knowledge, ready to tell a run what
+ * the application states about its subject.
+ *
+ * <p>
+ * Built when the service starts, but nothing is resolved or compiled then: the service starts before
+ * the model is readable. The type of an entry is resolved for each run, so that a change of the
+ * model needs no restart, and each expression is compiled at its first use.
+ * </p>
+ *
+ * <h2>Several entries for one object</h2>
+ *
+ * <p>
+ * Every entry whose type is the type of the subject or one of its generalizations applies, in the
+ * order of the configuration: knowledge adds up. When two entries state a fact of the same name, the
+ * entry of the more specific type wins, and of two entries of the same type the first one. Only the
+ * winner is evaluated: when it fails or has no value, the run gets no line of that name, not the
+ * fact of the more general type.
+ * </p>
+ */
+public final class SubjectTypes {
+
+	/** No entries: a run learns nothing about its subject. */
+	public static final SubjectTypes NONE = new SubjectTypes(List.of());
+
+	private final List<Entry> _entries;
+
+	/**
+	 * Creates {@link SubjectTypes} from their configuration.
+	 */
+	public SubjectTypes(List<? extends SubjectTypeConfig> configs) {
+		List<Entry> entries = new ArrayList<>(configs.size());
+		for (SubjectTypeConfig config : configs) {
+			entries.add(new Entry(config));
+		}
+		_entries = List.copyOf(entries);
+	}
+
+	/**
+	 * What the application states about the given subject for a run of the given agent.
+	 *
+	 * @param agentName
+	 *        The technical name of the agent of the run.
+	 * @param subject
+	 *        The checked subject of the run, or <code>null</code> for none.
+	 * @return The facts about the subject, in the order of the configuration; empty for a run
+	 *         without a subject.
+	 */
+	public List<EnvironmentFact> factsFor(String agentName, TLObject subject) {
+		List<Match> matches = matches(agentName, subject);
+		if (matches.isEmpty()) {
+			return List.of();
+		}
+		Map<String, Match> winners = new HashMap<>();
+		for (Match match : matches) {
+			for (AgentFact fact : match.entry().facts()) {
+				Match current = winners.get(fact.name());
+				if (current == null || match.distance() < current.distance()) {
+					winners.put(fact.name(), match);
+				}
+			}
+		}
+		List<EnvironmentFact> result = new ArrayList<>();
+		for (Match match : matches) {
+			for (AgentFact fact : match.entry().facts()) {
+				if (winners.get(fact.name()) != match) {
+					continue;
+				}
+				EnvironmentFact value = fact.evaluate(subject);
+				if (value != null) {
+					result.add(value);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The entries that apply to a run of the given agent about the given subject, in the order of
+	 * the configuration.
+	 */
+	private List<Match> matches(String agentName, TLObject subject) {
+		if (subject == null || _entries.isEmpty() || !(subject.tType() instanceof TLClass type)) {
+			return List.of();
+		}
+		// Depth-first from the type itself, the order in which the search index finds the nearest
+		// configured type of an object.
+		List<TLClass> nearestFirst = List.copyOf(TLModelUtil.getReflexiveTransitiveGeneralizations(type));
+		List<Match> result = new ArrayList<>();
+		for (Entry entry : _entries) {
+			if (!AgentFilter.appliesTo(entry.agents(), agentName)) {
+				continue;
+			}
+			TLClass entryType = entry.type();
+			if (entryType == null) {
+				continue;
+			}
+			int distance = nearestFirst.indexOf(entryType);
+			if (distance >= 0) {
+				result.add(new Match(entry, distance));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The class the given reference names, or <code>null</code> when the model has no such class.
+	 */
+	static TLClass resolve(TLModelPartRef ref) {
+		try {
+			TLType type = ref.resolveType();
+			return type instanceof TLClass clazz ? clazz : null;
+		} catch (RuntimeException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * An entry that applies to a subject.
+	 *
+	 * @param distance
+	 *        How far the type of the entry is from the type of the subject; {@code 0} for the type
+	 *        itself.
+	 */
+	private record Match(Entry entry, int distance) {
+		// Purely a carrier.
+	}
+
+	/**
+	 * One configured entry, its expressions compiled at first use.
+	 */
+	private static final class Entry {
+
+		private final TLModelPartRef _type;
+
+		private final List<String> _agents;
+
+		private final List<AgentFact> _facts;
+
+		private final AtomicBoolean _reportedUnknown = new AtomicBoolean();
+
+		Entry(SubjectTypeConfig config) {
+			_type = config.getType();
+			_agents = List.copyOf(config.getAgents());
+			List<AgentFact> facts = new ArrayList<>();
+			for (SubjectTypeConfig.Fact fact : config.getFacts()) {
+				facts.add(new AgentFact(fact.getName(), fact.getStable(), fact.getValue()));
+			}
+			_facts = List.copyOf(facts);
+		}
+
+		List<String> agents() {
+			return _agents;
+		}
+
+		List<AgentFact> facts() {
+			return _facts;
+		}
+
+		/**
+		 * The type of the entry, or <code>null</code> with one log line for an entry whose type the
+		 * model does not have.
+		 */
+		TLClass type() {
+			TLClass result = resolve(_type);
+			if (result == null && !_reportedUnknown.getAndSet(true)) {
+				Logger.warn("The subject type '" + _type.qualifiedName() + "' of the agent application"
+					+ " knowledge is no class of the model. Its entry is left out of every run.",
+					SubjectTypes.class);
+			}
+			return result;
+		}
+	}
+}

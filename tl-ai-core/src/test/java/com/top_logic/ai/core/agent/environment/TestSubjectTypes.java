@@ -1,0 +1,178 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.agent.environment;
+
+import java.util.List;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
+import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.ServiceConfigFixture;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.constraint.check.ConstraintChecker;
+import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLObject;
+import com.top_logic.util.model.ModelService;
+
+/**
+ * Tests which facts a run gets about its subject from the {@code <subject-types>} of the agent
+ * application knowledge.
+ *
+ * <p>
+ * The subject is the root account, a {@code tl.accounts:Person}, which is a {@code tl.core:Author}.
+ * </p>
+ */
+public class TestSubjectTypes extends BasicTestCase {
+
+	private static final String AGENT = "TestAgent";
+
+	private static final String PERSON = "tl.accounts:Person";
+
+	private static final String AUTHOR = "tl.core:Author";
+
+	/** A run about an object gets the facts of the type of the object, as their functions compute them. */
+	public void testAFactOfTheTypeOfTheSubject() throws ConfigurationException {
+		SubjectTypes types = types(entry(PERSON, "", fact("Login", "p -> $p.get(`tl.accounts:Person#name`)")));
+
+		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+	}
+
+	/** A run without a subject gets no facts about one. */
+	public void testARunWithoutSubjectGetsNothing() throws ConfigurationException {
+		SubjectTypes types = types(entry(PERSON, "", fact("Login", "p -> 'root'")));
+
+		assertEquals(List.of(), types.factsFor(AGENT, null));
+	}
+
+	/**
+	 * Every entry of the type of the subject and of its generalizations applies, in the order of the
+	 * configuration.
+	 */
+	public void testAllMatchingEntriesApplyInConfigurationOrder() throws ConfigurationException {
+		SubjectTypes types = types(
+			entry(AUTHOR, "", fact("Kind", "p -> 'author'")),
+			entry("tl.accounts:Group", "", fact("Members", "p -> 'never'")),
+			entry(PERSON, "", fact("Login", "p -> 'root'")));
+
+		assertEquals(List.of(
+			new EnvironmentFact("Kind", "author", true),
+			new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+	}
+
+	/** For one fact name, the entry of the more specific type wins, wherever it stands. */
+	public void testTheMoreSpecificTypeWinsAFactName() throws ConfigurationException {
+		String general = entry(AUTHOR, "", fact("Name", "p -> 'general'"));
+		String specific = entry(PERSON, "", fact("Name", "p -> 'specific'"));
+		List<EnvironmentFact> expected = List.of(new EnvironmentFact("Name", "specific", true));
+
+		assertEquals(expected, types(general, specific).factsFor(AGENT, subject()));
+		assertEquals(expected, types(specific, general).factsFor(AGENT, subject()));
+	}
+
+	/** Of two entries of the same type that state the same fact, the first one wins. */
+	public void testOfTwoEntriesOfOneTypeTheFirstWins() throws ConfigurationException {
+		SubjectTypes types = types(
+			entry(PERSON, "", fact("Name", "p -> 'first'")),
+			entry(PERSON, "", fact("Name", "p -> 'second'")));
+
+		assertEquals(List.of(new EnvironmentFact("Name", "first", true)), types.factsFor(AGENT, subject()));
+	}
+
+	/**
+	 * Only the winner of a fact name is evaluated: when it fails or has no value, the fact of the more
+	 * general type does not take its place.
+	 */
+	public void testTheFactOfAGeneralTypeIsNoFallback() throws ConfigurationException {
+		SubjectTypes types = types(
+			entry(AUTHOR, "", fact("Name", "p -> 'general'"), fact("Note", "p -> 'general'")),
+			entry(PERSON, "", fact("Name", "p -> throw('boom')"), fact("Note", "p -> ''")));
+
+		assertEquals(List.of(), types.factsFor(AGENT, subject()));
+	}
+
+	/** A function that fails costs only its own line. */
+	public void testAFunctionThatFailsCostsOnlyItsLine() throws ConfigurationException {
+		SubjectTypes types = types(entry(PERSON, "",
+			fact("Broken", "p -> throw('boom')"),
+			fact("Empty", "p -> ''"),
+			fact("Login", "p -> 'root'")));
+
+		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+	}
+
+	/** A fact that is not stable is stated for the turn. */
+	public void testAFactThatIsNotStable() throws ConfigurationException {
+		SubjectTypes types = types(entry(PERSON, "",
+			"<fact name=\"Status\" stable=\"false\"><value>p -> 'online'</value></fact>"));
+
+		assertEquals(List.of(new EnvironmentFact("Status", "online", false)), types.factsFor(AGENT, subject()));
+	}
+
+	/** An entry that names agents holds for these agents only. */
+	public void testTheAgentsOfAnEntry() throws ConfigurationException {
+		SubjectTypes types = types(
+			entry(PERSON, "agents=\"OtherAgent\"", fact("Other", "p -> 'other'")),
+			entry(PERSON, "agents=\"OtherAgent," + AGENT + "\"", fact("Mine", "p -> 'mine'")));
+
+		assertEquals(List.of(new EnvironmentFact("Mine", "mine", true)), types.factsFor(AGENT, subject()));
+	}
+
+	/** An entry whose type the model does not have is left out, and the other entries apply. */
+	public void testAnUnknownTypeIsLeftOut() throws ConfigurationException {
+		SubjectTypes types = types(
+			entry("tl.accounts:NoSuchType", "", fact("Lost", "p -> 'lost'")),
+			entry(PERSON, "", fact("Login", "p -> 'root'")));
+
+		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+	}
+
+	/** An unknown type is refused when the configuration is checked while the model is readable. */
+	public void testAnUnknownTypeIsRefusedOnSave() throws ConfigurationException {
+		ConstraintChecker unknown = new ConstraintChecker();
+		unknown.check(configs(entry("tl.accounts:NoSuchType", "", fact("Lost", "p -> 'lost'"))).get(0));
+		ConstraintChecker known = new ConstraintChecker();
+		known.check(configs(entry(PERSON, "", fact("Login", "p -> 'root'"))).get(0));
+
+		assertEquals(1, unknown.getFailures().size());
+		assertEquals(List.of(), known.getFailures());
+	}
+
+	private static TLObject subject() {
+		return PersonManager.getManager().getRoot();
+	}
+
+	private static SubjectTypes types(String... entries) throws ConfigurationException {
+		return new SubjectTypes(configs(entries));
+	}
+
+	private static List<SubjectTypeConfig> configs(String... entries) throws ConfigurationException {
+		AgentApplicationService.Config<?> service = ServiceConfigFixture.read(AgentApplicationService.class,
+			ServiceConfigFixture.file(AgentApplicationService.class.getName(),
+				"<instance class=\"" + AgentApplicationService.class.getName() + "\"><subject-types>"
+					+ String.join("", entries) + "</subject-types></instance>"));
+		return service.getSubjectTypes();
+	}
+
+	private static String entry(String type, String attributes, String... facts) {
+		return "<subject-type type=\"" + type + "\" " + attributes + ">" + String.join("", facts)
+			+ "</subject-type>";
+	}
+
+	private static String fact(String name, String value) {
+		return "<fact name=\"" + name + "\"><value>" + value + "</value></fact>";
+	}
+
+	/** The model with the accounts, which the type references resolve against. */
+	public static Test suite() {
+		return PersonManagerSetup.createPersonManagerSetup(
+			ServiceTestSetup.createSetup(new TestSuite(TestSubjectTypes.class), ModelService.Module.INSTANCE));
+	}
+}

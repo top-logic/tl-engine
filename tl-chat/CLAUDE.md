@@ -1435,6 +1435,7 @@ browser, clicking one costs no round trip.
 | `<label>` | Mandatory. What the card says, in the user's own language - the short form of the question. One line, elided where it does not fit; the whole sentence is the button's tooltip. |
 | `icon` | A `ThemeImage`, named the way a `<side-rail>` section names its icon. A card without one shows its label alone. |
 | `<value>` | Mandatory. TL-Script producing the text the click puts into the composer. |
+| `<access-control>` | The operation the user needs for the card to be offered - the same `<access-control>` (`WithAccessControl`, `UnitAccess`, `AccessChecks`) a `<nav-item>` or a tile declares. A card about invoices that only accounting may read carries `<access-control operation="ShowInvoices"/>`, so nobody else is offered a question whose answer is "no access". Without `object` the operation is checked on the security root; with `object` (and its own `inputs`, `type`) on the object it computes, and the card follows those channels. Decided for the acting user whenever the cards are computed (setup, an input change, attach); the checks are built once per loaded view and shared, nothing per user is kept in them. A card is left out while the operation is refused or there is no object; it has no placeholder, so `denied="placeholder"` is a configuration error. |
 
 **Where they stand, and when.** Between the greeting and the composer - under "Womit kann ich
 helfen?", over the field - which is the position the former classic chat gave its own example prompts and
@@ -1459,7 +1460,7 @@ into yet.
 A card whose expression throws is pushed with an empty text and the browser leaves it out, with a
 WARN - the same trade a `<fact>` makes. One card fewer, not a broken page.
 
-`TestChatPromptsConfig` holds the configuration shape; `readPromptCards` / `promptCardsVisible` in
+`TestChatPromptsConfig` holds the configuration shape, `TestChatPromptAccess` which cards a user is offered; `readPromptCards` / `promptCardsVisible` in
 `chat-conversation.test.ts` hold what the browser does with it.
 
 Coupling to know: elements share one conversation only when they agree on a chat id - which is what

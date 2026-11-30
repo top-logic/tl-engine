@@ -11,13 +11,19 @@ import java.util.List;
 
 import junit.framework.Test;
 
+import com.top_logic.ai.chat.view.ChatConversationElement;
+import com.top_logic.ai.chat.view.ChatConversationElement.Prompt;
 import com.top_logic.base.services.InitialGroupManager;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.view.security.AccessChecks;
+import com.top_logic.layout.view.security.AccessControl;
+import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -30,6 +36,7 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 import io.modelcontextprotocol.spec.McpSchema;
@@ -315,6 +322,43 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 		assertAllowed(account, operation("ShowInvoices"), securityRoot());
 		assertDenied(person(ORDINARY), operation("ShowInvoices"), securityRoot());
 		assertDenied(anonymous(), operation("ShowInvoices"), securityRoot());
+	}
+
+	/**
+	 * The first questions of the chat page: the card about the overdue invoices is offered to
+	 * accounting only, every other card to every account.
+	 */
+	public void testInvoiceCardForAccountingOnly() throws Exception {
+		ChatConversationElement.Config conversation =
+			TestPresentedObjectsPane.search(TestPresentedObjectsPane.view(), ChatConversationElement.Config.class);
+		UnitAccess invoiceCard = null;
+		for (Prompt prompt : conversation.getPrompts().getCards()) {
+			AccessControl access = prompt.getAccessControl();
+			if (access == null) {
+				continue;
+			}
+			assertNull("Only the invoice card is guarded.", invoiceCard);
+			assertEquals("ShowInvoices", access.getOperation().id());
+			invoiceCard = UnitAccess.create(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, access);
+		}
+		assertNotNull("The invoice card is guarded.", invoiceCard);
+
+		assertTrue(isOffered(invoiceCard, person(ACCOUNTING)));
+		assertFalse(isOffered(invoiceCard, person(ORDINARY)));
+		assertFalse(isOffered(invoiceCard, person(MANAGER)));
+		assertFalse(isOffered(invoiceCard, anonymous()));
+	}
+
+	/** Whether a card with the given access is offered to the given account, as in a browser window. */
+	private static boolean isOffered(UnitAccess access, Person account) {
+		Person before = TLContextManager.getSubSession().getPerson();
+		actAs(account);
+		try {
+			return ThreadContext.<Boolean, RuntimeException, RuntimeException> withSecurityChecks(true,
+				() -> Boolean.valueOf(AccessChecks.isOffered(access))).booleanValue();
+		} finally {
+			actAs(before);
+		}
 	}
 
 	/**

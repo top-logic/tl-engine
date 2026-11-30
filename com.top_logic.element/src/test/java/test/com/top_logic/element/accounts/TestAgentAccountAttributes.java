@@ -38,8 +38,6 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
  */
 public class TestAgentAccountAttributes extends BasicTestCase {
 
-	private static final String RESPONSIBLE_PERSON_ATTR = "responsiblePerson";
-
 	private static final String FIRST_NAME_ATTR = "firstName";
 
 	private Person _member;
@@ -84,7 +82,7 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 		ThreadContext.withSecurityChecks(true, () -> {
 			ModelAccessRights rights = ModelAccessRights.getInstance();
 			TLStructuredTypePart mark = part(Person.AGENT_ACCOUNT_ATTR);
-			TLStructuredTypePart responsible = part(RESPONSIBLE_PERSON_ATTR);
+			TLStructuredTypePart responsible = part(Person.RESPONSIBLE_PERSON_ATTR);
 
 			assertTrue("Without a grant of its own, the attribute follows the account.",
 				rights.isAllowedInitial(_member, _member, part(FIRST_NAME_ATTR), SimpleBoundCommandGroup.WRITE));
@@ -120,13 +118,13 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 				tx.commit();
 			}
 			assertRefused(I18NConstants.ERROR_RESPONSIBLE_PERSON_IS_AGENT_ACCOUNT__ACCOUNT.fill(other.getName()),
-				() -> _agent.tUpdate(part(RESPONSIBLE_PERSON_ATTR), other));
+				() -> _agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), other));
 
 			try (Transaction tx = kb().beginTransaction()) {
-				_agent.tUpdate(part(RESPONSIBLE_PERSON_ATTR), _member);
+				_agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), _member);
 				tx.commit();
 			}
-			assertSame(_member, _agent.tValue(part(RESPONSIBLE_PERSON_ATTR)));
+			assertSame(_member, _agent.tValue(part(Person.RESPONSIBLE_PERSON_ATTR)));
 		} finally {
 			TestPerson.deletePersonAndUser(other);
 		}
@@ -138,7 +136,7 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 	 */
 	public void testAResponsiblePersonIsNoAgentAccountLater() {
 		try (Transaction tx = kb().beginTransaction()) {
-			_agent.tUpdate(part(RESPONSIBLE_PERSON_ATTR), _member);
+			_agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), _member);
 			tx.commit();
 		}
 		assertRefused(I18NConstants.ERROR_AGENT_ACCOUNT_IS_RESPONSIBLE_PERSON__ACCOUNT.fill(_agent.getName()),
@@ -146,7 +144,7 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 		assertFalse(_member.isAgentAccount());
 
 		assertRefused(I18NConstants.ERROR_RESPONSIBLE_PERSON_IS_ACCOUNT_ITSELF,
-			() -> _member.tUpdate(part(RESPONSIBLE_PERSON_ATTR), _member));
+			() -> _member.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), _member));
 	}
 
 	/**

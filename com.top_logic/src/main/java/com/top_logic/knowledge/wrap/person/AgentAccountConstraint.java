@@ -37,11 +37,6 @@ import com.top_logic.model.util.Pointer;
 @FrameworkInternal
 public class AgentAccountConstraint implements ConstraintCheck {
 
-	/**
-	 * The name of the reference to the responsible person of an account.
-	 */
-	static final String RESPONSIBLE_PERSON_ATTR = "responsiblePerson";
-
 	@Override
 	public ResKey check(TLObject object, TLStructuredTypePart attribute) {
 		if (!Boolean.TRUE.equals(object.tValue(attribute))) {
@@ -68,7 +63,7 @@ public class AgentAccountConstraint implements ConstraintCheck {
 	 */
 	private static TLObject responsibleFor(TLObject account) {
 		if (account.tTransient()
-			|| !(account.tType().getPart(RESPONSIBLE_PERSON_ATTR) instanceof TLReference responsible)) {
+			|| !(account.tType().getPart(Person.RESPONSIBLE_PERSON_ATTR) instanceof TLReference responsible)) {
 			return null;
 		}
 		Set<? extends TLObject> referers = account.tReferers(responsible);

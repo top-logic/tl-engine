@@ -120,6 +120,12 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public static final String AGENT_ACCOUNT_ATTR = "agentAccount";
 
+	/**
+	 * The attribute "responsiblePerson" of type {@link #PERSON_TYPE}: the person who is responsible
+	 * for an {@link #isAgentAccount() agent account}.
+	 */
+	public static final String RESPONSIBLE_PERSON_ATTR = "responsiblePerson";
+
 	/** Full qualified name of the {@link TLType} of a {@link Person}. */
 	public static final String PERSON_TYPE = "tl.accounts:Person";
 

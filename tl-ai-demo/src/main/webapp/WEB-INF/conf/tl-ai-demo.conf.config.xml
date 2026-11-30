@@ -152,6 +152,26 @@
 				</resources>
 			</instance>
 		</config>
+
+		<!--
+			What an unattended run of the demo may reach. An MCP call (the endpoint configured in
+			autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml) is an unattended run, so
+			this is the ceiling of the tools it publishes: reading the model and the data, the TL-Script
+			function reference, and changeData. The single tools are named instead of their group
+			"script", so that no other script tool becomes reachable without a person.
+
+			This allowlist applies to every unattended run of the demo - a scheduled task, a detached
+			subagent, an A2A or MCP call - and the aspects in metaConf.txt add their own grants to it.
+		-->
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<background-allowlist>
+					<grant group="model.read"/>
+					<grant group="data.read"/>
+					<grant tools="script-doc.listTLScriptFunctions, script-doc.getTLScriptFunctionDocumentation, script-exec.changeData"/>
+				</background-allowlist>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

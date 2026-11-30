@@ -9,14 +9,17 @@ order: 91
 
 ## The state as shipped
 
-`tl-ai-mcp-server` ships with its own service module switched **off**:
+`tl-ai-mcp-server` ships with its own service module switched **off**. The switch is the alias `%MCP_SERVER_ENABLED%`, which reads the environment variable `tl_mcp_server_enabled` and defaults to `false`:
 
 ```xml
+<!-- tl-ai-mcp-server/src/main/webapp/WEB-INF/conf/tl-ai-mcp-server.conf.xml -->
+<entry name="%MCP_SERVER_ENABLED%" value="${env:tl_mcp_server_enabled:false}"/>
+
 <!-- tl-ai-mcp-server/src/main/webapp/WEB-INF/conf/tl-ai-mcp-server.conf.config.xml -->
 <config service-class="com.top_logic.basic.module.ModuleSystem">
     <instance>
         <modules>
-            <module key="com.top_logic.ai.mcp.server.MCPServerService$Module" value="false"/>
+            <module key="com.top_logic.ai.mcp.server.MCPServerService$Module" value="%MCP_SERVER_ENABLED%"/>
         </modules>
     </instance>
 </config>
@@ -26,10 +29,10 @@ The servlet mapping is static - `MCPTransportServlet` is bound to `/mcp/*` by th
 
 ```
 HTTP ERROR 503 MCP server not available: MCPServerService is not started. This endpoint is off
-by default, because publishing it is a deployment decision; enable the module
-com.top_logic.ai.mcp.server.MCPServerService$Module to switch it on, and configure an
-authentication for it - it serves no request it cannot attribute to an account. See the
-article ai/security/mcp-endpoint in the developer documentation.
+by default, because publishing it is a deployment decision; set the environment variable
+tl_mcp_server_enabled=true (the module com.top_logic.ai.mcp.server.MCPServerService$Module) to
+switch it on, and configure an authentication for it - it serves no request it cannot attribute
+to an account. See the article ai/security/mcp-endpoint in the developer documentation.
 ```
 
 Off, and *legible*: an administrator who did not mean to disable the endpoint is told what to enable rather than left with a bare 503.
@@ -263,7 +266,9 @@ The agent framework's own MCP client ignores all of it: the hints are a server's
 
 ## Switching it on
 
-Add the module override to any application configuration file - an aspect, or `WEB-INF/conf/<app>.config.xml`:
+Publishing the endpoint is a decision of the operator of an installation, so it is a setting of the deployment: start the application with the environment variable `tl_mcp_server_enabled=true`. A JVM system property of the same name (`-Dtl_mcp_server_enabled=true`) does the same.
+
+An application that always serves the endpoint switches the module on in its configuration instead - an aspect, or `WEB-INF/conf/<app>.config.xml`:
 
 ```xml
 <config service-class="com.top_logic.basic.module.ModuleSystem">
@@ -279,7 +284,7 @@ Configure at least one authentication and its secret as above, and restart. The 
 
 **Still restrict who can reach the path**, at the network or reverse-proxy level, on any deployment where that is cheap. Authentication makes the endpoint safe to expose; it does not make an exposed port a good idea.
 
-The service's own settings (`server-name`, `server-version`, `card-name`, `description`, `keep-alive-interval`, `<instructions>`, `<exposed-tools>`, `allowed-origins`, `allowed-hosts`, `<dynamic-resources>`) are documented on `com.top_logic.ai.mcp.server.MCPServerService.Config`. `tl-ai-demo` has an aspect for a local demo, `mcp-demo.config.xml`: uncommented in `metaConf.txt`, it switches the endpoint on with HTTP basic login and opens `model.read` to background runs, so that the three model-reading tools the demo publishes answer. It is for a local demo only; the file says how to connect Claude Code.
+The service's own settings (`server-name`, `server-version`, `card-name`, `description`, `keep-alive-interval`, `<instructions>`, `<exposed-tools>`, `allowed-origins`, `allowed-hosts`, `<dynamic-resources>`) are documented on `com.top_logic.ai.mcp.server.MCPServerService.Config`. `tl-ai-demo` is an example: started with `tl_mcp_server_enabled=true`, it serves the endpoint with the OAuth sign-in and personal access tokens (`WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml`, which also says how to connect Claude Code), publishes the model outline and search, `query`, the TL-Script function reference and `change_data`, and opens exactly what these tools need on its `<background-allowlist>` (`WEB-INF/conf/tl-ai-demo.conf.config.xml`).
 
 ## Where this is tested
 

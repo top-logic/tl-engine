@@ -169,6 +169,23 @@ in the JVM; put `model_int8.onnx` and `tokenizer.json` into `tmp/app-data/var/mo
 or into the directory named by the environment variable `tl_ai_index_model_dir`. Without them the demo
 starts all the same and the index searches words only.
 
+## The MCP endpoint
+
+Start the demo with the environment variable `tl_mcp_server_enabled=true` (or
+`-Dtl_mcp_server_enabled=true`) and it serves the MCP endpoint `/mcp`; without it, `/mcp` answers 503.
+claude.ai and Claude Code sign in with OAuth against the demo's own accounts, a script with a personal
+access token (*My settings - Access tokens*):
+
+```bash
+claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
+```
+
+`WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml` configures the
+authentications, the instructions and the published tools: the model outline and search, the model
+browser, `query`, the TL-Script function reference and `change_data`. An MCP call is an unattended
+run, so the `<background-allowlist>` in `WEB-INF/conf/tl-ai-demo.conf.config.xml` is its ceiling
+(developer article `ai/security/mcp-endpoint`).
+
 ## Layout of the module
 
 | Path | Contents |

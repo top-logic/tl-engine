@@ -37,8 +37,12 @@ const ZEILEN = `(() => {
   return { normal: messe(wahl[0]), lang: messe(schmal),
     rueck: { c: mitte(rueck.querySelector('.tl-menu__chevron')), l: mitte(rueck.querySelector('.tl-menu__label')),
       davor: rueck.querySelector('.tl-menu__chevron').getBoundingClientRect().right <= rueck.querySelector('.tl-menu__label').getBoundingClientRect().left + 0.5 },
-    rollt: menue.scrollWidth > menue.clientWidth + 1 || seite.scrollWidth > seite.clientWidth + 1 };
+    rollt: menue.scrollWidth > menue.clientWidth + 1 || seite.scrollWidth > seite.clientWidth + 1,
+    // Während die Seite gleitet, ragt sie über; dann verhindert nur overflow-x die Scrollleiste.
+    gleitetVerdeckt: getComputedStyle(menue).overflowX === 'hidden' };
 })()`;
+// Erst messen, wenn die Seite angekommen ist: während des Gleitens zählt scrollWidth den Überhang mit.
+const ANGEKOMMEN = `Promise.all(document.getAnimations().map((a) => a.finished)).then(() => true)`;
 
 test('Wahlzeile: Beschriftung, Wert und Chevron auf einer Linie; lange Beschriftung wird abgeschnitten, Wert und Chevron nicht', async () => {
   await browser.goto(origin + '/src/components/menu/menu.spec.html');
@@ -56,8 +60,10 @@ test('Wahlzeile: Beschriftung, Wert und Chevron auf einer Linie; lange Beschrift
 
 test('Seite: Rückweg mit Chevron vor dem Titel auf einer Linie, keine waagrechte Scrollleiste', async () => {
   await browser.goto(origin + '/src/components/menu/menu.spec.html');
+  await browser.evaluate(ANGEKOMMEN);
   const r = await browser.evaluate(ZEILEN);
   assert.ok(Math.abs(r.rueck.c - r.rueck.l) < 1);
   assert.equal(r.rueck.davor, true);
-  assert.equal(r.rollt, false);
+  assert.equal(r.rollt, false, 'angekommen ragt nichts über');
+  assert.equal(r.gleitetVerdeckt, true, 'während des Gleitens keine Scrollleiste');
 });

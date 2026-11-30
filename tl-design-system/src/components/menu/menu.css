@@ -8,8 +8,12 @@
 .tl-menu {
   display: flex;
   flex-direction: column;
-  /* Die gleitende Seite (tl-menu__page) ragt beim Ankommen seitlich über: keine waagrechte Scrollleiste. Die Einträge
-     schneiden mit Ellipse ab, es gibt nichts, das waagrecht rollen müsste. */
+}
+
+/* Die gleitende Seite (tl-menu__page) ragt beim Ankommen seitlich über: keine waagrechte Scrollleiste. Die Einträge
+   schneiden mit Ellipse ab, es gibt nichts, das waagrecht rollen müsste. Zwei Klassen, weil popover.css im Bündel nach
+   menu.css steht und sein overflow: auto sonst gewinnt. */
+.tl-popover.tl-menu {
   overflow-x: hidden;
 }
 .tl-menu[hidden] { display: none; }

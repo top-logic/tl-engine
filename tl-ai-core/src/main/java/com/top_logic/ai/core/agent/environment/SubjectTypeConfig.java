@@ -115,8 +115,10 @@ public interface SubjectTypeConfig extends AgentFilter {
 	/**
 	 * One fact about the subject of a run.
 	 */
-	@TagName(Fact.TAG_NAME)
 	interface Fact extends TopLogicAgentDefinitions.FactConfig {
+
+		// No @TagName: the tag of the agent's fact would then name two types, and the list of the facts
+		// of an agent would offer this one too. The list of the entry names its element.
 
 		/** The XML element of a fact. */
 		String TAG_NAME = "fact";

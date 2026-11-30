@@ -7,6 +7,7 @@ package com.top_logic.util;
 
 import static java.util.Objects.*;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -331,50 +332,69 @@ public class Resources extends DefaultBundle {
         return Resources.getInstance(ResourcesModule.localeFromString(aLocale));
     }
     
-    /**
-	 * Use this via {@code request.getHeader("accept-language")} on JSP-Pages.
+	/**
+	 * The {@link Resources} for the language negotiated from the "Accept-Language" header of an
+	 * HTTP request.
+	 * <p>
+	 * Use this via {@code request.getHeader("accept-language")} on JSP pages.
+	 * </p>
 	 *
 	 * @param headerValue
-	 *        the value of the "accept-language" Header from a HTTP-Request.
+	 *        The value of the "Accept-Language" header of an HTTP request, may be
+	 *        <code>null</code>.
 	 *
-	 * @return an instance of the Resources class for the given Language.
+	 * @return The {@link Resources} for the locale {@link #getAcceptLanguageLocale(String)}
+	 *         negotiates, or {@link #getInstance()} if no header was given.
+	 *
+	 * @see #getAcceptLanguageLocale(String)
 	 */
 	public static Resources getAcceptLanguageInstance(String headerValue) {
 		if (headerValue != null) {
 			return Resources.getInstance(getAcceptLanguageLocale(headerValue));
 		} else {
-            return Resources.getInstance();
-        }       
-    }
+			return Resources.getInstance();
+		}
+	}
 
 	/**
-	 * Use this via {@code request.getHeader("accept-language")} on JSP-Pages to get the locale.
-	 * 
+	 * Negotiates the locale for a request from the value of its "Accept-Language" header.
+	 * <p>
+	 * The language ranges of the header are considered in the order of their weights. The result
+	 * is the first supported locale of the application ({@link ResourcesModule#getSupportedLocales()})
+	 * matching a range, either exactly or by a prefix of the range (<code>de-AT</code> matches the
+	 * supported locale <code>de</code>), see {@link Locale#lookup(List, java.util.Collection)}. If no
+	 * range matches, or if the header is missing, empty or malformed, the result is the default
+	 * locale of the application ({@link ResourcesModule#getDefaultLocale()}).
+	 * </p>
+	 *
+	 * <p>
+	 * Use this via {@code request.getHeader("accept-language")} on JSP pages to get the locale.
+	 * </p>
+	 *
 	 * @param headerValue
-	 *        The value of the "accept-language" header from a HTTP-request, e.g.
+	 *        The value of the "Accept-Language" header of an HTTP request, e.g.
 	 *        <code>en-US,de;q=0.7,en;q=0.3</code>. May be <code>null</code>.
-	 * 
-	 * @return An instance of the {@link Locale} class for the given language or
-	 *         {@link #getDefaultLocale()} if language was <code>null</code>.
+	 *
+	 * @return The negotiated supported locale, never <code>null</code>.
 	 */
 	public static Locale getAcceptLanguageLocale(String headerValue) {
-		if (headerValue == null || headerValue.isEmpty()) {
-			return getDefaultLocale();
+		ResourcesModule resources = ResourcesModule.getInstance();
+		if (headerValue == null || headerValue.isBlank()) {
+			return resources.getDefaultLocale();
 		}
 
-		// More than one language?
-		int next = headerValue.indexOf(',');
-		if (next < 0) {
-			next = headerValue.length();
+		List<Locale.LanguageRange> ranges;
+		try {
+			ranges = Locale.LanguageRange.parse(headerValue);
+		} catch (IllegalArgumentException ex) {
+			return resources.getDefaultLocale();
 		}
 
-		// Options for the language.
-		int end = headerValue.indexOf(';');
-		if (end < 0 || end > next) {
-			end = next;
+		Locale result = Locale.lookup(ranges, resources.getSupportedLocales());
+		if (result == null) {
+			return resources.getDefaultLocale();
 		}
-
-		return Locale.forLanguageTag(headerValue.substring(0, end));
+		return result;
 	}
 
 	/**

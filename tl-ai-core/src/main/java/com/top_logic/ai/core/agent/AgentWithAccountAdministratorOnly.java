@@ -66,7 +66,7 @@ public class AgentWithAccountAdministratorOnly implements ConstraintCheck {
 	 * <code>null</code> for an agent that is not committed yet.
 	 */
 	private static Object committedValue(TLObject object, TLStructuredTypePart attribute) {
-		TLObject agent = editedObject(object);
+		TLObject agent = TLFormObjectBase.editedObject(object);
 		if (agent.tTransient() || agent.tHandle().getState() != KnowledgeItem.State.PERSISTENT) {
 			return null;
 		}
@@ -75,14 +75,6 @@ public class AgentWithAccountAdministratorOnly implements ConstraintCheck {
 		return committed == null ? null : committed.tValue(attribute);
 	}
 
-	/** The persistent agent that the given object is, or that a form edits. */
-	private static TLObject editedObject(TLObject object) {
-		TLObject result = object;
-		while (result instanceof TLFormObjectBase form && form.getEditedObject() != null) {
-			result = form.getEditedObject();
-		}
-		return result;
-	}
 
 	@Override
 	public void traceDependencies(TLObject object, TLStructuredTypePart attribute, Sink<Pointer> trace,

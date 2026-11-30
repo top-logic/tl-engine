@@ -35,7 +35,7 @@ public class ResponsiblePersonConstraint implements ConstraintCheck {
 		if (value == null) {
 			return null;
 		}
-		if (value.equals(editedObject(object))) {
+		if (value.equals(TLFormObjectBase.editedObject(object))) {
 			return I18NConstants.ERROR_RESPONSIBLE_PERSON_IS_ACCOUNT_ITSELF;
 		}
 		if (value instanceof Person responsible && responsible.isAgentAccount()) {
@@ -44,14 +44,6 @@ public class ResponsiblePersonConstraint implements ConstraintCheck {
 		return null;
 	}
 
-	/** The persistent account that the given object is, or that a form edits. */
-	private static TLObject editedObject(TLObject object) {
-		TLObject result = object;
-		while (result instanceof TLFormObjectBase form && form.getEditedObject() != null) {
-			result = form.getEditedObject();
-		}
-		return result;
-	}
 
 	@Override
 	public void traceDependencies(TLObject object, TLStructuredTypePart attribute, Sink<Pointer> trace,

@@ -28,7 +28,7 @@
 					<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
 				</dynamic-visibility>
 				<constraints>
-					<constraint class="com.top_logic.knowledge.wrap.person.AgentAccountNoAdministrator"/>
+					<constraint class="com.top_logic.knowledge.wrap.person.AgentAccountConstraint"/>
 				</constraints>
 			</annotations>
 		</create-property>
@@ -42,7 +42,7 @@
 					<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
 				</dynamic-visibility>
 				<constraints>
-					<constraint class="com.top_logic.knowledge.wrap.person.ResponsiblePersonNoAgentAccount"/>
+					<constraint class="com.top_logic.knowledge.wrap.person.ResponsiblePersonConstraint"/>
 				</constraints>
 			</annotations>
 		</create-reference>

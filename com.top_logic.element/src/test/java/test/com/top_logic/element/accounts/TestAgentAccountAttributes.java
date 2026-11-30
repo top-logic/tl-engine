@@ -133,6 +133,23 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 	}
 
 	/**
+	 * An account that is the responsible person of another account cannot become an agent account,
+	 * and no account is its own responsible person.
+	 */
+	public void testAResponsiblePersonIsNoAgentAccountLater() {
+		try (Transaction tx = kb().beginTransaction()) {
+			_agent.tUpdate(part(RESPONSIBLE_PERSON_ATTR), _member);
+			tx.commit();
+		}
+		assertRefused(I18NConstants.ERROR_AGENT_ACCOUNT_IS_RESPONSIBLE_PERSON__ACCOUNT.fill(_agent.getName()),
+			() -> _member.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true));
+		assertFalse(_member.isAgentAccount());
+
+		assertRefused(I18NConstants.ERROR_RESPONSIBLE_PERSON_IS_ACCOUNT_ITSELF,
+			() -> _member.tUpdate(part(RESPONSIBLE_PERSON_ATTR), _member));
+	}
+
+	/**
 	 * Asserts that the change made by the given job is refused at commit with the given reason, in
 	 * the chain of the exception or in the arguments of a message there.
 	 */

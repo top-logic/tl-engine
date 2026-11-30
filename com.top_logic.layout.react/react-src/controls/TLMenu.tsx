@@ -8,6 +8,9 @@ const CMD_SELECT_ITEM = 'selectItem';
 /** Argument of {@link CMD_SELECT_ITEM}: the ID of the entry chosen. Must match {@code MenuSelectItemArguments#ITEM_ID}. */
 const ARG_ITEM_ID = 'itemId';
 
+/** The alternative in force on a page, which takes the focus when the page opens. */
+const IN_FORCE = '[role="menuitem"][aria-current="true"]:not([disabled])';
+
 /** An entry that can take the focus, on the page that is shown; the way back is not the first. */
 const FIRST_TARGET = '[role^="menuitem"]:not([disabled]):not(.tl-menu__item--back)';
 
@@ -19,7 +22,10 @@ type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.
  * <p>The menu has levels: the first one, and a page behind each entry of type {@code page} (the entries of a page
  * carry its ID in {@code page}). Which level shows is the client's alone, never sent to the server; a menu opens on
  * the first level, and an update of {@code items} while a page shows (a switch was turned) leaves it there. The
- * menu never gets narrower while open, so that it does not jump from level to level.</p>
+ * menu never gets narrower while open, so that it does not jump from level to level. A page carries only choices:
+ * choosing one leaves the menu open on the page and the server sends the items again with the choice in force, which
+ * takes the focus when the page opens (the first entry that can be chosen if none is in force). Where an entry of the
+ * first level has an icon, a row opening a page keeps the space of an icon, so that the titles align.</p>
  *
  * <p>An entry is chosen through {@link useGuardedCommand}: choosing an entry again while the choice
  * of an earlier one still awaits its answer is ignored.</p>
@@ -44,6 +50,9 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
   const focusAfter = React.useRef<string | null>(null);
   const page = items.find(item => item.type === 'page' && item.id === shownPage) ?? null;
   const pageId = page?.id ?? null;
+
+  // Whether a row opening a page keeps the space of an icon, as an entry of the first level has one.
+  const iconSpace = items.some(item => !item.page && item.type === 'item' && item.icon && item.icon !== 'none');
 
   const rowId = (item: MenuItemState) => controlId + '-' + item.id;
   const openPage = (id: string) => {
@@ -75,7 +84,8 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
     const target = focusAfter.current;
     focusAfter.current = null;
     const entry = target === null ? null
-      : target === FIRST_TARGET ? surface.querySelector<HTMLElement>(FIRST_TARGET) ?? surface.querySelector<HTMLElement>('[role^="menuitem"]')
+      : target === FIRST_TARGET ? surface.querySelector<HTMLElement>(IN_FORCE) ?? surface.querySelector<HTMLElement>(FIRST_TARGET)
+        ?? surface.querySelector<HTMLElement>('[role^="menuitem"]')
       : document.getElementById(target);
     if (entry) {
       entry.setAttribute('tabindex', '0');
@@ -104,6 +114,7 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
     : item.type === 'page'
       ? <MenuItem key={item.id} id={rowId(item)} label={item.label} className="tl-menu__item--nav" onSelect={() => openPage(item.id)}
           // The space between label and value gives the name "Theme System".
+          leading={iconSpace ? <span className="tl-menu__icon tl-icon-sm" aria-hidden="true" /> : undefined}
           trailing={<>
             {item.value && <>{' '}<span className="tl-menu__value tl-type-body">{item.value}</span></>}
             <ThemeIcon encoded={ICON_NEXT} className="tl-menu__chevron tl-icon-sm" />

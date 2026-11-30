@@ -45,6 +45,9 @@ const FOCUSED_ITEM = '[role="menuitem"]:focus';
 /** The item the focus moves to when the menu opens: the only one in the tab order. */
 const FIRST_ITEM = '[role="menuitem"][tabindex="0"]';
 
+/** The alternative in force on a page, which takes the focus when the page opens. */
+const IN_FORCE = '[role="menuitem"][aria-current="true"]:not([aria-disabled="true"])';
+
 /** The item that takes the focus when a page opens: the first entry of the page, not the way back. */
 const FIRST_ENTRY = '[role^="menuitem"]:not([disabled]):not([aria-disabled="true"]):not([data-back])';
 
@@ -126,7 +129,7 @@ function availableHeight(anchor: PopoverAnchor): number {
  *     surface, which can neither be chosen nor focused;</li>
  * <li>choosing an item → the command `selectItem` with the argument `itemId`, sent through
  *     `useGuardedCommand`, so that choosing again while the choice awaits its answer is ignored; the
- *     server closes the menu (not for a toggle);</li>
+ *     server closes the menu (not for a toggle, nor for an item on a page);</li>
  * <li>closing without a choice (Escape, a press outside) → the command `close`;</li>
  * <li>hidden → the menu is not shown; the configured CSS class → className of the `MenuList`,
  *     which carries the control ID.</li>
@@ -139,9 +142,12 @@ function availableHeight(anchor: PopoverAnchor): number {
  * row with the label, the value in force and a chevron). The items of a page carry its ID in `page`; the page shows
  * a way back with its title first, then a divider, then its items. Opening and leaving a page is the adapter's alone
  * and never sent. The right arrow on a page row opens it, the left arrow and Escape on a page leave it (the focus on
- * the row it came from), Escape on the first level closes the menu. The focus on opening goes to the first item of
- * the page, not to the way back. A menu opens on the first level and never gets narrower while open. A toggle
- * does not close the menu: the server sends the items again, and the adapter stays on the page.</p>
+ * the row it came from), Escape on the first level closes the menu. The focus on opening a page goes to the
+ * alternative in force (also the one item in the tab order), else to the first item of the page, not to the way
+ * back. Where an item of the first level has an icon, a row opening a page keeps the space of one (an empty
+ * `ListItemIcon`), so that the titles align. A menu opens on the first level and never gets narrower while open.
+ * Choosing an item of a page - a toggle or an alternative - does not close the menu: the server sends the items
+ * again with the choice in force, and the adapter stays on the page.</p>
  */
 const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<MenuStateJson>>();
@@ -228,7 +234,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     const target = focusAfter.current;
     focusAfter.current = null;
     const entry = target === null ? null
-      : target === FIRST_ENTRY ? surface.querySelector<HTMLElement>(FIRST_ENTRY)
+      : target === FIRST_ENTRY ? surface.querySelector<HTMLElement>(IN_FORCE) ?? surface.querySelector<HTMLElement>(FIRST_ENTRY)
       : document.getElementById(target);
     if (entry) {
       entry.setAttribute('tabindex', '0');
@@ -257,7 +263,12 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   // The entries of the level shown, and the item the focus moves to when the menu opens: the first that can be chosen,
   // the only one in the tab order (the list moves the focus between the items with the arrow keys).
   const level = items.filter(item => (item.page ?? null) === pageId);
-  const firstItemId = level.find(item => (item.type === 'item' || item.type === 'page') && item.disabled !== true)?.id;
+  const chosen = (item: MenuEntry) => (item.type === 'item' || item.type === 'page') && item.disabled !== true;
+  // On a page the alternative in force is the one in the tab order, as it is the one that takes the focus.
+  const firstItemId = (pageId !== null ? level.find(item => item.type === 'item' && item.active === true && item.toggle !== true && chosen(item)) : undefined)?.id
+    ?? level.find(chosen)?.id;
+  // Where an item of the first level has an icon, a row opening a page keeps the space of one, so that the titles align.
+  const iconSpace = items.some(item => !item.page && item.type === 'item' && item.icon && item.icon !== 'none');
 
   if (!open) {
     return null;
@@ -284,6 +295,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           if (item.type === 'page') {
             return (
               <MenuItem key={item.id} id={rowId(item)} tabIndex={item.id === firstItemId ? 0 : -1} onClick={() => openPage(item.id)}>
+                {iconSpace && <ListItemIcon />}
                 <ListItemText>{item.label}</ListItemText>
                 {item.value && <Typography variant="body2" color="text.secondary">{' '}{item.value}</Typography>}
                 <ThemeIcon encoded={ICON_NEXT} className={ICON_CLASS} />

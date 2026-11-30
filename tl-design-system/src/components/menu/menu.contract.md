@@ -20,7 +20,7 @@ Drei Menüs, eine Komponente: jedes ist eine Instanz von `TLMenu`. Ein `TLButton
 
 | Aktion | Wirkung |
 |---|---|
-| `selectItem` | führt den Befehl des Eintrags `itemId` aus und schließt das Menü; ein Schalter (`menuitemcheckbox`) lässt das Menü offen und liefert den neuen Stand der `items`. Eine `page`-Zeile wählt der Server nie: Blättern ist Sache des Clients |
+| `selectItem` | führt den Befehl des Eintrags `itemId` aus und schließt das Menü; ein Eintrag auf einer Seite (Alternative oder Schalter, `menuitemcheckbox`) lässt das Menü offen und liefert den neuen Stand der `items`. Eine `page`-Zeile wählt der Server nie: Blättern ist Sache des Clients |
 | `close` | setzt `open` auf `false`; der Fokus kehrt zum Auslöser zurück |
 
 ## Tastatur
@@ -34,7 +34,7 @@ Der Fokus ist echt (Roving-Tabindex): der fokussierte Eintrag trägt `tabindex="
 | `Home`, `End` | erster, letzter Eintrag |
 | `Enter`, Leertaste | `selectItem` des fokussierten Eintrags |
 | `Escape` | `close`; auf einer Seite zurück zur ersten Ebene |
-| `ArrowRight`, `Enter`, Leertaste auf einer `page`-Zeile | die Seite öffnet, der Fokus liegt auf ihrem ersten wählbaren Eintrag |
+| `ArrowRight`, `Enter`, Leertaste auf einer `page`-Zeile | die Seite öffnet, der Fokus liegt auf der Alternative in Kraft (`aria-current="true"`), sonst auf dem ersten wählbaren Eintrag der Seite |
 | `ArrowLeft` auf einer Seite, `Enter` auf dem Rückweg | zurück zur ersten Ebene, der Fokus liegt auf der `page`-Zeile, von der man kam |
 
 Ein Menü öffnet immer auf der ersten Ebene. Pfeile, `Home` und `End` laufen nur über die Einträge der gezeigten Ebene, den Rückweg eingeschlossen.
@@ -47,7 +47,8 @@ Einträge, Kopfzeilen und Trenner werden übersprungen.
 - Die Rail der Sidebar (`tl-sidebar`) trägt ihre Einträge in derselben Anatomie (`tl-menu__item`, `tl-menu__header`, `tl-menu__separator`); dort heißt `aria-current="page"` „hier bist du“ und bekommt zusätzlich die Fläche der Auswahl.
 
 - Eine Seite ersetzt die erste Ebene im selben Menü an derselben Stelle. Das Menü wird beim Blättern nie schmaler, nur breiter. Die Höhe folgt dem Inhalt.
-- Ein Schalter lässt das Menü offen (Konvention für `menuitemcheckbox`); eine Alternative schließt es.
+- Eine Wahl auf einer Seite lässt das Menü offen: ein Schalter (Konvention für `menuitemcheckbox`) und eine Alternative, deren Wert die Wahlzeile dann zeigt. Ein Befehl der ersten Ebene schließt es.
+- Trägt ein Eintrag der ersten Ebene ein Icon, behält jede Wahlzeile vorn einen leeren Icon-Platz (`tl-menu__icon tl-icon-sm`, `aria-hidden`), damit ihr Titel mit den anderen fluchtet.
 
 ## Tokens
 

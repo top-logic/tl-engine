@@ -48,9 +48,11 @@ import com.top_logic.layout.react.state.MenuState.EntryType;
  * </p>
  *
  * <p>
- * A command that is a {@link CommandModel#isToggle() switch} leaves the menu open: the opener
- * composes the entries anew after it ran and shows them through
- * {@link MenuRenderer#update(List)}.
+ * An entry that {@link MenuEntry#keepsMenuOpen() keeps the menu open} - a choice on a page, a
+ * {@link CommandModel#isToggle() switch} - leaves it: the opener composes the entries anew after
+ * the command ran and shows them through {@link MenuRenderer#update(List)}, so that the choice in
+ * force follows. A command that closes the menu itself, or whose effect reloads the page, ends the
+ * menu as any other.
  * </p>
  *
  * <p>
@@ -143,6 +145,8 @@ public class ContextMenuOpener {
 	private List<Targeted> _active = List.of();
 
 	private List<List<CommandModel>> _activeCommands = List.of();
+
+	private List<MenuEntry> _activeItems = List.of();
 
 	private Supplier<ReactContext> _contextSupplier;
 
@@ -350,6 +354,7 @@ public class ContextMenuOpener {
 		notifyClosed();
 		_active = List.copyOf(contributions);
 		_activeCommands = menu.commands();
+		_activeItems = menu.items();
 		_closed = closed;
 	}
 
@@ -400,14 +405,15 @@ public class ContextMenuOpener {
 		List<CommandModel> commands = _activeCommands.get(contributionIdx);
 		CommandModel cmd = commandIdx < commands.size() ? commands.get(commandIdx) : null;
 
-		if (cmd != null && cmd.isToggle()) {
-			// A switch leaves the menu open, showing its new position.
+		if (cmd != null && keepsMenuOpen(itemId)) {
+			// A choice on a page and a switch leave the menu open, showing the new state.
 			cmd.executeCommand(currentReactContext());
 			Assembly menu = assemble(currentReactContext(), _active);
 			if (menu == null) {
 				close();
 			} else {
 				_activeCommands = menu.commands();
+				_activeItems = menu.items();
 				_renderer.update(menu.items());
 			}
 			return;
@@ -425,16 +431,27 @@ public class ContextMenuOpener {
 		cmd.executeCommand(currentReactContext());
 	}
 
+	private boolean keepsMenuOpen(String itemId) {
+		for (MenuEntry entry : _activeItems) {
+			if (itemId.equals(entry.id())) {
+				return entry.keepsMenuOpen();
+			}
+		}
+		return false;
+	}
+
 	private void close() {
 		_renderer.hide();
 		_active = List.of();
 		_activeCommands = List.of();
+		_activeItems = List.of();
 		notifyClosed();
 	}
 
 	private void handleClose() {
 		_active = List.of();
 		_activeCommands = List.of();
+		_activeItems = List.of();
 		notifyClosed();
 	}
 

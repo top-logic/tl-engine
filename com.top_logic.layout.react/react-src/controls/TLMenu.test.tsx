@@ -169,8 +169,29 @@ describe('the first level', () => {
   });
 });
 
+describe('the space of an icon', () => {
+  it('is kept in front of a choice row when an entry of the first level has an icon, and not otherwise', async () => {
+    await mountMenu();
+    expect(row('Theme').querySelector('.tl-menu__icon')).toBeNull();
+    patch({ items: items({ '0:logout': { icon: 'fa-solid fa-right-from-bracket' } }) });
+    for (const label of ['Theme', 'Appearance']) {
+      const space = row(label).firstElementChild!;
+      expect(space.outerHTML).toBe('<span class="tl-menu__icon tl-icon-sm" aria-hidden="true"></span>');
+    }
+    expect(row('Log out').querySelector('i.tl-menu__icon')).not.toBeNull();
+    patch({ items: items({ '0:logout': { icon: 'none' } }) });
+    expect(row('Theme').querySelector('.tl-menu__icon')).toBeNull();
+  });
+
+  it('is not kept for an icon on a page, which is no entry of the first level', async () => {
+    await mountMenu();
+    patch({ items: items({ '1:light': { icon: 'fa-solid fa-sun' } }) });
+    expect(row('Theme').querySelector('.tl-menu__icon')).toBeNull();
+  });
+});
+
 describe('a page', () => {
-  it('opens on a click, with the way back first, a separator, and its entries; the focus is on the first entry', async () => {
+  it('opens on a click, with the way back first, a separator, and its entries; the focus is on the alternative in force', async () => {
     await mountMenu();
     click(row('Theme'));
     const page = surface()!.querySelector<HTMLElement>('.tl-menu__page')!;
@@ -181,8 +202,18 @@ describe('a page', () => {
       + '<span class="tl-menu__label tl-type-body-strong">Theme</span>');
     expect(page.children[1].className).toBe('tl-menu__separator');
     expect(shown()).toEqual(['Theme', 'Light', 'System']);
-    expect(document.activeElement).toBe(row('Light'));
+    expect(document.activeElement).toBe(row('System'));
     expect(commands()).toEqual([]);
+  });
+
+  it('puts the focus on the first entry when none is in force, and a switch is none', async () => {
+    await mountMenu();
+    patch({ items: items({ '1:system': { active: false }, '2:normal': { active: false }, '3:zebra': { active: true } }) });
+    click(row('Theme'));
+    expect(document.activeElement).toBe(row('Light'));
+    key('Escape');
+    click(row('Appearance'));
+    expect(document.activeElement).toBe(row('Normal'));
   });
 
   it('opens with the right arrow on the choice row, and only there', async () => {
@@ -237,6 +268,8 @@ describe('a page', () => {
     await mountMenu();
     click(row('Theme'));
     key('ArrowUp');
+    expect(document.activeElement).toBe(row('Light'));
+    key('ArrowUp');
     expect(document.activeElement).toBe(row('Theme'));
     key('End');
     expect(document.activeElement).toBe(row('System'));
@@ -249,6 +282,22 @@ describe('a page', () => {
     click(row('Theme'));
     click(row('Light'));
     await vi.waitFor(() => expect(sent).toEqual([{ command: 'selectItem', args: { itemId: '1:light' } }]));
+  });
+
+  it('stays on the page, the focus on the chosen entry, when the choice of an alternative comes back as new items', async () => {
+    await mountMenu();
+    click(row('Theme'));
+    // jsdom does not turn Enter into the click of a button: the entry is focused, then chosen.
+    row('Light').focus();
+    click(row('Light'));
+    await vi.waitFor(() => expect(sent).toEqual([{ command: 'selectItem', args: { itemId: '1:light' } }]));
+    patch({ items: items({ '1:light': { active: true }, '1:system': { active: false }, 'page:0': { value: 'Light' } }) });
+    expect(shown()).toEqual(['Theme', 'Light', 'System']);
+    expect(row('Light').getAttribute('aria-current')).toBe('true');
+    expect(row('System').hasAttribute('aria-current')).toBe(false);
+    expect(document.activeElement).toBe(row('Light'));
+    key('Escape');
+    expect(row('Theme').textContent).toBe('Theme Light');
   });
 
   it('stays on the page when the server sends the items again, a switch turned', async () => {

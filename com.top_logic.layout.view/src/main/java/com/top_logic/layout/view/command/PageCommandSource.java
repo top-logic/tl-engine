@@ -35,6 +35,12 @@ import com.top_logic.layout.view.ViewContext;
  * it already. A page whose sources offer nothing is left out with its row.
  * </p>
  *
+ * <p>
+ * A page carries only choices - alternatives and switches. Choosing an entry of a page leaves the
+ * menu open, so that the page shows the choice in force; a command that opens something (a dialog,
+ * another menu) belongs on the first level, where choosing it closes the menu.
+ * </p>
+ *
  * <pre>
  * &lt;command-sources&gt;
  *   &lt;page&gt;

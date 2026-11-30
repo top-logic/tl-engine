@@ -466,6 +466,73 @@ public class TestContextMenuOpener extends TestCase {
 		assertFalse(renderer.lastItems.get(0).active());
 	}
 
+	/** A theme chooser: the command chooses its alternative, which then is the one in force. */
+	private static CommandModel theme(String name, AtomicReference<String> inForce, Runnable alsoDo) {
+		return SimpleCommandModel.create(name, name, ctx -> {
+			inForce.set(name);
+			alsoDo.run();
+		}).setActive(() -> name.equals(inForce.get()));
+	}
+
+	/**
+	 * An alternative on a page leaves the menu open: nothing is hidden, the entries are shown anew
+	 * with the choice in force, and the row of the page shows it as its value. A command of the
+	 * first level closes the menu as before.
+	 */
+	public void testAnAlternativeOnAPageLeavesTheMenuOpenAndAFirstLevelCommandCloses() {
+		AtomicReference<String> inForce = new AtomicReference<>("Dark");
+		AtomicInteger closed = new AtomicInteger();
+		AtomicInteger logouts = new AtomicInteger();
+		RecordingRenderer renderer = new RecordingRenderer();
+		ContextMenuOpener opener = new ContextMenuOpener(renderer);
+		MenuPage page = new MenuPage("Theme");
+
+		opener.open(0, 0, List.of(
+			new Targeted(contribution(page, "Theme", theme("Dark", inForce, () -> {
+				// Nothing else.
+			}), theme("Light", inForce, () -> {
+				// Nothing else.
+			})), "x"),
+			new Targeted(contribution(null, null, SimpleCommandModel.create("logout", "Log out",
+				ctx -> logouts.incrementAndGet())), "x")), closed::incrementAndGet);
+		assertEquals("page page:0 Theme=Dark", shape(renderer.lastItems).get(0));
+
+		renderer.selectHandler.accept("0:1");
+
+		assertTrue("The menu stays open.", renderer.opened);
+		assertEquals(0, closed.get());
+		assertEquals(1, renderer.updates);
+		assertEquals("The row shows the choice in force.", "page page:0 Theme=Light",
+			shape(renderer.lastItems).get(0));
+
+		renderer.selectHandler.accept("1:0");
+
+		assertEquals(1, logouts.get());
+		assertFalse("A command of the first level closes the menu.", renderer.opened);
+		assertEquals(1, renderer.updates);
+		assertEquals(1, closed.get());
+	}
+
+	/**
+	 * A command on a page that ends the menu itself - as the reload of the window after a language
+	 * does - is not followed by an update: there is no menu to show the entries in.
+	 */
+	public void testACommandOnAPageThatClosesTheMenuIsNotFollowedByAnUpdate() {
+		AtomicReference<String> inForce = new AtomicReference<>("Dark");
+		RecordingRenderer renderer = new RecordingRenderer();
+		ContextMenuOpener opener = new ContextMenuOpener(renderer);
+
+		opener.open(0, 0, List.of(new Targeted(contribution(new MenuPage("Theme"), "Theme",
+			theme("Dark", inForce, () -> {
+				// Nothing else.
+			}), theme("Light", inForce, () -> renderer.closeHandler.run())), "x")));
+
+		renderer.selectHandler.accept("0:1");
+
+		assertEquals(0, renderer.updates);
+		assertFalse(renderer.opened);
+	}
+
 	static final class RecordingRenderer implements MenuRenderer {
 		List<MenuEntry> lastItems;
 

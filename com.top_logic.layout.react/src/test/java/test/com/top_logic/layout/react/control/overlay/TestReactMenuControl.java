@@ -113,7 +113,7 @@ public class TestReactMenuControl extends TestCase {
 		assertTrue("The menu stays open.", menu.isOpen());
 	}
 
-	/** An alternative closes the menu, a switch leaves it open. */
+	/** An entry of the first level closes the menu, a switch leaves it open. */
 	public void testASwitchLeavesTheMenuOpen() {
 		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null, List.of(
 			MenuEntry.item("a", "Dark"),
@@ -127,8 +127,26 @@ public class TestReactMenuControl extends TestCase {
 		assertTrue("A switch leaves the menu open.", menu.isOpen());
 
 		assertNull(select(menu, "a"));
-		assertFalse("An alternative closes the menu.", menu.isOpen());
+		assertFalse("An entry of the first level closes the menu.", menu.isOpen());
 		assertEquals(List.of("t", "a"), _selected);
+	}
+
+	/** An alternative on a page leaves the menu open, as a switch does; an entry of the first level closes it. */
+	public void testAnAlternativeOnAPageLeavesTheMenuOpen() {
+		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null,
+			List.of(MenuEntry.item("out", "Log out"), MenuEntry.page("page:0", "Theme", "Dark"),
+				MenuEntry.item("dark", "Dark").onPage("page:0"), MenuEntry.item("light", "Light").onPage("page:0")),
+			itemId -> _selected.add(itemId), () -> {
+				// Not observed.
+			});
+		menu.open();
+
+		assertNull(select(menu, "light"));
+		assertTrue("An alternative on a page leaves the menu open.", menu.isOpen());
+
+		assertNull(select(menu, "out"));
+		assertFalse("An entry of the first level closes the menu.", menu.isOpen());
+		assertEquals(List.of("light", "out"), _selected);
 	}
 
 }

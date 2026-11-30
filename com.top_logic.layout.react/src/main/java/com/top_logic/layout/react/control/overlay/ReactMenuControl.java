@@ -336,6 +336,15 @@ public class ReactMenuControl extends ReactControl {
 		}
 
 		/**
+		 * Whether choosing this entry leaves the menu open: a {@link #toggle() switch}, and every entry
+		 * on a {@link EntryType#PAGE page}, which carries only choices - the menu stays on the page, and
+		 * the choice in force follows.
+		 */
+		public boolean keepsMenuOpen() {
+			return toggle || page != null;
+		}
+
+		/**
 		 * A copy of this entry shown on the {@link EntryType#PAGE page} with the given ID.
 		 */
 		public MenuEntry onPage(String pageId) {
@@ -386,7 +395,7 @@ public class ReactMenuControl extends ReactControl {
 	 * An item that is displayed as {@link MenuEntry#disabled() disabled} is not selected, whatever
 	 * the client sends: the selection is refused with the item's {@link MenuEntry#state() state}.
 	 * So is an ID that belongs to no item, a {@link EntryType#PAGE page} included. Otherwise the
-	 * menu closes - a {@link MenuEntry#toggle() switch} leaves it open - and the
+	 * menu closes - a choice on a page, a {@link MenuEntry#keepsMenuOpen() switch} included, leaves it open - and the
 	 * {@link #setSelectHandler(Consumer) select handler} runs; its failure is the failure of the
 	 * selection.
 	 * </p>
@@ -399,8 +408,8 @@ public class ReactMenuControl extends ReactControl {
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
 		}
-		// A switch leaves the menu open, so that several can be set in one visit.
-		if (!entry.toggle()) {
+		// A choice on a page leaves the menu open, so that several can be set in one visit.
+		if (!entry.keepsMenuOpen()) {
 			close();
 		}
 		_selectHandler.accept(itemId);

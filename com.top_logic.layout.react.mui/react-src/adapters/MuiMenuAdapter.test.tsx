@@ -337,7 +337,7 @@ describe('TLMenu pages as MUI Menu', () => {
     expect(screen.getByRole('menuitem', { name: /^Theme/ }).textContent).toBe('Theme System');
   });
 
-  it('opens a page on a click with its way back first and the focus on its first item, sending nothing', async () => {
+  it('opens a page on a click with its way back first and the focus on the alternative in force, sending nothing', async () => {
     const sent = mountPages();
 
     await userEvent.click(screen.getByRole('menuitem', { name: /^Theme/ }));
@@ -345,8 +345,35 @@ describe('TLMenu pages as MUI Menu', () => {
 
     expect(shown()).toEqual(['Theme', 'Hell', 'System']);
     expect(screen.getAllByRole('menuitem')[0].querySelector('i.fa-chevron-left')).not.toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Hell' }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'System' }));
+    expect(screen.getByRole('menuitem', { name: 'System' }).getAttribute('tabindex')).toBe('0');
+    expect(screen.getByRole('menuitem', { name: 'Hell' }).getAttribute('tabindex')).toBe('-1');
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('puts the focus on the first item of a page when none is in force, and a switch is none', async () => {
+    mountMenu({ items: PAGE_ITEMS.map(item => item.id === '1:system' || item.id === '2:normal'
+      ? { ...item, active: false } : item.id === '3:zebra' ? { ...item, active: true } : item) as MenuStateJson.Entry[] });
+
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Theme/ }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Hell' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Darstellung' }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Normal' }));
+  });
+
+  it('keeps the space of an icon in front of the rows opening a page when an item of the first level has an icon', () => {
+    mountMenu({ items: PAGE_ITEMS.map(item => item.id === '0:logout' ? { ...item, icon: IMAGE_COPY } : item) as MenuStateJson.Entry[] });
+
+    for (const name of [/^Theme/, 'Darstellung']) {
+      expect(screen.getByRole('menuitem', { name }).querySelector('.MuiListItemIcon-root')).not.toBeNull();
+    }
+  });
+
+  it('keeps no space of an icon in front of a row opening a page when no item of the first level has one', () => {
+    mountPages();
+
+    expect(screen.getByRole('menuitem', { name: /^Theme/ }).querySelector('.MuiListItemIcon-root')).toBeNull();
   });
 
   it('opens a page with the right arrow on its row, and only there', async () => {

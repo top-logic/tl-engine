@@ -215,6 +215,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	/** What to run when the tree changed, see {@link #addStructureListener(Runnable)}. */
 	private final List<Runnable> _structureListeners = new ArrayList<>();
 
+	/** What to run before the tree is built anew, see {@link #addRebuildListener(Runnable)}. */
+	private final List<Runnable> _rebuildListeners = new ArrayList<>();
+
 	/** The registrations of this listener for the displayed objects, by their identity. */
 	private final Map<ObjectKey, Registration> _observed = new HashMap<>();
 
@@ -385,6 +388,34 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		for (Runnable listener : new ArrayList<>(_structureListeners)) {
 			listener.run();
 		}
+	}
+
+	/**
+	 * Registers what to run before the tree is built anew, while the display still shows the tree
+	 * built so far.
+	 *
+	 * <p>
+	 * A tree built anew has nodes of its own, which open what the tree built so far opened only
+	 * where it is built from the same root object. A listener learns here what the display shows
+	 * before that is lost; the {@link #addStructureListener(Runnable) structure listeners} are told
+	 * about the tree built anew afterwards.
+	 * </p>
+	 *
+	 * @param listener
+	 *        What to run, see {@link #removeRebuildListener(Runnable)}.
+	 */
+	public void addRebuildListener(Runnable listener) {
+		_rebuildListeners.add(listener);
+	}
+
+	/**
+	 * Drops a listener registered by {@link #addRebuildListener(Runnable)}.
+	 *
+	 * @param listener
+	 *        The listener to drop.
+	 */
+	public void removeRebuildListener(Runnable listener) {
+		_rebuildListeners.remove(listener);
 	}
 
 	/**
@@ -956,6 +987,10 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * </p>
 	 */
 	private void reEvaluateTree() {
+		for (Runnable listener : new ArrayList<>(_rebuildListeners)) {
+			listener.run();
+		}
+
 		DefaultTreeUINode oldRoot = _treeModel.getRoot();
 		Object newRoot = _rootFunction.apply(readChannelValues());
 		boolean rootChanged = !Objects.equals(newRoot, oldRoot.getBusinessObject());

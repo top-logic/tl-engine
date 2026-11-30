@@ -46,7 +46,24 @@ The page fills the whole screen of a phone, also behind the notch and the home i
 - the content of the shell at its sides, and at the bottom when the shell has no footer; the shell at the top when it has no header. A sidebar that is the content of the shell extends its rail into this area, so that the rail goes to the edge and its items do not;
 - a drawer at the edge of the browser window, a maximized window, the margin of a window that is not maximized, the snackbar, a floating action button at the browser window, the full-screen image view and the login backdrop.
 
-On a device without such areas, all values are 0 and nothing changes. There is no configuration. An element of the application in the `header` or `footer` slot that is not the app bar or the bottom bar keeps its area at the top or at the bottom free itself. The Material UI renderer (`com.top_logic.layout.react.mui`) keeps the areas free in its app bar, maximized window, snackbar and floating action button in the same way. A stylesheet of an application that puts an element of its own at an edge of the screen does the same, for example `padding-bottom: max(var(--tl-space-sm), env(safe-area-inset-bottom))` for a bar at the bottom.
+**On by default.** This is on for each application that shows the React UI through `ViewServlet`. There is no configuration and no switch. Only a browser that reports safe areas gives values that are not 0, for example Safari on an iPhone and Chrome on an Android phone with a camera cutout in the screen. On a desktop and on a device without such areas, all values are 0 and nothing changes. The classic UI keeps its own viewport meta tag and does not change.
+
+**An application that does nothing** gets pages that fill the whole screen, and the shipped elements of the list above keep the safe areas free. The Material UI renderer (`com.top_logic.layout.react.mui`) keeps the areas free in its app bar, maximized window, snackbar and floating action button in the same way.
+
+**An element of the application at an edge of the screen** can be below the notch or the home indicator: a bar of its own with `position: fixed`, or an element in the `header` or `footer` slot of the shell that is not the app bar or the bottom bar. Its stylesheet keeps the area free with `env()`, and its background can go to the edge. There is no design token for the insets. `max()` keeps the usual padding where an inset is 0:
+
+```css
+.my-app-toolbar {
+	position: fixed;
+	inset-inline: 0;
+	bottom: 0;
+	padding-bottom: max(var(--tl-space-sm), env(safe-area-inset-bottom));
+	padding-left: max(var(--tl-space-md), env(safe-area-inset-left));
+	padding-right: max(var(--tl-space-md), env(safe-area-inset-right));
+}
+```
+
+**See it in a desktop browser.** The device mode of Chrome DevTools (for example "iPhone 12 Pro") sets the size of the screen, but no safe areas. Set them with the protocol of DevTools: open the command menu (Ctrl+Shift+P, on macOS Cmd+Shift+P), run "Show Protocol monitor", and send the command `Emulation.setSafeAreaInsetsOverride` with the parameters `{"insets": {"top": 47, "bottom": 34}}` (an iPhone held upright) or `{"insets": {"left": 47, "right": 47, "bottom": 21}}` (held sideways). The app bar then has 47 px more at the top, and its buttons start below that area. The parameters `{"insets": {}}` remove the areas again. On a Mac with Xcode, Safari in the iOS Simulator shows the real areas.
 
 ## The sidebar: item kinds, badges and the rail chrome
 

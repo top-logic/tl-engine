@@ -43,6 +43,12 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	/** Name of the attribute that declares the default namespace, and prefix of a declaration. */
 	private static final String XMLNS = "xmlns";
 
+	/**
+	 * Name of the element that the browser reading appends to the text, see
+	 * {@link #checkBrowserReading(String)}.
+	 */
+	private static final String END_PROBE = "tl-end-probe";
+
 	private static final Pattern ENTITY_PATTERN = Pattern.compile("&([a-zA-Z]+);");
 
 	/**
@@ -177,11 +183,23 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * part. For the browser, a name with a prefix names no element and no attribute that has a
 	 * function in the page. The attributes of such an element are checked as all others.
 	 * </p>
+	 *
+	 * <p>
+	 * The text must end in the state in which it starts, so that it ends where the next text of
+	 * the page starts. Therefore, the text is read with an element after it, which the browser
+	 * must build as an element: the text must not end inside a tag, a comment or raw text.
+	 * </p>
 	 */
 	private void checkBrowserReading(String html) throws I18NException {
-		Document document = Jsoup.parse(html, Parser.htmlParser().setTrackPosition(true));
+		Document document =
+			Jsoup.parse(html + "<" + END_PROBE + ">", Parser.htmlParser().setTrackPosition(true));
+		boolean endProbeBuilt = false;
 		for (Element element : document.getAllElements()) {
 			if (element == document) {
+				continue;
+			}
+			if (element.nameIs(END_PROBE) && element.sourceRange().startPos() == html.length()) {
+				endProbeBuilt = true;
 				continue;
 			}
 			String name = element.normalName();
@@ -199,6 +217,9 @@ class WhiteListHTMLChecker implements HTMLChecker {
 				}
 				checkAttribute(tag, localName(attributeName), attribute.getValue());
 			}
+		}
+		if (!endProbeBuilt) {
+			throw new UnsafeHTMLException(I18NConstants.OPEN_END);
 		}
 	}
 

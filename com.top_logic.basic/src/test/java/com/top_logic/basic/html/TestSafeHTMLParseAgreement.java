@@ -110,6 +110,18 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
+	 * A text must not end inside a tag, a comment or raw text, so that it does not take a following
+	 * text of the page into it.
+	 */
+	public void testOpenEnd() {
+		assertRefused("<p><![CDATA[><!--]]></p>");
+		assertRefused("<p>a</p><!-- b");
+		assertDisplayRefused("<p>a</p><!-- b");
+		assertDisplayRefused("<p>a</p><p title=\"b");
+		assertDisplayRefused("<p>a</p><?x a='><!--'?>");
+	}
+
+	/**
 	 * A link is checked as the URL parser of the browser reads it: it removes tab and line breaks,
 	 * and leading spaces.
 	 */

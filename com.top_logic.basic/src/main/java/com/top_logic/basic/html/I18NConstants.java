@@ -28,6 +28,8 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey1 MISSING_END_TAG;
 
+	public static ResKey OPEN_END;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

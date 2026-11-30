@@ -625,6 +625,31 @@ public class TestControlStateSchema extends TestCase {
 	}
 
 	/**
+	 * A page row sends its title and value, the entries on the page name it; an entry of the first
+	 * level sends no {@code page}.
+	 */
+	public void testMenuPages() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.page("page:0", "Theme", "Dark"),
+			MenuEntry.item("0:0", "Dark").onPage("page:0"),
+			MenuEntry.item("1:0", "About")),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		Map<?, ?> state = state(control);
+		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
+		List<?> items = (List<?>) state.get(MenuState.ITEMS__PROP);
+		Map<?, ?> page = (Map<?, ?>) items.get(0);
+		assertEquals("page", page.get(MenuState.Entry.TYPE__PROP));
+		assertEquals("Theme", page.get(MenuState.Entry.LABEL__PROP));
+		assertEquals("Dark", page.get(MenuState.Entry.VALUE__PROP));
+		assertFalse(page.containsKey(MenuState.Entry.PAGE__PROP));
+		assertEquals("page:0", ((Map<?, ?>) items.get(1)).get(MenuState.Entry.PAGE__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.PAGE__PROP));
+	}
+
+	/**
 	 * A destructive entry says so; an ordinary one sends no tone, since an absent tone means the
 	 * default.
 	 */

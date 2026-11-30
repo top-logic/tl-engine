@@ -163,6 +163,32 @@ A label is written as a `<label><en>…</en><de>…</de></label>` child; the `la
 
 Build the items of a nested list with `SidebarElement.createItems(elements, context, site)`, passing the site on unchanged: an item then behaves the same wherever it is written.
 
+## The account menu: preferences as pages
+
+The `<menu id="account-menu">` of `user-menu.view.xml` lists the commands of its `<groups>` first and then the one-decision preferences of the person, which it takes from `<command-sources>`: `<language-commands/>`, `<theme-commands/>`, `<density-commands/>` and `<table-view-commands/>`. Each source offers a choice among alternatives (or, for the tables, switches). Listed one under the other they would make the menu as long as the number of alternatives, so the menu shows a source as a **page**: one row that names the preference and shows the choice in force, and that opens the alternatives in the same menu.
+
+```xml
+<menu id="account-menu">
+    <command-sources>
+        <page><language-commands/></page>
+        <page><theme-commands/></page>
+        <page>
+            <label><en>Appearance</en><de>Darstellung</de></label>
+            <density-commands/>
+            <table-view-commands/>
+        </page>
+    </command-sources>
+</menu>
+```
+
+- **The row** reads *Theme  System ›*: the title of the page, the label of the alternative in force as its value, and a chevron. It has no icon, because a setting is not a command. The value is the label of the first entry on the page that is in force and not a switch; a page offering switches only (the tables) shows no value.
+- **The title** is the `label` of the `<page>`; without one it is the label of the page's only source (*Language*, *Theme*). A page with several sources and no `label` is a configuration error. A page does not nest in a page.
+- **A page without entries is left out together with its row**: a language source with a single language, a theme source with a single theme. The rows of consecutive pages stand together as one section, without a heading.
+- **On the page**, the way back (*‹ Title*) comes first, then the groups of its sources with their headings and entries as they would stand in the first level. A page with one source shows no heading of its own, since the title names it.
+- **A source outside a `<page>`** keeps its heading and entries in the first level, as before. A [same-path overlay](doc:view-layer/overlays) of a module can contribute a source either way, e.g. a `<page>` of its own next to the three above.
+
+Choosing an alternative applies it and closes the menu. A switch (the *Tables* group: striped rows, column lines) applies at once and **leaves the menu open** on its page, showing the new position; this holds for every switch in every menu. The menu opens on the first level each time, keeps its width while it is open, and goes back with *Escape*, the left arrow or a click on the way back; *Escape* on the first level closes it. Which page is shown is the client's alone: the server never learns of it.
+
 ## Login, anonymous sessions and the login view
 
 Every visitor reaches the application under an anonymous session, so who is let in is a question the application answers rather than one the servlet refuses. An application that shows itself to visitors offers the login from its account area: `user-menu.view.xml` offers an anonymous session (`<case test="$currentUser.accountIsAnonymous()">` over the channel `currentUser`) a Login button that opens `login.view.xml` as a dialog, and the parts that are not for visitors are gated in place — `<access-control operation="Administration"/>` on a `<nav-item>`, `<authenticated-only/>` in a command's `<executability>`.

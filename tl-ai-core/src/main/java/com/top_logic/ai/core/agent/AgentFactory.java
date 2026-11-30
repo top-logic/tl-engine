@@ -931,7 +931,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * and every agent gets it without a change to its definition. It is stable, because a run keeps
 	 * its subject for the whole conversation. The agent's own facts come next because they hold for
 	 * every run of that agent, whereas the page's facts hold for this conversation only. A fact that
-	 * cannot be evaluated is dropped with a log line; see {@link AgentFact#evaluate()}.
+	 * cannot be evaluated or has no value gives no line; see {@link AgentFact#evaluate(Object...)}.
 	 * </p>
 	 *
 	 * @param subject

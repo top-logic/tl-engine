@@ -63,6 +63,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -960,7 +961,10 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		for (Fact fact : facts.getFacts()) {
-			_facts.add(new FactSpec(fact.getName(), fact.getStable(), QueryExecutor.compile(fact.getValue())));
+			// Compiled here, so that an expression that does not compile fails the page.
+			AgentFact compiled =
+				new AgentFact(fact.getName(), fact.getStable(), QueryExecutor.compile(fact.getValue()));
+			_facts.add(compiled::evaluate);
 		}
 		for (ChannelRef ref : facts.getInputs()) {
 			_factInputs.add(context.resolveChannel(ref));
@@ -1035,15 +1039,18 @@ public class ChatConversationControl extends ChatControl {
 		}
 	}
 
-	/** Evaluates every fact as the page states it now. */
+	/** Evaluates every fact as the page states it now, without the facts that have no value. */
 	List<EnvironmentFact> currentFacts() {
 		Object[] arguments = new Object[_factInputs.size()];
 		for (int n = 0; n < arguments.length; n++) {
 			arguments[n] = _factInputs.get(n).get();
 		}
 		List<EnvironmentFact> out = new ArrayList<>(_facts.size());
-		for (ContextEntry fact : _facts) {
-			out.add(new EnvironmentFact(fact.name(), fact.evaluate(arguments), fact.stable()));
+		for (ContextEntry entry : _facts) {
+			EnvironmentFact fact = entry.evaluate(arguments);
+			if (fact != null) {
+				out.add(fact);
+			}
 		}
 		return List.copyOf(out);
 	}
@@ -1172,48 +1179,21 @@ public class ChatConversationControl extends ChatControl {
 	 * One line this page states about the situation, whoever wrote it.
 	 *
 	 * <p>
-	 * Two implementations - a host's {@code <fact>} and the {@code <selection/>} - because they are
-	 * one thing to everything downstream: a message sent in the chat is told both, and the
-	 * harness sorts them into the system prompt or the turn by {@link #stable()} alone.
+	 * Two kinds - a host's {@code <fact>} and the {@code <selection/>} - because they are one thing
+	 * to everything downstream: a message sent in the chat is told both, and the harness sorts them
+	 * into the system prompt or the turn by {@link EnvironmentFact#stable()} alone.
 	 * </p>
 	 */
 	private interface ContextEntry {
 
-		/** What the fact is called in front of the model. */
-		String name();
-
-		/** Whether the value holds for the whole conversation. */
-		boolean stable();
-
 		/**
-		 * The value as it stands now.
+		 * The fact as it stands now, or <code>null</code> when it has no value: a line without a
+		 * value tells the model nothing.
 		 *
 		 * @param arguments
 		 *        The current values of the {@code <context>} inputs, in configured order.
 		 */
-		String evaluate(Object[] arguments);
-	}
-
-	/**
-	 * One compiled {@code <fact>}.
-	 *
-	 * <p>
-	 * A fact that throws is sent as an empty value rather than taking the page down: a mistyped
-	 * expression costs the agent one line of context, and the user is in the middle of a sentence.
-	 * </p>
-	 */
-	private record FactSpec(String name, boolean stable, QueryExecutor value) implements ContextEntry {
-
-		@Override
-		public String evaluate(Object[] arguments) {
-			try {
-				return label(value.execute(arguments));
-			} catch (RuntimeException ex) {
-				Logger.warn("Chat context fact '" + name + "' could not be evaluated: " + ex.getMessage(),
-					ex, ChatConversationControl.class);
-				return "";
-			}
-		}
+		EnvironmentFact evaluate(Object[] arguments);
 	}
 
 	/**
@@ -1224,27 +1204,28 @@ public class ChatConversationControl extends ChatControl {
 	 * of the {@code <context>} inputs - a page states a selection without writing a {@code <context>}
 	 * at all.
 	 * </p>
+	 *
+	 * <p>
+	 * Never stable: what the user has selected is the value that changes most often in a
+	 * conversation, and the environment block has to stay byte-identical across its turns.
+	 * </p>
 	 */
 	private record SelectionSpec(String name, ViewChannel channel, QueryExecutor naming)
 			implements ContextEntry {
 
 		@Override
-		public boolean stable() {
-			// Never. What the user has selected is the value that changes most often in a
-			// conversation, and the environment block has to stay byte-identical across its turns.
-			return false;
-		}
-
-		@Override
-		public String evaluate(Object[] arguments) {
+		public EnvironmentFact evaluate(Object[] arguments) {
+			String value;
 			try {
-				return ChatSelection.describe(channel.get(),
+				value = ChatSelection.describe(channel.get(),
 					naming == null ? null : object -> label(naming.execute(object)));
 			} catch (RuntimeException ex) {
+				// The same rule as for a fact: no value, no line.
 				Logger.warn("The chat could not state the selection '" + name + "': " + ex.getMessage(),
 					ex, ChatConversationControl.class);
-				return "";
+				return null;
 			}
+			return new EnvironmentFact(name, value, false);
 		}
 	}
 

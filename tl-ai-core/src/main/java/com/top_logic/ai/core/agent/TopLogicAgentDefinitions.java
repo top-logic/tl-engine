@@ -327,9 +327,9 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		 * that no person starts.
 		 *
 		 * <p>
-		 * The account must be an agent account. Only an administrator changes the configuration of
-		 * the agents, so only an administrator links an agent to its account. A stored agent of the
-		 * same name has its own link and does not take this one.
+		 * The account must be an agent account. The framework wiring tool of the agents changes the
+		 * tools, the skills and the delegations of a configured agent, but not this link. A stored
+		 * agent of the same name has its own link and does not take this one.
 		 * </p>
 		 */
 		@Name(ACCOUNT)

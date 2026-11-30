@@ -9,6 +9,13 @@
   display: flex;
   flex-direction: column;
 }
+
+/* Die gleitende Seite (tl-menu__page) ragt beim Ankommen seitlich über: keine waagrechte Scrollleiste. Die Einträge
+   schneiden mit Ellipse ab, es gibt nichts, das waagrecht rollen müsste. Zwei Klassen, weil popover.css im Bündel nach
+   menu.css steht und sein overflow: auto sonst gewinnt. */
+.tl-popover.tl-menu {
+  overflow-x: hidden;
+}
 .tl-menu[hidden] { display: none; }
 
 /* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */
@@ -79,6 +86,35 @@
   pointer-events: none;
 }
 
+/* Ein Eintrag, der eine Seite weiter führt (U88): Beschriftung links, am Zeilenende der Wert leise und das Chevron.
+   Fläche, Zeigen, Drücken und Fokus kommen vom Eintrag; der Modifier malt keine eigene. Wert und Chevron schrumpfen nicht,
+   die Beschriftung gibt nach (Ellipse). Das Chevron ist ein Icon mit tl-icon-sm in der Farbe des Griffs. */
+.tl-menu__item--nav .tl-menu__value {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--tl-text-secondary);
+  white-space: nowrap;
+}
+
+.tl-menu__item--nav .tl-menu__chevron,
+.tl-menu__item--back .tl-menu__chevron {
+  flex-shrink: 0;
+  color: var(--tl-icon-secondary);
+}
+
+/* Eine Seite hinter einer Wahlzeile (U88): die Einträge der Ebene in einer Spalte. Ankommend gleitet sie wie ein Schritt des
+   Wizards (slide.css); nur die ankommende Ebene bewegt sich. Zurück ist das Zustandswort backward. Unter reduzierter
+   Bewegung gilt die globale Regel aus base.css. */
+.tl-menu__page {
+  display: flex;
+  flex-direction: column;
+  animation: tl-slide-in-forward var(--tl-duration-slow) var(--tl-easing-entrance);
+}
+
+.tl-menu__page[data-tl-state~="backward"] {
+  animation-name: tl-slide-in-backward;
+}
+
 .tl-menu__label {
   flex: 1 1 auto;
   min-width: 0;
@@ -93,7 +129,9 @@
 }
 
 .tl-menu > .tl-divider,
-.tl-menu > .tl-menu__separator {
+.tl-menu > .tl-menu__separator,
+.tl-menu__page > .tl-divider,
+.tl-menu__page > .tl-menu__separator {
   margin-block: var(--tl-space-2xs);
 }
 

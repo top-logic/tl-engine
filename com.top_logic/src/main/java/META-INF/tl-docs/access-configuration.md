@@ -476,6 +476,11 @@ a TL-Script function computes the access parent (`ScriptAccessParent`, module `t
 - A failure of the function denies access and is logged as an error.
 - The function is evaluated without access checks: it can navigate through objects the user may
   not read, and it does not recurse into the check it is part of.
+- The function is evaluated once per object and interaction (request), whichever operations and
+  persons are checked; a `<referer>` searches the referring objects once as well
+  (`AccessParentMemo`). A new commit, uncommitted changes of the running transaction, or an object
+  not committed yet let it be evaluated again. A function must therefore depend on the object
+  only, never on the current user or the time.
 - A check that depends on no concrete object (the commands of a type) counts a type with a
   computed access parent as accessible, since the types of its parents are unknown; the check of
   each object follows the function.

@@ -101,7 +101,7 @@ public class ChatProcessor {
 
 	/**
 	 * Per-turn chat UI choices: which agent to run, which model to use, and which MCP servers to
-	 * attach.
+	 * attach - and, for a sender without a chat page, which object the run is about.
 	 *
 	 * @param agent
 	 *        Agent name, or {@code null}/{@code blank} for the configured entry-point.
@@ -114,12 +114,17 @@ public class ChatProcessor {
 	 * @param effort
 	 *        Thinking / reasoning effort chosen for this turn, or {@code null} to leave the model's
 	 *        own setting alone.
+	 * @param subject
+	 *        The object the run is about, or {@code null} for the subject of the chat session. A chat
+	 *        page states its subject on the session when it creates it; a sender that may have no
+	 *        session - a scheduled {@link com.top_logic.ai.chat.sched.AgentTask} that records none -
+	 *        states it here. The run has the subject only if its account may read it.
 	 */
 	public record ChatRunOptions(String agent, String model, boolean mcpOverride, List<String> mcpServers,
-			String effort) {
+			String effort, TLObject subject) {
 
 		/** No UI overrides. */
-		public static final ChatRunOptions DEFAULT = new ChatRunOptions(null, null, false, List.of(), null);
+		public static final ChatRunOptions DEFAULT = new ChatRunOptions(null, null, false, List.of(), null, null);
 
 		/**
 		 * Canonicalizes null lists so callers never have to null-check {@link #mcpServers()}.
@@ -128,9 +133,15 @@ public class ChatProcessor {
 			mcpServers = mcpServers != null ? List.copyOf(mcpServers) : List.of();
 		}
 
+		/** Options about the subject of the chat session, for the chat UI. */
+		public ChatRunOptions(String agent, String model, boolean mcpOverride, List<String> mcpServers,
+				String effort) {
+			this(agent, model, mcpOverride, mcpServers, effort, null);
+		}
+
 		/** Options without an effort level, for callers that do not offer the setting. */
 		public ChatRunOptions(String agent, String model, boolean mcpOverride, List<String> mcpServers) {
-			this(agent, model, mcpOverride, mcpServers, null);
+			this(agent, model, mcpOverride, mcpServers, null, null);
 		}
 	}
 
@@ -146,9 +157,14 @@ public class ChatProcessor {
 	 *        Agent, model and MCP choices.
 	 * @param facts
 	 *        What the page stated.
+	 * @param sessionId
+	 *        The chat the message was sent in.
+	 * @param subject
+	 *        What the run of the message was about, as the send read it; <code>null</code> for
+	 *        nothing.
 	 */
 	record LastSend(WeakReference<TLSubSessionContext> userSession, ChatRunOptions options,
-			List<EnvironmentFact> facts) {
+			List<EnvironmentFact> facts, String sessionId, TLObject subject) {
 		// Plain data.
 	}
 
@@ -383,7 +399,8 @@ public class ChatProcessor {
 			}
 
 			// Build ToolContext with real security, approval, and transaction scope
-			ToolContext toolContext = buildToolContext(interactionStore, taskTracker, chatState, cancellationToken);
+			ToolContext toolContext =
+				buildToolContext(interactionStore, taskTracker, chatState, state.getSubject(), cancellationToken);
 
 			// Run the agent chosen in the chat UI, or - when the request names none - the one this
 			// account may run. Resolved exactly as the chat's capabilities report it and as the pre-check
@@ -625,7 +642,12 @@ public class ChatProcessor {
 			taskId = state.getCurrentTaskId();
 		}
 
-		prepareRun(tracker, state, options != null ? options : ChatRunOptions.DEFAULT, facts, spendReading);
+		ChatRunOptions runOptions = options != null ? options : ChatRunOptions.DEFAULT;
+		// Read here, on the thread of the send, and handed to the run as a value: the run's thread may
+		// see an older state of a session that was created just before the send.
+		TLObject subject = runOptions.subject() != null ? runOptions.subject()
+			: sessionSubject(sessionId, tracker.getSessionOwner());
+		prepareRun(tracker, state, runOptions, facts, subject, spendReading);
 
 		// Create ConversationLog Turn before submitting background task
 		String messageText = userMessage != null ? userMessage.trim() : "";
@@ -664,7 +686,8 @@ public class ChatProcessor {
 		// worker takes it and finds the token cancelled.
 		state.getCancellationToken().onCancel(() -> ChatRunExecutor.stopWatching(future));
 
-		tracker.setLastSend(new LastSend(new WeakReference<>(window), state.getRunOptions(), state.getFacts()));
+		tracker.setLastSend(new LastSend(new WeakReference<>(window), state.getRunOptions(), state.getFacts(),
+			sessionId, state.getSubject()));
 		SubagentWaker waker = tracker.getSessionManager().getSubagentWaker(sessionId);
 		if (waker != null) {
 			waker.userSent();
@@ -743,7 +766,12 @@ public class ChatProcessor {
 			state = registerRun(tracker, chat, sessionId, true);
 			taskId = state.getCurrentTaskId();
 		}
-		prepareRun(tracker, state, last.options(), last.facts(), spendReading);
+		// The subject the last send read for this chat. Only when the window has sent nothing in this
+		// chat since it showed another one, the session is asked here; it was created long before
+		// the run whose subagents report now, so this thread sees it.
+		TLObject subject = sessionId.equals(last.sessionId()) ? last.subject()
+			: sessionSubject(sessionId, tracker.getSessionOwner());
+		prepareRun(tracker, state, last.options(), last.facts(), subject, spendReading);
 
 		ConversationLog convLog = chat.log();
 		convLog.startTurn().setUserParts(List.of());
@@ -805,15 +833,28 @@ public class ChatProcessor {
 
 	/** Hands a registered run what it is started with. */
 	private static void prepareRun(TaskProgressTracker tracker, AIProcessingState state, ChatRunOptions options,
-			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading) {
+			List<EnvironmentFact> facts, TLObject subject, RunLimits.SpendReading spendReading) {
 		state.setRunOptions(options);
 		state.setFacts(facts);
+		state.setSubject(subject);
 		state.setSpendReading(spendReading);
 		// Read here, on the request thread and in the acting account's context, and only once per
 		// conversation: they go into the environment block, which has to stay byte-identical
 		// across the turns of one conversation. See ChatSessionManager.getMemories.
 		state.setMemories(
 			tracker.getSessionManager().getMemories(state.getSessionId(), tracker.getSessionOwner()));
+	}
+
+	/**
+	 * The subject of the given chat session, or <code>null</code> if the given account may not read
+	 * the session.
+	 */
+	private static TLObject sessionSubject(String sessionId, Person person) {
+		if (sessionId == null) {
+			return null;
+		}
+		return ChatHistoryService.findAccessibleSession(sessionId, person,
+			SimpleBoundCommandGroup.READ) instanceof AgentSession session ? session.getSubject() : null;
 	}
 
 	/** Takes the turn just opened out of the log again, for a run that is not going to fill it. */
@@ -1006,12 +1047,19 @@ public class ChatProcessor {
 	 * </p>
 	 *
 	 * <p>
+	 * The run is about {@code subject}, if the user may read it.
+	 * </p>
+	 *
+	 * <p>
 	 * Package-visible rather than private so a test can ask what a tracker's runs are given; it has
 	 * one production caller, {@link #runInternal}.
 	 * </p>
+	 *
+	 * @param subject
+	 *        The object the run is about, as the send captured it; <code>null</code> for none.
 	 */
 	static ToolContext buildToolContext(UserInteractionStore interactionStore,
-			TaskProgressTracker taskTracker, ChatState chat, CancellationToken cancellationToken) {
+			TaskProgressTracker taskTracker, ChatState chat, TLObject subject, CancellationToken cancellationToken) {
 		// The run's own chat decides, not the one the window shows by the time the run starts - and
 		// it decides at every call, so the switch reaches the turn that is running (#943).
 		ApprovalCallback approvalCallback = new ChatApprovalCallback(interactionStore, chat);
@@ -1029,7 +1077,7 @@ public class ChatProcessor {
 		boolean unattended = taskTracker.isUnattended();
 		RunEntryPoint entryPoint = unattended ? RunEntryPoint.SCHEDULED : RunEntryPoint.CHAT;
 		SecurityContext security = RunSecurity.contextFor(
-			new RunPrincipal(TLContext.currentUser(), entryPoint, unattended, chat.sessionId()));
+			new RunPrincipal(TLContext.currentUser(), entryPoint, unattended, chat.sessionId(), subject));
 		ToolContext context = new ToolContext(
 			security, approvalCallback, new TransactionScope(cancellationToken),
 			chat.approvedTools(), cancellationToken);
@@ -1475,6 +1523,8 @@ public class ChatProcessor {
 
 		private volatile List<EnvironmentFact> _facts = List.of();
 
+		private volatile TLObject _subject;
+
 		/** The send's reading of the account's spend, which the run start takes over. */
 		private volatile RunLimits.SpendReading _spendReading;
 
@@ -1729,6 +1779,19 @@ public class ChatProcessor {
 		/** Captures the page's facts before the background task starts. */
 		public void setFacts(List<EnvironmentFact> facts) {
 			_facts = facts == null ? List.of() : List.copyOf(facts);
+		}
+
+		/**
+		 * The object the run is about, captured at send time; <code>null</code> for none. Not yet
+		 * checked: the run's security context drops it if the user may not read it.
+		 */
+		TLObject getSubject() {
+			return _subject;
+		}
+
+		/** @see #getSubject() */
+		void setSubject(TLObject subject) {
+			_subject = subject;
 		}
 
 		/**

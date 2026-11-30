@@ -212,7 +212,7 @@ public final class HeadlessResearch {
 		CancellationToken cancellation = new CancellationToken();
 		ToolContext context = new ToolContext(
 			RunSecurity.contextFor(new RunPrincipal(owner, RunEntryPoint.SCRIPT, true,
-				ExecutionRecorder.conversationIdOf(session))),
+				ExecutionRecorder.conversationIdOf(session), null)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellation), cancellation).unattended();
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {

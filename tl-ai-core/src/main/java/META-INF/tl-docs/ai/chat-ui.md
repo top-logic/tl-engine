@@ -160,7 +160,7 @@ public class TaskBackendResolver implements ConversationBackendResolver {
 }
 ```
 
-The subject stands on the session before its first run asks: `<chat-conversation subject="…">` offers its channel to its chat while it is displayed, and the first `send` of a conversation creates its session with what stands there, before the message goes. A conversation can also be started on the server, from a command - `chatStart(chatId, subject, text)` (`ChatStart`) creates the session about `subject` and sends `text` through the chat `chatId` of the window, as if typed there; written to that chat's `input` channel, the session shows the run while it is written.
+The subject stands on the session before its first run asks: `<chat-conversation subject="…">` offers its channel to its chat while it is displayed, and the first `send` of a conversation creates its session with what stands there, before the message goes. Every run of the conversation is about that object: the model reads it in the environment block of the run if the user may read it ([the subject of a run](doc:ai/environment#the-subject-of-a-run)). A conversation can also be started on the server, from a command - `chatStart(chatId, subject, text)` (`ChatStart`) creates the session about `subject` and sends `text` through the chat `chatId` of the window, as if typed there; written to that chat's `input` channel, the session shows the run while it is written.
 
 A page on which every conversation has an object of its own that comes into being with it - a task created by its first message - gives the element a factory for the subject and the type it creates:
 

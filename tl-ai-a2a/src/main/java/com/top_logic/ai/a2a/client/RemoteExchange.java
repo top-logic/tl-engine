@@ -72,7 +72,8 @@ public final class RemoteExchange {
 	 * @param conversationId
 	 *        The local conversation, or <code>null</code>.
 	 * @param subject
-	 *        The local conversation's subject, remembered with the context id, or <code>null</code>.
+	 *        The subject of the local run, remembered with the context id, or <code>null</code>. Only
+	 *        a subject the run's account may read: its label is sent to the peer.
 	 * @param subjectLabel
 	 *        The subject's label, sent to the peer, or <code>null</code>.
 	 * @param runId
@@ -253,7 +254,7 @@ public final class RemoteExchange {
 	private Outcome exchange(RemoteAgent agent, Map<String, Object> message, Outcome outcome)
 			throws IOException, InterruptedException {
 		message.put("metadata", Json.map(A2AJson.CALLER_METADATA, Json.map("app", _caller.app(), "agent", _caller.agent(),
-			"conversationId", _caller.conversationId(), "subject", _caller.subjectLabel())));
+			"conversationId", _caller.conversationId(), A2AJson.SUBJECT_METADATA, _caller.subjectLabel())));
 		outcome._agent = agent.name();
 		outcome._contextId = Json.str(message, "contextId");
 		outcome._taskId = Json.str(message, "taskId");

@@ -53,6 +53,7 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
@@ -64,6 +65,7 @@ import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
+import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.TLContextManager;
 
@@ -79,6 +81,13 @@ import com.top_logic.util.TLContextManager;
  * <li>The run acts as the calling account ({@link RunEntryPoint#A2A}), and it is a background run:
  * the grants of the account and the {@code <background-allowlist>} bound its tools, also for an
  * administrator account. See {@link #toolContext}.</li>
+ * <li>The subject of a context is what the {@link A2ASubjectResolver}s find, else the subject
+ * remembered for the context. It is a statement, not yet a disclosure: each run states it, and
+ * {@link RunSecurity} keeps it only if the calling account may read it. Only that checked subject
+ * reaches the agent (in the environment block of its run), the answer and the artifact
+ * contributors. The session gets no subject: a role rule over the subject of a session would open
+ * the transcript of the run to each reader of the object. The checked subject is kept in the
+ * session's metadata instead, so that the context has it again after a restart.</li>
  * </ul>
  */
 public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
@@ -87,6 +96,12 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 
 	/** How many tasks a context keeps in its session's metadata. */
 	private static final int MAX_PERSISTED_TASKS = 100;
+
+	/**
+	 * Entry of the {@code a2a} metadata that holds the identifier of the checked subject of a
+	 * context, for {@link #restore}.
+	 */
+	private static final String SUBJECT_ID = "subjectId";
 
 	private final A2AService _service;
 
@@ -129,6 +144,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 
 		AgentSession _session;
 
+		/** The subject stated for the context; each run checks it again for the calling account. */
 		TLObject _subject;
 
 		/** The {@code a2a} object of the session's metadata: context, agent, caller, peer, tasks. */
@@ -219,13 +235,19 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			}
 			AgentSession session = context._session != null ? context._session
 				: createSession(store, person, task, agent, context, metadata, text);
-			persist(task, context);
 
-			ToolContext toolContext =
-				toolContext(person, agent.getAllowWrites(), ExecutionRecorder.conversationIdOf(session), token);
+			ToolContext toolContext = toolContext(person, agent.getAllowWrites(),
+				ExecutionRecorder.conversationIdOf(session), context._subject, token);
+			TLObject subject = toolContext.security().principal().subject();
+			if (subject != null) {
+				task.putMetadata(A2AJson.SUBJECT_METADATA, label(subject));
+				rememberForRestart(context, subject);
+			}
+			_service.contexts().rememberSubject(context._contextId, subject);
+			persist(task, context);
 			run[0] = toolContext;
 
-			String prompt = header(message, task.peer(), context._subject) + text;
+			String prompt = header(message, task.peer()) + text;
 			context._conversation.add(new UserMessage(A2AJson.newId(), Instant.now(),
 				List.<ContentPart> of(new TextContent(prompt))));
 			context._log.startTurn()
@@ -247,7 +269,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				HistoryUtils.updateSessionRevision();
 			}
 			context._toolRegistry = ToolRegistryReloadFlag.consume() ? null : result.registry();
-			finish(task, agent, context, result, token, text);
+			finish(task, agent, context, subject, result, token, text);
 		} finally {
 			try {
 				persist(task, context);
@@ -282,14 +304,19 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 * </p>
 	 *
 	 * <p>
+	 * The run states the given subject; {@link RunSecurity} keeps it in the principal of the
+	 * context only if the account may read it.
+	 * </p>
+	 *
+	 * <p>
 	 * Package-visible rather than private so a test can ask what an A2A run is given; it has one
 	 * production caller, {@link #run}.
 	 * </p>
 	 */
 	static ToolContext toolContext(Person person, boolean allowWrites, String conversationId,
-			CancellationToken token) {
+			TLObject subject, CancellationToken token) {
 		SecurityContext security = RunSecurity.contextFor(
-			new RunPrincipal(person, RunEntryPoint.A2A, true, conversationId));
+			new RunPrincipal(person, RunEntryPoint.A2A, true, conversationId, subject));
 		return new ToolContext(allowWrites ? security : new WriteGuard(security),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(token), token);
 	}
@@ -351,13 +378,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		A2ASubjectResolver.Request request = new A2ASubjectResolver.Request(agent.getPath(), agent.getAgent(),
 			task.contextId(), task.owner(), peer, metadata, text, remembered);
 		TLObject resolved = A2AService.ask(_service.subjectResolvers(), resolver -> resolver.resolveSubject(request));
-		TLObject subject = resolved != null ? resolved : remembered;
-		if (subject != null) {
-			store.setSubject(session, subject);
-			task.putMetadata("subject", label(subject));
-			HistoryUtils.updateSessionRevision();
-		}
-		bind(context, session, subject);
+		bind(context, session, resolved != null ? resolved : remembered);
 		return session;
 	}
 
@@ -365,11 +386,10 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		context._session = session;
 		context._subject = subject;
 		_service.contexts().bind(ExecutionRecorder.conversationIdOf(session), context._contextId);
-		_service.contexts().rememberSubject(context._contextId, subject);
 	}
 
-	private void finish(A2ATask task, ExposedAgentConfig agent, Context context, AgentRunner.RecordedRun run,
-			CancellationToken token, String request) {
+	private void finish(A2ATask task, ExposedAgentConfig agent, Context context, TLObject subject,
+			AgentRunner.RecordedRun run, CancellationToken token, String request) {
 		if (task.state().isTerminal()) {
 			return;
 		}
@@ -379,7 +399,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			if (!answer.isBlank()) {
 				addArtifact(task, A2AJson.artifact(A2AJson.ANSWER, "The agent's answer.", List.of(A2AJson.textPart(answer))));
 			}
-			contributeArtifacts(task, agent, context, request, answer);
+			contributeArtifacts(task, agent, context, subject, request, answer);
 			task.moveTo(TaskState.COMPLETED, A2AJson.textMessage(A2AJson.ROLE_AGENT, task.contextId(), task.id(),
 				answer.isBlank() ? "(The agent finished without an answer.)" : answer));
 		} else if (token.isCancelled() || result.stopReason() == StopReason.ABORTED) {
@@ -391,10 +411,10 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		}
 	}
 
-	private void contributeArtifacts(A2ATask task, ExposedAgentConfig agent, Context context, String request,
-			String answer) {
+	private void contributeArtifacts(A2ATask task, ExposedAgentConfig agent, Context context, TLObject subject,
+			String request, String answer) {
 		A2AArtifactContributor.Request info = new A2AArtifactContributor.Request(agent.getPath(), agent.getAgent(),
-			task.contextId(), task.id(), request, answer, context._subject);
+			task.contextId(), task.id(), request, answer, subject);
 		A2AArtifactContributor.Sink sink = new A2AArtifactContributor.Sink() {
 			@Override
 			public void text(String name, String description, String text, String mediaType) {
@@ -438,16 +458,19 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	/**
 	 * Tells the agent who it talks to: another agent, which answers its questions as the answers of
 	 * {@code askUser} and receives its final answer.
+	 *
+	 * <p>
+	 * It does not name the subject: the agent reads that in the environment block of its run, where
+	 * every entry point states it and only if the calling account may read it.
+	 * </p>
 	 */
-	private static String header(Map<String, Object> message, String peer, TLObject subject) {
+	private static String header(Map<String, Object> message, String peer) {
 		String agent = Json.str(Json.obj(Json.obj(message, "metadata"), A2AJson.CALLER_METADATA), "agent");
 		String from = agent != null
 			? "the agent " + agent + " of the application '" + peer + "'"
 			: "the remote client '" + peer + "'";
-		String about = subject == null ? ""
-			: " This conversation is about " + ReadFilter.identityJson(subject) + " in this application.";
 		return "[A2A message from " + from + ". You talk to that agent, not to a person: what you ask with"
-			+ " askUser goes to it, and your final answer is returned to it." + about + "]\n\n";
+			+ " askUser goes to it, and your final answer is returned to it.]\n\n";
 	}
 
 	/**
@@ -502,9 +525,65 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				}
 			}
 			context._metadata = a2a;
-			bind(context, session, session.getSubject());
+			bind(context, session, restoredSubject(person, a2a));
 			return;
 		}
+	}
+
+	/**
+	 * Keeps the identifier of the checked subject of a context in its {@code a2a} metadata, which
+	 * {@link #persist} writes and {@link #restore} reads after a restart.
+	 *
+	 * <p>
+	 * Not as the subject of the session: see the class comment. Only a subject that the calling
+	 * account may read is kept, so the metadata never names another one.
+	 * </p>
+	 */
+	private static void rememberForRestart(Context context, TLObject subject) {
+		String id = ReadFilter.idOf(subject);
+		if (id == null) {
+			return;
+		}
+		synchronized (context) {
+			context._metadata.put(SUBJECT_ID, id);
+		}
+	}
+
+	/**
+	 * The subject that a context had before the restart, or <code>null</code> for none.
+	 *
+	 * <p>
+	 * An object that was deleted or that the account may no longer read gives none. Each run checks
+	 * the subject again.
+	 * </p>
+	 */
+	private static TLObject restoredSubject(Person person, Map<String, Object> a2a) {
+		String id = Json.str(a2a, SUBJECT_ID);
+		if (id == null) {
+			return null;
+		}
+		try {
+			return TidResolver.resolve(id, new ModelAccessRightsSecurity(person));
+		} catch (IllegalArgumentException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * The conversation log of the given context, as the agent reads it, or <code>null</code> for a
+	 * context this backend does not hold.
+	 *
+	 * <p>
+	 * Package-visible for a test: the text that a message gives the agent must be checkable without
+	 * a model, and a run that fails before its first model call records no transcript.
+	 * </p>
+	 */
+	ConversationLog conversationLog(String contextId) {
+		Context context;
+		synchronized (_contexts) {
+			context = _contexts.get(contextId);
+		}
+		return context == null ? null : context._log;
 	}
 
 	@Override

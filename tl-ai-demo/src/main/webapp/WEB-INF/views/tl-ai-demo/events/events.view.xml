@@ -41,7 +41,7 @@
 								<de>Neu</de>
 							</label>
 							<!-- A transient object, copied in by the dialog: an abandoned dialog leaves nothing behind. -->
-							<execute-script function="new(`demo.events:Event`, transient: true)">
+							<create-transient type="demo.events:Event">
 								<with-result>
 									<open-dialog close-on-backdrop="false"
 										bind-input-to="model"
@@ -52,7 +52,7 @@
 										/>
 									</open-dialog>
 								</with-result>
-							</execute-script>
+							</create-transient>
 						</generic-command>
 						<generic-command
 							image="css:bi bi-chat-left-text"
@@ -107,15 +107,11 @@
 										+ "“ mit allen Sessions, Anmeldungen, Sponsorings und Rechnungen löschen?"
 								}.internationalize()]]></expr>
 							</confirm>
-							<with-transaction>
-								<execute-script function="$event.delete()"/>
-								<with-result>
-									<write-channel
-										clear="true"
-										name="selectedEvent"
-									/>
-								</with-result>
-							</with-transaction>
+							<delete-object/>
+							<write-channel
+								clear="true"
+								name="selectedEvent"
+							/>
 						</generic-command>
 					</commands>
 					<table

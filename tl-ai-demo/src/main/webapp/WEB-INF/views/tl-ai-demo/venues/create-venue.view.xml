@@ -37,22 +37,24 @@
 			<commands>
 				<generic-command
 					image="css:bi bi-check-lg"
-					inputs="model as draft"
+					inputs="model"
 					placement="BUTTON_BAR"
 				>
 					<label>
 						<en>Create</en>
 						<de>Erstellen</de>
 					</label>
+					<!-- The empty address is created by script, so the command declares that creation. -->
+					<access>
+						<create type="demo.events:Address"/>
+					</access>
 					<store-form-state/>
 					<with-transaction>
-						<execute-script>
-							<function><![CDATA[{
-								venue = $draft.copy(transient: false);
-								$venue.set(`demo.events:Venue#address`, new(`demo.events:Address`));
-								$venue;
-							}]]></function>
-						</execute-script>
+						<persist-transient>
+							<with-result as="venue">
+								<execute-script function="$venue.set(`demo.events:Venue#address`, new(`demo.events:Address`))"/>
+							</with-result>
+						</persist-transient>
 						<with-result>
 							<write-channel name="selection"/>
 						</with-result>

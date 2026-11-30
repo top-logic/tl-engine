@@ -218,7 +218,7 @@
 							<write-channel name="invoiceEvent"/>
 						</with-result>
 					</execute-script>
-					<execute-script function="new(`demo.events:Invoice`, transient: true)">
+					<create-transient type="demo.events:Invoice">
 						<with-result>
 							<open-dialog
 								bind-input-to="model"
@@ -235,7 +235,7 @@
 								/>
 							</open-dialog>
 						</with-result>
-					</execute-script>
+					</create-transient>
 				</agent-command>
 				<agent-command name="openEventTab"
 					description="Opens the page Veranstaltungen at one part of an event - its overview (figures and master data), programme (sessions), registrations, sponsors or invoices - where the user sees and edits it. Use it, rather than showing the data in the chat, whenever the user asks to see, open or show one of these parts of an event."

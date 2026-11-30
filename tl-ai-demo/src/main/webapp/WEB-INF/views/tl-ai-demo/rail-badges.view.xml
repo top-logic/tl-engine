@@ -63,7 +63,7 @@
 										<de>Neue Veranstaltung</de>
 									</label>
 									<!-- A transient object, copied in by the dialog: an abandoned dialog leaves nothing behind. -->
-									<execute-script function="new(`demo.events:Event`, transient: true)">
+									<create-transient type="demo.events:Event">
 										<with-result>
 											<open-dialog
 												bind-input-to="model"
@@ -76,7 +76,7 @@
 												/>
 											</open-dialog>
 										</with-result>
-									</execute-script>
+									</create-transient>
 								</generic-command>
 							</commands>
 							<stack gap="default">
@@ -188,9 +188,7 @@
 													+ "“ mit allen Sessions, Anmeldungen, Sponsorings und Rechnungen löschen?"
 											}.internationalize()]]></expr>
 										</confirm>
-										<with-transaction>
-											<execute-script function="$event.delete()"/>
-										</with-transaction>
+										<delete-object/>
 									</generic-command>
 								</row-commands>
 								<lines>

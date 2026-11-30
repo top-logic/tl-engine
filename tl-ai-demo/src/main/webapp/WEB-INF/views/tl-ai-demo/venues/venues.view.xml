@@ -31,7 +31,7 @@
 								<en>New</en>
 								<de>Neu</de>
 							</label>
-							<execute-script function="new(`demo.events:Venue`, transient: true)">
+							<create-transient type="demo.events:Venue">
 								<with-result>
 									<open-dialog close-on-backdrop="false"
 										bind-input-to="model"
@@ -42,7 +42,7 @@
 										/>
 									</open-dialog>
 								</with-result>
-							</execute-script>
+							</create-transient>
 						</generic-command>
 						<generic-command
 							clique="more"
@@ -71,15 +71,11 @@
 									"de": "„" + $venue.get(`demo.events:Named#name`) + "“ mit allen Räumen löschen?"
 								}.internationalize()]]></expr>
 							</confirm>
-							<with-transaction>
-								<execute-script function="$venue.delete()"/>
-								<with-result>
-									<write-channel
-										clear="true"
-										name="selectedVenue"
-									/>
-								</with-result>
-							</with-transaction>
+							<delete-object/>
+							<write-channel
+								clear="true"
+								name="selectedVenue"
+							/>
 						</generic-command>
 					</commands>
 					<table

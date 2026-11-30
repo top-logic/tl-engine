@@ -19,7 +19,12 @@ Konfiguration „Übersicht“. Die Leiste zeigt nur die vorletzte Ebene als Lin
 | Teil | Token |
 |---|---|
 | Leiste | Mindesthöhe `--tl-size-bar`, seitlicher Abstand `--tl-space-md`, Linie unten `--tl-border-width-sm` in `--tl-border-separator` |
-| Link zurück | Mindesthöhe `--tl-size-8` (Ziel für den Finger), sonst die Tokens von `tl-button--link` |
+| Link zurück | Mindesthöhe `--tl-size-8` (Ziel für den Finger), seitlicher Abstand `--tl-space-2xs`, sonst die Tokens von `tl-button--link` |
+
+Die Leiste gibt es nur in der kompakten Anzeige. Dort ist sie so hoch wie der Link: `--tl-size-8` und die Linie unten.
+
+Den Fokusring liefert `base.css` über `:focus-visible`; am Link zurück liegt er innen (`outline-offset`
+−`--tl-focus-offset`), weil der Link bis an den oberen Rand des Behälters reicht und der Behälter schneidet.
 
 ## Attribute
 

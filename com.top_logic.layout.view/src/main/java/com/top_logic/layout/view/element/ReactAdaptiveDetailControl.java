@@ -103,7 +103,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	private final DisplayClassListener _displayListener;
 
-	/** Whether this is the outermost element (renders the unified breadcrumb). */
+	/** Whether this is the outermost element (sends the levels for the link back in compact mode). */
 	private final boolean _coordinator;
 
 	/** The chain of selection channels (this level first, then nested), only set for a coordinator. */
@@ -144,12 +144,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 *        Channels whose change resets {@code selectionChannel} to {@code null} (an upstream
 	 *        master selection this selection depends on); may be empty.
 	 * @param coordinator
-	 *        Whether this is the outermost element that renders the unified breadcrumb.
+	 *        Whether this is the outermost element that sends the levels of all nested elements,
+	 *        from which the client draws the link back to the previous level.
 	 * @param chain
 	 *        The ordered chain of selection channels (this level first, then nested); only relevant
 	 *        for a coordinator, otherwise {@code null}.
 	 * @param homeLabel
-	 *        Label of the breadcrumb's home crumb, or {@code null} for a default.
+	 *        Label of the first level, or {@code null} for a default.
 	 * @param detailDisplay
 	 *        How the detail is presented beside the selector on a wide viewport.
 	 * @param drawerSize
@@ -231,8 +232,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 *
 	 * <p>
 	 * On a wide viewport the selector is displayed anyway, beside the detail or underneath its
-	 * drawer. On a narrow one the selector returns by dropping the selection, exactly as the
-	 * breadcrumb's home crumb does. The detail, in every presentation, appears as soon as the
+	 * drawer. On a narrow one the selector returns by dropping the selection, exactly as the link
+	 * back to the first level does. The detail, in every presentation, appears as soon as the
 	 * selection channel holds the object it displays.
 	 * </p>
 	 */
@@ -328,9 +329,10 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	/**
-	 * Builds the breadcrumb items for the coordinator in compact mode: a home crumb plus one crumb
-	 * per selected object down the chain. Returns {@code null} when no breadcrumb should be shown
-	 * (not a coordinator, not compact, or nothing selected yet).
+	 * Builds the levels for the coordinator in compact mode: a home crumb plus one crumb per
+	 * selected object down the chain. The client draws the link back to the previous level from
+	 * them. Returns {@code null} when no bar should be shown (not a coordinator, not compact, or
+	 * nothing selected yet).
 	 */
 	private List<Map<String, Object>> buildBreadcrumb() {
 		if (!_coordinator || _chain == null || _displayModel.getDisplayClass() != DisplayClass.COMPACT) {
@@ -396,8 +398,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	/**
-	 * Navigates to a breadcrumb crumb: clears the chain selections from the crumb's depth down,
-	 * returning the drill-in to that level.
+	 * Navigates back to a level: clears the chain selections from the level's depth down,
+	 * returning the drill-in to that level (the link back to the previous level).
 	 *
 	 * @param arguments
 	 *        Command arguments; {@code "depth"} is the target chain depth to clear from.

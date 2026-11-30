@@ -25,7 +25,7 @@
 			
 			Only <page-selection> writes it, and no table uses it as its selection: a page states what
 			it has open, it does not select rows on another page. When the page leaves the screen, the
-			value goes, so on "My settings" the dock states "none".
+			value goes, so on a page stating nothing the dock states "none".
 		-->
 		<channel name="pageSelection"/>
 		<!--
@@ -183,22 +183,6 @@
 						</label>
 						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<view-ref view="tl-ai-demo/rail-badges.view.xml"/>
-					</nav-item>
-
-					<!--
-						What this account tells every agent about itself (Issue #437): one free-text
-						field on tl.accounts:Person, which the harness renders into the environment block
-						of every run this user triggers.
-					-->
-					<nav-item id="profile"
-						icon="css:bi bi-person-gear"
-					>
-						<label>
-							<en>My settings</en>
-							<de>Meine Einstellungen</de>
-						</label>
-						<visibility expr="!currentUser().accountIsAnonymous()"/>
-						<view-ref view="tl-ai-demo/profile.view.xml"/>
 					</nav-item>
 				</section>
 			</sidebar>

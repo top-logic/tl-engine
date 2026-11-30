@@ -175,7 +175,7 @@ Open invoice: RE-2026-0042
 
 ## User preferences
 
-`tl.accounts:Person#aiPreferences` (added by `WEB-INF/model/tl-ai-core/extension.tl.accounts.model.xml`) is free text the user writes for every agent, rendered below the application's facts; the template says the application wins where the two disagree. `PreferencesLengthConstraint` enforces `max-preferences-length` where the text is entered, since it is sent with every request of that account. `tl-ai-demo` edits it on its *Meine Einstellungen* page (`WEB-INF/views/tl-ai-demo/profile.view.xml`).
+`tl.accounts:Person#aiPreferences` (added by `WEB-INF/model/tl-ai-core/extension.tl.accounts.model.xml`) is free text the user writes for every agent, rendered below the application's facts; the template says the application wins where the two disagree. `PreferencesLengthConstraint` enforces `max-preferences-length` where the text is entered, since it is sent with every request of that account. Every React application with this module edits it in the tab *Assistant* of the settings dialog (user menu, *Settings*), contributed by the overlay `WEB-INF/views/settings-tabs.view.xml` of this module with the form `tl-ai-core/assistant-settings.view.xml`.
 
 ## User memories
 

@@ -7,14 +7,14 @@
 
 	A caller authenticates with a bearer token, never with a password: an OAuth access token of the
 	application's own authorization server (tl-oauth-server) - the sign-in of claude.ai and Claude
-	Code - or a personal access token (My settings - Access tokens - New token, which also shows the
+	Code - or a personal access token (Settings - Access tokens - New token in the user menu, which also shows the
 	command connecting Claude Code). A refusal carries the WWW-Authenticate challenge of every
 	authentication in this order; an MCP client looks for the resource_metadata of the OAuth
 	challenge, so it stays first.
 
 	Connect Claude Code to a demo started with tl_mcp_server_enabled=true - no credential in the
 	command; Claude Code finds the authorization server in the answer of the endpoint, opens the
-	browser for the login and the consent page, and keeps the tokens itself (My settings - Authorized
+	browser for the login and the consent page, and keeps the tokens itself (Settings - Authorized
 	clients lists and revokes the authorization):
 
 	    claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp

@@ -47,7 +47,7 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 | **Veranstaltungsorte** | The venues with their rooms (a composition) and their address (a composition of one object, so it has a form of its own). A tile stack: a double-click on a venue opens it as a frame over the list, and the breadcrumb leads back. `WEB-INF/views/tl-ai-demo/venues/`. |
 | **Rechnungen** | The invoices of all events: an invoice is part of its event, so the table shows the event as a column, and "Neu" asks which event the invoice belongs to, its direction and the scan - and has the model read the number, the dates, the tax rate, the counterparty and the lines off the image - try it with `src/test/samples/sample-invoice-scan.png`. `WEB-INF/views/tl-ai-demo/invoices/`. |
 | **Badges der Leiste** | A `<side-rail>` whose sections carry badges, beside a `<chat-conversation>` of a chat of its own (`chat-id="rail-badges"`). Veranstaltungen counts the events (`<data-list count>`, brand role; "Neue Veranstaltung" creates one, the row command deletes one), Veranstaltungsorte the venues (role `warning`), Probe shows the number entered on the left (role `error`, "99+" above 99), Markiert a dot while the checkbox is ticked (role `success`, with a `badge-label`), Notizen has no badge. The rail button in the head of the conversation - a command toggling the rail's `open-channel` - shows the rail's `badge-channel`: the sum of what the counting sections show beyond what was seen of them while they were shown; a dot adds nothing to it. `WEB-INF/views/tl-ai-demo/rail-badges.view.xml`. |
-| **Meine Einstellungen** | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`). The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused here. `WEB-INF/views/tl-ai-demo/profile.view.xml`. |
+| **Einstellungen - Assistent** (user menu) | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`), on the tab *Assistent* that `tl-ai-core` adds to the settings dialog. The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused there. |
 | **Gedächtnis** (rail section on the Chat page) | What Albert has kept about this account across conversations (#439): a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, newest first, with a count badge and a Forget command per row. Albert writes one only when the user asked it to in that turn, or after it asked with `askUser` and the user agreed - the `remember` tool refuses anything else, which is a Java check and not a line in its prompt. A new memory appears in this list at once and in Albert's system prompt in the *next* conversation, because that prompt has to stay byte-identical across the turns of one. |
 | **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. |
 | **Albert**, the dock (bottom right, on every page but Chat) | The Chat page's conversation, reachable without leaving the page: a `<chat-dock>` in the shell's `<footer>` whose launcher opens a card holding the same chat page, `<view-ref view="tl-chat/albert.view.xml">` with the demo's overlay. It is declared in `app.view.xml`, not in the chat page, because the footer is where a shell-wide element belongs. The `<view-ref>` binds the shell's `chatDraft`, so "Dazu fragen" on the page behind it puts its question here (#440), and the shell's `pageSelection`. |
@@ -86,7 +86,7 @@ with `<chat-channels>`, and the detail views of the Events, Venues and Invoices 
 show into it with `<page-selection>` (#928). Select an invoice on
 **Rechnungen**, open the dock and ask "Welches Objekt habe ich gerade ausgewählt?" - what the model
 receives carries it. Double-click a venue on **Veranstaltungsorte**: the venue opens as a frame of a
-tile stack, and the dock states that venue. On **Meine Einstellungen** it states `none`.
+tile stack, and the dock states that venue. On a page that states nothing it states `none`.
 
 Try the memory: ask Albert "Merke dir, dass ich kurze Antworten mag", and the row appears in the
 rail's Gedächtnis section. Ask it to remember something without saying so - "ich mag kurze
@@ -213,7 +213,7 @@ starts all the same and the index searches words only.
 Start the demo with the environment variable `tl_mcp_server_enabled=true` (or
 `-Dtl_mcp_server_enabled=true`) and it serves the MCP endpoint `/mcp`; without it, `/mcp` answers 503.
 claude.ai and Claude Code sign in with OAuth against the demo's own accounts, a script with a personal
-access token (*My settings - Access tokens*):
+access token (*Einstellungen - Zugriffstokens* in the user menu):
 
 ```bash
 claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
@@ -230,7 +230,7 @@ changes data over MCP within its own access rights (developer article `ai/securi
 
 | Path | Contents |
 |--|--|
-| `WEB-INF/views/` | The React view layer: `app.view.xml` plus the overlay `tl-chat/albert.view.xml` of the shipped chat page, `tl-ai-demo/profile.view.xml` and the domain pages under `tl-ai-demo/events/`, `tl-ai-demo/venues/` and `tl-ai-demo/invoices/` |
+| `WEB-INF/views/` | The React view layer: `app.view.xml` plus the overlay `tl-chat/albert.view.xml` of the shipped chat page and the domain pages under `tl-ai-demo/events/`, `tl-ai-demo/venues/` and `tl-ai-demo/invoices/` |
 | `WEB-INF/layouts/` | The classic LayoutServlet UI |
 | `WEB-INF/model/` | The demo model `demo.events` (labels in `WEB-INF/conf/resources/model.demo.events.messages_*.properties`) and the security testbed's `pm` |
 | `WEB-INF/data/` | The demo data loaded on the first start (`events.objects.xml`, and one English event in `events-en.objects.xml`) |

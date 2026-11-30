@@ -26,6 +26,11 @@ Aussehen; wer ins Bild passen will, liest die Tokens.
 - Ein interaktiver Tooltip bleibt offen, während der Zeiger vom Anker in ihn wandert und auf ihm steht; ein anderer
   schließt kurz nachdem der Zeiger den Anker verlässt.
 - Escape und ein Drücken außerhalb schließen.
+- Ein Finger zeigt nicht: Ein kurzer Tipp (`pointerType` „touch“, ohne Bewegung, kürzer als ein langes Drücken) auf ein
+  Element ohne eigene Aktion zeigt sofort den Tooltip, den das Zeigen dort zeigt. Ein Tipp auf ein Element, das handelt
+  (Bedienelement, Feldlabel, Reiter, Baumeintrag, ein Element mit `aria-selected`, ein Element mit der Hand
+  `cursor: pointer`), handelt nur und zeigt keinen Tooltip. Der Tooltip des Tipps schließt nach 5 s, beim nächsten
+  Tipp und wenn ein Scrollen sein Element bewegt. Maus und Stift zeigen ihn weiter beim Zeigen.
 - Er klappt um, wenn der Platz fehlt, und bleibt im Viewport; der Pfeil zeigt auf den Anker.
 - Er blendet in `--tl-duration-fast` ein (`@keyframes tl-tooltip-in`); unter reduzierter Bewegung sofort (`base.css`).
 

@@ -14,6 +14,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -686,6 +687,13 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	/**
 	 * Why {@code metadata} does not describe a public client of this server.
 	 *
+	 * <p>
+	 * The grant and response types of the metadata say what the client may use, not what this
+	 * server must support: they must contain {@link GrantType#AUTHORIZATION_CODE} and
+	 * {@link ResponseType#CODE} (or be absent); further types are ignored, since the
+	 * {@link #token(TokenRequest) token endpoint} refuses every grant not in {@link #GRANT_TYPES}.
+	 * </p>
+	 *
 	 * @return The reason, or <code>null</code> if it does.
 	 */
 	private static ResKey checkPublicClient(ClientMetadata metadata) {
@@ -694,16 +702,26 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			return I18NConstants.ERROR_ONLY_PUBLIC_CLIENTS__METHOD.fill(authMethod.getValue());
 		}
 		Set<GrantType> grantTypes = metadata.getGrantTypes();
-		if (grantTypes != null) {
-			if (!grantTypes.contains(GrantType.AUTHORIZATION_CODE) || !GRANT_TYPES.containsAll(grantTypes)) {
-				return I18NConstants.ERROR_UNSUPPORTED_GRANT_TYPES__TYPES.fill(grantTypes.toString());
-			}
+		if (grantTypes != null && !grantTypes.contains(GrantType.AUTHORIZATION_CODE)) {
+			return I18NConstants.ERROR_UNSUPPORTED_GRANT_TYPES__TYPES.fill(grantTypes.toString());
 		}
 		Set<ResponseType> responseTypes = metadata.getResponseTypes();
-		if (responseTypes != null && !Set.of(ResponseType.CODE).containsAll(responseTypes)) {
+		if (responseTypes != null && !responseTypes.contains(ResponseType.CODE)) {
 			return I18NConstants.ERROR_UNSUPPORTED_RESPONSE_TYPES__TYPES.fill(responseTypes.toString());
 		}
 		return RedirectUris.checkRegistered(metadata.getRedirectionURIs());
+	}
+
+	/**
+	 * The grant types of {@link #GRANT_TYPES} a client's metadata lists, all of them if it lists
+	 * none.
+	 */
+	private static Set<GrantType> supportedGrantTypes(Set<GrantType> grantTypes) {
+		Set<GrantType> result = new LinkedHashSet<>(GRANT_TYPES);
+		if (grantTypes != null) {
+			result.retainAll(grantTypes);
+		}
+		return result;
 	}
 
 	private static OAuthClient findRegisteredClient(String clientId) {
@@ -717,9 +735,16 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *
 	 * <p>
 	 * Only public clients are registered: <code>token_endpoint_auth_method</code> is
-	 * <code>none</code> (and set to it if missing), the grant types are
-	 * <code>authorization_code</code> and <code>refresh_token</code>, the response type is
-	 * <code>code</code>, and every redirect URI satisfies {@link RedirectUris#checkRegistered(URI)}.
+	 * <code>none</code> (and set to it if missing), the grant types (if given) contain
+	 * {@link GrantType#AUTHORIZATION_CODE}, the response types (if given) contain
+	 * {@link ResponseType#CODE}, and every redirect URI satisfies
+	 * {@link RedirectUris#checkRegistered(URI)}.
+	 * </p>
+	 *
+	 * <p>
+	 * The stored metadata, and the registration response, list only what this server supports: the
+	 * requested grant types that are in {@link #GRANT_TYPES} (all of them if none are requested)
+	 * and the response type {@link ResponseType#CODE}. Further types the client lists are dropped.
 	 * </p>
 	 *
 	 * @return A {@link ClientInformationResponse} with the new client ID, or a
@@ -730,12 +755,6 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (metadata.getTokenEndpointAuthMethod() == null) {
 			metadata.setTokenEndpointAuthMethod(ClientAuthenticationMethod.NONE);
 		}
-		if (metadata.getGrantTypes() == null) {
-			metadata.setGrantTypes(Set.copyOf(GRANT_TYPES));
-		}
-		if (metadata.getResponseTypes() == null) {
-			metadata.setResponseTypes(Set.of(ResponseType.CODE));
-		}
 		ResKey redirectProblem = RedirectUris.checkRegistered(metadata.getRedirectionURIs());
 		if (redirectProblem != null) {
 			return registrationError(RegistrationError.INVALID_REDIRECT_URI, redirectProblem);
@@ -744,6 +763,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (problem != null) {
 			return registrationError(RegistrationError.INVALID_CLIENT_METADATA, problem);
 		}
+		metadata.setGrantTypes(supportedGrantTypes(metadata.getGrantTypes()));
+		metadata.setResponseTypes(Set.of(ResponseType.CODE));
 
 		String clientId = SecretTokens.newToken(CLIENT_ID_PREFIX);
 		Date now = new Date();

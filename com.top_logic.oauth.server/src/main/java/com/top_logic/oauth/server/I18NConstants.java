@@ -143,16 +143,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_ONLY_PUBLIC_CLIENTS__METHOD;
 
 	/**
-	 * @en The grant types {0} are not supported; a client uses "authorization_code" and optionally
-	 *     "refresh_token".
-	 * @de Die Grant-Typen {0} werden nicht unterstützt; ein Client verwendet "authorization_code" und
-	 *     optional "refresh_token".
+	 * @en The grant types {0} do not include "authorization_code", the grant a client signs in
+	 *     with.
+	 * @de Die Grant-Typen {0} enthalten nicht "authorization_code", den Grant, mit dem sich ein
+	 *     Client anmeldet.
 	 */
 	public static ResKey1 ERROR_UNSUPPORTED_GRANT_TYPES__TYPES;
 
 	/**
-	 * @en The response types {0} are not supported; only "code" is.
-	 * @de Die Response-Typen {0} werden nicht unterstützt, nur "code".
+	 * @en The response types {0} do not include "code".
+	 * @de Die Response-Typen {0} enthalten nicht "code".
 	 */
 	public static ResKey1 ERROR_UNSUPPORTED_RESPONSE_TYPES__TYPES;
 

@@ -351,7 +351,13 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	}
 
 	protected WebResponse postRegistration(URI... redirectUris) throws Exception {
-		ClientMetadata metadata = clientMetadata(redirectUris);
+		return postRegistration(clientMetadata(redirectUris));
+	}
+
+	/**
+	 * Posts a registration request with the given metadata.
+	 */
+	protected WebResponse postRegistration(ClientMetadata metadata) throws Exception {
 		ClientRegistrationRequest request =
 			new ClientRegistrationRequest(URI.create("http://localhost" + OAuthAuthorizationServer.REGISTRATION_PATH),
 				metadata, null);

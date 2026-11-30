@@ -44,11 +44,19 @@ A client identifies itself in one of two ways:
   secret, and list the redirect URIs. Fetched documents are kept for
   `client-metadata-cache-lifetime`, at most `client-metadata-cache-size` of them.
 - **Dynamic registration.** The client posts its metadata to `/oauth/register` and receives a
-  generated client ID (`tlocl_...`). Only public clients are registered: authentication method
-  `none`, grant types `authorization_code` and `refresh_token`, response type `code`. Registration
-  needs no authentication, so the number of registered clients is capped
+  generated client ID (`tlocl_...`). Registration needs no authentication, so the number of registered clients is capped
   (`max-registered-clients`); beyond it, a registration is answered with `503` and the error
   `temporarily_unavailable`. The [clean-up](#clean-up) removes clients nobody uses.
+
+Both ways accept only public clients: authentication method `none` (or none given). The grant and
+response types of the metadata say what the client may use, not what the server must support: the
+grant types must contain `authorization_code` and the response types `code`, or be absent; further
+types are ignored. A client such as claude.ai, whose document also lists the grant type
+`urn:ietf:params:oauth:grant-type:jwt-bearer`, therefore signs in with the authorization code; a
+token request with a grant other than `authorization_code` or `refresh_token` is answered with
+`unsupported_grant_type`. A dynamic registration stores only the supported types - the requested
+ones of `authorization_code` and `refresh_token` (both if none are requested) and the response type
+`code` - and its response reports them.
 
 A redirect URI is an `https` URI or an `http` URI of the loopback interface (`localhost`,
 `127.0.0.1`, `[::1]`), without fragment. A request matches a registered redirect URI only as the

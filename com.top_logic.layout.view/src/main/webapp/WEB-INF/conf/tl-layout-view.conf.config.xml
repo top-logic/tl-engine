@@ -305,6 +305,15 @@
 		</config>
 
 		<!--
+			The factors <verify-identity> offers besides the password and the external sign-ins. The
+			list is keyed by the factor name, so a feature module adds its own factor through a
+			configuration fragment of its own.
+		-->
+		<config config:interface="com.top_logic.layout.view.login.IdentityFactorsConfig">
+			<factors/>
+		</config>
+
+		<!--
 			The views a URL may name as the contents of a browser tab, contributed by this module.
 			The list is keyed by the view, so the entry points of an application merge with these.
 		-->

@@ -354,6 +354,55 @@
 								<step attribute="TestAccessParentOperations:FullPart#editor"/>
 							</path>
 						</rule>
+						<!-- Role sources of TestChangeSetReverterRights. -->
+						<rule id="TestRevertWriteCheck_folder_readers"
+							meta-element="TestRevertWriteCheck:Folder"
+							role="TestRevertWriteCheck.Reader"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Folder#readers"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_folder_creators"
+							meta-element="TestRevertWriteCheck:Folder"
+							role="TestRevertWriteCheck.Creator"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Folder#creators"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_readers"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Reader"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#readers"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_editors"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Editor"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#editors"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_deleters"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Deleter"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#deleters"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_creators"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Creator"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#creators"/>
+							</path>
+						</rule>
 						<!-- Roles on the security root, held by the members of a group. -->
 						<singleton-rule
 							id="TestAccessParentOperations_rootEditors"
@@ -400,6 +449,14 @@
 						>
 							<path>
 								<step attribute="TestAccessParentAnyOf:Document#editor"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentAnyOf_sessionOwner"
+							meta-element="TestAccessParentAnyOf:Session"
+							role="TestAccessParentAnyOf.SessionOwner"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Session#owner"/>
 							</path>
 						</rule>
 						<rule id="TestAccessParentAnyOf_taskOwner"
@@ -873,6 +930,34 @@
 							<container/>
 						</access-parent>
 					</class>
+					<class name="TestRevertWriteCheck:Folder">
+						<grant
+							operation="Read"
+							roles="TestRevertWriteCheck.Reader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestRevertWriteCheck.Reader"
+						/>
+					</class>
+					<class name="TestRevertWriteCheck:Item">
+						<grant
+							operation="Read"
+							roles="TestRevertWriteCheck.Reader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestRevertWriteCheck.Editor"
+						/>
+						<grant
+							operation="Delete"
+							roles="TestRevertWriteCheck.Deleter"
+						/>
+						<grant
+							operation="Create"
+							roles="TestRevertWriteCheck.Creator"
+						/>
+					</class>
 					<class name="TestAccessParentAnyOf:Folder">
 						<grant
 							operation="Read"
@@ -905,6 +990,48 @@
 						<grant
 							operation="Read"
 							roles="TestAccessParentAnyOf.TaskOwner"
+						/>
+					</class>
+					<!-- The grant has no role source, the folder still decides every operation. -->
+					<class name="TestAccessParentAnyOf:SelfPart">
+						<access-parent>
+							<any-of>
+								<self/>
+								<container/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.DocReader"
+						/>
+					</class>
+					<!-- Without grants, the object itself admits nobody: the folder decides as for Direct. -->
+					<class name="TestAccessParentAnyOf:BarePart">
+						<access-parent>
+							<any-of>
+								<self/>
+								<container/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- The own grants decide together with the subject, which decides Read only. -->
+					<class name="TestAccessParentAnyOf:Session">
+						<access-parent>
+							<any-of>
+								<self/>
+								<target
+									operations="Read"
+									reference="TestAccessParentAnyOf:Session#subject"
+								/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.SessionOwner"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentAnyOf.SessionOwner"
 						/>
 					</class>
 					<class name="TestAccessParentAnyOf:Contact">
@@ -1140,11 +1267,16 @@
 					<role name="TestLocalTypeSecurity.Responsible"/>
 					<role name="TestAccessParentOperations.CatalogReader"/>
 					<role name="TestAccessParentOperations.EntryEditor"/>
+					<role name="TestRevertWriteCheck.Reader"/>
+					<role name="TestRevertWriteCheck.Editor"/>
+					<role name="TestRevertWriteCheck.Deleter"/>
+					<role name="TestRevertWriteCheck.Creator"/>
 					<role name="TestAccessParentAnyOf.FolderOwner"/>
 					<role name="TestAccessParentAnyOf.FolderReader"/>
 					<role name="TestAccessParentAnyOf.DocReader"/>
 					<role name="TestAccessParentAnyOf.DocEditor"/>
 					<role name="TestAccessParentAnyOf.TaskOwner"/>
+					<role name="TestAccessParentAnyOf.SessionOwner"/>
 				</roles>
 			</instance>
 		</config>
@@ -1165,6 +1297,7 @@
 					<declaration file="/WEB-INF/model/TestDiscoverForm.model.xml"/>
 					<declaration file="/WEB-INF/model/TestLocalTypeSecurity.model.xml"/>
 					<declaration file="/WEB-INF/model/TestAccessParentOperations.model.xml"/>
+					<declaration file="/WEB-INF/model/TestRevertWriteCheck.model.xml"/>
 					<declaration file="/WEB-INF/model/TestAccessParentAnyOf.model.xml"/>
 				</declarations>
 				<settings>

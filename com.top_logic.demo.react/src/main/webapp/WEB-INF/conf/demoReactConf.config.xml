@@ -254,12 +254,13 @@
 			</instance>
 		</config>
 		<!--
-			The database of this application was created before it had migrations of its own. The
-			minimum module makes the migrations of "tl-demo-react" run on such a database instead of
-			being skipped as migrations of a module new to the application.
+			The database of this application was created before it had migrations of its own, and
+			before "tl-security-auth-pac4j", "tl-security-passkey" and "tl-layout-view" became migration
+			modules. The minimum modules make the migrations of these modules run on such a database
+			instead of being skipped as migrations of a module new to the application.
 		-->
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
-			<instance minimum-modules="tl-demo-react">
+			<instance minimum-modules="tl-security-auth-pac4j, tl-security-passkey, tl-layout-view, tl-demo-react">
 				<modules>
 					<module name="tl-demo-react"/>
 				</modules>
@@ -550,6 +551,11 @@
 						<access-parent>
 							<container reference="tl.demo.projectManagement:ProjectScope#milestones"/>
 						</access-parent>
+						<!-- The container decides alone: the grants of the module do not apply. -->
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
 					</class>
 					<part name="tl.demo.projectManagement:Milestone#approved">
 						<grant
@@ -561,6 +567,11 @@
 						<access-parent>
 							<container reference="tl.demo.projectManagement:ProjectScope#notes"/>
 						</access-parent>
+						<!-- The container decides alone: the grants of the module do not apply. -->
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
 					</class>
 					<!--
 						The ticket-watcher scenario, showing the Discover right: an account whose person

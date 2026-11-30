@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, and the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, run-as, approval-mode, record-session, session-title) with what an unattended run has and lacks.
+description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, and the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with what an unattended run has and lacks.
 order: 69
 ---
 
@@ -39,6 +39,16 @@ A refusal is a `ProviderException` of kind `INVALID_REQUEST`, raised while the r
 
 Both functions are runs of the acting account under its [run limits](doc:ai/limits-and-caching#run-limits). An account at its limit of concurrent runs, or with a spent budget, gets a `RunLimitExceededException` (a `RuntimeException`) before the model is called.
 
+### A run about an object
+
+`aiAgentChat(agent, message, subject)` and `aiAgentChatAsync(agent, message, subject)` take the object the run is about as an optional third argument:
+
+```
+aiAgentChat("my-agent", "Which tickets are still open here?", $project)
+```
+
+The agent reads the object in the environment block of its run, as the line `- Subject:`, if the calling account may read it. The session of the run gets no subject. See [the subject of a run](doc:ai/environment#the-subject-of-a-run).
+
 ### Asynchronous runs
 
 `aiAgentChatAsync(agent, message)` starts a run on a background thread and returns a handle at once. The run re-enters the caller's sub-session, so it acts as the calling account, marked as a background run: nobody answers an approval prompt for it, and the `<background-allowlist>` bounds its tools ([tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs)). It refuses to start from a system context.
@@ -46,7 +56,7 @@ Both functions are runs of the acting account under its [run limits](doc:ai/limi
 - `aiAgentRunStatus($handle)` - `RUNNING`, `COMPLETE`, `ERROR`, `CANCELLED`, `REJECTED`;
 - `aiAgentRunResult($handle)` - the answer of a `COMPLETE` run, `null` while it is not finished, and the same exception as `aiChat` for a run that ended otherwise;
 - `aiAgentRunError($handle)` - the recorded message without raising it, for a script that stores or shows the failure;
-- `aiAgentRunCancel($handle)` - stops the run.
+- `aiAgentRunCancel($handle)` - stops the run and its background subagents. It stops every recorded run: also a chat run and a scheduled run (`AgentTask`, below), given the `AgentSession` of its chat, and one background subagent, given the run id of its execution. A task with `record-session="false"` records no execution, so `aiAgentRunCancel` cannot reach its run.
 
 The polling shape never reaches the exception:
 
@@ -88,6 +98,7 @@ Read a handle in a later request than the one that started the run: the run's se
 | `agent` | the entry-point agent | which agent answers; the `run-as` account must be allowed to run it, as in the chat |
 | `prompt` | - | the message as plain text, written as an element |
 | `prompt-expression` | - | TL-Script computing the message, evaluated at the start of every run; configure exactly one of `prompt` and `prompt-expression`, or the task refuses at boot |
+| `subject-expression` | - | TL-Script computing the object the run is about, evaluated at the start of every run beside the prompt; the agent reads it as [the subject of the run](doc:ai/environment#the-subject-of-a-run) if the `run-as` account may read it; the recorded session gets no subject. The result is one object, or nothing for a run without a subject; any other result, and an expression that fails, end the run with an error |
 | `run-as` | `root` | the account the run acts as: its roles decide the tools and agents, its access rights the objects, and the recorded session belongs to it |
 | `approval-mode` | `AUTO_APPROVE` | see below |
 | `record-session` | `true` | whether the sitting is kept as a chat session of that account |
@@ -109,7 +120,7 @@ Approval itself does not block: the run's `ChatApprovalCallback` reads the chat'
 ### Overlap, stopping, cluster
 
 - A run started while the previous one of the task is still working is **skipped** and reported as a warning in the scheduler's task table; it is not queued.
-- **Stop task** cancels the run's token, as the chat's stop button does, and reports the run as cancelled. It never interrupts the agent thread: an interrupt during a database read closes H2's database file for the whole application.
+- **Stop task** cancels the run's token, as the chat's stop button does, and reports the run as cancelled. It never interrupts the agent thread: an interrupt during a database read closes H2's database file for the whole application. A run stopped with `aiAgentRunCancel` is reported as cancelled too.
 - The task is not node-local (`isNodeLocal()` is `false`), so one node of a cluster runs it - a run writes, sends and costs money.
 
 | A scheduled run | |

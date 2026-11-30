@@ -86,8 +86,13 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * Checks the given text as XML and as the HTML parser of a browser reads it.
 	 *
 	 * <p>
-	 * The HTML parser of a browser can build other elements from a text than an XML parser.
-	 * Therefore, a text passes only if both readings contain only allowed elements and attributes.
+	 * The browser reads a stored text with its HTML parser, and that reading can build other
+	 * elements from a text than an XML parser. But the browser does not always get the stored text
+	 * as it is: the engine also reads a stored text as XML, changes the document and writes it
+	 * again, for example the classic display of a formatted text (image addresses, type icons,
+	 * masked object links). After this rewrite, an element that only the XML reading finds is an
+	 * element for the browser too. Therefore, a text passes only if both readings contain only
+	 * allowed elements and attributes.
 	 * </p>
 	 */
 	@Override

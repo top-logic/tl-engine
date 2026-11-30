@@ -15,6 +15,7 @@ import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.config.constraint.algorithm.ValueConstraint;
@@ -43,6 +44,7 @@ import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 	SubjectTypeConfig.TYPE,
 	AgentFilter.AGENTS,
 	SubjectTypeConfig.FACTS,
+	SubjectTypeConfig.INSTRUCTIONS,
 })
 public interface SubjectTypeConfig extends AgentFilter {
 
@@ -54,6 +56,9 @@ public interface SubjectTypeConfig extends AgentFilter {
 
 	/** Configuration property name for {@link #getFacts()}. */
 	String FACTS = "facts";
+
+	/** Configuration property name for {@link #getInstructions()}. */
+	String INSTRUCTIONS = "instructions";
 
 	/**
 	 * The model type whose objects this entry is about.
@@ -88,6 +93,24 @@ public interface SubjectTypeConfig extends AgentFilter {
 	@EntryTag(Fact.TAG_NAME)
 	@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 	List<Fact> getFacts();
+
+	/**
+	 * Rule text that each run about an object of the type follows: a TL-Script function of the
+	 * subject that gives the text.
+	 *
+	 * <p>
+	 * The text stands in the system prompt after the texts of the prompt contributors. It is data:
+	 * no placeholder in it is filled, and a tag of a block of the engine in it is made harmless. A
+	 * person who may write an attribute that the text reads writes rules for each account that may
+	 * read the object.
+	 * </p>
+	 *
+	 * @see #INSTRUCTIONS
+	 */
+	@Name(INSTRUCTIONS)
+	@Label("Instructions")
+	@Nullable
+	Expr getInstructions();
 
 	/**
 	 * One fact about the subject of a run.

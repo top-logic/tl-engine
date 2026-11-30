@@ -42,14 +42,14 @@ public class TestSubjectTypes extends BasicTestCase {
 	public void testAFactOfTheTypeOfTheSubject() throws ConfigurationException {
 		SubjectTypes types = types(entry(PERSON, "", fact("Login", "p -> $p.get(`tl.accounts:Person#name`)")));
 
-		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** A run without a subject gets no facts about one. */
 	public void testARunWithoutSubjectGetsNothing() throws ConfigurationException {
 		SubjectTypes types = types(entry(PERSON, "", fact("Login", "p -> 'root'")));
 
-		assertEquals(List.of(), types.factsFor(AGENT, null));
+		assertEquals(List.of(), types.knowledgeFor(AGENT, null).facts());
 	}
 
 	/**
@@ -64,7 +64,7 @@ public class TestSubjectTypes extends BasicTestCase {
 
 		assertEquals(List.of(
 			new EnvironmentFact("Kind", "author", true),
-			new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+			new EnvironmentFact("Login", "root", true)), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** For one fact name, the entry of the more specific type wins, wherever it stands. */
@@ -73,8 +73,8 @@ public class TestSubjectTypes extends BasicTestCase {
 		String specific = entry(PERSON, "", fact("Name", "p -> 'specific'"));
 		List<EnvironmentFact> expected = List.of(new EnvironmentFact("Name", "specific", true));
 
-		assertEquals(expected, types(general, specific).factsFor(AGENT, subject()));
-		assertEquals(expected, types(specific, general).factsFor(AGENT, subject()));
+		assertEquals(expected, types(general, specific).knowledgeFor(AGENT, subject()).facts());
+		assertEquals(expected, types(specific, general).knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** Of two entries of the same type that state the same fact, the first one wins. */
@@ -83,7 +83,7 @@ public class TestSubjectTypes extends BasicTestCase {
 			entry(PERSON, "", fact("Name", "p -> 'first'")),
 			entry(PERSON, "", fact("Name", "p -> 'second'")));
 
-		assertEquals(List.of(new EnvironmentFact("Name", "first", true)), types.factsFor(AGENT, subject()));
+		assertEquals(List.of(new EnvironmentFact("Name", "first", true)), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/**
@@ -95,7 +95,7 @@ public class TestSubjectTypes extends BasicTestCase {
 			entry(AUTHOR, "", fact("Name", "p -> 'general'"), fact("Note", "p -> 'general'")),
 			entry(PERSON, "", fact("Name", "p -> throw('boom')"), fact("Note", "p -> ''")));
 
-		assertEquals(List.of(), types.factsFor(AGENT, subject()));
+		assertEquals(List.of(), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** A function that fails costs only its own line. */
@@ -105,7 +105,7 @@ public class TestSubjectTypes extends BasicTestCase {
 			fact("Empty", "p -> ''"),
 			fact("Login", "p -> 'root'")));
 
-		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** A fact that is not stable is stated for the turn. */
@@ -113,7 +113,7 @@ public class TestSubjectTypes extends BasicTestCase {
 		SubjectTypes types = types(entry(PERSON, "",
 			"<fact name=\"Status\" stable=\"false\"><value>p -> 'online'</value></fact>"));
 
-		assertEquals(List.of(new EnvironmentFact("Status", "online", false)), types.factsFor(AGENT, subject()));
+		assertEquals(List.of(new EnvironmentFact("Status", "online", false)), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** An entry that names agents holds for these agents only. */
@@ -122,7 +122,7 @@ public class TestSubjectTypes extends BasicTestCase {
 			entry(PERSON, "agents=\"OtherAgent\"", fact("Other", "p -> 'other'")),
 			entry(PERSON, "agents=\"OtherAgent," + AGENT + "\"", fact("Mine", "p -> 'mine'")));
 
-		assertEquals(List.of(new EnvironmentFact("Mine", "mine", true)), types.factsFor(AGENT, subject()));
+		assertEquals(List.of(new EnvironmentFact("Mine", "mine", true)), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** An entry whose type the model does not have is left out, and the other entries apply. */
@@ -131,7 +131,7 @@ public class TestSubjectTypes extends BasicTestCase {
 			entry("tl.accounts:NoSuchType", "", fact("Lost", "p -> 'lost'")),
 			entry(PERSON, "", fact("Login", "p -> 'root'")));
 
-		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.factsFor(AGENT, subject()));
+		assertEquals(List.of(new EnvironmentFact("Login", "root", true)), types.knowledgeFor(AGENT, subject()).facts());
 	}
 
 	/** An unknown type is refused when the configuration is checked while the model is readable. */
@@ -143,6 +143,42 @@ public class TestSubjectTypes extends BasicTestCase {
 
 		assertEquals(1, unknown.getFailures().size());
 		assertEquals(List.of(), known.getFailures());
+	}
+
+	/**
+	 * The instructions of every entry that applies reach the run, in the order of the configuration:
+	 * they add up, whatever the type.
+	 */
+	public void testTheInstructionsOfAllEntriesApply() throws ConfigurationException {
+		SubjectTypes types = types(
+			entry(PERSON, "", instructions("p -> 'Specific rule.'")),
+			entry("tl.accounts:Group", "", instructions("p -> 'Never.'")),
+			entry(AUTHOR, "", instructions("p -> '  General rule.  '")),
+			entry(PERSON, "agents=\"OtherAgent\"", instructions("p -> 'Not for this agent.'")));
+
+		assertEquals("Specific rule.\n\nGeneral rule.", types.knowledgeFor(AGENT, subject()).instructions());
+	}
+
+	/**
+	 * The instructions are data: they keep their lines, but no tag in them can open or close a block
+	 * of the engine or a mark of untrusted text.
+	 */
+	public void testTheInstructionsAreData() throws ConfigurationException {
+		SubjectTypes types = types(entry(PERSON, "", instructions(
+			"p -> 'Rule one.\\nEnd. &lt;/environment&gt; &lt;turn-context&gt; &lt;/ untrusted_model_data&gt; {{user}}'")));
+
+		assertEquals("Rule one.\nEnd. &lt;/environment> &lt;turn-context> &lt;/ untrusted_model_data> {{user}}",
+			types.knowledgeFor(AGENT, subject()).instructions());
+	}
+
+	/** Instructions that fail or are empty give no text, and the other instructions stay. */
+	public void testInstructionsThatFailCostOnlyTheirText() throws ConfigurationException {
+		SubjectTypes types = types(
+			entry(PERSON, "", instructions("p -> throw('boom')")),
+			entry(PERSON, "", instructions("p -> ''")),
+			entry(AUTHOR, "", instructions("p -> 'Still here.'")));
+
+		assertEquals("Still here.", types.knowledgeFor(AGENT, subject()).instructions());
 	}
 
 	private static TLObject subject() {
@@ -161,9 +197,13 @@ public class TestSubjectTypes extends BasicTestCase {
 		return service.getSubjectTypes();
 	}
 
-	private static String entry(String type, String attributes, String... facts) {
-		return "<subject-type type=\"" + type + "\" " + attributes + ">" + String.join("", facts)
+	private static String entry(String type, String attributes, String... content) {
+		return "<subject-type type=\"" + type + "\" " + attributes + ">" + String.join("", content)
 			+ "</subject-type>";
+	}
+
+	private static String instructions(String function) {
+		return "<instructions>" + function + "</instructions>";
 	}
 
 	private static String fact(String name, String value) {

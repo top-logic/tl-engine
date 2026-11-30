@@ -39,6 +39,13 @@ import com.top_logic.ai.core.security.RunPrincipal;
  * contributed text is filled like one in the agent's own prompt.
  * </p>
  *
+ * <p>
+ * The contributed text is therefore a template that the developer writes. Text that the users of the
+ * application write, for example an attribute of the subject of the run, belongs in the instructions
+ * of a {@link com.top_logic.ai.core.agent.environment.SubjectTypeConfig subject type} instead: the
+ * engine treats them as data.
+ * </p>
+ *
  * @see AgentFactory#buildConfig
  */
 public interface SystemPromptContributor {

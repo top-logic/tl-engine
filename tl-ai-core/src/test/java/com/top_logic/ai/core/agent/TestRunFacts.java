@@ -214,7 +214,7 @@ public class TestRunFacts extends BasicTestCase {
 	private static String blockAbout(TLObject subject, AgentDefinition agent, EnvironmentFact... pageFacts) {
 		try (RunFactsBinding.Binding binding = RunFactsBinding.bind(List.of(pageFacts))) {
 			return RunEnvironment.compose(null, agent.name(), "test-model",
-				AgentFactory.runFacts(agent, subject, AgentFactory.subjectFacts(agent, subject)))
+				AgentFactory.runFacts(agent, subject, AgentFactory.subjectKnowledge(agent, subject).facts()))
 				.block();
 		}
 	}

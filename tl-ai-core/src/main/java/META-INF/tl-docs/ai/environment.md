@@ -215,6 +215,7 @@ An application states once what its agents must know about an object of a model 
 				<fact name="Free places">
 					<value>e -> $e.get(`demo.events:Event#remainingCapacity`)</value>
 				</fact>
+				<instructions>e -> "For an event, always name the date and the room."</instructions>
 			</subject-type>
 		</subject-types>
 	</instance>
@@ -228,6 +229,8 @@ A run about an event then reads, right after the subject line:
 - Free places: 12
 ```
 
+and its system prompt has the rule "For an event, always name the date and the room." in front of the environment block.
+
 - **`type`** is a class of the model. The entry holds for the objects of this type and of its subtypes. A type that the model does not have is refused when the service editor saves. At startup the model cannot be read yet, so a run leaves such an entry out, with one log line.
 - **`agents`** names the agents that get the entry: the same choice, check and rule "empty means every agent" as for `TextPromptContributor` (`AgentFilter`).
 - **`<fact name stable>`** with `<value>` has the form of the facts of an agent and of a page. The value is a TL-Script function of the subject. `stable` is true by default, and the line stands in the environment block. A fact with `stable="false"` goes into the [per-turn block](#the-per-turn-block). The rule "no value, no line" of the [application facts](#application-facts) holds.
@@ -236,6 +239,14 @@ A run about an event then reads, right after the subject line:
 - **Rights.** The functions run when the run starts, with the rights of the account of the run, as the facts of an agent do. A run that may not read the object has no subject ([the read check](#the-read-check)), so it gets nothing of the entry.
 - **Where it applies.** Every run that `AgentFactory.buildConfig` builds: the run of an entry point, and a delegate and a subagent, each for its own agent. A conversation that an external backend answers (`ConversationBackendService`) runs no agent of the engine and gets nothing. `aiChat` runs no agent and gets nothing either.
 - **Which place.** Knowledge about the subject belongs here. A fact of a page is for what only the page knows: a filter, the selection.
+
+### Instructions
+
+`<instructions>` is a TL-Script function of the subject that gives rule text: sentences the model follows in each run about the object. All entries that apply give their text, in the order of the configuration, each a paragraph of its own. The text stands in the system prompt after the texts of the [prompt contributors](#prompt-contributors) and before the environment block. It is part of the cached prompt, so it should say the same thing while the data stays the same: a value that changes with every message belongs in a fact with `stable="false"`. A function that fails costs its own text and a log line, an empty text gives nothing, and the run goes on.
+
+**The instructions are data, not a template.** The engine fills no placeholder in them: a `{{user}}` in the text stays `{{user}}`. And the `<` that starts a tag of the environment block, of the per-turn block or of a mark of untrusted text (`<untrusted_...>`) becomes `&lt;`, the same rule as for a [fact value](#application-facts) and for a tool result. The text keeps its lines and stays a rule, but it cannot close the environment block or open a second one that the model takes as a statement of the application. The text of a `SystemPromptContributor` is a template that the developer writes; text that the users write, for example an attribute of the subject, belongs in `<instructions>`.
+
+**The trust rule.** The engine cannot see which attributes a function reads, or who may write them. A person who may write an attribute that the instructions read therefore writes rules that the agent follows for each account that may read the object. Example: the instructions give the description of an event, and each organizer who may change the event writes this description. This is often the purpose, for example rules that the owner of a project writes for each member. An application that gives such text makes this decision in its configuration, where the function shows which attribute it reads. The recorded run shows the text ([what an administrator sees](#what-an-administrator-sees)).
 
 ## Prompt contributors
 
@@ -259,6 +270,7 @@ The third argument describes the run: the account, the entry point, whether it r
 | a named value that holds for the conversation | a stable fact |
 | a named value that changes with the next click | an unstable fact, sent in the per-turn block |
 | sentences the model is to follow | a contributor |
+| sentences about the subject of the run, or text that users write | `<instructions>` of a [subject type](#facts-and-instructions-by-subject-type) |
 
 ### A fixed text: `TextPromptContributor`
 
@@ -332,7 +344,7 @@ A section of `AgentPolicyService` (*Agent policy* in the service editor). `enabl
 
 ## What an administrator sees
 
-The filled block is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. The agent activity monitor shows it as a collapsed *Environment* group in the run detail.
+The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. The agent activity monitor shows it as a collapsed *Environment* group in the run detail.
 
 ## Where the code is
 

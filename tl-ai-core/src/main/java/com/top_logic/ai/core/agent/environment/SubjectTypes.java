@@ -11,11 +11,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.AgentFilter;
 
@@ -37,6 +39,21 @@ import com.top_logic.ai.core.agent.AgentFilter;
  * entry of the more specific type wins, and of two entries of the same type the first one. Only the
  * winner is evaluated: when it fails or has no value, the run gets no line of that name, not the
  * fact of the more general type.
+ * </p>
+ *
+ * <p>
+ * The instructions add up without such a rule: each entry that applies gives its text, in the order
+ * of the configuration.
+ * </p>
+ *
+ * <h2>The instructions are data</h2>
+ *
+ * <p>
+ * The text of the instructions is often computed from attributes that the users of the application
+ * write. It stays a rule that the model follows, but it cannot look like a statement of the engine
+ * itself: the start of each tag of the environment block, of the per-turn block and of the marks of
+ * untrusted text is made harmless, the way it is in a fact value and in a tool result. And no
+ * placeholder in it is filled, so a {@code {{user}}} in an attribute stays as it is.
  * </p>
  */
 public final class SubjectTypes {
@@ -64,14 +81,18 @@ public final class SubjectTypes {
 	 *        The technical name of the agent of the run.
 	 * @param subject
 	 *        The checked subject of the run, or <code>null</code> for none.
-	 * @return The facts about the subject, in the order of the configuration; empty for a run
+	 * @return The facts and the instructions about the subject; {@link Knowledge#NONE} for a run
 	 *         without a subject.
 	 */
-	public List<EnvironmentFact> factsFor(String agentName, TLObject subject) {
+	public Knowledge knowledgeFor(String agentName, TLObject subject) {
 		List<Match> matches = matches(agentName, subject);
 		if (matches.isEmpty()) {
-			return List.of();
+			return Knowledge.NONE;
 		}
+		return new Knowledge(facts(matches, subject), instructions(matches, subject));
+	}
+
+	private static List<EnvironmentFact> facts(List<Match> matches, TLObject subject) {
 		Map<String, Match> winners = new HashMap<>();
 		for (Match match : matches) {
 			for (AgentFact fact : match.entry().facts()) {
@@ -94,6 +115,43 @@ public final class SubjectTypes {
 			}
 		}
 		return result;
+	}
+
+	private static String instructions(List<Match> matches, TLObject subject) {
+		List<String> texts = new ArrayList<>();
+		for (Match match : matches) {
+			AgentFact instructions = match.entry().instructions();
+			if (instructions == null) {
+				continue;
+			}
+			EnvironmentFact text = instructions.evaluate(subject);
+			if (text != null) {
+				texts.add(asData(text.value().strip()));
+			}
+		}
+		return String.join("\n\n", texts);
+	}
+
+	/**
+	 * The text with every tag of a block of the engine made harmless, its lines kept.
+	 */
+	static String asData(String text) {
+		return UntrustedEnvelope.neutralizeEnvelopeTags(TurnContext.escapeBlockTags(text));
+	}
+
+	/**
+	 * What the application states about the subject of one run.
+	 *
+	 * @param facts
+	 *        The facts about the subject, in the order of the configuration.
+	 * @param instructions
+	 *        The rule text of all entries that apply, separated by a blank line, as data; the empty
+	 *        string for none.
+	 */
+	public record Knowledge(List<EnvironmentFact> facts, String instructions) {
+
+		/** Nothing about the subject. */
+		public static final Knowledge NONE = new Knowledge(List.of(), "");
 	}
 
 	/**
@@ -158,6 +216,8 @@ public final class SubjectTypes {
 
 		private final List<AgentFact> _facts;
 
+		private final AgentFact _instructions;
+
 		private final AtomicBoolean _reportedUnknown = new AtomicBoolean();
 
 		Entry(SubjectTypeConfig config) {
@@ -168,6 +228,11 @@ public final class SubjectTypes {
 				facts.add(new AgentFact(fact.getName(), fact.getStable(), fact.getValue()));
 			}
 			_facts = List.copyOf(facts);
+			// Evaluated as a fact is: one evaluation and one failure rule for every function of the
+			// subject.
+			Expr instructions = config.getInstructions();
+			_instructions = instructions == null ? null
+				: new AgentFact("Instructions for " + _type.qualifiedName(), true, instructions);
 		}
 
 		List<String> agents() {
@@ -176,6 +241,11 @@ public final class SubjectTypes {
 
 		List<AgentFact> facts() {
 			return _facts;
+		}
+
+		/** The function of the instructions, evaluated as a fact is, or <code>null</code> for none. */
+		AgentFact instructions() {
+			return _instructions;
 		}
 
 		/**

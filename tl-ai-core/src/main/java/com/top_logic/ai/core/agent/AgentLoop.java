@@ -2839,7 +2839,8 @@ public class AgentLoop {
 	}
 
 	/**
-	 * Reports the environment block this run's system prompt carries, for the run record.
+	 * Reports the environment block this run's system prompt carries, with the instructions by
+	 * subject type, for the run record.
 	 *
 	 * <p>
 	 * Nothing is emitted for a run that composed none - every caller that builds an

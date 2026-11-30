@@ -24,6 +24,7 @@ import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
+import com.top_logic.ai.core.agent.environment.SubjectTypes;
 import com.top_logic.ai.core.agent.environment.TurnContext;
 import com.top_logic.ai.core.agent.environment.UserMemorySettings;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
@@ -829,10 +830,15 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// The environment block is composed last, so that a placeholder written into a skill or a
 		// delegate description is filled too, and so that the block is the last thing the model reads
 		// when the prompt does not say where it goes.
-		List<EnvironmentFact> facts = runFacts(agent, subject, subjectFacts(agent, subject));
+		SubjectTypes.Knowledge knowledge = subjectKnowledge(agent, subject);
+		List<EnvironmentFact> facts = runFacts(agent, subject, knowledge.facts());
 		RunEnvironment environment =
 			RunEnvironment.compose(agent.displayName(), agent.name(), model, facts);
-		systemPrompt = environment.apply(systemPrompt);
+		systemPrompt = environment.apply(systemPrompt, knowledge.instructions());
+		// The run record shows all that the system prompt says about the situation of the run: the
+		// instructions by subject type and the environment block.
+		String situation = knowledge.instructions().isEmpty() ? environment.block()
+			: knowledge.instructions() + "\n\n" + environment.block();
 
 		// The same facts, split by the one question the host answered on each: what holds for the
 		// conversation went into the prompt above, what changes with the next click goes into the
@@ -869,7 +875,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		return new AgentParams(model, systemPrompt, maxTurns,
 			maxOutputTokens, modelOptions, contextWindowTokens,
-			maxRetries, timeoutSeconds, toolChoice, msg -> true, environment.block(), turnContext);
+			maxRetries, timeoutSeconds, toolChoice, msg -> true, situation, turnContext);
 	}
 
 	/**
@@ -911,7 +917,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * What the application states about the subject of the run, for the type of the subject.
+	 * What the application states about the subject of the run, for the type of the subject: facts
+	 * and instructions.
 	 *
 	 * <p>
 	 * Evaluated here, where the configuration of the run is built, and nowhere else: here the
@@ -922,13 +929,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * @param subject
 	 *        The checked subject of the run, or <code>null</code> for none.
 	 */
-	static List<EnvironmentFact> subjectFacts(AgentDefinition agent, TLObject subject) {
+	static SubjectTypes.Knowledge subjectKnowledge(AgentDefinition agent, TLObject subject) {
 		if (subject == null) {
-			return List.of();
+			return SubjectTypes.Knowledge.NONE;
 		}
 		// What these functions read is no read of a tool either: see runFacts.
 		try (ReadingListBinding.Binding none = ReadingListBinding.bind(null)) {
-			return AgentApplicationService.subjectTypes().factsFor(agent.name(), subject);
+			return AgentApplicationService.subjectTypes().knowledgeFor(agent.name(), subject);
 		}
 	}
 
@@ -951,8 +958,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *        The checked subject of the run, or <code>null</code> for none. The identity of the
 	 *        object is only written for an object the run may read.
 	 * @param subjectFacts
-	 *        What the application states about the subject, see
-	 *        {@link #subjectFacts(AgentDefinition, TLObject)}.
+	 *        The facts that the application states about the subject, see
+	 *        {@link #subjectKnowledge(AgentDefinition, TLObject)}.
 	 */
 	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject,
 			List<EnvironmentFact> subjectFacts) {

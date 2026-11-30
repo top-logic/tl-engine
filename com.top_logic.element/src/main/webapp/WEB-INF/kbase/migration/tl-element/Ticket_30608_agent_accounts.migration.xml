@@ -32,7 +32,6 @@
 				</constraints>
 			</annotations>
 		</create-property>
-		<reorder-part name="tl.accounts:Person#agentAccount"/>
 		<create-reference name="tl.accounts:Person#responsiblePerson"
 			type="tl.accounts:Person"
 		>
@@ -46,7 +45,21 @@
 				</constraints>
 			</annotations>
 		</create-reference>
-		<reorder-part name="tl.accounts:Person#responsiblePerson"/>
+		<!--
+			The model has the new attributes directly after Person#locked, before the attributes that other
+			modules add to Person (e.g. aiPreferences, oidcIdentities, passkeys). A move to the end would put
+			them behind these attributes, and this module does not know which of them exist. Thus move them
+			before Person#locked and then move Person#locked before them.
+		-->
+		<reorder-part name="tl.accounts:Person#agentAccount"
+			before="locked"
+		/>
+		<reorder-part name="tl.accounts:Person#responsiblePerson"
+			before="locked"
+		/>
+		<reorder-part name="tl.accounts:Person#locked"
+			before="agentAccount"
+		/>
 	</processors>
 	<post-processors/>
 </migration>

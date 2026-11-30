@@ -16,6 +16,7 @@ import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
 import com.top_logic.base.security.password.hashing.PasswordHashingService;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
@@ -607,6 +608,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 * @throws AccountLockedException
 	 *         If the account is an agent account.
 	 */
+	@FrameworkInternal
 	public static void checkNotAgentAccount(Person account) throws AccountLockedException {
 		if (account.isAgentAccount()) {
 			throw new AccountLockedException(I18NConstants.ERROR_AGENT_ACCOUNT_LOGIN,

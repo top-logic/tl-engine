@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.execution;
 
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -32,13 +34,14 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
  *
  * <p>
  * The marker is polled on a fixed time cadence for the whole lifetime of the run (started on
- * {@code RunStarted}, stopped on {@code RunCompleted}), <em>not</em> only at turn boundaries. A
- * turn-boundary-only check is not enough: a run that sits inside a single long turn - one long LLM
- * stream or a long-running tool call - never crosses a boundary, so the committed marker would never
- * be read and the run would stay {@code RUNNING} forever. The time-based poll guarantees the token
- * flips within a bounded delay regardless of where the run currently is. As an optimization the
- * marker is additionally polled on each {@code TurnStarted}, so a cancel that lands right before a
- * boundary takes effect immediately rather than waiting for the next tick.
+ * {@link AgentEvent.RunStarted}, stopped on {@link AgentEvent.RunCompleted} or {@link #close()}),
+ * <em>not</em> only at turn boundaries. A turn-boundary-only check is not enough: a run that sits
+ * inside a single long turn - one long LLM stream or a long-running tool call - never crosses a
+ * boundary, so the committed marker would never be read and the run would stay {@code RUNNING}
+ * forever. The time-based poll guarantees the token flips within a bounded delay regardless of
+ * where the run currently is. As an optimization the marker is additionally polled on each
+ * {@link AgentEvent.TurnStarted}, so a cancel that lands right before a boundary takes effect
+ * immediately rather than waiting for the next tick.
  * </p>
  *
  * <p>
@@ -47,13 +50,20 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
  * The poll is coarse (one HEAD read per {@link #POLL_INTERVAL_MS} plus one per turn), keeping the
  * writer thread lightly loaded.
  * </p>
+ *
+ * <p>
+ * {@link AgentRunner} attaches one observer to each run it starts, and
+ * {@code com.top_logic.ai.chat.backend.BackendRun} one to each chat run of an external backend.
+ * Both close it with the run.
+ * </p>
  */
-public final class CancelSignalObserver implements AgentEventListener {
+public final class CancelSignalObserver implements AgentEventListener, AutoCloseable {
 
 	/**
 	 * How often the persisted cancel marker is polled at HEAD while the run is in flight. Bounds
 	 * the worst-case delay between a cancel request and the local token being flipped when the run
-	 * is busy inside a single long turn.
+	 * is busy inside a single long turn: about two intervals, because a tick takes the result of the
+	 * read that the tick before it queued.
 	 */
 	static final long POLL_INTERVAL_MS = 1000;
 
@@ -63,6 +73,12 @@ public final class CancelSignalObserver implements AgentEventListener {
 
 	/** The recurring poll while the run is in flight; guarded by {@code this}. */
 	private ScheduledFuture<?> _pollTask;
+
+	/**
+	 * The marker read that the last tick queued, until a tick takes its result. Only the ticks of
+	 * {@link #_pollTask} set it, and they never overlap; {@link #close()} cancels it.
+	 */
+	private volatile Future<Boolean> _queuedRead;
 
 	/**
 	 * Creates a {@link CancelSignalObserver}.
@@ -91,6 +107,25 @@ public final class CancelSignalObserver implements AgentEventListener {
 	}
 
 	/**
+	 * Stops the poll, also for a run that ended without {@link AgentEvent.RunCompleted}.
+	 *
+	 * <p>
+	 * A run can end without that event: the agent loop sends none when an {@link Error} ends it, and
+	 * an external backend that throws or returns early sends none either. Close the observer when
+	 * the run is over, so that the poll does not go on for the life of the application.
+	 * </p>
+	 */
+	@Override
+	public void close() {
+		stopPolling();
+		// A read still queued on the writer is of no use any more.
+		Future<Boolean> read = _queuedRead;
+		if (read != null) {
+			read.cancel(false);
+		}
+	}
+
+	/**
 	 * Starts the recurring marker poll (idempotent). Runs only while
 	 * {@link SchedulerService} is available; without it the per-turn poll still applies.
 	 */
@@ -98,7 +133,7 @@ public final class CancelSignalObserver implements AgentEventListener {
 		if (_pollTask != null || !SchedulerService.Module.INSTANCE.isActive()) {
 			return;
 		}
-		_pollTask = SchedulerService.getInstance().scheduleWithFixedDelay(this::pollCancelMarker,
+		_pollTask = SchedulerService.getInstance().scheduleWithFixedDelay(this::onTick,
 			POLL_INTERVAL_MS, POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
 	}
 
@@ -110,6 +145,13 @@ public final class CancelSignalObserver implements AgentEventListener {
 		}
 	}
 
+	/**
+	 * Reads the marker at the start of a turn, and waits for the read.
+	 *
+	 * <p>
+	 * Runs on the run's own thread, before the turn's model call, which a set marker then saves.
+	 * </p>
+	 */
 	private void pollCancelMarker() {
 		if (_token.isCancelled()) {
 			stopPolling();
@@ -121,13 +163,66 @@ public final class CancelSignalObserver implements AgentEventListener {
 		}
 		try {
 			if (AgentExecutionStore.getInstance().isCancelRequested(execution)) {
-				_token.cancel();
-				stopPolling();
+				cancelRun();
 			}
 		} catch (RuntimeException ex) {
-			// Observing the marker is best-effort: a failed read must not disturb the run.
-			Logger.warn("Failed to read cancel marker of a running agent execution: " + ex.getMessage(),
-				ex, CancelSignalObserver.class);
+			warnReadFailed(ex);
 		}
+	}
+
+	/**
+	 * A tick of the timer, on a thread that the {@link SchedulerService} shares with the whole
+	 * application.
+	 *
+	 * <p>
+	 * Never waits for the store's writer, which can be busy with commits for seconds: the tick takes
+	 * the result of the read that the tick before it queued, and queues the next read. While that
+	 * read is still queued, a tick does nothing, so that a busy writer gets one read of this run and
+	 * not one for each tick.
+	 * </p>
+	 */
+	private void onTick() {
+		if (_token.isCancelled()) {
+			stopPolling();
+			return;
+		}
+		AgentExecution execution = _handle.get();
+		if (execution == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return;
+		}
+		Future<Boolean> read = _queuedRead;
+		if (read != null && !read.isDone()) {
+			return;
+		}
+		_queuedRead = null;
+		if (read != null && read.isCancelled()) {
+			// Cancelled by close(): the run is over, nothing to report.
+			return;
+		}
+		try {
+			// A read that is done: get() does not wait.
+			if (read != null && read.get().booleanValue()) {
+				cancelRun();
+				return;
+			}
+			_queuedRead = AgentExecutionStore.getInstance().readCancelMarker(execution);
+		} catch (ExecutionException ex) {
+			warnReadFailed(ex.getCause());
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		} catch (RuntimeException ex) {
+			warnReadFailed(ex);
+		}
+	}
+
+	private void cancelRun() {
+		_token.cancel();
+		stopPolling();
+	}
+
+	/** Observing the marker is best-effort: a failed read must not disturb the run. */
+	private static void warnReadFailed(Throwable ex) {
+		Logger.warn("Failed to read cancel marker of a running agent execution: " + ex.getMessage(), ex,
+			CancelSignalObserver.class);
 	}
 }

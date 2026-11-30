@@ -163,6 +163,19 @@ public class TestActingPerson extends BasicTestCase {
 	}
 
 	/**
+	 * A run that a person started stops acting for the person when the account becomes an agent
+	 * account, also when the run reads the knowledge base at a revision before the mark.
+	 */
+	public void testAgentAccountMarkEndsActingPersonInPinnedRun() throws Exception {
+		assertEndsWhileRunning(() -> {
+			try (Transaction tx = kb().beginTransaction()) {
+				_anna.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+				tx.commit();
+			}
+		}, false);
+	}
+
+	/**
 	 * A run that a person started stops acting for the person when the account is deleted, also when
 	 * the run reads the knowledge base at a revision before the delete.
 	 */

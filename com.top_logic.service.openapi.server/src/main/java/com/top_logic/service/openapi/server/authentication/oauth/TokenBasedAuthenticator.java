@@ -70,17 +70,20 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 		String tokenString = token.getValue();
 
 		Object storedAccount = TOKENS.getValidToken(tokenString);
-		if (storedAccount != null) {
-			// Valid token available
-			if (storedAccount == NO_ACCOUNT) {
-				return null;
+		if (storedAccount == NO_ACCOUNT) {
+			return null;
+		}
+		if (storedAccount instanceof CachedAccount cached) {
+			if (isValid(cached.account())) {
+				if (cached.byToken()) {
+					// The account may have become an agent account since the token was cached.
+					checkNotAgentAccount(cached.account());
+				}
+				return cached.account();
 			}
-			CachedAccount cached = (CachedAccount) storedAccount;
-			if (cached.byToken()) {
-				// The account may have become an agent account since the token was cached.
-				checkNotAgentAccount(cached.account());
-			}
-			return cached.account();
+			// The account was deleted since the token was cached: the token is resolved again, which
+			// finds no account of its name or a new one.
+			TOKENS.remove(tokenString);
 		}
 		HTTPResponse response = sendInspectRequest(token);
 		TokenIntrospectionResponse tokenResponse = parseInspectResponse(response);
@@ -125,6 +128,14 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 			expirationTime);
 
 		return account;
+	}
+
+	/**
+	 * Whether the given account still exists.
+	 */
+	private static boolean isValid(Person account) {
+		// A request thread has no interaction to read the account in.
+		return ThreadContext.inSystemContext(TokenBasedAuthenticator.class, () -> account.tValid());
 	}
 
 	/**

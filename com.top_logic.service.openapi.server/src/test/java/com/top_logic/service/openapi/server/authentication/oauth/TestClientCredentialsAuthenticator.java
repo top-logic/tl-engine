@@ -77,7 +77,9 @@ public class TestClientCredentialsAuthenticator extends TestCase {
 	protected void tearDown() throws Exception {
 		_introspection.stop(0);
 		inSystemContext(() -> {
-			_account.tDelete();
+			if (_account.tValid()) {
+				_account.tDelete();
+			}
 			return null;
 		});
 		super.tearDown();
@@ -106,6 +108,28 @@ public class TestClientCredentialsAuthenticator extends TestCase {
 		setAgentAccount();
 
 		assertRefused(authenticator, "token-agent-later");
+	}
+
+	/**
+	 * A cached token whose account was deleted after caching is resolved again, which refuses it,
+	 * instead of reading the deleted account.
+	 */
+	public void testCachedTokenOfDeletedAccount() throws Exception {
+		ClientCredentialsAuthenticator authenticator = authenticator(Map.of());
+		assertEquals(_account, authenticator.authenticate(request("token-deleted-account"), null));
+
+		inSystemContext(() -> {
+			_account.tDelete();
+			return null;
+		});
+
+		try {
+			authenticator.authenticate(request("token-deleted-account"), null);
+			fail("The token of a deleted account must be refused.");
+		} catch (AuthenticationFailure ex) {
+			assertEquals(com.top_logic.service.openapi.server.authentication.impl.I18NConstants.NO_SUCH_ACCOUNT__USER
+				.fill(USER), ex.getErrorKey());
+		}
 	}
 
 	private static void assertRefused(ClientCredentialsAuthenticator authenticator, String token) {

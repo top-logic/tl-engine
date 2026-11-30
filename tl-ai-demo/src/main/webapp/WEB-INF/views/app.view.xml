@@ -136,6 +136,10 @@
 						<view-ref view="tl-ai-demo/venues/venues-stack.view.xml"/>
 					</nav-item>
 
+					<!--
+						The invoices are read by accounting only (demo.events.security.config.xml), so
+						the item is shown to the accounts holding ShowInvoices on the security root.
+					-->
 					<nav-item id="invoices"
 						icon="css:bi bi-receipt"
 					>
@@ -143,6 +147,7 @@
 							<en>Invoices</en>
 							<de>Rechnungen</de>
 						</label>
+						<access-control operation="ShowInvoices"/>
 						<view-ref view="tl-ai-demo/invoices/invoices.view.xml">
 							<bind
 								channel="chatDraft"

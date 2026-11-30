@@ -44,6 +44,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -80,35 +81,47 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	/** The argument of {@link #SCRIPT_TOOL} that holds the script. */
 	private static final String SCRIPT_ARGUMENT = "script";
 
-	private Map<String, RoleAccess> _toolAccess;
-
-	private Baseline _baseline;
-
-	private BackgroundAllowlist _allowlist;
+	private AutoCloseable _regularPolicy;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		_regularPolicy = useRegularPolicy();
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_regularPolicy.close();
+		super.tearDown();
+	}
+
+	/**
+	 * Restarts {@link AiToolAccessService} with the tool access policy of the demo's regular
+	 * configuration (see {@link #regularPolicy()}) in place of the test bed's.
+	 *
+	 * @return What restores the policy in effect before, when closed, and restarts the service with
+	 *         it.
+	 */
+	static AutoCloseable useRegularPolicy() throws Exception {
 		ToolAccessPolicy live = AiToolAccessService.savedPolicy();
-		_toolAccess = new LinkedHashMap<>(live.getToolAccess());
-		_baseline = copy(live.getBaseline());
-		_allowlist = copy(live.getBackgroundAllowlist());
+		Map<String, RoleAccess> toolAccess = new LinkedHashMap<>(live.getToolAccess());
+		Baseline baseline = copy(live.getBaseline());
+		BackgroundAllowlist allowlist = copy(live.getBackgroundAllowlist());
 
 		ToolAccessPolicy regular = regularPolicy();
 		live.getToolAccess().clear();
 		live.setBaseline(copy(regular.getBaseline()));
 		live.setBackgroundAllowlist(copy(regular.getBackgroundAllowlist()));
 		ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
-	}
 
-	@Override
-	protected void tearDown() throws Exception {
-		ToolAccessPolicy live = AiToolAccessService.savedPolicy();
-		live.getToolAccess().putAll(_toolAccess);
-		live.setBaseline(_baseline);
-		live.setBackgroundAllowlist(_allowlist);
-		ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
-		super.tearDown();
+		return () -> {
+			ToolAccessPolicy current = AiToolAccessService.savedPolicy();
+			current.getToolAccess().clear();
+			current.getToolAccess().putAll(toolAccess);
+			current.setBaseline(baseline);
+			current.setBackgroundAllowlist(allowlist);
+			ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
+		};
 	}
 
 	/**
@@ -132,6 +145,14 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	}
 
 	private static McpSchema.CallToolResult callChangeData(String login, String script) {
+		return callChangeData(account(login), script);
+	}
+
+	/**
+	 * Calls {@link #SCRIPT_TOOL} as published to MCP under the name {@link #CHANGE_DATA}, as the
+	 * given account, the way the MCP endpoint does for an authenticated request.
+	 */
+	static McpSchema.CallToolResult callChangeData(Person account, String script) {
 		ExposedTool entry = TypedConfiguration.newConfigItem(ExposedTool.class);
 		entry.setTool(SCRIPT_TOOL);
 		entry.setName(CHANGE_DATA);
@@ -143,8 +164,8 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 		arguments.put(SCRIPT_ARGUMENT, script);
 		// What the authentication filter binds for a request: the account itself, and the account
 		// as the person of the thread's context.
-		actAs(account(login));
-		return McpCallerContext.withCaller(account(login),
+		actAs(account);
+		return McpCallerContext.withCaller(account,
 			() -> specification.callHandler().apply(null,
 				McpSchema.CallToolRequest.builder(CHANGE_DATA).arguments(arguments).build()));
 	}
@@ -203,7 +224,8 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 		return item == null ? null : TypedConfiguration.copy(item);
 	}
 
-	private static String text(McpSchema.CallToolResult result) {
+	/** The text contents of the given tool result. */
+	static String text(McpSchema.CallToolResult result) {
 		StringBuilder buffer = new StringBuilder();
 		for (McpSchema.Content content : result.content()) {
 			if (content instanceof McpSchema.TextContent textContent) {

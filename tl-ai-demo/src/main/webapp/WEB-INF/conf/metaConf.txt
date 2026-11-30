@@ -1,6 +1,10 @@
 db-default.xml
 tl-ai-demo.conf.xml
 
+# Who may read, create, change and delete events, venues, contacts and invoices (roles, groups,
+# grants). See the section "Roles" of the README.
+demo.events.security.config.xml
+
 # Hybrid search (tl-ai-index): Albert finds events and sessions by words and by meaning - a German
 # question finds an English event. The model files go into %AI_INDEX_MODEL_DIR% (env
 # tl_ai_index_model_dir); without them the index searches words only. See the file.

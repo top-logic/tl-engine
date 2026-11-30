@@ -124,6 +124,45 @@ LayoutServlet; the event domain has React views only. Reach it at
 into the classic tab (#618) - the module's generic view (`tl-chat-classic/chat.view.xml`: chats,
 conversation, progress and sources), a conversation of its own beside the React pages' `chat`.
 
+## Roles
+
+Who may read, create, change and delete the objects of `demo.events` is configured in
+`WEB-INF/conf/demo.events.security.config.xml` (developer article `access-configuration`). The model
+access rights decide in the views, in TL-Script, for Albert and over MCP alike:
+
+| Who | Mechanism | Role | May |
+|--|--|--|--|
+| a visitor who has not logged in | the anonymous account: a `<singleton-rule>` on its representative group `anonymous` | `eventReader` | read the events, their programme (sessions, speakers, attachments) and the venues with their rooms and addresses; nothing else, and change nothing |
+| every account that logged in | the default group `user`, which every new account except the anonymous one joins: `<singleton-rule>`s on the group | `eventReader`, `eventPlanner` | read as above and the contacts; create events |
+| the manager of an event | a role rule on `Event#manager` - the account that created the event, unless it named another one | `eventManager` | read, change and delete the event, its programme, its registrations and its sponsorships |
+| the members of the organizing unit | a role rule from `Event#organizer` over the unit's members (`orgStructure:OrgUnit.base#member`) to their accounts (`tl.accounts:Person#contact`) | `eventOrganizer` | the same as the manager |
+| the members of the group `masterData` | a `<singleton-rule>` on the group | `masterDataManager` | create, change and delete venues (rooms, addresses) and contacts |
+| the members of the group `accounting` | a `<singleton-rule>` on the group | `accounting` | read, create, change and delete the invoices and their lines, also in every event |
+| `root` | administrator | - | everything |
+
+- The roles that do not depend on an object are held on the security root. Events, venues, invoices,
+  the contacts and the organizing units take the roles of the security root by a role parent rule,
+  and creating an object without a container - the "New" buttons - is decided there.
+- The registrations and sponsorships of an event take its roles by a role parent rule and grant
+  them to its manager and organizer only. The invoices decide for themselves (`<self/>`) and are
+  read by accounting only, the manager of the event included. The sessions, the speaker assignments,
+  the attachments, the rooms, the addresses and the invoice lines follow their container.
+- The figures of an event computed from them - revenue, expenses, balance - are read by its manager,
+  its organizer and accounting only; the number of registrations and the free seats are read by
+  everybody who reads the event.
+- A visitor discovers the speakers of the sessions it reads - their names, nothing else of the
+  contacts.
+- The views follow: the item **Rechnungen** is shown to accounting only (operation `ShowInvoices` on
+  the security root), the tabs *Anmeldungen*, *Sponsoren* and *Rechnungen* of an event to those who
+  may read them (`ShowRegistrations`, `ShowSponsorships`, `ShowInvoices` on the event), and "Neu",
+  "Löschen" and editing to those who may create, delete and change. The chat's first question
+  "Überfällige Rechnungen" is offered to the accounts holding `ShowInvoices` only.
+- The enumerations belong to the model and stay with the administrator.
+
+The groups `masterData` and `accounting` are created empty at startup. To give an account the rights
+of one of them, log in as `root`, open **Administration → Access control → Groups**, select the group
+and add the account to its members; the role takes effect at the account's next request.
+
 ## An agent on a schedule
 
 `WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml` declares one

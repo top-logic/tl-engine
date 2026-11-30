@@ -153,6 +153,13 @@
 					</attributes>
 				</class>
 
+				<!-- A task whose access parent decides Read only. -->
+				<class name="RestrictedTask">
+					<generalizations>
+						<generalization type="ProjectTask"/>
+					</generalizations>
+				</class>
+
 				<!--
 					The constraint on name reads the derived reference, whose value is an employee
 					the users may not read: the commit check must see the value nevertheless.
@@ -373,6 +380,101 @@
 						<reference name="writers"
 							multiple="true"
 							type="Employee"
+						/>
+					</attributes>
+				</class>
+				<!--
+					Attribute rights per type: Named defines name, Foo overrides it, Bar and its
+					specializations inherit it unchanged. The attribute rights configured for
+					Foo#name and Sub#name apply only to these types and their specializations.
+				-->
+				<interface name="Named">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="accountA"
+							type="tl.accounts:Person"
+						/>
+						<reference name="accountB"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</interface>
+
+				<class name="Foo">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							override="true"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Bar">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<reference name="writer"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Sub">
+					<generalizations>
+						<generalization type="Bar"/>
+					</generalizations>
+				</class>
+
+				<class name="SubSub">
+					<generalizations>
+						<generalization type="Sub"/>
+					</generalizations>
+				</class>
+
+				<class name="BarSibling">
+					<generalizations>
+						<generalization type="Bar"/>
+					</generalizations>
+				</class>
+
+				<!--
+					Two independent generalizations of LeftRight, for attribute rights that contradict
+					each other.
+				-->
+				<interface name="Left">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+				</interface>
+
+				<interface name="Right">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+				</interface>
+
+				<class name="LeftRight">
+					<generalizations>
+						<generalization type="Left"/>
+						<generalization type="Right"/>
+					</generalizations>
+				</class>
+
+				<!-- A Named type with discover attributes, see TestDiscoverAttributes. -->
+				<class name="DiscoverNamed">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<reference name="related"
+							multiple="true"
+							type="Named"
 						/>
 					</attributes>
 				</class>

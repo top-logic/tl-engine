@@ -16,11 +16,17 @@ import java.util.Set;
 
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.changelog.model.Change;
 import com.top_logic.element.changelog.model.ChangeSet;
+import com.top_logic.element.changelog.model.Creation;
+import com.top_logic.element.changelog.model.Deletion;
+import com.top_logic.element.changelog.model.Modification;
+import com.top_logic.element.changelog.model.Update;
 import com.top_logic.element.changelog.model.trans.TransientChangeSet;
 import com.top_logic.element.model.cache.ElementModelCacheService;
 import com.top_logic.element.model.cache.ModelTables;
 import com.top_logic.knowledge.event.ChangeSetReader;
+import com.top_logic.knowledge.objects.identifier.ObjectReference;
 import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -28,8 +34,14 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -132,8 +144,12 @@ public final class ChangeSetReverter {
 	 *        caller may ask the user and call again with {@code true}.
 	 * @return The problems applying the revert reported, empty for a clean revert. The revert has
 	 *         been committed if the list is empty or {@code force} is set.
+	 * @throws TopLogicException
+	 *         If the change set is {@link ChangeSet#getIncomplete() incomplete}, see
+	 *         {@link #checkComplete(ChangeSet)}.
 	 */
 	public static List<ResKey> revert(KnowledgeBase kb, ChangeSet change, boolean force) {
+		checkComplete(change);
 		TransientChangeSet undo = change.revert();
 		try (Transaction tx = kb.beginTransaction(undo.getMessage())) {
 			List<ResKey> problems = new ArrayList<>(undo.apply());
@@ -166,10 +182,16 @@ public final class ChangeSetReverter {
 	 *        The change sets to undo. May be in any order and may be empty.
 	 * @return Aggregated problems reported by the individual {@code apply()} calls. An empty list
 	 *         means the revert was clean.
+	 * @throws TopLogicException
+	 *         If one of the change sets is {@link ChangeSet#getIncomplete() incomplete}, see
+	 *         {@link #checkComplete(ChangeSet)}. Nothing has been reverted then.
 	 */
 	public static List<ResKey> revertAll(Collection<? extends ChangeSet> changeSets) {
 		if (changeSets.isEmpty()) {
 			return Collections.emptyList();
+		}
+		for (ChangeSet cs : changeSets) {
+			checkComplete(cs);
 		}
 
 		List<ChangeSet> ordered = new ArrayList<>(changeSets);
@@ -182,6 +204,170 @@ public final class ChangeSetReverter {
 			problems.addAll(cs.revert().apply());
 		}
 		return problems;
+	}
+
+	/**
+	 * Refuses to revert an {@link ChangeSet#getIncomplete() incomplete} change set.
+	 *
+	 * <p>
+	 * An incomplete change set is a {@link ChangeSetRestriction restricted} copy of a commit that
+	 * lacks the parts the user may not see. Its revert would undo only a part of the commit.
+	 * </p>
+	 *
+	 * @param change
+	 *        The change set to revert.
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_REVERT_INCOMPLETE_CHANGE_SET__DATE}, if the change set
+	 *         is incomplete.
+	 */
+	public static void checkComplete(ChangeSet change) throws TopLogicException {
+		if (change.getIncomplete()) {
+			throw new TopLogicException(I18NConstants.ERROR_REVERT_INCOMPLETE_CHANGE_SET__DATE.fill(change.getDate()));
+		}
+	}
+
+	/**
+	 * Refuses to revert a change set whose revert the given user is not allowed to perform.
+	 *
+	 * <p>
+	 * Every change is checked as its revert executes it, on the current version of the changed
+	 * object:
+	 * </p>
+	 * <ul>
+	 * <li>The revert of an {@link Update} writes the old value of each modified attribute: the user
+	 * needs the right to {@link SimpleBoundCommandGroup#WRITE write} each modified attribute of the
+	 * object. A derived attribute is not written by the revert and not checked.</li>
+	 * <li>The revert of a {@link Creation} deletes the object: the user needs the right to
+	 * {@link SimpleBoundCommandGroup#DELETE delete} it.</li>
+	 * <li>The revert of a {@link Deletion} creates the object again: the user needs the right to
+	 * {@link ModelAccessRights#isAllowedCreate(Person, TLClass, TLObject) create} an object of its
+	 * type in the container the object had before its deletion, without container in the global
+	 * context.</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * A creation or deletion of an object whose container is created or deleted by the same change
+	 * set is not checked: it follows the change of its container, which is checked itself (or in
+	 * turn follows the change of its own container), as deleting an object deletes its parts. Which
+	 * changes the change set contains decides this, not {@link Change#getImplicit()}: a change set
+	 * restricted by a {@link ChangeFilter} may lack the change of the container, then the change of
+	 * the part is checked.
+	 * </p>
+	 *
+	 * <p>
+	 * An object that no longer exists is not checked, its revert is skipped and reported as a
+	 * problem when the revert is applied.
+	 * </p>
+	 *
+	 * <p>
+	 * An {@link ChangeSet#getIncomplete() incomplete} change set is refused first, see
+	 * {@link #checkComplete(ChangeSet)}: it lacks changes its revert would have to check.
+	 * </p>
+	 *
+	 * <p>
+	 * The check has no effect on the data. A caller checks before reverting, so that a revert is
+	 * either applied completely or refused completely. A user bypassing the model security, e.g. an
+	 * administrator, may revert every change set.
+	 * </p>
+	 *
+	 * @param change
+	 *        The change set to revert.
+	 * @param user
+	 *        The user reverting the change set.
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_REVERT_INCOMPLETE_CHANGE_SET__DATE}, if the change set
+	 *         is incomplete. With {@link I18NConstants#ERROR_REVERT_NO_WRITE_ACCESS__OBJECT_ATTRIBUTE},
+	 *         {@link I18NConstants#ERROR_REVERT_NO_DELETE_ACCESS__OBJECT} or
+	 *         {@link I18NConstants#ERROR_REVERT_NO_CREATE_ACCESS__OBJECT_TYPE}, if the user lacks
+	 *         a right for one of the changes.
+	 */
+	public static void checkWritable(ChangeSet change, Person user) throws TopLogicException {
+		checkComplete(change);
+
+		ModelAccessRights rights = ModelAccessRights.getInstance();
+		Collection<? extends Change> changes = change.getChanges();
+		Set<ObjectReference> created = identities(changes, Creation.class);
+		Set<ObjectReference> deleted = identities(changes, Deletion.class);
+
+		for (Change entry : changes) {
+			if (entry instanceof Creation creation) {
+				TLObject object = creation.getObject();
+				if (followsContainer(object, created)) {
+					continue;
+				}
+				TLObject current = currentVersion(object);
+				if (current == null) {
+					continue;
+				}
+				if (!rights.isAllowed(user, current, SimpleBoundCommandGroup.DELETE)) {
+					throw new TopLogicException(I18NConstants.ERROR_REVERT_NO_DELETE_ACCESS__OBJECT.fill(current));
+				}
+			} else if (entry instanceof Deletion deletion) {
+				TLObject object = deletion.getObject();
+				if (object == null || !object.tValid() || followsContainer(object, deleted)) {
+					continue;
+				}
+				TLClass type = (TLClass) object.tType();
+				TLObject container = currentVersion(object.tContainer());
+				if (!rights.isAllowedCreate(user, type, container)) {
+					throw new TopLogicException(
+						I18NConstants.ERROR_REVERT_NO_CREATE_ACCESS__OBJECT_TYPE.fill(object, type));
+				}
+			} else if (entry instanceof Update update) {
+				TLObject current = currentVersion(update.getObject());
+				if (current == null) {
+					continue;
+				}
+				for (Modification modification : update.getModifications()) {
+					TLStructuredTypePart part = modification.getPart();
+					if (part.isDerived()) {
+						continue;
+					}
+					if (!rights.isAllowed(user, current, part, SimpleBoundCommandGroup.WRITE)) {
+						throw new TopLogicException(
+							I18NConstants.ERROR_REVERT_NO_WRITE_ACCESS__OBJECT_ATTRIBUTE.fill(current, part));
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * The identities of the objects of the changes of the given kind.
+	 */
+	private static Set<ObjectReference> identities(Collection<? extends Change> changes,
+			Class<? extends Change> kind) {
+		Set<ObjectReference> result = new HashSet<>();
+		for (Change entry : changes) {
+			if (kind.isInstance(entry)) {
+				TLObject object = entry.getObject();
+				if (object != null && object.tValid()) {
+					result.add(WrapperHistoryUtils.getUnversionedIdentity(object));
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Whether the container of the given object is one of the given objects.
+	 */
+	private static boolean followsContainer(TLObject object, Set<ObjectReference> changed) {
+		if (object == null || !object.tValid()) {
+			return false;
+		}
+		TLObject container = object.tContainer();
+		return container != null && changed.contains(WrapperHistoryUtils.getUnversionedIdentity(container));
+	}
+
+	/**
+	 * The current version of the given object, <code>null</code> if it does not exist (anymore).
+	 */
+	private static TLObject currentVersion(TLObject object) {
+		if (object == null || !object.tValid()) {
+			return null;
+		}
+		return WrapperHistoryUtils.getCurrent(object);
 	}
 
 	/**
@@ -325,6 +511,46 @@ public final class ChangeSetReverter {
 	public static ChangeSet findRedoCandidate(TLObject root, ChangeLogOptions options, int windowSize,
 			boolean includeSubtree) {
 		return findNewestPendingRevert(readLog(root, options, windowSize, includeSubtree));
+	}
+
+	/**
+	 * The change set an {@code undo} operation of the given user reverts: the
+	 * {@link #findUndoCandidate(TLObject, ChangeLogOptions, int, boolean) undo candidate},
+	 * {@link ChangeSetRestriction restricted} to what the user may see.
+	 *
+	 * <p>
+	 * If the user may not see all of the candidate, the result is
+	 * {@link ChangeSet#getIncomplete() incomplete}, and {@link #revert(KnowledgeBase, ChangeSet, boolean)}
+	 * refuses it: an undo must not change objects the user may not see.
+	 * </p>
+	 *
+	 * @param user
+	 *        The user undoing the change.
+	 * @return The restricted candidate, {@code null} if there is none.
+	 *
+	 * @see #findUndoCandidate(TLObject, ChangeLogOptions, int, boolean) for the other parameters.
+	 */
+	public static ChangeSet findUndoTarget(TLObject root, ChangeLogOptions options, int windowSize,
+			boolean includeSubtree, Person user) {
+		return restrict(findUndoCandidate(root, options, windowSize, includeSubtree), user);
+	}
+
+	/**
+	 * The change set a {@code redo} operation of the given user reverts: the
+	 * {@link #findRedoCandidate(TLObject, ChangeLogOptions, int, boolean) redo candidate},
+	 * {@link ChangeSetRestriction restricted} to what the user may see.
+	 *
+	 * @see #findUndoTarget(TLObject, ChangeLogOptions, int, boolean, Person)
+	 * @throws TopLogicException
+	 *         when a pending undo exists but a newer regular change has broken the redo stack.
+	 */
+	public static ChangeSet findRedoTarget(TLObject root, ChangeLogOptions options, int windowSize,
+			boolean includeSubtree, Person user) {
+		return restrict(findRedoCandidate(root, options, windowSize, includeSubtree), user);
+	}
+
+	private static ChangeSet restrict(ChangeSet candidate, Person user) {
+		return candidate == null ? null : new ChangeSetRestriction(user).restrict(candidate);
 	}
 
 	/**

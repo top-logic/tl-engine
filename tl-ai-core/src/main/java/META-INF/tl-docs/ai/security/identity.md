@@ -25,7 +25,7 @@ The resolved `Person` is captured on the `SecurityContext` at construction and i
 
 There is no mode input at all - from the caller, the model or an agent definition. An agent definition declares no security mode, and `AgentDefinition` carries no field for one. A mode that an agent could ask for would make editing an agent definition a way to buy unlimited reach over all data; a total bypass was never a bounded one, because the background allowlist lives inside the tool authorization a bypass would switch off.
 
-**Delegation and subagents.** A child run inherits its parent's `SecurityContext` unchanged, so it can never come out wider than its parent. A detached subagent additionally loses the approval prompt when the parent turn ends, so `ToolContext.forDetachedSubagent` narrows it by the `<background-allowlist>` - see [tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs). Being attended is a property separate from identity, which is why the `background` flag exists.
+**Delegation and subagents.** A child run inherits its parent's `SecurityContext` unchanged, so it can never come out wider than its parent. A detached subagent additionally loses the approval prompt when the parent turn ends, so `ToolContext.forDetachedSubagent` narrows it by the `<background-allowlist>` - see [tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs). Two properties are separate from identity: `background` means that nobody approves a tool call of the run, and *attended* (`ToolContext.attended()`) means that somebody answers its questions. They are normally set together, but an A2A run is both background and attended: the calling agent answers its questions but approves no tool call.
 
 Genuine framework-internal bypasses - the security storage rebuild, migrations - use `ThreadContext.inSystemContext` in Java. That is where a bypass belongs, not in agent configuration.
 
@@ -42,7 +42,7 @@ Three permissive constructs exist, all of them test seams that no production pat
 |---|---|
 | `SecurityContext.UNRESTRICTED` | a context with no principal, for unit tests of anything that merely needs *a* context |
 | `ToolContext.EMPTY` | the same, wrapped with `AUTO_APPROVE` and a no-op transaction scope |
-| `ModelSecurity.UNCHECKED`, `ToolAuthorization.UNCHECKED`, `PreCommitGuard.PERMISSIVE` | the engine's model rights need a booted `SecurityConfigurationService` and the tool policy a booted `AiToolAccessService`; a unit test about how a context *behaves* has neither |
+| `ModelSecurity.UNCHECKED`, `ToolAuthorization.UNCHECKED` | the engine's model rights need a booted `SecurityConfigurationService` and the tool policy a booted `AiToolAccessService`; a unit test about how a context *behaves* has neither |
 
 `AiToolAccessService.authorizationFor` and `ModelAccessRightsSecurity` both throw when their service is down, rather than granting everything - both services are registered active by default, so absence is a deliberate deactivation and not a state to be permissive about.
 

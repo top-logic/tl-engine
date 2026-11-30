@@ -85,6 +85,8 @@ public class GenericViewCommand implements ViewCommand {
 
 	private final ResKey _label;
 
+	private final ButtonTone _tone;
+
 	/**
 	 * Creates a new {@link GenericViewCommand}.
 	 */
@@ -93,6 +95,7 @@ public class GenericViewCommand implements ViewCommand {
 		_arguments = CommandArguments.of(config, ActionScope.of(context));
 		_actions = ViewActions.instantiate(context, config.getActions(), _arguments.scope());
 		_label = config.getLabel();
+		_tone = CommandCliques.tone(config);
 	}
 
 	/**
@@ -119,6 +122,7 @@ public class GenericViewCommand implements ViewCommand {
 		_arguments = new CommandArguments(List.of(), argumentName);
 		_actions = List.copyOf(actions);
 		_label = null;
+		_tone = null;
 	}
 
 
@@ -129,11 +133,6 @@ public class GenericViewCommand implements ViewCommand {
 	@Override
 	public ResKey getLabel() {
 		return _label;
-	}
-
-	@Override
-	public boolean appliesFormState() {
-		return ViewActions.appliesFormState(_actions);
 	}
 
 	/**
@@ -155,13 +154,15 @@ public class GenericViewCommand implements ViewCommand {
 
 	/**
 	 * Runs the configured chain with the given arguments, counting this command among the
-	 * {@link SuspendedCommands suspended commands} of its region for as long as the chain is held
-	 * by an action that has not settled it.
+	 * {@link SuspendedCommands suspended commands} of its region for as long as an action holds the
+	 * chain (see {@link ViewActionChain.HoldObserver}).
 	 *
-	 * @implNote The chain reports its end through
-	 *           {@link ViewActionChain#run(ReactContext, java.util.List, ActionArguments, java.util.function.Consumer, Runnable)},
-	 *           which for a synchronous chain happens before {@code run} returns; the handshake
-	 *           then finds the chain settled and leaves the region untouched.
+	 * <p>
+	 * A command taking its tone from its configuration (see
+	 * {@link CommandCliques#tone(ViewCommand.Config)}) runs the chain in this tone: a confirmation in
+	 * it draws its affirmative answer destructive also before a deleting script, and ordinary also
+	 * before a deleting action of a command configured as ordinary.
+	 * </p>
 	 */
 	@Override
 	public void execute(ReactContext context, ActionArguments arguments) {
@@ -170,14 +171,8 @@ public class GenericViewCommand implements ViewCommand {
 			return;
 		}
 		SuspendedCommands region = region(context);
-		if (region == null) {
-			ViewActionChain.run(context, _actions, arguments, null);
-			return;
-		}
-
-		Suspension suspension = new Suspension(region);
-		ViewActionChain.run(context, _actions, arguments, null, suspension::settled);
-		suspension.returned();
+		ViewActionChain.run(context, _actions, arguments, _tone, null,
+			region == null ? null : new Suspension(region));
 	}
 
 	/**
@@ -200,56 +195,24 @@ public class GenericViewCommand implements ViewCommand {
 	}
 
 	/**
-	 * Keeps a command counted among the suspended ones of its region exactly while its chain is
-	 * held.
-	 *
-	 * <p>
-	 * The two things it reconciles happen in either order: the chain settles, and the call that
-	 * started it returns. A chain held over to another interaction may settle on the thread of that
-	 * interaction, so both are recorded under the same lock and only the transition that is left
-	 * reaches the region.
-	 * </p>
+	 * Counts a command among the suspended ones of its region while an action holds its chain.
 	 */
-	private static final class Suspension {
+	private static final class Suspension implements ViewActionChain.HoldObserver {
 
 		private final SuspendedCommands _region;
-
-		private boolean _settled;
-
-		private boolean _suspended;
 
 		Suspension(SuspendedCommands region) {
 			_region = region;
 		}
 
-		/**
-		 * Records that the call running the chain has returned, suspending the command when the
-		 * chain is still held.
-		 */
-		void returned() {
-			boolean suspend;
-			synchronized (this) {
-				suspend = !_settled;
-				_suspended = suspend;
-			}
-			if (suspend) {
-				_region.suspend();
-			}
+		@Override
+		public void held() {
+			_region.suspend();
 		}
 
-		/**
-		 * Records that the chain has settled, releasing the command when it was suspended.
-		 */
-		void settled() {
-			boolean release;
-			synchronized (this) {
-				_settled = true;
-				release = _suspended;
-				_suspended = false;
-			}
-			if (release) {
-				_region.settle();
-			}
+		@Override
+		public void handedBack() {
+			_region.settle();
 		}
 	}
 }

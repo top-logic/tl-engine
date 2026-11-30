@@ -5,8 +5,11 @@
  */
 package com.top_logic.layout.view.table;
 
+import java.util.function.Predicate;
+
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.form.AttributeChanges;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FormControl;
@@ -69,4 +72,49 @@ public interface CellEditing {
 	 */
 	ReactControl createControl(ReactContext context, Object row, BoundFieldModel model);
 
+	/**
+	 * Lets the field model of the given row's cell follow the edit of the row, once the model takes
+	 * part in it: what the cell offers may depend on other values of the row.
+	 *
+	 * <p>
+	 * Called once per model, after {@link #createModel(Object, FormControl, EditLevel)}. Whatever
+	 * the model is registered with here is released when the model is
+	 * {@link BoundFieldModel#dispose() disposed}. Nothing to follow by default.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row whose cell is edited.
+	 * @param model
+	 *        The field model of that cell.
+	 * @param rowChanges
+	 *        The edit of the row: the changes of its values entered in its cells or written by
+	 *        others.
+	 */
+	default void followRow(Object row, BoundFieldModel model, AttributeChanges rowChanges) {
+		// Nothing to follow.
+	}
+
+	/**
+	 * This editing, offered only on the rows the given condition accepts as well.
+	 *
+	 * <p>
+	 * The condition only restricts: a row this editing does not {@link #canEdit(Object) offer} the
+	 * edit on is not edited, whatever the condition says. Everything else about the edit stays as
+	 * this editing describes it.
+	 * </p>
+	 *
+	 * @param rows
+	 *        Whether a row offers the edit, asked only for a row this editing offers it on.
+	 */
+	default CellEditing restrictedTo(Predicate<Object> rows) {
+		return new RestrictedCellEditing(this, rows);
+	}
+
+	/**
+	 * Whether every row this editing {@link #canEdit(Object) edits} requires a value, so that the
+	 * heading of the column marks it as mandatory.
+	 */
+	default boolean required() {
+		return false;
+	}
 }

@@ -7,6 +7,8 @@
 package com.top_logic.model.security;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.basic.thread.ThreadContext;
@@ -56,6 +58,22 @@ public interface ModelAccessRights {
 	 */
 	default Set<BoundedRole> getInheritedRoles(TLClass type, BoundCommandGroup commandGroup) {
 		return Collections.emptySet();
+	}
+
+	/**
+	 * The roles granted the given command group on the given type that take no effect, since the
+	 * access parent of the type decides the command group alone.
+	 *
+	 * <p>
+	 * An access parent {@link AccessParentFunction#includesSelf() including} the object itself lets
+	 * the grants of the type decide beside it, so none of them is ignored.
+	 * </p>
+	 *
+	 * @return An empty set when no grant of the command group is ignored, and for an implementation
+	 *         without access parents.
+	 */
+	default Set<BoundedRole> getIgnoredRoles(TLClass type, BoundCommandGroup commandGroup) {
+		return Set.of();
 	}
 
 	/**
@@ -136,11 +154,14 @@ public interface ModelAccessRights {
 	 * The relation leading from an object of the given type to the object whose access definition
 	 * decides access to it.
 	 * <p>
-	 * An object of a type with an access parent has no grants and no roles of its own: the access
-	 * checks ({@link #isAllowed(Person, TLObject, BoundCommandGroup)} and its variants) ask its
-	 * access parent instead, which may delegate further. A composition part gets its container as
-	 * access parent by default, unless a rule delivers a role on it or the configuration names
-	 * another parent.
+	 * For an operation the access parent {@link AccessParentFunction#delegates(BoundCommandGroup)
+	 * delegates}, the access checks ({@link #isAllowed(Person, TLObject, BoundCommandGroup)} and
+	 * its variants) ask the access parent instead of the object, which may delegate further. An
+	 * access parent delegating every operation leaves the type no grants and no roles of its own.
+	 * An access parent {@link AccessParentFunction#getOperations() restricted} to some operations
+	 * leaves the other operations to the grants of the type and the roles held on the object
+	 * itself. A composition part gets its container as access parent by default, unless a rule
+	 * delivers a role on it or the configuration names another parent.
 	 * </p>
 	 * 
 	 * @param type
@@ -245,33 +266,67 @@ public interface ModelAccessRights {
 	}
 
 	/**
-	 * The object whose roles decide the access to the given object.
+	 * The objects whose roles decide whether the given operation may be performed on the given
+	 * object.
 	 *
 	 * <p>
-	 * This is the end of the chain of {@link #getAccessParent(TLClass) access parents} of the
-	 * object, or the object itself when its type decides for itself.
+	 * The chains of {@link #getAccessParent(TLClass) access parents} of the object are followed as
+	 * long as the access parent delegates the operation, which is mapped to the
+	 * {@link #getOperationOnRoleHolder(TLObject, BoundCommandGroup) operation checked on the
+	 * parent} at every step. An access parent may lead to several objects, see
+	 * {@link AccessParentFunction#resolveAll(TLObject, BoundCommandGroup)}; each of them starts a
+	 * chain of its own. The role holders are the ends of these chains, the objects deciding the
+	 * operation for themselves: the object itself when its type has no access parent, or when its
+	 * access parent does not delegate the given operation.
+	 * </p>
+	 *
+	 * <p>
+	 * For an access parent {@link AccessParentFunction#isDisjunctive() combining its parents by
+	 * OR}, a role held on one of the role holders may admit the operation. Otherwise, the role
+	 * holders are a superset of the objects whose roles admit it.
 	 * </p>
 	 *
 	 * @param object
 	 *        The object to access.
-	 * @return The object the roles of a user are looked up on, <code>null</code> when the chain of
-	 *         access parents leads nowhere or runs in a cycle, so that nobody decides for the object.
+	 * @param operation
+	 *        The operation to perform on the object.
+	 * @return The objects the roles of a user are looked up on, in a stable order. Empty when every
+	 *         chain of access parents leads nowhere or runs in a cycle, so that nobody decides for
+	 *         the object.
 	 * @implSpec An implementation without a notion of access parents answers the object itself.
 	 */
-	default TLObject getRoleHolder(TLObject object) {
-		return object;
+	default Set<TLObject> getRoleHolders(TLObject object, BoundCommandGroup operation) {
+		return Collections.singleton(object);
 	}
 
 	/**
-	 * The operation checked on the {@link #getRoleHolder(TLObject) role holder} of the given object
-	 * in place of the given operation on the object.
+	 * The object whose roles decide whether the given object may be read.
+	 *
+	 * @param object
+	 *        The object to access.
+	 * @return The first of the {@link #getRoleHolders(TLObject, BoundCommandGroup) role holders} of
+	 *         {@link SimpleBoundCommandGroup#READ}, <code>null</code> when there is none.
+	 * @deprecated The role holders depend on the operation, since an access parent may be
+	 *             restricted to some operations, and an access parent may lead to several
+	 *             objects: use {@link #getRoleHolders(TLObject, BoundCommandGroup)}.
+	 */
+	@Deprecated
+	default TLObject getRoleHolder(TLObject object) {
+		Set<TLObject> holders = getRoleHolders(object, SimpleBoundCommandGroup.READ);
+		return holders.isEmpty() ? null : holders.iterator().next();
+	}
+
+	/**
+	 * The operation checked on the {@link #getRoleHolders(TLObject, BoundCommandGroup) role
+	 * holders} of the given object in place of the given operation on the object.
 	 *
 	 * <p>
 	 * An object delegating to an access parent is not checked for the operation itself: the
 	 * operation is checked on the parent, possibly as another operation (creating or deleting a
 	 * part, for instance, is a modification of the whole). Along a chain of access parents, this
-	 * mapping applies at every step. Operations implying the given one on the object are checked
-	 * on the parent as well; they contribute to the
+	 * mapping applies at every step, up to the first object deciding the operation for itself.
+	 * Operations implying the given one on the object are checked on the parent as well, as far as
+	 * the access parent delegates them; they contribute to the
 	 * {@link #getAdmittingRoles(TLObject, BoundCommandGroup) admitting roles}.
 	 * </p>
 	 *
@@ -288,15 +343,17 @@ public interface ModelAccessRights {
 	}
 
 	/**
-	 * The roles admitting the given operation on the given object, when held on its
-	 * {@link #getRoleHolder(TLObject) role holder}.
+	 * The roles admitting the given operation on the given object, when held on one of the
+	 * {@link #getRoleHolders(TLObject, BoundCommandGroup) role holders} of the operation.
 	 *
 	 * <p>
 	 * For an object deciding for itself, these are the roles granted the operation, or an operation
 	 * implying it, on the object (on its type, or on the object itself for a module singleton with
 	 * rights of its own). For an object with an access parent, these are the roles admitting the
 	 * operation checked on the parent instead (see {@link #isAllowed(Person, TLObject, BoundCommandGroup)}),
-	 * collected along the chain of access parents.
+	 * collected along the chain of access parents, as far as the access parent delegates the
+	 * operation, or an operation implying it. An object whose access parent is restricted to some
+	 * operations adds the roles granted the operation on the object itself.
 	 * </p>
 	 *
 	 * <p>
@@ -318,6 +375,40 @@ public interface ModelAccessRights {
 	}
 
 	/**
+	 * The {@link #getAdmittingRoles(TLObject, BoundCommandGroup) admitting roles} of the given
+	 * operation on the given object, grouped by the object they must be held on.
+	 *
+	 * <p>
+	 * Usually, the admitting roles must be held on one of the
+	 * {@link #getRoleHolders(TLObject, BoundCommandGroup) role holders} of the operation. An object
+	 * whose access parent is restricted to some operations decides a delegated operation by the
+	 * roles held on its access parent and by the roles granted the operation (or an operation
+	 * implying it) on the object itself, which must be held on the object.
+	 * </p>
+	 *
+	 * @param object
+	 *        The object to access.
+	 * @param operation
+	 *        The operation to perform on the object.
+	 * @return The admitting roles by the object they must be held on. Objects without admitting
+	 *         roles are left out.
+	 * @implSpec The default answers the {@link #getAdmittingRoles(TLObject, BoundCommandGroup)
+	 *           admitting roles}, to be held on each of the
+	 *           {@link #getRoleHolders(TLObject, BoundCommandGroup) role holders}.
+	 */
+	default Map<TLObject, Set<BoundedRole>> getAdmittingRolesByHolder(TLObject object, BoundCommandGroup operation) {
+		Set<BoundedRole> roles = getAdmittingRoles(object, operation);
+		if (roles.isEmpty()) {
+			return Collections.emptyMap();
+		}
+		Map<TLObject, Set<BoundedRole>> result = new LinkedHashMap<>();
+		for (TLObject roleHolder : getRoleHolders(object, operation)) {
+			result.put(roleHolder, roles);
+		}
+		return result;
+	}
+
+	/**
 	 * Returns the roles granted the given command group on the given attribute. Relevant for READ
 	 * and WRITE command groups to implement attribute-level access rights.
 	 *
@@ -334,8 +425,33 @@ public interface ModelAccessRights {
 	 * Without a grant for the command group, the result is empty and the decision on the object
 	 * applies to the attribute.
 	 * </p>
+	 *
+	 * <p>
+	 * Attribute rights are configured for a type and an attribute name and apply to that type and
+	 * its specializations. The result is the one for objects of the
+	 * {@link TLStructuredTypePart#getOwner() owner} of the given attribute.
+	 * </p>
 	 */
 	Set<BoundedRole> getAllowedRoles(TLStructuredTypePart attribute, BoundCommandGroup commandGroup);
+
+	/**
+	 * Returns the roles granted the given command group on the given attribute of objects of the
+	 * given type.
+	 *
+	 * <p>
+	 * Like {@link #getAllowedRoles(TLStructuredTypePart, BoundCommandGroup)}, but for the
+	 * attribute rights in effect for the given type: the most specific attribute rights configured
+	 * on the way from the given type to its generalizations for the name of the given attribute.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects whose attribute is accessed.
+	 * @param attribute
+	 *        The attribute of the given type.
+	 * @param commandGroup
+	 *        The operation on the attribute.
+	 */
+	Set<BoundedRole> getAllowedRoles(TLClass type, TLStructuredTypePart attribute, BoundCommandGroup commandGroup);
 
 	/**
 	 * Whether the given attribute has an attribute-level grant for the given command group.
@@ -349,13 +465,59 @@ public interface ModelAccessRights {
 	 * one bypassing the model security, independent of the object the attribute is accessed on.
 	 * </p>
 	 *
+	 * <p>
+	 * Attribute rights are configured for a type and an attribute name and apply to that type and
+	 * its specializations. The answer is conservative: it is <code>true</code> as soon as the
+	 * {@link TLStructuredTypePart#getOwner() owner} of the given attribute or any of its
+	 * specializations has an attribute-level grant for the attribute's name.
+	 * </p>
+	 *
 	 * @param attribute
-	 *        The attribute to check, any override of it decides like its
-	 *        {@link TLStructuredTypePart#getDefinition() definition}.
+	 *        The attribute to check.
 	 * @param commandGroup
 	 *        The operation on the attribute.
 	 */
 	boolean hasGrant(TLStructuredTypePart attribute, BoundCommandGroup commandGroup);
+
+	/**
+	 * Whether the given attribute has an attribute-level grant for the given command group on
+	 * objects of the given type.
+	 *
+	 * <p>
+	 * Like {@link #hasGrant(TLStructuredTypePart, BoundCommandGroup)}, but exactly for the
+	 * attribute rights in effect for the given type, see
+	 * {@link #getAllowedRoles(TLClass, TLStructuredTypePart, BoundCommandGroup)}.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects whose attribute is accessed.
+	 * @param attribute
+	 *        The attribute of the given type.
+	 * @param commandGroup
+	 *        The operation on the attribute.
+	 */
+	boolean hasGrant(TLClass type, TLStructuredTypePart attribute, BoundCommandGroup commandGroup);
+
+	/**
+	 * The names of the attributes of objects of the given type that a person may read who holds
+	 * {@link SimpleBoundCommandGroup#DISCOVER} on the object.
+	 *
+	 * <p>
+	 * A discover attribute with a read grant of its own (see
+	 * {@link #hasGrant(TLClass, TLStructuredTypePart, BoundCommandGroup)}) is decided by that grant
+	 * instead.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects.
+	 * @return The names of the discover attributes in effect for the given type, never
+	 *         <code>null</code>.
+	 *
+	 * @implSpec Without access control configuration, no type has discover attributes.
+	 */
+	default Set<String> getDiscoverAttributes(TLClass type) {
+		return Collections.emptySet();
+	}
 
 	/**
 	 * Checks whether the given person can perform the given command group on the given attribute
@@ -377,20 +539,21 @@ public interface ModelAccessRights {
 	 * <li>For an attribute with such a grant, a person bypassing the model security decides by the
 	 * bypass.</li>
 	 * <li>An attribute-level grant listing no role denies the command group.</li>
-	 * <li>For a type with an {@link #getAccessParent(TLClass) access parent}, the person must hold
-	 * one of the granted roles on the object deciding for the access parent, as for an attribute of
-	 * a persistent object. The access parent of the object to be created is resolved on the object:
-	 * its {@link TLObject#tContainer() container}, also for a relation navigating a composition the
-	 * object is not yet held by, or the value of its reference. An access parent that is itself to
-	 * be created continues the chain through its own access parent, up to the first committed
-	 * object. The edited object stands for a {@link TLFormObjectBase form object} editing it. An
-	 * object to be created without access parent (in no container, or with an empty reference) is
-	 * not restricted, it is not accessible until it is put into a container, which is a write of
-	 * the container checked in its own right.</li>
-	 * <li>Attribute grants of a type deciding by its own roles (without access parent) do not
-	 * restrict an object to be created, since the roles it will hold are computed only once it
-	 * exists. This also holds for an object reaching such an object to be created on its chain of
-	 * access parents.</li>
+	 * <li>For a type whose {@link #getAccessParent(TLClass) access parent} delegates the command
+	 * group, the person must hold one of the granted roles on the object deciding the command group
+	 * for the access parent, as for an attribute of a persistent object. The access parent of the
+	 * object to be created is resolved on the object: its {@link TLObject#tContainer() container},
+	 * also for a relation navigating a composition the object is not yet held by, or the value of
+	 * its reference. An access parent that is itself to be created continues the chain through its
+	 * own access parent, up to the first committed object. The edited object stands for a
+	 * {@link TLFormObjectBase form object} editing it. An object to be created without access
+	 * parent (in no container, or with an empty reference) is not restricted, it is not accessible
+	 * until it is put into a container, which is a write of the container checked in its own
+	 * right.</li>
+	 * <li>Attribute grants of a command group decided by the roles of the object itself (without
+	 * access parent, or with one restricted to other operations) do not restrict an object to be
+	 * created, since the roles it will hold are computed only once it exists. This also holds for
+	 * an object reaching such an object to be created on its chain of access parents.</li>
 	 * </ul>
 	 *
 	 * <p>
@@ -440,6 +603,24 @@ public interface ModelAccessRights {
 	 * A deleted object is accessible for nobody, not even for a person bypassing the model
 	 * security.
 	 * </p>
+	 *
+	 * <p>
+	 * Every person may perform {@link SimpleBoundCommandGroup#DISCOVER} and
+	 * {@link SimpleBoundCommandGroup#READ} on a {@link TLModelPart model element} that is not
+	 * deleted: it is meta-data, not a business object, see
+	 * {@link #isDiscoverAllowed(Person, TLObject)}. The value of an enumeration attribute of a
+	 * readable object is therefore readable for every person who may read the attribute. Modifying,
+	 * creating and deleting a model element is checked like for any other object.
+	 * </p>
+	 *
+	 * <p>
+	 * Every persistent object is checked, whatever its implementation class. A transient object
+	 * (including a form object editing a persistent object) is not checked, every operation on it
+	 * is allowed. A persistent object that cannot hold roles (it is no
+	 * {@link com.top_logic.tool.boundsec.BoundObject}) grants no role: an operation on it is allowed
+	 * only for a person bypassing the model security, for a type without security, or through an
+	 * access parent of its type.
+	 * </p>
 	 */
 	boolean isAllowed(Person person, TLObject instance, BoundCommandGroup commandGroup);
 
@@ -467,15 +648,17 @@ public interface ModelAccessRights {
 	 *
 	 * <p>
 	 * A discoverable object appears in references, enumerations and option lists and shows its
-	 * label; its attributes are readable only by their own read right. A person holds
+	 * label; its attributes are readable only by their own read right, except the
+	 * {@link #getDiscoverAttributes(TLClass) discover attributes} of its type. A person holds
 	 * {@link SimpleBoundCommandGroup#DISCOVER} on an object if they hold a role on it that is granted
 	 * {@link SimpleBoundCommandGroup#DISCOVER}, any other operation on the object's type, any right on
 	 * one of its attributes, or the right to create objects in one of its compositions.
 	 * </p>
 	 *
 	 * <p>
-	 * Every person may discover a {@link TLModelPart model element} (a type, an attribute, a module,
-	 * a classifier of an enumeration) that is not deleted. A model element is meta-data that a
+	 * Every person may discover and read a {@link TLModelPart model element} (a type, an attribute,
+	 * a module, a classifier of an enumeration) that is not deleted, see
+	 * {@link #isAllowed(Person, TLObject, BoundCommandGroup)}. A model element is meta-data that a
 	 * computation works with, not a business object - a script may e.g. deliver the type of an
 	 * object, a table column may be described by its attribute, and the value of an enumeration
 	 * attribute is chosen from the classifiers of its enumeration. Hiding such an element would break
@@ -496,6 +679,34 @@ public interface ModelAccessRights {
 	 *
 	 * <p>
 	 * No attribute of a deleted object is accessible to anybody.
+	 * </p>
+	 *
+	 * <p>
+	 * Every person may perform {@link SimpleBoundCommandGroup#DISCOVER} and
+	 * {@link SimpleBoundCommandGroup#READ} on every attribute of a {@link TLModelPart model element}
+	 * that is not deleted, like on the element itself (see
+	 * {@link #isAllowed(Person, TLObject, BoundCommandGroup)}): a script may e.g. read the target
+	 * type of a reference or whether an attribute is multiple. Modifying an attribute of a model
+	 * element is checked like for any other object.
+	 * </p>
+	 *
+	 * <p>
+	 * The attribute rights applying are those of the type of the given instance for the name of
+	 * the given attribute: the most specific attribute rights configured on the way from that type
+	 * to its generalizations.
+	 * </p>
+	 *
+	 * <p>
+	 * An attribute with attribute rights for the given command group is decided by them. Otherwise,
+	 * reading one of the {@link #getDiscoverAttributes(TLClass) discover attributes} of the type
+	 * requires {@link SimpleBoundCommandGroup#DISCOVER} on the instance, and any other access the
+	 * command group on the instance.
+	 * </p>
+	 *
+	 * <p>
+	 * Like {@link #isAllowed(Person, TLObject, BoundCommandGroup)}, every attribute of a transient
+	 * object is accessible, and a persistent object that cannot hold roles grants no role on its
+	 * attributes.
 	 * </p>
 	 */
 	boolean isAllowed(Person person, TLObject instance, TLStructuredTypePart attribute, BoundCommandGroup commandGroup);
@@ -577,10 +788,13 @@ public interface ModelAccessRights {
 	 * (<code>null</code>), the check uses the global security root.
 	 * </p>
 	 * <p>
-	 * A type with an {@link #getAccessParent(TLClass) access parent} has no create grants of its
-	 * own: creating one of its objects in a context is writing that context, and creating one
-	 * without a context is not restricted, since the object is inaccessible until it is put into a
-	 * container, which is a write of the container.
+	 * A type whose {@link #getAccessParent(TLClass) access parent} delegates
+	 * {@link SimpleBoundCommandGroup#CREATE CREATE} has no create grants of its own: creating one of
+	 * its objects in a context is writing that context, and creating one without a context is not
+	 * restricted, since the object is inaccessible until it is put into a container, which is a
+	 * write of the container. A type whose access parent is restricted to operations not including
+	 * {@link SimpleBoundCommandGroup#CREATE CREATE} grants it by its own grants, as a type deciding
+	 * for itself.
 	 * </p>
 	 * <p>
 	 * Nobody may create an object in a deleted context.

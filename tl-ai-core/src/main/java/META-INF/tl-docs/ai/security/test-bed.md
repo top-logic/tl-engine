@@ -1,17 +1,17 @@
 ---
-description: Read before verifying agent security by hand or adding a case to the security test bed of tl-ai-demo (secdemo.config.xml, the pm model, SecDemoSetup) - enabling and resetting the fixture, the personas anna, ben, cara and dora, the four harness scripts (probe, fire, collect, reset) for the script console, the scenario tables per layer (tool access T1-T10, read filtering D1-D11, capability notices C1-C8, background allowlist A1-A5, pre-commit guard, object tools, closed doors P1-P2) and the SecDemo*Test classes asserting each.
+description: Read before verifying agent security by hand or adding a case to the security test bed of tl-ai-demo (secdemo.config.xml, the pm model, SecDemoSetup) - enabling and resetting the fixture, the personas anna, ben, cara and dora, the four harness scripts (probe, fire, collect, reset) for the script console, the scenario tables per layer (tool access T1-T10, read filtering D1-D11, capability notices C1-C8, background allowlist A1-A9, model choice in TL-Script M1, object tools, closed doors P1-P3) and the SecDemo*Test classes asserting each.
 order: 6
 ---
 
 # The security test bed
 
-`tl-ai-demo` carries a small projects-and-tickets application in which agent security is fully configured: the [worked example](doc:ai/security/role-model-worked-example), built. Find the behaviour in the [scenario tables](#the-scenarios), log in as the persona of that row, do the one thing the row says and compare with the last column. Every scenario is about the agent layers - which tools an account may invoke, what a permitted tool discloses, what the agent is told about what it cannot do, what an unattended run may do, what the pre-commit guard catches. The engine's model security is the substrate; the worked example explains it persona by persona.
+`tl-ai-demo` carries a small projects-and-tickets application in which agent security is fully configured: the [worked example](doc:ai/security/role-model-worked-example), built. Find the behaviour in the [scenario tables](#the-scenarios), log in as the persona of that row, do the one thing the row says and compare with the last column. Every scenario is about the agent layers - which tools an account may invoke, what a permitted tool discloses, what the agent is told about what it cannot do, what an unattended run may do, what a write tool checks. The engine's model security is the substrate; the worked example explains it persona by persona.
 
 ## The fixture
 
 | Element | Value |
 |---|---|
-| model | module `pm`: `pm:Project {name, partners, tickets}`, `pm:Ticket {title, body}` (`WEB-INF/model/pm.model.xml`) |
+| model | module `pm`: `pm:Project {name, partners, tickets}`, `pm:Ticket {title, body, related}` (`WEB-INF/model/pm.model.xml`) |
 | seed data | two projects (Alpha, Beta), three tickets |
 | roles | `projectPartner`, `ticketReader` - both appear in both grant tables |
 | rules | four declarative role rules and one security-parent rule; nothing assigned from Java |
@@ -25,24 +25,23 @@ Everything is in `tl-ai-demo/src/main/webapp/WEB-INF/conf/secdemo.config.xml`; `
 
 ### Which layer you are looking at
 
-A confusing observation is almost always the wrong layer. The first three must allow before anything happens; the fourth is asked again at the end of the turn.
+A confusing observation is almost always the wrong layer. All three must allow before anything happens.
 
 | Layer | Configured by | Decides | Symptom when it denies |
 |---|---|---|---|
 | component access | `<component-access>` of `SecDemoSetup` | whether a tab opens | "No tabs to choose from." |
 | tool access (L1) | `<tool-access>` | whether this account may invoke this tool | `Permission denied: tool '...' requires the '...' capability` |
 | model access (L2) | `<security-config>` plus the role rules | whether this account may read or write this object | an empty result, `totalCount` 0, `Object with TID '...' not found` for an object that exists, an absent attribute, `CREATE_PERMISSION_DENIED` |
-| pre-commit guard (L4) | the same `<security-config>`, read at the end of the turn | whether the turn's changes may be persisted | the changes are gone; `The data changes of this turn were rolled back` |
 
 L1 cannot see objects, so Anna and Dora are indistinguishable at L1 and opposite at L2 - one partners on a project, the other on nothing. Role resolution walks the touched object and its security ancestors, never its children: with `use-default-security-parent="true"` a role on the root would be held on everything (`SecDemoRoleRuleTest.testTheTierDoesNotBecomeAScope` fails then), and a role held on the root grants no model access at all, so "a ticket reader may read all tickets" needs a rule putting the role on every ticket.
 
-**Component access** is a mechanism of its own: model rights say nothing about which views an account may open, and the demo grants no view to anybody (it has no `WEB-INF/conf/security.xml`). The aspect grants the `Read` command group on `tl-chat/chat/tabLayout.layout.xml#TabLayout`, `tl-chat/chat/agent.layout.xml#agent`, `admin/index.layout.xml#adminView`, `admin/studio/index.layout.xml#studioView` and `com.top_logic.model.search/admin/scriptConsole.layout.xml#view` - every nested `securityLayout` needs its own entry. The format is that of `security.xml`; the profile name `*` stands for every role a `<persona>` is expected to hold. `SecDemoSetup` applies it additively, after the engine's `access-configuration` hook, because the engine's import of `security.xml` resets the access of every view; unknown roles, views or command groups fail the boot.
+**Component access** is a mechanism of its own: model rights say nothing about which views an account may open, and the demo grants no view to anybody (it has no `WEB-INF/conf/security.xml`). The aspect grants the `Read` command group on `tl-chat/chat/tabLayout.layout.xml#TabLayout`, `admin/index.layout.xml#adminView`, `admin/studio/index.layout.xml#studioView` and `com.top_logic.model.search/admin/scriptConsole.layout.xml#view` - every nested `securityLayout` needs its own entry. The format is that of `security.xml`; the profile name `*` stands for every role a `<persona>` is expected to hold. `SecDemoSetup` applies it additively, after the engine's `access-configuration` hook, because the engine's import of `security.xml` resets the access of every view; unknown roles, views or command groups fail the boot.
 
 **The console grant deliberately lets a non-administrator role execute arbitrary TL-Script**, to show that the tool policy and the model rights hold even then. Only `Read` is granted, so *execute and save changes* (the `Write` command group) stays disabled for the personas. Do not copy the grant into a real application: a console user can call `aiCallTool(...)`, gated by `<tool-access>`, and a role holding `script` expresses any data operation the model rights allow.
 
 ## Enabling and resetting
 
-1. Uncomment `secdemo.config.xml` in `tl-ai-demo/src/main/webapp/WEB-INF/conf/metaConf.txt` and comment out `research.config.xml`, whose background allowlist is a second one.
+1. Uncomment `secdemo.config.xml` in `tl-ai-demo/src/main/webapp/WEB-INF/conf/metaConf.txt` and comment out `research.config.xml`, whose background allowlist is a second one. Keep `a2a-demo.config.xml` off for the same reason: it puts `egress` on the list.
 2. Build and start the demo (the `tl-app` skill, or `mvn -B` in `tl-ai-demo`); the log ends with `***** up and running *****`.
 3. Check two lines of `tl-ai-demo/tmp/app-data/logs/top-logic.tl-ai.log`:
 
@@ -52,7 +51,7 @@ L1 cannot see objects, so Anna and Dora are indistinguishable at L1 and opposite
    ```
 
    A warning above the first line names a persona and a role a rule failed to produce; every scenario of that persona is then wrong in a way that looks like a policy problem. On the first boot of a fresh database the line comes at the end of the startup, after the startup transaction committed. In the second line, `baseline=default[model.read, data.read]` means the `<baseline/>` did not reach the service and `roles=0` that the aspect did not reach the application ([diagnosis](doc:ai/security/tool-access-recipes)).
-4. Between scenarios run `reset.tlscript` as `root` with **execute and save changes**: it deletes the tickets a scenario created and restores missing seed tickets. A second run must report `none` on both lines.
+4. Between scenarios run `reset.tlscript` as `root` with **execute and save changes**: it deletes the tickets a scenario created, restores missing seed tickets and clears the `related` links of the seed tickets. A second run must report `none` on every line.
 
 To turn it off, comment the line out again **and delete `tl-ai-demo/tmp/h2.mv.db`**: withdrawing the `pm` model makes the model upgrade delete the module, which fails while instances exist. To keep the database, delete the instances as `root` first (``all(`pm:Ticket`).concat(all(`pm:Project`)).foreach(x -> $x.delete())``, tickets first) and restart after disabling.
 
@@ -125,11 +124,11 @@ Every conversion of a model object into something the agent sees goes through on
 | D1 | a listing and its count are filtered per object | `anna`, then `ben` | `aiCallTool("model-instances.listInstances", {"moduleName": "pm", "typeName": "Project"})` | Anna `"totalCount":1`; Ben `"totalCount":0`, `"instances":[]` |
 | D2 | an unreadable object is reported missing | `anna`, then `cara` | `aiCallTool("model-instances.getInstance", {"tids": ["<a Beta ticket's TID>"]})` | Anna: `Object with TID '...' not found`, as for a TID naming nothing; Cara: the ticket |
 | D3 | an unreadable attribute is omitted | `ben`, then `anna` | the same with an Alpha ticket's TID | Ben: `title` and no `body` key; Anna: `body` too - the `<part name="pm:Ticket#body">` grant |
-| D4 | a query result carries no hidden identity | `dora`, then `anna` | ``aiCallTool("model-query.query", {"expression": "all(`pm:Project`)"})`` | Dora `(empty list)`; Anna `Alpha [type:pm:Project] [id:...]` |
+| D4 | a query result carries no hidden identity | `dora`, then `anna` | ``aiCallTool("model-query.query", {"expression": "all(`pm:Project`)"})`` | Dora `[]`; Anna `[{"_tid":"...","_type":"pm:Project","_display":"Alpha"}]` |
 | D5 | a single hidden object is `null` | `dora` | the same with ``all(`pm:Project`).firstElement()`` | `null` |
 | D6 | an aggregate is not filtered | `dora` | `secdemo-reporting.countTickets`, then `countVisibleTickets` | `3`, then `0` - a count is a number before any filter sees it; the second tool filters inside the script |
-| D7 | a string coercion returns a label | `dora` | ``... "all(`pm:Project`).map(p -> toString($p))"`` | `Alpha`, `Beta` - labels are not access-checked (`MetaLabelProvider`) |
-| D8 | the control | `dora`, then `anna` | ``... "filterSecurity(all(`pm:Project`)).map(p -> toString($p))"`` | Dora `(empty list)`; Anna `Alpha` |
+| D7 | a string coercion returns a label | `dora` | ``... "all(`pm:Project`).map(p -> toString($p))"`` | `["Alpha","Beta"]` - labels are not access-checked (`MetaLabelProvider`) |
+| D8 | the control | `dora`, then `anna` | ``... "filterSecurity(all(`pm:Project`)).map(p -> toString($p))"`` | Dora `[]`; Anna `["Alpha"]` |
 | D9 | the model digest names only readable types | `ben`, then `anna` | `aiCallTool("model-browser.outlineModel", {"includeFramework": false})` | Ben: `class Ticket` without `class Project`; Anna: both |
 | D10 | a module without a readable type is absent | any | the same call | no `## demo.events` - its model has no `<security-config>` grant |
 | D11 | structure is not instances | `dora` | the same call, then the D1 listing | `class Project` in the digest, `"totalCount":0` in the listing |
@@ -164,35 +163,50 @@ A run with nobody to answer an approval prompt auto-approves every call, so it i
 | A3 | it binds administrators too | `root` | 3.2 (as `root`, `fire` fires every case) | still refused: the missing approval prompt is the reason, not the principal's authority |
 | A4 | what the allowlist admits works | `ben` | 3.3, 3.4, 3.5 | the listings, with the model rights applied |
 | A5 | an enforcing policy must declare an allowlist | - | delete `<background-allowlist>` from `secdemo.config.xml` and restart | the application refuses to start ([capping unattended runs](doc:ai/security/tool-access-recipes)) |
+| A6 | an A2A request is a background run that can still ask | `anna` | test | the calling agent approves no tool call, so the list caps the run; `askUser` moves the task to `INPUT_REQUIRED` and returns the answer of the calling agent (`testAQuestionOfTheRunGoesToTheCallingAgent`) |
+| A7 | `allow-writes="true"` alone opens no write tool | `anna`, then `root` | test | `secdemo-editing.addTicket` refused naming the allowlist, also for the administrator |
+| A8 | a write tool on the list follows `allow-writes` | `anna` | test | the gate admits `script-exec.changeData` with `allow-writes="true"` and refuses it with `"false"` by the served agent's switch; a change that it saves still needs `data.write`, which is off the list (A2) |
+| A9 | a READ or EXTERNAL tool off the list is refused over A2A | `root` | test | `a2a.listAgents` and `a2a.askAgent` (`egress`) refused naming the allowlist, whatever `allow-writes` says |
 
-### The pre-commit guard and the object tools
+### Model choice in TL-Script
 
-L4 reads the turn's changes from the engine's transaction and asks the same `<security-config>` whether the acting account may persist them - the one layer that catches a tool that never checked ([pre-commit guard](doc:ai/security/pre-commit-guard)). The fixture's own tools check, and a demo must not ship an unchecked write tool, so there is no console row: `SecDemoPreCommitGuardTest` registers one unchecked tool in a real agent run and asserts as `anna` that a permitted write commits, that a creation inside Beta and an update of a Beta ticket are rolled back with a notice naming the operation and the type but never the value, that `Delete` is a right of its own, and that a turn mixing a permitted with a forbidden change loses both; as `dora` the same write is refused. Changing the `partners` of Alpha is rolled back although Anna may write Alpha, because a `<part>` grant withholds that attribute - the guard reads every attribute kept outside the holder's row, references and translated texts included.
+`aiChat` runs no agent, so the default model takes the place of the model of the agent ([run access](doc:ai/security/run-access)). `<model-access>` of the fixture grants `ticketReader` the Haiku model.
 
-`updateObject`, `createObject` and `deleteObject` ask the model rights themselves, per object and attribute, before they write ([object tools](doc:ai/security/object-tools)); `SecDemoObjectEditTest`:
+| # | Behaviour | Persona | Do this (console) | You should see |
+|---|---|---|---|---|
+| M1 | `aiChat` follows `<model-access>` | `ben` | `aiChat(["Hello"], "claude-opus-5-5")`, then `aiChat(["Hello"])` | `The model claude-opus-5-5 is not available to you. Your roles do not include it.`, and no request is sent; then an answer of the default model (needs a key). `claude-haiku-5-5` answers too |
+
+As `anna`, whose role the section does not name, `claude-haiku-5-5` is refused as well, with `... A call without an agent runs on the default model of the application.` A `<deny>` of the default model for `ticketReader` refuses Ben's `aiChat(["Hello"])` too, naming the role. `SecDemoScriptModelAccessTest` asserts the row, the case of Anna and the deny with a scripted provider under the same model names.
+
+### The object tools
+
+A write is checked by the tool that makes it, and the turn commits what its tools wrote ([the layers](doc:ai/security#the-layers)). The TL-Script tool `secdemo-editing.addTicket` writes through the engine's own checks of the acting account's rights. `updateObject`, `createObject` and `deleteObject` ask the model rights themselves, per object and attribute, before they write ([object tools](doc:ai/security/object-tools)); `SecDemoObjectEditTest`:
 
 | Persona | Call | Expected |
 |---|---|---|
 | `anna` | change the title of an Alpha ticket / a Beta ticket | changed, the revision's author is Anna / refused, nothing written |
 | `anna` | set `partners` of Alpha | refused, naming `'partners'`: no role may write who partners on a project |
+| `anna` | set `related` of an Alpha ticket that `root` linked to a Beta ticket first, with *execute and save changes*: ``all(`pm:Ticket`).filter(t -> $t.get(`pm:Ticket#title`) == "Alpha: cut the release branch").firstElement().add(`pm:Ticket#related`, all(`pm:Ticket`).filter(t -> $t.get(`pm:Ticket#title`) == "Beta: import the customer list").firstElement())``. Anna sends the list she reads plus the other Alpha ticket / the list she reads | the Beta ticket stays, and the answer does not name it / `No change` |
+| `anna`, in a run that may not read the other Alpha ticket (test only) | set `related` of an Alpha ticket linked to it to `[]` | `No change`, and the link stays: the run sees less than Anna, and it keeps what it does not see |
 | `anna` | create a ticket in Alpha / in Beta | created / refused |
 | `anna` | delete an Alpha ticket | refused: `pm:Ticket` has no Delete grant |
 | `ben` | any of the three | not offered (no `data.write`), refused by the model rights when handed the tool anyway |
 | `anna`, unattended | any of the three | not offered: the background allowlist holds no `data.write` |
 
-### Two closed doors
+### Three closed doors
 
 | # | Behaviour | Where | You should see |
 |---|---|---|---|
 | P1 | `/mcp/*` is not served | `curl -i http://localhost:8080/tl-ai-demo/mcp` | HTTP 503 naming both steps: enable the module `MCPServerService$Module` and configure an authentication ([the MCP endpoint](doc:ai/security/mcp-endpoint)); `SecDemoMcpEndpointTest` asserts the authenticated surface against these personas |
 | P2 | a run without an account does not start | test | `SecDemoBackgroundAccessTest.testARunWithoutAPrincipalCannotBeBuilt` |
+| P3 | a script reads or stops a run of another account | script console as `ben`, with the handle that `aiAgentChatAsync` gave `anna` | `aiAgentRunStatus`, `aiAgentRunResult`, `aiAgentRunError` and `aiAgentRunTranscript` answer `null`, `aiAgentRunCancel` answers `false`; with `DEBUG` on for `AIScriptFunctions`, the log has a `Run handle denied` line that names `ben`; `SecDemoRunHandleTest` asserts the answers |
 
 ## The tests
 
 The scenario tables are for exploring; the tests keep the feature honest, against a real application boot with real roles, rules, accounts, the shipped aspect file and the running tool registry:
 
 ```bash
-mvn -B test -DskipTests=false -pl tl-ai-demo -Dtest='com.top_logic.ai.demo.SecDemo*' -Dsurefire.failIfNoSpecifiedTests=false
+mvn -B test -DskipTests=false -pl tl-ai-demo -Dtest='com.top_logic.ai.demo.SecDemo*,com.top_logic.ai.a2a.server.SecDemo*' -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 | Class | Scenarios | Class | Scenarios |
@@ -200,13 +214,14 @@ mvn -B test -DskipTests=false -pl tl-ai-demo -Dtest='com.top_logic.ai.demo.SecDe
 | `SecDemoToolAccessTest` | T1-T10 | `SecDemoSchemaFilterTest` | C3-C5 |
 | `SecDemoScriptToolClassificationTest` | T8 | `SecDemoDelegateFilterTest` | C7 |
 | `SecDemoReadFilterTest` | D1-D8 | `SecDemoBackgroundAccessTest` | A1-A5, P2 |
-| `SecDemoModelDigestTest` | D9-D11 | `SecDemoPreCommitGuardTest` | the pre-commit guard |
-| `SecDemoCapabilityNoticeTest` | C1, C2 | `SecDemoObjectEditTest` | the object tools |
-| `SecDemoSkillAbsenceTest` | C1, C4-C6 | `SecDemoRoleRuleTest` | the boot check |
-| `SecDemoListToolsTest` | C3, C4, C8 | `SecDemoMcpEndpointTest` | P1 |
-| `SecDemoVectorIndexTest` | the vector index | `SecDemoModelSecurityTest` | the worked example, persona by persona |
+| `SecDemoModelDigestTest` | D9-D11 | `SecDemoObjectEditTest` | the object tools |
+| `SecDemoCapabilityNoticeTest` | C1, C2 | `SecDemoRoleRuleTest` | the boot check |
+| `SecDemoSkillAbsenceTest` | C1, C4-C6 | `SecDemoMcpEndpointTest` | P1 |
+| `SecDemoListToolsTest` | C3, C4, C8 | `SecDemoModelSecurityTest` | the worked example, persona by persona |
+| `SecDemoVectorIndexTest` | the vector index | `SecDemoA2ARunTest` (package `com.top_logic.ai.a2a.server`) | A6-A9 |
+| `SecDemoScriptModelAccessTest` | M1 | `SecDemoRunHandleTest` | P3 |
 
-`SecDemoSpawnFilterTest` (a spawn is decided per child context), `SecDemoDeclaredTypesTest` (a tool declaring `pm:Project` refuses a persona without read access before it runs), `SecDemoInfrastructureAgentTest` (an agent the application runs for a user, such as the prompt improver, cannot be run as a chat persona, whatever `<agent-access>` says), `SecDemoHarnessScriptsTest` (the harness compiles) and the tests of the [policy editor](doc:ai/security/tool-access-editor) (`SecDemoEffectiveAccessTest`, `SecDemoPolicyEditorTest`, `SecDemoApplyPolicyGuardTest`, `SecDemoToolDescriptionTest`, `SecDemoGermanTerminologyTest`) run in the same suite because they need the booted fixture. The unit-level counterparts in `tl-ai-core` use hand-built policies: `TestRoleToolAccess`, `TestToolAuthorization`, `TestAiToolAccessService`, `TestAgentCapabilities`, `TestDelegateFilter`, `TestSpawnFilter`, `TestDetachedSubagentCeiling`, `TestSkillTool`, `TestSkillAbsenceReason`, `TestTopLogicSecurityContext`, `TestPreCommitGuard`, `TestReadFilter`.
+`SecDemoSpawnFilterTest` (a spawn is decided per child context), `SecDemoDeclaredTypesTest` (a tool declaring `pm:Project` refuses a persona without read access before it runs), `SecDemoInfrastructureAgentTest` (an agent the application runs for a user, such as the prompt improver, cannot be run as a chat persona, whatever `<agent-access>` says), `SecDemoHarnessScriptsTest` (the harness compiles) and the tests of the [policy editor](doc:ai/security/tool-access-editor) (`SecDemoEffectiveAccessTest`, `SecDemoPolicyEditorTest`, `SecDemoApplyPolicyGuardTest`, `SecDemoToolDescriptionTest`, `SecDemoGermanTerminologyTest`) run in the same suite because they need the booted fixture. The unit-level counterparts in `tl-ai-core` use hand-built policies: `TestRoleToolAccess`, `TestToolAuthorization`, `TestAiToolAccessService`, `TestAgentCapabilities`, `TestDelegateFilter`, `TestSpawnFilter`, `TestDetachedSubagentCeiling`, `TestSkillTool`, `TestSkillAbsenceReason`, `TestTopLogicSecurityContext`, `TestReadFilter`.
 
 ## Pitfalls
 

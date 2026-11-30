@@ -6,8 +6,8 @@ import { getComponent } from './registry';
 import { wrapRoot } from './root-wrapper';
 import { installTouchDrag } from './touch-drag';
 import { connect, subscribe, unsubscribe } from './sse-client';
-import { setI18NApiBase, setI18NWindowName } from './i18n';
-import { createScope, registerScope, addBinding, pageScope, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
+import { getApiBase, setMountContext } from './page-context';
+import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
 import { pushTrap, firstFocusable } from './focus-trap';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
 import type { CommandOptions, CommandResponse } from './command-channel';
@@ -123,6 +123,7 @@ function createEntry(controlId: string, initialState: Record<string, unknown>, r
   const sseListener = (data: Record<string, unknown>) => {
     registerChildDescriptors(controlId, data);
     store.applyPatch(data);
+    releaseUndescribed(controlId);
   };
   subscribe(controlId, sseListener);
   return { root, store, sseListener, refs: 0, owner: null, owned: new Set() };
@@ -205,6 +206,48 @@ function registerChildDescriptor(
 }
 
 /**
+ * Tears down the entries the given control owns that have no holder and that its state no longer
+ * describes: the server has dropped these children, so no holder will claim them again.
+ */
+function releaseUndescribed(controlId: string): void {
+  const entry = _mounts.get(controlId);
+  if (entry === undefined || entry.owned.size === 0) {
+    return;
+  }
+  const described = new Set<string>();
+  collectDescribed(entry.store.getSnapshot(), described);
+  for (const childId of [...entry.owned]) {
+    const child = _mounts.get(childId);
+    if (child !== undefined && child.refs === 0 && child.owner === controlId && !described.has(childId)) {
+      tearDown(childId, child);
+    }
+  }
+}
+
+/**
+ * Collects the IDs of the child controls described in the given value, at any depth, also inside
+ * the state of another descriptor.
+ */
+function collectDescribed(value: unknown, out: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const element of value) {
+      collectDescribed(element, out);
+    }
+    return;
+  }
+  if (value === null || typeof value !== 'object') {
+    return;
+  }
+  const obj = value as Record<string, unknown>;
+  if (isChildDescriptor(obj)) {
+    out.add(obj.controlId as string);
+  }
+  for (const key in obj) {
+    collectDescribed(obj[key], out);
+  }
+}
+
+/**
  * Removes the given entry with its SSE subscription and React root, together with the entries it
  * owns that still have no holder.
  */
@@ -229,21 +272,50 @@ function tearDown(controlId: string, entry: MountEntry): void {
   }
 }
 
-/** The application context path (e.g. "/demo"), set on first mount(). */
-let _contextPath = '';
-
 /** Whether SSE has been connected. */
 let _sseConnected = false;
 
 /**
- * Returns the API base URL (context path with trailing slash).
+ * The attribute naming the control whose React root the element takes, see
+ * {@code ReactControl.MOUNT_ATTRIBUTE}.
+ *
+ * <p>The mount point carries the control ID in this attribute, not as {@code id}: the ID belongs
+ * to the root element the component renders (with {@code id={controlId}}), so that it is unique in
+ * the document.</p>
  */
-export function getApiBase(): string {
-  return _contextPath + '/';
+export const MOUNT_ATTRIBUTE = 'data-react-mount';
+
+/** The CSS selector matching every mount point. */
+const MOUNT_SELECTOR = '[' + MOUNT_ATTRIBUTE + ']';
+
+/**
+ * The mount point of the given control in the given root, see {@link MOUNT_ATTRIBUTE}; {@code null}
+ * if there is none.
+ */
+export function findMountPoint(controlId: string, root: ParentNode = document): HTMLElement | null {
+  for (const element of root.querySelectorAll<HTMLElement>(MOUNT_SELECTOR)) {
+    if (element.getAttribute(MOUNT_ATTRIBUTE) === controlId) {
+      return element;
+    }
+  }
+  return null;
+}
+
+/** The controls whose mount points are the given element or lie within it. */
+function mountedIn(element: HTMLElement): string[] {
+  const result: string[] = [];
+  const own = element.getAttribute(MOUNT_ATTRIBUTE);
+  if (own) {
+    result.push(own);
+  }
+  for (const inner of element.querySelectorAll<HTMLElement>(MOUNT_SELECTOR)) {
+    result.push(inner.getAttribute(MOUNT_ATTRIBUTE)!);
+  }
+  return result;
 }
 
 /**
- * Mounts a React component into the given DOM element.
+ * Mounts a React component into the mount point of the given control, see {@link findMountPoint}.
  */
 export function mount(
   controlId: string,
@@ -252,12 +324,8 @@ export function mount(
   windowName?: string,
   contextPath?: string
 ): void {
-  // Store context path from the first mount call.
-  if (contextPath !== undefined) {
-    _contextPath = contextPath;
-  }
-
   const resolvedWindowName = windowName ?? '';
+  setMountContext(contextPath, resolvedWindowName);
 
   // Connect SSE on first mount, or reconnect on page reload.
   // When contextPath is provided (from internalWrite()), a fresh page render is happening.
@@ -266,16 +334,12 @@ export function mount(
   // reconnect to establish a fresh SSE connection.
   if (!_sseConnected) {
     _sseConnected = true;
-    setI18NApiBase(getApiBase());
     connect(getApiBase() + 'react-api/events?windowName=' + encodeURIComponent(resolvedWindowName));
   } else if (contextPath !== undefined) {
     connect(getApiBase() + 'react-api/events?windowName=' + encodeURIComponent(resolvedWindowName));
   }
 
-  // Always update windowName (it may change between mount calls).
-  setI18NWindowName(resolvedWindowName);
-
-  const element = document.getElementById(controlId);
+  const element = findMountPoint(controlId);
   if (!element) {
     console.error('[TLReact] Mount point not found:', controlId);
     return;
@@ -337,8 +401,18 @@ export function mountField(
 
 /**
  * Unmounts a React component by control ID, cleaning up its SSE subscription.
+ *
+ * <p>The last holder of a child control releasing it while the control describing it is still
+ * mounted hands the child over to that control instead: the parent stops rendering the child for
+ * a while - a list whose search hides the entry holding it - but the server keeps the child alive
+ * and goes on sending its updates. The entry keeps receiving them, so a holder rendering the child
+ * again shows its current state, not the one of the descriptor the parent still holds. The entry
+ * goes with the parent, or as soon as the state of the parent no longer describes it.</p>
+ *
+ * @param controlId the control to release
+ * @param parentId the control whose state describes the released child, if any
  */
-export function unmount(controlId: string): void {
+export function unmount(controlId: string, parentId?: string): void {
   const entry = _mounts.get(controlId);
   if (!entry) {
     return;
@@ -350,7 +424,21 @@ export function unmount(controlId: string): void {
     entry.refs--;
     return;
   }
+  const parent = parentId === undefined || parentId === controlId ? undefined : _mounts.get(parentId);
+  if (entry.root === null && parent !== undefined && describes(parent, controlId)) {
+    entry.refs = 0;
+    entry.owner = parentId!;
+    parent.owned.add(controlId);
+    return;
+  }
   tearDown(controlId, entry);
+}
+
+/** Whether the state of the given entry describes the given child control. */
+function describes(entry: MountEntry, childId: string): boolean {
+  const described = new Set<string>();
+  collectDescribed(entry.store.getSnapshot(), described);
+  return described.has(childId);
 }
 
 /**
@@ -359,6 +447,15 @@ export function unmount(controlId: string): void {
  */
 export function isMountedControl(id: string): boolean {
   return _mounts.has(id);
+}
+
+/**
+ * The current state of the given mounted control, {@code undefined} for a control that is not
+ * mounted. Every update of the control replaces the state object, so an unchanged object means an
+ * unchanged state.
+ */
+export function controlStateSnapshot(id: string): Record<string, unknown> | undefined {
+  return _mounts.get(id)?.store.getSnapshot();
 }
 
 // --- Hooks ---
@@ -507,6 +604,38 @@ export function useTLCommand(): (
 }
 
 /**
+ * Returns a function sending a command to the server for the enclosing control, like the one of
+ * {@link useTLCommand}, that ignores every call while a command it sent before still awaits its
+ * answer.
+ *
+ * <p>This is the guard against a double click: a button or a menu entry sends its command through
+ * it, so a second press while the first one is processed - before the page is locked by the busy
+ * overlay, or while its answer is on its way - does not execute the command a second time. An
+ * ignored call resolves with {@code undefined} at once.</p>
+ */
+export function useGuardedCommand(): (
+  command: string,
+  args?: Record<string, unknown>,
+  options?: CommandOptions,
+) => Promise<CommandResponse | undefined> {
+  const sendCommand = useTLCommand();
+  const pending = useRef(false);
+
+  return useCallback(
+    (command: string, args?: Record<string, unknown>, options?: CommandOptions) => {
+      if (pending.current) {
+        return Promise.resolve(undefined);
+      }
+      pending.current = true;
+      return sendCommand(command, args, options).finally(() => {
+        pending.current = false;
+      });
+    },
+    [sendCommand]
+  );
+}
+
+/**
  * State key under which an upload control publishes the maximum upload size in bytes. Must match
  * {@code UploadSupport#MAX_UPLOAD_SIZE}; a value of 0 means that there is no limit.
  */
@@ -627,7 +756,7 @@ export interface TLFieldValueOptions {
    * `flush` (e.g. on blur) to send any pending value immediately; a pending value is also flushed
    * automatically before any action command is dispatched (see {@link enqueueCommand}), so e.g.
    * submitting a dialog with Enter never races the debounce window. Leave 0/undefined for discrete
-   * controls (checkbox, select, date picker) that should commit on every change.
+   * controls (checkbox, select) that should commit on every change.
    */
   debounceMs?: number;
 
@@ -649,16 +778,20 @@ export interface TLFieldValueOptions {
 }
 
 /**
- * Convenience hook for a form field value, returning `[value, setValue, flush]`.
+ * Convenience hook for a form field value, returning `[value, setValue, flush, revert]`.
  *
  * <p>`setValue` always updates the local store immediately (optimistic, so a controlled input
  * reflects typing without a round-trip). With {@link TLFieldValueOptions.debounceMs} set, the
  * server `valueChanged` is debounced and `flush` sends any pending value at once (call it on
  * blur).</p>
+ *
+ * <p>`revert` drops a pending value instead of sending it: the local store gets back the value it
+ * held before the first change that is still pending - the value the server holds - and `revert`
+ * returns it. Without a pending value it returns the current value and changes nothing.</p>
  */
 export function useTLFieldValue(
   options?: TLFieldValueOptions
-): [unknown, (newValue: unknown) => void, () => Promise<void>] {
+): [unknown, (newValue: unknown) => void, () => Promise<void>, () => unknown] {
   const state = useTLState();
   const sendCommand = useTLCommand();
   const ctx = useContext(TLControlContext);
@@ -667,6 +800,8 @@ export function useTLFieldValue(
   const debounceMs = sendOnBlur ? 0 : (options?.debounceMs ?? 0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<{ value: unknown } | null>(null);
+  // The value of the store before the first change still pending, restored by revert.
+  const baseRef = useRef<unknown>(undefined);
 
   // Identity-stable flush wrapper, registered on the command channel while a debounced value is
   // pending so that any action command flushes it before being sent (see enqueueCommand).
@@ -703,6 +838,9 @@ export function useTLFieldValue(
 
   const setValue = useCallback(
     (newValue: unknown) => {
+      if (pendingRef.current === null && (sendOnBlur || debounceMs > 0)) {
+        baseRef.current = ctx?.store.getSnapshot().value;
+      }
       // Optimistically update the local store so the controlled input reflects the new value
       // immediately, without waiting for a server round-trip.
       ctx?.store.applyPatch({ value: newValue });
@@ -728,10 +866,27 @@ export function useTLFieldValue(
     [send, ctx, debounceMs, sendOnBlur]
   );
 
+  const revert = useCallback((): unknown => {
+    if (pendingRef.current === null) {
+      return ctx?.store.getSnapshot().value;
+    }
+    if (stableFlushRef.current !== null) {
+      unregisterPendingFlush(stableFlushRef.current);
+    }
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    pendingRef.current = null;
+    const base = baseRef.current;
+    ctx?.store.applyPatch({ value: base });
+    return base;
+  }, [ctx]);
+
   // Flush a pending value if the field is unmounted mid-edit (e.g. a dialog closes before blur).
   useEffect(() => () => { void flushRef.current(); }, []);
 
-  return [state.value, setValue, flush];
+  return [state.value, setValue, flush, revert];
 }
 
 /**
@@ -747,6 +902,15 @@ export interface TLTypingFieldOptions {
    * is still typing, where it would fight the cursor.
    */
   normalize?: (text: string) => string;
+
+  /**
+   * Whether plain Enter in a single-line input finishes the edit - sends a value held back, and
+   * the {@link CMD_COMMIT} command as `state.commitEdits` says - even where the state asks for
+   * nothing on Enter. For a field whose value held back until it is left must also be sent from
+   * the keyboard. Default `false`: {@link TLTypingField.onKeyDown} exists only while the state asks
+   * for something on Enter.
+   */
+  finishOnEnter?: boolean;
 }
 
 /**
@@ -769,6 +933,14 @@ export interface TLTypingField {
    */
   commit: () => Promise<void>;
 
+  /**
+   * Drops a value held back instead of sending it and ends the edit without a commit: the field
+   * shows the value the server holds again. Returns that text, `''` for no value - for an input
+   * that keeps text of its own beyond the value (the segments of a native date input) and must be
+   * reset to it.
+   */
+  revert: () => string;
+
   /** The blur handler of the input: normalizes the text and {@link TLTypingField.commit commits}. */
   onBlur: () => Promise<void>;
 
@@ -789,11 +961,19 @@ export interface TLTypingField {
  * <p>With `state.commitEdits` each finished edit sends {@link CMD_COMMIT} once: leaving the field
  * after a change, or plain Enter in a single-line input after a change. A field left right after
  * such an Enter, without typing in between, sends no second commit; Enter or leaving the field
- * without a change sends none.</p>
+ * without a change sends none. With the option {@link TLTypingFieldOptions.finishOnEnter} plain
+ * Enter sends a value held back even without `state.commitEdits`.</p>
+ *
+ * <p>{@link TLTypingField.revert} drops a value held back, for a field whose input is left
+ * holding something that is no value.</p>
  *
  * <p>With `state.submitOnEnter` plain Enter in a single-line input sends {@link CMD_SUBMIT} with
  * the text as typed, after the commit; only then is the key's default action prevented, so that
  * Enter otherwise still reaches what binds it around the field (a dialog's default button).</p>
+ *
+ * <p>The Enter that ends the composition of an input method (for example for Japanese) is no plain
+ * Enter: it sends neither the commit nor the submit (see {@link isCompositionKey}). The next Enter
+ * does.</p>
  *
  * <p>All commands go through the FIFO chain of {@link enqueueCommand}, so the value reaches the
  * server before the commit, and the commit before the submit.</p>
@@ -806,7 +986,7 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     submitOnEnter?: boolean;
   }>();
   const sendCommand = useTLCommand();
-  const [value, setValue, flush] = useTLFieldValue({
+  const [value, setValue, flush, revertValue] = useTLFieldValue({
     debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
     sendOnBlur: state.sendValueOnBlur === true,
   });
@@ -815,6 +995,7 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
   const normalize = options?.normalize;
   const commitEdits = state.commitEdits === true;
   const submitOnEnter = state.submitOnEnter === true;
+  const finishOnEnter = options?.finishOnEnter === true;
   const dirtyRef = useRef(false);
 
   const text = value == null ? '' : String(value);
@@ -836,6 +1017,12 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     return sendCommand(CMD_COMMIT).then(() => undefined);
   }, [flush, commitEdits, sendCommand]);
 
+  const revert = useCallback((): string => {
+    dirtyRef.current = false;
+    const restored = revertValue();
+    return restored == null ? '' : String(restored);
+  }, [revertValue]);
+
   const onBlur = useCallback(async () => {
     if (normalize !== undefined) {
       const normalized = normalize(text);
@@ -848,7 +1035,8 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) {
+      // The Enter that ends a composition is the input method's: the edit is not finished yet.
+      if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || isCompositionKey(e.nativeEvent)) {
         return;
       }
       const input = e.currentTarget;
@@ -875,8 +1063,9 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     setText,
     flush,
     commit: commitEdit,
+    revert,
     onBlur,
-    onKeyDown: commitEdits || submitOnEnter ? handleKeyDown : undefined,
+    onKeyDown: commitEdits || submitOnEnter || finishOnEnter ? handleKeyDown : undefined,
   };
 }
 
@@ -1105,7 +1294,7 @@ export {
 // --- MutationObserver for auto-mount and auto-unmount ---
 
 /**
- * Discovers unmounted {@code [data-react-module]} elements in the given root
+ * Discovers unmounted mount points (see {@link MOUNT_ATTRIBUTE}) in the given root
  * and mounts them. Context ({@code windowName}, {@code contextPath}) is read
  * from per-element data attributes written by {@code ReactControl.write()}.
  *
@@ -1119,9 +1308,10 @@ export function discoverAndMount(root: ParentNode = document.body): void {
   const bodyWindowName = document.body.dataset.windowName;
   const bodyContextPath = document.body.dataset.contextPath;
 
-  const elements = root.querySelectorAll<HTMLElement>('[data-react-module]');
+  const elements = root.querySelectorAll<HTMLElement>(MOUNT_SELECTOR);
   for (const el of elements) {
-    if (!el.id || _mounts.has(el.id)) {
+    const controlId = el.getAttribute(MOUNT_ATTRIBUTE);
+    if (!controlId || _mounts.has(controlId)) {
       continue;
     }
     const moduleName = el.dataset.reactModule;
@@ -1132,7 +1322,7 @@ export function discoverAndMount(root: ParentNode = document.body): void {
     }
     const stateJson = el.dataset.reactState;
     const state = stateJson ? JSON.parse(stateJson) : {};
-    mount(el.id, moduleName, state, windowName, contextPath);
+    mount(controlId, moduleName, state, windowName, contextPath);
   }
 }
 
@@ -1150,13 +1340,10 @@ function setupDOMObserver(): void {
     for (const mutation of mutations) {
       for (const removed of mutation.removedNodes) {
         if (removed instanceof HTMLElement) {
-          const id = removed.id;
-          if (id && _mounts.has(id) && _mounts.get(id)!.root !== null) {
-            unmount(id);
-          }
-          for (const [mountId, entry] of _mounts.entries()) {
-            if (entry.root !== null && removed.querySelector('#' + CSS.escape(mountId))) {
-              unmount(mountId);
+          for (const id of mountedIn(removed)) {
+            const entry = _mounts.get(id);
+            if (entry !== undefined && entry.root !== null) {
+              unmount(id);
             }
           }
         }
@@ -1168,11 +1355,11 @@ function setupDOMObserver(): void {
       for (const added of mutation.addedNodes) {
         if (added instanceof HTMLElement) {
           // The added node itself may be a mount point.
-          if (added.dataset?.reactModule) {
+          if (added.hasAttribute(MOUNT_ATTRIBUTE)) {
             discoverAndMount(added.parentElement ?? document.body);
           } else {
             // Or it may contain mount points as descendants.
-            if (added.querySelector('[data-react-module]')) {
+            if (added.querySelector(MOUNT_SELECTOR)) {
               discoverAndMount(added);
             }
           }

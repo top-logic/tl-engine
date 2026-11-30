@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), and the state marks for transitions.
 order: 80
 ---
 
@@ -44,12 +44,12 @@ An application that defines its whole shell itself writes `<app-shell config:ove
 
 Four kinds of item:
 
-- `<nav-item id icon route badge hidden>` leads to a page. Its content — written directly inside it, usually a `<view-ref>` — is built when the item is first selected, and its `id` is the route segment it contributes (see [URL routing](doc:view-layer/navigation#url-routing-what-ends-up-in-the-address-bar)).
+- `<nav-item id icon route badge badge-role badge-label hidden>` leads to a page. Its content — written directly inside it, usually a `<view-ref>` — is built when the item is first selected, and its `id` is the route segment it contributes (see [URL routing](doc:view-layer/navigation#url-routing-what-ends-up-in-the-address-bar)).
 - `<group id icon expanded>` gathers further items under a heading the user folds away. A group holds items, not content: the navigation items inside it lead to the same places and are addressed at the sidebar itself, so a group nests inside a group without changing where anything is displayed. Whether it is folded is remembered per user under the group's `id` (`PersonalizingExpandable`, the states stored as one JSON map beside the rail's own collapsed state), and applied to a group at any depth when the item list is pushed. On a folded rail a group opens as a flyout listing its items.
 - `<section id icon>` sets the items written inside it off from the ones around it by a divider and heads them by its `label` where it has one. A section does not fold: its items stand in the rail as if they were written at the level of the section, all of them visible, where a group would fold them away. Which dividers and headings are drawn follows from the sections that currently show something: a divider stands between two neighbouring entries of which at least one is a section, never at the start of a list, and a section none of whose items is drawn — every item denied, hidden or not written yet — is left out together with its heading and its divider. A section nests in a section and in a group; on a folded rail only its icon stays of the heading, and in the flyout of a group it is drawn under its label between dividers. Like the menu groups of a `<menu>` (see [commands](doc:view-layer/commands)), a section is how an extensible list offers its contributors a place: a fragment names the section's `id` and adds its items to it.
-- `<command-item id>` runs a command instead of leading somewhere. The `<action>` it hosts is a `ViewCommand`, whose label and image the item displays, so the item reads like the button of the same command elsewhere. The item follows the command's executability for as long as the rail stands: invisible is not displayed, not executable is displayed out of reach (greyed), and the item takes its place back as soon as the rules allow it. The reason a rule gives for disabling the command (the text of a `<disabled-if>` expression, say) is what the item shows when the pointer rests on it, as the button of the same command does. The control refuses an activation of an item in either state, so a client addressing the command directly does not bypass the rules.
+- `<command-item id>` runs a command instead of leading somewhere. The `<action>` it hosts is a `ViewCommand`, whose label, image and [badge](doc:view-layer/badges) the item displays, so the item reads like the button of the same command elsewhere. The item follows the command's executability for as long as the rail stands: invisible is not displayed, not executable is displayed out of reach (greyed), and the item takes its place back as soon as the rules allow it. The reason a rule gives for disabling the command (the text of a `<disabled-if>` expression, say) is what the item shows when the pointer rests on it, as the button of the same command does. The control refuses an activation of an item in either state, so a client addressing the command directly does not bypass the rules.
 
-`<nav-item>`, `<group>` and `<section>` take an `<access-control operation="…"/>` (see [access control of UI units](doc:view-layer/access-control)): an item the current user can never reach is not built at all, a group or section whose access is denied withholds everything inside it, and the check of a group or section applies to the content of every item in it.
+`<nav-item>`, `<group>` and `<section>` take an `<access-control operation="…"/>` (see [access control of UI units](doc:view-layer/access-control)): an item the current user can never reach is not built at all, a group or section whose access is denied withholds everything inside it, and the check of a group or section applies to the content of every item in it. A `<visibility>` condition shows an item, group or section only for some objects (see [showing a unit only for some objects](doc:view-layer/access-control#showing-a-unit-only-for-some-objects-visibility)).
 
 ```xml
 <sidebar active-item="attributes">
@@ -145,7 +145,7 @@ A label is written as a `<label><en>…</en><de>…</de></label>` child; the `la
 
 **`hidden`** withholds a `<nav-item>` from the rail while leaving it reachable by its route: the page a URL leads to directly, which has no place of its own in the navigation. Routing, content creation and `getChildGroups()` are untouched by it, so a deep link and `<show-object>` reach such a page exactly as they reach a listed one; what is refused is a *selection* sent by the client, which would otherwise switch to a view the user interface does not present.
 
-**`badge`** names a channel whose value is displayed beside the item's label — the number of things waiting in the page it leads to. The value is named as the model names it (`MetaLabelProvider`); nothing and an empty text show no badge at all, which is how a count answers "nothing to report" with a `null` rather than a zero. The badge follows a new value on the channel *and* a change of the object that value points to, so a count computed from an edited object is up to date without the channel being written anew. A count over a whole type reads no channel at all, and therefore names the type it counts as an `observed-types` of its `<derived-channel>` — without that, a channel with no inputs is computed once when the view is built and never again:
+**`badge`** names a channel whose value is displayed beside the item's label — the number of things waiting in the page it leads to; on the folded rail it stands over the corner of the icon, and the entry is named by its label and its badge. `badge-role` chooses its color role and `badge-label` names a dot for a screen reader. A `<command-item>` shows the badge of its command, an `<item>` of a `<bottom-bar>` takes the same three attributes. The value rules - `null`, `false` and `0` show nothing, above 99 shows `99+`, `true` a dot - and how a badge follows the model are described in [Badges](doc:view-layer/badges). A count over a whole type reads no channel at all, and therefore names the type it counts as an `observed-types` of its `<derived-channel>` — without that, a channel with no inputs is computed once when the view is built and never again:
 
 ```xml
 <derived-channel name="ticketCount"
@@ -169,11 +169,58 @@ Every visitor reaches the application under an anonymous session, so who is let 
 
 An application that has nothing to show a visitor names a login view in its `ViewConfig` instead: `<config config:interface="com.top_logic.layout.view.ViewConfig" login-view="login-page.view.xml">`. `ViewServlet` then renders that view for every request of a session that belongs to no account, whatever the URL names — a route, the default view, an entry point, or a view that is none of them — so the visitor sees the login and nothing else. `login-page.view.xml` is what the framework ships for this: the credentials form on a centered `<panel appearance="card" width="380px">` and nothing else, where `width` is the general option of `<panel>` for a panel that is not to take the width it is offered. An application with a login display of its own names that one. Both displays reference the same `login-form.view.xml` — the fields, the login action, the `<login-commands/>` a feature module contributes to and the `<login-methods/>` buttons of the configured SSO providers — so the dialog and the page offer the same login.
 
+`<login-backdrop>` draws the halftone background in the brand color behind its content and shows above it the name of the application (`title`, by default the application title `tl.title`, `com.top_logic.layout.I18NConstants.APPLICATION_TITLE`), or a logo in its place (`logo`, `logo-dark`, `logo-alt`; a theme image such as `/images/logo.svg` or `theme:IMAGES_APP_LOGO`). The framework's `login-page.view.xml` and the demo login page of `com.top_logic.demo.react` use it. The content stands in the middle of the backdrop; several children belong into a `<stack>`.
+
 **The requested URL survives the login.** The login page is not the application the URL addresses, so it takes the URL up not at all: the route manager *holds* the requested route (`RouteManager.holdUrl`) instead of adopting it. Nothing is composed from the display and nothing is corrected, so the address bar keeps showing `/view/my-refunds` while the form is displayed. The login logs the user in within the window and reloads it (`LoginAction`), and the reload carries that same URL into the application: a URL that names a route always gets that page, and the personal start page (`StartPage`, written by the user menu's "Start on this page") applies only to a URL that names no route. The redirects that establish the session in the first place — the cookie check, the anonymous login — return to the page that was asked for as well (`ViewServlet.requestedPage`), and an SSO button hands its provider the held route as the return path, so an external login lands on the requested page too.
 
 **A page for a visitor without an account.** An entry point marked `<entry-point view="unknown-account.view.xml" anonymous="true"/>` is the one exception to the login view: a URL naming it shows that view to an anonymous session, and because the page is the one the URL addresses, its route is adopted like any other (`ViewServlet.resolveView` decides view and login-view flag together). `tl-layout-view` ships `unknown-account.view.xml` for exactly this and points the `unknownAccountPage` of `ApplicationPages` at it: the external authentication servlet sends a visitor whose identity an SSO provider confirmed but for whom the application has no account there, with the authenticated name in the `login` query parameter, which the view's `<query-bindings>` put on a channel and its message names.
 
 Leaving works the other way round: `<logout-command>` swaps the session back and sends the browser to the root of the view application (`ViewServlet.ROOT_PATH`), because the page the departing user was on is theirs and not the landing page of whoever sits down at the browser next. `com.top_logic.demo.react` configures a login view, `com.top_logic.demo` does not — its React view is browsed anonymously and logged into through the account area.
+
+### Showing a view as the answer of another servlet
+
+A servlet of the application that has to answer a request with a page — a permalink that leads to no object, an external link with an invalid token — shows a view of its own instead of redirecting the browser to one: `ViewServlet.forwardToView(request, response, viewFile, status, parameters)` forwards the request to the view application (`RequestDispatcher.forward` to `ViewServlet.ROOT_PATH`), which renders the view into this very response.
+
+- **Only an anonymous entry point.** The view must be registered as `<entry-point view="…" anonymous="true"/>`; any other view, an entry point without the mark included, is refused with an `IllegalArgumentException`. The view is shown in the session of the request, whether it belongs to an account or not, and a visitor without a session is logged in anonymously first, as on every first visit — the anonymous session is the same as that of any other visitor, so every other URL shows the login view of an application that has one. The forwarded request needs neither the cookie check nor the bootstrap page that names the browser tab: the server assigns the window name itself.
+- **The status of the response.** `status` is set with `HttpServletResponse.setStatus`, not with `sendError`, which would make the servlet container answer with its own error page instead of the view. So a page saying that an object does not exist is delivered with `404`, one about a malformed link with `400`.
+- **The parameters are the query of the view.** `parameters` reach the view as if they were the query of its URL: its `<query-bindings>` write them into its channels (see [query parameters](doc:view-layer/navigation#url-routing-what-ends-up-in-the-address-bar)), so the view needs nothing to know that it was forwarded to.
+- **The address bar keeps the servlet's URL.** The page leaves the address bar and the history of the browser unchanged (the body attribute `data-fixed-url`, `ViewServlet.FIXED_URL_ATTR`): navigating inside it writes no URL and no history entry, and a reload asks the servlet again, which decides anew. A link from such a page into the application leads to `/view/`, where the browser tab gets a window of its own.
+
+```java
+public class MyLinkServlet extends HttpServlet {
+
+	/** Parameter of the link and of the error view: the identifier the link names. */
+	public static final String ID_PARAM = "id";
+
+	/** The page explaining that the link leads nowhere, an anonymous entry point. */
+	public static final String ERROR_VIEW = "my-error.view.xml";
+
+	@Override
+	protected void doGet(HttpServletRequest request, HttpServletResponse response)
+			throws ServletException, IOException {
+		String id = request.getParameter(ID_PARAM);
+		if (!exists(id)) {
+			ViewServlet.forwardToView(request, response, ERROR_VIEW, HttpServletResponse.SC_NOT_FOUND,
+				Map.of(ID_PARAM, id == null ? "" : id));
+			return;
+		}
+		response.sendRedirect(request.getContextPath() + ViewServlet.ROOT_PATH + "my-route/" + id);
+	}
+}
+```
+
+```xml
+<config config:interface="com.top_logic.layout.view.ViewConfig">
+	<entry-points>
+		<entry-point
+			anonymous="true"
+			view="my-error.view.xml"
+		/>
+	</entry-points>
+</config>
+```
+
+`my-error.view.xml` declares `<query-bindings><bind channel="id" query-param="id"/></query-bindings>` and shows a message composed from the channel. The demo `com.top_logic.demo.react` has a working example: `/servlet/ticket-link?nr=<number>` (`TicketLinkServlet`), the permalink of a ticket by its number that the ticket view of the demo shows to copy, redirects to the page of an existing ticket and answers any other link with `ticket-link-error.view.xml`, with `400` for a link without a number and `404` for a number no ticket carries.
 
 ## Transitions: the state marks an application animates
 

@@ -9,6 +9,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey3;
+import com.top_logic.basic.util.ResKey5;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -152,6 +153,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_ACCESS_RIGHTS_INVALID__PROBLEM;
 
 	/**
+	 * @en The access rights are stored, but take no full effect.
+	 */
+	public static ResKey ACCESS_RIGHTS_SAVED_WITH_WARNING;
+
+	/**
 	 * @en No role source: neither a role rule nor a role parent rule applies to the type, and no
 	 *     composition holds its objects, so no user can hold a role on them and every access is
 	 *     denied.
@@ -169,6 +175,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     them on the type or on its role parents, so the grant never takes effect.
 	 */
 	public static ResKey2 COVERAGE_PROBLEM_DEAD_GRANT__OPERATION_ROLES;
+
+	/**
+	 * @en Dead grant: the operation "{0}" is granted to the roles {1}, but no rule delivers any of
+	 *     them where an object of the type is created - on the security root, in a container
+	 *     holding it in a composition, or in an object it references - so the grant never takes
+	 *     effect.
+	 */
+	public static ResKey2 COVERAGE_PROBLEM_DEAD_CREATE_GRANT__OPERATION_ROLES;
 
 	/**
 	 * @en Make the target of a to-one reference of the type its access parent, so that the objects
@@ -223,6 +237,24 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     ("Edit rule…", "Delete rule").
 	 */
 	public static ResKey COVERAGE_SOLUTION_REMOVE_SHADOWED_RULES;
+
+	/**
+	 * @en Ignored grant: the operation "{0}" is granted to the roles {1}, but the access parent of
+	 *     the type decides it alone, so the grant has no effect.
+	 */
+	public static ResKey2 COVERAGE_PROBLEM_IGNORED_GRANT__OPERATION_ROLES;
+
+	/**
+	 * @en Let the grants decide beside the access parent: add "Own decision" as a candidate of
+	 *     "Any of" to the access parent ("Access rights…").
+	 */
+	public static ResKey COVERAGE_SOLUTION_SELF_CANDIDATE;
+
+	/**
+	 * @en Leave the operation to the access parent: revoke the grant in the access rights
+	 *     configuration of the type ("Access rights…").
+	 */
+	public static ResKey COVERAGE_SOLUTION_REVOKE_IGNORED_GRANT;
 
 	/**
 	 * @en Drop the access parent of the type, so that the rules and its grants decide again
@@ -320,6 +352,60 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 COVERAGE_DELEGATED_CONTAINER__CONTAINERS;
 
 	/**
+	 * @en The type delegates the operations {1} to its access parent, the object reached through
+	 *     {0}: whether a user may perform one of them on an object of the type is whether the user
+	 *     may perform it on that object, where creating or deleting is writing it. Discover is
+	 *     delegated together with them. All other operations are decided by the grants of the type
+	 *     itself and the roles the users hold on its objects.
+	 */
+	public static ResKey2 COVERAGE_DELEGATED_RESTRICTED__PARENT_OPERATIONS;
+
+	/**
+	 * @en The type delegates the operations {1} to its container, whichever composition holds the
+	 *     object ({0}): whether a user may perform one of them on an object of the type is whether
+	 *     the user may perform it on its container, where creating or deleting is writing the
+	 *     container. Discover is delegated together with them. All other operations are decided by
+	 *     the grants of the type itself and the roles the users hold on its objects.
+	 */
+	public static ResKey2 COVERAGE_DELEGATED_RESTRICTED_CONTAINER__CONTAINERS_OPERATIONS;
+
+	/**
+	 * @en The type delegates every access decision to several access parents, "{0}": whether a user
+	 *     may perform an operation on an object of the type is whether the user may perform it on
+	 *     one of the access parents of the object deciding it, where deleting is writing it and
+	 *     creating is writing the container. The type needs no grants and no roles of its own.
+	 */
+	public static ResKey1 COVERAGE_DELEGATED_ANY_OF__CANDIDATES;
+
+	/**
+	 * @en The type decides itself and through several access parents, "{0}": a user may perform an
+	 *     operation on an object of the type when the grants of the type and the roles the user
+	 *     holds on the object allow it, or when the user may perform it on one of the access
+	 *     parents of the object deciding it, where deleting is writing it and creating is writing
+	 *     the container.
+	 */
+	public static ResKey1 COVERAGE_DELEGATED_WITH_SELF__CANDIDATES;
+
+	/**
+	 * @en The type delegates every access decision but Create to several access parents, "{0}":
+	 *     whether a user may perform an operation on an object of the type is whether the user may
+	 *     perform it on one of the access parents of the object deciding it, where deleting is
+	 *     writing it. No access parent is the container, so Create is decided by the grants of the
+	 *     type itself and the roles the users hold on the context the object is created in.
+	 */
+	public static ResKey1 COVERAGE_DELEGATED_ANY_OF_OWN_CREATE__CANDIDATES;
+
+	/**
+	 * @en The type delegates the operations {1} to several access parents, "{0}": whether a user may
+	 *     perform one of them on an object of the type is whether the user may perform it on one of
+	 *     the access parents of the object deciding it, where deleting is writing it and creating,
+	 *     when listed, is writing the container. Discover is delegated together with them. All other
+	 *     operations are decided by the grants of the type itself and the roles the users hold on
+	 *     its objects.
+	 */
+	public static ResKey2 COVERAGE_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS;
+
+	/**
 	 * @en The type is marked as internal: it is used by the application code alone, so it is exempt
 	 *     from the check and no user gets access to its objects.
 	 */
@@ -362,6 +448,42 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 GRANTS_DELEGATED__PARENT;
 
 	/**
+	 * @en The type delegates the operations {1} to its access parent "{0}", Discover together with
+	 *     them: the grants of the type the access parent leads to decide them. The grants of the
+	 *     type itself decide all other operations.
+	 */
+	public static ResKey2 GRANTS_DELEGATED_RESTRICTED__PARENT_OPERATIONS;
+
+	/**
+	 * @en The type delegates every access decision to several access parents, "{0}", so it has no
+	 *     grants of its own. An operation is allowed as soon as the grants of the type of one access
+	 *     parent deciding it allow it.
+	 */
+	public static ResKey1 GRANTS_DELEGATED_ANY_OF__CANDIDATES;
+
+	/**
+	 * @en The type delegates every operation but Create to several access parents, "{0}": such an
+	 *     operation is allowed as soon as the grants of the type of one access parent deciding it
+	 *     allow it. No access parent is the container, so the grants of the type itself decide
+	 *     Create.
+	 */
+	public static ResKey1 GRANTS_DELEGATED_ANY_OF_OWN_CREATE__CANDIDATES;
+
+	/**
+	 * @en The type delegates the operations {1} to several access parents, "{0}", Discover together
+	 *     with them: such an operation is allowed as soon as the grants of the type of one access
+	 *     parent deciding it allow it. The grants of the type itself decide all other operations.
+	 */
+	public static ResKey2 GRANTS_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS;
+
+	/**
+	 * @en The type decides itself and through its access parents, "{0}": an operation is allowed
+	 *     as soon as the grants of the type itself or the grants of the type of one access parent
+	 *     deciding it allow it.
+	 */
+	public static ResKey1 GRANTS_DELEGATED_WITH_SELF__CANDIDATES;
+
+	/**
 	 * @en The type is excluded from access control or used by the application code only, so it
 	 *     has no grants.
 	 */
@@ -402,14 +524,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey GRANTS_UNRESTRICTED;
 
 	/**
+	 * @en Readable with Discover: the attribute is a discover attribute of the type, so every role
+	 *     that may discover the object may read it. Granting Read to a role restricts the attribute
+	 *     to the roles it is granted to.
+	 */
+	public static ResKey GRANTS_DISCOVER_ATTRIBUTE;
+
+	/**
 	 * @en Stored, but not yet in effect: the change takes effect with "Apply configuration".
 	 */
 	public static ResKey GRANTS_PENDING;
 
 	/**
-	 * @en No rule assigns this role on objects of the type, and it is assigned to none of them
-	 *     directly, so its grants never take effect. Revoke them, or define a rule assigning the
-	 *     role ("Coverage" tab).
+	 * @en No rule assigns this role where its grants are checked, and it is assigned to no such
+	 *     object directly, so its grants never take effect. An operation is checked on the objects
+	 *     of the type, the operation "Create" on their container, or on the security root for a
+	 *     type no composition holds. Revoke the grants, or define a rule assigning the role there
+	 *     ("Coverage" tab).
 	 */
 	public static ResKey GRANTS_INEFFECTIVE;
 
@@ -453,6 +584,30 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     of "{1}" and the roles the account holds on "{1}" decide.
 	 */
 	public static ResKey2 EFFECTIVE_ACCESS_DELEGATED__TYPE_OBJECT;
+
+	/**
+	 * @en The type "{0}" delegates every access decision but Create to its access parents: the
+	 *     grants of the type of "{1}" and the roles the account holds on "{1}" decide. No access
+	 *     parent is the container, so Create is decided by the grants of the type "{0}" and the
+	 *     roles the account holds on the context the object is created in.
+	 */
+	public static ResKey2 EFFECTIVE_ACCESS_DELEGATED_OWN_CREATE__TYPE_OBJECT;
+
+	/**
+	 * @en The type "{0}" delegates the operations {2} to an access parent, Discover together with
+	 *     them: for these, the grants of the type of "{1}" and the roles the account holds on "{1}"
+	 *     decide. All other operations are decided by the grants of the type "{0}" and the roles
+	 *     the account holds on the object itself.
+	 */
+	public static ResKey3 EFFECTIVE_ACCESS_DELEGATED_RESTRICTED__TYPE_OBJECT_OPERATIONS;
+
+	/**
+	 * @en The type "{0}" decides itself and delegates to access parents as well: an operation is
+	 *     allowed by the grants of the type "{0}" and the roles the account holds on the object
+	 *     itself, and, as far as the access parents decide it, by the grants of the type of "{1}"
+	 *     and the roles the account holds on "{1}".
+	 */
+	public static ResKey2 EFFECTIVE_ACCESS_DELEGATED_WITH_SELF__TYPE_OBJECT;
 
 	/**
 	 * @en The access parents of the object lead to no object deciding its access, or run in a
@@ -511,6 +666,22 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Checked as "{0}" on "{1}". {2}
 	 */
 	public static ResKey3 EFFECTIVE_ACCESS_CHECKED_ON__OPERATION_OBJECT_REASON;
+
+	/**
+	 * @en Checked as "{0}" on any of: {1}. {2}
+	 */
+	public static ResKey3 EFFECTIVE_ACCESS_CHECKED_ON_SEVERAL__OPERATION_OBJECTS_REASON;
+
+	/**
+	 * @en Checked as "{0}" on "{1}" itself, and as "{2}" on any of: {3}. {4}
+	 */
+	public static ResKey5 EFFECTIVE_ACCESS_CHECKED_ON_ITSELF_AND_PARENTS__OPERATION_OBJECT_PARENT_OPERATION_PARENTS_REASON;
+
+	/**
+	 * @en The access parent {0} combines its candidates itself; the roles shown may admit more than
+	 *     it does.
+	 */
+	public static ResKey1 EFFECTIVE_ACCESS_COMBINED__PARENT;
 
 	/**
 	 * @en Inherited from the role parent "{0}".

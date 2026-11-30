@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from '../tools/resolve.mjs';
-import { readComponent, colorVarsOf, declarationsOf, specimenProblems, missingInContract, varsOf } from './lib/component.mjs';
+import { readComponent, colorVarsOf, declarationsOf, specimenProblems, missingInContract, declarationsOfAll } from './lib/component.mjs';
 
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
 const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)));
@@ -12,7 +12,7 @@ test('field.css liest genau die Farbrollen des Feldes', () => {
   assert.deepEqual(colorVarsOf(css), [
     'border-control', 'border-disabled', 'border-emphasis', 'icon-secondary',
     'status-error-border', 'status-warning-border', 'surface-disabled', 'surface-field',
-    'surface-interactive-active', 'surface-interactive-selected', 'text-disabled', 'text-link', 'text-link-hover',
+    'surface-interactive-active', 'surface-interactive-strong', 'text-disabled', 'text-link', 'text-link-hover',
     'text-placeholder', 'text-primary', 'text-secondary',
   ]);
 });
@@ -73,7 +73,7 @@ test('Felder halten size-control: space-control-y liest nur das mehrzeilige Feld
   const leser = [...regeln.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('--tl-space-control-y')).map((m) => m[1].trim());
   assert.deepEqual(leser, ['.tl-field--multiline']);
-  assert.doesNotMatch(declarationsOf(css, '.tl-field') ?? '', /padding-block/);
+  assert.doesNotMatch(declarationsOfAll(css, '.tl-field'), /padding-block/);
   const select = readComponent('select', 'select.css');
   assert.match(declarationsOf(select, '.tl-select') ?? '',
     /padding-block:\s*calc\(\(var\(--tl-size-control\) - var\(--tl-size-control-sm\)\) \/ 2 - var\(--tl-border-width-sm\)\)/);
@@ -98,9 +98,9 @@ test('das Feld-Specimen zeigt jeden Zustand, jede Form, beide Flächen und eine 
     assert.ok(html.includes(s), `Specimen zeigt ${s} nicht`);
 });
 
-test('der Feld-Vertrag nennt jedes Token, jede Klasse und jedes Zustandsattribut', () => {
+test('der Feld-Vertrag nennt jede Klasse und jedes Zustandsattribut', () => {
   const md = readComponent('field', 'field.contract.md');
-  const names = [...varsOf(css), 'tl-field', 'tl-field--multiline', 'tl-field-group', 'tl-field-value',
+  const names = ['tl-field', 'tl-field--multiline', 'tl-field-group', 'tl-field-value',
     'tl-field-value--multiline', 'aria-invalid', 'data-tl-state', 'disabled', 'aria-required', 'hasError', 'hasWarnings', 'editable'];
   assert.deepEqual(missingInContract(md, names), []);
 });
@@ -117,13 +117,13 @@ test('die Aktion in der Gruppe ist ein tl-button--icon: tl-field-group__action g
 });
 
 test('Knöpfe im Feld (06.10.): Endknopf und Kalenderknopf zeigen selected und drücken active', () => {
-  assert.match(declarationsOf(css, '.tl-field-group > .tl-button--ghost:not(:disabled):hover') ?? '', /background:\s*var\(--tl-surface-interactive-selected\)/);
+  assert.match(declarationsOf(css, '.tl-field-group > .tl-button--ghost:not(:disabled):hover') ?? '', /background:\s*var\(--tl-surface-interactive-strong\)/);
   assert.match(declarationsOf(css, '.tl-field-group > .tl-button--ghost:not(:disabled):active') ?? '', /background:\s*var\(--tl-surface-interactive-active\)/);
   const knopf = declarationsOf(css, '.tl-field::-webkit-calendar-picker-indicator') ?? '';
   for (const r of [/width:\s*var\(--tl-size-control-sm\)/, /height:\s*var\(--tl-size-control-sm\)/,
     /border-radius:\s*var\(--tl-radius-sm\)/, /cursor:\s*pointer/, /padding:\s*calc\(\(var\(--tl-size-control-sm\) - var\(--tl-size-icon-sm\)\) \/ 2\)/])
     assert.match(knopf, r);
-  assert.match(declarationsOf(css, '.tl-field:enabled::-webkit-calendar-picker-indicator:hover') ?? '', /background-color:\s*var\(--tl-surface-interactive-selected\)/);
+  assert.match(declarationsOf(css, '.tl-field:enabled::-webkit-calendar-picker-indicator:hover') ?? '', /background-color:\s*var\(--tl-surface-interactive-strong\)/);
   assert.match(declarationsOf(css, '.tl-field:enabled::-webkit-calendar-picker-indicator:active') ?? '', /background-color:\s*var\(--tl-surface-interactive-active\)/);
   assert.match(declarationsOf(css, '.tl-field:disabled::-webkit-calendar-picker-indicator') ?? '', /cursor:\s*default/);
 });

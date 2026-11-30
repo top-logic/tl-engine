@@ -9,13 +9,14 @@ garantiert Funktion und Zugänglichkeit, nicht das Aussehen; wer ins Bild passen
 
 Ein Rechner: `dropPositionAt` (Drittel: davor, darauf, danach) für Ablageziele — Tabellenzeile,
 Baumknoten; `useListReorder` (Hälften) für Reihenfolgen — Spaltenwahl, Spaltenköpfe, Select-Chips,
-`TLValueList`. Der Rechner setzt am Ziel bzw. an der Quelle einen der fünf Zustände:
+`TLValueList`. Der Rechner setzt am Ziel bzw. an der Quelle einen der sechs Zustände:
 
 | `data-tl-state~=` | Wort | Bild | Token |
 |---|---|---|---|
 | `drop-before` | landet davor | Linie innen oben (waagerecht: links) | `--tl-border-width-accent` in `--tl-border-interactive` |
 | `drop-after` | landet danach | Linie innen unten (waagerecht: rechts) | `--tl-border-width-accent` in `--tl-border-interactive` |
-| `drop-onto` | landet darauf | Fläche und innerer Rahmen | Fläche `--tl-surface-interactive-selected`, Rahmen `--tl-border-width-md` in `--tl-border-interactive` |
+| `drop-onto` | landet darauf | Fläche und innerer Rahmen | Fläche `--tl-surface-interactive-strong`, Rahmen `--tl-border-width-md` in `--tl-border-interactive` |
+| `drop-target` | Zielabschnitt | Fläche an Überschrift, Zeilen und Platzhalter eines Abschnitts (Spaltenwahl: „Ausgeblendet“ oder ein leerer), Kopfzellen des Zielblocks (Tabelle) — kein Rahmen je Element | Fläche `--tl-surface-interactive-strong` |
 | `drop-refused` | hier nicht | innerer Rahmen | `--tl-border-width-md` in `--tl-status-error-border` |
 | `dragging` | wird gezogen | die Quelle wird blass | `opacity: 0.4` — ein Anteil, kein Maß; steht einmal hier statt in jedem Block |
 
@@ -56,7 +57,7 @@ Was beim Ziehen über jeder anderen Ebene liegt, steht auf `--tl-layer-drag` (ü
 |---|---|---|
 | `tl-drag-shield` | `pointer-drag.ts` | deckt das Fenster (`position: fixed`, `inset: 0`), keine Textauswahl; die Geste geht über Pointer-Capture an den Griff |
 | `tl-drag-image` | `touch-drag.ts` | die Kopie unter dem Finger: `opacity: 0.9`, Schatten `--tl-shadow-drag` |
-| `data-tl-armed` | `touch-drag.ts` | bereit nach langem Drücken, noch nicht bewegt: Schatten `--tl-shadow-drag`, `transform: scale(1.02)`, Übergang `--tl-duration-fast`. Ein eigenes Attribut, nicht `data-tl-state`: dort schreibt das Control, ein Re-Render verwürfe ein fremdes Wort. Danach trägt die Quelle `dragging` wie beim Ziehen mit der Maus |
+| `data-tl-armed` | `touch-drag.ts` | bereit nach langem Drücken, noch nicht bewegt: Schatten `--tl-shadow-drag`, `transform: scale(1.02)`, Übergang `--tl-duration-fast` mit `--tl-easing-standard`. Ein eigenes Attribut, nicht `data-tl-state`: dort schreibt das Control, ein Re-Render verwürfe ein fremdes Wort. Danach trägt die Quelle `dragging` wie beim Ziehen mit der Maus |
 | `tl-drop-hint` | `DropHint` | liegt über dem Zieh-Bild (steht im DOM danach) |
 | `tl-pick-highlight` | `element-picker.ts` | Markierung des Element-Pickers: Rand deckend, `--tl-border-width-md` in `--tl-border-interactive`; die Fläche `--tl-surface-brand-subtle` durchscheinend auf `::before` (`opacity: 0.5`); der Zeiger geht hindurch |
 | `data-tl-state~="picking"` am `body` | `element-picker.ts` | Zeiger Fadenkreuz am ganzen Fenster, solange der Picker wählt |

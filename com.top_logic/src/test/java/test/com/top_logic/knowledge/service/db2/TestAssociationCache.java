@@ -22,14 +22,12 @@ import test.com.top_logic.basic.ReflectionUtils;
 import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.EObj;
 
 import com.top_logic.basic.col.KeyValueBuffer;
-import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.AssociationQuery;
 import com.top_logic.knowledge.service.Branch;
-import com.top_logic.knowledge.service.CommittableAdapter;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.RefetchTimeout;
@@ -876,31 +874,32 @@ public class TestAssociationCache extends AbstractDBKnowledgeBaseClusterTest {
 		// Installs the global cache for the current revision and a local cache of this transaction
 		// that is published with the commit.
 		assertEquals(set(e1.getWrapper(), e2.getWrapper()), kb().resolveLinks(base, query));
-		kb().addCommittable(new CommittableAdapter() {
-			@Override
-			public void complete(CommitContext context) {
-				// Runs after the association caches are published, before the commit revision
-				// becomes the last revision.
-				try {
-					inThread(() -> {
-						assertEquals(createRevision, kb().getSessionRevision());
-						assertEquals(createRevision, kb().getLastRevision());
+		ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, (Runnable) () -> {
+			// Runs after the association caches are published, before the commit revision
+			// becomes the last revision.
+			try {
+				inThread(() -> {
+					assertEquals(createRevision, kb().getSessionRevision());
+					assertEquals(createRevision, kb().getLastRevision());
 
-						// Simulates a reader without transaction whose query for the session
-						// revision completes only now.
-						Object cache = ReflectionUtils.executeMethod(base, "getAssociationCache",
-							new Class<?>[] { AbstractAssociationQuery.class }, new Object[] { query });
-						ReflectionUtils.executeMethod(cache, "update", new Class<?>[] { long.class, List.class },
-							new Object[] { createRevision, list(e1.getWrapper()) });
+					// Simulates a reader without transaction whose query for the session
+					// revision completes only now.
+					Object cache = ReflectionUtils.executeMethod(base, "getAssociationCache",
+						new Class<?>[] { AbstractAssociationQuery.class }, new Object[] { query });
+					ReflectionUtils.executeMethod(cache, "update", new Class<?>[] { long.class, List.class },
+						new Object[] { createRevision, list(e1.getWrapper()) });
 
-						assertEquals(set(e1.getWrapper()), kb().resolveLinks(base, query));
-					});
-				} catch (Throwable ex) {
-					problem.set(ex);
-				}
+					assertEquals(set(e1.getWrapper()), kb().resolveLinks(base, query));
+				});
+			} catch (Throwable ex) {
+				problem.set(ex);
 			}
 		});
-		commit(tx);
+		try {
+			commit(tx);
+		} finally {
+			ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, null);
+		}
 		if (problem.get() != null) {
 			throw problem.get();
 		}
@@ -911,6 +910,68 @@ public class TestAssociationCache extends AbstractDBKnowledgeBaseClusterTest {
 		assertEquals(set(e1.getWrapper()), kb().resolveLinks(base, query));
 		updateSessionRevision();
 		assertEquals(set(e1.getWrapper(), e2.getWrapper()), kb().resolveLinks(base, query));
+	}
+
+	/**
+	 * Tests that a query result for the former last revision, which arrives while a commit has
+	 * already notified the global caches about the deletion of a link but not yet advanced the last
+	 * revision, is not used in the commit revision.
+	 *
+	 * <p>
+	 * The committing transaction has no local cache of the queried object, so the commit limits the
+	 * validity of the global cache only by notifying it about the changed links. A cache installed
+	 * after that notification contains the deleted link and must not be valid in the commit
+	 * revision.
+	 * </p>
+	 */
+	public void testLookupAfterLinkDeletionDuringCommit() throws Throwable {
+		Transaction createTx = begin();
+		KnowledgeObject b1 = newB("b1");
+		KnowledgeObject d1 = newD("d1");
+		KnowledgeObject d2 = newD("d2");
+		KnowledgeAssociation link1 = newAB(b1, d1);
+		KnowledgeAssociation link2 = newAB(b1, d2);
+		commit(createTx);
+		updateSessionRevision();
+		long createRevision = kb().getSessionRevision();
+		assertEquals(createRevision, kb().getLastRevision());
+
+		AssociationSetQuery<KnowledgeAssociation> query = AssociationQuery.createOutgoingQuery("ab", AB_NAME);
+
+		AtomicReference<Throwable> problem = new AtomicReference<>();
+		Transaction tx = begin();
+		// Deletes the link to d1, without navigating the links of b1 in this transaction.
+		d1.delete();
+		ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, (Runnable) () -> {
+			// Runs after the global caches are notified about the deleted link, before the commit
+			// revision becomes the last revision.
+			try {
+				inThread(() -> {
+					assertEquals(createRevision, kb().getSessionRevision());
+					assertEquals(createRevision, kb().getLastRevision());
+
+					// A reader without transaction fills the cache for its session revision.
+					assertEquals(set(link1, link2), kb().resolveLinks(b1, query));
+				});
+			} catch (Throwable ex) {
+				problem.set(ex);
+			}
+		});
+		try {
+			commit(tx);
+		} finally {
+			ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, null);
+		}
+		if (problem.get() != null) {
+			throw problem.get();
+		}
+
+		updateSessionRevision();
+		Set<KnowledgeAssociation> links = kb().resolveLinks(b1, query);
+		assertEquals("Deleted link must not be found in the revision of its deletion.", 1, links.size());
+		KnowledgeAssociation remaining = links.iterator().next();
+		assertTrue(remaining.isAlive());
+		assertEquals(d2, remaining.getDestinationObject());
 	}
 
 	/**

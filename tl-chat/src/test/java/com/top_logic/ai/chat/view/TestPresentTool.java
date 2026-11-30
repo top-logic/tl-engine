@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -21,10 +22,14 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.tools.ChatPresentTool;
+import com.top_logic.ai.tool.api.AnnotatedTools;
+import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -39,18 +44,17 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.tl.ai.core.agent.ExecutionMode;
-import com.top_logic.tl.ai.core.agent.SecurityContext;
-import com.top_logic.tl.ai.core.agent.ToolContext;
-import com.top_logic.tl.ai.core.agent.approval.ApprovalCallback;
-import com.top_logic.tl.ai.core.execution.AgentExecutionStore;
-import com.top_logic.tl.ai.core.security.ModelSecurity;
-import com.top_logic.tl.ai.core.tools.present.ChartKind;
-import com.top_logic.tl.ai.core.tools.present.ChartSpec;
-import com.top_logic.tl.ai.core.tools.present.PresentAs;
-import com.top_logic.tl.ai.core.tools.present.Presentation;
-import com.top_logic.tl.ai.tool.api.AnnotatedTools;
-import com.top_logic.tl.ai.tool.api.Tool;
+import com.top_logic.ai.core.agent.ExecutionMode;
+import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.tools.present.ChartKind;
+import com.top_logic.ai.core.tools.present.ChartSpec;
+import com.top_logic.ai.core.tools.present.PresentAs;
+import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -313,9 +317,34 @@ public class TestPresentTool extends BasicTestCase {
 		String result = present(List.of(tid(first)), PANE);
 
 		assertSays("The user now sees the form", result);
-		assertSays("[id:" + tid(first) + "]", result);
+		assertSays("\"" + ReadFilter.TID + "\":\"" + tid(first) + "\"", result);
 		assertEquals(List.of(first), _written);
 		assertEquals(first, _channel.get());
+	}
+
+	/**
+	 * A chat run works in a sub-session derived from the window's, on a thread of its own, while the
+	 * window goes on serving its requests. Through that sub-session it finds the window's channels
+	 * and writes into the window.
+	 */
+	public void testARunInADerivedSubSessionPresentsInItsWindow() throws Exception {
+		withWindow();
+		allow();
+		TLSubSessionContext window = subSession();
+
+		AtomicReference<String> unavailable = new AtomicReference<>();
+		AtomicReference<String> result = new AtomicReference<>();
+		Thread run = new Thread(() -> ThreadContextManager.inDerivedContext(window, () -> {
+			assertNotSame(window, subSession());
+			unavailable.set(toolOf(_tool).unavailableReason(context(ModelSecurity.UNCHECKED)));
+			result.set(present(List.of(tid(first)), ""));
+		}), "derived-run");
+		run.start();
+		run.join(60_000);
+
+		assertNull("The run's window offers a place.", unavailable.get());
+		assertSays("The user now sees the form", result.get());
+		assertEquals(List.of(first), _written);
 	}
 
 	/** Several stand on it as a table, in the order the model named them. */
@@ -370,7 +399,8 @@ public class TestPresentTool extends BasicTestCase {
 		String result = chart(new ChartSpec(ChartKind.BAR, label, "s -> 7"));
 
 		assertSays("a bar chart of", result);
-		assertSays("row: 7 [id:" + tid(first) + "]", result);
+		assertSays("\"" + ReadFilter.TID + "\":\"" + tid(first) + "\"", result);
+		assertSays("\"label\":\"row\",\"value\":7}", result);
 		Presentation shown = (Presentation) _channel.get();
 		assertEquals(PresentAs.CHART, shown.as());
 	}
@@ -496,25 +526,52 @@ public class TestPresentTool extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The {@code <presentation-pane>} shows the steps of its channel; its back button returns to the
+	 * step below and writes its value back, its close button empties the channel and the pane.
+	 */
+	public void testThePaneControlGoesBackAndCloses() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneControlWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input);
+		try {
+			assertFalse(control.isOpen());
+			present("{\"Open\": 3, \"Closed\": 5}");
+			Object chart = _channel.get();
+			input.set(chart);
+			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, "",
+				context(ModelSecurity.UNCHECKED));
+			input.set(_channel.get());
+			assertEquals(2, steps(control).size());
+
+			control.executeCommand(PresentationPaneControl.CMD_BACK, Map.of());
+			assertEquals(1, steps(control).size());
+			assertSame("The channel follows the step shown.", chart, input.get());
+
+			control.executeCommand(PresentationPaneControl.CMD_CLOSE, Map.of());
+			assertNull("Closing empties the channel.", input.get());
+			assertEquals(0, steps(control).size());
+			assertFalse(control.isOpen());
+		} finally {
+			control.cleanupTree();
+		}
+	}
+
+	private static List<?> steps(ReactControl control) throws Exception {
+		Map<?, ?> state = (Map<?, ?>) JSON.fromString(control.stateAsJSON());
+		return (List<?>) state.get(PresentationPaneControl.STEPS);
+	}
+
 	/** The same object named twice is one object: the page shows what the model meant. */
 	public void testADuplicateIdIsOneObject() throws Exception {
 		withWindow();
 		allow();
 
 		present(List.of(tid(first), tid(first)), PANE);
-
-		assertEquals(List.of(first), _written);
-	}
-
-	/**
-	 * A whole {@code label [id:TID]} entry, as a text tool result writes it, names the object it
-	 * carries - a model that copies what it just read is right rather than wrong.
-	 */
-	public void testAnIdCopiedOutOfATextResultWorks() throws Exception {
-		withWindow();
-		allow();
-
-		present(List.of("First [id:" + tid(first) + "]"), PANE);
 
 		assertEquals(List.of(first), _written);
 	}

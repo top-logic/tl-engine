@@ -106,6 +106,13 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public static final String MFA_REQUIREMENT_ATTR = "mfaRequirement";
 
+	/**
+	 * The attribute "locked" of type {@link #PERSON_TYPE}.
+	 * 
+	 * @see #isLocked()
+	 */
+	public static final String LOCKED_ATTR = "locked";
+
 	/** Full qualified name of the {@link TLType} of a {@link Person}. */
 	public static final String PERSON_TYPE = "tl.accounts:Person";
 
@@ -612,6 +619,27 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	}
 
 	/**
+	 * Whether this account is locked.
+	 * 
+	 * <p>
+	 * A locked account cannot log in, neither interactively nor through an API. Locking an account
+	 * ends its running sessions.
+	 * </p>
+	 * 
+	 * @see com.top_logic.base.accesscontrol.Login#checkMayLogIn(Person)
+	 */
+	public boolean isLocked() {
+		return tGetDataBooleanValue(LOCKED_ATTR);
+	}
+
+	/**
+	 * @see #isLocked()
+	 */
+	public void setLocked(boolean value) {
+		tSetDataBoolean(LOCKED_ATTR, value);
+	}
+
+	/**
 	 * Create a new {@link Person} in given {@link KnowledgeBase}. This method does <b>NOT</b> check
 	 * if such a person already exists! Note: No user object will be created by this method
 	 * 
@@ -742,6 +770,43 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public static Person byName(String name) {
 		return fromCache(getDefaultKnowledgeBase(), name);
+	}
+
+	/**
+	 * All {@link #isAlive() alive} accounts whose {@link #getUser() user data} carry the given
+	 * e-mail address.
+	 *
+	 * <p>
+	 * Addresses are compared ignoring case and leading and trailing whitespace.
+	 * </p>
+	 *
+	 * @param email
+	 *        The e-mail address to look for, may be {@code null}.
+	 * @return The accounts with the given address, an empty list if the address is {@code null}
+	 *         or empty.
+	 *
+	 * @see UserInterface#getEMail()
+	 */
+	public static List<Person> allByEMail(String email) {
+		String expected = StringServices.nonEmpty(email == null ? null : email.strip());
+		if (expected == null) {
+			return new ArrayList<>();
+		}
+		List<Person> result = new ArrayList<>();
+		for (Person account : all()) {
+			if (!account.isAlive()) {
+				continue;
+			}
+			UserInterface user = account.getUser();
+			if (user == null) {
+				continue;
+			}
+			String accountEMail = user.getEMail();
+			if (accountEMail != null && expected.equalsIgnoreCase(accountEMail.strip())) {
+				result.add(account);
+			}
+		}
+		return result;
 	}
 
 	/**

@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { React, isCompositionKey } from 'tl-react-bridge'
 import {
   cardsForTurn,
   REVEAL_CARD_EVENT,
@@ -8,7 +8,7 @@ import {
   type SendToSubagent,
   type SubagentCardModel,
 } from './subagent-card'
-import type { CitationRender, MessageAction, PaneOpenOptions } from './extensions'
+import type { CitationRender, MessageAction } from './extensions'
 import { Markdown } from './markdown'
 import { formatMoney } from './money'
 import { sameFields, sameItems, sameMembers, useStable } from './use-stable'
@@ -535,7 +535,8 @@ function AnswerFooter({
             placeholder={labels.feedbackNotePlaceholder}
             autoFocus
             onKeyDown={(event) => {
-              if (event.key !== 'Enter') return
+              // The Enter that ends a composition is the input method's: the note is not finished.
+              if (event.key !== 'Enter' || isCompositionKey(event.nativeEvent)) return
               event.preventDefault()
               onRate?.('down', draft || undefined)
               setNoteOpen(false)
@@ -574,7 +575,6 @@ function AssistantAnswer({
   citations,
   message,
   renderAnnotation,
-  openInPane,
   extraActions,
   onOpenSource,
   canCopy = true,
@@ -595,7 +595,6 @@ function AssistantAnswer({
   citations?: Citation[]
   message?: ChatMessage
   renderAnnotation?: CitationRender
-  openInPane?: (content: React.ReactNode, options: PaneOpenOptions) => void
   extraActions?: MessageAction[]
   onOpenSource?: (citation: Citation) => void
   canCopy?: boolean
@@ -617,7 +616,6 @@ function AssistantAnswer({
           citations={citations}
           message={message}
           renderAnnotation={renderAnnotation}
-          openInPane={openInPane}
           onOpenSource={onOpenSource}
         />
       </div>
@@ -982,11 +980,12 @@ const THOUGHT_CHARS = 80
  * same run is read back from the server after a reload and both have to say the same thing - the
  * server keeps the provider's own words and the kind, not a translated sentence. Those words follow
  * underneath: they are what a bug report needs and the composer's strip, which also carries them,
- * is gone by the next send.
+ * is gone by the next send. Where the sentence is those words - a provider without credentials,
+ * reported by the application in the reader's language - they are shown once.
  */
 function ErrorCard({ item, language }: { item: ErrorMessage; language: Language }) {
   const detail = item.message.trim()
-  const text = providerErrorText(item.code, language)
+  const text = providerErrorText(item.code, language, detail)
   return (
     <div className="error-card">
       <div>{text}</div>
@@ -1215,7 +1214,6 @@ interface AgentRunProps {
   onRate?: (rating: Rating, note?: string) => void
   onRegenerate?: () => void
   renderAnnotation?: CitationRender
-  openInPane?: (content: React.ReactNode, options: PaneOpenOptions) => void
   extraActions?: MessageAction[]
   onOpenSource?: (citation: Citation) => void
   canCopy?: boolean
@@ -1248,7 +1246,6 @@ const AgentRun = React.memo(function AgentRun({
   onRate,
   onRegenerate,
   renderAnnotation,
-  openInPane,
   extraActions,
   onOpenSource,
   canCopy = true,
@@ -1332,7 +1329,6 @@ const AgentRun = React.memo(function AgentRun({
           citations={citationMarkers ? answer.citations : []}
           message={answer}
           renderAnnotation={renderAnnotation}
-          openInPane={openInPane}
           extraActions={extraActions}
           onOpenSource={onOpenSource}
           canCopy={canCopy}
@@ -1431,17 +1427,12 @@ export const Thread = React.memo(function Thread({
   onEditSend,
   onRegenerate,
   onRate,
-  onOpenRail,
-  railCollapsed,
-  onToggleRail,
   title,
   headerEnd,
   headerCaption,
   renderAnnotation,
-  openInPane,
   extraActions,
   onOpenSource,
-  sessionListToggle = true,
   canCopy = true,
   canRate = true,
   canRegenerate = true,
@@ -1469,17 +1460,12 @@ export const Thread = React.memo(function Thread({
   onEditSend: (messageId: string, turnIndex: number, text: string) => Promise<boolean>
   onRegenerate: (messageId: string, turnIndex: number) => void
   onRate: (turnIndex: number, rating: Rating, note?: string) => void
-  onOpenRail: () => void
-  railCollapsed: boolean
-  onToggleRail: () => void
   title: string
   headerEnd?: React.ReactNode
   headerCaption?: React.ReactNode
   renderAnnotation?: CitationRender
-  openInPane?: (content: React.ReactNode, options: PaneOpenOptions) => void
   extraActions?: MessageAction[]
   onOpenSource?: (citation: Citation) => void
-  sessionListToggle?: boolean
   canCopy?: boolean
   canRate?: boolean
   canRegenerate?: boolean
@@ -1547,23 +1533,6 @@ export const Thread = React.memo(function Thread({
   return (
     <div className="thread-shell">
       <div className="thread-bar">
-        {sessionListToggle ? (
-          <button
-            type="button"
-            className="icon-button rail-toggle"
-            aria-label={railCollapsed ? labels.showChats : labels.hideChats}
-            aria-expanded={!railCollapsed}
-            onClick={() => {
-              onToggleRail()
-              onOpenRail()
-            }}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="2" y="3" width="12" height="10" rx="1.6" />
-              <path d="M6.2 3v10" />
-            </svg>
-          </button>
-        ) : null}
         <h1 title={title || labels.newChat}>{title || labels.newChat}</h1>
         {headerCaption ? <div className="thread-bar-caption">{headerCaption}</div> : null}
         {headerEnd ? <div className="thread-bar-end">{headerEnd}</div> : null}
@@ -1633,7 +1602,6 @@ export const Thread = React.memo(function Thread({
                       canRegenerate && user && position === lastIndex && !busy ? onRegenerate : undefined
                     }
                     renderAnnotation={renderAnnotation}
-                    openInPane={openInPane}
                     extraActions={extraActions}
                     onOpenSource={onOpenSource}
                     canCopy={canCopy}

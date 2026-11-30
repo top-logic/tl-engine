@@ -13,7 +13,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.chat.view.ChatDockElement.Config;
 import com.top_logic.ai.chat.view.ChatScopeElement;
-import com.top_logic.ai.chat.view.list.DataListElement;
+import com.top_logic.layout.view.list.DataListElement;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 
@@ -52,7 +52,7 @@ public class TestChatDockConfig extends TestCase {
 	public void testNestedChatParses() throws Exception {
 		Config config = parse("<chat-dock %s chat-id='assistant' icon='css:bi bi-stars' open='true'>"
 			+ "<label>Albert</label>"
-			+ "<chat chat-id='assistant' direction='row'>"
+			+ "<chat chat-id='assistant'>"
 			+ "<data-list selection='dockSession'><rows>all(`tl.ai.execution:AgentSession`)</rows></data-list>"
 			+ "</chat>"
 			+ "</chat-dock>");

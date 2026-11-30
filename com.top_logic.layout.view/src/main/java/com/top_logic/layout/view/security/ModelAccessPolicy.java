@@ -8,6 +8,7 @@ package com.top_logic.layout.view.security;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -22,6 +23,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
+import com.top_logic.model.security.AccessParentFunction;
 import com.top_logic.model.security.CheckedObjects;
 import com.top_logic.model.security.CheckedObjects.Decision;
 import com.top_logic.model.security.ModelAccessRights;
@@ -62,9 +64,9 @@ import com.top_logic.util.TLContext;
  * possible for this user on any object. Whether the user holds a granted role on some object is
  * answered by {@link AccessManager#hasRoleOnAnyObject(Person, Collection)}, which may overestimate
  * the roles of the user but never hides an operation the user may perform on some object. An
- * operation on an attribute with a grant of its own for the operation (see
- * {@link ModelAccessRights#hasGrant(TLStructuredTypePart, BoundCommandGroup)}) is decided by the
- * roles that grant lists: it replaces the grant of the type for this attribute. Otherwise, the user
+ * operation on an attribute with a grant of its own for the operation on objects of the type (see
+ * {@link ModelAccessRights#hasGrant(TLClass, TLStructuredTypePart, BoundCommandGroup)}) is decided by
+ * the roles that grant lists: it replaces the grant of the type for this attribute. Otherwise, the user
  * holds no granted role when they hold none of the roles the type grants the operation to and the
  * operation is not {@link #isOffered(BoundCommandGroup, TLClass) offered} to them on the type either
  * - not on one of its specializations, and, for a type with an access parent, not on the types the
@@ -279,35 +281,32 @@ public final class ModelAccessPolicy {
 	}
 
 	/**
-	 * Whether the given operation on the given attribute is refused for the current user
-	 * independent of any concrete object of the given type, e.g. to decide whether a table offers a
-	 * column for the attribute at all.
+	 * Whether a column of the given attribute is offered to the current user in a table of objects
+	 * of the given type.
 	 *
 	 * <p>
-	 * The operation is refused independent of an object when the user is restricted (see
-	 * {@link BoundChecker#isAllowedBypass(Person, BoundCommandGroup)}), or the user holds no role
-	 * granted the operation on any object: the attribute's own grant for the operation, if it has one
-	 * (see {@link ModelAccessRights#hasGrant(TLStructuredTypePart, BoundCommandGroup)}), lists no
-	 * role the user holds, or, without one, the user holds none of the roles the type grants the
-	 * operation to and it is not {@link #isOffered(BoundCommandGroup, TLClass) offered} to the user on the
-	 * type either, also through an access parent of the type. A refusal is
-	 * {@link ExecutableState#NOT_EXEC_HIDDEN hidden}, like
-	 * {@link #onObject(BoundCommandGroup, TLObject, TLStructuredTypePart)} displays it
-	 * on a concrete object. Everything else depends on the object and is
-	 * {@link ExecutableState#EXECUTABLE executable} here; it is decided per object by
+	 * Access rights withhold such a column only through security at attribute level: the attribute
+	 * has a {@link SimpleBoundCommandGroup#READ read} grant of its own for objects of the type (see
+	 * {@link ModelAccessRights#hasGrant(TLClass, TLStructuredTypePart, BoundCommandGroup)}) listing
+	 * no role the user holds on any object, so that the column would be empty in every row. The
+	 * read right on the type never withholds a column: it decides which rows the table shows, and
+	 * the right on the attribute of a row decides whether its cell shows a value, see
 	 * {@link #onAttribute(BoundCommandGroup, TLObject, TLStructuredTypePart)}.
 	 * </p>
 	 *
-	 * @param operation
-	 *        The operation on the attribute.
+	 * <p>
+	 * A type without security offers every column. A user bypassing the model security (see
+	 * {@link BoundChecker#isAllowedBypass(Person, BoundCommandGroup)}) is offered every column,
+	 * without a user there is none. A withheld column is {@link ExecutableState#NOT_EXEC_HIDDEN hidden}.
+	 * </p>
+	 *
 	 * @param type
-	 *        The type of the objects whose attribute is accessed, {@code null} when unknown: then
-	 *        the type defining the attribute stands for it.
+	 *        The type of the objects whose attribute the column shows, {@code null} when unknown:
+	 *        then the type defining the attribute stands for it.
 	 * @param attribute
-	 *        The attribute accessed.
+	 *        The attribute the column shows.
 	 */
-	public static ExecutableState onAttributeOfType(BoundCommandGroup operation, TLStructuredType type,
-			TLStructuredTypePart attribute) {
+	public static ExecutableState onAttributeColumn(TLStructuredType type, TLStructuredTypePart attribute) {
 		ModelAccessRights rights = ModelAccessRights.getInstance();
 		TLClass clazz = type instanceof TLClass typeClass ? typeClass
 			: attribute.getOwner() instanceof TLClass owner ? owner : null;
@@ -315,11 +314,11 @@ public final class ModelAccessPolicy {
 			return ExecutableState.EXECUTABLE;
 		}
 		Person user = TLContext.currentUser();
-		Boolean bypass = BoundChecker.isAllowedBypass(user, operation);
+		Boolean bypass = BoundChecker.isAllowedBypass(user, SimpleBoundCommandGroup.READ);
 		if (bypass != null) {
 			return bypass.booleanValue() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
 		}
-		if (heldByNoGrantedRole(rights, user, clazz, attribute, operation)) {
+		if (attributeHeldByNoGrantedRole(rights, user, clazz, attribute, SimpleBoundCommandGroup.READ)) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		return ExecutableState.EXECUTABLE;
@@ -395,7 +394,8 @@ public final class ModelAccessPolicy {
 		if (rights.isAllowedInitial(user, draft, attribute, operation)) {
 			return ExecutableState.EXECUTABLE;
 		}
-		boolean hide = restricted(user, operation) || attributeHeldByNoGrantedRole(rights, user, attribute, operation);
+		boolean hide = restricted(user, operation)
+			|| attributeHeldByNoGrantedRole(rights, user, classOf(draft), attribute, operation);
 		return refused(hide, () -> objectReason(operation, attribute));
 	}
 
@@ -453,9 +453,10 @@ public final class ModelAccessPolicy {
 	 * or when the user holds, on any object, none of the roles granted the operation (or an
 	 * operation implying it) on the type or on one of its specializations, as
 	 * {@link AccessManager#hasRoleOnAnyObject(Person, Collection)} answers it. A type with an access
-	 * parent is decided by the types its access parent may
-	 * lead to, with {@link SimpleBoundCommandGroup#WRITE} in place of
-	 * {@link SimpleBoundCommandGroup#CREATE} and {@link SimpleBoundCommandGroup#DELETE} (see
+	 * parent is decided, for each operation it delegates, by the types its access parent may
+	 * lead to (for an access parent with several candidates, the types of all of them), and for
+	 * each operation it does not delegate by the grants of the type itself, with
+	 * {@link SimpleBoundCommandGroup#WRITE} in place of {@link SimpleBoundCommandGroup#CREATE} and {@link SimpleBoundCommandGroup#DELETE} (see
 	 * {@link ModelAccessRights#getAccessParentTypes(TLClass)}). A type without security, one whose
 	 * singletons have rights of their own, or one whose access parent types are not known statically
 	 * is always in reach.
@@ -481,34 +482,60 @@ public final class ModelAccessPolicy {
 	}
 
 	/**
+	 * A type visited for an operation: different operations asked on the same type are independent
+	 * questions.
+	 */
+	private record Visit(TLClass type, BoundCommandGroup operation) {
+		// Pure value.
+	}
+
+	/**
 	 * Whether the given user may hold the given operation on some object of the given type or of
 	 * one of its specializations, see {@link #isOffered(BoundCommandGroup, TLClass)}.
 	 *
 	 * @param seen
-	 *        The types already visited, to stop at cyclic access parent relations.
+	 *        The types already visited, each for the operation asked on it, to stop at cyclic
+	 *        access parent relations.
 	 */
 	private static boolean isGrantable(ModelAccessRights rights, Person user, BoundCommandGroup operation,
-			TLClass type, Set<TLClass> seen) {
+			TLClass type, Set<Visit> seen) {
 		for (TLClass candidate : TLModelUtil.getReflexiveTransitiveSpecializations(type)) {
-			if (!seen.add(candidate)) {
+			if (!seen.add(new Visit(candidate, operation))) {
 				continue;
 			}
 			if (rights.isWithoutSecurity(candidate) || rights.hasSingletonRights(candidate)) {
 				return true;
 			}
-			if (rights.getAccessParent(candidate) != null) {
-				Set<TLClass> parentTypes = rights.getAccessParentTypes(candidate);
-				if (parentTypes == null) {
-					// Not known statically: only the check of a concrete object decides.
-					return true;
-				}
-				BoundCommandGroup parentOperation = isCreate(operation) || isDelete(operation)
-					? SimpleBoundCommandGroup.WRITE
-					: operation;
-				for (TLClass parentType : parentTypes) {
-					if (isGrantable(rights, user, parentOperation, parentType, seen)) {
+			AccessParentFunction accessParent = rights.getAccessParent(candidate);
+			if (accessParent != null) {
+				// The operation itself or one implying it, a delegated one is checked on the parent
+				// types.
+				Set<BoundCommandGroup> operations =
+					new LinkedHashSet<>(rights.getOperations(candidate).getImplying(operation));
+				operations.add(operation);
+				for (BoundCommandGroup delegated : operations) {
+					if (!accessParent.delegates(delegated)) {
+						continue;
+					}
+					Set<TLClass> parentTypes = rights.getAccessParentTypes(candidate);
+					if (parentTypes == null) {
+						// Not known statically: only the check of a concrete object decides.
 						return true;
 					}
+					BoundCommandGroup parentOperation = isCreate(delegated) || isDelete(delegated)
+						? SimpleBoundCommandGroup.WRITE
+						: delegated;
+					for (TLClass parentType : parentTypes) {
+						if (isGrantable(rights, user, parentOperation, parentType, seen)) {
+							return true;
+						}
+					}
+				}
+				if (!accessParent.delegatesAll()
+					&& holdsAnyOf(user, rights.getAllowedRoles(candidate, operation))) {
+					// An access parent not deciding every operation: the grants of the type itself
+					// decide the operations not delegated.
+					return true;
 				}
 				continue;
 			}
@@ -602,9 +629,10 @@ public final class ModelAccessPolicy {
 	 * <p>
 	 * The creation is out of reach when the {@link SimpleBoundCommandGroup#CREATE creation} is not
 	 * {@link #isOffered(BoundCommandGroup, TLClass) offered} on any of the concrete types, or, for a
-	 * creation into a reference, when writing the reference is out of reach: its own write grant
-	 * lists no role the user holds on any object, or, without one, writing is not offered on the
-	 * type defining the reference.
+	 * creation into a reference, when writing the reference is out of reach on every type having
+	 * the reference (the type defining it and its specializations): the write grant of the
+	 * reference for that type lists no role the user holds on any object, or, without one, writing
+	 * is not offered on that type.
 	 * </p>
 	 *
 	 * @param concreteTypes
@@ -632,10 +660,18 @@ public final class ModelAccessPolicy {
 			return bypass.booleanValue();
 		}
 		ModelAccessRights rights = ModelAccessRights.getInstance();
-		if (rights.hasGrant(reference, SimpleBoundCommandGroup.WRITE)) {
-			return holdsAnyOf(user, rights.getAllowedRoles(reference, SimpleBoundCommandGroup.WRITE));
+		if (!(reference.getOwner() instanceof TLClass owner)) {
+			Set<BoundedRole> granted = attributeGrant(rights, null, reference, SimpleBoundCommandGroup.WRITE);
+			return granted == null || holdsAnyOf(user, granted);
 		}
-		return !(reference.getOwner() instanceof TLClass owner) || isOffered(SimpleBoundCommandGroup.WRITE, owner);
+		// The container may be of any type having the reference, each deciding by its own grants.
+		for (TLClass container : TLModelUtil.getReflexiveTransitiveSpecializations(owner)) {
+			Set<BoundedRole> granted = attributeGrant(rights, container, reference, SimpleBoundCommandGroup.WRITE);
+			if (granted != null ? holdsAnyOf(user, granted) : isOffered(SimpleBoundCommandGroup.WRITE, container)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -799,7 +835,9 @@ public final class ModelAccessPolicy {
 	 *
 	 * <p>
 	 * An attribute with a grant of its own for the operation is decided by that grant, which
-	 * replaces the grant of the type for the attribute. Otherwise the type decides.
+	 * replaces the grant of the type for the attribute. Otherwise the type decides: reading a
+	 * {@link ModelAccessRights#getDiscoverAttributes(TLClass) discover attribute} by its grant of
+	 * {@link SimpleBoundCommandGroup#DISCOVER}, any other operation by its grant of the operation.
 	 * </p>
 	 *
 	 * @param attribute
@@ -807,20 +845,82 @@ public final class ModelAccessPolicy {
 	 */
 	private static boolean heldByNoGrantedRole(ModelAccessRights rights, Person user, TLClass type,
 			TLStructuredTypePart attribute, BoundCommandGroup operation) {
-		if (attribute != null && rights.hasGrant(attribute, operation)) {
-			return !holdsAnyOf(user, rights.getAllowedRoles(attribute, operation));
+		if (attribute != null) {
+			Set<BoundedRole> granted = attributeGrant(rights, type, attribute, operation);
+			if (granted != null) {
+				return !holdsAnyOf(user, granted);
+			}
+			if (readableByDiscover(rights, user, type, attribute, operation)) {
+				return false;
+			}
 		}
 		return heldByNoGrantedRole(rights, user, type, operation);
 	}
 
 	/**
-	 * Whether the given attribute has a grant of its own for the operation listing no role the
-	 * given user holds on any object.
+	 * Whether the given operation reads a discover attribute that the given user may read on some
+	 * objects of the given type, since it may discover them.
+	 *
+	 * <p>
+	 * The objects of the type include those of its specializations, so the attribute counts when it
+	 * is a discover attribute of the type or of one of its specializations, without a read grant
+	 * of its own there.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects, {@code null} when unknown: then the
+	 *        {@link TLStructuredTypePart#getOwner() owner} of the attribute stands for it.
 	 */
-	private static boolean attributeHeldByNoGrantedRole(ModelAccessRights rights, Person user,
+	private static boolean readableByDiscover(ModelAccessRights rights, Person user, TLClass type,
 			TLStructuredTypePart attribute, BoundCommandGroup operation) {
-		return rights.hasGrant(attribute, operation)
-			&& !holdsAnyOf(user, rights.getAllowedRoles(attribute, operation));
+		if (!SimpleBoundCommandGroup.READ.equals(operation)) {
+			return false;
+		}
+		TLClass clazz = type != null ? type : attribute.getOwner() instanceof TLClass owner ? owner : null;
+		if (clazz == null) {
+			return false;
+		}
+		for (TLClass specialization : TLModelUtil.getReflexiveTransitiveSpecializations(clazz)) {
+			if (rights.getDiscoverAttributes(specialization).contains(attribute.getName())
+				&& !rights.hasGrant(specialization, attribute, operation)
+				&& !heldByNoGrantedRole(rights, user, specialization, SimpleBoundCommandGroup.DISCOVER)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the given attribute of objects of the given type has a grant of its own for the
+	 * operation listing no role the given user holds on any object.
+	 *
+	 * @param type
+	 *        The type of the objects, {@code null} when unknown.
+	 */
+	private static boolean attributeHeldByNoGrantedRole(ModelAccessRights rights, Person user, TLClass type,
+			TLStructuredTypePart attribute, BoundCommandGroup operation) {
+		Set<BoundedRole> granted = attributeGrant(rights, type, attribute, operation);
+		return granted != null && !holdsAnyOf(user, granted);
+	}
+
+	/**
+	 * The roles the grant of the given attribute itself lists for the operation, for objects of the
+	 * given type.
+	 *
+	 * @param type
+	 *        The type of the objects, {@code null} when unknown: then the attribute rights of the
+	 *        {@link TLStructuredTypePart#getOwner() owner} of the attribute apply.
+	 * @return {@code null}, when the attribute has no grant of its own for the operation.
+	 */
+	private static Set<BoundedRole> attributeGrant(ModelAccessRights rights, TLClass type,
+			TLStructuredTypePart attribute, BoundCommandGroup operation) {
+		if (type != null) {
+			return rights.hasGrant(type, attribute, operation) ? rights.getAllowedRoles(type, attribute, operation) : null;
+		}
+		if (attribute.getOwner() instanceof TLClass owner) {
+			return attributeGrant(rights, owner, attribute, operation);
+		}
+		return rights.hasGrant(attribute, operation) ? rights.getAllowedRoles(attribute, operation) : null;
 	}
 
 	private static TLClass classOf(TLObject object) {

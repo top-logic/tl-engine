@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.command;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -15,10 +16,14 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -30,6 +35,7 @@ import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.command.ActionScript;
+import com.top_logic.layout.view.command.ArgumentsViewAction;
 import com.top_logic.layout.view.command.CommandCliques;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.GenericViewCommand;
@@ -46,8 +52,8 @@ import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.element.PanelElement;
 
 /**
- * Tests that the tone of a command follows what the command does: an author says what a command
- * is - it deletes, it sits in the clique of deleting commands - and never which color it has.
+ * Tests the tone of a command: it follows what the command does - it deletes, it sits in the clique
+ * of deleting commands -, unless the command states its tone in its configuration.
  */
 public class TestActionTone extends TestCase {
 
@@ -115,22 +121,27 @@ public class TestActionTone extends TestCase {
 		if (clique != null) {
 			config.update(config.descriptor().getProperty(ViewCommand.Config.CLIQUE), clique);
 		}
-		return new ViewCommandModel(command, config, null, ViewExecutabilityRule.ALWAYS_EXECUTABLE);
+		return new ViewCommandModel(null, command, config, null, ViewExecutabilityRule.ALWAYS_EXECUTABLE);
 	}
 
 	/** The command a view declares with the given actions, as an author writes it. */
 	static GenericViewCommand.Config parseCommand(String actionsXml) throws Exception {
+		return parseCommand("", actionsXml);
+	}
+
+	/** The command a view declares with the given attributes and actions, as an author writes it. */
+	static GenericViewCommand.Config parseCommand(String attributes, String actionsXml) throws Exception {
 		String view = """
 				<view>
 					<panel>
 						<commands>
-							<generic-command name="tested">
+							<generic-command name="tested" %s>
 								%s
 							</generic-command>
 						</commands>
 					</panel>
 				</view>
-				""".formatted(actionsXml);
+				""".formatted(attributes, actionsXml);
 
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestActionTone.class);
 		Map<String, ConfigurationDescriptor> descriptors = Collections.singletonMap(
@@ -209,6 +220,158 @@ public class TestActionTone extends TestCase {
 		ask = new Asking();
 		run(List.of(new IfAction(TRUE, List.of(ask), List.of()), ORDINARY));
 		assertEquals(ButtonTone.DEFAULT, ask._seen);
+	}
+
+	/**
+	 * A command in the clique of deleting commands runs its chain as followed by a destructive step:
+	 * a confirmation before an ordinary action - a script deleting, say - draws its affirmative
+	 * answer destructive. Each probe stands in for the confirmation, the probe after it for the
+	 * ordinary action. The same command in no clique leaves it neutral.
+	 */
+	public void testTheDeleteCliqueMakesTheConfirmationDestructive() throws Exception {
+		String probe = "<action class='" + ToneProbe.class.getName() + "'/>";
+		String chain = probe + probe;
+
+		ToneProbe.SEEN.clear();
+		instantiate(parseCommand("clique='" + CommandCliques.DELETE + "'", chain))
+			.execute(new DefaultViewContext(null), "in");
+		assertEquals("Also the last step is followed by the end of a deleting command.",
+			List.of(ButtonTone.DANGER, ButtonTone.DANGER), ToneProbe.SEEN);
+
+		ToneProbe.SEEN.clear();
+		instantiate(parseCommand("", chain)).execute(new DefaultViewContext(null), "in");
+		assertEquals(List.of(ButtonTone.DEFAULT, ButtonTone.DEFAULT), ToneProbe.SEEN);
+	}
+
+	/**
+	 * A configured tone gives an overflow-menu command running a script the destructive tone, for
+	 * its button and for the confirmation in its chain.
+	 */
+	public void testAConfiguredToneMakesACommandDestructive() throws Exception {
+		GenericViewCommand.Config config = parseCommand(
+			"clique='" + CommandCliques.MORE + "' tone='danger'", PROBE + PROBE);
+		ViewCommand command = instantiate(config);
+
+		assertEquals(ButtonTone.DANGER, modelOf(command, config).getTone());
+
+		ToneProbe.SEEN.clear();
+		command.execute(new DefaultViewContext(null), "in");
+		assertEquals(List.of(ButtonTone.DANGER, ButtonTone.DANGER), ToneProbe.SEEN);
+	}
+
+	/** A configured ordinary tone wins over the clique of deleting commands. */
+	public void testAConfiguredToneWinsOverTheDeleteClique() throws Exception {
+		GenericViewCommand.Config config = parseCommand(
+			"clique='" + CommandCliques.DELETE + "' tone='default'", PROBE + PROBE);
+		ViewCommand command = instantiate(config);
+
+		assertEquals(ButtonTone.DEFAULT, modelOf(command, config).getTone());
+
+		ToneProbe.SEEN.clear();
+		command.execute(new DefaultViewContext(null), "in");
+		assertEquals(List.of(ButtonTone.DEFAULT, ButtonTone.DEFAULT), ToneProbe.SEEN);
+	}
+
+	/**
+	 * A configured ordinary tone wins over a destructive action: neither the button nor the
+	 * confirmation before the deletion is destructive. The probe declines, so that nothing is
+	 * deleted.
+	 */
+	public void testAConfiguredToneWinsOverADestructiveAction() throws Exception {
+		GenericViewCommand.Config config = parseCommand("tone='default'",
+			"<action class='" + DecliningToneProbe.class.getName() + "'/><delete-object/>");
+		ViewCommand command = instantiate(config);
+
+		assertEquals(ButtonTone.DANGER, command.getTone());
+		assertEquals(ButtonTone.DEFAULT, modelOf(command, config).getTone());
+
+		ToneProbe.SEEN.clear();
+		command.execute(new DefaultViewContext(null), "in");
+		assertEquals(List.of(ButtonTone.DEFAULT), ToneProbe.SEEN);
+	}
+
+	/**
+	 * Without a configured tone, the confirmation before a destructive action of a command is
+	 * destructive, as its button is.
+	 */
+	public void testWithoutConfiguredToneTheActionsDecide() throws Exception {
+		GenericViewCommand.Config config = parseCommand("",
+			"<action class='" + DecliningToneProbe.class.getName() + "'/><delete-object/>");
+		ViewCommand command = instantiate(config);
+
+		assertEquals(ButtonTone.DANGER, modelOf(command, config).getTone());
+
+		ToneProbe.SEEN.clear();
+		command.execute(new DefaultViewContext(null), "in");
+		assertEquals(List.of(ButtonTone.DANGER), ToneProbe.SEEN);
+	}
+
+	private static ViewCommandModel modelOf(ViewCommand command, ViewCommand.Config config) {
+		return new ViewCommandModel(null, command, config, null, ViewExecutabilityRule.ALWAYS_EXECUTABLE);
+	}
+
+	/** A {@link ToneProbe} in a chain. */
+	private static final String PROBE = "<action class='" + ToneProbe.class.getName() + "'/>";
+
+	/** A step recording the tone of what follows it, standing in for a {@code <confirm>}. */
+	public static class ToneProbe extends ArgumentsViewAction {
+
+		/**
+		 * Configuration of a {@link ToneProbe}.
+		 */
+		public interface Config extends PolymorphicConfiguration<ToneProbe> {
+
+			@Override
+			@ClassDefault(ToneProbe.class)
+			Class<? extends ToneProbe> getImplementationClass();
+		}
+
+		/** The tones seen by all executions. */
+		static final List<ButtonTone> SEEN = new ArrayList<>();
+
+		/**
+		 * Creates a {@link ToneProbe}.
+		 */
+		@CalledByReflection
+		public ToneProbe(InstantiationContext context, Config config) {
+			// No configuration.
+		}
+
+		@Override
+		public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+			SEEN.add(continuation.tone());
+			continuation.resume(arguments.value());
+		}
+	}
+
+	/**
+	 * A {@link ToneProbe} that declines to go on, as a user answering a confirmation may.
+	 */
+	public static class DecliningToneProbe extends ToneProbe {
+
+		/**
+		 * Configuration of a {@link DecliningToneProbe}.
+		 */
+		public interface Config extends ToneProbe.Config {
+
+			@Override
+			@ClassDefault(DecliningToneProbe.class)
+			Class<? extends ToneProbe> getImplementationClass();
+		}
+
+		/**
+		 * Creates a {@link DecliningToneProbe}.
+		 */
+		@CalledByReflection
+		public DecliningToneProbe(InstantiationContext context, Config config) {
+			super(context, config);
+		}
+
+		@Override
+		public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+			SEEN.add(continuation.tone());
+			continuation.abort();
+		}
 	}
 
 	private static void run(List<ViewAction> chain) {

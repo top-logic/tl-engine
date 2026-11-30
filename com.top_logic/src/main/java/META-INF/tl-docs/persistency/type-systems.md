@@ -1,5 +1,5 @@
 ---
-description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the schema stored in TL_PROPERTIES, and which schema changes are automatic and which need a *.migration.xml.
+description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, and which schema changes are automatic and which need a *.migration.xml.
 order: 10
 ---
 
@@ -198,6 +198,18 @@ Where the value of an attribute is stored is decided by its storage implementati
 
 A storage set on a datatype applies to every attribute of that type; the article on custom primitive types of the *Model types in applications* chapter shows one.
 
+### Binary attributes
+
+A `tl.core:Binary` attribute follows the same rule: without a column of its own, its value is a row of `FLEX_DATA` (`DATA_TYPE` `BLOB_TYPE`) holding the size in `LONG_DATA`, the content type in `VARCHAR_DATA`, the name in `CLOB_DATA` and the content in `BLOB_DATA`. Loading the object reads size, content type and name; content of 4 KB or more (`BinaryDataFactory.MAX_MEMORY_SIZE`) is fetched only when its stream is read.
+
+Declaring a `Blob` column for a binary attribute in the object's table (`<mo_attribute att_type="Blob" .../>`) is suitable for small values only (a few KB, e.g. icons):
+
+- In a versioned table, every change of any other attribute of the object writes a new row version, which carries a copy of the content.
+- The content is read with the row (into a temporary file from 4 KB on), whenever the object is loaded, even if only another attribute is accessed.
+- Only the bytes are stored: the value read back has no name and the content type `application/octet-stream`.
+
+Large content, such as uploaded files, belongs in a binary attribute without a column of its own.
+
 The consequence: a change in `*.model.xml` alone - a new class, a new attribute, a removed attribute - never changes the database schema. Its values go to the link tables or to `FLEX_DATA`. Giving an attribute a column of its own, or taking its column away, is a schema change of the table declaration plus a data move.
 
 ## The stored schema
@@ -229,7 +241,17 @@ The `dependencies` of a migration must contain every module the `dependencies` o
 	</dropped-dependencies>
 ```
 
-A migration runs only if the database stores a version of its module. The database setup stores the maximal version of every module with a migration folder, and every startup stores it for each module that has no stored version yet. A module without stored version is considered new to the application, e.g. a framework module just added as dependency, and its migrations are skipped (logged as "Skipping migrations of module ..."). This is wrong for an application whose database was created before it had its folder `WEB-INF/kbase/migration/<module>/`: its first migration must come with `minimum-modules="<module>"` in the configuration of the `MigrationService`, see [the upgrade guide](doc:upgrade-7.11-to-8.0#83-own-migrations).
+As soon as one migration of a module names a module, every other migration of the module that does not name it gets an implicit dependency on its initial version `<initial>`. When an application adds a module with its own older migration history later (e.g. `tl-ai-core`), its earlier migrations would therefore depend on `<initial>` of that module. The first migration of the added module depends on an older version of `tl` than these application migrations, so the consistency check reports each of them ("... is to old since ..."). To prevent this, the first migration that names the added module lists it in `added-dependencies`; `CreateMigrationScriptTemplate` writes it there when an upstream module has migrations that the latest migration does not list. The earlier migrations stay unchanged:
+
+```xml
+	<added-dependencies>
+		<module name="tl-ai-core"/>
+	</added-dependencies>
+```
+
+The earlier migrations need no order relative to the migrations of the added module: a database that stores no version of the module skips them (see below). A database that already holds data of the module but has no stored version for it needs `minimum-modules`.
+
+A migration runs only if the database stores a version of its module. The database setup stores the maximal version of every module with a migration folder, and every startup stores it for each module that has no stored version yet. A module without stored version is considered new to the application, e.g. a framework module just added as dependency, and its migrations are skipped (logged as "Skipping migrations of module ..."). This is wrong for an application whose database was created before it had its folder `WEB-INF/kbase/migration/<module>/`: its first migration must come with `minimum-modules="<module>"` in the configuration of the `MigrationService`, see [the upgrade guide](doc:upgrade-7.11-to-8.0#83-own-migrations). Why a module with persistent types is a migration module from its first release on, and how persistent types move to another module or leave an application with their module, is described in [migrations and modules with persistent types](doc:persistency/migrations).
 
 Processors are written with their tag name, or as `<processor class="…"/>` for a processor without one. The demo application added a column to its table `DemoTypes` like this (dependencies trimmed); the same `<mo_attribute>` was added to `DemoTypesMeta.xml`:
 
@@ -261,7 +283,7 @@ Processors are written with their tag name, or as `<processor class="…"/>` for
 |---|---|
 | New table in a `*Meta.xml` | Automatic. |
 | New low-level table in `schemas` | Migration: `create-tables` with the `<schema>` entries. |
-| Table removed from the declarations | Kept automatically and recovered into `WEB-INF/autoconf`. To drop it: migration with `<processor class="com.top_logic.knowledge.service.migration.processors.RemoveApplicationTypesProcessor">` listing it in `application-tables`. |
+| Table removed from the declarations | Kept automatically and recovered into `WEB-INF/autoconf`. To drop it: migration with `<processor class="com.top_logic.knowledge.service.migration.processors.RemoveApplicationTypesProcessor">` listing it in `application-tables`, or `<delete-table>`; for the tables of a module removed from the application see [removing a module with persistent types](doc:persistency/migrations#removing-a-module-with-persistent-types). |
 | New column | Declaration plus migration: `add-mo-attribute` (a primitive column) or `add-mo-reference` (a reference column). |
 | Changed column size or type | Declaration plus migration: `alter-column` (`table`, `column`, the new `db_size`, …). |
 | Removed column | Declaration plus migration: `drop-column`. |
@@ -270,5 +292,9 @@ Processors are written with their tag name, or as `<processor class="…"/>` for
 | Move objects of a model class to another table (changed `<table>`) | Migration: `move-objects` (`source-table`, `dest-table`, `types`). |
 | New, changed or removed model class or attribute (`*.model.xml`) | Automatic model upgrade, unless `auto-upgrade` is `prevent`; model migration processors (`create-property`, `update-property`, `change-part-type`, …) describe it explicitly. |
 | Branch support (`multiple-branches`), branch position (`branch-last`) | Automatic: the tables are converted at startup. Dropping the branch columns requires a database containing only the trunk. See [table layout](doc:persistency/table-layout#conversion-of-an-existing-database). |
+| Versioning of a table (`versioned` of its `<metaobject>`) | Automatic: the changed definition is written to the stored schema at startup, see [changing the versioning of a table](doc:persistency/migrations#changing-the-versioning-of-a-table). |
+| New, changed (`value-factory`) or removed computed attribute (`ComputedAttributeStorage`, no column) | Automatic: the changed definition is written to the stored schema at startup. |
+
+At a start without migration, the `MigrationService` compares every type defined differently in the stored and in the configured schema (`AdoptTypeChangesProcessor`). It writes the configured definition to the stored schema, if the tables built from both definitions are equal: the same columns with type, size and nullability, the same primary key and the same indexes. The tables of all types are compared, so a change of an abstract type is adopted only if the tables of its concrete subtypes stay the same. A changed definition that changes a table (a new or changed column, `mandatory` of a column attribute, an index, …) is not adopted: the startup logs a warning per type naming the differing tables, columns and indexes and continues with the stored definition until a migration performs the change.
 
 The framework's own migrations, and what an application must add for an upgrade, are listed in [the upgrade guide](doc:upgrade-7.11-to-8.0#83-own-migrations).

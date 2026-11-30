@@ -4,7 +4,11 @@
    data-tl-state~="cursor" (Tastaturposition; den Ring zeichnet base.css), "frozen" / "frozen-last" /
    "pinned" / "pinned-first" (Lage), "filtered" (Spalte mit aktivem Filter); die Ziehen-Zustände zeichnet
    drag.css. Breiten, Versätze und die Lage der Zeilen sind Daten und stehen inline; alles andere hier.
-   Eine Zeile schwebt nicht (skalen.md „Elevation“): kein Schatten, Kanten sind Linien. */
+   Eine Zeile schwebt nicht (skalen.md „Elevation“): kein Schatten, Kanten sind Linien. Die Tabelle als Ganzes steht
+   abgesetzt (UI-Durchgang 1, „Tiefe“): Fläche, Rundung, Rand und ein leichter Schatten — außer sie füllt eine ganze
+   Fläche (tl-fill). Zebra und Spaltenlinien sind Attribute an tl-table (data-tl-striped, data-tl-column-lines; die
+   Dichte erbt die Tabelle von der Seite), Zahlenspalten data-tl-align="end" an Kopf- und Datenzelle; beide Zeilenformen,
+   Gruppe und gerade Zeile, sind Wörter in data-tl-state der Zeile ("group", "even"). */
 
 /* isolation hält die Marke an der Wurzel (drop-onto, drop-refused: Fläche ::before auf layer-sticky,
    drag.css) im Stapel der Tabelle: sie liegt über Filterleiste, Kopf und Zeilen, nie über einem Nachbarn
@@ -21,6 +25,16 @@
   color: var(--tl-text-primary);
 }
 .tl-table[hidden] { display: none; }
+
+/* Die abgesetzte Fläche (UI-Durchgang 1, Hendrik 26.10.): surface-layer mit Rundung und Rand, ohne Schatten: die
+   Tabelle liegt in der Oberfläche wie die Karte (docs/skalen.md „Schatten bekommt nur, was wirklich schwebt“). Eine
+   Tabelle, die eine ganze Fläche füllt (tl-fill), trägt auch Rundung und Rand nicht — dort kommt die Tiefe vom
+   abgesetzten Kopf. overflow: hidden (oben) schneidet Kopf und Zeilen an der Rundung. */
+.tl-table:not(.tl-fill) {
+  border: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  border-radius: var(--tl-radius-md);
+  background: var(--tl-surface-layer);
+}
 
 /* Eine füllende Tabelle behält Kopf, drei Zeilen und Fuß (#29922): kürzer zeigt sie nichts Brauchbares. Ist die
    begrenzte Region, in der sie steht (Dialogkörper, scrollender Panelkörper), dafür zu klein, scrollt die Region,
@@ -45,6 +59,20 @@
 }
 .tl-table__filter-bar[hidden] { display: none; }
 
+/* „+ n weitere“: ein tl-chip, der ein Menü der übrigen benannten Filter öffnet. Die Form liefert der Chip; hier nur, dass
+   er nicht schrumpft, wenn die Leiste knapp wird (die Breite rechnet das TSX, wie viele Chips davor passen). */
+.tl-table__more {
+  flex: none;
+}
+
+/* Der Chevron steht im Label, hinter dem Text (der Chip bekommt ihn als Teil seiner Beschriftung): das Label ordnet
+   ihn mit der Lücke des Chips an, sonst klebte er am Text (U39a). */
+.tl-table__more .tl-chip__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+}
+
 /* Suche und Speichern stehen am rechten Ende, gleich wie viele Filter davor stehen. */
 .tl-table__search {
   flex: 0 1 auto;
@@ -57,6 +85,45 @@
   gap: var(--tl-space-2xs);
 }
 .tl-table__save[hidden] { display: none; }
+
+/* --- Spalten: das Popover des Zahnrads ---------------------------------------------- */
+
+/* Der Inhalt des Popovers des Zahnrads (tl-popover tl-picker tl-menu tl-table-view-options): eine Seite — Titel, die
+   Spaltenwahl, Trennlinie, am Fuß „Spalten zurücksetzen“. Alles steht auf der Einrückung der Menüeinträge
+   (space-control-x), damit die Zeilen untereinander bündig sind. Die Hülle tl-picker setzt eine Lücke von space-sm
+   zwischen die Kinder; hier gilt die dichte Folge eines Menüs. */
+.tl-popover.tl-table-view-options {
+  gap: var(--tl-space-2xs);
+  /* Lange Spaltennamen kürzen mit Ellipse; am schmalen Fenster gibt das Popover nach. */
+  inline-size: min(var(--tl-size-popover-view), calc(var(--tl-size-viewport-width) - 2 * var(--tl-space-xs)));
+}
+
+/* Die Seite ist eine Flex-Spalte, die das Popover füllt und mit ihm schrumpft (min-block-size 0): wo das Popover am
+   Fensterrand gedeckelt ist (usePopover setzt maxHeight), gibt die Seite nach, und es rollt genau ein Bereich — die Liste der
+   Spaltenwahl. Die Seite selbst rollt nie. Die Lücke der Folge zieht sie vom Popover mit. */
+.tl-table-view-options__page {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  gap: var(--tl-space-2xs);
+}
+
+/* Die Wurzel der Spaltenwahl sitzt im Popover: Popover und Titelzeile liefern den Abstand, die Höhe gibt die Seite. Das
+   Fensterbild der Wurzel (reorder-list.css: Innenabstand, volle Höhe) fällt hier weg. */
+.tl-table-view-options__page > .tl-reorder-list__host {
+  padding: 0;
+  block-size: auto;
+}
+
+/* Der Titel ist ein Titel, kein Abschnittskopf: Primärtext in tl-type-label-strong (die Klasse setzt das Element). */
+.tl-table-view-options__title {
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+  padding: var(--tl-space-2xs) var(--tl-space-control-x);
+  color: var(--tl-text-primary);
+}
 
 /* --- Rahmen und Raster ------------------------------------------------------------ */
 
@@ -97,11 +164,12 @@
 }
 
 /* So hoch wie Reiterleiste und Toolbar darüber (skalen.md „Leisten und Hilfe“); haftende Kopfzellen
-   erben ihre Fläche. */
+   erben ihre Fläche. Der Kopf ist abgesetzt: surface-layer-muted (dieselbe Fläche wie Zebra und Gruppenzeile), die
+   Titel leiser (.tl-table__label). */
 .tl-table__header-row {
   display: flex;
   min-height: var(--tl-size-bar);
-  background: var(--tl-surface-layer);
+  background: var(--tl-surface-layer-muted);
 }
 .tl-table__header-row[hidden] { display: none; }
 
@@ -116,7 +184,6 @@
   min-width: 0;
   padding: 0 var(--tl-space-control-x);
   overflow: hidden;
-  border-right: var(--tl-border-width-sm) solid var(--tl-border-separator);
   isolation: isolate;
   user-select: none;
 }
@@ -150,23 +217,54 @@
 }
 .tl-table__sort[hidden] { display: none; }
 
-.tl-table__header-cell:has(> .tl-table__sort:hover) {
-  background: var(--tl-surface-interactive-hover);
+/* Unter dem Zeiger zeigt die ganze Kopfzelle ihre Fläche, nicht nur der Sortierknopf (Review !2014): die Fläche reicht
+   bis an den Griff der Breite und zeigt so, wo die Spalte endet und wo man zieht. Nur Kopfzellen, die etwas tun —
+   sortieren oder in der Breite ziehen; die Auswahl- und die Befehlsspalte tragen keinen der beiden. Der Kopf liegt auf
+   surface-layer-muted, und surface-interactive-hover ist dort im Hellen dieselbe Farbe (gray-4 auf gray-3): der Kopf
+   zeigt darum eine Stufe kräftiger, surface-interactive-strong — wie ein Knopf im Feld (skalen.md „Knöpfe im Feld
+   zeigen eine Stufe kräftiger“). Eine getönte Kopfzelle (data-tl-role) behält beim Zeigen ihre Tönung, wie eine
+   getönte Zeile: das Design-System hat keine kräftigere Fläche je Rolle, und das Grau nähme dem Kopf seine Rolle. */
+.tl-table__header-cell:not([data-tl-role]):has(> .tl-table__sort, > .tl-table__resize):hover {
+  background: var(--tl-surface-interactive-strong);
 }
 
 /* Nur die Beschriftung gibt nach, wenn die Spalte schmaler ist als ihr Inhalt: Trichter, Sortiermarke
-   und Griff bleiben erreichbar. */
+   und Griff bleiben erreichbar. Der Titel ist leise gesetzt: text-secondary, Großbuchstaben; die Sperrung trägt die
+   Typo-Klasse tl-type-overline, die das TSX an die Beschriftung setzt. */
 .tl-table__label {
   min-width: 0;
+  color: var(--tl-text-secondary);
+  text-transform: uppercase;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Pflicht (#30391): ein Stern hinter dem Titel, solange die Tabelle bearbeitet wird — wie im Formular
+   (tl-form-field__required). Er gibt nie nach: nur der Titel endet mit Ellipse. Symbol, darum 3:1 (pairs.mjs). */
+.tl-table__required {
+  flex: none;
+  color: var(--tl-status-error-text);
+}
+
+/* Der Titel einer Zahlenspalte endet bündig mit den Ziffern (Review !2206): der Stern steht dort vor dem Titel. */
+.tl-table__header-cell[data-tl-align="end"] .tl-table__required {
+  order: -1;
+}
+
 /* Sortierpfeil und Gruppierungsmarke: tl-icon-sm, aria-hidden. Die Stufe einer mehrstufigen Sortierung
-   ist ein tl-badge. */
+   ist ein tl-badge (Part Badge). */
 .tl-table__mark {
   color: var(--tl-icon-secondary);
+}
+
+/* Die Gruppierungsmarke steht direkt in der Kopfzelle und trägt deren Tooltip. Bei einer Gruppierung nach mehreren
+   Spalten steht in ihr hinter dem Symbol die Ebene als tl-badge (Part Badge), so dass Symbol und Ebene
+   zusammen den Tooltip tragen; der Abstand ist derselbe wie zwischen den Elementen der Kopfzelle. */
+.tl-table__header-cell > .tl-table__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
 }
 
 /* Der Trichter ist ein tl-button--icon --sm --ghost mit einer Glyphe. Ein aktiver Filter ist ein Zustand
@@ -178,8 +276,42 @@
   color: var(--tl-icon-secondary);
 }
 
+/* Werkzeuge nur bei Bedarf (UI-Durchgang 1): der Trichter trägt tl-reveal-on-hover (layout.css) und steht damit beim Zeigen
+   auf die Kopfzelle (sein direkter Elternteil), bei Tastaturfokus und ohne Zeigen (Touch). Eine Spalte mit aktivem
+   Filter zeigt ihn immer: was in Kraft ist, steht im Bild. Zwei Klassen und ein Attribut schlagen .tl-reveal-on-hover. Die
+   Sichtbarkeit kommt aus layout.css, die Breite regelt die Regel darunter.
+   Sortierpfeil und Gruppenmarke (.tl-table__mark) bleiben immer, sie stehen nur dort, wo sie gelten; der Titel bekommt
+   die Breite zurück (U29). */
 .tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter {
   color: var(--tl-text-link);
+  opacity: 1;
+}
+
+/* Der verborgene Trichter hält keine Breite (Review !2206): sonst stünde er, unsichtbar, zwischen Titel und Zellenende,
+   und der Titel einer Zahlenspalte endete 28 px vor den Ziffern. Die Folge Titel → Trichter bleibt in jeder Spalte
+   gleich — gespiegelt ist verworfen (U53). Beim Zeigen, bei Tastaturfokus in der Kopfzelle und bei aktivem Filter
+   fährt der Platz auf; dann gilt wieder, was der Knopf selbst sagt (button.css oder der MUI-Knopf). Ohne Zeigen
+   (Touch) steht er immer, dort bleibt er breit. Der negative Rand nimmt den gap der Kopfzelle zurück, border-width 0
+   den transparenten Rand des Knopfs. Die Übergangsliste ersetzt die von tl-reveal-on-hover (Spezifität) vollständig. */
+.tl-table__header-cell > .tl-table__filter {
+  transition:
+    opacity var(--tl-duration-fast) var(--tl-easing-standard),
+    width var(--tl-duration-fast) var(--tl-easing-standard),
+    margin-inline-start var(--tl-duration-fast) var(--tl-easing-standard),
+    border-width var(--tl-duration-fast) var(--tl-easing-standard),
+    background-color var(--tl-duration-fast) var(--tl-easing-standard),
+    border-color var(--tl-duration-fast) var(--tl-easing-standard),
+    color var(--tl-duration-fast) var(--tl-easing-standard);
+}
+@media (hover: hover) {
+  .tl-table__header-cell:not(:hover, :has(:focus-visible), [data-tl-state~="filtered"]) > .tl-table__filter {
+    width: 0;
+    min-width: 0;
+    padding-inline: 0;
+    border-width: 0;
+    margin-inline-start: calc(-1 * var(--tl-space-2xs));
+    overflow: hidden;
+  }
 }
 
 /* Die Spaltenwahl (Zahnrad) ist ein tl-button--icon --ghost über der rechten Kante des Kopfes, so hoch
@@ -195,11 +327,12 @@
   justify-content: center;
   height: var(--tl-size-bar);
   border-radius: 0;
-  background: var(--tl-surface-layer);
+  background: var(--tl-surface-layer-muted);
 }
 
+/* Dieselbe Stufe wie die Kopfzelle: surface-interactive-hover verschwände im Hellen auf der Kopffläche. */
 .tl-table__columns:hover {
-  background: var(--tl-surface-interactive-hover);
+  background: var(--tl-surface-interactive-strong);
 }
 
 .tl-table__header-cell > .tl-table__columns {
@@ -212,7 +345,7 @@
    nicht ganz nach rechts gescrollt), blenden die Überschriften vor ihr aus: die dort abgeschnittene
    Überschrift — ihr Trichter zumal — liest sich als hinausgescrollt, nicht als Bruchstück, das der Knopf
    versehentlich verdeckt (#29757). Ein Verlauf in der Fläche des Kopfes, nicht eine Maske: der Kopf ist
-   immer surface-layer, und eine Maske nähme die Linie darunter mit. */
+   immer surface-layer-muted, und eine Maske nähme die Linie darunter mit. */
 .tl-table__frame:has(.tl-table__header[data-tl-state~="covered"]) > .tl-table__columns::before {
   content: "";
   position: absolute;
@@ -220,7 +353,7 @@
   right: 100%;
   bottom: 0;
   width: calc(var(--tl-space-xs) + var(--tl-space-sm));
-  background: linear-gradient(to left, var(--tl-surface-layer) var(--tl-space-xs), transparent);
+  background: linear-gradient(to left, var(--tl-surface-layer-muted) var(--tl-space-xs), transparent);
   pointer-events: none;
 }
 
@@ -254,8 +387,24 @@
   width: var(--tl-border-width-md);
 }
 
+/* Der Trenner im Kopf steht immer (Review !2014): ohne ihn liegt zwischen einer Textspalte (Titel am Anfang) und einer
+   Zahlenspalte (Titel am Ende) eine leere Fläche, und niemand sieht, wo die eine Spalte endet und der Griff sitzt.
+   In Ruhe eine kurze Linie border-width-sm in border-separator, oben und unten um space-sm eingerückt — sie gliedert
+   den Kopf, ohne den Körper in Spalten zu teilen; unter dem Zeiger, beim Ziehen und bei Tastaturfokus die volle Höhe
+   in border-width-md und border-interactive. */
 .tl-table__resize::after {
+  top: var(--tl-space-sm);
+  bottom: var(--tl-space-sm);
   right: 0;
+  width: var(--tl-border-width-sm);
+  background: var(--tl-border-separator);
+}
+
+/* Wo die Zelle ihre Kante schon selbst zeichnet (letzte fixierte Spalte in border-emphasis, Spaltenlinien mit
+   data-tl-column-lines), bleibt der Trenner in Ruhe weg: sonst stünden zwei Linien nebeneinander. */
+:where(.tl-table[data-tl-column-lines]) .tl-table__resize:not(:hover, :active, :focus-visible)::after,
+.tl-table__header-cell[data-tl-state~="frozen-last"] > .tl-table__resize:not(:hover, :active, :focus-visible)::after {
+  background: transparent;
 }
 
 .tl-table__freeze::after {
@@ -265,6 +414,14 @@
 /* Der Ring liegt innen: der Griff ist space-xs breit und die Kopfzelle schneidet, was über sie hinausragt. */
 .tl-table__resize:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+
+.tl-table__resize:hover::after,
+.tl-table__resize:active::after,
+.tl-table__resize:focus-visible::after {
+  top: 0;
+  bottom: 0;
+  width: var(--tl-border-width-md);
 }
 
 .tl-table__resize:hover::after,
@@ -298,12 +455,34 @@
   isolation: isolate;
 }
 
+/* Die Hülle des Körpers scrollt nicht. Hat der Körper selbst den Tastaturfokus (er scrollt, #30129), trägt ihr
+   ::after seinen Ring (die Regel steht in base.css): der eigene Ring des Körpers läge unter seinen positionierten
+   Zeilen. Die Fläche deckt den Körper, liegt über seinem Stapel, ist für den Zeiger durchlässig, der Ring innen. */
+.tl-table__viewport {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.tl-table__viewport:has(> .tl-table__body:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--tl-layer-sticky);
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+  pointer-events: none;
+}
+
 /* Was bündig an der Kante von tl-table liegt, trägt den Ring innen — tl-table schneidet (overflow: hidden),
    ein Ring außen wäre ganz oder halb weg (focus-clip.test.mjs): das Raster ohne Cursor (leer, kein
-   aria-activedescendant — es zeigt den Ring selbst), der Körper, die Spaltenwahl in der Ecke. */
+   aria-activedescendant — es zeigt den Ring selbst), der Körper, die Spaltenwahl in der Ecke. In der Engine ist
+   tl-table__columns der Streifen und der Knopf darin das Ziel des Fokus (Part Button seit #29787): der Ring gehört an
+   den Knopf, sonst stand er außen und war rechts abgeschnitten (Hendrik 27.10.). */
 .tl-table__grid:focus-visible,
 .tl-table__body:focus-visible,
-.tl-table__columns:focus-visible {
+.tl-table__columns:focus-visible,
+.tl-table__columns > .tl-button:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
@@ -329,12 +508,46 @@
 }
 .tl-table__row[hidden] { display: none; }
 
+/* Zwei Zeilenformen tragen die gedämpfte Fläche: die gerade Zeile einer Tabelle mit Zebra (data-tl-striped an tl-table;
+   das Zustandswort "even" setzt das TSX aus row.index — die Zeilen sind virtuell gerendert und absolut gelegt, nth-child
+   zählte die Fenster-Position, nicht die der Zeile) und die Gruppenzeile ("group"). Beide stehen in :where, nach der
+   Grundfläche und VOR Zeigen und Auswahl: bei gleicher Spezifität entscheidet die Reihenfolge, und gewählt vor gezeigt
+   vor Zebra und Gruppe ist der Vertrag. Eine getönte Zeile (data-tl-role, unten) und Ablegen (drag.css) übermalen beide. */
+:where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]) {
+  background: var(--tl-surface-layer-muted);
+}
+
+:where(.tl-table__row[data-tl-state~="group"]) {
+  background: var(--tl-surface-layer-muted);
+}
+
 :where(.tl-table__row:hover) {
   background: var(--tl-surface-interactive-hover);
 }
 
+/* Zebra- und Gruppenzeilen liegen schon auf surface-layer-muted; surface-interactive-hover ist dort im Hellen fast
+   dieselbe Farbe (gray-4 auf gray-3, 1,01:1) — unter dem Zeiger geschah sichtbar nichts (U62). Sie zeigen darum eine
+   Stufe kräftiger, surface-interactive-strong, wie der Tabellenkopf auf derselben Fläche (skalen.md „Der Tabellenkopf
+   zeigt seine Spaltengrenzen“). Nach dem Zeigen, vor der Auswahl: gewählt vor gezeigt vor Zebra bleibt. */
+:where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:hover, .tl-table__row[data-tl-state~="group"]:hover) {
+  background: var(--tl-surface-interactive-strong);
+}
+
+/* Gewählt heißt überall Markenton und Kante (UI-Durchgang 1): die Fläche surface-selected, die Kante als innerer Schatten
+   auf der ersten Zelle der Zeile. Die Kante liegt auf der Zelle, nicht auf der Zeile: haftende Zellen (frozen, pinned)
+   tragen ihre Fläche über der der Zeile — sie erben sie per inherit —, ein Schatten der Zeile läge darunter. Ohne
+   fixierte Spalte rollt die Kante mit der ersten Zelle seitlich weg (hingenommen: die Fläche der Zeile bleibt). Zeigen auf
+   einer gewählten Zeile steht nach beiden Regeln, gleiche Spezifität: die Reihenfolge entscheidet. */
 :where(.tl-table__row[aria-selected="true"]) {
-  background: var(--tl-surface-interactive-selected);
+  background: var(--tl-surface-selected);
+}
+
+:where(.tl-table__row[aria-selected="true"]:hover) {
+  background: var(--tl-surface-selected-hover);
+}
+
+.tl-table__row[aria-selected="true"] > .tl-table__cell:first-child {
+  box-shadow: inset var(--tl-border-width-accent) 0 0 0 var(--tl-border-selected);
 }
 
 .tl-table__row[draggable="true"] {
@@ -351,14 +564,46 @@
   min-width: 0;
   padding: 0 var(--tl-space-control-x);
   overflow: hidden;
-  border-right: var(--tl-border-width-sm) solid var(--tl-border-separator);
   white-space: nowrap;
 }
 .tl-table__cell[hidden] { display: none; }
 
+/* Spaltenlinien sind ab Werk aus und kommen mit data-tl-column-lines an tl-table. Die Wurzel steht in :where: die Linie
+   (0,1,0) schlägt weder die Kante fixierter und angehefteter Spalten (border-emphasis, unten, (0,2,0)) noch die letzte
+   Zelle ohne Linie (0,2,0). */
+:where(.tl-table[data-tl-column-lines]) .tl-table__cell,
+:where(.tl-table[data-tl-column-lines]) .tl-table__header-cell {
+  border-right: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
 .tl-table__cell:last-child,
 .tl-table__header-cell:last-child {
   border-right: 0;
+}
+
+/* Zahlen und Beträge stehen rechtsbündig, die Ziffern gleich breit (U28, U36); der Kopf der Spalte steht mit am Ende.
+   Die Aussage kommt vom Typ der Spalte (Server: ColumnKind.NUMBER), das TSX setzt data-tl-align="end" an Kopf- und
+   Datenzelle; Datum und Text bleiben am Anfang. Der Lesewert in der Zelle erbt text-align. Im Kopf bleibt die Folge
+   wie bei jeder Spalte (Titel, Sortiermarke, Gruppenmarke, Trichter), nur der Inhalt rückt ans Ende der Zelle: kein
+   row-reverse, sonst springt der Fokus gegen die Leserichtung. Der Titel endet bündig mit den Ziffern, weil der
+   verborgene Trichter keine Breite hält (oben). */
+.tl-table__cell[data-tl-align="end"],
+.tl-table__header-cell[data-tl-align="end"] {
+  justify-content: flex-end;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Eine Zahl mit Auswahlliste (Optionen am Attribut) zeichnet ihren Lesewert als tl-select__values: ein Flex-Behälter
+   über die ganze Zelle, der text-align nicht weitergibt. Er legt seinen Inhalt deshalb selbst ans Ende (U43). */
+.tl-table__cell[data-tl-align="end"] > .tl-select__values {
+  justify-content: flex-end;
+}
+
+/* Ein Eingabefeld erbt text-align nicht: die Zahl, die man in der Zeile bearbeitet, stünde sonst am Anfang, während
+   die Werte darüber und darunter am Ende stehen. */
+.tl-table__cell[data-tl-align="end"] .tl-field {
+  text-align: end;
 }
 
 /* Die Auswahlspalte: input.tl-checkbox, mittig. */
@@ -398,16 +643,48 @@
   border-left: var(--tl-border-width-sm) solid var(--tl-border-emphasis);
 }
 
-/* --- Hervorgehobene Zeilen und Zellen (#29815) ------------------------------------------------ */
+/* --- Getönte Zeilen und Zellen (#29815, #30256) ----------------------------------------------- */
 
-/* Eine Zeile oder Zelle, der die Anwendung eine der Klassen tl-status-error, -warning, -success oder
-   -info gibt (TableView#rowCssClass, #cellCssClass), trägt die Rolle als data-tl-role — TLTableView
-   übersetzt die Klasse, die Rolle bleibt ein Attribut. Die Auswahl gewinnt: an einer ausgewählten Zeile
-   und ihren Zellen setzt das TSX keine Rolle. Zeigen ändert eine getönte Zeile nicht (die Fläche der
+/* Eine Zeile oder Zelle mit einer Farbrolle (TableView#rowColor, #cellColor; im State colorRole bzw.
+   cellRoles) trägt sie als data-tl-role: brand, die Status- und die Kategorierollen. Die CSS-Klassen der
+   Anwendung an Zeile und Zelle sind ihre eigenen, das Design-System liest sie nicht. Die Auswahl gewinnt:
+   an einer ausgewählten Zeile und ihren Zellen setzt das TSX keine Rolle. Zeigen ändert eine getönte Zeile nicht (die Fläche der
    Zeile steht in :where); fixierte und angeheftete Zellen erben die Tönung ihrer Zeile, eine getönte Zelle
    setzt ihre eigene. Nach den Regeln der Lage, die an haftenden Zellen inherit setzen. */
+/* @tl-roles: brand :where(.tl-table__row) */
 /* @tl-roles: status :where(.tl-table__row) */
+/* @tl-roles: category :where(.tl-table__row) */
+/* @tl-roles: brand .tl-table__cell */
 /* @tl-roles: status .tl-table__cell */
+/* @tl-roles: category .tl-table__cell */
+
+/* Eine Kopfzelle mit einer Farbrolle (Column#headerRole; im State columns[].headerRole) trägt sie als
+   data-tl-role: die Fläche der Rolle tönt den Kopf der Spalte, ein Streifen unten in der Linie der Rolle
+   setzt ihn gegen die Kopfzeile ab, und die Überschrift steht in text-primary statt leise — wie die Pill auf
+   ihrer Fläche (theme-tokens „Coloring a value“). Nur die Kopfzelle, nicht die Datenzellen der Spalte. Nach
+   den Regeln der Lage: eine fixierte oder angeheftete Kopfzelle setzt ihre eigene Fläche statt der geerbten. */
+/* @tl-roles: brand .tl-table__header-cell */
+/* @tl-roles: status .tl-table__header-cell */
+/* @tl-roles: category .tl-table__header-cell */
+
+/* Der Streifen liest die Linie, die die Rollenregel als border-color setzt; die Kanten der Lage (frozen-last,
+   pinned-first) behalten border-emphasis. */
+.tl-table__header-cell[data-tl-role] {
+  border-bottom-style: solid;
+  border-bottom-width: var(--tl-border-width-accent);
+}
+
+.tl-table__header-cell[data-tl-role][data-tl-state~="frozen-last"] {
+  border-right-color: var(--tl-border-emphasis);
+}
+
+.tl-table__header-cell[data-tl-role][data-tl-state~="pinned-first"] {
+  border-left-color: var(--tl-border-emphasis);
+}
+
+.tl-table__header-cell[data-tl-role] .tl-table__label {
+  color: var(--tl-text-primary);
+}
 
 /* --- Zellinhalt ------------------------------------------------------------------ */
 
@@ -512,38 +789,98 @@
   display: none;
 }
 
-/* Ein Feld in der Zelle ist die Zelle: randlos, so hoch wie die Zeile. Sein Fokus ist der Basis-Ring
-   nach innen (3a §5.2); Fehler und Warnung zeichnen eine innere Linie in Statusfarbe — kein outline in
-   Statusfarbe (3a-Gate). Warnung vor Fehler: der Fehler steht später und gewinnt. */
+/* Ein Feld in der Zelle sieht aus wie im Formular, eine Stufe niedriger (#30383): Fläche surface-field, voller Rahmen,
+   Höhe size-control − space-2xs (28 px normal, 24 px kompakt) — niedriger als die Zeile, damit oben und unten Luft
+   bleibt und benachbarte Zeilen nicht zu einem Raster aus Kästchen zusammenwachsen. Es steht space-2xs −
+   border-width-sm (3 px) unter der Oberkante und hält unten 4 px bis zur Trennlinie — ganze Pixel statt 3,5 mittig;
+   das trägt, solange size-row eine Rasterstufe über size-control liegt (tokens.test.mjs). Seitlich space-2xs Luft,
+   um die der Innenabstand des Felds kleiner ist: der Text steht wie beim Lesen. Die Höhe sitzt fest am direkten
+   Kind der Zelle (Feld oder Hülle: tl-form-field--compact, tl-field-group, tl-table__tree).
+   Fokus ist der Basis-Ring nach innen (3a §5.2); Warnung und Fehler zeichnen einen inneren Rahmen in Statusfarbe. */
 .tl-table__cell:has(.tl-field) {
-  padding: 0;
-  /* Gestreckt, nicht mittig: das Feld steckt in Hüllen (TLChild, tl-field-group), deren height: 100% nur
-     gegen eine gestreckte Höhe greift — mittig blieb das Feld so hoch wie sein Text (Sichtprüfung 23.10.). */
-  align-items: stretch;
+  padding: calc(var(--tl-space-2xs) - var(--tl-border-width-sm)) var(--tl-space-2xs) 0;
+  align-items: flex-start;
 }
 
+/* (0,3,0): schlägt .tl-table__cell .tl-field { height: 100% }, wenn das Feld selbst direktes Kind ist (S2). */
+.tl-table__cell:has(.tl-field) > :not([hidden]) {
+  height: calc(var(--tl-size-control) - var(--tl-space-2xs));
+}
+
+/* Innenabstand an (0,2,0): field.css (Gruppe mit Knopf oder Icon, (0,3,0)) behält Platz für Endknopf und Icon (B1);
+   readonly und disabled rücken so wie beschreibbare Felder (S1). */
 .tl-table__cell .tl-field {
   height: 100%;
   min-height: 0;
+  padding-inline: calc(var(--tl-space-control-x) - var(--tl-space-2xs));
   border: 0;
-  border-radius: 0;
+  border-radius: var(--tl-radius-sm);
   background: transparent;
+}
+
+/* Die Auswahl hat einen Mindestinhalt aus padding-block und Knopf; in der Zelle ohne padding-block, sonst wird sie
+   30/26 px statt 28/24 hoch (B2). Der Pfeil steht space-2xs vor dem Ende wie in jedem anderen Zellfeld. */
+.tl-table__cell .tl-select {
+  padding-block: 0;
+  padding-inline-end: var(--tl-space-2xs);
 }
 
 .tl-table__cell .tl-field:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-/* Ein Feld, in das man schreiben kann, zeigt sich durch eine Linie unten in der Rahmenfarbe der Felder —
-   randlos und durchsichtig sah die Zelle im Bearbeiten-Modus aus wie im Lesen. Auf gezeigter und
-   ausgewählter Zeile hielte border-control 3:1 nicht (bis 2,44), dort trägt border-interactive die Linie.
-   Gleich spezifisch wie Warnung und Fehler, die danach stehen und mit ihrem Rahmen gewinnen. */
-.tl-table__cell .tl-field:not(:disabled, [readonly]) {
-  box-shadow: inset 0 calc(-1 * var(--tl-border-width-sm)) 0 var(--tl-border-control);
+/* Knöpfe im Feld (Leeren, Kalender, Pfeil, Öffner des kompakten Felds): kompakt so hoch wie das Feld, sie deckten dessen Rahmen oben und unten
+   (S7) — eine Rahmenbreite kürzer; min-height: 0, weil button.css den Knopf sonst bei size-control-sm hält (kompakt = Feldhöhe),
+   und die Höhe aus Tokens, weil die Prozent im Auswahlfeld an keiner bestimmten Höhe hängen. Ihr Fokusring liegt nach innen wie im kompakten Feld (compact-field.css), sonst
+   schneidet die Zelle ihn oben und unten (B3, focus-clip). */
+.tl-table__cell .tl-field-group > .tl-button,
+.tl-table__cell .tl-select__controls > .tl-button,
+.tl-table__cell .tl-compact-field > .tl-button {
+  min-height: 0;
+  max-height: calc(var(--tl-size-control) - var(--tl-space-2xs) - 2 * var(--tl-border-width-sm));
 }
 
-:where(.tl-table__row:hover, .tl-table__row[aria-selected="true"]) .tl-table__cell .tl-field:not(:disabled, [readonly]) {
-  box-shadow: inset 0 calc(-1 * var(--tl-border-width-sm)) 0 var(--tl-border-interactive);
+.tl-table__cell .tl-field-group > .tl-button:focus-visible,
+.tl-table__cell .tl-select__controls > .tl-button:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+
+/* Der native Kalenderknopf des Datumsfelds rechnet mit dem Innenabstand des Formularfelds (field.css); in der Zelle
+   ist der um space-2xs kleiner (S7). */
+.tl-table__cell .tl-field::-webkit-calendar-picker-indicator {
+  margin-inline-end: calc(2 * var(--tl-space-2xs) - var(--tl-space-control-x));
+}
+
+/* Ein Feld, in das man schreiben kann: Fläche und Rahmen in border-control. Ein Feld mit disabled, readonly oder
+   aria-disabled (die Auswahl ist ein div, H1) bleibt durchsichtig und ohne Rahmen — es liest sich wie eine
+   Lesezelle. Auf gezeigter und gewählter Zeile trägt border-emphasis den Rahmen (border-control hielte dort hell
+   2,84 / dunkel 2,60); das Blau bleibt Auswahl und Fokusring vorbehalten. Gleich spezifisch wie Warnung und Fehler,
+   die danach stehen und mit ihrem Rahmen gewinnen. */
+.tl-table__cell .tl-field:not(:disabled, [readonly], [aria-disabled="true"]) {
+  background: var(--tl-surface-field);
+  box-shadow: inset 0 0 0 var(--tl-border-width-sm) var(--tl-border-control);
+}
+
+/* Pflicht in der Zelle (#30391): eine Ecke in status-error-text oben rechts im Feld, an jedem Feld, das in dieser
+   Zeile Pflicht ist — auch bedingt (das Feld trägt aria-required pro Zeile; das kompakte Feld mit role=group, das
+   aria-required nicht erlaubt, data-tl-state~="required"). Ein Hintergrundbild statt ::after:
+   ein input hat kein Pseudo-Element, und die Zelle bleibt ohne position (fixierte Zellen sind sticky). Der
+   Radius des Felds rundet die Ecke mit. Symbol, darum 3:1 gegen surface-field (pairs.mjs). */
+.tl-table__cell .tl-field:is([aria-required="true"], [data-tl-state~="required"]):not(:disabled, [readonly], [aria-disabled="true"]) {
+  background-image: linear-gradient(to bottom left, var(--tl-status-error-text) 50%, transparent 50%);
+  background-size: var(--tl-space-xs) var(--tl-space-xs);
+  background-position: top right;
+  background-repeat: no-repeat;
+}
+
+/* Der Fokusring liegt nach innen über dem Hintergrund (outline-offset oben) und deckte die Ecke bis auf einen Fleck;
+   um seine Breite größer bleibt unter ihm so viel Ecke sichtbar wie ohne Fokus. */
+.tl-table__cell .tl-field:is([aria-required="true"], [data-tl-state~="required"]):focus-visible {
+  background-size: calc(var(--tl-space-xs) + var(--tl-focus-width)) calc(var(--tl-space-xs) + var(--tl-focus-width));
+}
+
+:where(.tl-table__row:hover, .tl-table__row[aria-selected="true"]) .tl-table__cell .tl-field:not(:disabled, [readonly], [aria-disabled="true"]) {
+  box-shadow: inset 0 0 0 var(--tl-border-width-sm) var(--tl-border-emphasis);
 }
 
 .tl-table__cell .tl-field[data-tl-state~="warning"] {
@@ -557,6 +894,19 @@
 
 .tl-table__cell .tl-field-group {
   height: 100%;
+}
+
+/* Ein Feld mit Marke (tl-form-field__marker, kompakter Feldrahmen) lässt am Ende der Zelle eine halbe Markenbreite
+   frei: die Marke reicht so weit über das Ende des Felds hinaus, und die Zelle schneidet ab, was über ihren
+   Innenabstand hinausgeht. */
+.tl-table__cell:has(> .tl-form-field--compact > .tl-form-field__marker) {
+  padding-inline-end: calc(var(--tl-size-icon-sm) / 2);
+}
+
+/* Ihr Fokusring liegt innen wie der der Knöpfe im Feld: außen reichte er über den freigehaltenen Rand hinaus, und die
+   Zelle schnitte ihn rechts und oben ab (focus-clip). */
+.tl-table__cell .tl-form-field__marker:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
 /* --- Baum- und Gruppenzeilen ----------------------------------------------------- */
@@ -585,9 +935,46 @@
   white-space: nowrap;
 }
 
+/* Bearbeitete Baumspalte: die Zelle behält ihren Abstand vorn, so steht der Toggle wie im Lesen (die
+   Feldzelle oben nimmt ihn sonst weg). Das Feld nach dem Toggle ist die übrige Zelle: so hoch
+   wie die Felder der anderen Spalten (eine Stufe niedriger als die Zeile) und bis zum Rand. */
+.tl-table__cell:has(> .tl-table__tree) {
+  padding-inline-start: var(--tl-space-control-x);
+}
+
+.tl-table__value:has(.tl-field) {
+  display: flex;
+  flex: 1 1 auto;
+  align-self: stretch;
+}
+
+.tl-table__value:has(.tl-field) > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Die Anzahl der Gruppenzeile ist eine kleine Kapsel (U31), so hoch wie ein Badge. Text in text-primary: text-secondary
+   hielte auf surface-interactive-strong dunkel nur 4,27 (Paar text-primary / surface-interactive-strong, pairs.mjs). */
 .tl-table__count {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--tl-size-icon-sm);
+  height: var(--tl-size-icon-sm);
   margin-inline-start: var(--tl-space-xs);
+  padding: 0 var(--tl-space-xs);
+  border-radius: var(--tl-radius-full);
+  background: var(--tl-surface-interactive-strong);
+  color: var(--tl-text-primary);
+}
+
+/* Ein Platzhalter für einen fehlenden Wert (CellContent.Placeholder), z. B. der Wert der Gruppe der Zeilen ohne Wert in der
+   Gruppierungsspalte: leise gesetzt, damit er nicht als Wert gelesen wird — text-secondary in normaler Stärke (das TSX
+   setzt tl-type-body statt der starken Schrift der Gruppenzeile). text-secondary hält 4,5 auf surface-layer-muted, gezeigt
+   und auf den gewählten Flächen (pairs.mjs). */
+.tl-table__no-value {
   color: var(--tl-text-secondary);
 }
 
@@ -626,19 +1013,17 @@
 
 /* --- Leer und lädt nach ---------------------------------------------------------- */
 
-/* Zeilen im sichtbaren Fenster, die der Server noch nicht geschickt hat: ein tl-skeleton in
-   Zeilenhöhe. Ohne Zeilen steht im Körper eine tl-status-Zeile. */
+/* Zeilen im sichtbaren Fenster, die der Server noch nicht geschickt hat: ein tl-skeleton als
+   Textzeile. Ohne Zeilen steht im Körper eine tl-status-Zeile. Das Raster gibt dem Platzhalter die
+   ganze Breite, auch wenn eine Komponentenbibliothek ihn zeichnet (Part Skeleton). */
 .tl-table__placeholder {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   padding: 0 var(--tl-space-control-x);
   border-bottom: var(--tl-border-width-sm) solid var(--tl-border-separator);
 }
 .tl-table__placeholder[hidden] { display: none; }
-
-.tl-table__placeholder > .tl-skeleton {
-  flex: 1 1 auto;
-}
 
 /* Die Leerzeile bleibt am linken Rand des Körpers, auch wenn er waagerecht gescrollt ist: sonst stünde
    „Keine Einträge" außerhalb des Bildes, sobald ein Filter die letzte Zeile nimmt (Sichtprüfung 12.10.). */

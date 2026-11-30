@@ -17,27 +17,27 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import com.top_logic.ai.chat.layout.TaskProgressTracker.PromptImprovementState;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContextManager;
-import com.top_logic.tl.ai.core.agent.AgentDefinitionQuery;
-import com.top_logic.tl.ai.core.agent.ToolContext;
-import com.top_logic.tl.ai.core.agent.TransactionScope;
-import com.top_logic.tl.ai.core.agent.approval.ApprovalCallback;
-import com.top_logic.tl.ai.core.execution.AgentEnvironment;
-import com.top_logic.tl.ai.core.execution.AgentRunner;
-import com.top_logic.tl.ai.core.message.Conversation;
-import com.top_logic.tl.ai.core.message.TextContent;
-import com.top_logic.tl.ai.core.message.UserMessage;
-import com.top_logic.tl.ai.core.security.RunEntryPoint;
-import com.top_logic.tl.ai.core.security.RunPrincipal;
-import com.top_logic.tl.ai.core.security.RunSecurity;
-import com.top_logic.tl.ai.core.security.ToolSecurityException;
-import com.top_logic.tl.ai.core.session.ConversationLog;
-import com.top_logic.tl.ai.core.session.ConversationLogListener;
-import com.top_logic.tl.ai.core.tools.task.TaskStore;
-import com.top_logic.tl.ai.core.agent.approval.UserInteractionStore;
-import com.top_logic.tl.ai.tool.api.CancellationToken;
+import com.top_logic.ai.core.agent.AgentDefinitionQuery;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.execution.AgentEnvironment;
+import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.core.security.ToolSecurityException;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogListener;
+import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
@@ -190,7 +190,7 @@ public final class PromptImprovementProcessor {
 	 *
 	 * <p>
 	 * The run gets a fresh {@link Conversation}, ephemeral environment state and no
-	 * {@link com.top_logic.tl.ai.core.execution.model.AgentSession}. It therefore cannot append to
+	 * {@link com.top_logic.ai.core.execution.model.AgentSession}. It therefore cannot append to
 	 * the chat transcript or memory, emit chat SSE events, register a main processing state, or
 	 * create an agent execution.
 	 * </p>
@@ -214,8 +214,9 @@ public final class PromptImprovementProcessor {
 	 * handed to {@code done} when the run is over.
 	 *
 	 * <p>
-	 * The run executes in the given sub-session - the window's - so it acts with the rights and in
-	 * the language of the account that asked. A run that fails hands {@code done} a result of
+	 * The run executes in a sub-session derived from the given one - the window's - so it acts with
+	 * the rights and in the language of the account that asked, while the window goes on serving its
+	 * own requests. A run that fails hands {@code done} a result of
 	 * {@link #STATUS_FORBIDDEN} (with the reason) or {@link #STATUS_ERROR}; {@code done} is called
 	 * exactly once for every improvement that was started.
 	 * </p>
@@ -241,12 +242,12 @@ public final class PromptImprovementProcessor {
 		}
 	}
 
-	/** Runs a started improvement in the window's sub-session; never throws. */
+	/** Runs a started improvement in a sub-session derived from the window's; never throws. */
 	private static Result runInContext(TaskProgressTracker tracker, Prepared prepared,
 			TLSubSessionContext subSession, AgentInvocation invocation) {
 		String requestId = prepared.state().getRequestId();
 		try {
-			return ThreadContextManager.inContext(subSession, () -> {
+			return ThreadContextManager.inDerivedContext(subSession, () -> {
 				try {
 					return run(tracker, prepared, invocation);
 				} catch (ToolSecurityException ex) {

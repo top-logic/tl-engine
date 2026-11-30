@@ -1,10 +1,12 @@
-import { React, useTLState, useTLCommand, useFill, FillBarrier, TLChild, rootClassName, ThemeIcon } from 'tl-react-bridge';
+import {
+  React, useTLState, useTLCommand, useFill, useWheelScroll, FillBarrier, TLChild, rootClassName, ThemeIcon, StateBadge,
+} from 'tl-react-bridge';
 import type { TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-const { useCallback } = React;
+const { useCallback, useMemo, useState } = React;
 
 /** Command a tab bar sends when another tab is chosen. */
 const CMD_SELECT_TAB = 'selectTab';
@@ -27,6 +29,9 @@ const ROOT_STYLE: React.CSSProperties = { display: 'flex', flexDirection: 'colum
 /** The strip: a line below the tabs, as Material UI draws a tab bar above its content. */
 const TABS_SX: SxProps<Theme> = { flexShrink: 0, borderBottom: 1, borderColor: 'divider' };
 
+/** The label of a tab carrying a badge: the label and the badge after it in a line. */
+const LABEL_WITH_BADGE_STYLE: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8 };
+
 /** A tab with an icon beside its label rather than above it, at the height of a label-only tab. */
 const TAB_SX: SxProps<Theme> = { minHeight: 48 };
 
@@ -47,7 +52,7 @@ const PANEL_STYLE: React.CSSProperties = {
  * <p>Mapping from the control state to the MUI props:</p>
  * <ul>
  * <li>tabs → a `Tab` per tab: label → label, icon → `icon` at the start of the label, rendered by
- *     the bridge's {@link ThemeIcon};</li>
+ *     the bridge's {@link ThemeIcon}, badge → the part `Badge` after the label, read with it;</li>
  * <li>activeTabId → value of the `Tabs`; an ID naming no tab selects none;</li>
  * <li>activeContent → the content region below the strip, rendered through {@link TLChild}. The
  *     server sends the content of the selected tab only, so the content of a tab is mounted when
@@ -57,7 +62,8 @@ const PANEL_STYLE: React.CSSProperties = {
  *     Choosing the selected tab sends nothing, and so does a tab receiving the focus without such
  *     a gesture (a closing dialog giving the focus back to it);</li>
  * <li>a strip wider than the tab bar scrolls (`variant="scrollable"`), with scroll buttons while
- *     it does;</li>
+ *     it does; the mouse wheel scrolls it sideways then, as in TLTabBar ({@link useWheelScroll} on
+ *     the scroller of the `Tabs`), and never selects a tab;</li>
  * <li>hidden → the tab bar is not rendered and does not fill; the configured CSS class →
  *     className of the root.</li>
  * </ul>
@@ -76,6 +82,11 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const fillClass = useFill(!hidden);
   const tabs = (state.tabs ?? []) as TabInfo[];
   const activeTabId = state.activeTabId;
+
+  // The horizontally scrolling element of the strip, reached through the ref of its slot.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  useWheelScroll(scroller);
+  const tabsSlotProps = useMemo(() => ({ scroller: { ref: setScroller } }), []);
 
   const selectTab = useCallback((tabId: string) => {
     if (tabId !== activeTabId) {
@@ -117,6 +128,7 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         variant="scrollable"
         scrollButtons="auto"
         sx={TABS_SX}
+        slotProps={tabsSlotProps}
       >
         {tabs.map((tab, index) => (
           <Tab
@@ -124,7 +136,13 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
             value={tab.id}
             id={tabElementId(tab.id)}
             aria-controls={panelId}
-            label={tab.label}
+            label={tab.badge ? (
+              <span style={LABEL_WITH_BADGE_STYLE}>
+                {tab.label}
+                {' '}
+                <StateBadge badge={tab.badge} alone={false} />
+              </span>
+            ) : tab.label}
             icon={tab.icon ? <ThemeIcon encoded={tab.icon} className={ICON_CLASS} /> : undefined}
             iconPosition="start"
             sx={TAB_SX}

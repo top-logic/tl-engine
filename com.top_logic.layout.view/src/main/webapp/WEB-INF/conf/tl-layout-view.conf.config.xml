@@ -2,10 +2,19 @@
 
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
+		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
+			<instance>
+				<modules>
+					<module name="tl-layout-view" />
+				</modules>
+			</instance>
+		</config>
+
 		<!--
 			The login model holds the transient form objects of the login views (credentials,
-			password change, one-time password, forgotten password, password reset), the admin
-			model the transient form objects of the administration views. They are handled by the
+			password change, one-time password, forgotten password, password reset, account
+			creation from an invitation), the admin model the transient form objects of the
+			administration views. They are handled by the
 			view code only and never on behalf of a user through the access check, so they carry no
 			access definition on purpose.
 		-->
@@ -60,7 +69,10 @@
 				</operation-uses>
 			</instance>
 		</config>
-		<!-- The entries of the developer documentation, shown in its documentation window. -->
+		<!--
+			The entries of the developer documentation, shown in its documentation window, and the
+			permissions offered for a new access token.
+		-->
 		<config service-class="com.top_logic.layout.provider.LabelProviderService">
 			<instance>
 				<label-providers>
@@ -68,6 +80,11 @@
 						implementation="com.top_logic.layout.view.docs.DevDocResourceProvider"
 						kind="CODE"
 						type="com.top_logic.basic.docs.DevDoc"
+					/>
+					<provider
+						implementation="com.top_logic.layout.view.accesstoken.AccessTokenPermissionResourceProvider"
+						kind="CODE"
+						type="com.top_logic.element.accesstoken.AccessTokenPermissions$PermissionConfig"
 					/>
 				</label-providers>
 			</instance>
@@ -164,6 +181,9 @@
 					<provider type="tl.model.i18n:I18NString">
 						<impl class="com.top_logic.layout.view.form.I18NStringControlProvider"/>
 					</provider>
+					<provider type="tl.imagegallery:GalleryImage">
+						<impl class="com.top_logic.layout.react.field.GalleryFieldControlProvider"/>
+					</provider>
 					<provider type="tl.util:Color">
 						<impl class="com.top_logic.layout.view.form.ColorInputControlProvider"/>
 					</provider>
@@ -210,6 +230,30 @@
 		<config service-class="com.top_logic.layout.view.navigation.DisplayTargetService">
 			<instance class="com.top_logic.layout.view.navigation.DisplayTargetService">
 				<targets/>
+			</instance>
+		</config>
+
+		<!--
+			The latest commits of the logged-in user, restricted to what the user may see
+			(views/recent-changes.view.xml). The change log is not filtered by access rights, so
+			changeLog() runs without security checks, and changeSetRestrict() removes the changes the
+			user may not see, marking such a commit as incomplete. The check is the right to read the
+			own account, which every user holds (role PersonalProfile).
+		-->
+		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+			<instance class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+				<scripts>
+					<privileged-script name="changeLogOfCurrentUser"
+						command-group="Read"
+						security-object="currentUser()"
+					>
+						<parameters>
+							<parameter name="maxEntries"/>
+						</parameters>
+						<implementation>changeLog(null, $maxEntries, true, null, null, currentUser())
+							.map(cs -> changeSetRestrict($cs, currentUser()))</implementation>
+					</privileged-script>
+				</scripts>
 			</instance>
 		</config>
 	</services>

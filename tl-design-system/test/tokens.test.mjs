@@ -6,6 +6,7 @@ import { ratio, rgba, ueberlagert } from '../tools/lib/contrast.mjs';
 import { farbtonAbstand, FARBTON_ABSTAND_MIN, hexZuOklch } from '../tools/lib/color.mjs';
 import { resolve } from '../tools/resolve.mjs';
 import { diagrammReihen, pruefeReihen } from '../tools/lib/diagramm.mjs';
+import { rulesOf } from './lib/component.mjs';
 
 const lum = (hex) => hexZuOklch(hex).L;
 
@@ -37,7 +38,7 @@ test('Text und Linien erfüllen ihre Anforderung gegen die richtige Fläche', ()
 
 test('Text steht auf jeder Fläche, auf der er liegen kann', () => {
   for (const m of MODES) for (const bg of ['surface-layer', 'surface-layer-nested', 'surface-overlay',
-    'surface-interactive-hover', 'surface-interactive-selected', 'surface-interactive-active']) {
+    'surface-interactive-hover', 'surface-interactive-strong', 'surface-interactive-active']) {
     const ist = ratio(R.color[m]['text-primary'], R.color[m][bg]);
     assert.ok(ist >= 4.5, `${m}: text-primary auf ${bg} = ${ist.toFixed(2)}`);
   }
@@ -81,13 +82,39 @@ test('jede Statusbedeutung erfüllt text 4,5 und border 3,0 auf dem Grund — ei
     // status-X-text ist für den Grund (surface-base) gerechnet, nicht für die eigene
     // subtle-Fläche. Ein getönter Hinweisstreifen (background: subtle) nimmt darum
     // gewöhnlichen Text (text-primary), nicht status-X-text — das Paar
-    // status-X-text × status-X-subtle ist von der Skala nicht versprochen und wird hier
-    // nur dokumentierend berechnet, nicht erzwungen.
-    const textAufSubtle = ratio(R.color[m][`status-${s}-text`], R.color[m][`status-${s}-subtle`]);
-    void textAufSubtle; // darf unter 4,5 liegen — kein Textpaar
+    // status-X-text × status-X-subtle ist von der Skala nicht versprochen. Es liegt gerechnet bei
+    // hell 4,01–4,20, dunkel 5,26–5,70 (Stand 13.11.): knapp unter 4,5 im hellen Modus, darum kein Textpaar.
+    // Dass kein CSS es zeichnet, prüft der folgende Test; hier wird nichts berechnet, was nie geprüft würde.
 
     const sub = ratio(R.color[m]['text-primary'], R.color[m][`status-${s}-subtle`]);
     assert.ok(sub >= 4.5, `${m}: text-primary auf status-${s}-subtle = ${sub.toFixed(2)}`);
+  }
+});
+
+// Das Paar status-X-text × status-X-subtle ist nicht versprochen (Test davor, hell 4,01–4,20). Die Kombination im
+// Markup — `tl-text[data-tl-tone]` in einer getönten Pill — ist aus dem CSS nicht lesbar; was das CSS selbst
+// zeichnen kann, prüft dieser Test: keine Regel setzt status-X-text als Schrift auf einer Fläche, die status-X-subtle
+// ist. Die eine Ausnahme: das Icon der Meldung (Paar 3,0 in feedback.test, ein Icon ist kein Text).
+const AUF_SUBTLE_ERLAUBT = ['.tl-alert__icon'];
+const ohneWhere = (sel) => sel.replace(/:where\(((?:[^()]|\([^()]*\))*)\)/g, '$1');
+const teile = (sel) => ohneWhere(sel).split(/,(?![^(]*\))/).map((x) => x.trim());
+const subjekt = (teil) => teil.split(/\s*[>+~]\s*|\s+(?![^\[]*\])/).pop();
+
+test('kein Stylesheet setzt status-X-text als Schrift auf eine status-X-subtle-Fläche', () => {
+  const regeln = ['components.css', 'base.css'].flatMap((f) => rulesOf(readFileSync(new URL(`../dist/${f}`, import.meta.url), 'utf8')));
+  for (const s of ['error', 'warning', 'success', 'info']) {
+    const subtle = `var(--tl-status-${s}-subtle)`;
+    const setztSubtle = (d) => new RegExp(`(^|[;\\s])background(-color)?:\\s*${subtle.replace(/[()]/g, '\\$&')}`).test(d);
+    const ziele = regeln.filter(([, d]) => setztSubtle(d)).flatMap(([sel]) => teile(sel));
+    assert.ok(ziele.length > 0, `keine Regel tönt mit status-${s}-subtle — der Test sähe nichts`);
+    const text = new RegExp(`(^|[;\\s])color:\\s*var\\(--tl-status-${s}-text\\)`);
+    for (const [sel, d] of regeln) {
+      if (!text.test(d)) continue;
+      for (const teil of teile(sel)) {
+        const aufSubtle = setztSubtle(d) || ziele.some((z) => teil.includes(z));
+        if (aufSubtle) assert.ok(AUF_SUBTLE_ERLAUBT.includes(subjekt(teil)), `status-${s}-text auf status-${s}-subtle: ${teil}`);
+      }
+    }
   }
 });
 
@@ -203,10 +230,20 @@ test('eine Leiste ist Control-Höhe plus space-2xs oben und unten, in beiden Dic
   }
 });
 
+test('#30383: eine Zeile ist eine Rasterstufe höher als ein Control, in beiden Dichten', () => {
+  // Das Feld in der bearbeiteten Zeile steht space-2xs − border-width-sm unter der Oberkante; das ergibt ganze
+  // Pixel (3 oben, 4 unten) nur, solange size-row − size-control = space-2xs.
+  for (const d of ['normal', 'compact']) {
+    const row = parseFloat(R.density[d]['size-row']);
+    const control = parseFloat(R.density[d]['size-control']);
+    assert.equal(row - control, parseFloat(R.measure['space-2xs']), d);
+  }
+});
+
 test('Zeilenhöhen der Typo-Klassen liegen auf dem 4-px-Raster', () => {
   for (const [n, k] of Object.entries(T.type)) {
     if (n.startsWith('_')) continue;
-    const px = parseFloat(R.measure[`font-size-${k.size}`]) * 16 * k.lineHeight;
+    const px = parseFloat(R.measure[`font-size-${k.size}`]) * 16 * Number(R.measure[`font-line-height-${k.lineHeight}`]);
     assert.ok(Math.abs(px - Math.round(px)) < 0.01 && Math.round(px) % 4 === 0, `${n}: ${px}px`);
   }
 });
@@ -324,12 +361,14 @@ test('Diagrammreihen halten die Schwellen (Kontrast, Abstand, keine Bedeutungsfa
   }
 });
 
-test('Zeigen auf allen Gründen (01.10.): dunkel liegen hover, selected, active über dem Overlay', () => {
+test('Zeigen auf allen Gründen (01.10.): dunkel liegen hover, strong, active über dem Overlay', () => {
   const C = R.color.dark;
-  for (const rolle of ['surface-interactive-hover', 'surface-interactive-selected', 'surface-interactive-active']) {
+  for (const rolle of ['surface-interactive-hover', 'surface-interactive-strong', 'surface-interactive-active']) {
     assert.ok(ratio(C[rolle], C['surface-overlay']) >= 1.1, `${rolle} auf surface-overlay < 1,1`);
   }
-  assert.ok(ratio(C['border-interactive'], C['surface-interactive-selected']) >= 3.0);
+  // Zeilencursor und Zelleditor-Linie liegen auf der gewählten Zeile, gewählt und gezeigt.
+  for (const bg of ['surface-selected', 'surface-selected-hover'])
+    assert.ok(ratio(C['border-interactive'], C[bg]) >= 3.0, `border-interactive auf ${bg}`);
   assert.equal(T.measure['size-popover-min'], '{size-11}');
   assert.equal(T.measure['size-popover-max'], '{view-1}');
   assert.equal(T.measure['size-popover-content-max'], '{size-14}');
@@ -342,17 +381,17 @@ test('Zeigen auf allen Gründen (01.10.): dunkel liegen hover, selected, active 
 test('Knöpfe im Feld (06.10.): Zeigen und Drücken heben sich von surface-field ab, Drücken vom Zeigen', () => {
   for (const m of MODES) {
     const C = R.color[m];
-    const zeigen = ratio(C['surface-interactive-selected'], C['surface-field']);
-    const druecken = ratio(C['surface-interactive-active'], C['surface-interactive-selected']);
-    assert.ok(zeigen >= 1.1, `${m}: surface-interactive-selected auf surface-field = ${zeigen.toFixed(2)}, gefordert 1,1`);
-    assert.ok(druecken >= 1.1, `${m}: surface-interactive-active auf -selected = ${druecken.toFixed(2)}, gefordert 1,1`);
+    const zeigen = ratio(C['surface-interactive-strong'], C['surface-field']);
+    const druecken = ratio(C['surface-interactive-active'], C['surface-interactive-strong']);
+    assert.ok(zeigen >= 1.1, `${m}: surface-interactive-strong auf surface-field = ${zeigen.toFixed(2)}, gefordert 1,1`);
+    assert.ok(druecken >= 1.1, `${m}: surface-interactive-active auf -strong = ${druecken.toFixed(2)}, gefordert 1,1`);
   }
   // Der Befund: die Zeigen-Stufe des Ghost-Knopfs verschwindet hell auf dem Feld.
   assert.ok(ratio(R.color.light['surface-interactive-hover'], R.color.light['surface-field']) < 1.1);
 });
 
 test('Knöpfe im Feld (06.10.): der Entfernen-Knopf im Chip hebt sich auf jeder der 14 Pillenflächen ab', () => {
-  const pillen = ['surface-interactive-selected', 'surface-brand-subtle',
+  const pillen = ['surface-interactive-strong', 'surface-brand-subtle',
     ...['error', 'warning', 'success', 'info'].map((s) => `status-${s}-subtle`),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => `category-${k}-subtle`)];
   assert.equal(pillen.length, 14);
@@ -398,11 +437,45 @@ test('das Status-Gate meldet den verworfenen Tausch (dunkel Rand und Fläche bei
     ['dark/error: {red-35} trägt status-error-border und status-error-surface']);
 });
 
-test('hell: Hilfetext steht auch auf der ausgewählten Zeile (09.10., Hendrik)', () => {
-  // Dunkel verfehlen text-helper (3,64) und text-secondary (4,27) dieses Paar noch; entschieden wird dort,
-  // wenn ein Nebentext in einer ausgewählten Zeile gebraucht wird (docs/migration/altlast.md „Offen nach 3b“).
-  const ist = ratio(R.color.light['text-helper'], R.color.light['surface-interactive-selected']);
-  assert.ok(ist >= 4.5, `hell: text-helper auf surface-interactive-selected = ${ist.toFixed(2)}`);
+test('Hilfetext, Nebentext und Link stehen auch auf der ausgewählten Zeile, gewählt und gezeigt (09.10., Hendrik)', () => {
+  // Seit UI-Durchgang 1 in beiden Modi: die dunkle Fläche `surface-selected` liegt auf blue-72, damit die gezeigte
+  // Stufe (blue-69) den Hilfetext noch trägt.
+  for (const m of MODES) for (const bg of ['surface-selected', 'surface-selected-hover']) for (const fg of ['text-helper', 'text-secondary', 'text-link']) {
+    const ist = ratio(R.color[m][fg], R.color[m][bg]);
+    assert.ok(ist >= 4.5, `${m}: ${fg} auf ${bg} = ${ist.toFixed(2)}`);
+  }
+  // Gewählt und gezeigt unterscheiden sich sichtbar.
+  for (const m of MODES)
+    assert.ok(ratio(R.color[m]['surface-selected'], R.color[m]['surface-selected-hover']) >= 1.05, `${m}: selected gegen selected-hover`);
   assert.ok(ratio(R.color.light['text-secondary'], R.color.light['surface-base'])
     > ratio(R.color.light['text-helper'], R.color.light['surface-base']), 'Hilfetext nicht heller als Nebentext');
+});
+
+test('Auswahl hat eigene Rollen, der alte Name ist weg', () => {
+  for (const mode of ['light', 'dark']) {
+    for (const r of ['surface-selected', 'surface-selected-hover', 'border-selected', 'surface-interactive-strong'])
+      assert.ok(T.color[mode][r], `${mode}: ${r}`);
+    assert.equal(T.color[mode]['surface-interactive-selected'], undefined);
+    for (const r of ['surface-selected', 'surface-layer-muted'])
+      assert.ok(ratio(R.color[mode][r], R.color[mode]['surface-layer']) >= 1.1, `${mode}: ${r} gegen surface-layer`);
+  }
+});
+
+test('Typo-Klasse overline: Größe, Gewicht und Zeilenhöhe wie label, Sperrung 0.04em', () => {
+  const o = T.type.overline;
+  assert.ok(o, 'overline fehlt');
+  for (const k of ['family', 'size', 'weight', 'lineHeight']) assert.equal(o[k], T.type.label[k], k);
+  assert.equal(R.measure[`font-letter-spacing-${o.tracking}`], '0.04em');
+  assert.ok(readFileSync(new URL('../dist/base.css', import.meta.url), 'utf8').includes('.tl-type-overline {'));
+});
+
+test('Login-Hintergrund: Halbton-Rollen, Dauern und Maße sind Referenzen', () => {
+  for (const m of MODES) for (const rolle of ['surface-halftone', 'surface-halftone-strong'])
+    assert.match(T.color[m][rolle] ?? '', /^\{blue-\d+\}$/, `${m}.${rolle}`);
+  assert.equal(T.measure['duration-ripple'], '{dur-5}');
+  assert.equal(P.motion['dur-5'], '1800ms');
+  assert.equal(T.measure['size-halftone-step'], '{size-4}');
+  assert.equal(T.measure['size-halftone-glow'], '{height-5}');
+  assert.equal(T.measure['size-login-logo'], '{size-8}');
+  assert.equal(T.measure['size-login-wordmark'], '{size-4}');
 });

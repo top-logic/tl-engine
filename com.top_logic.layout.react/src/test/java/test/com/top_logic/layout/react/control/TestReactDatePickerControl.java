@@ -32,11 +32,13 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.DatePickerState;
 import com.top_logic.layout.react.state.DatePickerState.Precision;
 import com.top_logic.layout.react.state.FieldState;
+import com.top_logic.layout.react.state.TypingFieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
  * Tests that {@link ReactDatePickerControl} edits a time of day with the precision its display
- * format writes: a field whose display format writes seconds edits seconds.
+ * format writes: a field whose display format writes seconds edits seconds. And that it holds a
+ * typed value back until the field is left, commits edits, and states whether it may be emptied.
  */
 public class TestReactDatePickerControl extends TestCase {
 
@@ -202,6 +204,59 @@ public class TestReactDatePickerControl extends TestCase {
 			DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, Locale.GERMANY)));
 	}
 
+	/**
+	 * A typed point in time is held back until the field is left or Enter is pressed: a date typed
+	 * segment by segment passes through values nobody meant.
+	 */
+	public void testSendsValueOnBlur() {
+		for (Kind kind : Kind.values()) {
+			DateControl field = control(kind, format("dd.MM.yyyy HH:mm"), null);
+
+			assertEquals(kind.name(), Boolean.TRUE, field.sendValueOnBlur());
+		}
+	}
+
+	/**
+	 * A date field finishes an edit with a gesture of its own and reports it once a commit listener
+	 * is set.
+	 */
+	public void testCommitsEdits() {
+		DateControl field = control(Kind.DATE, format("dd.MM.yyyy"), null);
+		assertTrue(field.commitsEdits());
+		assertFalse(Boolean.TRUE.equals(field.commitEdits()));
+
+		field.setCommitListener(value -> {});
+
+		assertEquals(Boolean.TRUE, field.commitEdits());
+
+		field.setCommitListener(null);
+
+		assertEquals(Boolean.FALSE, field.commitEdits());
+	}
+
+	/**
+	 * A field that is not mandatory states so to the client, which offers to empty it; a mandatory
+	 * one states that it must hold a value. The state follows the model when the mandatory flag
+	 * changes. The same holds for a date, a time of day and both.
+	 */
+	public void testStatesWhetherItMayBeEmptied() {
+		for (Kind kind : Kind.values()) {
+			DateControl optional = control(kind, format("dd.MM.yyyy HH:mm"), moment());
+			assertEquals(kind.name(), Boolean.FALSE, optional.mandatory());
+
+			model(optional).setMandatory(true);
+			assertEquals(kind.name(), Boolean.TRUE, optional.mandatory());
+
+			AbstractFieldModel mandatoryModel = new AbstractFieldModel(moment());
+			mandatoryModel.setMandatory(true);
+			DateControl mandatory = controlOf(kind, format("dd.MM.yyyy HH:mm"), mandatoryModel);
+			assertEquals(kind.name(), Boolean.TRUE, mandatory.mandatory());
+
+			mandatoryModel.setMandatory(false);
+			assertEquals(kind.name(), Boolean.FALSE, mandatory.mandatory());
+		}
+	}
+
 	private static SimpleDateFormat format(String pattern) {
 		SimpleDateFormat result = new SimpleDateFormat(pattern, Locale.ROOT);
 		result.setTimeZone(ThreadContext.getTimeZone());
@@ -213,9 +268,13 @@ public class TestReactDatePickerControl extends TestCase {
 	}
 
 	private static DateControl control(Kind kind, DateFormat displayFormat, Date value) {
+		return controlOf(kind, displayFormat, new AbstractFieldModel(value));
+	}
+
+	private static DateControl controlOf(Kind kind, DateFormat displayFormat, FieldModel model) {
 		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(),
 			new ReactWindowRegistry("test"));
-		return new DateControl(context, new AbstractFieldModel(value), kind, displayFormat);
+		return new DateControl(context, model, kind, displayFormat);
 	}
 
 	/**
@@ -237,6 +296,18 @@ public class TestReactDatePickerControl extends TestCase {
 
 		Object precision() {
 			return getState(DatePickerState.PRECISION__PROP);
+		}
+
+		Object sendValueOnBlur() {
+			return getState(TypingFieldState.SEND_VALUE_ON_BLUR__PROP);
+		}
+
+		Object commitEdits() {
+			return getState(TypingFieldState.COMMIT_EDITS__PROP);
+		}
+
+		Object mandatory() {
+			return getState(FieldState.MANDATORY__PROP);
 		}
 
 		void type(String text) {

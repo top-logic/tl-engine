@@ -68,12 +68,26 @@ public interface ColumnDeclaration {
 	}
 
 	/**
+	 * The names of the columns this declaration contributes that the table leaves out in the
+	 * compact display, on a phone.
+	 *
+	 * <p>
+	 * Empty (default) for a declaration whose columns are shown on a phone as well.
+	 * </p>
+	 */
+	default List<String> hiddenWhenCompact() {
+		return List.of();
+	}
+
+	/**
 	 * The columns this declaration contributes, in display order.
 	 *
 	 * <p>
-	 * Every {@link #declaredNames() declared name} is resolved to a column, except one the access
-	 * rights of the current user withhold (e.g. a column of an attribute the user may read on no
-	 * row). Which columns are withheld is therefore the difference of both, see
+	 * Every {@link #declaredNames() declared name} is resolved to a column. A column the access
+	 * rights of the current user may withhold (a column of an attribute whose read grant of its own
+	 * lists no role the user holds; the read right on the row type never withholds a column) states so by its {@link ColumnSetup#released()} condition, so that it appears once
+	 * the user gains the right. A declaration may also leave out a name it does not resolve for the
+	 * current user at all; that column is withheld for good, see
 	 * {@link ColumnDeclarations#withheld(java.util.Collection, List)}.
 	 * </p>
 	 *
@@ -84,12 +98,14 @@ public interface ColumnDeclaration {
 
 	/**
 	 * The channels the functions of this declaration read, in addition to the row - the ones
-	 * computing the cells and the ones of its filter alike.
+	 * computing the cells, the ones of its filter and the ones deciding whether its columns
+	 * {@link ColumnSetup#exists() exist} alike.
 	 *
 	 * <p>
-	 * What the columns show or filter follows these channels: the columns are built again whenever
-	 * one of them changes, even where the rows stay the same. Empty (default) for a declaration
-	 * whose columns read nothing but the row.
+	 * The table follows these channels: a change of one of them builds the cells again and filters
+	 * the rows anew, even where the rows stay the same, and makes a column appear or disappear
+	 * whose existence condition reads it, see {@link ColumnExistence}. Empty (default) for a
+	 * declaration whose columns read nothing but the row.
 	 * </p>
 	 */
 	default List<InputRef> inputs() {

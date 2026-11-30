@@ -1,5 +1,5 @@
 ---
-description: Read before designing or implementing the Discover right of the model based security - the specification of an object-level right weaker than Read that makes an object visible (in references, enumerations, option lists, with its label) without exposing its attributes, the filtering of every object source in TL-Script and the UI, the checks on inputs, and the parent-path example Root -> A -> B -> C.
+description: Read before designing or implementing the Discover right of the model based security - the specification of an object-level right weaker than Read that makes an object visible (in references, enumerations, option lists, with its label) without exposing its attributes, the filtering of every object source in TL-Script and the UI, the checks on inputs, the masking of object links and mentions in a formatted text (TLObjectLinkUtil.maskLinks), and the parent-path example Root -> A -> B -> C.
 order: 21
 ---
 
@@ -51,7 +51,8 @@ A user holding `Discover` on an object
 - sees the object's **label**,
 - can select the object and set it as the value of a reference (see R7).
 
-`Discover` alone does **not** make any attribute readable.
+`Discover` alone does **not** make any attribute readable, except the discover attributes of the
+object's type (R3a).
 
 ### R2 - every right implies `Discover`
 
@@ -77,6 +78,21 @@ A role may read `A#bs` without being able to read any other attribute of `A`, an
 `Person#password` stays restricted to its own roles. By R2, a role holding an attribute right holds
 `Discover` on the object.
 
+### R3a - discover attributes are readable with `Discover`
+
+The class entry of a type may name **discover attributes** (`discover-attributes`, ticket #30430). An
+attribute is then readable for a user in this order:
+
+1. If the attribute has its own grants for `Read` (R3), they decide.
+2. Otherwise, if the attribute is a discover attribute of the object's type, `Discover` on the object
+   decides.
+3. Otherwise the class right `Read` decides.
+
+Only reading is extended; writing stays with R3. The setting applies to the type and its
+specializations, a specialization may replace it. The target of a discover attribute that is a
+reference is still filtered (R4) or masked (R11) unless the user may discover it. The configuration
+syntax is described in [the access configuration article](doc:access-configuration).
+
 ### R4 - every object source filters for `Discover`
 
 In a secured evaluation, every object source delivers only the objects the user holds `Discover`
@@ -96,12 +112,16 @@ alike:
 A filter on `all(...)` is compiled into the database query for an access on the query root only if,
 for the owner type of the accessed attribute and its concrete specializations, every role holding
 `Discover` also holds `Read`, no access parent is configured, no singleton of these types has grants
-of its own and the attribute has no read grant of its own. An access to a reference attribute on the root is never compiled; otherwise the filter is
-interpreted.
+of its own and the attribute has no read grant, neither for its owner type nor for one of its
+specializations. An access to a reference attribute on the root is never compiled; otherwise the filter is
+interpreted. Discover attributes (R3a) need no condition of their own: when every role holding `Discover`
+also holds `Read`, they are readable for exactly the users who may read the class.
 
-Model elements (types, attributes, modules, the classifiers of an enumeration) are discoverable for
-every user: they are meta-data, not business objects, so they are neither filtered nor masked, and
-setting an enumeration attribute to a classifier passes the check of R7. A form field showing the value of a
+Model elements (types, attributes, modules, the classifiers of an enumeration) and the values of
+their attributes are discoverable and readable for every user, without a grant on `tl.model`: they are meta-data, not business objects, so
+they are neither filtered nor masked, the value of an enumeration attribute of a readable object
+reaches every reader of the attribute completely, and setting an enumeration attribute to a
+classifier passes the check of R7. Modifying, creating and deleting a model element stays protected. A form field showing the value of a
 reference attribute masks instead of filtering, see R11.
 
 The security filter report (`SecurityFilterReport`, the diagnostic for hidden rows) records only the
@@ -228,15 +248,64 @@ unreadable boolean is no unchecked checkbox, an unreadable reference no empty ce
 - The value is not read; the cell holds a marker instead of the empty value of the attribute.
 - The cell is not editable, even for a user holding `Write` on the attribute.
 - Sorting, filtering and export see only the placeholder: an unreadable cell sorts after every
-  value, matches no filter criterion on a value, is found by the table search only through the
-  placeholder text, and is exported as the placeholder.
+  value in both directions, matches no filter criterion on a value, is found by the table search
+  only through the placeholder text, and is exported as the placeholder.
 - An embedded column whose path passes a reference the user may not read shows the placeholder as
   well.
-- A column whose attribute the user may read on no row is not offered at all.
+- A column is not offered at all only when its attribute has a `Read` grant of its own that lists
+  no role the user holds: the column would be empty in every row. The `Read` grant of the type never
+  withholds a column; it decides which rows the table shows.
 - Exception: a column built by a column provider of the application (`ColumnProvider`) shows and
   searches the cell by the placeholder, but its own sort and filter see the cell as empty - the
   provider is given the readable values only.
 - Form fields are not affected: a field of an attribute the user may not read is hidden.
+
+### R11b - object links in a formatted text are masked elements
+
+A formatted text (`tl.model.wysiwyg:Html`, `tl.model.i18n:I18NHtml`) stores each link to an object
+as an object link `<a class="tlObject" href="...">label</a>`, also a mention of an object. The
+label is a copy, written when the link was made, and the `href` holds the identity of the object.
+An object link follows the rules for a masked element (R11):
+
+- For an object the user may not discover, the client receives the placeholder (`*****`) in the
+  place of the link: no label, no link and no identity. A link whose `href` names no existing
+  object is masked as well, for every user, so that the placeholder does not tell whether a hidden
+  object exists.
+- Following a link to such an object gives the answer of a link to an object that does not exist.
+  So a link written by hand does not tell whether the object exists or where it is displayed.
+- The stored text keeps its form. A user who edits the text keeps each masked link that the user
+  does not delete: the editor gives each placeholder a token of its own and puts the stored link
+  back when the text is saved. A token is a random value that no other editor hands out. It is
+  valid for the object whose text the editor shows: the editor forgets its tokens when it shows
+  the text of another object. An editor of a value that is no attribute of an object forgets its
+  tokens when the server sets another value. A deleted placeholder deletes the link, a moved one moves it, and a copy
+  in the same text copies it. A placeholder whose token the editor did not hand out for the text it
+  shows brings in no link. Markup that a command inserts at the cursor is masked in the same way,
+  with fresh tokens.
+- The outputs derived from the text for the user are masked as well: the preview where the
+  editor has no room, the text of an inherited value, the display of an HTML property of a
+  configuration that cannot be edited, the text of a table cell of the React view layer (which the
+  cell is sorted, filtered, searched and exported by), the PDF and the Excel export, and every
+  other display of the label of the text.
+- The string conversion of a formatted text in TL-Script follows the security of the script
+  (R12). A secured script gets the placeholder for a link to an object that its user may not
+  discover and for a link to an object that does not exist; like every result of a secured
+  script, the result depends on the user (R6). An unsecured script gets the text as it is stored,
+  so that a value that it stores does not depend on the user who started it. The value of the
+  attribute itself is not masked: `htmlSource()` gives the stored source in every script.
+- An agent run reads a formatted text in a tool result with each link to an object that the
+  account of the run may not read masked, as the run reads no other trace of such an object.
+
+One function applies the rule: `TLObjectLinkUtil.maskLinks` (with `restoreLinks` for the editor).
+The React editor, the derived outputs and the label of a formatted text (its label provider) call
+it. The label masks by default, so that every display of it masks. Only a computation on behalf of
+the system gets the stored text: an unsecured TL-Script evaluation, which sets this mode for its
+duration (`DiscoverRight.computeForUser`).
+
+Not yet covered: the display and the editor of a formatted text in the classic UI (#30517), an
+object link that a client writes by hand into the stored text (#30518), the full-text index and the
+tables of the classic UI (#30543), and the view element `<html>` and the REST services that give a
+formatted text that a script computes (#30544).
 
 ### R12 - secured and unsecured script kinds
 
@@ -245,8 +314,8 @@ Whether a script is evaluated secured is decided by its kind, not by the script 
 | Unsecured (on behalf of the system) | Secured (on behalf of the user) |
 |---|---|
 | derived attributes (`AttributeByExpression`, `AttributeValueLocatorByExpression`) | option lists (`OptionsByExpression`, `TreeOptionsByExpression`, `DefaultSelectionProviderByExpression`, `CreateTypeOptionsByExpression`) |
-| constraints, including uniqueness checks (`ConstraintCheckByExpression`, `DeleteConstraintByExpression`) | default values (`DefaultByExpression`) |
-| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`) | executability (`ExecutabilityByExpression`) |
+| constraints, including uniqueness checks (`ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
+| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`) | executability (`ExecutabilityByExpression`) |
 | role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`) | process initialisation (`ProcessInitializerByExpression`) |
 | lock strategies (`LockStrategyByExpression`) | scripts in layouts and views, commands, the script console |
 | BPE execution, scheduled tasks (`ScriptTask`), migration scripts, message consumers | tooltips and titles (`TooltipProviderByExpression`, `TitleByExpression`, the tooltip script of `LabelByExpression`) |
@@ -260,7 +329,12 @@ Rules for the individual kinds:
 
 - **Labels are computed unsecured.** By R1 the label belongs to `Discover`; a secured label script
   reading `A#name` would deliver an empty label for a user holding only `Discover` on `A`.
-  *Before this change, label scripts were evaluated secured.*
+
+  The header label of a dynamic table column is a label as well and is computed unsecured like a
+  `LabelProviderByExpression`: the `column-label` of `<dynamic-columns>`, the `columnLabel` of
+  `DynamicColumnProviderByExpression` and the `dynamicColumnLabel` of
+  `ComputedColumnProviderByExpression`. Which columns exist, their cell values and their tooltips
+  are still computed secured, so a column exists only for an object the user may discover.
 - **Tooltips and titles are computed secured.** Only the label belongs to `Discover` (R1). A tooltip
   or title script typically shows attribute values (a budget, a description) and would disclose them
   to a user holding only `Discover`.
@@ -384,11 +458,18 @@ as the value of a reference (R7).
 
 ## Consequences
 
-- **Scope: the React view layer.** The user interface part of this specification (R4, R8, R11, R11a) is
-  implemented for the React view layer. The classic layout UI does not check attribute rights; its
-  script based providers deliver the discoverable (not only the readable) objects, so a table there
-  shows all column values of a row the user may only discover. An application using model based
-  security with `Discover`-only roles must use the React view layer for such types.
+- **Scope: forms of both user interfaces, tables of the React view layer.** The forms of the React
+  view layer and of the classic layout UI implement R4, R7 and R11 with the same layer (R8):
+  `DiscoverRight` restricts values and checks the new targets of a reference on save,
+  `DiscoverableOptions` restricts the option lists (also those of a Java option generator), and in
+  the classic UI a reference field shows undiscoverable elements by the placeholder
+  (`SelectFieldUtils.setMaskUndiscoverable`, `MaskedValues`) in every presentation: selection,
+  dropdown, select dialogs, read-only display and text input. In a tree of options, an
+  undiscoverable node hides its subtree. The table cells of R11a are implemented for the React view
+  layer. The classic layout UI does not check attribute rights in tables; its script based providers
+  deliver the discoverable (not only the readable) objects, so a table there shows all column values
+  of a row the user may only discover. An application using model based security with
+  `Discover`-only roles must use the React view layer for such tables.
 
 - **The guarantee depends on every object source filtering.** Every source - including script
   functions of applications - must use the common layer (R8). The input checks (R5) stay as a second

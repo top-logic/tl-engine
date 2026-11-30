@@ -25,7 +25,7 @@ import com.top_logic.ai.a2a.protocol.A2AJson;
 import com.top_logic.ai.a2a.protocol.ArtifactRef;
 import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.a2a.protocol.TaskState;
-import com.top_logic.tl.ai.tool.api.UntrustedEnvelope;
+import com.top_logic.ai.tool.api.UntrustedEnvelope;
 
 /**
  * One exchange of a local agent with a remote A2A agent: send a message (a new one, or the answer to
@@ -257,10 +257,12 @@ public final class RemoteExchange {
 		outcome._agent = agent.name();
 		outcome._contextId = Json.str(message, "contextId");
 		outcome._taskId = Json.str(message, "taskId");
+		// Before the observers learn of the message: a card that names no allowed address sends nothing.
+		String endpoint = _agents.endpoint(agent);
 		observe(A2AExchange.Kind.MESSAGE_SENT, outcome, message);
 
 		long start = System.currentTimeMillis();
-		_agents.client().stream(_agents.endpoint(agent), agent.credentials(), "SendStreamingMessage",
+		_agents.client().stream(endpoint, agent.credentials(), "SendStreamingMessage",
 			Json.map("message", message), follower(outcome, agent), _waitMillis, _cancelled);
 		outcome._waitedSeconds = (System.currentTimeMillis() - start) / 1000;
 

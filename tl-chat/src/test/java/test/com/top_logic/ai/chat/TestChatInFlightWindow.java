@@ -20,8 +20,8 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
-import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.ChatTranscripts;
+import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
@@ -33,22 +33,22 @@ import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-import com.top_logic.tl.ai.core.agent.StopReason;
-import com.top_logic.tl.ai.core.agent.event.AgentEvent;
-import com.top_logic.tl.ai.core.cost.Money;
-import com.top_logic.tl.ai.core.execution.AgentExecutionStore;
-import com.top_logic.tl.ai.core.message.TokenUsage;
-import com.top_logic.tl.ai.core.session.ConversationLog;
-import com.top_logic.tl.ai.core.session.ConversationLogListener;
-import com.top_logic.tl.ai.core.session.Part;
-import com.top_logic.tl.ai.core.session.Turn;
-import com.top_logic.tl.ai.tool.api.ToolMode;
+import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.cost.Money;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogListener;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.Turn;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -274,7 +274,7 @@ public class TestChatInFlightWindow extends BasicTestCase {
 		windowB.getSessionManager().switchSession(chatId(), nina);
 		try (Watcher b = watch(windowB, nina)) {
 			assertEquals("The window showing the chat is what the answer is addressed to.",
-				List.of(b), ChatEventHandlerRegistry.findForSession(nina, chatId(), null));
+				List.of(b), ChatEventHandlerRegistry.findViewers(chatId(), null));
 		}
 	}
 
@@ -303,8 +303,8 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	public void testWithNobodyAttachedTheRunsOwnWindowIsTheAddress() {
 		Watcher own = new Watcher(_windowA, nina);
 
-		assertEquals(List.of(own), ChatEventHandlerRegistry.findForSession(nina, chatId(), own));
-		assertEquals(List.of(), ChatEventHandlerRegistry.findForSession(nina, chatId(), null));
+		assertEquals(List.of(own), ChatEventHandlerRegistry.findViewers(chatId(), own));
+		assertEquals(List.of(), ChatEventHandlerRegistry.findViewers(chatId(), null));
 	}
 
 	/**
@@ -352,7 +352,7 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			assertEquals("A window showing no chat of this run.", List.of(), elsewhere._seen);
 		}
 		assertEquals("A closed window is not addressed any more.",
-			List.of(), ChatEventHandlerRegistry.findStreamTargets(_windowA, nina, chatId()));
+			List.of(), ChatEventHandlerRegistry.findStreamTargets(_windowA, chatId()));
 	}
 
 	/**

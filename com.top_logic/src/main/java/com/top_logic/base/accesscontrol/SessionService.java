@@ -47,6 +47,9 @@ import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.HistoryManager;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.UpdateEvent;
@@ -60,13 +63,13 @@ import com.top_logic.util.TLContext;
  * Holds and manages the currently active user sessions.
  * 
  * <p>
- * When an {@link Person account} is deleted, all its sessions are terminated. This happens
- * independently of the way the account is deleted and also for deletions made on another cluster
- * node.
+ * When an {@link Person account} is deleted or {@link Person#isLocked() locked}, all its sessions
+ * are terminated. This happens independently of the way the account is changed and also for
+ * changes made on another cluster node. A locked account cannot log in at all.
  * </p>
  * 
  * @implNote The service listens for commits of the {@link PersistencyLayer#getKnowledgeBase()
- *           default knowledge base}. Sessions of deleted persons are terminated with
+ *           default knowledge base}. Sessions of deleted and locked persons are terminated with
  *           {@link #terminateSession(String)} in a background task of the {@link SchedulerService},
  *           because ending a session announces the logout to the {@link UserEventListener}s, which
  *           may commit changes themselves; committing is not allowed while a commit is announced
@@ -167,12 +170,12 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	private final Map<String, Registration> _sessionMap = new ConcurrentHashMap<>(100);
 
 	/**
-	 * {@link UpdateListener} terminating the sessions of deleted {@link Person}s.
+	 * {@link UpdateListener} terminating the sessions of deleted and locked {@link Person}s.
 	 */
-	private final UpdateListener _personDeletionListener = this::handleUpdate;
+	private final UpdateListener _accountListener = this::handleUpdate;
 
 	/**
-	 * The {@link KnowledgeBase} {@link #_personDeletionListener} is registered at.
+	 * The {@link KnowledgeBase} {@link #_accountListener} is registered at.
 	 */
 	private KnowledgeBase _kb;
 
@@ -324,25 +327,30 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	}
 
 	/**
-	 * Terminates the sessions of all {@link Person}s deleted in the given commit.
+	 * Terminates the sessions of all {@link Person}s deleted or {@link Person#isLocked() locked} in
+	 * the given commit.
 	 */
 	private void handleUpdate(KnowledgeBase sender, UpdateEvent event) {
-		Set<ObjectKey> deletedKeys = event.getDeletedObjectKeys();
-		if (deletedKeys.isEmpty() || _sessionMap.isEmpty()) {
+		if (_sessionMap.isEmpty()) {
 			return;
 		}
 
-		Set<ObjectKey> deletedPersons = new HashSet<>();
-		for (ObjectKey key : deletedKeys) {
-			if (Person.OBJECT_NAME.equals(key.getObjectType().getName())) {
-				deletedPersons.add(key);
+		Set<ObjectKey> endedAccounts = new HashSet<>();
+		for (ObjectKey key : event.getDeletedObjectKeys()) {
+			if (isPerson(key)) {
+				endedAccounts.add(key);
 			}
 		}
-		if (deletedPersons.isEmpty()) {
+		for (Map.Entry<ObjectKey, KnowledgeItem> update : event.getUpdatedObjects().entrySet()) {
+			if (isPerson(update.getKey()) && isLocked(update.getValue())) {
+				endedAccounts.add(update.getKey());
+			}
+		}
+		if (endedAccounts.isEmpty()) {
 			return;
 		}
 
-		List<String> sessionIds = sessionIdsOf(deletedPersons);
+		List<String> sessionIds = sessionIdsOf(endedAccounts);
 		if (sessionIds.isEmpty()) {
 			return;
 		}
@@ -353,10 +361,19 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 					try {
 						terminateSession(sessionId);
 					} catch (RuntimeException ex) {
-						Logger.error("Failed to terminate session of deleted user.", ex, SessionService.class);
+						Logger.error("Failed to terminate session of deleted or locked user.", ex,
+							SessionService.class);
 					}
 				}
 			}));
+	}
+
+	private static boolean isPerson(ObjectKey key) {
+		return Person.OBJECT_NAME.equals(key.getObjectType().getName());
+	}
+
+	private static boolean isLocked(KnowledgeItem item) {
+		return item.isAlive() && item.getWrapper() instanceof Person account && account.isLocked();
 	}
 
 	private SessionInfo info(String sessionId) {
@@ -545,6 +562,13 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * </p>
 	 *
 	 * <p>
+	 * All sub-sessions receiving the user and the current interaction are moved to the current
+	 * revision of the knowledge base before the account is checked, and read at it afterwards.
+	 * They see everything committed before or during the login, including an account created or
+	 * changed by the login itself.
+	 * </p>
+	 *
+	 * <p>
 	 * As protection against session fixation, the session ID is changed with
 	 * {@link HttpServletRequest#changeSessionId()}. The session stays registered under the new ID
 	 * with the given user, and the login is announced to the {@link UserEventListener}s under the
@@ -567,6 +591,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * @param aUser
 	 *        The user to log in.
 	 * @return The session of the request.
+	 * @throws Login.AccountLockedException
+	 *         If the user is {@link Person#isLocked() locked}. The session is left unchanged.
 	 */
 	@FrameworkInternal
 	public HttpSession loginUser(HttpServletRequest request, HttpServletResponse response, Person aUser) {
@@ -586,6 +612,13 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * </p>
 	 *
 	 * <p>
+	 * The sub-session receiving the user and the current interaction are moved to the current
+	 * revision of the knowledge base before the account is checked, and read at it afterwards.
+	 * They see everything committed before or during the login, including an account created or
+	 * changed by the login itself.
+	 * </p>
+	 *
+	 * <p>
 	 * The session ID is changed and the logout and login are announced as for
 	 * {@link #loginUser(HttpServletRequest, HttpServletResponse, Person)}: the session and its other
 	 * windows continue.
@@ -597,7 +630,9 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * </p>
 	 *
 	 * <p>
-	 * Whether the user may log in at all (e.g. in maintenance mode) is checked by the caller.
+	 * Whether the user may log in at all (e.g. in maintenance mode) is checked by the caller, see
+	 * {@link Login#checkMayLogIn(Person)}. Only a {@link Person#isLocked() locked} user is refused
+	 * here as well.
 	 * </p>
 	 *
 	 * @param request
@@ -611,6 +646,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * @throws IllegalStateException
 	 *         If the session of the request is registered, but the current interaction has no
 	 *         sub-session of that session installed.
+	 * @throws Login.AccountLockedException
+	 *         If the user is {@link Person#isLocked() locked}. The session is left unchanged.
 	 */
 	public HttpSession loginUserInWindow(HttpServletRequest request, HttpServletResponse response, Person user) {
 		return login(request, response, user, this::assignToWindow);
@@ -618,6 +655,13 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 
 	/**
 	 * Logs the given user in, changing the ID of an existing session.
+	 *
+	 * <p>
+	 * For a session that is registered with this service, the sub-sessions receiving the user and
+	 * the current interaction are moved to the current revision before the account is checked, so
+	 * that an account created or changed by the login itself is read at a revision that contains
+	 * it.
+	 * </p>
 	 *
 	 * @param assignment
 	 *        Sets the user in a session that is registered with this service.
@@ -630,18 +674,21 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 
 		HttpSession session = request.getSession(false);
 		if (session == null) {
+			Login.checkNotLocked(user);
 			return getNewSessionForUser(request, response, user);
 		}
 
 		String oldId = session.getId();
 		Registration registration = _sessionMap.get(oldId);
 		if (registration == null) {
+			Login.checkNotLocked(user);
 			request.changeSessionId();
 			return getNewSessionForUser(request, response, user);
 		}
 
 		TLSessionContext sessionContext = registration.context();
 		Runnable setUser = assignment.prepare(sessionContext, user);
+		Login.checkNotLocked(user);
 
 		sendEvent(oldId, registration.info().getUser(), user, UserEvent.EventType.LOGGED_OUT);
 
@@ -663,10 +710,16 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	private interface UserAssignment {
 
 		/**
-		 * Checks whether the given user can be set in the given session.
+		 * Checks whether the given user can be set in the given session and moves the sub-sessions
+		 * receiving the user and the current interaction to the current revision.
 		 *
-		 * @return The operation setting the user in the sub-sessions, executed after the session ID
-		 *         has changed.
+		 * <p>
+		 * The move happens before the account of the user is read, so that an account created or
+		 * changed by the login itself is visible to the check and to the sub-sessions.
+		 * </p>
+		 *
+		 * @return The operation setting the user in the sub-sessions, executed after the account
+		 *         has been checked and the session ID has changed.
 		 */
 		Runnable prepare(TLSessionContext sessionContext, Person user);
 
@@ -674,9 +727,18 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 
 	/**
 	 * {@link UserAssignment} setting the user in all sub-sessions of the session and in the
-	 * sub-session of the current interaction.
+	 * sub-session of the current interaction, which read at the current revision afterwards.
 	 */
 	private Runnable assignToSession(TLSessionContext sessionContext, Person user) {
+		for (TLSubSessionContext subSession : sessionContext.getSubSessions().values()) {
+			HistoryUtils.moveToCurrentRevision(subSession);
+		}
+		InteractionContext currentInteraction = ThreadContextManager.getInteraction();
+		if (currentInteraction != null
+			&& currentInteraction.getSubSessionContext() instanceof TLSubSessionContext currentSubSession) {
+			moveToCurrentRevision(currentSubSession);
+		}
+
 		return () -> {
 			for (TLSubSessionContext subSession : sessionContext.getSubSessions().values()) {
 				subSession.setPerson(user);
@@ -701,7 +763,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	}
 
 	/**
-	 * {@link UserAssignment} setting the user in the sub-session of the current interaction only.
+	 * {@link UserAssignment} setting the user in the sub-session of the current interaction only,
+	 * which reads at the current revision afterwards.
 	 *
 	 * @throws IllegalStateException
 	 *         If the current interaction has no sub-session of the given session installed.
@@ -712,7 +775,18 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		if (!(subSession instanceof TLSubSessionContext window) || window.getSessionContext() != sessionContext) {
 			throw new IllegalStateException("No window of the session installed in the current interaction.");
 		}
+		moveToCurrentRevision(window);
 		return () -> window.setPerson(user);
+	}
+
+	/**
+	 * Moves the sub-session of the current interaction and the interaction itself to the current
+	 * revision, also if the interaction has already read at an older revision.
+	 */
+	private static void moveToCurrentRevision(TLSubSessionContext currentSubSession) {
+		HistoryManager hm = PersistencyLayer.getKnowledgeBase().getHistoryManager();
+		HistoryUtils.updateSessionAndInteractionRevision(hm, currentSubSession,
+			HistoryUtils.moveToCurrentRevision(currentSubSession));
 	}
 
 	/**
@@ -986,13 +1060,13 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	protected void startUp() {
 		super.startUp();
 		_kb = PersistencyLayer.getKnowledgeBase();
-		_kb.addUpdateListener(_personDeletionListener);
+		_kb.addUpdateListener(_accountListener);
 	}
 
 	@Override
 	protected void shutDown() {
 		if (_kb != null) {
-			_kb.removeUpdateListener(_personDeletionListener);
+			_kb.removeUpdateListener(_accountListener);
 			_kb = null;
 		}
 		/* The HTTP sessions are invalidated, not only removed: their contexts hold objects of the

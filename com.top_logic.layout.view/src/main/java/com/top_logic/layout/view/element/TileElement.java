@@ -22,9 +22,9 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileAction;
+import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileContent;
 import com.top_logic.layout.react.control.layout.TileWidth;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
@@ -62,14 +62,14 @@ import java.util.List;
  * </p>
  */
 @InApp
-public class TileElement implements UIElement {
+public class TileElement implements TileDeclaration {
 
 	/**
 	 * Configuration for {@link TileElement}.
 	 */
 	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-postcard")
-	public interface Config extends UIElement.Config, WithAccessControl {
+	public interface Config extends TileDeclaration.Config, WithAccessControl, WithVisibility {
 
 		/** Configuration tag of a {@link TileElement}. */
 		String TAG_NAME = "tile";
@@ -188,6 +188,8 @@ public class TileElement implements UIElement {
 
 	private final UnitAccess _access;
 
+	private final UnitVisibility _visibility;
+
 	private final UIElement _content;
 
 	private final String _cssClass;
@@ -210,6 +212,7 @@ public class TileElement implements UIElement {
 		_width = config.getWidth();
 		_rowSpan = Math.max(1, config.getRowSpan());
 		_access = UnitAccess.create(context, config.getAccessControl());
+		_visibility = UnitVisibility.create(config.getVisibility());
 		_content = context.getInstance(config.getContent());
 		_cssClass = config.getCssClass();
 		PolymorphicConfiguration<? extends ViewCommand> actionConfig = config.getAction();
@@ -232,15 +235,16 @@ public class TileElement implements UIElement {
 	}
 
 	/**
-	 * Whether this tile is currently withheld from the dashboard, see
-	 * {@link AccessChecks#hiding(UnitAccess, ViewContext)}.
+	 * Whether this tile is currently withheld from the dashboard, by its visibility condition or
+	 * its access check, see
+	 * {@link AccessChecks#hiding(UnitAccess, com.top_logic.layout.view.channel.ChannelCondition, ViewContext)}.
 	 *
 	 * @param context
 	 *        The context the dashboard is displayed in.
 	 * @return {@code null} when this tile is never withheld this way.
 	 */
 	public UnitHiding hiding(ViewContext context) {
-		return AccessChecks.hiding(_access, context);
+		return AccessChecks.hiding(_access, UnitVisibility.bind(_visibility, context), context);
 	}
 
 	/** The stable tile id. */
@@ -280,6 +284,16 @@ public class TileElement implements UIElement {
 	/**
 	 * The configured label of this tile, else the title of its content, {@code null} if there is
 	 * neither.
+	 *
+	 * @see #getTitle()
+	 */
+	public ResKey getName() {
+		return name();
+	}
+
+	/**
+	 * The configured label of this tile, else the title of its content, {@code null} if there is
+	 * neither.
 	 */
 	private ResKey name() {
 		if (_label != null) {
@@ -294,7 +308,8 @@ public class TileElement implements UIElement {
 	public ReactControl createContentControl(ViewContext context) {
 		ViewContext contentContext = AccessChecks.contentContext(_access, context);
 		ReactControl inner =
-			AccessChecks.guard(_access, contentContext, ctx -> (ReactControl) _content.createControl(ctx));
+			AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
+				ctx -> (ReactControl) _content.createControl(ctx));
 		if (_cssClass != null) {
 			// A tile displays itself through its content, so the class of the tile goes on the control
 			// of that content. It is written only when the tile declares one, so that the content
@@ -327,15 +342,12 @@ public class TileElement implements UIElement {
 	}
 
 	/**
-	 * The name the tile's action is offered under: the command's own label, or - where the command
-	 * carries none - the name of the tile, so that the tile is announced by what it shows.
+	 * The name the tile's action is offered under where the command has no label of its own: the
+	 * name of the tile, so that the tile is announced by what it shows.
 	 */
 	private String actionName() {
-		ResKey label = _actionConfig.getLabel();
-		if (label == null) {
-			ResKey title = name();
-			label = title == null ? I18NConstants.TABLE_ACTIVATE_ROW : I18NConstants.TILE_ACTIVATE__TITLE.fill(title);
-		}
+		ResKey title = name();
+		ResKey label = title == null ? I18NConstants.TABLE_ACTIVATE_ROW : I18NConstants.TILE_ACTIVATE__TITLE.fill(title);
 		return Resources.getInstance().getString(label);
 	}
 
@@ -344,9 +356,37 @@ public class TileElement implements UIElement {
 		return List.of(ChildGroup.elements(_content));
 	}
 
+	/**
+	 * The one tile of this declaration, none for a user who may never access it.
+	 */
 	@Override
-	public IReactControl createControl(ViewContext context) {
-		// Tiles are rendered by DashboardElement; direct rendering is unsupported.
-		throw new UnsupportedOperationException("<tile> must be a child of <dashboard>.");
+	public DashboardTiles createTiles(ViewContext context, DashboardTiles.Host host) {
+		if (!isAccessible()) {
+			return List::of;
+		}
+		ResKey name = getName();
+		DashboardTiles.Entry entry = new DashboardTiles.Entry(_id, _width, _rowSpan,
+			name == null ? null : Resources.getInstance().getString(name), getTitle(), _optional, hiding(context),
+			() -> createTileContent(context), null, null);
+		return () -> List.of(entry);
+	}
+
+	/**
+	 * Creates what this tile displays and runs.
+	 *
+	 * <p>
+	 * The model of the tile's action follows its input exactly while the tile's content is
+	 * displayed, so that a tile is offered, refused or hidden according to what its command says
+	 * about the current input.
+	 * </p>
+	 */
+	private TileContent createTileContent(ViewContext context) {
+		ReactControl content = createContentControl(context);
+		ViewCommandModel action = createActionModel(context);
+		if (action != null) {
+			content.addAttachListener(() -> action.attach(context.getModelScope()));
+			content.addDetachListener(action::detach);
+		}
+		return new TileContent(content, toAction(action));
 	}
 }

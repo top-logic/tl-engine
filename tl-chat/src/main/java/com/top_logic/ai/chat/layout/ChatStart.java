@@ -15,7 +15,7 @@ import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-import com.top_logic.tl.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -76,7 +76,7 @@ public final class ChatStart {
 		try {
 			// A conversation a backend answers runs no agent of this application, so the agent
 			// policy does not apply to it, as for a message of the browser.
-			if (ConversationBackendService.backendFor(session) == null) {
+			if (ConversationBackendService.backendFor(session.getSubject()) == null) {
 				SendRefusal refusal = SendRefusal.forRun(owner, ChatProcessor.ChatRunOptions.DEFAULT);
 				if (refusal != null) {
 					throw new TopLogicException(I18NConstants.ERROR_NOT_SENT__REASON.fill(refusal.reason()));

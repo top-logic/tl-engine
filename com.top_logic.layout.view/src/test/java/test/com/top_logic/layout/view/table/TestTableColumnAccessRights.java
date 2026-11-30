@@ -37,6 +37,7 @@ import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.AttributeCellEditing;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
+import com.top_logic.layout.view.table.ColumnExistence;
 import com.top_logic.layout.view.table.ColumnProvider;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnResolution;
@@ -46,14 +47,19 @@ import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.FilterState;
+import com.top_logic.table.Row;
+import com.top_logic.table.SortColumn;
+import com.top_logic.table.SortSpec;
 import com.top_logic.table.filter.BooleanFilterState;
 import com.top_logic.table.filter.TextFilterState;
 import com.top_logic.table.impl.DefaultColumn;
+import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
@@ -62,12 +68,12 @@ import com.top_logic.util.Resources;
 /**
  * Tests that the columns of a table follow the model access rights of the current user, see
  * {@link ModelAccessPolicy#onAttribute(BoundCommandGroup, TLObject, TLStructuredTypePart)} and
- * {@link ModelAccessPolicy#onAttributeOfType(BoundCommandGroup, com.top_logic.model.TLStructuredType, TLStructuredTypePart)}.
+ * {@link ModelAccessPolicy#onAttributeColumn(com.top_logic.model.TLStructuredType, TLStructuredTypePart)}.
  *
  * <p>
  * A cell whose value the user may not read on its row shows the placeholder
- * {@link com.top_logic.layout.react.I18NConstants#MASKED_VALUE} instead of its value, a column whose attribute the user
- * may read on no row is not offered, and a cell is edited only where the user may write it - the
+ * {@link com.top_logic.model.security.I18NConstants#MASKED_VALUE} instead of its value, a column whose attribute has a
+ * read grant of its own listing no role the user holds is withheld, and a cell is edited only where the user may write it - the
  * condition the edited tables (row edit and composition table) ask through
  * {@link AttributeCellEditing#canEdit(Object)}.
  * </p>
@@ -272,9 +278,9 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	 */
 	public void testUnreadableCellNotEditable() {
 		becomeUser(_roleless);
-		assertFalse(new AttributeCellEditing(APPROVED).canEdit(new TLObjectOverlay(_project)));
-		assertFalse(new AttributeCellEditing(SPONSOR).canEdit(new TLObjectOverlay(_project)));
-		assertFalse(new AttributeCellEditing(BUDGET).canEdit(new TLObjectOverlay(_project)));
+		assertFalse(new AttributeCellEditing(APPROVED, false).canEdit(new TLObjectOverlay(_project)));
+		assertFalse(new AttributeCellEditing(SPONSOR, false).canEdit(new TLObjectOverlay(_project)));
+		assertFalse(new AttributeCellEditing(BUDGET, false).canEdit(new TLObjectOverlay(_project)));
 	}
 
 	/**
@@ -302,14 +308,12 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 		BoundCommandGroup write = SimpleBoundCommandGroup.WRITE;
 
 		becomeUser(_responsible);
-		assertTrue(ModelAccessPolicy.onAttributeOfType(write, type(CATEGORY), categoryName).isExecutable());
 		assertTrue(ModelAccessPolicy.onAttribute(write, _category, categoryName).isExecutable());
 		ExecutableState refused = ModelAccessPolicy.onAttribute(write, _hiddenCategory, categoryName);
 		assertTrue("Refused on the object: disabled, not hidden.", refused.isDisabled());
 		assertTrue(ModelAccessPolicy.onObject(write, _hiddenCategory, categoryName).isDisabled());
 
 		// Without a grant of its own, the type decides, which grants writing to no role.
-		assertTrue(ModelAccessPolicy.onAttributeOfType(write, type(CATEGORY), categoryReader).isHidden());
 		assertTrue(ModelAccessPolicy.onAttribute(write, _category, categoryReader).isHidden());
 	}
 
@@ -353,6 +357,36 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 			assertMasked(column.renderCell(_project));
 			assertSortsLastBy(column, _project, _own);
 		}
+	}
+
+	/**
+	 * A column sorts the values first in the direction of the sort, then an unreadable cell, then
+	 * an empty one - in both directions, also when a script filters the column, whose cells pair
+	 * the value with its row.
+	 */
+	public void testEmptyAndUnreadableLastInBothDirections() throws ConfigurationException {
+		TLObject other = newObject(qualified(PROJECT), "other");
+		TLObject empty = newObject(qualified(PROJECT), "empty");
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			other.tUpdateByName(RESPONSIBLE, _roleless);
+			other.tUpdateByName(BUDGET, "a-" + OWN_BUDGET_VALUE);
+			empty.tUpdateByName(RESPONSIBLE, _roleless);
+			tx.commit();
+		}
+		becomeUser(_roleless);
+		List<Object> rows = List.of(empty, _project, _own, other);
+		for (ColumnSetup setup : List.of(column(BUDGET), find(columns(SCRIPTED_COLUMNS), BUDGET))) {
+			Column<Object, ?> column = setup.buildColumn();
+			assertEquals(setup.name(), List.of(other, _own, _project, empty), sorted(column, rows, true));
+			assertEquals(setup.name(), List.of(_own, other, _project, empty), sorted(column, rows, false));
+		}
+	}
+
+	/** The given rows as a table sorts them by the given column in the given direction. */
+	private static List<Object> sorted(Column<Object, ?> column, List<Object> rows, boolean ascending) {
+		ListRowSource<Object> source = new ListRowSource<>(rows, List.of(column));
+		source.withOrder(new SortSpec(List.of(new SortColumn(column.name(), ascending))));
+		return source.window(0, source.size()).stream().map(Row::data).toList();
 	}
 
 	/**
@@ -430,25 +464,28 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A column whose attribute the user may read on no row is not offered; the others are.
+	 * A column whose attribute has a read grant of its own listing no role the user holds is
+	 * withheld - it does not exist for the table -; the others are not.
 	 */
-	public void testColumnReadByNoRoleNotOffered() throws ConfigurationException {
+	public void testColumnReadByNoRoleWithheld() throws ConfigurationException {
 		becomeUser(_responsible);
-		List<String> names = names(columns());
+		Set<String> withheld = ColumnExistence.of(columns()).withheldColumns();
 
-		assertFalse(names.contains(CLASSIFIED));
-		assertTrue(names.contains(BUDGET));
-		assertTrue(names.contains(NAME));
+		assertTrue(withheld.contains(CLASSIFIED));
+		assertFalse(withheld.contains(BUDGET));
+		assertFalse(withheld.contains(NAME));
 	}
 
 	/**
-	 * The columns withheld from the user are told apart from columns the table does not declare.
+	 * The column of an attribute whose read grant lists no role the user holds is resolved
+	 * nevertheless, so that it can appear once the user gains such a role: it is not withheld for
+	 * good.
 	 */
-	public void testWithheldColumns() throws ConfigurationException {
+	public void testWithheldColumnsResolved() throws ConfigurationException {
 		becomeUser(_responsible);
 		List<Column<?, ?>> built = columns().stream().<Column<?, ?>> map(ColumnSetup::buildColumn).toList();
 
-		assertEquals(Set.of(CLASSIFIED),
+		assertEquals(Set.of(),
 			ColumnDeclarations.withheld(List.of(NAME, BUDGET, CLASSIFIED, COMPUTED_BUDGET), built));
 	}
 
@@ -457,11 +494,12 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	 */
 	public void testDerivedColumnsFollowReadRight() {
 		becomeUser(_responsible);
-		List<String> names = names(ColumnDeclarations.resolve(ColumnDeclarations.mainColumns(type(PROJECT)),
-			new ColumnResolution(type(PROJECT), null)));
+		Set<String> withheld = ColumnExistence.of(ColumnDeclarations.resolve(
+			ColumnDeclarations.mainColumns(type(PROJECT)), new ColumnResolution(type(PROJECT), null)))
+			.withheldColumns();
 
-		assertFalse(names.contains(CLASSIFIED));
-		assertTrue(names.contains(BUDGET));
+		assertTrue(withheld.contains(CLASSIFIED));
+		assertFalse(withheld.contains(BUDGET));
 	}
 
 	/**
@@ -472,6 +510,7 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 		List<ColumnSetup> columns = columns();
 
 		assertTrue(names(columns).contains(CLASSIFIED));
+		assertEquals(Set.of(), ColumnExistence.of(columns).withheldColumns());
 		assertEquals(BUDGET_VALUE, find(columns, BUDGET).value().apply(_project));
 	}
 
@@ -480,9 +519,9 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	 * edited row.
 	 */
 	public void testCellEditFollowsWriteRight() {
-		AttributeCellEditing name = new AttributeCellEditing(NAME);
-		AttributeCellEditing secret = new AttributeCellEditing(SECRET);
-		AttributeCellEditing rating = new AttributeCellEditing(RATING);
+		AttributeCellEditing name = new AttributeCellEditing(NAME, false);
+		AttributeCellEditing secret = new AttributeCellEditing(SECRET, false);
+		AttributeCellEditing rating = new AttributeCellEditing(RATING, false);
 
 		becomeUser(_responsible);
 		assertTrue(name.canEdit(_project));
@@ -503,7 +542,7 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	 */
 	public void testCellEditNeedsReadRight() {
 		becomeUser(_roleless);
-		assertFalse(new AttributeCellEditing(BUDGET).canEdit(new TLObjectOverlay(_project)));
+		assertFalse(new AttributeCellEditing(BUDGET, false).canEdit(new TLObjectOverlay(_project)));
 	}
 
 	/**
@@ -511,9 +550,9 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	 * the draft, its container.
 	 */
 	public void testDraftRow() {
-		AttributeCellEditing note = new AttributeCellEditing(NOTE);
-		AttributeCellEditing secret = new AttributeCellEditing(SECRET);
-		AttributeCellEditing name = new AttributeCellEditing(NAME);
+		AttributeCellEditing note = new AttributeCellEditing(NOTE, false);
+		AttributeCellEditing secret = new AttributeCellEditing(SECRET, false);
+		AttributeCellEditing name = new AttributeCellEditing(NAME, false);
 
 		becomeUser(_responsible);
 		TLObject draft = TransientObjectFactory.INSTANCE.createObject(type(STEP), _project);
@@ -529,7 +568,7 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	private static void assertMasked(CellContent content) {
 		assertTrue("Not a plain text: " + content, content instanceof CellContent.Text);
 		assertEquals(MASKED, ((CellContent.Text) content).text());
-		assertEquals(MASKED, Resources.getInstance().getString(com.top_logic.layout.react.I18NConstants.MASKED_VALUE));
+		assertEquals(MASKED, Resources.getInstance().getString(com.top_logic.model.security.I18NConstants.MASKED_VALUE));
 	}
 
 	/**
@@ -563,6 +602,46 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 
 	private static <V> ColumnFilter<V> filterOf(Column<Object, V> column) {
 		return column.filter().orElseThrow();
+	}
+
+	/**
+	 * The header label of a column of {@code <dynamic-columns>} is computed unsecured, so a user who
+	 * may only discover the column object sees its label; the columns themselves and the tooltips are
+	 * computed secured.
+	 */
+	public void testDynamicColumnLabelOfDiscoverOnlyObject() throws ConfigurationException {
+		String categoryName = "`" + MODULE + ":" + CATEGORY + "#" + NAME + "`";
+		String dynamicColumns = "<columns>"
+			+ "<dynamic-columns name='categories' column-as='m' type='tl.core:String'>"
+			+ "<columns>all(`" + MODULE + ":" + CATEGORY + "`)</columns>"
+			+ "<column-label>$m.get(" + categoryName + ")</column-label>"
+			+ "<value>$m.get(" + categoryName + ")</value>"
+			+ "<tooltip>$m.get(" + categoryName + ")</tooltip>"
+			+ "</dynamic-columns>"
+			+ "</columns>";
+
+		// The viewer of the project discovers its category, but may not read it.
+		becomeUser(_roleless);
+		assertTrue(ModelAccessRights.getInstance().isDiscoverAllowed(_category));
+		assertFalse(ModelAccessRights.getInstance().isReadAllowed(_category));
+		ColumnSetup discovered = findByLabel(columns(dynamicColumns), "category");
+		assertNull("The tooltip is computed secured.", discovered.tooltip().apply(_project, null));
+
+		becomeUser(_outsider);
+		assertFalse(ModelAccessRights.getInstance().isDiscoverAllowed(_category));
+		for (ColumnSetup column : columns(dynamicColumns)) {
+			assertFalse("Without Discover, there is no column for the category.",
+				ResKey.text("category").equals(column.label()));
+		}
+	}
+
+	private static ColumnSetup findByLabel(List<ColumnSetup> columns, String label) {
+		for (ColumnSetup column : columns) {
+			if (ResKey.text(label).equals(column.label())) {
+				return column;
+			}
+		}
+		throw new AssertionError("No column labelled '" + label + "' in " + names(columns) + ".");
 	}
 
 	private ColumnSetup column(String name) throws ConfigurationException {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readGenerated, declarationsOf } from './lib/component.mjs';
+import { readGenerated, declarationsOf, declarationsOfAll } from './lib/component.mjs';
 
 const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)));
 const decl = (dir, sel, file = `${dir}.css`) => declarationsOf(readGenerated(dir, file), sel) ?? '';
@@ -112,6 +112,13 @@ test('eine Gap-Skala: Stack, Grid und Spalten lesen space-sm, -md, -lg', () => {
   }
 });
 
+test('ohne Modell steht die Meldung des Formulars in seiner Mitte, mit Innenabstand (#30281)', () => {
+  const d = decl('form', '.tl-form-layout__empty');
+  assert.match(d, /margin:\s*auto/);
+  assert.match(d, /padding:\s*var\(--tl-space-lg\)/);
+  assert.match(d, /text-align:\s*center/);
+});
+
 test('tl-inset: auf der Seite space-lg, im Panel space-md, in der Karte space-xs space-md — keine eigene Variable', () => {
   assert.match(decl('layout', '.tl-inset'), /padding:\s*var\(--tl-space-lg\)/);
   assert.match(decl('layout', '.tl-inset--panel'), /padding:\s*var\(--tl-space-md\)/);
@@ -137,20 +144,23 @@ test('tl-region: eine Zelle aus minmax(0, 1fr); Reiterfeld und Dialogkörper ohn
   assert.match(decl('dialog', '.tl-dialog__body:not(.tl-region)'), /flex-direction:\s*column/);
   for (const [dir, sel] of [['tabs', '.tl-tabs__panel'], ['dialog', '.tl-dialog__body'], ['drawer', '.tl-drawer__body'],
     ['app-shell', '.tl-app-shell__content'], ['sidebar', '.tl-sidebar__content']]) {
-    assert.doesNotMatch(decl(dir, sel), /display:/, `${sel} überlässt das Layout der Region`);
+    assert.doesNotMatch(declarationsOfAll(readGenerated(dir, `${dir}.css`), sel), /display:/, `${sel} überlässt das Layout der Region`);
   }
 });
 
 // Q24 (#29755): eine Option schwebt nicht — beim Zeigen ein Hof; ausgewählt ein Ring über dem Eintrag, Zustand aus
 // aria-selected; Fokus aus base.css. Für die Hülle tl-item und die Spalte von tl-columns, die useItems als Hülle nimmt.
-test('auswählbare Einträge (Q24): Hof beim Zeigen, Ring bei aria-selected, kein Schatten, keine Zustandsklasse', () => {
+test('auswählbare Einträge (Q24): Hof beim Zeigen, Markenton und Ring bei aria-selected, kein Schatten, keine Zustandsklasse', () => {
   for (const host of ['.tl-item', '.tl-columns__column']) {
     assert.match(decl('layout', `${host}[role="option"]`), /position:\s*relative/, host);
     assert.match(decl('layout', `${host}[role="option"]`), /cursor:\s*pointer/, host);
     assert.match(decl('layout', `${host}[role="option"]`), /transition:\s*box-shadow var\(--tl-duration-fast\) var\(--tl-easing-standard\)/, host);
     assert.match(decl('layout', `${host}[role="option"]:hover`), /box-shadow:\s*0 0 0 var\(--tl-space-2xs\) var\(--tl-surface-state-hover-strong\)/, host);
     const ring = decl('layout', `${host}[aria-selected="true"]::after`);
-    assert.match(ring, /border:\s*var\(--tl-border-width-md\) solid var\(--tl-border-interactive\)/, host);
+    assert.match(ring, /border:\s*var\(--tl-border-width-md\) solid var\(--tl-border-selected\)/, host);
+    assert.match(decl('layout', `${host}[aria-selected="true"]`), /background:\s*var\(--tl-surface-selected\)/, host);
+    // Eine Karte in der Hülle deckt sie ganz: sie erbt die Fläche der gewählten Hülle.
+    assert.match(decl('layout', `${host}[aria-selected="true"] > .tl-card`), /background:\s*inherit/, host);
     assert.match(ring, /inset:\s*0/, host);
     assert.match(ring, /pointer-events:\s*none/, host);
   }
@@ -227,6 +237,9 @@ test('Übergänge als Attribute: entering/exiting/backward in data-tl-state, ver
   assert.match(t, /\.tl-tile-stack\[data-tl-state~="backward"\] > \.tl-tile-stack__frame\[data-tl-state~="entering"\]/);
   assert.match(t, /:dir\(rtl\)/);
   assert.match(decl('tile-stack', '.tl-tile-stack__frame[data-tl-state~="covered"]'), /visibility:\s*hidden/);
+  // Ein verdeckter oder gehender Rahmen verlängert die Box, die den Stapel scrollt, nicht (Review !2521).
+  assert.match(decl('tile-stack', '.tl-tile-stack__frame[data-tl-state~="covered"]'), /overflow:\s*clip/);
+  assert.match(decl('tile-stack', '.tl-tile-stack__frame[data-tl-state~="exiting"]'), /overflow:\s*clip/);
   const w = ohneKommentar(readGenerated('wizard', 'wizard.css'));
   assert.match(w, /\.tl-wizard__step\[data-tl-state~="exiting"\]\s*\{[^}]*animation:\s*tl-slide-out-forward var\(--tl-duration-slow\) var\(--tl-easing-exit\) forwards/);
 });

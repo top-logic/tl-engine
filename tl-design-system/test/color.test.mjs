@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hexZuOklch, oklchZuHex, beschriftungAbleiten, farbtonAbstand, aufKontrast, grauRampe, GRAU_CHROMA, kategorienVerteilen, kategorieRollen, markenRollen } from '../tools/lib/color.mjs';
 import { ratio } from '../tools/lib/contrast.mjs';
+import { derive } from '../tools/derive.mjs';
 
 const GRUENDE = { light: ['#FAFAFA', '#FFFFFF'], dark: ['#16181B', '#1B1D21'] };
 
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
+const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)));
 const GRAU = Object.fromEntries(Object.entries(P.color).filter(([n]) => n.startsWith('gray-')));
 const grad = (H) => ((H * 180) / Math.PI + 360) % 360;
 
@@ -139,11 +141,12 @@ test('markenRollen: subtle liegt auf den Helligkeiten der TopLogic-Tönung', () 
   assert.ok(Math.abs(hexZuOklch(r.dark['surface-brand-subtle']).L - 0.255) < 0.01);
 });
 
-test('markenRollen: alle neun Rollen sind in beiden Modi vorhanden', () => {
+test('markenRollen: alle vierzehn Rollen sind in beiden Modi vorhanden', () => {
   const r = markenRollen('#0B5ED7', GRUENDE);
   const rollen = ['surface-brand', 'surface-brand-hover', 'surface-brand-active',
     'surface-brand-subtle', 'surface-brand-subtle-hover', 'text-link', 'text-link-hover',
-    'border-interactive', 'focus-ring'];
+    'border-interactive', 'focus-ring', 'surface-selected', 'surface-selected-hover', 'border-selected',
+    'surface-halftone', 'surface-halftone-strong'];
   for (const mode of ['light', 'dark']) for (const rolle of rollen) assert.ok(r[mode][rolle], `${mode}.${rolle}`);
 });
 
@@ -184,4 +187,48 @@ test('markenRollen: eine unbunte Saat bleibt bei subtle grau, mit Hinweis', () =
 test('markenRollen: eine zu helle Saat kollabiert im Dunkeln, mit Hinweis', () => {
   const r = markenRollen('#F5F5F5', GRUENDE);
   assert.ok(r.hinweise.some((h) => h.includes('zusammen')));
+});
+
+test('derive: surface-selected und surface-layer-muted heben sich über mehrere Saaten von surface-layer ab (>= 1,1), beide Modi', () => {
+  for (const brand of ['#E8541E', '#2E8B57', '#808080', '#0B5ED7']) for (const gray of [undefined, 'warm']) {
+    const { ergebnis } = derive(P, T, { theme: 'saat', color: { brand, ...(gray ? { gray } : {}) } });
+    for (const m of ['light', 'dark']) for (const rolle of ['surface-selected', 'surface-layer-muted']) {
+      const ist = ratio(ergebnis.color[m][rolle], ergebnis.color[m]['surface-layer']);
+      assert.ok(ist >= 1.1, `${brand}/${gray ?? 'ohne Grau'} ${m}: ${rolle} auf surface-layer = ${ist.toFixed(3)}`);
+    }
+  }
+});
+
+// Halbton-Punkte des Login-Hintergrunds: Dekoration, kein Textpaar (nicht in pairs.mjs).
+test('markenRollen rechnet die Halbton-Rollen aus dem Farbton der Saat', () => {
+  const saat = P.color['blue-49'];
+  const r = markenRollen(saat, GRUENDE);
+  const H = hexZuOklch(saat).H;
+  const dH = (h) => Math.abs(((h - H + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * 180 / Math.PI;
+  const soll = [
+    ['light', 'surface-halftone', 0.921], ['light', 'surface-halftone-strong', 0.735],
+    ['dark', 'surface-halftone', 0.280], ['dark', 'surface-halftone-strong', 0.454],
+  ];
+  for (const [mode, rolle, L] of soll) {
+    const o = hexZuOklch(r[mode][rolle]);
+    assert.ok(Math.abs(o.L - L) < 0.01, `${mode}.${rolle}: L ${o.L}`);
+    assert.ok(dH(o.H) < 2, `${mode}.${rolle}: Farbtonabstand ${dH(o.H)}°`);
+  }
+});
+
+test('markenRollen: eine unbunte Saat lässt die Halbton-Rollen grau', () => {
+  const r = markenRollen('#808080', GRUENDE);
+  for (const mode of ['light', 'dark']) for (const rolle of ['surface-halftone', 'surface-halftone-strong'])
+    assert.ok(hexZuOklch(r[mode][rolle]).C < 0.002, `${mode}.${rolle}`);
+});
+
+test('die TopLogic-Halbton-Rollen liegen auf den Werten, die derive aus der Saat rechnet', () => {
+  const r = markenRollen(P.color['blue-49'], GRUENDE);
+  for (const mode of ['light', 'dark']) {
+    const roh = mode === 'light' ? T.color.light : T.color.dark;
+    for (const rolle of ['surface-halftone', 'surface-halftone-strong']) {
+      const hex = P.color[roh[rolle].slice(1, -1)];
+      assert.ok(Math.abs(hexZuOklch(hex).L - hexZuOklch(r[mode][rolle]).L) < 0.01, `${mode}.${rolle}`);
+    }
+  }
 });

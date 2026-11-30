@@ -8,12 +8,14 @@
  *   <li>{@code text:<text>} - the plain text following the prefix.</li>
  *   <li>{@code html:<markup>} - the markup following the prefix.</li>
  *   <li>{@code key:<key>} - rich content fetched from the server for the enclosing mounted
- *       control, which answers the key.</li>
+ *       control, which answers the key. Content portaled out of the control's element finds the
+ *       control through the {@link ANCHORED_OVERLAY_ATTR} of its overlay root.</li>
  *   <li>{@code dynamic} - the declaring element resolves key or content itself, asked through a
  *       {@code tl-tooltip-resolve} DOM event that carries the hovered element (a container
  *       answering for whichever of its parts the pointer rests on).</li>
  *   <li>{@code content} - the element's own text, whitespace collapsed; an element without text
- *       has no tooltip.</li>
+ *       has no tooltip. Text for screen readers only ({@link VISUALLY_HIDDEN_SELECTOR}) is not part
+ *       of it.</li>
  * </ul>
  *
  * <p>Resolution walks up from the hovered element, so the closest declaration wins. On the way an
@@ -35,6 +37,12 @@
  * enclosing the box gives way to the cut-off text. Where an element of the box sets a native
  * {@code title}, the browser's tooltip speaks and the cut-off text offers none.</p>
  *
+ * <p>A declared tooltip of an element whose text is cut off - the declaring element itself or an
+ * element inside it holds the cut-off text - starts with that full text as a line of its own above
+ * the declared content, so the explanation does not hide what the element cannot show. A declared
+ * tooltip already naming that text - as its caption or as all it says - shows it once; one that
+ * resolves to nothing leaves the full text alone.</p>
+ *
  * <p>A pointer press closes the tooltip at once and drops one still waiting to open, since what
  * the press brings up - a menu, a dialog - must not sit under it. The element the tooltip of the
  * pressed spot stands at then offers none until the pointer has left it. A press inside an open
@@ -42,9 +50,11 @@
  */
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { isMountedControl, getApiBase } from './tl-react-bridge';
+import { isMountedControl, controlStateSnapshot } from './tl-react-bridge';
+import { getApiBase, getWindowName } from './page-context';
 import { TooltipPopover, TooltipData } from './TooltipPopover';
 import { wrapRoot } from './root-wrapper';
+import { ANCHORED_OVERLAY_ATTR } from './focus-trap';
 
 /** How long the pointer rests on an element before the surface it opens by hovering appears. */
 export const HOVER_DELAY_MS = 400;
@@ -72,6 +82,12 @@ const MODE_DYNAMIC = 'dynamic';
 
 /** {@link TOOLTIP_ATTR} value taking the tooltip from the declaring element's own text. */
 const MODE_CONTENT = 'content';
+
+/**
+ * Selector of text for screen readers only (a field's label in a table cell, the message of a field
+ * that shows it as a marker): it is not shown, so it is neither cut off nor repeated by a tooltip.
+ */
+const VISUALLY_HIDDEN_SELECTOR = '.tl-visually-hidden';
 
 /**
  * Declares the given text as the tooltip of the element the result is spread onto.
@@ -113,9 +129,27 @@ interface Active {
   id: number;
   anchor: Element;
   data: TooltipData;
+  /** The full text of the cut-off element the tooltip stands for, shown above {@link data}. */
+  fullText?: string;
 }
 
-const _cache = new Map<string, Promise<TooltipData | null>>();
+/**
+ * A tooltip fetched from a control, together with the state of the control it was fetched for.
+ */
+interface CachedTooltip {
+  /** The state of the control when the content was fetched. */
+  state: Record<string, unknown> | undefined;
+  content: Promise<TooltipData | null>;
+}
+
+/**
+ * The tooltips fetched from the server, by control and key.
+ *
+ * <p>An entry holds as long as the state of its control is the one it was fetched for. A control
+ * whose tooltip content changes publishes a state change (see {@code TooltipProvider}), so the next
+ * hover fetches the new content instead of showing the one fetched before.</p>
+ */
+const _cache = new Map<string, CachedTooltip>();
 let _hostDiv: HTMLDivElement | null = null;
 let _root: Root | null = null;
 let _openTimer: number | null = null;
@@ -165,10 +199,12 @@ function onPointerOver(e: PointerEvent): void {
   const spec = findSpec(target);
   if (!spec) return;
 
-  const pending = resolveSpec(spec, target);
+  const fullText = cutOffTextOf(spec, target);
+  const declared = resolveSpec(spec, target);
+  const pending = declared ?? (fullText ? Promise.resolve(null) : null);
   if (!pending) {
     // A declaration that yields nothing - an element whose own text is empty, a host declining
-    // to answer - leaves the pointer on an element without a tooltip, which
+    // to answer - at text that is not cut off leaves the pointer on an element without a tooltip, which
     // closes what is open. The pointer arriving here suppressed the close its pointerout would
     // otherwise have scheduled, so the close is scheduled here instead.
     cancelOpen();
@@ -179,7 +215,7 @@ function onPointerOver(e: PointerEvent): void {
   cancelClose();
   cancelOpen();
 
-  scheduleOpen(tooltipAnchor(spec, target), pending);
+  scheduleOpen(tooltipAnchor(spec, target), pending, fullText);
 }
 
 function onPointerOut(e: PointerEvent): void {
@@ -222,18 +258,36 @@ function findSpec(start: Element | null): Spec | null {
       const parsed = parseAttr(raw, el);
       if (parsed) {
         const cutOff = start ? findCutOffText(start) : null;
-        if (cutOff && cutOff.box !== el && el.contains(cutOff.box)) return cutOff.spec;
+        if (cutOff && cutOff.box !== el && el.contains(cutOff.box)) return { kind: 'content', el: cutOff.text };
         if (condition && !conditionMet(condition.value, condition.el)) return null;
         return parsed;
       }
     }
     el = el.parentElement;
   }
-  return start ? findCutOffText(start)?.spec ?? null : null;
+  const cutOff = start ? findCutOffText(start) : null;
+  return cutOff ? { kind: 'content', el: cutOff.text } : null;
 }
 
 /**
- * The text at the given hovered element that an ellipsis cuts off, with the box it is read in.
+ * The full text of the cut-off element the given declared tooltip stands for as well, or
+ * {@code null} when there is none.
+ *
+ * <p>That is the text an ellipsis cuts off at the hovered element (see {@link findCutOffText}),
+ * provided the declaring element holds it - the cut-off element is the declaring element or lies
+ * inside it. A tooltip taken from the element's own text already is that text.</p>
+ */
+function cutOffTextOf(spec: Spec, target: Element): string | null {
+  if (spec.kind === 'content') return null;
+  const declaring = spec.kind === 'dynamic' ? spec.host : spec.el;
+  const cutOff = findCutOffText(target);
+  if (!cutOff || !declaring.contains(cutOff.text)) return null;
+  return shownText(cutOff.text) || null;
+}
+
+/**
+ * The element at the given hovered element whose text an ellipsis cuts off, with the box it is
+ * read in.
  *
  * <p>The box is the closest element around the hovered one that has text, widened as long as the
  * enclosing element adds no text of its own. Its text is cut off when one element in it holds all
@@ -243,7 +297,7 @@ function findSpec(start: Element | null): Spec | null {
  * that is clipped at all. Text in several elements of the box (a value next to a count) is no
  * single cut-off text and offers none.</p>
  */
-function findCutOffText(hovered: Element): { box: Element; spec: Spec } | null {
+function findCutOffText(hovered: Element): { box: Element; text: Element } | null {
   let box: Element | null = hovered;
   while (box && !hasText(box)) box = box.parentElement;
   if (!box) return null;
@@ -257,18 +311,43 @@ function findCutOffText(hovered: Element): { box: Element; spec: Spec } | null {
   }
 
   for (let el: Element | null = box; el; el = onlyChildWithText(el)) {
-    if (isCutOff(el)) return { box, spec: { kind: 'content', el } };
+    if (isCutOff(el)) return { box, text: el };
   }
   return null;
 }
 
 /** Whether the given element shows any non-blank text, stopping at the first text found. */
 function hasText(el: Element): boolean {
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const walker = shownTextWalker(el);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if ((node.nodeValue ?? '').trim() !== '') return true;
   }
   return false;
+}
+
+/** The text the given element shows, whitespace collapsed. */
+function shownText(el: Element): string {
+  let text = '';
+  const walker = shownTextWalker(el);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    text += node.nodeValue ?? '';
+  }
+  return collapse(text);
+}
+
+/** Walks the text nodes in the given element, leaving out text for screen readers only. */
+function shownTextWalker(el: Element): TreeWalker {
+  return document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+      return isVisuallyHidden(node as Element) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+    },
+  });
+}
+
+/** Whether the given element holds text for screen readers only. */
+function isVisuallyHidden(el: Element): boolean {
+  return el.matches(VISUALLY_HIDDEN_SELECTOR);
 }
 
 /** Whether the given parent shows text beside the text of the given child. */
@@ -277,7 +356,7 @@ function addsText(parent: Element, child: Element): boolean {
     if (node === child) continue;
     if (node.nodeType === Node.TEXT_NODE) {
       if ((node.nodeValue ?? '').trim() !== '') return true;
-    } else if (node instanceof Element && hasText(node)) {
+    } else if (node instanceof Element && !isVisuallyHidden(node) && hasText(node)) {
       return true;
     }
   }
@@ -292,7 +371,7 @@ function onlyChildWithText(el: Element): Element | null {
   if (hasOwnText(el)) return null;
   let result: Element | null = null;
   for (let child = el.firstElementChild; child; child = child.nextElementSibling) {
-    if (hasText(child)) {
+    if (!isVisuallyHidden(child) && hasText(child)) {
       if (result) return null;
       result = child;
     }
@@ -328,13 +407,15 @@ function conditionMet(condition: string, el: Element): boolean {
  * <p>Text is unreadable when it does not fit its box - the element's own or that of a descendant,
  * which is where a clipped label sits - or when the element showing it has no layout box at all,
  * as a label a compact layout sets to {@code display: none} has. Only descendants are checked for
- * that, since the element itself is under the pointer and therefore laid out.</p>
+ * that, since the element itself is under the pointer and therefore laid out. Text for screen
+ * readers only is clipped on purpose and does not count.</p>
  */
 function isTruncated(el: Element): boolean {
   if (isClipped(el)) return true;
   const descendants = el.querySelectorAll('*');
   for (let n = 0; n < descendants.length; n++) {
     const descendant = descendants[n];
+    if (descendant.closest(VISUALLY_HIDDEN_SELECTOR)) continue;
     if (isClipped(descendant)) return true;
     if (hasOwnText(descendant) && descendant.getClientRects().length === 0) return true;
   }
@@ -374,11 +455,17 @@ function parseAttr(raw: string, el: Element): Spec | null {
   }
 }
 
+/**
+ * The ID of the mounted control the given element belongs to: the closest enclosing control, or the
+ * control a portaled overlay around the element names by its {@link ANCHORED_OVERLAY_ATTR}.
+ */
 function resolveControlId(trigger: Element): string | null {
   let el: Element | null = trigger;
   while (el) {
     const id = (el as HTMLElement).id;
     if (id && isMountedControl(id)) return id;
+    const owner = el.getAttribute?.(ANCHORED_OVERLAY_ATTR);
+    if (owner && isMountedControl(owner)) return owner;
     el = el.parentElement;
   }
   return null;
@@ -391,18 +478,11 @@ function resolveSpec(spec: Spec, target: Element): Promise<TooltipData | null> |
     case 'content': {
       // The rendered text, read as one line: the tooltip repeats what the element says, not how
       // its markup happens to lay it out.
-      const text = (spec.el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const text = shownText(spec.el);
       return text ? Promise.resolve({ text }) : null;
     }
-    case 'key': {
-      const cacheKey = spec.controlId + '\u0000' + spec.key;
-      let p = _cache.get(cacheKey);
-      if (!p) {
-        p = fetchTooltip(spec.controlId, spec.key);
-        _cache.set(cacheKey, p);
-      }
-      return p;
-    }
+    case 'key':
+      return cachedTooltip(spec.controlId, spec.key);
     case 'dynamic': {
       const detail: TooltipResolveDetail = { target, resolved: null };
       spec.host.dispatchEvent(new CustomEvent('tl-tooltip-resolve', { detail, bubbles: false }));
@@ -411,18 +491,35 @@ function resolveSpec(spec: Spec, target: Element): Promise<TooltipData | null> |
       if ('inline' in r) return Promise.resolve(r.inline);
       const controlId = resolveControlId(spec.host);
       if (!controlId) return null;
-      const cacheKey = controlId + '\u0000' + r.key;
-      let p = _cache.get(cacheKey);
-      if (!p) {
-        p = fetchTooltip(controlId, r.key);
-        _cache.set(cacheKey, p);
-      }
-      return p;
+      return cachedTooltip(controlId, r.key);
     }
   }
 }
 
-function scheduleOpen(anchor: Element, pending: Promise<TooltipData | null>): void {
+/**
+ * The content of the tooltip the given control answers for the given key: the one fetched before,
+ * as long as the state of the control has not changed since, otherwise fetched anew.
+ */
+function cachedTooltip(controlId: string, key: string): Promise<TooltipData | null> {
+  const cacheKey = controlId + '\u0000' + key;
+  const state = controlStateSnapshot(controlId);
+  const cached = _cache.get(cacheKey);
+  if (cached && cached.state === state) {
+    return cached.content;
+  }
+  const content = fetchTooltip(controlId, key);
+  _cache.set(cacheKey, { state, content });
+  return content;
+}
+
+/**
+ * Opens the tooltip at the given anchor once the pointer has rested there and the content is
+ * resolved.
+ *
+ * @param fullText The full text of the cut-off element the tooltip stands for, shown above the
+ *        resolved content, or alone when the content resolves to nothing.
+ */
+function scheduleOpen(anchor: Element, pending: Promise<TooltipData | null>, fullText: string | null): void {
   _openTimer = window.setTimeout(async () => {
     _openTimer = null;
     let data: TooltipData | null = null;
@@ -431,16 +528,40 @@ function scheduleOpen(anchor: Element, pending: Promise<TooltipData | null>): vo
     } catch (problem) {
       console.warn('Tooltip resolution failed.', problem);
     }
-    // A resolution arriving empty or failing, and an anchor gone from the document, leave the
-    // pointer on an element without a tooltip: whatever is open goes with it.
+    // A resolution arriving empty or failing leaves the full text of a cut-off element alone. Without
+    // one, and with an anchor gone from the document, the pointer rests on an element without a
+    // tooltip: whatever is open goes with it.
+    if (!data && fullText) data = { text: fullText };
     if (!data || !document.contains(anchor)) {
       _active = null;
       renderActive();
       return;
     }
-    _active = { id: ++_activations, anchor, data };
+    const prefix = fullText && !namesText(data, fullText) ? fullText : undefined;
+    _active = { id: ++_activations, anchor, data, fullText: prefix };
     renderActive();
   }, HOVER_DELAY_MS);
+}
+
+/**
+ * Whether the given tooltip already names the given text: as its caption, or as all it says.
+ */
+function namesText(data: TooltipData, text: string): boolean {
+  if (data.caption) return collapse(data.caption) === text;
+  const body = data.html != null ? htmlText(data.html) : collapse(data.text ?? '');
+  return body === text;
+}
+
+/** The text the given markup shows, whitespace collapsed. */
+function htmlText(html: string): string {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return collapse(template.content.textContent ?? '');
+}
+
+/** The given text read as one line. */
+function collapse(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 function scheduleClose(): void {
@@ -486,14 +607,14 @@ function renderActive(): void {
   updateAnchorObserver();
   if (!_root || !_hostDiv) return;
   if (!_active) { _root.render(null); return; }
-  const { id, anchor, data } = _active;
+  const { id, anchor, data, fullText } = _active;
   // Each activation mounts a popover of its own: the floating hook positions against the anchor
   // it was mounted with, so a tooltip taking over from one still open - the pointer moved on to
   // the next button before the first closed - must not reuse the first popover's instance.
   _root.render(wrapRoot(
     React.createElement(TooltipPopover, {
       key: id,
-      anchor, data,
+      anchor, data, fullText,
       portalRoot: _hostDiv,
       onClose: () => { _active = null; renderActive(); },
       onEnter: cancelClose,
@@ -503,7 +624,7 @@ function renderActive(): void {
 }
 
 async function fetchTooltip(controlId: string, key: string): Promise<TooltipData | null> {
-  const windowName = (document.body.dataset.windowName as string) ?? '';
+  const windowName = getWindowName();
   const url = getApiBase() + `react-api/tooltip?controlId=${encodeURIComponent(controlId)}`
     + `&key=${encodeURIComponent(key)}`
     + `&windowName=${encodeURIComponent(windowName)}`;

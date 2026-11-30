@@ -9,7 +9,13 @@
 	back/forward walks the selection history. The identifier is percent-encoded, so its
 	characters cannot break the path. An identifier of a ticket that no longer exists resolves
 	to no object, and the prefix and the segment leave the address bar again.
-	
+
+	A ticket also has a permalink naming it by its number, which the ticket is given when it is
+	created: /servlet/ticket-link?nr=<number> (TicketLinkServlet) leads to the page of the ticket,
+	and answers a link naming no ticket with an error page. The form of the Conversation panel shows
+	the number and the permalink, computed on the permalink channel, as a read-only preformatted
+	value with a button copying it.
+
 	The Open list carries a filter bar and demonstrates the other half of the address bar. It
 	offers four presets as chips - one of them names no criterion and therefore stands for the
 	list with nothing filtered out -, and the one named by initial= filters the list for a user
@@ -23,6 +29,11 @@
 	along, but the back button leaves the page rather than walking the chips clicked on it. A
 	link without the parameters says nothing about the filtering and leaves the list as it
 	establishes itself.
+	
+	"Tickets in a dialog" in the toolbar of the ticket list opens the tickets as a list with a
+	detail in a dialog without a height, which grows with its content but does not shrink while it
+	is open; "Tickets in a dialog of fixed height" opens the same content in a dialog of 75 % of the
+	height of the browser window.
 	
 	The <label> of the binding names the browser tab after the selected ticket ("Login broken -
 	TopLogic React Demo"). It reads the ticketName channel, which observes the ticket, so the tab
@@ -118,14 +129,14 @@
 	"Ticket updated." run in one transaction, and <leave-edit-mode/> after it ends the edit
 	session once the transaction is committed - the comment appearing in the conversation shows
 	that the script ran on the stored ticket.
-
+	
 	The Resolution field is shown only for a closed ticket (dynamic visibility in the model). A
 	change of the Status field updates it through the value listener of the attribute status
 	(annotation <value-listeners> in demo.tickets.model.xml): setting a ticket without a resolution
 	to Closed proposes "Fixed", setting it to another status clears the resolution of the previous
 	closing. The listener writes into the edited form state like an input of the user, so Cancel
 	drops it and Save stores it.
-
+	
 	The Category, Tags, Keywords and Estimate fields of that form are selections that also take a
 	text of their own: the dropdown offers the values used so far, and a typed text naming none of
 	them becomes a new value. Free entry is configured on the attributes in the model
@@ -170,6 +181,16 @@
 			inputs="ticket"
 			reverse="$value.objectResolve(`demo.tickets:Ticket`)"
 		/>
+		<derived-channel name="permalink"
+			inputs="ticket"
+		>
+			<expr><![CDATA[{
+	nr = $ticket.get(`demo.tickets:Ticket#number`);
+	url = requestUrl();
+	origin = if($url == null, '', regex('^([^:/]+://[^/]+).*$').regexReplace($url, '$1'));
+	if($nr == null, null, $origin + contextPath() + '/servlet/ticket-link?nr=' + $nr);
+}]]></expr>
+		</derived-channel>
 		<derived-channel name="ticketName"
 			expr="$ticket.get(`demo.tickets:Ticket#name`)"
 			inputs="ticket"
@@ -342,6 +363,33 @@
 									clear="true"
 								/>
 							</generic-command>
+							<generic-command
+								clique="delete"
+								image="css:bi bi-trash3"
+								inputs="ticket"
+								placement="TOOLBAR"
+							>
+								<label>
+									<en>Delete by script</en>
+									<de>Per Script löschen</de>
+								</label>
+								<access>
+									<operation name="Delete"
+										object="$ticket"
+										type="demo.tickets:Ticket"
+									/>
+								</access>
+								<executability>
+									<visible-if expr="$ticket != null"/>
+								</executability>
+								<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
+								<with-transaction>
+									<execute-script function="$ticket.delete()"/>
+								</with-transaction>
+								<write-channel name="ticket"
+									clear="true"
+								/>
+							</generic-command>
 							<generic-command name="closeTicket"
 								image="css:bi bi-check2-circle"
 								inputs="ticket"
@@ -406,6 +454,26 @@
 										</with-transaction>
 									</default>
 								</switch>
+							</generic-command>
+							<generic-command
+								image="css:bi bi-window-stack"
+								placement="TOOLBAR"
+							>
+								<label>
+									<en>Tickets in a dialog</en>
+									<de>Tickets im Dialog</de>
+								</label>
+								<open-dialog dialog-view="tickets/ticket-browser-dialog.view.xml"/>
+							</generic-command>
+							<generic-command
+								image="css:bi bi-window-fullscreen"
+								placement="TOOLBAR"
+							>
+								<label>
+									<en>Tickets in a dialog of fixed height</en>
+									<de>Tickets im Dialog fester Höhe</de>
+								</label>
+								<open-dialog dialog-view="tickets/ticket-browser-dialog-fixed.view.xml"/>
 							</generic-command>
 						</commands>
 						<inset>
@@ -575,8 +643,8 @@
 									</computed-column>
 								</columns>
 								<rows>{ tickets = all(`demo.tickets:Ticket`).filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`); if($status == null, $tickets, $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == $status)); }</rows>
-								<!-- Tints the tickets in progress; the class follows the status of each ticket. -->
-								<row-class>$row.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#inProgress` ? 'tl-status-info' : null</row-class>
+								<!-- Tints the tickets in progress; the role follows the status of each ticket. -->
+								<row-role>$row.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#inProgress` ? 'info' : null</row-role>
 							</table>
 						</panel>
 						<panel fill="false">
@@ -678,7 +746,21 @@
 							input="ticket"
 							mode-switch="false"
 						>
+							<field attribute="number"/>
+							<value-input
+								readonly="true"
+								value="permalink"
+							>
+								<label>
+									<en>Permalink</en>
+									<de>Permalink</de>
+								</label>
+								<annotations>
+									<multi-line preformatted="true"/>
+								</annotations>
+							</value-input>
 							<field attribute="name"/>
+							<field attribute="key"/>
 							<field attribute="status"/>
 							<field attribute="statusLabel"/>
 							<field attribute="publicStatus"/>

@@ -12,6 +12,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.util.Resources;
 import com.top_logic.table.filter.TextFilterState;
 
 /**
@@ -60,6 +63,47 @@ public interface TableView<R> {
 	 * </p>
 	 */
 	List<ColumnOption> columnOptions();
+
+	/**
+	 * The columns that currently do not exist for this table.
+	 *
+	 * @see #setAbsentColumns(Set)
+	 */
+	Set<String> absentColumns();
+
+	/**
+	 * Sets the columns that currently do not exist for this table, e.g. because a condition on
+	 * their existence does not hold at the moment.
+	 *
+	 * <p>
+	 * An absent column is neither {@link #columns() displayed} nor {@link #columnOptions() offered}
+	 * by the column selection. It is not a user choice like a hidden column, so it is no part of
+	 * the {@link #state() personalization}: setting the absent columns persists nothing, and the
+	 * user's arrangement of an absent column - its place in the order, whether it is shown, its
+	 * width, whether it is frozen - is kept, so that it applies again as soon as the column exists
+	 * again. The commands working on the displayed columns ({@link #moveColumn(String, int)},
+	 * {@link #setColumnOrder(List)}, {@link #setFrozenColumnCount(int)}) leave the absent columns
+	 * where they are, and {@link #resetToDefaults()} does not make them appear.
+	 * </p>
+	 *
+	 * <p>
+	 * A sort, a column filter or a grouping by an absent column is kept in the state, but does not
+	 * take effect while the column is absent, since the user can neither see nor change it: the
+	 * rows are ordered by the remaining sort columns, filtered by the filters of the existing
+	 * columns, and grouped by the remaining grouping columns. The search examines the displayed
+	 * columns only. All of it takes effect again as soon as the column exists again.
+	 * </p>
+	 *
+	 * <p>
+	 * A change of the absent columns is reported to the {@link TableViewListener#columnsChanged()
+	 * listeners} as a change of the columns.
+	 * </p>
+	 *
+	 * @param columns
+	 *        The names of the absent columns, replacing the ones set before. An empty set lets all
+	 *        columns exist.
+	 */
+	void setAbsentColumns(Set<String> columns);
 
 	// ---- data window ----
 
@@ -190,6 +234,61 @@ public interface TableView<R> {
 	Column<R, ?> column(String column);
 
 	/**
+	 * The text the header row of the given group shows for the value the group stands for.
+	 *
+	 * <p>
+	 * The value is written as the column the rows are grouped by at the group's level displays it.
+	 * A column that displays its values by a control rather than a text writes the value by its
+	 * label. A group of the rows that have {@link Column#isNoValue(Object) no value} in the grouping
+	 * column is written by the column's {@link Column#emptyGroupLabel() label of an empty group}.
+	 * The number of rows in the group, which the header shows next to the value, is not part of the
+	 * text.
+	 * </p>
+	 *
+	 * @param group
+	 *        The group of a {@link RowKind#GROUP_HEADER group header} row.
+	 * @return The text, empty if the group stands for no value of a grouping column.
+	 */
+	default String groupText(Group<R> group) {
+		List<Object> values = group.key().values();
+		List<String> grouping = state().getGrouping().columns();
+		int level = values.size() - 1;
+		if (level < 0 || level >= grouping.size()) {
+			return "";
+		}
+		Column<R, ?> groupColumn = column(grouping.get(level));
+		if (groupColumn == null) {
+			return "";
+		}
+		Object value = values.get(level);
+		if (Column.isNoValue(value)) {
+			return Resources.getInstance().getString(groupColumn.emptyGroupLabel());
+		}
+		CellContent content = renderGroupValue(groupColumn, value);
+		String text = "";
+		if (content instanceof CellContent.Text plain) {
+			text = plain.text();
+		} else if (content instanceof CellContent.Labeled labeled) {
+			text = labeled.text();
+		}
+		if ((text == null || text.isEmpty()) && value != null) {
+			// The column displays its values by a control rather than a text.
+			return MetaLabelProvider.INSTANCE.getLabel(value);
+		}
+		return text == null ? "" : text;
+	}
+
+	/**
+	 * Renders a group value through the renderer of the column it was taken from.
+	 *
+	 * @implNote The value is a group key value of this very column, hence of its value type.
+	 */
+	@SuppressWarnings("unchecked")
+	private static <R, V> CellContent renderGroupValue(Column<R, V> column, Object value) {
+		return column.renderer().render((V) value);
+	}
+
+	/**
 	 * The CSS class marking the given row as a whole, or {@code null} for none.
 	 *
 	 * <p>
@@ -220,16 +319,65 @@ public interface TableView<R> {
 	}
 
 	/**
-	 * The filter of the named column, or {@code null} if the column is not filterable. Used
-	 * by a UI tier (together with {@link #columnMatchCounts} and the current
-	 * {@link #state()}) to build a filter editor.
+	 * The color role of the given row as a whole, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier draws the row tinted in that role, so that a row can be marked by what its row
+	 * object is (e.g. by its state). The role is independent of the {@link #rowCssClass(Row) CSS
+	 * class}, which stays the application's own styling hook. A cell with a
+	 * {@link #cellColor(Row, String) role of its own} is drawn in its own role.
+	 * </p>
+	 *
+	 * @see #cellColor(Row, String)
 	 */
-	ColumnFilter<?> columnFilter(String column);
+	default ValueColor rowColor(Row<R> row) {
+		return null;
+	}
 
 	/**
-	 * Facet counts for the named column, or {@link MatchCounts#NONE} if unavailable.
+	 * The color role of the given row's cell in the named column, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier draws the cell tinted in that role, so that a single cell can be marked by the row
+	 * it is in, see {@link Column#color(Object)}. The role is independent of the
+	 * {@link #cellCssClass(Row, String) CSS class}, which stays the application's own styling
+	 * hook.
+	 * </p>
+	 *
+	 * @see #rowColor(Row)
+	 */
+	default ValueColor cellColor(Row<R> row, String column) {
+		return null;
+	}
+
+	/**
+	 * The {@link Column#filters() kinds of filter} of the named column, empty if the column is
+	 * unknown or not filterable. Used by a UI tier (together with
+	 * {@link #columnMatchCounts(String, String)} and the current {@link #state()}) to build a filter
+	 * editor.
+	 */
+	List<? extends ColumnFilter<?>> columnFilters(String column);
+
+	/**
+	 * Facet counts for the named column, as its active kind of filter buckets the values, or
+	 * {@link MatchCounts#NONE} if unavailable.
+	 *
+	 * @see RowSource#matchCounts(String)
 	 */
 	MatchCounts columnMatchCounts(String column);
+
+	/**
+	 * Facet counts for the named column, as the given kind of filter of it buckets the values, or
+	 * {@link MatchCounts#NONE} if unavailable.
+	 *
+	 * @param column
+	 *        The name of the column.
+	 * @param kind
+	 *        The {@link ColumnFilter#kind()}, {@code null} for the first filter of the column.
+	 *
+	 * @see RowSource#matchCounts(String, String)
+	 */
+	MatchCounts columnMatchCounts(String column, String kind);
 
 	// ---- named filters ----
 
@@ -310,6 +458,19 @@ public interface TableView<R> {
 	 * </p>
 	 */
 	boolean savesNamedFilters();
+
+	/**
+	 * Whether this table keeps its state - the arrangement and the filters the user chose - so that
+	 * it survives the session.
+	 *
+	 * <p>
+	 * A UI asks this before offering choices about the table: a table without a place to keep them
+	 * would lose every choice at once.
+	 * </p>
+	 */
+	default boolean isPersonalized() {
+		return false;
+	}
 
 	/**
 	 * Saves the current column filters and search term as a {@link NamedFilter} of the user's own,

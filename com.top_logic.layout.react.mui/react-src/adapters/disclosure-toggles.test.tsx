@@ -3,7 +3,7 @@
 // DisclosureToggle; and the help button of a form field, drawn by the MUI adapter of the part Button:
 // one replacement of a part reaches all of them.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { replacePart } from 'tl-react-bridge';
@@ -13,16 +13,19 @@ import TLFormField from '../../../com.top_logic.layout.react/react-src/controls/
 import TLTreeView from '../../../com.top_logic.layout.react/react-src/controls/TLTreeView';
 import TLTableView from '../../../com.top_logic.layout.react/react-src/controls/TLTableView';
 import TLSidebar from '../../../com.top_logic.layout.react/react-src/controls/TLSidebar';
+import MuiMenuTriggerAdapter from './MuiMenuTriggerAdapter';
 import MuiDisclosureToggleAdapter from './MuiDisclosureToggleAdapter';
 import MuiCheckboxAdapter from './MuiCheckboxAdapter';
 import MuiTextInputAdapter from './MuiTextInputAdapter';
 import MuiButtonAdapter from './MuiButtonAdapter';
-import { CONTROL_ID, childControl, mountAdapter, settle } from './wire-test-support';
+import { CONTROL_ID, childControl, mountAdapter, settle, resetTableView } from './wire-test-support';
 import MuiChipAdapter from './MuiChipAdapter';
+import MuiSkeletonAdapter from './MuiSkeletonAdapter';
 import MuiBadgeAdapter from './MuiBadgeAdapter';
 import MuiProgressBarAdapter from './MuiProgressBarAdapter';
 import MuiDividerAdapter from './MuiDividerAdapter';
 
+replacePart('MenuTrigger', MuiMenuTriggerAdapter);
 replacePart('DisclosureToggle', MuiDisclosureToggleAdapter);
 replacePart('Button', MuiButtonAdapter);
 // The table looks up the selection boxes of its rows as well.
@@ -31,6 +34,7 @@ replacePart('Checkbox', MuiCheckboxAdapter);
 replacePart('TextInput', MuiTextInputAdapter);
 // The table draws its named filters as chips, the sidebar its counts as badges.
 replacePart('Chip', MuiChipAdapter);
+replacePart('Skeleton', MuiSkeletonAdapter);
 replacePart('Badge', MuiBadgeAdapter);
 // A tree shows the loading of the children of a node by a progress bar; the sidebar draws lines between
 // its items.
@@ -63,8 +67,13 @@ class NoResizeObserver {
   disconnect() {}
 }
 
+beforeEach(() => {
+  resetTableView();
+});
+
 afterEach(() => {
   cleanup();
+  resetTableView();
   vi.unstubAllGlobals();
 });
 
@@ -173,7 +182,7 @@ describe('the toggle of a tree table row as MUI icon button', () => {
     await userEvent.click(toggle);
     await settle();
 
-    expect(sent).toHaveBeenCalledWith(CMD_EXPAND, { rowIndex: 0, expanded: true });
+    expect(sent).toHaveBeenCalledWith(CMD_EXPAND, { rowId: 'r0', expanded: true });
   });
 
   it('collapses an expanded row', async () => {
@@ -185,7 +194,7 @@ describe('the toggle of a tree table row as MUI icon button', () => {
     await userEvent.click(toggle);
     await settle();
 
-    expect(sent).toHaveBeenCalledWith(CMD_EXPAND, { rowIndex: 0, expanded: false });
+    expect(sent).toHaveBeenCalledWith(CMD_EXPAND, { rowId: 'r0', expanded: false });
   });
 });
 

@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.layout.react.control.button.ButtonTone;
+
 /**
  * Well-known clique names for grouping related {@link ViewCommand}s in the UI.
  *
@@ -41,6 +43,31 @@ public final class CommandCliques {
 
 	/** Clique for the commands adding a hidden tile to a dashboard again. */
 	public static final String DASHBOARD_TILES = "dashboardTiles";
+
+	/**
+	 * The tone a command takes from its configuration.
+	 *
+	 * <p>
+	 * The {@link ViewCommand.Config#getTone() configured tone} always applies, whatever the clique
+	 * of the command and whatever its actions do. Without one, a command in {@link #DELETE} is
+	 * destructive, even when none of its actions is. In both cases the tone is the tone of the
+	 * command's button (see {@link ViewCommandModel#getTone()}) and of the affirmative answer of
+	 * every confirmation in its chain (see {@link Continuation#tone()}).
+	 * </p>
+	 *
+	 * @param config
+	 *        The configuration of a command.
+	 * @return The configured tone, {@link ButtonTone#DANGER} for a command in {@link #DELETE}
+	 *         without one, {@code null} for a command whose tone follows what its actions do (see
+	 *         {@link ViewCommand#getTone()}).
+	 */
+	public static ButtonTone tone(ViewCommand.Config config) {
+		ButtonTone configured = config.getTone();
+		if (configured != null) {
+			return configured;
+		}
+		return DELETE.equals(config.getClique()) ? ButtonTone.DANGER : null;
+	}
 
 	private CommandCliques() {
 		// No instantiation.

@@ -129,7 +129,7 @@ Die Schrift setzen die Typo-Klassen im TSX; `calendar.css` setzt keine.
 | Fall | Fläche | Schrift |
 |---|---|---|
 | ohne Kategorie, ohne Serverfarbe | `--tl-surface-brand` | `--tl-text-on-brand` |
-| Kategorie `N` | `--tl-category-N-surface` | `--tl-text-on-category-N` (gerechnet) |
+| Kategorie `N` | `--tl-category-<n>-surface` | `--tl-text-on-category-<n>` (gerechnet) |
 | Serverfarbe `color` | inline, die Datenfarbe | inline, `textOn(color)`: `--tl-text-contrast-light` oder `--tl-text-contrast-dark`; ist die Farbe nicht lesbar, gilt die Kategorie bzw. die Marke |
 
 Der Punkt eines Chips liest dieselbe Fläche, ohne Schrift. Die Regeln je Kategorie schreibt der Generator
@@ -141,13 +141,14 @@ außerhalb des Pakets.
 | Teil | Token |
 |---|---|
 | Wurzel | `--tl-surface-layer`, `--tl-text-primary` |
+| Werkzeugleiste | seitlicher Abstand `--tl-space-sm` |
 | Ränder, Stundenlinien | `--tl-border-width-sm` in `--tl-border-separator` |
 | Tagesspalte, arbeitsfreier Tag | `--tl-surface-base` |
 | Arbeitszeit | `--tl-surface-layer` |
 | Jetzt-Linie | `--tl-border-width-md` in `--tl-status-error-border`, Punkt `--tl-size-2` |
 | Wochentag, Stunde, anderer Monat, Zeit im Chip | `--tl-text-secondary` |
 | Termin | Ecke `--tl-radius-sm`, Innenabstand `--tl-space-2xs` `--tl-space-xs` |
-| Ausgewählt | Ring innen `--tl-border-width-md` auf `::after`, wie `tl-item`: am Termin in der Schriftfarbe (`currentColor`, hält gegen jede Füllung), am Chip in `--tl-border-interactive` |
+| Ausgewählt | Ring innen `--tl-border-width-md` auf `::after`, wie `tl-item`: am Termin in der Schriftfarbe (`currentColor`, hält gegen jede Füllung), am Chip in `--tl-border-selected`; die Fläche bleibt die Kategorie |
 | Vorschau | `--tl-surface-brand` mit Deckkraft 0,4 |
 | Heute | Kreis `--tl-size-icon-lg`, `--tl-radius-full`, `--tl-surface-brand`, `--tl-text-on-brand` |
 | Termintag im Mini-Monat | Punkt `--tl-size-1` in `--tl-surface-brand` (heute: `--tl-text-on-brand`) |

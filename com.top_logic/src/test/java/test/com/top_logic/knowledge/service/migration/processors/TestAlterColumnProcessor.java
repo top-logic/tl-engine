@@ -17,7 +17,6 @@ import test.com.top_logic.knowledge.service.db2.SetupKBHelper;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -37,6 +36,7 @@ import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.DBColumnType;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
+import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBaseConfiguration;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
@@ -89,6 +89,39 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 		_kb = _setup.setup();
 
 		storeSchema(configuredSchema());
+		try {
+			assertColumnConfigured(CONCRETE_TABLE);
+			assertColumnConfigured(OTHER_CONCRETE_TABLE);
+		} catch (AssertionError | SQLException ex) {
+			// JUnit does not call tearDown() after a failed setUp().
+			tearDown();
+			throw ex;
+		}
+	}
+
+	/**
+	 * Asserts that {@link #COLUMN} has its configured size and mandatory mode in the table of the
+	 * given type.
+	 *
+	 * <p>
+	 * The tables of the test database are only cleared but not recreated before each test, so that
+	 * a change of the column a previous test did not undo would falsify the following tests.
+	 * </p>
+	 */
+	private void assertColumnConfigured(String typeName) throws SQLException {
+		DBAttribute configured = configuredColumn();
+		DBColumn column = dbColumn(typeName);
+		String context = "Column '" + COLUMN + "' of '" + typeName + "' changed by a previous test: ";
+		assertEquals(context + "size", configured.getSQLSize(), column.getSize());
+		assertEquals(context + "mandatory", configured.isSQLNotNull(), column.isMandatory());
+	}
+
+	private MOAttribute configuredAttribute() {
+		return ((MOClass) _kb.getMORepository().getTypeOrNull(ABSTRACT_TABLE)).getAttribute(COLUMN);
+	}
+
+	private DBAttribute configuredColumn() {
+		return configuredAttribute().getDbMapping()[0];
 	}
 
 	@Override
@@ -112,29 +145,35 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 
 		AlterColumnProcessor.Config<?> config =
 			TypedConfiguration.newConfigItem(AlterColumnProcessor.Config.class);
-		set(config, "table", ABSTRACT_TABLE);
-		set(config, "column", COLUMN);
+		config.setTable(ABSTRACT_TABLE);
+		config.setColumn(COLUMN);
 		config.setDBSize(NEW_SIZE);
 
 		BufferingProtocol log = migrate(TypedConfigUtil.createInstance(config));
-		assertTrue("Stored schema not updated: " + log.getInfos(), log.getInfos().stream().anyMatch(
-			info -> info.contains("Updating persistent schema of column '" + COLUMN + "' in table '"
-				+ ABSTRACT_TABLE + "'.")));
+		try {
+			assertTrue("Stored schema not updated: " + log.getInfos(), log.getInfos().stream().anyMatch(
+				info -> info.contains("Updating persistent schema of column '" + COLUMN + "' in table '"
+					+ ABSTRACT_TABLE + "'.")));
 
-		assertEquals(Integer.valueOf(NEW_SIZE), storedColumn().getDBSize());
-		assertEquals(NEW_SIZE, dbColumn(CONCRETE_TABLE).getSize());
-		assertEquals(NEW_SIZE, dbColumn(OTHER_CONCRETE_TABLE).getSize());
+			assertEquals(Integer.valueOf(NEW_SIZE), storedColumn().getDBSize());
+			assertEquals(NEW_SIZE, dbColumn(CONCRETE_TABLE).getSize());
+			assertEquals(NEW_SIZE, dbColumn(OTHER_CONCRETE_TABLE).getSize());
+			assertTrue("Type change dropped mandatory.", dbColumn(CONCRETE_TABLE).isMandatory());
+			assertTrue("Type change dropped mandatory.", dbColumn(OTHER_CONCRETE_TABLE).isMandatory());
 
-		List<String> infos = log.getInfos();
-		DBHelper sqlDialect = _pool.getSQLDialect();
-		for (String typeName : new String[] { CONCRETE_TABLE, OTHER_CONCRETE_TABLE }) {
-			String analyzed = "Analyzed table '" + dbTableName(typeName) + "'.";
-			if (sqlDialect.supportsAnalyzeTable()) {
-				assertEquals("Table not analyzed exactly once: " + infos, 1,
-					infos.stream().filter(analyzed::equals).count());
-			} else {
-				assertFalse("Analyze without dialect support: " + infos, infos.contains(analyzed));
+			List<String> infos = log.getInfos();
+			DBHelper sqlDialect = _pool.getSQLDialect();
+			for (String typeName : new String[] { CONCRETE_TABLE, OTHER_CONCRETE_TABLE }) {
+				String analyzed = "Analyzed table '" + dbTableName(typeName) + "'.";
+				if (sqlDialect.supportsAnalyzeTable()) {
+					assertEquals("Table not analyzed exactly once: " + infos, 1,
+						infos.stream().filter(analyzed::equals).count());
+				} else {
+					assertFalse("Analyze without dialect support: " + infos, infos.contains(analyzed));
+				}
 			}
+		} finally {
+			migrate(restoreColumn(COLUMN));
 		}
 	}
 
@@ -144,19 +183,13 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 	 */
 	public void testNoAnalyzeWithoutTypeChange() throws Exception {
 		String renamed = COLUMN + "Renamed";
-		assertNotAnalyzed(migrate(renameColumn(COLUMN, renamed)).getInfos());
-
-		// Restore the original column, since the database is shared with other tests.
-		assertNotAnalyzed(migrate(renameColumn(renamed, COLUMN)).getInfos());
-	}
-
-	private static AlterColumnProcessor renameColumn(String column, String newName) {
-		AlterColumnProcessor.Config<?> config =
-			TypedConfiguration.newConfigItem(AlterColumnProcessor.Config.class);
-		set(config, "table", ABSTRACT_TABLE);
-		set(config, "column", column);
-		set(config, "new-name", newName);
-		return TypedConfigUtil.createInstance(config);
+		List<String> infos = migrate(renameColumn(COLUMN, renamed)).getInfos();
+		try {
+			assertNotAnalyzed(infos);
+		} finally {
+			infos = migrate(restoreColumn(renamed)).getInfos();
+		}
+		assertNotAnalyzed(infos);
 	}
 
 	private static void assertNotAnalyzed(List<String> infos) {
@@ -169,8 +202,94 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 		return ((MOClass) _kb.getMORepository().getTypeOrNull(typeName)).getDBMapping().getDBName();
 	}
 
-	private static void set(ConfigurationItem config, String property, Object value) {
-		config.update(config.descriptor().getProperty(property), value);
+	/**
+	 * Changes only the mandatory mode of a column (and back), which must keep the size of the
+	 * column.
+	 */
+	public void testChangeMandatory() throws Exception {
+		assertTrue(dbColumn(CONCRETE_TABLE).isMandatory());
+		long size = dbColumn(CONCRETE_TABLE).getSize();
+
+		migrate(changeMandatory(COLUMN, false));
+		try {
+			assertFalse(dbColumn(CONCRETE_TABLE).isMandatory());
+			assertEquals(size, dbColumn(CONCRETE_TABLE).getSize());
+		} finally {
+			migrate(restoreColumn(COLUMN));
+		}
+		assertTrue(dbColumn(CONCRETE_TABLE).isMandatory());
+		assertEquals(size, dbColumn(CONCRETE_TABLE).getSize());
+	}
+
+	/**
+	 * Renames a column and changes its size and mandatory mode in one step, so that the type and
+	 * mandatory changes must address the renamed column.
+	 */
+	public void testRenameAndChangeType() throws Exception {
+		String renamed = COLUMN + "Renamed";
+		AlterColumnProcessor.Config<?> config =
+			TypedConfiguration.newConfigItem(AlterColumnProcessor.Config.class);
+		config.setTable(ABSTRACT_TABLE);
+		config.setColumn(COLUMN);
+		config.setNewName(renamed);
+		config.setNewMandatory(Boolean.FALSE);
+		config.setDBSize(NEW_SIZE);
+		List<String> infos = migrate(TypedConfigUtil.createInstance(config)).getInfos();
+		try {
+			String renameInfo = ": Rename to ";
+			String dbName = infos.stream().filter(info -> info.contains(renameInfo)).findFirst()
+				.map(info -> info.substring(info.indexOf(renameInfo) + renameInfo.length()).replaceAll("\\.$", ""))
+				.orElseThrow(() -> new AssertionError("Column not renamed: " + infos));
+			DBColumn column = dbColumn(CONCRETE_TABLE, dbName);
+			assertEquals(NEW_SIZE, column.getSize());
+			assertFalse(column.isMandatory());
+		} finally {
+			migrate(restoreColumn(renamed));
+		}
+	}
+
+	/**
+	 * Restores the name, size and mandatory mode of the configured {@link #COLUMN}.
+	 *
+	 * <p>
+	 * Each test that alters the column restores it, since the tables of the test database are only
+	 * cleared but not recreated before the next test.
+	 * </p>
+	 *
+	 * @param currentName
+	 *        The current name of the column.
+	 */
+	private AlterColumnProcessor restoreColumn(String currentName) {
+		MOAttribute configured = configuredAttribute();
+		DBAttribute dbColumn = configuredColumn();
+		AlterColumnProcessor.Config<?> config =
+			TypedConfiguration.newConfigItem(AlterColumnProcessor.Config.class);
+		config.setTable(ABSTRACT_TABLE);
+		config.setColumn(currentName);
+		if (!currentName.equals(COLUMN)) {
+			config.setNewName(COLUMN);
+		}
+		config.setNewMandatory(Boolean.valueOf(configured.isMandatory()));
+		config.setDBSize(Integer.valueOf(dbColumn.getSQLSize()));
+		return TypedConfigUtil.createInstance(config);
+	}
+
+	private static AlterColumnProcessor changeMandatory(String column, boolean mandatory) {
+		AlterColumnProcessor.Config<?> config =
+			TypedConfiguration.newConfigItem(AlterColumnProcessor.Config.class);
+		config.setTable(ABSTRACT_TABLE);
+		config.setColumn(column);
+		config.setNewMandatory(Boolean.valueOf(mandatory));
+		return TypedConfigUtil.createInstance(config);
+	}
+
+	private static AlterColumnProcessor renameColumn(String column, String newName) {
+		AlterColumnProcessor.Config<?> config =
+			TypedConfiguration.newConfigItem(AlterColumnProcessor.Config.class);
+		config.setTable(ABSTRACT_TABLE);
+		config.setColumn(column);
+		config.setNewName(newName);
+		return TypedConfigUtil.createInstance(config);
 	}
 
 	private BufferingProtocol migrate(AlterColumnProcessor processor) throws SQLException {
@@ -215,11 +334,15 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 
 	private DBColumn dbColumn(String typeName) throws SQLException {
 		MOClass type = (MOClass) _kb.getMORepository().getTypeOrNull(typeName);
+		MOAttribute attribute = type.getAttribute(COLUMN);
+		return dbColumn(typeName, attribute.getDbMapping()[0].getDBName());
+	}
+
+	private DBColumn dbColumn(String typeName, String columnName) throws SQLException {
+		MOClass type = (MOClass) _kb.getMORepository().getTypeOrNull(typeName);
 		String tableName = type.getDBMapping().getDBName();
 		DBTable table = DBSchemaUtils.extractTable(_pool, DBSchemaFactory.createDBSchema(), tableName);
 		assertNotNull("No table '" + tableName + "'.", table);
-		MOAttribute attribute = type.getAttribute(COLUMN);
-		String columnName = attribute.getDbMapping()[0].getDBName();
 		for (DBColumn column : table.getColumns()) {
 			if (column.getDBName().equalsIgnoreCase(columnName)) {
 				return column;
@@ -263,7 +386,7 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 	 * Suite of {@link TestAlterColumnProcessor}.
 	 */
 	public static Test suite() {
-		return suiteDefaultDB(TestAlterColumnProcessor.class);
+		return suite(TestAlterColumnProcessor.class);
 	}
 
 }

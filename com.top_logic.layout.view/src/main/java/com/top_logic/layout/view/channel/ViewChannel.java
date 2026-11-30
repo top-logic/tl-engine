@@ -10,6 +10,7 @@ import java.util.List;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.model.TLClass;
 
 /**
  * A named reactive value within a view.
@@ -40,9 +41,11 @@ public interface ViewChannel {
 	 * listeners registered when it starts: a listener registered during the notification is first
 	 * called by the next one, and a listener whose {@link Registration} is
 	 * {@link Registration#dispose() disposed} before the notification reaches it is not called
-	 * anymore. A listener that replaces and disposes a control subtree in reaction to the change
-	 * defers the disposal via {@link ChannelNotificationScope#afterNotification(Runnable)}, so that
-	 * the old subtree is torn down once the notification is complete.
+	 * anymore. A listener that replaces a control subtree in reaction to the change disposes the
+	 * old subtree right away (see
+	 * {@link com.top_logic.layout.view.element.ContentControls#retire(com.top_logic.layout.react.control.ReactControl)}):
+	 * its registrations end with the disposal, so the notification does not reach the controls of
+	 * the old subtree that are still pending in it.
 	 * </p>
 	 *
 	 * @param newValue
@@ -50,6 +53,37 @@ public interface ViewChannel {
 	 * @return {@code true} if the value actually changed (was different from the previous value).
 	 */
 	boolean set(Object newValue);
+
+	/**
+	 * The declared model class of the values of this channel, {@code null} if none is declared.
+	 *
+	 * <p>
+	 * The type is a declaration only, the values of the channel are not checked against it.
+	 * </p>
+	 *
+	 * @see ChannelConfig#getType()
+	 */
+	default TLClass getValueType() {
+		return null;
+	}
+
+	/**
+	 * Whether this channel accepts a value written by {@link #set(Object)}.
+	 *
+	 * <p>
+	 * A channel that is not writable rejects every {@link #set(Object)} with an
+	 * {@link UnsupportedOperationException}. An element offering the reader to change the value of a
+	 * channel asks this first, and offers nothing for a channel it cannot write.
+	 * </p>
+	 *
+	 * <p>
+	 * A writable channel may still refuse a single write with a {@link ChannelVetoException} for
+	 * unsaved changes standing in its way.
+	 * </p>
+	 */
+	default boolean isWritable() {
+		return true;
+	}
 
 	/**
 	 * Adds a listener that is notified when this channel's value changes.

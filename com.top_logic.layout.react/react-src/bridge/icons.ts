@@ -11,11 +11,8 @@
 /** The handle an entry is dragged and moved by (select chip, column selection, value list). */
 export const ICON_HANDLE = 'css:fa-solid fa-grip-vertical';
 
-/** Shows a hidden entry (column selection: the eye of a hidden column). */
-export const ICON_HIDDEN = 'css:fa-solid fa-eye-slash';
-
-/** Hides a shown entry (column selection: the eye of a shown column). */
-export const ICON_VISIBLE = 'css:fa-solid fa-eye';
+/** Hides a shown entry, removes it from what is shown (column selection: the minus of a shown column). */
+export const ICON_MINUS = 'css:fa-solid fa-minus';
 
 /** Releases a frozen entry (column selection: the lock of a frozen column). */
 export const ICON_LOCK = 'css:fa-solid fa-lock';
@@ -50,6 +47,9 @@ export const ICON_ADD = 'css:fa-solid fa-plus';
 /** The toggle of an expandable row; pointing right while closed, turned down by the stylesheet. */
 export const ICON_EXPAND = 'css:fa-solid fa-chevron-right';
 
+/** Opens an element: the open button of an item of a selectable list. */
+export const ICON_OPEN = 'css:fa-solid fa-chevron-right';
+
 /** The arrow of a closed list that opens downwards. */
 export const ICON_LIST_CLOSED = 'css:fa-solid fa-chevron-down';
 
@@ -71,8 +71,11 @@ export const ICON_SORT_DESC = 'css:fa-solid fa-arrow-down';
 /** A column filter. */
 export const ICON_FILTER = 'css:fa-solid fa-filter';
 
-/** The column selection of a table. */
+/** The gear of a table, opening its view and column selection. */
 export const ICON_COLUMNS = 'css:fa-solid fa-gear';
+
+/** An entry resetting something to how it is defined (the view of a table). */
+export const ICON_RESET = 'css:fa-solid fa-arrow-rotate-left';
 
 /** Saving the current criteria under a name. */
 export const ICON_SAVE = 'css:fa-regular fa-bookmark';
@@ -91,6 +94,9 @@ export const ICON_CHOOSE_ICON = 'css:fa-solid fa-icons';
 
 /** Uploads a file (the file upload, the binary field). */
 export const ICON_UPLOAD = 'css:fa-solid fa-upload';
+
+/** Opens the editor of several images (the image field). */
+export const ICON_MANAGE_IMAGES = 'css:fa-regular fa-images';
 
 /** Downloads a file (the download, the binary field). */
 export const ICON_DOWNLOAD = 'css:fa-solid fa-download';
@@ -181,3 +187,6 @@ export const ICON_REDO = 'css:fa-solid fa-arrow-rotate-right';
 
 /** Shows the HTML source in place of the formatted text (the toolbar of the rich text editor). */
 export const ICON_SOURCE = 'css:fa-solid fa-file-code';
+
+/** Opens the commands of one entry of a list (the trigger of the row commands of a data list). */
+export const ICON_ROW_MENU = 'css:fa-solid fa-ellipsis-vertical';

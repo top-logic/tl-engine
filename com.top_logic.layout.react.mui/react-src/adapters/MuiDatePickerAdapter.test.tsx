@@ -1,9 +1,9 @@
 // The wire contract of TLDatePicker, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup } from '@testing-library/react';
+import { screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, fieldLabel, replacePart } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, CMD_COMMIT, CMD_VALUE_CHANGED, fieldLabel, replacePart } from 'tl-react-bridge';
 import type { DatePickerStateJson } from 'tl-react-bridge';
 import MuiDatePickerAdapter, { fromIso, toIso } from './MuiDatePickerAdapter';
 import { CONTROL_ID, matchDesktopPointer, mountAdapter, settle } from './wire-test-support';
@@ -22,9 +22,35 @@ const INPUT_ID = CONTROL_ID + '-input';
 /** The ID of the form field around the picker. */
 const FIELD_ID = 'f1';
 
+/** Mounts a date field with the typing behaviour the server gives it (sendValueOnBlur). */
 function mountDate(state: Partial<DatePickerStateJson>, options?: MountOptions) {
   matchDesktopPointer();
-  return mountAdapter(MuiDatePickerAdapter, state, options);
+  const sent = mountAdapter(MuiDatePickerAdapter, { sendValueOnBlur: true, ...state }, options);
+  const outside = document.createElement('button');
+  outside.textContent = OUTSIDE;
+  document.body.appendChild(outside);
+  return sent;
+}
+
+/** The text of a button outside the field, which the focus moves to when the field is left. */
+const OUTSIDE = 'outside';
+
+/** Leaves the field: the focus moves to a button outside it. */
+async function leave() {
+  await userEvent.click(screen.getByRole('button', { name: OUTSIDE }));
+  await settle();
+}
+
+const COMMITTED = [CMD_COMMIT, {}];
+
+/**
+ * Presses Enter in the focused section. Only the key event: user-event would also type a line
+ * break into the editable section, where a browser reports a paragraph inserted that the picker
+ * field ignores.
+ */
+async function pressEnter() {
+  fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+  await settle();
 }
 
 function changedTo(value: string | null) {
@@ -40,6 +66,7 @@ async function stepUp(section: string) {
 
 afterEach(() => {
   cleanup();
+  document.body.replaceChildren();
   vi.unstubAllGlobals();
   document.documentElement.lang = '';
 });
@@ -113,6 +140,7 @@ describe('TLDatePicker as MUI X picker', () => {
     const sent = mountDate({ value: '2026-06-01', inputType: 'date' });
 
     await stepUp('Day');
+    await leave();
 
     expect(sent.mock.calls).toEqual([changedTo('2026-06-02')]);
   });
@@ -121,6 +149,7 @@ describe('TLDatePicker as MUI X picker', () => {
     const sent = mountDate({ value: '14:30', inputType: 'time' });
 
     await stepUp('Minutes');
+    await leave();
 
     expect(sent.mock.calls).toEqual([changedTo('14:31')]);
   });
@@ -129,6 +158,7 @@ describe('TLDatePicker as MUI X picker', () => {
     const sent = mountDate({ value: '14:30:15', inputType: 'time', precision: 'seconds' });
 
     await stepUp('Seconds');
+    await leave();
 
     expect(sent.mock.calls).toEqual([changedTo('14:30:16')]);
   });
@@ -144,6 +174,7 @@ describe('TLDatePicker as MUI X picker', () => {
     const sent = mountDate({ value: '2026-06-01T14:30:15', inputType: 'datetime-local', precision: 'seconds' });
 
     await stepUp('Seconds');
+    await leave();
 
     expect(sent.mock.calls).toEqual([changedTo('2026-06-01T14:30:16')]);
   });
@@ -152,6 +183,7 @@ describe('TLDatePicker as MUI X picker', () => {
     const sent = mountDate({ value: '2026-06-01T14:30', inputType: 'datetime-local' });
 
     await stepUp('Day');
+    await leave();
 
     expect(sent.mock.calls).toEqual([changedTo('2026-06-02T14:30')]);
   });
@@ -163,7 +195,98 @@ describe('TLDatePicker as MUI X picker', () => {
     await userEvent.keyboard('{Control>}a{/Control}{Backspace}');
     await settle();
 
+    expect(sent).not.toHaveBeenCalled();
+
+    await leave();
+
     expect(sent.mock.calls).toEqual([changedTo(null)]);
+  });
+
+  it('holds a typed value back until the field is left (#30197)', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date' });
+
+    await stepUp('Day');
+    await stepUp('Month');
+
+    expect(sent).not.toHaveBeenCalled();
+
+    await leave();
+
+    expect(sent.mock.calls).toEqual([changedTo('2026-07-02')]);
+  });
+
+  it('sends a typed value on Enter, and a commit after it with commitEdits', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date', commitEdits: true });
+
+    await stepUp('Day');
+    await pressEnter();
+
+    expect(sent.mock.calls).toEqual([changedTo('2026-06-02'), COMMITTED]);
+
+    await leave();
+
+    expect(sent.mock.calls).toEqual([changedTo('2026-06-02'), COMMITTED]);
+  });
+
+  it('sends nothing on the Enter that ends an input method composition; the next Enter does', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date', commitEdits: true });
+
+    await stepUp('Day');
+    // The key code an input method reports for the Enter that ends its composition (#30487).
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', keyCode: 229, isComposing: true });
+    await settle();
+
+    expect(sent).not.toHaveBeenCalled();
+
+    await pressEnter();
+
+    expect(sent.mock.calls).toEqual([changedTo('2026-06-02'), COMMITTED]);
+  });
+
+  it('sends a day chosen in the popup at once', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date', commitEdits: true });
+
+    await userEvent.click(screen.getByRole('button', { name: /Choose date/ }));
+    await userEvent.click(await screen.findByRole('gridcell', { name: '15' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('2026-06-15'), COMMITTED]);
+  });
+
+  it('sends nothing for incomplete sections when left and shows the stored value again', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date' });
+
+    await stepUp('Day');
+    await userEvent.keyboard('{Backspace}');
+    await settle();
+    await leave();
+
+    expect(sent).not.toHaveBeenCalled();
+    expect((document.getElementById(INPUT_ID) as HTMLInputElement).value).toBe('06/01/2026');
+  });
+
+  it('sends nothing for sections typed into an empty field but incomplete, and empties them', async () => {
+    const sent = mountDate({ value: null, inputType: 'date' });
+
+    await userEvent.click(screen.getByRole('spinbutton', { name: 'Day' }));
+    await userEvent.keyboard('15');
+    await settle();
+    await leave();
+
+    expect(sent).not.toHaveBeenCalled();
+    expect((document.getElementById(INPUT_ID) as HTMLInputElement).value).toBe('');
+  });
+
+  it('sends nothing for incomplete sections on Enter and shows the stored value again', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date', commitEdits: true });
+
+    await userEvent.click(screen.getByRole('spinbutton', { name: 'Day' }));
+    await userEvent.keyboard('{Backspace}');
+    await settle();
+    await pressEnter();
+
+    expect(sent).not.toHaveBeenCalled();
+    expect((document.getElementById(INPUT_ID) as HTMLInputElement).value).toBe('06/01/2026');
   });
 
   it('marks its popup as an overlay anchored to the field', async () => {
@@ -207,5 +330,63 @@ describe('TLDatePicker as MUI X picker', () => {
     mountDate({ value: '2026-06-01', placeholder: '01.06.2026' });
 
     expect(screen.queryByText('01.06.2026')).toBeNull();
+  });
+});
+
+describe('the clear button of TLDatePicker as MUI X picker', () => {
+  /** The clear button of the picker field, or `null` where it offers none. */
+  function clearButton(): HTMLElement | null {
+    return document.getElementById(CONTROL_ID)!.querySelector<HTMLElement>('button.clearButton');
+  }
+
+  it('sends no value at once for an optional field', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date', mandatory: false });
+
+    await userEvent.click(clearButton()!);
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo(null)]);
+    expect((document.getElementById(INPUT_ID) as HTMLInputElement).value).toBe('');
+    expect(clearButton()).toBeNull();
+  });
+
+  it('commits the cleared value with commitEdits, once', async () => {
+    const sent = mountDate({ value: '2026-06-01', inputType: 'date', commitEdits: true });
+
+    await userEvent.click(clearButton()!);
+    await settle();
+    await leave();
+
+    expect(sent.mock.calls).toEqual([changedTo(null), COMMITTED]);
+  });
+
+  it('is offered for a time of day and for a date with a time of day', () => {
+    mountDate({ value: '14:30', inputType: 'time' });
+    expect(clearButton()).not.toBeNull();
+    cleanup();
+    document.body.replaceChildren();
+
+    mountDate({ value: '2026-06-01T14:30', inputType: 'datetime-local' });
+    expect(clearButton()).not.toBeNull();
+  });
+
+  it('is not offered for a mandatory field', () => {
+    mountDate({ value: '2026-06-01', inputType: 'date', mandatory: true });
+    expect(clearButton()).toBeNull();
+  });
+
+  it('is not offered for an empty field', () => {
+    mountDate({ value: null, inputType: 'date' });
+    expect(clearButton()).toBeNull();
+  });
+
+  it('is not offered for a read-only or a disabled field', () => {
+    mountDate({ value: '2026-06-01', displayValue: '01.06.2026', editable: false });
+    expect(document.querySelector('button.clearButton')).toBeNull();
+    cleanup();
+    document.body.replaceChildren();
+
+    mountDate({ value: '2026-06-01', inputType: 'date', editable: false, disabled: true });
+    expect(clearButton()).toBeNull();
   });
 });

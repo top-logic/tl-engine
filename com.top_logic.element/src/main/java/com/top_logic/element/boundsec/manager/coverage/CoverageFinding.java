@@ -15,6 +15,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 
 /**
@@ -120,6 +121,34 @@ public final class CoverageFinding {
 	}
 
 	/**
+	 * Creates a {@link FindingKind#DEAD_GRANT} finding about the operation
+	 * {@link SimpleBoundCommandGroup#CREATE}.
+	 *
+	 * <p>
+	 * An object is created in a context: on the security root, in a container or in an object it
+	 * references. The roles of the finding can be delivered on none of them.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type carrying the grant.
+	 * @param roles
+	 *        The granted roles that cannot be delivered where an object of the type is created.
+	 * @param contexts
+	 *        The types of the objects an object of the type may be created in.
+	 * @return The new finding.
+	 */
+	public static CoverageFinding deadCreateGrant(TLClass type, Set<BoundedRole> roles, List<TLClass> contexts) {
+		String roleNames = roles.stream().map(BoundedRole::getName).sorted().collect(Collectors.joining(DETAIL_SEPARATOR));
+		BoundCommandGroup operation = SimpleBoundCommandGroup.CREATE;
+		String contextNames =
+			contexts.stream().map(TLModelUtil::qualifiedName).collect(Collectors.joining(DETAIL_SEPARATOR));
+		ResKey message = I18NConstants.DEAD_CREATE_GRANT__TYPE_OPERATION_ROLES_CONTEXTS
+			.fill(TLModelUtil.qualifiedName(type), operationLabel(operation), roleNames, contextNames);
+		return new CoverageFinding(FindingKind.DEAD_GRANT, type, message, operation,
+			Collections.unmodifiableSet(roles), Collections.emptyList());
+	}
+
+	/**
 	 * Creates a {@link FindingKind#SHADOWED_RULES} finding.
 	 * 
 	 * @param type
@@ -133,6 +162,43 @@ public final class CoverageFinding {
 			.fill(TLModelUtil.qualifiedName(type), String.join(DETAIL_SEPARATOR, ruleIds));
 		return new CoverageFinding(FindingKind.SHADOWED_RULES, type, message, null, Collections.emptySet(),
 			List.copyOf(ruleIds));
+	}
+
+	/**
+	 * Creates a finding about rules treating historic versions of objects.
+	 *
+	 * @param kind
+	 *        The kind of the finding.
+	 * @param type
+	 *        The type the rules apply to.
+	 * @param message
+	 *        The message of the finding.
+	 * @param ruleIds
+	 *        The ids of the rules the finding is about.
+	 * @return The new finding.
+	 */
+	public static CoverageFinding historyRules(FindingKind kind, TLClass type, ResKey message, List<String> ruleIds) {
+		return new CoverageFinding(kind, type, message, null, Collections.emptySet(), List.copyOf(ruleIds));
+	}
+
+	/**
+	 * Creates a {@link FindingKind#IGNORED_GRANT} finding.
+	 *
+	 * @param type
+	 *        The type carrying the grant.
+	 * @param operation
+	 *        The granted operation its access parent decides alone.
+	 * @param roles
+	 *        The roles the operation is granted to.
+	 * @return The new finding.
+	 */
+	public static CoverageFinding ignoredGrant(TLClass type, BoundCommandGroup operation, Set<BoundedRole> roles) {
+		String roleNames =
+			roles.stream().map(BoundedRole::getName).sorted().collect(Collectors.joining(DETAIL_SEPARATOR));
+		ResKey message = I18NConstants.IGNORED_GRANT__TYPE_OPERATION_ROLES
+			.fill(TLModelUtil.qualifiedName(type), operationLabel(operation), roleNames);
+		return new CoverageFinding(FindingKind.IGNORED_GRANT, type, message, operation,
+			Collections.unmodifiableSet(new LinkedHashSet<>(roles)), Collections.emptyList());
 	}
 
 	/**

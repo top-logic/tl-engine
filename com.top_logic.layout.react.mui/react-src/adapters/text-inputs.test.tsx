@@ -4,7 +4,7 @@
 // contract of the fields is unchanged.
 
 import React from 'react';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -19,18 +19,21 @@ import TLTableView from '../../../com.top_logic.layout.react/react-src/controls/
 import TLColumnSelect from '../../../com.top_logic.layout.react/react-src/controls/TLColumnSelect';
 import TLDropdownSelect from '../../../com.top_logic.layout.react/react-src/controls/TLDropdownSelect';
 import IconSelectPopup from '../../../com.top_logic.layout.react/react-src/controls/icon/IconSelectPopup';
+import MuiMenuTriggerAdapter from './MuiMenuTriggerAdapter';
 import MuiTextInputAdapter from './MuiTextInputAdapter';
 import MuiButtonAdapter from './MuiButtonAdapter';
 import MuiCheckboxAdapter from './MuiCheckboxAdapter';
 import MuiDisclosureToggleAdapter from './MuiDisclosureToggleAdapter';
 import MuiFieldValueAdapter from './MuiFieldValueAdapter';
-import { CONTROL_ID, childControl, fakeDebounceTimers, mountAdapter, patchState, settle } from './wire-test-support';
+import { CONTROL_ID, childControl, fakeDebounceTimers, mountAdapter, patchState, settle, resetTableView } from './wire-test-support';
 import MuiListboxAdapter from './MuiListboxAdapter';
 import type { MountOptions } from './wire-test-support';
 import MuiChipAdapter from './MuiChipAdapter';
+import MuiSkeletonAdapter from './MuiSkeletonAdapter';
 import MuiProgressBarAdapter from './MuiProgressBarAdapter';
 import MuiSpinnerAdapter from './MuiSpinnerAdapter';
 
+replacePart('MenuTrigger', MuiMenuTriggerAdapter);
 replacePart('TextInput', MuiTextInputAdapter);
 replacePart('FieldValue', MuiFieldValueAdapter);
 // The fields, the table and the popups look up their buttons, checkboxes and toggles as well.
@@ -39,6 +42,7 @@ replacePart('Checkbox', MuiCheckboxAdapter);
 replacePart('DisclosureToggle', MuiDisclosureToggleAdapter);
 // The table and the dropdown draw chips as well.
 replacePart('Chip', MuiChipAdapter);
+replacePart('Skeleton', MuiSkeletonAdapter);
 // The dropdown shows a bar while its options are being loaded, the icon popup a spinner.
 replacePart('ProgressBar', MuiProgressBarAdapter);
 replacePart('Spinner', MuiSpinnerAdapter);
@@ -49,7 +53,7 @@ replacePart('Listbox', MuiListboxAdapter);
 const ARG_VALUE = 'value';
 
 /** The translation key of the label of the clear button; the test server answers it with itself. */
-const KEY_CLEAR = 'js.textInput.clear';
+const KEY_CLEAR = 'js.clearButton.label';
 
 /** The translation key of the label of the link opening what the field holds. */
 const KEY_OPEN = 'js.textInput.open';
@@ -85,8 +89,13 @@ function expectMuiBox(box: HTMLElement) {
   expect(box.classList).not.toContain('tl-field');
 }
 
+beforeEach(() => {
+  resetTableView();
+});
+
 afterEach(() => {
   cleanup();
+  resetTableView();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -388,7 +397,7 @@ describe('a text field as MUI TextField', () => {
     const link = screen.getByRole('link', { name: 'a@b.de' });
     expect(link.id).toBe(CONTROL_ID);
     expect(link.getAttribute('href')).toBe('mailto:a@b.de');
-    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('target')).toBeNull();
     expect(link.classList).toContain('MuiLink-root');
     expect(link.classList).not.toContain('tl-field-value');
   });
@@ -813,6 +822,28 @@ describe('the search and the filter name of a table as MUI text fields', () => {
     expect(passedOn).toBe(false);
   });
 
+  it('neither sends the term nor saves the filter on the Enter that ends an input method composition', async () => {
+    // The key code an input method reports for the Enter that ends its composition (#30487).
+    const compositionEnter = { key: 'Enter', keyCode: 229, isComposing: true };
+    // The pause after which the term is sent anyway never runs out, so only the Enter could send it.
+    fakeDebounceTimers();
+    const sent = mountTable({ filterSaving: true });
+    await settle();
+
+    fireEvent.change(screen.getByRole('searchbox', { name: LABEL_SEARCH }), { target: { value: 'beta' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: LABEL_SEARCH }), compositionEnter);
+    await settle();
+    expect(sent).not.toHaveBeenCalledWith('search', expect.anything());
+
+    fireEvent.click(screen.getByRole('button', { name: LABEL_SAVE_FILTER }));
+    const name = screen.getByRole('textbox', { name: LABEL_FILTER_NAME });
+    fireEvent.change(name, { target: { value: 'Meins' } });
+    fireEvent.keyDown(name, compositionEnter);
+    await settle();
+    expect(sent).not.toHaveBeenCalledWith('saveNamedFilter', expect.anything());
+    expect(screen.getByRole('textbox', { name: LABEL_FILTER_NAME })).toBe(name);
+  });
+
   it('names a filter to save in a focused box, saved on Enter and given up on Escape', async () => {
     const sent = mountTable({ filterSaving: true });
     await settle();
@@ -859,7 +890,7 @@ describe('the search of the column selection as MUI text field', () => {
   }
 
   it('narrows the listed columns to the ones matching the search', async () => {
-    mountAdapter(TLColumnSelect, { entries: entries(12) });
+    mountAdapter(TLColumnSelect, { revision: 0, entries: entries(12) });
     await settle();
 
     const search = screen.getByRole('searchbox', { name: LABEL_COLUMN_SEARCH }) as HTMLInputElement;
@@ -875,7 +906,7 @@ describe('the search of the column selection as MUI text field', () => {
   });
 
   it('offers no search for a short list', async () => {
-    mountAdapter(TLColumnSelect, { entries: entries(3) });
+    mountAdapter(TLColumnSelect, { revision: 0, entries: entries(3) });
     await settle();
 
     expect(screen.queryByRole('searchbox')).toBeNull();
@@ -986,5 +1017,74 @@ describe('the filter of the icon popup as MUI text field', () => {
     expect(document.activeElement).toBe(filter);
     expect(screen.getAllByRole('option')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: LABEL_CLEAR_FILTER })).toBeNull();
+  });
+});
+
+describe('the clear button of the typed fields as MUI TextField', () => {
+  it('empties a text area at once, at the end of its first line', async () => {
+    const sent = mountAdapter(TLTextInput, { value: 'eins\nzwei', multiline: true, rows: 3, clearable: true });
+
+    const clear = await screen.findByRole('button', { name: KEY_CLEAR });
+    const adornment = clear.closest('.MuiInputAdornment-positionEnd');
+    expect(adornment).not.toBeNull();
+    expect(adornment!.closest('.MuiInputBase-root')).toBe(inputById().closest('.MuiInputBase-root'));
+
+    await userEvent.click(clear);
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('')]);
+    expect(inputById().value).toBe('');
+    expect(document.activeElement).toBe(inputById());
+  });
+
+  it('offers no clear button in a text area that does not ask for it, or that is empty', async () => {
+    mountAdapter(TLTextInput, { value: 'eins', multiline: true });
+    await settle();
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+
+    mountAdapter(TLTextInput, { value: '', multiline: true, clearable: true });
+    await settle();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('empties a password at once', async () => {
+    const sent = mountAdapter(TLPasswordInput, { value: 'geheim', clearable: true });
+
+    await userEvent.click(await screen.findByRole('button', { name: KEY_CLEAR }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('')]);
+    expect(inputById().value).toBe('');
+    expect(document.activeElement).toBe(inputById());
+  });
+
+  it('offers no clear button for an empty or a read-only password', async () => {
+    mountAdapter(TLPasswordInput, { value: '', clearable: true });
+    await settle();
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+
+    mountAdapter(TLPasswordInput, { value: 'geheim', clearable: true, editable: false });
+    await settle();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('empties a number at once, the button after the unit', async () => {
+    const sent = mountAdapter(TLNumberInput, { value: '120', unit: 'min', clearable: true, sendValueOnBlur: true });
+
+    const clear = await screen.findByRole('button', { name: KEY_CLEAR });
+    expect(clear.closest('.MuiInputAdornment-positionEnd')).not.toBeNull();
+    await userEvent.click(clear);
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo(null)]);
+    expect(inputById().value).toBe('');
+  });
+
+  it('offers no clear button for a number that does not ask for it', async () => {
+    mountAdapter(TLNumberInput, { value: '120' });
+    await settle();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

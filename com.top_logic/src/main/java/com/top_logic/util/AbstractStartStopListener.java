@@ -33,8 +33,6 @@ import com.top_logic.basic.MultiFileManager;
 import com.top_logic.basic.WebappFileManager;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.XMLProperties.XMLPropertiesConfig;
-import com.top_logic.basic.col.TypedAnnotatable;
-import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleException;
@@ -47,6 +45,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.util.Computation;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.version.Version;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
@@ -68,12 +67,6 @@ import com.top_logic.util.license.LicenseTool;
  */
 public abstract class AbstractStartStopListener implements ServletContextListener {
 
-	/**
-	 * Message to dump when password was set up.
-	 */
-	public static final Property<String> PASSWORD_INITIALIZATION_MESSAGE =
-		TypedAnnotatable.property(String.class, "passwordInitializationMessage");
-
 	private static Date STARTUP_DATE = null;
 
 	/** Validity time of the {@link #_startupToken}. */
@@ -89,6 +82,9 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 	private Lock _startupToken;
 
 	private boolean _deferredBoot;
+
+	/** The {@link ServletContext} of the application being started. */
+	private ServletContext _servletContext;
 
 	/** Indicating whether an error occurred during startup. */
 	private boolean errorOnStartup;
@@ -143,6 +139,7 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 		_moduleContext = ModuleUtil.beginContext();
 
         final ServletContext context = event.getServletContext();
+		_servletContext = context;
         errorOnStartup = false;
         
         try {
@@ -162,12 +159,6 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 				}
     		}
 
-        	if (!isTest) {
-				LicenseTool.getInstance().printHeader();
-
-        		System.out.println("**** Starting ****");
-        	}
-
 			long startTime = now();
         	
 			XMLProperties.restartXMLProperties(initXMLProperties(context));
@@ -177,6 +168,10 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 
         	if (!isTest) { // Leave logging as configured by test ...
         		ModuleUtil.INSTANCE.startUp(LoggerAdminBean.Module.INSTANCE);
+
+				LicenseTool.getInstance().printHeader();
+
+				Logger.info("**** Starting ****", AbstractStartStopListener.class);
         	}
 			/* Set the UncaughtExceptionHandler as soon as the logger is configured: The
 			 * UncaughtExceptionHandler should be initialized as soon as possible to catch as many
@@ -186,23 +181,13 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 			this.checkJavaTmpDir();
 
 			if (!isTest) {
-				Version.getApplicationVersion().printVersions(System.out);
+				Logger.info(Version.getApplicationVersion().toString(), AbstractStartStopListener.class);
 			}
 
 			this.configure();
 
 			if (_deferredBoot) {
-				DeferredBootService.startUp(new Computation<Exception>() {
-					@Override
-					public Exception run() {
-						try {
-							boot();
-							return null;
-						} catch (Exception ex) {
-							return ex;
-						}
-					}
-				});
+				DeferredBootService.startUp(this);
 			} else {
 				boot();
 			}
@@ -213,105 +198,91 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 			STARTUP_DATE = new Date();
 
             if (!isTest) {
-                System.out.println("***** up and running (" + this.getCurrentTime() + ") *****");
+				Logger.info("***** up and running (" + this.getCurrentTime() + ") *****",
+					AbstractStartStopListener.class);
             }
 
-        }
-		catch (InvalidLicenceException ex) {
-			System.err.println();
-			System.err.println(ex.getMessage());
-			System.err.println();
-			errorOnStartup = true;
-			shutdownApplication(context);
+		} catch (Throwable ex) {
+			startFailed(ex);
+			if (ex instanceof RuntimeException runtimeProblem) {
+				throw runtimeProblem;
+			}
+			if (ex instanceof Error error) {
+				throw error;
+			}
 			throw new RuntimeException(ex);
 		}
-        catch (RuntimeException ex) {
-            reportProblem(ex);
-            errorOnStartup = true;
-			shutdownApplication(context);
-            // RuntimeException instances can be thrown without being wrapped.
-            throw ex;
-        }
-        catch (Error ex) {
-        	reportProblem(ex);
-        	errorOnStartup = true;
-			shutdownApplication(context);
-            // Error instances can be also thrown without being wrapped.
-        	throw ex;
-        } catch (Throwable ex) {
-            reportProblem(ex);
-            errorOnStartup = true;
-			shutdownApplication(context);
-            // All other Exception instances must be wrapped into a RuntimeException.
-            throw new RuntimeException(ex);
-        }
 	}
 
+	/**
+	 * Boots the application.
+	 * 
+	 * <p>
+	 * A failure is not reported but thrown to the caller, which hands it to
+	 * {@link #startFailed(Throwable)}.
+	 * </p>
+	 */
 	void boot() throws Exception {
 		// Run in systemContext as some Modules needs an existing ThreadContext
-		Exception problem =
-		    ThreadContext.inSystemContext(this.getClass(), new Computation<Exception>() {
-		    	@Override
-				public Exception run() {
-		    		try {
-						System.out.println("Starting module system ...");
-						// The module system is not running before the application has
-						// completely started.
-						try (StartupPhase startup = ModuleUtil.INSTANCE.beginStartup()) {
-							ClusterManager.startUpClusterManager();
-							ClusterManager clusterManagerInstance = ClusterManager.getInstance();
+		ThreadContext.inSystemContext(this.getClass(), new ComputationEx2<Void, Exception, RuntimeException>() {
+			@Override
+			public Void run() throws Exception {
+				Logger.info("Starting module system ...", AbstractStartStopListener.class);
+				// The module system is not running before the application has
+				// completely started.
+				try (StartupPhase startup = ModuleUtil.INSTANCE.beginStartup()) {
+					ClusterManager.startUpClusterManager();
+					ClusterManager clusterManagerInstance = ClusterManager.getInstance();
 
-							startTokenSystem(clusterManagerInstance);
-							try {
-								startupModuleSystem(Version.getApplicationVersion());
-								System.out.println("Module system started successfully");
+					startTokenSystem(clusterManagerInstance);
+					try {
+						startupModuleSystem(Version.getApplicationVersion());
+						Logger.info("Module system started successfully", AbstractStartStopListener.class);
 
-								initApplication(ServletContextService.getInstance().getServletContext());
+						initApplication(ServletContextService.getInstance().getServletContext());
 
-								if (!ContainerDetector.getInstance().isTesting()) {
-									infoAndStarter(Version.getApplicationVersion());
-								}
-							} catch (InvalidLicenceException e) {
-								return e.dropStack();
-							} finally {
-								releaseTokenSystem(clusterManagerInstance);
-							}
+						if (!ContainerDetector.getInstance().isTesting()) {
+							infoAndStarter(Version.getApplicationVersion());
 						}
-
-						String message = TLContext.getContext().get(PASSWORD_INITIALIZATION_MESSAGE);
-						if (message != null) {
-							System.out.println();
-							System.out.println("*****" + "*".repeat(message.length()) + "*****");
-							System.out.println("***  " + " ".repeat(message.length()) + "  ***");
-							System.out.println("***  " + message + "  ***");
-							System.out.println("***  " + " ".repeat(message.length()) + "  ***");
-							System.out.println("*****" + "*".repeat(message.length()) + "*****");
-							System.out.println();
-						}
-
-						return null;
-					} catch (Exception e) {
-						System.out.println("System startup failed.");
-						return e;
+					} catch (InvalidLicenceException e) {
+						throw e.dropStack();
+					} finally {
+						releaseTokenSystem(clusterManagerInstance);
 					}
-		    	}
+				}
 
-		    });
-		
-		if (problem != null) {
-			throw problem;
-		}
+				return null;
+			}
+		});
 	}
 
-    /**
-	 * Dump the given problem to {@link System#err} since this is the only
-	 * destination that is save to write to at this early setup stage.
+	/**
+	 * Handles a failed application start, regardless of whether the start runs immediately or
+	 * deferred and of the kind of the failure.
+	 * 
+	 * <p>
+	 * Reports the problem once with its stack trace and shuts the application down.
+	 * </p>
+	 * 
+	 * @param problem
+	 *        The problem that prevented the application from starting.
+	 */
+	void startFailed(Throwable problem) {
+		if (problem instanceof InvalidLicenceException) {
+			Logger.error(problem.getMessage(), problem, AbstractStartStopListener.class);
+		} else {
+			reportProblem(problem);
+		}
+		errorOnStartup = true;
+		shutdownApplication(_servletContext);
+	}
+
+	/**
+	 * Logs the given problem that prevented the application from starting.
 	 */
 	private void reportProblem(Throwable problem) {
-		System.err.println();
-		System.err.println("Failed to start due to the following reason:");
-		problem.printStackTrace();
-		System.err.println();
+		Logger.error("Failed to start due to the following reason: " + problem.getMessage(), problem,
+			AbstractStartStopListener.class);
 	}
 
     /**
@@ -385,7 +356,6 @@ public abstract class AbstractStartStopListener implements ServletContextListene
         File   ioTmpDir     = new File(ioTmpDirPath);
         if (!ioTmpDir.exists()) {
             String msg = "java.io.tmpdir='" + ioTmpDirPath + "' does not exists";
-            System.err.println(msg);
 			Logger.fatal(msg, AbstractStartStopListener.class);
             throw new FileNotFoundException(msg);
         }
@@ -419,24 +389,26 @@ public abstract class AbstractStartStopListener implements ServletContextListene
         return theName;
     }
 
-    /**
-     * Display startup info for the System on standard out.
-     */
+	/**
+	 * Logs startup info for the system as one message.
+	 */
 	void infoAndStarter(Version aVers) {
-        System.out.println ();
-        System.out.println ("    Application: " + aVers.toString());
-        System.out.println ("  Knowledgebase: " + this.getKBase ());
-        System.out.println ("User management: " + getDataAccessDeviceIDs());
-        System.out.println (" Authentication: " + getAuthenticationDeviceIDs());
-       
-        /*
-         * DebugHelper.infoAndStarter provide information that doesn't
-         * depend on a WebApplication such as OS, User and Java. 
-         */
-        DebugHelper.infoAndStarter();
+		StringBuilder info = new StringBuilder();
+		info.append('\n');
+		info.append("    Application: ").append(aVers).append('\n');
+		info.append("  Knowledgebase: ").append(this.getKBase()).append('\n');
+		info.append("User management: ").append(getDataAccessDeviceIDs()).append('\n');
+		info.append(" Authentication: ").append(getAuthenticationDeviceIDs()).append('\n');
 
-		System.out.println("       Web Path: " + ServletContextService.getInstance().getApplication().getPath());
-    }
+		/*
+		 * DebugHelper.appendSystemInfo provides information that doesn't depend on a
+		 * WebApplication such as OS, User and Java.
+		 */
+		DebugHelper.appendSystemInfo(info);
+
+		info.append("       Web Path: ").append(ServletContextService.getInstance().getApplication().getPath());
+		Logger.info(info.toString(), AbstractStartStopListener.class);
+	}
 
     /**
      * the configured AuthenticationDeviceIDs as formatted String
@@ -480,7 +452,7 @@ public abstract class AbstractStartStopListener implements ServletContextListene
      * Is called from {@link #contextDestroyed(jakarta.servlet.ServletContextEvent)} before basic
      * features are shut down.
      *
-     * You can still use System.out and err here.
+     * The logging is still active here.
      */
     protected abstract void exitSubClassHook(ServletContext context);
 
@@ -500,7 +472,7 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 	 * Shuts the application down.
 	 */
 	protected void shutdownApplication(ServletContext servletContext) throws Error {
-		System.out.println("***** " + getVersion().getName() + " is going down! *****");
+		Logger.info("***** " + getVersion().getName() + " is going down! *****", AbstractStartStopListener.class);
 
         try {
             clusterShutdown();
@@ -541,8 +513,8 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 						ClusterManager.getInstance().setNodeState(NodeState.SHUTDOWN);
 					}
 					catch (ClusterManagerException cmx) {
-						System.err.println("Failed to set SHUTDOWN in Cluster Manager, still shuttind down");
-						cmx.printStackTrace();
+						Logger.error("Failed to set SHUTDOWN in Cluster Manager, still shutting down.", cmx,
+							AbstractStartStopListener.class);
 					}
 					return null;
 				}
@@ -617,12 +589,15 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 			I18NConstants.APPLICATION_STARTUP__NAME_VERSION.fill(theVersion.getName(), theVersion.getVersionString()));
 		{
 			ModuleUtil.INSTANCE.startConfiguredModules();
-
-			if (MigrationService.Module.INSTANCE.isActive()) {
-				MigrationService.Module.INSTANCE.getImplementationInstance().applicationStarted();
-			}
 		}
 		commitStartupChanges(tx, theVersion);
+
+		/* The startup actions of a migration run after the startup transaction, each in a
+		 * transaction of its own: They see all objects created during the start, and a failing
+		 * action does not roll back the start or the preceding actions. */
+		if (MigrationService.Module.INSTANCE.isActive()) {
+			MigrationService.Module.INSTANCE.getImplementationInstance().applicationStarted();
+		}
 
 		/* Startup hooks run in their own transactions after the startup transaction: A failing hook
 		 * that does not abort the startup must not roll back the startup transaction. */

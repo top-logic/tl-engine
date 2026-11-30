@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readComponent, readGenerated, declarationsOf, rulesOf } from './lib/component.mjs';
+import { readComponent, readGenerated, declarationsOf, declarationsOfAll, rulesOf, namedInContract } from './lib/component.mjs';
 
 const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)));
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
@@ -48,9 +48,7 @@ test('kandidaten: als Rollen', () => {
 
 const KALENDER = (() => { try { return readGenerated('calendar', 'calendar.css'); } catch { return ''; } })();
 const kalenderQuelle = () => readComponent('calendar', 'calendar.css');
-/** Alle Deklarationen aller Regeln, deren Selektorliste `sel` enthält. */
-const kalenderRegel = (sel) => rulesOf(KALENDER)
-  .filter(([s]) => s.split(',').map((x) => x.trim()).includes(sel)).map(([, d]) => d).join(';');
+const kalenderRegel = (sel) => declarationsOfAll(KALENDER, sel);
 
 test('calendar: Termin gefüllt in der Kategorie', () => {
   for (const k of KATEGORIEN) {
@@ -71,9 +69,9 @@ test('calendar: Termin gefüllt in der Kategorie', () => {
 test('calendar: ausgewählt ist ein Ring', () => {
   const d = kalenderRegel('.tl-calendar__event[aria-selected="true"]::after');
   for (const r of [/content:\s*""/, /position:\s*absolute/, /inset:\s*0/,
-    /border:\s*var\(--tl-border-width-md\) solid var\(--tl-border-interactive\)/, /border-radius:\s*inherit/,
+    /border:\s*var\(--tl-border-width-md\) solid var\(--tl-border-selected\)/, /border-radius:\s*inherit/,
     /pointer-events:\s*none/]) assert.match(d, r);
-  // Auf der Füllung trägt der Ring die Schriftfarbe (hält gegen jede Fläche), am Chip bleibt border-interactive.
+  // Auf der Füllung trägt der Ring die Schriftfarbe (hält gegen jede Fläche), am Chip bleibt border-selected.
   assert.match(d, /border-color:\s*currentColor/);
   assert.doesNotMatch(kalenderRegel('.tl-calendar__chip[aria-selected="true"]::after'), /currentColor/);
   assert.doesNotMatch(kalenderQuelle().replace(/\/\*[\s\S]*?\*\//g, ''), /(^|[\s;{])outline\s*:/);
@@ -123,9 +121,7 @@ test('calendar: keine Literale', () => {
 const leseOder = (dir, file) => { try { return readGenerated(dir, file); } catch { return ''; } };
 const ohneKommentar = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const vertrag = (dir) => { try { return readComponent(dir, `${dir}.contract.md`); } catch { return ''; } };
-/** Alle Deklarationen aller Regeln, deren Selektorliste `sel` enthält. */
-const regel = (css, sel) => rulesOf(css)
-  .filter(([s]) => s.split(',').map((x) => x.trim()).includes(sel)).map(([, d]) => d).join(';');
+const regel = declarationsOfAll;
 
 const BOARD = leseOder('board', 'board.css');
 
@@ -154,7 +150,7 @@ test('board: Ziehen nur über drag.css', () => {
   assert.doesNotMatch(ohneKommentar(BOARD), /drop-before|drop-after|drop-onto|drop-refused|dragging/);
   const md = vertrag('board');
   for (const n of ['data-tl-state', 'tl-drop-hint', 'tl-item', 'tl-badge'])
-    assert.ok(md.includes('`' + n), `board.contract.md nennt ${n}`);
+    assert.ok(namedInContract(md, n), `board.contract.md nennt ${n}`);
 });
 
 // --- tl-dashboard (Spec 5c §6) ------------------------------------------------------------------------
@@ -165,24 +161,39 @@ const BASE = readFileSync(new URL('../dist/base.css', import.meta.url), 'utf8');
 test('dashboard: Kachel ist eine Karte', () => {
   const md = vertrag('dashboard');
   for (const n of ['tl-card', 'tl-overlay__action', 'tl-overlay__layer--top-right', 'tl-visually-hidden', 'data-tl-axis="horizontal"'])
-    assert.ok(md.includes('`' + n), `dashboard.contract.md nennt ${n}`);
+    assert.ok(namedInContract(md, n), `dashboard.contract.md nennt ${n}`);
   assert.ok(ohneKommentar(DASHBOARD).trim(), 'dashboard.css fehlt');
   assert.doesNotMatch(regel(DASHBOARD, '.tl-dashboard__tile'), /box-shadow/);
   assert.doesNotMatch(ohneKommentar(DASHBOARD), /box-shadow/, 'kein Schatten, auch nicht beim Zeigen');
   assert.match(regel(DASHBOARD, '.tl-dashboard__cover'), /cursor:\s*move/);
-  // Zeigen auf eine Kachel mit Aktion — nicht im Bearbeiten, nicht deaktiviert — wie heute border-interactive.
-  const zeigen = rulesOf(DASHBOARD).filter(([s]) => /\.tl-dashboard__tile:has\(> \.tl-dashboard__action:not\(:disabled, \[aria-disabled="true"\]\)\):hover/.test(s)
-    && /\.tl-dashboard:not\(\[data-tl-state~="edit"\]\)/.test(s));
-  assert.equal(zeigen.length, 1, 'eine Regel für die gezeigte Kachel mit Aktion');
+  // Eine Kachel mit Aktion ist aktivierbar (tl-activatable, layout.css): die eine allgemeine Regel, kein Zeiger, kein
+  // Rand und kein Knopf der Kachel im Dashboard selbst (#30569).
+  assert.doesNotMatch(ohneKommentar(DASHBOARD), /cursor:\s*pointer|border-interactive|tl-dashboard__action/);
+  assert.match(vertrag('dashboard'), /tl-activatable/);
+});
+
+// --- tl-activatable (#30569): das Element, das ein Klick öffnet — Kachel und Eintrag ------------------------------
+
+const LAYOUT = leseOder('layout', 'layout.css');
+
+test('activatable: Zeiger, Rand beim Zeigen, Fokusring, verborgener Knopf', () => {
+  const OFFEN = '.tl-activatable:has(> .tl-activatable__action:not(:disabled, [aria-disabled="true"]))';
+  assert.match(regel(LAYOUT, OFFEN), /cursor:\s*pointer/);
+  // Zeigen — wie die Kachel: border-interactive am Element und an der Karte darin, kein Schatten.
+  const zeigen = rulesOf(LAYOUT).filter(([s]) => s.includes(`${OFFEN}:hover`));
+  assert.equal(zeigen.length, 1, 'eine Regel für das gezeigte aktivierbare Element');
+  assert.ok(zeigen[0][0].includes(`${OFFEN}:hover .tl-card:not(.tl-card .tl-card)`),
+    'die äußerste Karte in der Hülle eines Eintrags trägt den Rand');
   assert.match(zeigen[0][1], /border-color:\s*var\(--tl-border-interactive\)/);
-  assert.doesNotMatch(DASHBOARD, /--tl-focus-ring/);
-  // Der Fokusring der Kachel kommt aus base.css: die eine Ring-Regel trägt die Kachel als Alternative.
+  assert.doesNotMatch(zeigen[0][1], /box-shadow/);
+  assert.doesNotMatch(LAYOUT.slice(LAYOUT.indexOf('.tl-activatable')), /--tl-focus-ring/);
+  // Der Fokusring kommt aus base.css: die eine Ring-Regel trägt das Element als Alternative.
   const ring = /([^{}]+)\{\s*outline:\s*var\(--tl-focus-width\) solid var\(--tl-focus-ring\);/.exec(BASE);
   assert.ok(ring, 'Ring-Regel fehlt');
-  assert.ok(ring[1].split(/,\n/).map((s) => s.trim()).includes('.tl-dashboard__tile:has(> .tl-dashboard__action:focus-visible)'),
-    'die Kachel trägt den Ring, wenn ihr verborgener Knopf den Fokus hat');
-  // Der verborgene Knopf steht mit Abstand space-sm zur Kachelkante: sein Ring liegt in der Kachel (focus-clip).
-  const knopf = regel(DASHBOARD, '.tl-dashboard__action');
+  assert.ok(ring[1].split(/,\n/).map((s) => s.trim()).includes('.tl-activatable:has(> .tl-activatable__action:focus-visible)'),
+    'das Element trägt den Ring, wenn sein verborgener Knopf den Fokus hat');
+  // Der verborgene Knopf steht mit Abstand space-sm zur Kante: sein Ring liegt im Element (focus-clip).
+  const knopf = regel(LAYOUT, '.tl-activatable__action');
   assert.match(knopf, /position:\s*absolute/);
   assert.match(knopf, /inset-block-start:\s*var\(--tl-space-sm\)/);
   assert.match(knopf, /inset-inline-start:\s*var\(--tl-space-sm\)/);

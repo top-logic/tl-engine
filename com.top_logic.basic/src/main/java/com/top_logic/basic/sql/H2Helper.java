@@ -118,6 +118,17 @@ public class H2Helper extends DBHelper {
 		}
 	}
 
+	/**
+	 * H2 commits a DDL statement implicitly, and with it all data changes executed before in the
+	 * same transaction. A rollback after a <code>CREATE TABLE</code> or
+	 * <code>ALTER TABLE</code> neither removes the created table or column, nor the rows inserted
+	 * before the DDL statement.
+	 */
+	@Override
+	public boolean supportsTransactionalDDL() {
+		return false;
+	}
+
 	@Override
 	public boolean supportsAnalyzeTable() {
 		return true;
@@ -283,7 +294,7 @@ public class H2Helper extends DBHelper {
 
 	@Override
 	public void appendChangeColumnName(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		appendModifyColumnKeyword(result);
 		result.append(columnRef(columnName));
@@ -295,6 +306,21 @@ public class H2Helper extends DBHelper {
 	@Override
 	protected void appendModifyColumnKeyword(Appendable result) throws IOException {
 		result.append("ALTER COLUMN ");
+	}
+
+	/**
+	 * @implNote Re-defining the column (as the default implementation does) keeps an existing
+	 *           <code>NOT NULL</code> constraint in H2, since {@link #nullSpec()} only appends a
+	 *           default value. Therefore, the constraint is set or removed explicitly.
+	 */
+	@Override
+	public void appendChangeMandatory(Appendable result, String tableName, DBType sqlType, String columnName,
+			String newName, long size, int precision, boolean mandatory, boolean binary)
+			throws IOException {
+		result.append(alterTable(tableName));
+		result.append("ALTER COLUMN ");
+		result.append(columnRef(columnName));
+		result.append(mandatory ? " SET NOT NULL" : " SET NULL");
 	}
 
 	@Override

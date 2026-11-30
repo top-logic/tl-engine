@@ -22,28 +22,28 @@ import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
-import com.top_logic.tl.ai.core.agent.AgentApplicationService;
-import com.top_logic.tl.ai.core.agent.AgentPolicyService;
-import com.top_logic.tl.ai.core.agent.AgentRuntimeService;
-import com.top_logic.tl.ai.core.agent.StopReason;
-import com.top_logic.tl.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.tl.ai.core.agent.event.AgentEvent;
-import com.top_logic.tl.ai.core.agent.event.AgentEventListener;
-import com.top_logic.tl.ai.core.cost.Money;
-import com.top_logic.tl.ai.core.execution.AgentExecutionStore;
-import com.top_logic.tl.ai.core.execution.model.AgentExecution;
-import com.top_logic.tl.ai.core.execution.model.AgentSession;
-import com.top_logic.tl.ai.core.message.TextContent;
-import com.top_logic.tl.ai.core.message.TokenUsage;
-import com.top_logic.tl.ai.core.provider.LLMProviderService;
-import com.top_logic.tl.ai.core.security.AiToolAccessService;
-import com.top_logic.tl.ai.tool.api.CancellationToken;
-import com.top_logic.tl.ai.tool.api.registry.ToolRegistryService;
+import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentPolicyService;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.cost.Money;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -90,7 +90,7 @@ public class TestChatStart extends BasicTestCase {
 			received.set(turn);
 			return "Done.";
 		});
-		ScriptedBackend.install(session -> subject.equals(session.getSubject()) ? backend : null);
+		ScriptedBackend.install(about -> about.equals(subject) ? backend : null);
 
 		TLSubSessionContext window = TLContextManager.getSubSession();
 		AgentSession session = ChatStart.start(window, "orders", _owner, subject, "  Do the work.  ");
@@ -115,16 +115,16 @@ public class TestChatStart extends BasicTestCase {
 
 	/** A chat element of the window that is displayed later finds the chat the start sent through. */
 	public void testUsesTheChatTheWindowShows() throws Exception {
-		ScriptedBackend.install(session -> backend(turn -> "Ok."));
+		ScriptedBackend.install(subject -> backend(turn -> "Ok."));
 		TLSubSessionContext window = TLContextManager.getSubSession();
 		TaskProgressTracker shown = new TaskProgressTracker();
 		ChatSessionRegistry.register(window, "shown", shown);
 
-		AgentSession session = ChatStart.start(window, "shown", _owner, null, "Hello");
+		TLObject subject = persistedObject("the object of the shown chat");
+		AgentSession session = ChatStart.start(window, "shown", _owner, subject, "Hello");
 
 		assertSame(shown, ChatSessionRegistry.tracker(window, "shown"));
 		assertEquals(session.tHandle().getObjectName().toExternalForm(), shown.getActiveSessionId());
-		assertNull(session.getSubject());
 		awaitIdle(shown);
 	}
 

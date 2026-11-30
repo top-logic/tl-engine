@@ -13,11 +13,9 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.chat.view.ChatConversationElement;
 import com.top_logic.ai.chat.view.ChatDockElement;
-import com.top_logic.ai.chat.view.ChatRailElement;
 import com.top_logic.ai.chat.view.ChatScopeElement;
 import com.top_logic.ai.chat.view.ChatSectionElement;
 import com.top_logic.ai.chat.view.ChatSourcesElement;
-import com.top_logic.ai.chat.view.list.DataListElement;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
@@ -36,24 +34,6 @@ import com.top_logic.layout.view.UIElement;
  * </p>
  */
 public class TestHiddenElementOptions extends TestCase {
-
-	/** {@code <data-list>} hides only its React binding, plus the two engine-inherited options. */
-	public void testDataListHiddenOptions() {
-		assertHidden(DataListElement.Config.class, DataListElement.Config.REACT_ELEMENT);
-		assertEngineOptionsHidden(DataListElement.Config.class);
-
-		assertVisible(DataListElement.Config.class, DataListElement.Config.ROWS);
-		assertVisible(DataListElement.Config.class, DataListElement.Config.SELECTION);
-		assertVisible(DataListElement.Config.class, DataListElement.Config.SEARCH);
-		assertVisible(DataListElement.Config.class, DataListElement.Config.COUNT);
-		assertVisible(DataListElement.Config.class, DataListElement.Config.CSS_CLASS);
-		assertVisible(DataListElement.Config.class, DataListElement.Config.COLLAPSED);
-		// Row actions are an administration decision, not a TypeScript name: the designer configures
-		// which commands a row offers, what the local channel is called and when the trigger shows.
-		assertVisible(DataListElement.Config.class, DataListElement.Config.ROW_COMMANDS);
-		assertVisible(DataListElement.Config.class, DataListElement.Config.ROW_CHANNEL);
-		assertVisible(DataListElement.Config.class, DataListElement.Config.ROW_ACTIONS);
-	}
 
 	/** {@code <chat-conversation>} hides the four names that only mean something in TypeScript. */
 	public void testChatConversationHiddenOptions() {
@@ -80,9 +60,13 @@ public class TestHiddenElementOptions extends TestCase {
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.PLACEHOLDER);
 	}
 
-	/** {@code <chat>} hides only the two engine-inherited options; the id it hands down is visible. */
+	/**
+	 * {@code <chat>} hides the two engine-inherited options and its CSS class, which has no element
+	 * of its own to go on; the id it hands down is visible.
+	 */
 	public void testChatScopeHiddenOptions() {
 		assertEngineOptionsHidden(ChatScopeElement.Config.class);
+		assertHidden(ChatScopeElement.Config.class, UIElement.Config.CSS_CLASS);
 
 		assertVisible(ChatScopeElement.Config.class, ChatScopeElement.Config.CHAT_ID);
 	}
@@ -97,17 +81,7 @@ public class TestHiddenElementOptions extends TestCase {
 		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.ICON);
 		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.LABEL);
 		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.OPEN);
-	}
-
-	/** {@code <chat-rail>} hides its React binding and the pane width the user drags. */
-	public void testChatRailHiddenOptions() {
-		assertHidden(ChatRailElement.Config.class, ChatRailElement.Config.REACT_ELEMENT);
-		assertHidden(ChatRailElement.Config.class, ChatRailElement.Config.PANE_WIDTH);
-		assertEngineOptionsHidden(ChatRailElement.Config.class);
-
-		assertVisible(ChatRailElement.Config.class, ChatRailElement.Config.STRIP);
-		assertVisible(ChatRailElement.Config.class, ChatRailElement.Config.PANE_MODE);
-		assertVisible(ChatRailElement.Config.class, ChatRailElement.Config.SECTIONS);
+		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.OPEN_CHANNEL);
 	}
 
 	/** The rail-section element hides its React binding, like every other element. */

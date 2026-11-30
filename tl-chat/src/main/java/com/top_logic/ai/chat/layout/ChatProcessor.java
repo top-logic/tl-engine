@@ -29,59 +29,62 @@ import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.model.TLObject;
-import com.top_logic.tl.ai.core.agent.AgentFactory;
-import com.top_logic.tl.ai.core.agent.AgentLoop;
-import com.top_logic.tl.ai.core.agent.AgentResult;
-import com.top_logic.tl.ai.core.agent.SecurityContext;
-import com.top_logic.tl.ai.core.agent.ToolContext;
-import com.top_logic.tl.ai.core.agent.TransactionScope;
-import com.top_logic.tl.ai.core.agent.approval.ApprovalCallback;
-import com.top_logic.tl.ai.core.agent.approval.UserInteractionStore;
-import com.top_logic.tl.ai.core.agent.environment.EnvironmentFact;
-import com.top_logic.tl.ai.core.agent.environment.RunFactsBinding;
-import com.top_logic.tl.ai.core.agent.environment.UserMemories;
-import com.top_logic.tl.ai.core.agent.environment.UserMemoryBinding;
-import com.top_logic.tl.ai.core.agent.event.AgentEvent;
-import com.top_logic.tl.ai.core.agent.event.AgentEventListener;
-import com.top_logic.tl.ai.core.agent.event.CompositeAgentEventListener;
-import com.top_logic.tl.ai.core.agent.subagent.SubagentJobRegistry;
-import com.top_logic.tl.ai.core.agent.subagent.SubagentNews;
-import com.top_logic.tl.ai.core.agent.subagent.SubagentRegistryBinding;
-import com.top_logic.tl.ai.core.execution.AgentEnvironment;
-import com.top_logic.tl.ai.core.execution.AgentRunner;
-import com.top_logic.tl.ai.core.execution.AgentTaskMirror;
-import com.top_logic.tl.ai.core.execution.RunFailure;
-import com.top_logic.tl.ai.core.execution.model.AgentSession;
-import com.top_logic.tl.ai.core.limits.I18NConstants;
-import com.top_logic.tl.ai.core.limits.RunLimitExceededException;
-import com.top_logic.tl.ai.core.limits.RunLimits;
-import com.top_logic.tl.ai.core.memory.ConversationMemory;
-import com.top_logic.tl.ai.core.message.ContentPart;
-import com.top_logic.tl.ai.core.message.Conversation;
-import com.top_logic.tl.ai.core.message.ImageContent;
-import com.top_logic.tl.ai.core.message.PdfContent;
-import com.top_logic.tl.ai.core.message.TextContent;
-import com.top_logic.tl.ai.core.message.UserMessage;
-import com.top_logic.tl.ai.core.scripting.Converters;
-import com.top_logic.tl.ai.core.security.RunEntryPoint;
-import com.top_logic.tl.ai.core.security.RunPrincipal;
-import com.top_logic.tl.ai.core.security.RunSecurity;
-import com.top_logic.tl.ai.core.session.Citation;
-import com.top_logic.tl.ai.core.session.ConversationLog;
-import com.top_logic.tl.ai.core.session.ConversationLogListener;
-import com.top_logic.tl.ai.core.session.Part;
-import com.top_logic.tl.ai.core.session.Turn;
-import com.top_logic.tl.ai.core.tools.ToolRegistry;
-import com.top_logic.tl.ai.core.tools.interaction.ToolRegistryReloadFlag;
-import com.top_logic.tl.ai.core.tools.task.TaskStore;
-import com.top_logic.tl.ai.tool.api.CancellationToken;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.AgentFactory;
+import com.top_logic.ai.core.agent.AgentLoop;
+import com.top_logic.ai.core.agent.AgentResult;
+import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.agent.environment.EnvironmentFact;
+import com.top_logic.ai.core.agent.environment.RunFactsBinding;
+import com.top_logic.ai.core.agent.environment.UserMemories;
+import com.top_logic.ai.core.agent.environment.UserMemoryBinding;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
+import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
+import com.top_logic.ai.core.agent.subagent.SubagentNews;
+import com.top_logic.ai.core.agent.subagent.SubagentRegistryBinding;
+import com.top_logic.ai.core.execution.AgentEnvironment;
+import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.AgentTaskMirror;
+import com.top_logic.ai.core.execution.RunFailure;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.limits.I18NConstants;
+import com.top_logic.ai.core.limits.RunLimitExceededException;
+import com.top_logic.ai.core.limits.RunLimits;
+import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.ImageContent;
+import com.top_logic.ai.core.message.PdfContent;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.scripting.Converters;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.core.session.Citation;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogListener;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.Turn;
+import com.top_logic.ai.core.tools.ToolRegistry;
+import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
+import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
@@ -136,7 +139,8 @@ public class ChatProcessor {
 	 * page's facts of the user's last message in that window.
 	 *
 	 * @param userSession
-	 *        The application-window sub-session the turn's tools act in. Held weakly: a closed
+	 *        The application-window sub-session the turn runs for, in a sub-session derived from it.
+	 *        Held weakly: a closed
 	 *        window is not kept alive for a turn nobody would see.
 	 * @param options
 	 *        Agent, model and MCP choices.
@@ -151,7 +155,7 @@ public class ChatProcessor {
 	/**
 	 * The agent a request that names none runs as.
 	 *
-	 * @see AgentFactory#defaultAgentFor(com.top_logic.tl.ai.core.security.RunAuthorization)
+	 * @see AgentFactory#defaultAgentFor(com.top_logic.ai.core.security.RunAuthorization)
 	 */
 	private static String defaultAgent(ToolContext context, AgentFactory agentFactory) {
 		String resolved = AgentFactory.defaultAgentFor(context.security().runAuthorization());
@@ -160,12 +164,12 @@ public class ChatProcessor {
 
 	/**
 	 * What the user is told a provider error of a run said: the message the run has for the user
-	 * ({@link AgentEvent.ProviderError#messageKey()}) in the user's language, otherwise the
-	 * provider's own words.
+	 * ({@link AgentEvent.ProviderError#messageKey()}) in the language of the current thread,
+	 * otherwise the provider's own words.
 	 *
 	 * <p>
-	 * The run itself translates nothing: it reports in no particular user's language, and the chat
-	 * of a conversation is read by whoever opened it.
+	 * Called on the thread of the run, which works in the context of the window the message was
+	 * sent in, so that the text is in the language of the conversation's user.
 	 * </p>
 	 */
 	public static String providerErrorMessage(AgentEvent.ProviderError error) {
@@ -263,7 +267,8 @@ public class ChatProcessor {
 			// active one), so a completed run is never written under the wrong session.
 			AgentSession agentSession = resolveAgentSession(state.getSessionId(), taskTracker.getSessionOwner());
 
-			ConversationBackend backend = ConversationBackendService.backendFor(agentSession);
+			ConversationBackend backend =
+				agentSession == null ? null : ConversationBackendService.backendFor(agentSession.getSubject());
 			String result;
 			if (backend != null && state.isWake()) {
 				// A lead turn for subagents' news is a turn of the framework's own agent, which does
@@ -569,6 +574,9 @@ public class ChatProcessor {
 	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
 			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading) {
+		// The window the message is sent in. A chat started by background work for the window - a
+		// run of its chat, a tool of that run - names the window by a sub-session derived from it.
+		TLSubSessionContext window = userSession == null ? null : ReactWindowRegistry.windowSubSession(userSession);
 		AIProcessingState state;
 		String taskId;
 		ChatState chat;
@@ -636,7 +644,7 @@ public class ChatProcessor {
 		Future<?> future;
 		try {
 			future = ChatRunExecutor.submit(
-				new AIBackgroundTask(tracker, state, userMessage, attachments, userSession),
+				new AIBackgroundTask(tracker, state, userMessage, attachments, window),
 				position -> announceWaiting(tracker, state, sessionId, resources, position));
 		} catch (ChatRunExecutor.NoRoom ex) {
 			// The pre-check above said there was room and another request took it in between. Rare,
@@ -654,7 +662,7 @@ public class ChatProcessor {
 		// worker takes it and finds the token cancelled.
 		state.getCancellationToken().onCancel(() -> ChatRunExecutor.stopWatching(future));
 
-		tracker.setLastSend(new LastSend(new WeakReference<>(userSession), state.getRunOptions(), state.getFacts()));
+		tracker.setLastSend(new LastSend(new WeakReference<>(window), state.getRunOptions(), state.getFacts()));
 		SubagentWaker waker = tracker.getSessionManager().getSubagentWaker(sessionId);
 		if (waker != null) {
 			waker.userSent();
@@ -908,13 +916,13 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * Resolves the {@link AgentSession} a run is recorded against, or <code>null</code> if it
-	 * cannot be established as this person's (recording is then skipped for the run).
+	 * Resolves the {@link AgentSession} a run is recorded against, or <code>null</code> if this
+	 * person may not write it (recording is then skipped for the run).
 	 *
 	 * <p>
-	 * This is where a turn is written into a transcript, so the owner is asked again here rather
-	 * than trusted from the session id the run carries: a run must never append to a conversation
-	 * that is not the acting user's.
+	 * This is where a turn is written into a transcript, so the right to write is asked again here
+	 * rather than trusted from the session id the run carries: a run must never append to a
+	 * conversation the acting user may not write.
 	 * </p>
 	 */
 	public static AgentSession resolveAgentSession(String sessionId, Person owner) {
@@ -924,12 +932,13 @@ public class ChatProcessor {
 			return null;
 		}
 		try {
-			TLObject session = ChatHistoryService.findOwnedSessionById(sessionId, owner);
+			TLObject session =
+				ChatHistoryService.findAccessibleSession(sessionId, owner, SimpleBoundCommandGroup.WRITE);
 			if (session instanceof AgentSession agentSession) {
 				return agentSession;
 			}
 			Logger.warn("Run will not be recorded: session " + sessionId
-				+ (session == null ? " not found for this user." : " is not an AgentSession."),
+				+ (session == null ? " not found or not writable for this user." : " is not an AgentSession."),
 				ChatProcessor.class);
 			return null;
 		} catch (RuntimeException ex) {
@@ -978,7 +987,7 @@ public class ChatProcessor {
 	 *
 	 * <p>
 	 * The security context comes from the installation's
-	 * {@link com.top_logic.tl.ai.core.security.SecurityContextFactory} - by default the one backed by
+	 * {@link com.top_logic.ai.core.security.SecurityContextFactory} - by default the one backed by
 	 * TopLogic's roles and model access rights. A live {@link TransactionScope} carries the KB
 	 * transactions, and the {@link ApprovalCallback} is backed by the {@link UserInteractionStore} for
 	 * human-in-the-loop approval.
@@ -1038,9 +1047,10 @@ public class ChatProcessor {
 	 * The listener that shows a run in every window showing its conversation.
 	 *
 	 * <p>
-	 * A conversation can be open in more than one window of its account, and each of them shows the
-	 * turn while it is being written - not only the window the message was sent from (issue #544).
-	 * A window showing another chat is not addressed: with concurrent runs in different sessions, a
+	 * A conversation can be open in more than one window - of its account, or of an account that may
+	 * read it - and each of them shows the turn while it is being written, not only the window the
+	 * message was sent from (issue #544). An approval the run waits for is shown only in the windows
+	 * of the run's account, which answers it. A window showing another chat is not addressed: with concurrent runs in different sessions, a
 	 * background run's events would otherwise render into the wrong chat. Its progress is recovered
 	 * from the live log when the user switches back.
 	 * </p>
@@ -1077,8 +1087,12 @@ public class ChatProcessor {
 				// The part now says RUNNING; a copy another window loaded while it was queued does not.
 				subagentPartRecorded(startedIn, owner, sessionId, log.log());
 			}
-			for (ChatEventHandler handler : ChatEventHandlerRegistry.findStreamTargets(startedIn, owner,
-				sessionId)) {
+			// What the run asks goes only to the account that answers it; everything else to whoever
+			// watches the conversation.
+			List<ChatEventHandler> targets = asksTheUser(event)
+				? ChatEventHandlerRegistry.findAnswerTargets(startedIn, owner, sessionId)
+				: ChatEventHandlerRegistry.findStreamTargets(startedIn, sessionId);
+			for (ChatEventHandler handler : targets) {
 				if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
 				} else {
@@ -1086,6 +1100,15 @@ public class ChatProcessor {
 				}
 			}
 		};
+	}
+
+	/**
+	 * Whether the given event is about something the run asks its account - an approval it waits for,
+	 * or its answer -, also when a subagent of the run asks.
+	 */
+	private static boolean asksTheUser(AgentEvent event) {
+		AgentEvent asked = event instanceof AgentEvent.DelegatedEvent delegated ? delegated.childEvent() : event;
+		return asked instanceof AgentEvent.ApprovalRequired || asked instanceof AgentEvent.ApprovalResolved;
 	}
 
 	/**
@@ -1110,7 +1133,8 @@ public class ChatProcessor {
 		// A window shows the chat as the subagent ends: the user sees the end there, so the chat
 		// list must not report it as news.
 		if (!ChatEventHandlerRegistry.findForSession(owner, sessionId).isEmpty()) {
-			ChatHistoryService.markSeen(ChatHistoryService.findOwnedSessionById(sessionId, owner));
+			ChatHistoryService.markSeen(
+				ChatHistoryService.findAccessibleSession(sessionId, owner, SimpleBoundCommandGroup.WRITE));
 		}
 	}
 
@@ -1130,6 +1154,10 @@ public class ChatProcessor {
 				windows.add(handler.getTracker());
 			}
 		}
+		// A reader of the conversation holds a copy as well.
+		for (ChatEventHandler handler : ChatEventHandlerRegistry.findViewers(sessionId)) {
+			windows.add(handler.getTracker());
+		}
 		for (TaskProgressTracker window : windows) {
 			if (!window.hasActiveProcessingStateFor(sessionId)) {
 				window.getSessionManager().markChangedElsewhere(sessionId, recordedIn);
@@ -1144,16 +1172,17 @@ public class ChatProcessor {
 	 * <p>
 	 * The answer and the error that replaces it are addressed to the <em>conversation</em>, not to
 	 * the tab that sent the message. That tab is often gone by the time the run finishes - the user
-	 * closed it, reloaded the page, or signed in again somewhere else - while another window of the
-	 * same account has the conversation open and is showing it as still running. Sending only to the
+	 * closed it, reloaded the page, or signed in again somewhere else - while another window has the
+	 * conversation open and is showing it as still running: one of the same account, or one of an
+	 * account that may read the conversation. Sending only to the
 	 * handler captured at run start left that window spinning for ever and wrote one line into the
 	 * log: "SSE handler closed, no replacement found - dropping message_complete" (issue #512).
 	 * </p>
 	 */
 	private static List<ChatEventHandler> completionTargets(AIProcessingState state,
 			TaskProgressTracker tracker) {
-		List<ChatEventHandler> targets = ChatEventHandlerRegistry.findForSession(tracker.getSessionOwner(),
-			state.getSessionId(), state.getSseHandler());
+		List<ChatEventHandler> targets =
+			ChatEventHandlerRegistry.findViewers(state.getSessionId(), state.getSseHandler());
 		// The turn is recorded now, in the database and in the cache of the run's own window. A
 		// window that only watched the run still holds the conversation as it was when it opened
 		// it; it reads it back with the next request it makes, the one that shows the finished
@@ -1191,8 +1220,9 @@ public class ChatProcessor {
 			_state = state;
 			_userMessage = userMessage;
 			_attachments = attachments;
-			// The sub-session of the application window the message was sent in, so the agent's tools
-			// act on the user's UI.
+			// The sub-session of the application window the message was sent in. The run works in a
+			// sub-session derived from it, so that it acts as the user and its tools reach the user's
+			// window, while the window goes on serving its own requests.
 			_userSession = userSession;
 		}
 
@@ -1200,7 +1230,7 @@ public class ChatProcessor {
 		public void run() {
 			AIProcessingState state = _state;
 			try {
-				ThreadContextManager.inContext(_userSession, () -> {
+				inRunContext(() -> {
 					try {
 						executeOrchestrator(_taskTracker, state, _userMessage, _attachments);
 						state.completeSuccessfully();
@@ -1247,6 +1277,18 @@ public class ChatProcessor {
 				if (waker != null) {
 					waker.leadRunEnded();
 				}
+			}
+		}
+
+		/**
+		 * Runs the given job in a sub-session derived from the one of the window the message was sent
+		 * in, or, without a window, in an interaction without a sub-session.
+		 */
+		private void inRunContext(ComputationEx2<Void, RuntimeException, RuntimeException> job) {
+			if (_userSession == null) {
+				ThreadContextManager.inContext(null, job);
+			} else {
+				ThreadContextManager.inDerivedContext(_userSession, job);
 			}
 		}
 
@@ -1317,9 +1359,9 @@ public class ChatProcessor {
 		}
 		ResKey notice = switch (result.stopReason()) {
 			case BUDGET_EXHAUSTED -> RunLimits.budgetStopNotice(context.security());
-			case NO_ANSWER -> com.top_logic.tl.ai.core.agent.I18NConstants.RUN_STOPPED_NO_ANSWER;
-			case OUTPUT_LIMIT -> com.top_logic.tl.ai.core.agent.I18NConstants.RUN_STOPPED_OUTPUT_LIMIT;
-			case MAX_TURNS -> com.top_logic.tl.ai.core.agent.I18NConstants.RUN_STOPPED_TURN_LIMIT;
+			case NO_ANSWER -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_NO_ANSWER;
+			case OUTPUT_LIMIT -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_OUTPUT_LIMIT;
+			case MAX_TURNS -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_TURN_LIMIT;
 			default -> null;
 		};
 		if (notice == null) {
@@ -1333,7 +1375,7 @@ public class ChatProcessor {
 	 * The citations the validator kept for the turn, in marker order.
 	 *
 	 * <p>
-	 * Collected over every {@link com.top_logic.tl.ai.core.session.Part.TextPart} of the turn
+	 * Collected over every {@link com.top_logic.ai.core.session.Part.TextPart} of the turn
 	 * rather than the last one alone: a turn that wrote text, called a tool and wrote more text
 	 * carries markers in more than one part, and the answer the chat renders is all of them.
 	 * </p>
@@ -1651,7 +1693,7 @@ public class ChatProcessor {
 		/**
 		 * Whether the run's events delivered an {@link AgentEvent.ProviderError} to the windows
 		 * showing the chat - its own, or the one a failure that ended the run is reported as (see
-		 * {@link com.top_logic.tl.ai.core.execution.RunRecording#fail(Throwable)}).
+		 * {@link com.top_logic.ai.core.execution.RunRecording#fail(Throwable)}).
 		 */
 		public boolean isErrorStreamed() {
 			return _errorStreamed;

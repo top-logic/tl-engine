@@ -18,28 +18,13 @@ function sentence(...parts: React.ReactNode[]): React.ReactNode {
 const EN = {
   chats: 'Chats',
   newChat: 'New chat',
-  searchChats: 'Search chats',
-  noChats: 'No chats yet',
-  noMatchingChats: 'No matching chats',
   chatsLoadFailed: 'Chats could not be loaded.',
   chatsRefreshFailed: 'Chats could not be refreshed.',
   today: 'Today',
-  yesterday: 'Yesterday',
-  previous7Days: 'Previous 7 days',
   recent: 'Recent',
   older: 'Older',
-  untitled: 'Untitled',
-  deleteChat: 'Delete chat',
-  /** Names the per-row menu trigger of a `<data-list>`, before the row's own first line. */
-  rowActions: 'Actions',
-  deleteChatQuestion: 'Delete this chat?',
   delete: 'Delete',
   cancel: 'Cancel',
-  showChats: 'Show chats',
-  hideChats: 'Hide chats',
-  closeChats: 'Close chats',
-  expandChatHistory: 'Expand chat history',
-  collapseChatHistory: 'Collapse chat history',
 
   greeting: (name: string) => (name ? `Hello ${name}.` : 'Hello.'),
   howCanIHelp: 'What can I help you with?',
@@ -65,6 +50,7 @@ const EN = {
   editedMarker: 'edited',
   signInHeading: 'Sign in to use the chat',
   signInBody: 'The agent works with your data and with your permissions, so it needs to know who you are.',
+  readOnly: 'Read only',
   edited: 'edited',
   laterTurnsRemoved: (count: number) =>
     `${count} later turn${count === 1 ? '' : 's'} removed. Change the message and send it again.`,
@@ -290,6 +276,7 @@ const EN = {
   providerErrorOverloaded: 'The model is overloaded just now. Try again in a moment.',
   providerErrorContext: 'The conversation has grown past what this model can read. Start a new chat, or switch to a model with a larger context.',
   providerErrorAuth: 'The model rejected the access key. Please tell your administrator.',
+  providerErrorNoCredentials: 'No AI model is available: its provider has no access key. Please contact your administrator.',
   providerErrorInvalid: 'The model refused the request. The attempt was discarded; you can send again.',
   applicationError: 'The application could not complete this request. That is not the model’s doing, so sending the same message again will not help.',
   errorDetails: 'Technical details',
@@ -312,27 +299,14 @@ const EN = {
   /** The agent has been started for subagents' news as often as it may without the user. */
   leadWakesExhausted: 'More subagent results are waiting. The agent reads them with your next message.',
 
-  sideRail: 'Rail',
-  sideRailBadge: (count: number) => `${count} new`,
   /** The floating launcher, for an application that configured no name of its own. */
   dockName: 'Assistant',
   dockOpen: (name: string) => `Open ${name}`,
   dockClose: (name: string) => `Close ${name}`,
   /** Read out beside the launcher while the agent works behind a closed panel. */
   dockBusy: 'Working…',
-  sideBack: 'Back',
-  sideSplitter: 'Resize the side pane',
-  railEmpty: 'Nothing to show.',
-  progressTitle: 'Progress',
-  progressEmpty: 'No tasks in this run yet.',
-  progressWaiting: 'Waiting for approval',
-  contextTitle: 'Context',
-  contextLanguage: 'Language',
   /** The bundle's own language, named in itself - what the agent is told to answer in. */
   languageName: 'English',
-  contextAgent: 'Agent',
-  contextModel: 'Model',
-  contextSession: 'Chat',
   addSource: 'Add a source',
   sourcesTitle: 'Sources',
   sourcesEmpty: 'This chat has not cited anything yet.',
@@ -351,9 +325,6 @@ const EN = {
   runSteps: (count: number) => (count === 1 ? 'Done in 1 step' : `Done in ${count} steps`),
   /** A run that ended before it finished - cancelled, or cut off by a restart (#598). */
   runStepsStopped: (count: number) => (count === 1 ? 'Stopped after 1 step' : `Stopped after ${count} steps`),
-  paneClose: 'Close',
-  paneCollapse: 'Fold the pane away',
-  paneExpand: 'Show the pane again',
   /** Tooltip of a picture in an answer, which shows as a thumbnail. */
   imageEnlarge: 'Show in full size',
   /** The close button of a picture shown in full size. */
@@ -365,27 +336,13 @@ type Bundle = typeof EN
 const DE: Bundle = {
   chats: 'Chats',
   newChat: 'Neuer Chat',
-  searchChats: 'Chats durchsuchen',
-  noChats: 'Noch keine Chats',
-  noMatchingChats: 'Keine passenden Chats',
   chatsLoadFailed: 'Die Chats konnten nicht geladen werden.',
   chatsRefreshFailed: 'Die Chats konnten nicht aktualisiert werden.',
   today: 'Heute',
-  yesterday: 'Gestern',
-  previous7Days: 'Letzte 7 Tage',
   recent: 'Kürzlich',
   older: 'Älter',
-  untitled: 'Ohne Titel',
-  deleteChat: 'Chat löschen',
-  rowActions: 'Aktionen',
-  deleteChatQuestion: 'Diesen Chat löschen?',
   delete: 'Löschen',
   cancel: 'Abbrechen',
-  showChats: 'Chats einblenden',
-  hideChats: 'Chats ausblenden',
-  closeChats: 'Chats schließen',
-  expandChatHistory: 'Chat-Verlauf ausklappen',
-  collapseChatHistory: 'Chat-Verlauf einklappen',
 
   greeting: (name: string) => (name ? `Hallo ${name}.` : 'Hallo.'),
   howCanIHelp: 'Womit kann ich helfen?',
@@ -409,6 +366,7 @@ const DE: Bundle = {
   editedMarker: 'bearbeitet',
   signInHeading: 'Melde dich an, um den Chat zu nutzen',
   signInBody: 'Der Agent arbeitet mit deinen Daten und mit deinen Rechten - dafür muss er wissen, wer du bist.',
+  readOnly: 'Nur lesen',
   edited: 'bearbeitet',
   laterTurnsRemoved: (count: number) =>
     `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt. Ändere die Nachricht und sende sie erneut.`,
@@ -604,6 +562,7 @@ const DE: Bundle = {
   providerErrorOverloaded: 'Das Modell ist gerade überlastet. Versuche es gleich noch einmal.',
   providerErrorContext: 'Das Gespräch ist länger, als dieses Modell lesen kann. Beginne einen neuen Chat oder wechsle zu einem Modell mit größerem Kontext.',
   providerErrorAuth: 'Das Modell hat den Zugangsschlüssel abgelehnt. Bitte wende dich an deine Administration.',
+  providerErrorNoCredentials: 'Es ist kein KI-Modell verfügbar: Seinem Anbieter fehlt der Zugangsschlüssel. Bitte wende dich an deine Administration.',
   providerErrorInvalid: 'Das Modell hat die Anfrage abgelehnt. Der Versuch wurde verworfen, du kannst erneut senden.',
   applicationError: 'Die Anwendung konnte diese Anfrage nicht abschließen. Das lag nicht am Modell, ein erneutes Senden derselben Nachricht hilft also nicht.',
   errorDetails: 'Technische Details',
@@ -619,24 +578,11 @@ const DE: Bundle = {
   wokenShowCard: (name: string) => `Karte von ${name} zeigen`,
   leadWakesExhausted: 'Weitere Ergebnisse von Subagenten warten. Der Agent liest sie mit deiner nächsten Nachricht.',
 
-  sideRail: 'Leiste',
-  sideRailBadge: (count: number) => `${count} neu`,
   dockName: 'Assistent',
   dockOpen: (name: string) => `${name} öffnen`,
   dockClose: (name: string) => `${name} schließen`,
   dockBusy: 'Arbeitet…',
-  sideBack: 'Zurück',
-  sideSplitter: 'Seitenbereich in der Breite ändern',
-  railEmpty: 'Nichts anzuzeigen.',
-  progressTitle: 'Fortschritt',
-  progressEmpty: 'In diesem Lauf gibt es noch keine Aufgaben.',
-  progressWaiting: 'Wartet auf Freigabe',
-  contextTitle: 'Kontext',
-  contextLanguage: 'Sprache',
   languageName: 'Deutsch',
-  contextAgent: 'Agent',
-  contextModel: 'Modell',
-  contextSession: 'Chat',
   addSource: 'Quelle hinzufügen',
   sourcesTitle: 'Quellen',
   sourcesEmpty: 'In diesem Chat wurde noch nichts zitiert.',
@@ -653,9 +599,6 @@ const DE: Bundle = {
   citationMarker: (n: number) => `Quelle ${n}`,
   runSteps: (count: number) => (count === 1 ? 'In 1 Schritt erledigt' : `In ${count} Schritten erledigt`),
   runStepsStopped: (count: number) => (count === 1 ? 'Nach 1 Schritt beendet' : `Nach ${count} Schritten beendet`),
-  paneClose: 'Schließen',
-  paneCollapse: 'Bereich einklappen',
-  paneExpand: 'Bereich wieder anzeigen',
   imageEnlarge: 'In voller Größe anzeigen',
   imageClose: 'Bild schließen',
 }
@@ -698,6 +641,13 @@ export function formatTimestamp(timestamp: number, language: Language): string {
 }
 
 /**
+ * Error kind of a run whose model's provider has no credentials in this application.
+ *
+ * Unlike `AUTHENTICATION` - a key the provider rejected - no key was there to send.
+ */
+export const PROVIDER_ERROR_NO_CREDENTIALS = 'NO_CREDENTIALS'
+
+/**
  * What a failed run says to the reader, in their language.
  *
  * The provider's own message names a field of a JSON request and is written for whoever wrote that
@@ -708,10 +658,17 @@ export function formatTimestamp(timestamp: number, language: Language): string {
  * `APPLICATION_ERROR` is the one kind that is not the provider's: the server sends it when the run
  * died in this application, not at the model. It reads differently on purpose - every other text
  * here ends in "try again", and for this one trying again repeats the same failure (#410).
+ *
+ * {@link PROVIDER_ERROR_NO_CREDENTIALS} is not the provider's either: no request was sent, because
+ * this application holds no key for the model's provider. Its `serverMessage` is written by the
+ * application in the reader's language and names the secret to set, so it is the text itself; the
+ * generic label stands in only when the server sent none.
  */
-export function providerErrorText(kind: string | undefined, language: Language): string {
+export function providerErrorText(kind: string | undefined, language: Language, serverMessage?: string): string {
   const labels = bundle(language)
   switch ((kind ?? '').toUpperCase()) {
+    case PROVIDER_ERROR_NO_CREDENTIALS:
+      return serverMessage?.trim() || labels.providerErrorNoCredentials
     case 'RATE_LIMITED':
       return labels.providerErrorRateLimited
     case 'BILLING':

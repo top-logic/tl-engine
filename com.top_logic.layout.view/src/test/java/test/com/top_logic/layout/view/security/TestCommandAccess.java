@@ -13,6 +13,7 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -29,7 +30,10 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelConfig;
+import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ValueChannelConfig;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.GenericViewCommand;
@@ -64,8 +68,14 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 	/** The channel the command and the unit read their object from. */
 	private static final String OBJECT_CHANNEL = "object";
 
+	/** The tag of a value channel. */
+	private static final String VALUE_CHANNEL = "channel";
+
 	/** The tag of a generic command. */
 	private static final String GENERIC_COMMAND = "generic-command";
+
+	/** The channel declaring the type of its values, see {@link #typedChannel(String)}. */
+	private static final String TYPED_CHANNEL = "typed";
 
 	/** The abstract type of the composition {@link #DELIVERABLES} of a project. */
 	private static final String DELIVERABLE = "Deliverable";
@@ -226,9 +236,9 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * An operation on an object, or on an attribute of objects of a type, decided by an access
-	 * parent is refused for a user without the right on the parent, but not hidden as long as the
-	 * user holds a role granted the operation on a type of the parent on some object.
+	 * An operation on an object, or on an attribute of it, decided by an access parent is refused
+	 * for a user without the right on the parent, but not hidden as long as the user holds a role
+	 * granted the operation on a type of the parent on some object.
 	 */
 	public void testDelegatingTypeRefusedNotHidden() {
 		TLObject milestone = newPart(_project, MILESTONES, MILESTONE);
@@ -239,19 +249,14 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 		becomeUser(_responsible);
 		assertSame(ExecutableState.EXECUTABLE,
 			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, milestoneName));
-		assertSame(ExecutableState.EXECUTABLE,
-			ModelAccessPolicy.onAttributeOfType(SimpleBoundCommandGroup.WRITE, type(MILESTONE), milestoneName));
 		assertSame("No role may write a category, the container of a note.", ExecutableState.NOT_EXEC_HIDDEN,
-			ModelAccessPolicy.onAttributeOfType(SimpleBoundCommandGroup.WRITE, type(NOTE), noteName));
-		assertSame(ExecutableState.NOT_EXEC_HIDDEN,
 			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, note, noteName));
 
 		becomeUser(_outsider);
 		assertTrue("The user may write another project, but not this one.",
 			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, null).isDisabled());
-		assertTrue(ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, milestoneName).isDisabled());
-		assertSame("Whether the user may write depends on the object.", ExecutableState.EXECUTABLE,
-			ModelAccessPolicy.onAttributeOfType(SimpleBoundCommandGroup.WRITE, type(MILESTONE), milestoneName));
+		assertTrue("Whether the user may write depends on the object.",
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, milestoneName).isDisabled());
 	}
 
 	/**
@@ -273,8 +278,6 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 		assertDisabled(I18NConstants.ERROR_CREATE_TYPE_DENIED__TYPE, createTask.isExecutable(_project));
 		assertTrue("The user may rate another project.",
 			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating).isDisabled());
-		assertSame(ExecutableState.EXECUTABLE,
-			ModelAccessPolicy.onAttributeOfType(SimpleBoundCommandGroup.WRITE, type(PROJECT), rating));
 		assertTrue("The user may delete the steps of another project.",
 			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, step, null).isDisabled());
 
@@ -286,8 +289,6 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN, createTask.isExecutable(_project));
 		assertSame("The attribute has a grant of its own.", ExecutableState.NOT_EXEC_HIDDEN,
 			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating));
-		assertSame(ExecutableState.NOT_EXEC_HIDDEN,
-			ModelAccessPolicy.onAttributeOfType(SimpleBoundCommandGroup.WRITE, type(PROJECT), rating));
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN,
 			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, step, null));
 
@@ -419,6 +420,135 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The configured rules decide before the access: a {@code <visible-if>} hides a command whose
+	 * access would only disable it, and a passing {@code <visible-if>} leaves the decision to the
+	 * access.
+	 */
+	public void testConfiguredRulesBeforeAccess() throws ConfigurationException {
+		String access = "<access>" + operation("Delete", PROJECT) + "</access>";
+		ViewCommandModel hiding = model(guarded(OBJECT_CHANNEL, "false", access), _context);
+		ViewCommandModel showing = model(guarded(OBJECT_CHANNEL, "true", access), _context);
+		_object.set(_project);
+
+		becomeUser(_outsider);
+		assertSame(ExecutableState.NOT_EXEC_HIDDEN, attachedState(hiding));
+		assertDisabled(I18NConstants.ERROR_DELETE_DENIED, attachedState(showing));
+	}
+
+	/**
+	 * The configured rules decide before the rule an action brings of its own: a
+	 * {@code <visible-if>} hides a command deleting an object the user may not delete, which the
+	 * rule of {@code <delete-object>} would only disable.
+	 */
+	public void testConfiguredRulesBeforeIntrinsicRule() throws ConfigurationException {
+		ViewCommandModel hiding = model(guarded(OBJECT_CHANNEL, "false", "<delete-object/>"), _context);
+		ViewCommandModel showing = model(guarded(OBJECT_CHANNEL, "true", "<delete-object/>"), _context);
+		_object.set(_project);
+
+		becomeUser(_outsider);
+		assertSame(ExecutableState.NOT_EXEC_HIDDEN, attachedState(hiding));
+		assertDisabled(I18NConstants.ERROR_DELETE_DENIED, attachedState(showing));
+
+		becomeUser(_responsible);
+		assertSame(ExecutableState.EXECUTABLE, attachedState(showing));
+	}
+
+	/**
+	 * A command deleting the object of an empty channel declaring the type of its values is hidden
+	 * for a user who may delete no object of the type, and disabled for a user who may delete some.
+	 * Without declared type, the command on an empty channel is disabled. With an object, the
+	 * object decides.
+	 */
+	public void testDeleteOnEmptyTypedChannel() throws ConfigurationException {
+		ViewChannel typed = typedChannel(qualified(PROJECT));
+		assertSame(type(PROJECT), typed.getValueType());
+		_context.registerChannel(TYPED_CHANNEL, typed);
+		ViewCommandModel withType = model(deleteCommand(TYPED_CHANNEL), _context);
+		ViewCommandModel withoutType = model(deleteCommand(OBJECT_CHANNEL), _context);
+
+		becomeUser(_roleless);
+		assertSame("No object may be deleted.", ExecutableState.NOT_EXEC_HIDDEN, attachedState(withType));
+		assertSame("Without type, the empty channel disables.", ExecutableState.NO_EXEC_NO_MODEL,
+			attachedState(withoutType));
+
+		becomeUser(_outsider);
+		assertSame("Other projects may be deleted.", ExecutableState.NO_EXEC_NO_MODEL, attachedState(withType));
+
+		becomeUser(_responsible);
+		assertSame(ExecutableState.NO_EXEC_NO_MODEL, attachedState(withType));
+
+		becomeUser(_root);
+		assertSame(ExecutableState.NO_EXEC_NO_MODEL, attachedState(withType));
+
+		typed.set(_project);
+		assertSame(ExecutableState.EXECUTABLE, attachedState(withType));
+
+		becomeUser(_responsible);
+		assertSame(ExecutableState.EXECUTABLE, attachedState(withType));
+
+		becomeUser(_outsider);
+		assertDisabled("The object decides.", I18NConstants.ERROR_DELETE_DENIED, attachedState(withType));
+	}
+
+	/**
+	 * A channel without declared type has none, a type that is no class is a configuration error.
+	 */
+	public void testChannelValueTypeDeclaration() throws ConfigurationException {
+		assertNull(typedChannel(null).getValueType());
+		try {
+			typedChannel("tl.core:String");
+			fail("A type that is no class must be rejected.");
+		} catch (ConfigurationException | AbortExecutionException ex) {
+			// Expected.
+		}
+	}
+
+	/**
+	 * A {@link #TYPED_CHANNEL} declared in a view, with the given type of its values.
+	 */
+	private ViewChannel typedChannel(String typeName) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestCommandAccess.class);
+		Map<String, ConfigurationDescriptor> descriptors = new HashMap<>();
+		descriptors.put(VALUE_CHANNEL, TypedConfiguration.getConfigurationDescriptor(ValueChannelConfig.class));
+		ConfigurationReader reader = new ConfigurationReader(context, descriptors);
+		reader.setSource(CharacterContents.newContent("<" + VALUE_CHANNEL + " " + ChannelConfig.NAME + "='"
+			+ TYPED_CHANNEL + "'" + (typeName == null ? "" : " " + ChannelConfig.TYPE + "='" + typeName + "'")
+			+ "/>"));
+		ValueChannelConfig config = (ValueChannelConfig) reader.read();
+		context.checkErrors();
+		ChannelFactory factory = context.getInstance(config);
+		context.checkErrors();
+		ViewChannel channel = factory.createChannel(_context);
+		factory.bindChannel(_context, channel);
+		return channel;
+	}
+
+	/**
+	 * A command deleting the object in the given channel.
+	 */
+	private static String deleteCommand(String inputs) {
+		return "<generic-command inputs='" + inputs + "'><delete-object/></generic-command>";
+	}
+
+	private static ExecutableState attachedState(ViewCommandModel model) {
+		model.attach(null);
+		try {
+			return model.getExecutableState();
+		} finally {
+			model.detach();
+		}
+	}
+
+	/**
+	 * A command with the given inputs, guarded by a {@code <visible-if>} with the given expression,
+	 * followed by the given content (its access or its actions).
+	 */
+	private static String guarded(String inputs, String visibleIf, String content) {
+		return "<generic-command inputs='" + inputs + "'><executability><visible-if expr='" + visibleIf
+			+ "'/></executability>" + content + "</generic-command>";
+	}
+
+	/**
 	 * An operation the access rights allow is refused when the approval service refuses it on the
 	 * object: disabled with the reason of the approval, or hidden as the approval decides.
 	 */
@@ -456,17 +586,26 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The configured rules decide in addition to the access check, which comes first.
+	 * The configured rules decide in addition to the access check, and before it.
 	 */
 	public void testCombinedWithConfiguredRules() throws ConfigurationException {
-		ViewExecutabilityRule rule = rule("<generic-command inputs='object'><access>" + operation("Delete", PROJECT)
-			+ "</access><executability><disabled-if expr='true'/></executability></generic-command>", _context);
+		ViewExecutabilityRule disabling = rule(disabledIf("true"), _context);
+		ViewExecutabilityRule passing = rule(disabledIf("false"), _context);
 
 		becomeUser(_outsider);
-		assertDisabled("The access check comes first.", I18NConstants.ERROR_DELETE_DENIED, rule.isExecutable(_project));
+		assertSame("The configured rule comes first.", ExecutableState.NOT_EXEC_DISABLED_REASON,
+			disabling.isExecutable(_project).getI18NReasonKey());
+		assertDisabled("The access check decides after a passing configured rule.",
+			I18NConstants.ERROR_DELETE_DENIED, passing.isExecutable(_project));
 
 		becomeUser(_responsible);
-		assertSame(ExecutableState.NOT_EXEC_DISABLED_REASON, rule.isExecutable(_project).getI18NReasonKey());
+		assertSame(ExecutableState.NOT_EXEC_DISABLED_REASON, disabling.isExecutable(_project).getI18NReasonKey());
+		assertSame(ExecutableState.EXECUTABLE, passing.isExecutable(_project));
+	}
+
+	private static String disabledIf(String expr) {
+		return "<generic-command inputs='object'><access>" + operation("Delete", PROJECT)
+			+ "</access><executability><disabled-if expr='" + expr + "'/></executability></generic-command>";
 	}
 
 	/**

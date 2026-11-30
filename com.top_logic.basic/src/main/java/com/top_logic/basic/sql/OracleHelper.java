@@ -51,7 +51,7 @@ public abstract class OracleHelper extends DBHelper {
 	 * Name of the temporary column holding the values of a column whose type is changed.
 	 *
 	 * @see #appendChangeColumnType(Appendable, String, DBType, String, String, long, int, boolean,
-	 *      boolean, Object)
+	 *      boolean)
 	 */
 	private static final String TMP_TYPE_CHANGE_COLUMN = "tl_tmp_type_change";
 
@@ -60,7 +60,7 @@ public abstract class OracleHelper extends DBHelper {
 	 * must be empty to change datatype".
 	 * 
 	 * @see #appendChangeColumnType(Appendable, String, DBType, String, String, long, int, boolean,
-	 *      boolean, Object)
+	 *      boolean)
 	 */
 	private static final int ORA_COLUMN_NOT_EMPTY = -1439;
 
@@ -69,7 +69,7 @@ public abstract class OracleHelper extends DBHelper {
 	 * NULL cannot be modified to NULL", i.e. the column is already nullable.
 	 * 
 	 * @see #appendChangeColumnType(Appendable, String, DBType, String, String, long, int, boolean,
-	 *      boolean, Object)
+	 *      boolean)
 	 */
 	private static final int ORA_ALREADY_NULLABLE = -1451;
 
@@ -1072,7 +1072,7 @@ public abstract class OracleHelper extends DBHelper {
 
 	@Override
 	public void appendChangeColumnName(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		result.append("RENAME COLUMN ");
 		result.append(columnRef(columnName));
@@ -1096,17 +1096,29 @@ public abstract class OracleHelper extends DBHelper {
 	 *           </p>
 	 *
 	 *           <p>
+	 *           Clearing the column would violate a unique index that contains the column together
+	 *           with other columns: Oracle indexes a composite key as soon as one of its parts is
+	 *           not <code>NULL</code>, and treats the cleared parts as equal. A unique index can
+	 *           neither be switched to non-unique nor be suspended in Oracle. Therefore, the
+	 *           indexes containing the column are dropped before clearing it and re-created with
+	 *           their original definition (read by <code>DBMS_METADATA.GET_DDL</code>) after the
+	 *           values have been copied back. Indexes backing a constraint (e.g. a primary key) are
+	 *           not handled.
+	 *           </p>
+	 *
+	 *           <p>
 	 *           Since Oracle commits each DDL statement, a failure in the fallback (e.g. a value
-	 *           that cannot be converted) may leave the temporary column behind.
+	 *           that cannot be converted) may leave the temporary column behind and the indexes of
+	 *           the column dropped.
 	 *           </p>
 	 *
 	 * @see com.top_logic.basic.sql.DBHelper#appendChangeColumnType(java.lang.Appendable,
 	 *      String, com.top_logic.basic.sql.DBType, java.lang.String, String, long, int,
-	 *      boolean, boolean, java.lang.Object)
+	 *      boolean, boolean)
 	 */
 	@Override
 	public void appendChangeColumnType(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		String column = columnRef(columnName);
 		String tmpColumn = columnRef(TMP_TYPE_CHANGE_COLUMN);
 
@@ -1116,7 +1128,6 @@ public abstract class OracleHelper extends DBHelper {
 		modify.append(column);
 		modify.append(" ");
 		internalAppendDBType(modify, sqlType, size, precision, mandatory, binary, binary, newName);
-		appendDefaultValue(modify, sqlType, defaultValue);
 
 		StringBuilder addTmp = new StringBuilder();
 		addTmp.append(alterTable(tableName));
@@ -1131,12 +1142,28 @@ public abstract class OracleHelper extends DBHelper {
 		result.append("already_nullable EXCEPTION; ");
 		result.append("PRAGMA EXCEPTION_INIT(already_nullable, " + ORA_ALREADY_NULLABLE + "); ");
 		result.append("was_mandatory BOOLEAN := TRUE; ");
+		result.append("TYPE index_ddl_list IS TABLE OF CLOB; ");
+		result.append("index_ddl index_ddl_list := index_ddl_list(); ");
 		result.append("BEGIN ");
 		appendExecuteImmediate(result, modify);
 		result.append("EXCEPTION WHEN column_not_empty THEN ");
 		appendExecuteImmediate(result, addTmp);
 		appendExecuteImmediate(result,
 			"UPDATE " + tableRef(tableName) + " SET " + tmpColumn + " = " + column);
+
+		// Drop the indexes containing the column, clearing the column would violate unique ones.
+		result.append("FOR idx IN (SELECT DISTINCT ic.index_name FROM user_ind_columns ic ");
+		result.append("WHERE ic.table_name = UPPER(");
+		escape(result, tableName);
+		result.append(") AND ic.column_name = ");
+		escape(result, columnName);
+		result.append(" AND NOT EXISTS (SELECT 1 FROM user_constraints c ");
+		result.append("WHERE c.table_name = ic.table_name AND c.index_name = ic.index_name)) LOOP ");
+		result.append("index_ddl.EXTEND; ");
+		result.append("index_ddl(index_ddl.COUNT) := DBMS_METADATA.GET_DDL('INDEX', idx.index_name); ");
+		result.append("EXECUTE IMMEDIATE 'DROP INDEX \"' || idx.index_name || '\"'; ");
+		result.append("END LOOP; ");
+
 		result.append("BEGIN ");
 		appendExecuteImmediate(result, alterTable(tableName) + "MODIFY " + column + " NULL");
 		result.append("EXCEPTION WHEN already_nullable THEN was_mandatory := FALSE; ");
@@ -1146,6 +1173,7 @@ public abstract class OracleHelper extends DBHelper {
 		appendExecuteImmediate(result,
 			"UPDATE " + tableRef(tableName) + " SET " + column + " = " + tmpColumn);
 		appendExecuteImmediate(result, alterTable(tableName) + "DROP COLUMN " + tmpColumn);
+		result.append("FOR i IN 1 .. index_ddl.COUNT LOOP EXECUTE IMMEDIATE index_ddl(i); END LOOP; ");
 		result.append("IF was_mandatory THEN ");
 		appendExecuteImmediate(result, alterTable(tableName) + "MODIFY " + column + " NOT NULL");
 		result.append("END IF; ");
@@ -1163,7 +1191,7 @@ public abstract class OracleHelper extends DBHelper {
 
 	@Override
 	public void appendChangeMandatory(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		result.append("MODIFY ");
 		result.append(columnRef(columnName));

@@ -25,7 +25,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 /**
  * Tests what a {@link ReactJobStatusControl} tells the client about a job: how it stands, the steps
  * it goes through, how far it has come and how long it has been at work - and that a request to
- * stop reaches only a job that may be stopped.
+ * stop reaches only a job that may be stopped, and a request to close only the display of a job
+ * that has ended.
  *
  * <p>
  * The elapsed time is counted by the client, so what is tested here is what it counts from: the two
@@ -92,24 +93,36 @@ public class TestReactJobStatusControl extends TestCase {
 	/** A job that ran to its end states when it ended and what it produced. */
 	public void testAFinishedJobStatesItsResult() {
 		ReactJobStatusControl control = control(new JobDisplay(Status.COMPLETED, phases(2), Double.valueOf(1.0),
-			null, STARTED, FINISHED, "42 objects", null, null));
+			null, STARTED, FINISHED, "42 objects", null, null, null));
 
 		Map<String, Object> state = state(control);
 		assertEquals("completed", state.get(ReactJobStatusControl.STATUS));
 		assertEquals(Double.valueOf(FINISHED.getTime()), number(state.get(ReactJobStatusControl.FINISHED_AT)));
 		assertEquals("42 objects", state.get(ReactJobStatusControl.RESULT));
 		assertNull(state.get(ReactJobStatusControl.ERROR));
+		assertEquals(List.of(), state.get(ReactJobStatusControl.ERROR_DETAILS));
 	}
 
 	/** A job that stopped with an error says why, and has produced nothing. */
 	public void testAFailedJobStatesItsError() {
 		ReactJobStatusControl control = control(new JobDisplay(Status.FAILED, phases(1), null, null, STARTED,
-			FINISHED, null, "Connection lost", null));
+			FINISHED, null, "Connection lost", null, null));
 
 		Map<String, Object> state = state(control);
 		assertEquals("failed", state.get(ReactJobStatusControl.STATUS));
 		assertEquals("Connection lost", state.get(ReactJobStatusControl.ERROR));
+		assertEquals(List.of(), state.get(ReactJobStatusControl.ERROR_DETAILS));
 		assertNull(state.get(ReactJobStatusControl.RESULT));
+	}
+
+	/** A job failing for several problems names each of them below its error, in their order. */
+	public void testAFailedJobStatesTheDetailsOfItsError() {
+		ReactJobStatusControl control = control(new JobDisplay(Status.FAILED, phases(1), null, null, STARTED,
+			FINISHED, null, "Cannot store", List.of("Value too large", "Name missing"), null));
+
+		Map<String, Object> state = state(control);
+		assertEquals("Cannot store", state.get(ReactJobStatusControl.ERROR));
+		assertEquals(List.of("Value too large", "Name missing"), state.get(ReactJobStatusControl.ERROR_DETAILS));
 	}
 
 	/** Without a job there is nothing to display: no status, no steps, nothing to stop. */
@@ -121,6 +134,7 @@ public class TestReactJobStatusControl extends TestCase {
 		assertEquals(List.of(), state.get(ReactJobStatusControl.PHASES));
 		assertEquals(Boolean.FALSE, state.get(ReactJobStatusControl.CANCELABLE));
 		assertNull(state.get(ReactJobStatusControl.SERVER_NOW));
+		assertEquals(List.of(), state.get(ReactJobStatusControl.ERROR_DETAILS));
 	}
 
 	/** A report replaces the one before it, so nothing of the previous one is left standing. */
@@ -128,7 +142,7 @@ public class TestReactJobStatusControl extends TestCase {
 		ReactJobStatusControl control = control(running(Double.valueOf(0.5), "Working", () -> fail()));
 
 		control.setJob(new JobDisplay(Status.CANCELLED, phases(1), null, null, STARTED, FINISHED, null, null,
-			null));
+			null, null));
 
 		Map<String, Object> state = state(control);
 		assertEquals("cancelled", state.get(ReactJobStatusControl.STATUS));
@@ -165,7 +179,7 @@ public class TestReactJobStatusControl extends TestCase {
 	public void testACancelOfAFinishedJobIsIgnored() {
 		boolean[] cancelled = { false };
 		ReactJobStatusControl control = control(new JobDisplay(Status.COMPLETED, phases(2), Double.valueOf(1.0),
-			null, STARTED, FINISHED, "done", null, () -> cancelled[0] = true));
+			null, STARTED, FINISHED, "done", null, null, () -> cancelled[0] = true));
 
 		control.executeClientCommand(ReactJobStatusControl.CANCEL_COMMAND, Map.of());
 
@@ -179,9 +193,79 @@ public class TestReactJobStatusControl extends TestCase {
 		})).isRecordable(ReactJobStatusControl.CANCEL_COMMAND));
 	}
 
+	/** A running job cannot be closed, even by a display that offers closing. */
+	public void testARunningJobIsNotClosable() {
+		ReactJobStatusControl control = control(running(null, null, null));
+		control.setCloseAction(() -> fail());
+
+		assertEquals(Boolean.FALSE, state(control).get(ReactJobStatusControl.CLOSABLE));
+	}
+
+	/** A display offering closing may be closed as soon as its job has ended. */
+	public void testAnEndedJobIsClosable() {
+		ReactJobStatusControl control = control(running(null, null, null));
+		control.setCloseAction(() -> {
+			// Not run here.
+		});
+
+		control.setJob(failed());
+
+		assertEquals(Boolean.TRUE, state(control).get(ReactJobStatusControl.CLOSABLE));
+	}
+
+	/** A display without a close action offers no closing, not even for a job that has ended. */
+	public void testADisplayWithoutACloseActionIsNotClosable() {
+		ReactJobStatusControl control = control(failed());
+
+		assertEquals(Boolean.FALSE, state(control).get(ReactJobStatusControl.CLOSABLE));
+
+		control.executeClientCommand(ReactJobStatusControl.CLOSE_COMMAND, Map.of());
+	}
+
+	/** Without a job there is nothing to close. */
+	public void testNoJobIsNotClosable() {
+		ReactJobStatusControl control = control(null);
+		control.setCloseAction(() -> fail());
+
+		assertEquals(Boolean.FALSE, state(control).get(ReactJobStatusControl.CLOSABLE));
+		control.executeClientCommand(ReactJobStatusControl.CLOSE_COMMAND, Map.of());
+	}
+
+	/** Closing the display of a job that has ended runs the close action. */
+	public void testACloseOfAnEndedJobRunsTheAction() {
+		boolean[] closed = { false };
+		ReactJobStatusControl control = control(failed());
+		control.setCloseAction(() -> closed[0] = true);
+
+		control.executeClientCommand(ReactJobStatusControl.CLOSE_COMMAND, Map.of());
+
+		assertTrue("The display must be closed.", closed[0]);
+	}
+
+	/**
+	 * A close crossing the report of a job started anew is dropped: the running job must stay on
+	 * display.
+	 */
+	public void testACloseOfARunningJobIsIgnored() {
+		boolean[] closed = { false };
+		ReactJobStatusControl control = control(failed());
+		control.setCloseAction(() -> closed[0] = true);
+
+		control.setJob(running(null, null, null));
+		control.executeClientCommand(ReactJobStatusControl.CLOSE_COMMAND, Map.of());
+
+		assertFalse("A running job must not be put away.", closed[0]);
+	}
+
+	/** A job that stopped with an error. */
+	private static JobDisplay failed() {
+		return new JobDisplay(Status.FAILED, phases(1), null, null, STARTED, FINISHED, null, "Connection lost",
+			null, null);
+	}
+
 	/** A job at its second of three steps. */
 	private static JobDisplay running(Double fraction, String message, Runnable cancel) {
-		return new JobDisplay(Status.RUNNING, phases(1), fraction, message, STARTED, null, null, null, cancel);
+		return new JobDisplay(Status.RUNNING, phases(1), fraction, message, STARTED, null, null, null, null, cancel);
 	}
 
 	/** Three steps, the one at the given index being the active one. */

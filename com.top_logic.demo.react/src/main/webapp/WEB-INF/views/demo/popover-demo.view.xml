@@ -27,7 +27,7 @@
 			<de>Popover</de>
 		</title>
 
-		<text variant="title">
+		<text variant="heading-sm">
 			<label>
 				<en>Inputs in a popover</en>
 				<de>Eingaben in einem Popover</de>
@@ -101,7 +101,7 @@
 			/>
 		</stack>
 
-		<text variant="title">
+		<text variant="heading-sm">
 			<label>
 				<en>Details on hover</en>
 				<de>Details beim Überfahren</de>
@@ -119,6 +119,7 @@
 				</label>
 			</text>
 			<popover
+				image="css:bi bi-info-circle"
 				open-on="hover"
 				placement="right"
 			>
@@ -126,9 +127,6 @@
 					<en>About the response time</en>
 					<de>Zur Antwortzeit</de>
 				</label>
-				<trigger>
-					<theme-icon image="css:bi bi-info-circle"/>
-				</trigger>
 				<content>
 					<inset>
 						<text>
@@ -142,7 +140,7 @@
 			</popover>
 		</stack>
 
-		<text variant="title">
+		<text variant="heading-sm">
 			<label>
 				<en>Placements</en>
 				<de>Platzierungen</de>
@@ -225,7 +223,7 @@
 			</popover>
 		</stack>
 
-		<text variant="title">
+		<text variant="heading-sm">
 			<label>
 				<en>In a dialog</en>
 				<de>In einem Dialog</de>

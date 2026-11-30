@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
@@ -35,6 +36,7 @@ import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.FilterInput;
 import com.top_logic.table.FilterState;
+import com.top_logic.table.Sort;
 import com.top_logic.table.impl.DefaultColumn;
 
 /**
@@ -161,6 +163,11 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		Function<Object, Object> value = setup.value();
 		ColumnType type = setup.type();
 		BiFunction<Object, Object, String> cellText = ColumnProviderService.cellText(type);
+		// Without a comparator, the value is sorted as the column without a scripted filter sorts
+		// it: a label column by its text, a column of typed values by their type. That column
+		// reads the value from the cell.
+		Column<Object, ?> derived = ColumnProviderService.getInstance().createColumn(setup.name(), setup.label(),
+			type, cell -> ((ScriptedCell) cell).value(), setup.text());
 		return DefaultColumn.<Object, ScriptedCell> builder(setup.name(),
 			row -> new ScriptedCell(value.apply(row), row))
 			.label(setup.label())
@@ -170,14 +177,75 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 			.searchText(cell -> cellText.apply(cell.row(), cell.value()))
 			// The cell pairs the value with its row for the filter; an export writes the value.
 			.exportValue(ScriptedCell::value)
-			.sort(() -> Comparator.comparing(ScriptedCell::value, ColumnProviderService.labelOrder()))
+			.sort(sortBy(derived))
 			.filter(this)
 			.build();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The value a {@link ScriptedCell} carries: a display shows the value, not its pairing with
+	 * the row.
+	 * </p>
+	 */
 	@Override
-	public Comparator<?> order(Comparator<Object> cellOrder) {
-		return Comparator.comparing(ScriptedCell::value, Comparator.nullsLast(cellOrder));
+	public Object cellValue(Object columnValue) {
+		return columnValue instanceof ScriptedCell cell ? cell.value() : columnValue;
+	}
+
+	/**
+	 * The sort capability of a column of {@link ScriptedCell}s, ordering them as the sort of the
+	 * given column orders the values that column reads from them, {@code null} where that column
+	 * does not sort.
+	 */
+	private static <V> Sort<ScriptedCell> sortBy(Column<Object, V> column) {
+		Sort<V> sort = column.sort().orElse(null);
+		if (sort == null) {
+			return null;
+		}
+		return new Sort<>() {
+			@Override
+			public Comparator<ScriptedCell> comparator() {
+				return Comparator.comparing(column::value, sort.comparator());
+			}
+
+			@Override
+			public boolean isTrailing(ScriptedCell cell) {
+				return sort.isTrailing(column.value(cell));
+			}
+		};
+	}
+
+	@Override
+	public Sort<ScriptedCell> sort(Comparator<Object> cellOrder) {
+		return sortByValue(() -> cellOrder);
+	}
+
+	/**
+	 * The sort capability of a column of {@link ScriptedCell}s, ordering them by the value they
+	 * carry as the {@link ColumnProviderService#cellSort(Supplier) sort of the cell values} does:
+	 * a cell carrying no value, an empty one or the {@link ColumnProviderService#UNREADABLE}
+	 * marker is {@link Sort#isTrailing(Object) trailing}.
+	 *
+	 * @param valueOrder
+	 *        Creates the ascending order of the cell values.
+	 */
+	private static Sort<ScriptedCell> sortByValue(Supplier<? extends Comparator<?>> valueOrder) {
+		Sort<Object> values = ColumnProviderService.cellSort(valueOrder);
+		return new Sort<>() {
+			@Override
+			public Comparator<ScriptedCell> comparator() {
+				return Comparator.comparing(ScriptedCell::value, values.comparator());
+			}
+
+			@Override
+			public boolean isTrailing(ScriptedCell cell) {
+				Object value = cell.value();
+				return value == null || values.isTrailing(value);
+			}
+		};
 	}
 
 	@Override

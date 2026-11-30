@@ -200,6 +200,7 @@ import com.top_logic.knowledge.service.event.CommitChecker;
 import com.top_logic.knowledge.service.event.CommitVetoException;
 import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.knowledge.service.event.ModificationListener;
+import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.knowledge.service.merge.MergeConflictException;
 import com.top_logic.knowledge.wrap.ImplementationFactory;
 import com.top_logic.knowledge.wrap.WrapperLifecycle;
@@ -277,6 +278,21 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	private List<UpdateListener> updateListeners = new CopyOnWriteArrayList<>();
 
 	private List<UpdateListener> _updateListenersHighPrio = new CopyOnWriteArrayList<>();
+
+	/**
+	 * Hook for tests observing the commit protocol, <code>null</code> by default.
+	 * 
+	 * <p>
+	 * If set, it is run in the committing thread after the database commit, after the local caches
+	 * have been published and the global caches have been notified about the changes, while the
+	 * refetch lock is still held, i.e. before the commit revision becomes the last revision. It
+	 * exists only for tests that check the behavior of concurrent threads at that point of a
+	 * commit.
+	 * </p>
+	 * 
+	 * @see #endCommit(UpdateChainLink)
+	 */
+	private Runnable _commitPublishedHook;
 
 	/**
 	 * Holder of {@link ModificationListener} added by
@@ -3069,7 +3085,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			List<Modification> modifications = Collections.emptyList();
 			for (int i = 0, size = modificationListeners.size(); i < size; i++) {
 				ModificationListener listener = modificationListeners.get(i);
-				Modification modification = listener.notifyUpcomingDeletion(this, item);
+				Modification modification = listener.notifyUpcomingDeletion(this, modifiedContext, item);
 				if (modification != Modification.NONE) {
 					if (modifications.isEmpty()) {
 						modifications = new ArrayList<>(size - i);
@@ -3083,16 +3099,13 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 	}
 
-	List<Modification> fireKBChangeEvent(DBContext modifiedContext,
-			Map<ObjectKey, ? extends KnowledgeItem> createdObjects,
-			Map<ObjectKey, ? extends KnowledgeItem> updatedObjects,
-			Map<ObjectKey, ? extends KnowledgeItem> removedObjects) {
+	List<Modification> fireKBChangeEvent(DBContext modifiedContext, PendingChanges changes) {
 		modifiedContext.lock();
 		try {
 			List<Modification> modifications = Collections.emptyList();
 			for (int i = 0, size = modificationListeners.size(); i < size; i++) {
 				ModificationListener listener = modificationListeners.get(i);
-				Modification modification = listener.createModification(this, createdObjects, updatedObjects, removedObjects);
+				Modification modification = listener.createModification(this, modifiedContext, changes);
 				if (modification != Modification.NONE) {
 					if (modifications.isEmpty()) {
 						modifications = new ArrayList<>(size - i);
@@ -4317,6 +4330,39 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	/*package protected*/ long getLastLocalRevision() {
 		synchronized (refetchLock) {
 			return lastLocalRevision;
+		}
+	}
+
+	/**
+	 * Whether the given revision is the {@link #getLastLocalRevision() last local revision} and no
+	 * commit or refetch is in progress.
+	 * 
+	 * <p>
+	 * A commit or refetch notifies the caches about the changes of its revision before that
+	 * revision becomes the last local revision. A cache value computed for the last local revision
+	 * while a commit or refetch is in progress may therefore miss the changes of the revision that
+	 * is about to become the last local revision. Such a value must not be considered valid beyond
+	 * its revision.
+	 * </p>
+	 * 
+	 * @param revision
+	 *        The revision to check.
+	 * @return Whether a cache value computed for the given revision stays valid until the next
+	 *         commit or refetch notifies the caches about its changes.
+	 */
+	/*package protected*/ boolean isStableLastLocalRevision(long revision) {
+		synchronized (refetchLock) {
+			return _refetchLockOwner == null && revision == lastLocalRevision;
+		}
+	}
+
+	/**
+	 * Runs the {@link #_commitPublishedHook}, if one is set.
+	 */
+	/* package protected */void commitPublished() {
+		Runnable hook = _commitPublishedHook;
+		if (hook != null) {
+			hook.run();
 		}
 	}
 

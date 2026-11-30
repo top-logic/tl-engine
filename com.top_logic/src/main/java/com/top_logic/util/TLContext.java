@@ -8,6 +8,7 @@ package com.top_logic.util;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.function.Consumer;
 
 import com.top_logic.base.context.SubSessionListener;
 import com.top_logic.base.context.TLSessionContext;
@@ -25,6 +26,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.thread.InContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.Utils;
 import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.db2.UpdateChainLink;
@@ -139,21 +141,39 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 	 */
 	@FrameworkInternal
 	public Runnable captureIdentity() {
+		Consumer<TLContext> identity = identity();
+		return () -> identity.accept(this);
+	}
+
+	/**
+	 * Gives the given context the identity of this context, as recorded by
+	 * {@link #captureIdentity()}.
+	 *
+	 * @param target
+	 *        The context that receives the identity of this context.
+	 */
+	@FrameworkInternal
+	public void copyIdentityTo(TLContext target) {
+		identity().accept(target);
+	}
+
+	/**
+	 * Records the identity of this context.
+	 *
+	 * @return Establishes the recorded identity on a given context.
+	 */
+	private Consumer<TLContext> identity() {
 		Person person = _person;
 		String contextId = getContextId();
 		Locale locale = getCurrentLocale();
 		TimeZone timeZone = getCurrentTimeZone();
 		TransientPersonalConfiguration personalConfig = _personalConfig;
-		return () -> {
-			if (person == null) {
-				setPerson(null);
-				setContextId(contextId);
-			} else {
-				setPerson(person);
-			}
-			setCurrentLocale(locale);
-			setCurrentTimeZone(timeZone);
-			_personalConfig = personalConfig;
+		return target -> {
+			target._person = person;
+			target.internalSetContextId(contextId);
+			target.setCurrentLocale(locale);
+			target.setCurrentTimeZone(timeZone);
+			target._personalConfig = personalConfig;
 		};
 	}
 
@@ -403,6 +423,28 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 			return context.getPerson();
 	    }
 		return null;
+	}
+
+	/**
+	 * Whether the given person has administrative rights in the current context.
+	 *
+	 * <p>
+	 * An {@link Person#isAdmin(Person) administrator} has administrative rights in every context.
+	 * {@link ThreadContext#isSecurityBypassed() Bypassed security checks} of the current context
+	 * give administrative rights only to the {@link #currentUser() person of the current context}
+	 * (which is <code>null</code> in a {@link ThreadContext#isSystemContext() system context}), not
+	 * to another person whose rights are checked in that context.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person whose rights are checked, may be <code>null</code>.
+	 * @see ThreadContext#isAdmin()
+	 */
+	public static boolean hasAdministrativeRights(Person person) {
+		if (Person.isAdmin(person)) {
+			return true;
+		}
+		return ThreadContext.isSecurityBypassed() && Utils.equals(person, currentUser());
 	}
 
 	/**

@@ -455,7 +455,7 @@ public class TestConfigFormControl extends TestCase {
 	 * control, or {@code null} if none is currently rendered.
 	 *
 	 * <p>
-	 * Reached through {@link ReactControl#scriptingChildren()} and
+	 * Reached through {@link ReactControl#displayedChildren()} and
 	 * {@link ReactControl#scriptingScalarState()} - the same headless projection
 	 * {@code TestConfigEditorControl#findHeaderButton} uses - walked recursively since a button
 	 * here may sit several levels below the {@link ConfigFormControl} itself (e.g. inside the
@@ -469,7 +469,7 @@ public class TestConfigFormControl extends TestCase {
 			&& label.equals(button.scriptingScalarState().get("label"))) {
 			return button;
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			ReactButtonControl found = findButton(child, label);
 			if (found != null) {
 				return found;
@@ -510,7 +510,7 @@ public class TestConfigFormControl extends TestCase {
 				return button;
 			}
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			ReactButtonControl found = findAddButton(child);
 			if (found != null) {
 				return found;
@@ -521,7 +521,7 @@ public class TestConfigFormControl extends TestCase {
 
 	/**
 	 * Finds the {@link FieldModel} of the field bound to the given property, walking the same
-	 * {@link ReactControl#scriptingChildren()} projection {@link #findButton(ReactControl, String)}
+	 * {@link ReactControl#displayedChildren()} projection {@link #findButton(ReactControl, String)}
 	 * uses down to the {@link ConfigFieldModel} the field control's {@link ReactControl#getModel()}
 	 * carries - the way {@code TestConfigEditorControl#countKeyFields} reaches a field model too.
 	 */
@@ -541,7 +541,7 @@ public class TestConfigFormControl extends TestCase {
 			&& propertyName.equals(fieldModel.getProperty().getPropertyName())) {
 			found.add(fieldModel);
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			collectFields(child, propertyName, found);
 		}
 	}
@@ -551,7 +551,7 @@ public class TestConfigFormControl extends TestCase {
 			&& propertyName.equals(fieldModel.getProperty().getPropertyName())) {
 			return fieldModel;
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			FieldModel found = fieldOf(child, propertyName);
 			if (found != null) {
 				return found;
@@ -578,11 +578,11 @@ public class TestConfigFormControl extends TestCase {
 	 */
 	private FieldModel findTypeFieldModel(ReactControl control) {
 		if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(control.scriptingName())) {
-			for (ReactControl field : control.scriptingChildren()) {
+			for (ReactControl field : control.displayedChildren()) {
 				return (FieldModel) field.getModel();
 			}
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			FieldModel found = findTypeFieldModel(child);
 			if (found != null) {
 				return found;
@@ -698,7 +698,7 @@ public class TestConfigFormControl extends TestCase {
 			&& fieldOf(chrome, propertyName) != null) {
 			return (List<String>) chrome.scriptingScalarState().get("warnings");
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			List<String> found = chromeWarningsOf(child, propertyName);
 			if (found != null) {
 				return found;
@@ -716,7 +716,7 @@ public class TestConfigFormControl extends TestCase {
 			&& fieldOf(chrome, propertyName) != null) {
 			return (String) chrome.scriptingScalarState().get("error");
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			String found = chromeErrorOf(child, propertyName);
 			if (found != null) {
 				return found;
@@ -1087,7 +1087,7 @@ public class TestConfigFormControl extends TestCase {
 		assertEquals(I18NConstants.ERROR_ENTRY_NOT_TAKEN__REASON, refusal.plain());
 		assertNotNull("The form must stay in edit mode.", findButton(form, label(I18NConstants.APPLY)));
 		assertEquals("Nothing must have been applied.", 0, config.getEntries().size());
-		assertNotNull("The refused entry must still be pending.", findButton(form, "\u2713"));
+		assertNotNull("The refused entry must still be pending.", findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
 		assertNotNull("The refused entry itself must say why it was not taken.",
 			pendingKeyField(form).getError());
 	}
@@ -1110,7 +1110,7 @@ public class TestConfigFormControl extends TestCase {
 		assertEquals(I18NConstants.ERROR_ENTRY_NOT_TAKEN__REASON, refusal.plain());
 		assertNotNull("The form must stay in edit mode.", findButton(form, label(I18NConstants.APPLY)));
 		assertEquals("Nothing must have been applied.", 1, config.getEntries().size());
-		assertNotNull("The entry must still be pending.", findButton(form, "\u2713"));
+		assertNotNull("The entry must still be pending.", findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
 	}
 
 	/** Confirming the entry clears the way: Apply then goes through and keeps the entry. */
@@ -1120,7 +1120,7 @@ public class TestConfigFormControl extends TestCase {
 		click(findButton(form, label(I18NConstants.EDIT)));
 		click(findAddButton(form));
 		fieldOf(form, ListEntry.TITLE).setValue("confirmed");
-		click(findButton(form, "\u2713"));
+		click(findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
 
 		click(findButton(form, label(I18NConstants.APPLY)));
 
@@ -1136,20 +1136,12 @@ public class TestConfigFormControl extends TestCase {
 		click(findButton(form, label(I18NConstants.EDIT)));
 		click(findAddButton(form));
 
-		click(findButton(form, "\u2715"));
+		click(findButton(form, label(I18NConstants.REMOVE_ENTRY)));
 		click(findButton(form, label(I18NConstants.APPLY)));
 
 		assertNotNull("Applying must have returned to view mode.", findButton(form, label(I18NConstants.EDIT)));
 		assertEquals(0, config.getEntries().size());
 	}
-
-	/**
-	 * The literal label {@code ConfigListEditorControl#createElementGroup} hardcodes for an entry's
-	 * Remove button - a bare glyph, never resolved through {@link Resources}, so matching it is
-	 * locale-independent by construction, the same reason {@link #findAddButton(ReactControl)}
-	 * matches the {@code "+ "} prefix.
-	 */
-	private static final String REMOVE_BUTTON_LABEL = "\u2715";
 
 	/** Without edit mode the form is the editor, writing straight through. */
 	public void testWithoutEditModeThereAreNoButtons() {
@@ -1413,7 +1405,7 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("Precondition: the unreadable entry refuses Apply.",
 			findButton(form, label(I18NConstants.APPLY)));
 
-		click(findButton(form, REMOVE_BUTTON_LABEL));
+		click(findButton(form, label(I18NConstants.REMOVE_ENTRY)));
 		click(findButton(form, label(I18NConstants.APPLY)));
 
 		assertNotNull("With the entry gone, nothing is left to correct and Apply must go through.",
@@ -1460,7 +1452,7 @@ public class TestConfigFormControl extends TestCase {
 		if (control instanceof ReactCheckboxControl checkbox) {
 			return checkbox;
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			ReactCheckboxControl found = findCheckbox(child);
 			if (found != null) {
 				return found;
@@ -1789,7 +1781,7 @@ public class TestConfigFormControl extends TestCase {
 		click(findButton(form, label(I18NConstants.EDIT)));
 		assertFalse(form.isDirty());
 
-		click(findButton(form, REMOVE_BUTTON_LABEL));
+		click(findButton(form, label(I18NConstants.REMOVE_ENTRY)));
 		assertTrue("Removing the only entry leaves an unsaved change.", form.isDirty());
 
 		click(findButton(form, label(I18NConstants.APPLY)));

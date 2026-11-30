@@ -1,5 +1,6 @@
-import { React, useTLState, useTLCommand, useKeyboardBinding, rootClassName, useButtonDefaults, usePart, leavePage } from 'tl-react-bridge';
+import { React, useTLState, useGuardedCommand, useKeyboardBinding, rootClassName, usePart, leavePage } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson, ButtonAppearance, ButtonPartProps, buttonPartAttributes, ThemeIcon } from 'tl-react-bridge';
+import { useButtonPresentation } from './button/useButtonPresentation';
 
 const { useCallback } = React;
 
@@ -57,10 +58,16 @@ export interface TLButtonProps {
  * <p>The button is drawn by the part {@code Button} ({@link usePart}, {@link ButtonPartProps}):
  * this control resolves what the part shows from its state and its container, and handles the
  * click, the keyboard gesture and the navigation.</p>
+ *
+ * <p>The badge of the command ({@code state.badge}) is drawn by the part: after the label, at the
+ * corner of the icon of a button showing its icon alone, and part of the accessible name.</p>
+ *
+ * <p>The button sends its command through {@link useGuardedCommand}: a click (or keyboard gesture)
+ * while the command of an earlier one still awaits its answer is ignored.</p>
  */
 const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, label, image, disabled, displayMode, appearance, danger }) => {
   const state = useTLState<Partial<ButtonStateJson>>();
-  const sendCommand = useTLCommand();
+  const sendCommand = useGuardedCommand();
 
   const resolvedCommand = command ?? 'click';
   const resolvedLabel = label ?? state.label;
@@ -72,20 +79,12 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
   const resolvedActive = state.active === true;
   const resolvedHidden = state.hidden === true;
   const tooltip = state.tooltip;
-  const defaults = useButtonDefaults();
-  // The default appearance of the server is the one the container suggests.
-  const serverAppearance = state.appearance === 'default' ? undefined : state.appearance;
-  // Inside a menu the container wins over the server: every button there is an entry.
-  const resolvedAppearance: ButtonAppearance = defaults.appearance === 'menu-item'
-    ? 'menu-item'
-    : (appearance ?? serverAppearance ?? defaults.appearance ?? 'secondary');
+  const { appearance: resolvedAppearance, display: mode } = useButtonPresentation({
+    image: resolvedImage,
+    displayMode: displayMode ?? state.displayMode,
+    appearance: appearance ?? state.appearance,
+  });
   const resolvedDanger = danger ?? state.tone === 'danger';
-  const resolvedMode = displayMode ?? state.displayMode ?? 'label-only';
-  // Only a button that shows its icon goes compact; inside a menu every button shows its label.
-  const shows = resolvedMode !== 'label-only' && !!resolvedImage;
-  const mode: ButtonStateJson.DisplayMode = defaults.iconOnly && shows
-    ? 'icon-only'
-    : resolvedAppearance === 'menu-item' && resolvedImage ? 'icon-label' : resolvedMode;
   // Additional CSS classes declared on the command this button renders. A destructive command is
   // not a class but its tone (`state.tone`).
   const cssClasses = state.cssClasses;
@@ -142,8 +141,10 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
       danger={resolvedDanger}
       small={state.size === 'small'}
       active={resolvedActive}
+      checked={state.toggle === true ? resolvedActive : undefined}
       disabled={resolvedDisabled}
       tooltip={tooltip}
+      badge={state.badge}
       className={rootClassName(state, cssClasses)}
       onClick={handleClick}
     />

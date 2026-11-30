@@ -53,6 +53,12 @@ public class SSEServlet extends HttpServlet {
 	private static final String CONNECTED_COMMENT = ": connected" + " ".repeat(2048) + "\n\n";
 
 	/**
+	 * Description of a stream connection in a
+	 * {@link ReactWindowRegistry#reportStaleWindow(String, String) report}.
+	 */
+	private static final String EVENT_STREAM_REQUEST = "Event stream connection";
+
+	/**
 	 * The header in which the browser names the last event a stream brought when it reconnects the
 	 * stream by itself.
 	 */
@@ -97,20 +103,22 @@ public class SSEServlet extends HttpServlet {
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
 		HttpSession session = request.getSession(false);
 		if (session == null) {
-			response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "No session.");
+			ReactServlet.sendError(response, HttpServletResponse.SC_UNAUTHORIZED, ReactServlet.ERROR_CODE_STALE_UI,
+				"No session.");
 			return;
 		}
 
 		String windowName = request.getParameter("windowName");
 		if (windowName == null || windowName.isEmpty()) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing windowName parameter.");
+			response.sendError(HttpServletResponse.SC_BAD_REQUEST, ReactServlet.MISSING_WINDOW_NAME_MESSAGE);
 			return;
 		}
 
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 		if (registry.getQueue(windowName) == null) {
-			Logger.info("SSEServlet: window '" + windowName + "' is unknown, answered as gone.", SSEServlet.class);
-			response.sendError(HttpServletResponse.SC_GONE, "Unknown window.");
+			registry.reportStaleWindow(windowName, EVENT_STREAM_REQUEST);
+			ReactServlet.sendError(response, HttpServletResponse.SC_GONE, ReactServlet.ERROR_CODE_STALE_UI,
+				"Unknown window.");
 			return;
 		}
 
@@ -133,8 +141,7 @@ public class SSEServlet extends HttpServlet {
 			queue = registry.connectQueue(windowName);
 			if (queue == null) {
 				// Torn down since it was looked up above.
-				Logger.info("SSEServlet: window '" + windowName + "' was torn down, stream closed.",
-					SSEServlet.class);
+				registry.reportStaleWindow(windowName, EVENT_STREAM_REQUEST);
 				asyncContext.complete();
 				return;
 			}

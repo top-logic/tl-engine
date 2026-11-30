@@ -2,7 +2,7 @@
 // lies. The test registry has no parts of its own, so the parts the controls look up are the MUI ones, as in
 // inline-buttons.test.tsx; what is tested here is the behaviour of the controls, not the drawing of the parts.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { React, createPortal, useStandaloneKeyboardScope, SurfaceProvider, panelSurface, replacePart, register, useFill, FILL_CLASS } from 'tl-react-bridge';
@@ -14,24 +14,33 @@ import TLWizard from '../../../com.top_logic.layout.react/react-src/controls/TLW
 import TLCard from '../../../com.top_logic.layout.react/react-src/controls/TLCard';
 import TLSplitPanel from '../../../com.top_logic.layout.react/react-src/controls/TLSplitPanel';
 import TLTableView from '../../../com.top_logic.layout.react/react-src/controls/TLTableView';
+import MuiMenuTriggerAdapter from './MuiMenuTriggerAdapter';
 import MuiButtonAdapter from './MuiButtonAdapter';
 import MuiDisclosureToggleAdapter from './MuiDisclosureToggleAdapter';
 import MuiCheckboxAdapter from './MuiCheckboxAdapter';
 import MuiTextInputAdapter from './MuiTextInputAdapter';
 import MuiChipAdapter from './MuiChipAdapter';
-import { childControl, mountAdapter, settle } from './wire-test-support';
+import MuiSkeletonAdapter from './MuiSkeletonAdapter';
+import { childControl, mountAdapter, settle, resetTableView } from './wire-test-support';
 
 // The panel looks up the part Button; the table (Task 7) also the toggle of its tree rows, the selection boxes of its
 // rows, the boxes of its search and the chips of its named filters. Without them a control throws ("No component
 // registered for the part …") instead of failing an expectation.
+replacePart('MenuTrigger', MuiMenuTriggerAdapter);
 replacePart('Button', MuiButtonAdapter);
 replacePart('DisclosureToggle', MuiDisclosureToggleAdapter);
 replacePart('Checkbox', MuiCheckboxAdapter);
 replacePart('TextInput', MuiTextInputAdapter);
 replacePart('Chip', MuiChipAdapter);
+replacePart('Skeleton', MuiSkeletonAdapter);
+
+beforeEach(() => {
+  resetTableView();
+});
 
 afterEach(() => {
   cleanup();
+  resetTableView();
   vi.unstubAllGlobals();
 });
 
@@ -292,7 +301,11 @@ describe('a split handle is a separator', () => {
 
   it('keeps the percent scale on the handle after a key', async () => {
     const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 200 });
+    // Each pane 200 px wide; the split panel itself wide enough for the panes side by side.
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) { return this.classList.contains('tl-split') ? 1000 : 200; },
+    });
     try {
       // A minimum size would have moved the bounds to 25 and 75 if they were written in pixel shares.
       mountAdapter(TLSplitPanel, {

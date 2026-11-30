@@ -29,6 +29,8 @@ import com.top_logic.model.annotate.security.AccessGrant;
 import com.top_logic.model.annotate.security.AccessRevoke;
 import com.top_logic.model.annotate.security.AccessRule;
 import com.top_logic.model.annotate.security.RoleConfig;
+import com.top_logic.model.security.AccessParentFunction;
+import com.top_logic.model.security.AnyOfRelation;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
@@ -68,6 +70,9 @@ public class TestTypeGrants extends BasicTestCase {
 	/** Type excluded from access control. */
 	private static final String UNSECURED = MODULE + ":Unsecured";
 
+	/** Type delegating Read and TestCoverageShow to its access parent, deciding Finish itself. */
+	private static final String RESTRICTED_LINKED = MODULE + ":RestrictedLinked";
+
 	private static final String OWNER = COVERED + "#owner";
 
 	/** Type without a class grant, whose attribute {@link #PART_ONLY_LABEL} grants Read. */
@@ -75,6 +80,21 @@ public class TestTypeGrants extends BasicTestCase {
 
 	/** The attribute of {@link #PART_ONLY} granting Read. */
 	private static final String PART_ONLY_LABEL = PART_ONLY + "#label";
+
+	/** Type whose attribute {@link #NAME} denies writing to every role. */
+	private static final String NAMED = MODULE + ":Named";
+
+	/** Specialization of {@link #NAMED} with attribute rights of its own for {@link #NAME}. */
+	private static final String FOO = MODULE + ":Foo";
+
+	/** Specialization of {@link #FOO}. */
+	private static final String SUB = MODULE + ":Sub";
+
+	/** Specialization of {@link #NAMED} inheriting its attribute rights. */
+	private static final String BAR = MODULE + ":Bar";
+
+	/** The attribute of {@link #NAMED} with attribute rights per type. */
+	private static final String NAME = NAMED + "#name";
 
 	/** The composition {@link #EXPLICIT_PART} delegates through. */
 	private static final String EXPLICIT_PARTS = COVERED + "#explicitParts";
@@ -86,6 +106,24 @@ public class TestTypeGrants extends BasicTestCase {
 
 	/** Type with a read grant to {@link #ROLE_GHOST}. */
 	private static final String DEAD_GRANT = MODULE + ":DeadGrant";
+
+	/** Type in no composition, granting Create to {@link #ROLE_ROOT_CREATOR}. */
+	private static final String CREATED_AT_ROOT = MODULE + ":CreatedAtRoot";
+
+	/** Type in no composition, granting Create to {@link #ROLE_SELF_CREATOR}. */
+	private static final String CREATED_BY_SELF = MODULE + ":CreatedBySelf";
+
+	/** Role delivered on the security root only. */
+	private static final String ROLE_ROOT_CREATOR = MODULE + ".RootCreator";
+
+	/** Role delivered on objects of {@link #CREATED_BY_SELF} only. */
+	private static final String ROLE_SELF_CREATOR = MODULE + ".SelfCreator";
+
+	/** Type delegating Write to its folder and Read to the documents relating it. */
+	private static final String ANY_OF_RESTRICTED = "TestAccessParentAnyOf:Mixed";
+
+	/** Type delegating every operation to its folder and Read to the documents relating it. */
+	private static final String ANY_OF_UNRESTRICTED = "TestAccessParentAnyOf:Part";
 
 	private static final BoundCommandGroup READ = SimpleBoundCommandGroup.READ;
 
@@ -314,14 +352,91 @@ public class TestTypeGrants extends BasicTestCase {
 		assertTrue(restricted.granted());
 		assertTrue(restricted.pending());
 		assertEquals(List.of("grant Read " + ROLE_READER),
-			describe(_editor.storedRules(SecurityDefinitionEditor.entryName(owner))));
+			describe(_editor.storedRules(SecurityDefinitionEditor.entryName(type(COVERED), owner))));
 
 		grants.setGranted(row, READ, false);
 		Cell lifted = grants.getCell(row, READ);
 		assertFalse("Revoking the last role lifts the restriction.", lifted.restricted());
 		assertFalse(lifted.pending());
 		assertEquals("The underlying layers do not restrict the attribute, so nothing is stored.", List.of(),
-			describe(_editor.storedRules(SecurityDefinitionEditor.entryName(owner))));
+			describe(_editor.storedRules(SecurityDefinitionEditor.entryName(type(COVERED), owner))));
+	}
+
+	/**
+	 * Attribute rights configured for a type appear for that type and its specializations only.
+	 */
+	public void testAttributeRightsPerType() throws Exception {
+		TLStructuredTypePart name = attribute(NAME);
+		Row read = new Row(name, reader());
+
+		assertFalse(grants(NAMED).getCell(read, READ).restricted());
+		assertFalse("Not for a sibling.", grants(BAR).getCell(read, READ).restricted());
+		for (String type : List.of(FOO, SUB)) {
+			Cell cell = grants(type).getCell(read, READ);
+			assertTrue(type, cell.restricted());
+			assertTrue(type, cell.granted());
+			assertFalse(type, cell.pending());
+		}
+
+		Cell inheritedWrite = grants(BAR).getCell(read, WRITE);
+		assertTrue("Bar inherits the write restriction of Named.", inheritedWrite.restricted());
+		assertFalse(inheritedWrite.granted());
+		assertFalse(inheritedWrite.pending());
+		assertFalse("The rights of Foo replace those of Named.", grants(FOO).getCell(read, WRITE).restricted());
+	}
+
+	/**
+	 * The read cell of a discover attribute without a read grant of its own shows that the
+	 * attribute is readable with Discover; a read grant of the attribute itself takes precedence.
+	 */
+	public void testDiscoverAttributeCell() throws Exception {
+		Row name = new Row(attribute(NAME), reader());
+		Row owner = new Row(attribute(NAMED + "#owner"), reader());
+
+		for (String type : List.of(NAMED, BAR)) {
+			Cell cell = grants(type).getCell(name, READ);
+			assertTrue(type, cell.discoverReadable());
+			assertFalse(type, cell.restricted());
+			assertTrue(type, cell.editable());
+		}
+		assertFalse("Only reading.", grants(BAR).getCell(name, WRITE).discoverReadable());
+		assertFalse("No discover attribute.", grants(BAR).getCell(owner, READ).discoverReadable());
+		assertFalse("The own read grant of Foo takes precedence.", grants(FOO).getCell(name, READ).discoverReadable());
+		assertFalse("Not on the type row.", grants(BAR).getCell(new Row(null, reader()), READ).discoverReadable());
+	}
+
+	/**
+	 * A grant on an attribute changed for a type is stored for that type alone, and keeps the
+	 * attribute rights the type inherits for the other operations.
+	 */
+	public void testAttributeGrantStoredForType() throws Exception {
+		TLStructuredTypePart name = attribute(NAME);
+		Row read = new Row(name, reader());
+
+		TypeGrants bar = grants(BAR);
+		bar.setGranted(read, READ, true);
+
+		assertEquals(List.of("grant Write", "grant Read " + ROLE_READER),
+			describe(_editor.storedRules(SecurityDefinitionEditor.entryName(type(BAR), name))));
+		assertEquals("The generalization is not changed.", List.of(),
+			describe(_editor.storedRules(SecurityDefinitionEditor.entryName(type(NAMED), name))));
+
+		Cell readCell = bar.getCell(read, READ);
+		assertTrue(readCell.restricted());
+		assertTrue(readCell.granted());
+		assertTrue(readCell.pending());
+		Cell writeCell = bar.getCell(read, WRITE);
+		assertTrue("The inherited write restriction is kept.", writeCell.restricted());
+		assertFalse(writeCell.granted());
+		assertFalse(writeCell.pending());
+
+		assertFalse("Named is not changed.", grants(NAMED).getCell(read, READ).restricted());
+
+		bar.setGranted(read, READ, false);
+		assertFalse("Revoking the last role lifts the restriction.", bar.getCell(read, READ).restricted());
+		assertTrue(bar.getCell(read, WRITE).restricted());
+		assertEquals(List.of("grant Write"),
+			describe(_editor.storedRules(SecurityDefinitionEditor.entryName(type(BAR), name))));
 	}
 
 	/**
@@ -356,7 +471,7 @@ public class TestTypeGrants extends BasicTestCase {
 		TypeGrants delegating = grants(EXPLICIT_PART);
 		String label = Resources.getInstance().getString(delegating.getAccessParent().getLabel());
 		assertFalse(label, label.contains(EXPLICIT_PARTS));
-		assertTrue("A part without a label is named by its name: " + label, label.contains("#explicitParts"));
+		assertTrue("A part without a label is named by its name: " + label, label.contains("#Explicit parts"));
 	}
 
 	public void testTypesWithoutGrants() throws Exception {
@@ -368,6 +483,92 @@ public class TestTypeGrants extends BasicTestCase {
 		TypeGrants exempt = grants(UNSECURED);
 		assertTrue(exempt.isExempt());
 		assertEquals(List.of(), exempt.getRows());
+	}
+
+	/**
+	 * A type delegating only Read offers grants of its own for the operations it does not delegate.
+	 */
+	public void testRestrictedParentOffersUndelegatedOperations() throws Exception {
+		TypeGrants grants = grants(RESTRICTED_LINKED);
+		assertNotNull(grants.getAccessParent());
+		assertEquals("Discover is delegated together with Read, the declared TestCoverageShow is delegated as well.",
+			List.of(WRITE, SimpleBoundCommandGroup.CREATE, DELETE, SimpleBoundCommandGroup.EXPORT,
+				CommandGroupRegistry.getInstance().getGroup(SimpleBoundCommandGroup.FINISH_NAME)),
+			grants.getOperations());
+		assertFalse("The attributes are granted as on a type deciding for itself.",
+			grants.getAttributes().isEmpty());
+	}
+
+	/**
+	 * A type deciding by any of several access parents, each restricted to some operations, offers
+	 * grants of its own for the operations no candidate delegates; with a candidate delegating all
+	 * operations, it offers none. The label names the candidates.
+	 */
+	public void testAnyOfOffersUndelegatedOperations() throws Exception {
+		TypeGrants restricted = grants(ANY_OF_RESTRICTED);
+		assertTrue(restricted.getAccessParent() instanceof AnyOfRelation);
+		assertEquals("Write is delegated to the folder, Read and Discover to the documents.",
+			List.of(SimpleBoundCommandGroup.CREATE, DELETE, SimpleBoundCommandGroup.EXPORT),
+			restricted.getOperations());
+
+		TypeGrants unrestricted = grants(ANY_OF_UNRESTRICTED);
+		assertEquals("The folder decides all operations.", List.of(), unrestricted.getOperations());
+		String label = Resources.getInstance().getString(unrestricted.getAccessParent().getLabel());
+		for (AccessParentFunction candidate : ((AnyOfRelation) unrestricted.getAccessParent()).candidates()) {
+			assertTrue(label, label.contains(Resources.getInstance().getString(candidate.getLabel())));
+		}
+	}
+
+	/**
+	 * A type deciding by any of several access parents, none of them its container, grants Create
+	 * itself.
+	 */
+	public void testAnyOfWithoutContainerOffersCreate() throws Exception {
+		assertEquals(List.of(SimpleBoundCommandGroup.CREATE), grants("TestAccessParentAnyOf:Note").getOperations());
+		assertEquals(List.of(SimpleBoundCommandGroup.CREATE), grants("TestAccessParentAnyOf:Node").getOperations());
+	}
+
+	/**
+	 * A type naming itself as candidate of its access parent offers every operation, the delegated
+	 * ones included, since its grants decide them beside the access parent.
+	 */
+	public void testSelfCandidateOffersAllOperations() throws Exception {
+		TypeGrants grants = grants("TestAccessParentAnyOf:Session");
+		assertTrue(grants.getAccessParent().includesSelf());
+		List<BoundCommandGroup> operations = grants.getOperations();
+		assertTrue("Read is delegated, but decided by the grants of the type as well: " + operations,
+			operations.contains(SimpleBoundCommandGroup.READ));
+		assertTrue(operations.toString(), operations.contains(SimpleBoundCommandGroup.WRITE));
+		BoundedRole owner = BoundedRole.getRoleByName("TestAccessParentAnyOf.SessionOwner");
+		assertTrue(grants.getCell(new Row(null, owner), SimpleBoundCommandGroup.READ).granted());
+	}
+
+	/**
+	 * A role holding only a grant of Create gets an effective row when it is delivered where the
+	 * objects are created, although it cannot be held on the objects.
+	 */
+	public void testCreateRoleDeliveredOnRootIsEffective() throws Exception {
+		TypeGrants grants = grants(CREATED_AT_ROOT);
+		BoundedRole rootCreator = BoundedRole.getRoleByName(ROLE_ROOT_CREATOR);
+		assertEquals(List.of(reader(), rootCreator), grants.getRoles());
+		assertEquals(List.of(), grants.getIneffectiveRoles());
+		assertFalse(grants.isIneffective(new Row(null, rootCreator)));
+		assertTrue(grants.getCell(new Row(null, rootCreator), SimpleBoundCommandGroup.CREATE).granted());
+	}
+
+	/**
+	 * A role holding only a grant of Create is ineffective when it is delivered on the objects
+	 * alone, not where they are created.
+	 */
+	public void testCreateRoleDeliveredOnTypeIsIneffective() throws Exception {
+		TypeGrants grants = grants(CREATED_BY_SELF);
+		BoundedRole selfCreator = BoundedRole.getRoleByName(ROLE_SELF_CREATOR);
+		assertEquals(List.of(reader()), grants.getRoles());
+		assertEquals(List.of(selfCreator), grants.getIneffectiveRoles());
+		Row row = new Row(null, selfCreator);
+		assertTrue(grants.isIneffective(row));
+		assertTrue(grants.getRows().contains(row));
+		assertEquals("The role is listed once.", 1, grants.getRows().stream().filter(row::equals).count());
 	}
 
 	private TypeGrants grants(String typeName) {

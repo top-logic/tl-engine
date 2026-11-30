@@ -4,7 +4,6 @@
  */
 package test.com.top_logic.model.security;
 
-import java.util.List;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -21,55 +20,52 @@ import com.top_logic.model.security.HideBesideOtherDefinition;
 import com.top_logic.model.security.SelfAccessParent;
 
 /**
- * Test for {@link HideBesideOtherDefinition}: a form offers either an access parent or grants and
- * marks of the type's own, never both.
+ * Test for {@link HideBesideOtherDefinition}: a form offers either an access parent or marks of
+ * the type's own, never both; the grants are offered beside an access parent.
  */
 @SuppressWarnings("javadoc")
 public class TestHideBesideOtherDefinition extends TestCase {
 
 	private final HideBesideOtherDefinition _mode = new HideBesideOtherDefinition();
 
-	private final HideBesideOtherDefinition _grantsMode = new HideBesideOtherDefinition.ForGrants();
+	private final HideBesideOtherDefinition.ForGrants _grantsMode = new HideBesideOtherDefinition.ForGrants();
 
-	public void testOwnDefinitionIsHiddenWhileTheTypeDelegates() {
+	public void testMarksAreHiddenWhileTheTypeDelegates() {
 		Object container = TypedConfiguration.newConfigItem(ContainerAccessParent.Config.class);
 
 		assertEquals(FieldMode.INVISIBLE, _mode.invoke(false, container));
-		assertEquals(FieldMode.INVISIBLE, _grantsMode.invoke(false, List.of(), container));
+		assertEquals("A mark that is set stays, so that the conflict can be resolved.", FieldMode.ACTIVE,
+			_mode.invoke(true, container));
 	}
 
-	public void testOwnDefinitionStaysWhileTheAccessParentDoesNotDelegate() {
+	public void testMarksStayWhileTheAccessParentDoesNotDelegate() {
 		Object self = TypedConfiguration.newConfigItem(SelfAccessParent.Config.class);
 
 		assertEquals("Self delegates to nothing.", FieldMode.ACTIVE, _mode.invoke(false, self));
 		assertEquals("No kind chosen yet.", FieldMode.ACTIVE, _mode.invoke(false, (Object) null));
 	}
 
-	public void testAccessParentIsHiddenWhileTheTypeHasGrantsOrAMark() {
-		Object grant = new Object();
-
-		assertEquals(FieldMode.INVISIBLE, _mode.invoke(null, List.of(grant), false, false));
-		assertEquals(FieldMode.INVISIBLE, _mode.invoke(null, List.of(), false, true));
-		assertEquals(FieldMode.ACTIVE, _mode.invoke(null, List.of(), false, false));
+	public void testAccessParentIsHiddenWhileTheTypeHasAMark() {
+		assertEquals(FieldMode.INVISIBLE, _mode.invoke(null, false, true));
+		assertEquals(FieldMode.ACTIVE, _mode.invoke(null, false, false));
 	}
 
 	public void testAnAccessParentBeingChosenIsNotHidden() {
 		AccessParentConfig accessParent = TypedConfiguration.newConfigItem(AccessParentConfig.class);
 
-		assertEquals("A value that is set is never hidden.", FieldMode.ACTIVE,
-			_mode.invoke(accessParent, List.of(new Object()), false, false));
+		assertEquals("A value that is set is never hidden.", FieldMode.ACTIVE, _mode.invoke(accessParent, true, false));
 	}
 
-	public void testBothWaysTakenShowBoth() {
-		Object container = TypedConfiguration.newConfigItem(ContainerAccessParent.Config.class);
-
-		assertEquals("Grants that are set stay, so that the conflict can be resolved.", FieldMode.ACTIVE,
-			_grantsMode.invoke(false, List.of(new Object()), container));
-		assertEquals(FieldMode.ACTIVE, _mode.invoke(true, container));
+	/**
+	 * The grants are offered beside every access parent: they decide the operations it does not
+	 * delegate, or all operations beside it when it names the object itself.
+	 */
+	public void testGrantsAreOfferedBesideAnAccessParent() {
+		assertEquals(FieldMode.ACTIVE, _grantsMode.invoke(false));
 	}
 
 	public void testGrantsAreHiddenWithoutSecurity() {
-		assertEquals(FieldMode.INVISIBLE, _grantsMode.invoke(true, List.of(new Object()), null));
+		assertEquals(FieldMode.INVISIBLE, _grantsMode.invoke(true));
 	}
 
 	public static Test suite() {

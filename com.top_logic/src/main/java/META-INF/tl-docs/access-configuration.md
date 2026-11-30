@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents, role rules of the AccessManager, the autoconf files and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -22,12 +22,21 @@ Both must be satisfied. A role parent inherits **roles**, never grants: a type w
 rule but no grant is unreadable for every user except a technical admin, however many roles the
 user inherits from the container.
 
-A type that needs neither has an **access parent** instead: its objects delegate the *whole*
-decision, grants and roles, to another object. A composition part gets its container as access
-parent by default, so the rows of a composition table, the comments of a ticket or the attachments
-of a comment need no definition of their own. See [Access parent](#access-parent-delegating-the-whole-decision).
+A type that needs neither has an **access parent** instead: its objects delegate the decision,
+grants and roles, to another object, or to several, any of which may allow the operation - the
+*whole* decision, unless the access parent is restricted to some operations or names the object
+itself as candidate, see [Access parent](#access-parent-delegating-the-decision). A composition part gets its container as
+access parent by default, so the rows of a composition table, the comments of a ticket or the
+attachments of a comment need no definition of their own. See
+[Access parent](#access-parent-delegating-the-decision).
 
-The check itself is `SecurityConfigurationService.isAllowed(Person, TLObject, BoundCommandGroup)`:
+The check itself is `SecurityConfigurationService.isAllowed(Person, TLObject, BoundCommandGroup)`.
+It applies to every persistent object, whatever its implementation class; a transient object (a
+draft of a create dialog, a form object editing a persistent object) is not checked. Every
+persistent wrapper can hold roles (`AbstractWrapper` is a `BoundObject`); a persistent object that
+cannot (a plain knowledge item standing for itself) grants no role, so only the bypasses, the mark
+`without-security` and an access parent give access to it.
+
 
 1. Bypasses: code running with bypassed security checks (`ThreadContext.isSecurityBypassed()`), a
    system command group, and an administrator (`ThreadContext.isAdmin()`, the one check whether the
@@ -42,26 +51,49 @@ The check itself is `SecurityConfigurationService.isAllowed(Person, TLObject, Bo
    interaction, if it was made before (see [Caching](#caching-of-decisions)).
 3. A type marked `without-security` is not checked at all.
 4. A type with an access parent asks the object the relation leads to, with the same operation, or
-   with `Write` in place of `Create` and `Delete`; an operation [implying](#operations-which-operations-apply-to-a-type)
-   the requested one on the type is asked as well. The parent may delegate further. An object whose
-   relation leads nowhere (no container, an empty reference) is denied, as is one whose chain of
-   access parents runs in a cycle.
+   with `Write` in place of `Create` and `Delete`; an operation
+   [implying](#operations-which-operations-apply-to-a-type) the requested one on the type is asked
+   as well. A relation leading to several objects (see
+   [Several access parents](#several-access-parents-any-of-referer)) asks each of them until one
+   allows the operation. With `operations` on the access parent, only the delegated operations
+   (and delegated implying ones) are asked; if the parent does not allow them, the decision
+   continues at step 5 with the roles on the object itself, as for the operations not delegated.
+   The same holds for every operation when the access parent names the object itself as candidate
+   (`<any-of><self/>...</any-of>`, see [The object itself as candidate](#the-object-itself-as-candidate-self)).
+   The parent may delegate further. An object whose relation leads nowhere (no container, an empty
+   reference) is denied the delegated operations (without `operations`: every operation), unless
+   the own grants of the type imply them. The same holds where the chain of access parents runs in
+   a cycle: the check that reaches itself again is denied, so an unrestricted type is denied
+   altogether, while a restricted one is still decided by its own roles; another access parent of
+   the object may still allow the operation.
 5. The roles granted the operation, or an operation implying it, on the object's type are looked
    up (for a module singleton, the
    singleton's own grants take precedence; `Discover` on such a singleton is implied by its own
    grants and by the rights on the attributes and compositions of its type).
 6. `AccessManager.hasRole(person, object, roles)` decides whether the user holds one of them on the
    object.
-7. For an attribute value: if the attribute has its own `<part>` grants for the operation, they
-   **replace** the class grant for this attribute - the user must hold one of those roles, on the
-   object or, for a delegating object, on the end of its chain of access parents; a grant without
-   roles denies everyone. Without attribute-level grants the class-level decision stands.
+7. For an attribute value: the attribute rights in effect for the object's type and the attribute's
+   name are looked up (see [Attribute rights](#attribute-rights-which-types-a-part-applies-to)). If
+   they grant the operation, they **replace** the class grant for this attribute - the user must
+   hold one of those roles, on the object or, for a delegating object, on the end of one of its
+   chains of access parents (for an access parent restricted to operations: the chain is followed
+   only while the requested operation is delegated); a grant without roles denies everyone. Without
+   attribute-level grants the class-level decision stands.
+
+Model elements (types, attributes, modules, the classifiers of an enumeration, all objects of
+`tl.model`) are meta-data, not business objects: every user may discover and read them and the
+values of their attributes, without a grant on `tl.model`, so a reflective script (the target type
+of a reference, whether an attribute is multiple or composite) works for every user. This rule is applied
+before the steps above; a deleted model element stays inaccessible. Modifying, creating and deleting a model element is checked like for any other
+object, so no application needs a definition for `tl.model`.
 
 `Discover` - every right on an object or one of its attributes implies the operation `Discover`, see [the Discover specification](doc:access-discover-spec).
 How code and TL-Script ask for a decision (`ModelAccessRights`, `canRead`, ...) and which objects
 are exempt from the check is described in [checking access in Java and TL-Script](doc:access-checks).
 The classic layout UI does not check attribute rights; an application using model based security
 with `Discover`-only roles must use the React view layer for such types.
+On which object a view of the classic layout UI checks access (`securityObject`, `isSecurityMaster`)
+is described in [access checks of layouts](doc:access-layouts).
 
 ## Grants: which roles may do what on a type
 
@@ -103,8 +135,8 @@ instead of replacing them.
 			<class name="my.module:Cache" internal="true"/>
 			<class name="my.module:PublicNotice" without-security="true"/>
 			<!-- Access parents, see below: the container through any composition, the container
-			     through one composition, the target of a to-one reference, a computed parent, and no
-			     delegation. -->
+			     through one composition, the target of a reference, a computed parent, and no
+			     delegation. Several access parents (<any-of>, <referer>) are shown further below. -->
 			<class name="demo.tickets:Attachment">
 				<access-parent><container/></access-parent>
 			</class>
@@ -146,6 +178,57 @@ instead of replacing them.
   the module, whatever its `inherit`; `inherit="true"` additionally passes it on to
   specializations defined in other modules.
 
+### Attribute rights: which types a `<part>` applies to
+
+A `<part name="T#a">` entry configures the rights of the attribute `a` for the type `T` and all
+its specializations, no matter whether `T` defines the attribute, overrides it or only inherits it.
+For an object, the **most specific** entry on the way from its type to its generalizations decides:
+
+- An entry of the type itself wins.
+- Otherwise the entries the generalizations pass on count, and an entry of a type is dropped when
+  an entry of one of its specializations is passed on as well.
+- An entry replaces the entries of the generalizations for **all** operations: an entry of `T#a`
+  granting only `Read` leaves `Write` on `a` of `T` to the class rights, even if a generalization
+  restricts `Write`.
+- A generalization without an entry for the attribute adds nothing.
+- If two independent generalizations pass on entries with **different** rights and the type has no
+  entry of its own, the start fails with a configuration error. Entries with equal rights are no
+  conflict. An entry of the type itself resolves the conflict.
+
+Example with the type `Named` defining `name`, its specialization `Foo` overriding `name`, and its
+specializations `Bar` and `Bar`'s specialization `Sub` inheriting `name` unchanged:
+
+```xml
+<part name="my.module:Named#name">
+	<grant operation="Write" roles="Editor"/>
+</part>
+<part name="my.module:Foo#name">
+	<grant operation="Read" roles="Keeper"/>
+</part>
+<part name="my.module:Sub#name">
+	<grant operation="Read" roles="Keeper"/>
+</part>
+```
+
+- `name` of a `Bar` is read by the class rights of `Bar` and written by `Editor` only.
+- `name` of a `Foo` is read by `Keeper` only and written by the class rights of `Foo`, since the
+  entry of `Foo` replaces that of `Named`.
+- `name` of a `Sub` (and of its specializations) behaves like that of a `Foo`, while `Bar` and the
+  other specializations of `Bar` keep the rights of `Named`.
+
+The check of an object uses its type: TL-Script `` $bar.get(`my.module:Named#name`) `` sees the rights
+of `Bar`, `` $foo.get(`my.module:Named#name`) `` those of `Foo`. A question without an object names the
+type explicitly with `ModelAccessRights.getAllowedRoles(TLClass, TLStructuredTypePart, ...)` and
+`hasGrant(TLClass, TLStructuredTypePart, ...)`. The variants without a type refer to the owner of
+the given attribute, except that `hasGrant(TLStructuredTypePart, ...)` is conservative: it is true as
+soon as the owner or any of its specializations has an attribute right for the attribute's name, so
+that TL-Script never compiles an access into a query that skips the check a specialization needs.
+
+The "Access rights…" dialog of a type shows and edits the attribute rights in effect for that type
+and stores a change as an entry of that type. When the type has no entry of its own for the
+attribute yet, the dialog creates it with the rights the type inherits, so that an edit changes
+nothing but the grant edited.
+
 A custom operation can also authorize a configured TL-Script function as a whole, see
 [privileged TL-Script functions](doc:access-privileged-scripts). The UI units of the React view
 layer (navigation items, tabs, sections, tiles) name the operation they check and the object they
@@ -153,6 +236,40 @@ check it on with `<access-control>` and are decided by these grants as well (art
 `view-layer/access-control` of the module `com.top_logic.layout.view`). The operation `Administration` of the
 engine's administration views is declared on the security root (`<singleton
 name="SecurityStructure#ROOT">`) and granted there.
+
+### Discover attributes: what `Discover` makes readable
+
+An object a user may only discover shows its label, but none of its attributes (see
+[the Discover right](doc:access-discover-spec)). Where a user must tell the objects apart by more
+than their label - e.g. in an option list that shows the objects to choose from as a table - the
+class entry names the attributes that `Discover` makes readable:
+
+```xml
+<class name="my.module:Product" discover-attributes="name,number">
+	<grant inherit="true" operation="Read" roles="Editor"/>
+	<grant inherit="true" operation="Discover" roles="Buyer"/>
+</class>
+```
+
+A `Buyer` sees `name` and `number` of a `Product` it may discover, but no other attribute.
+
+- Only reading is extended. Writing a discover attribute still requires `Write`.
+- An attribute with a read grant of its own (`<part>` entry granting `Read`) is decided by that grant,
+  not by the discover attributes.
+- When a discover attribute is a reference, a target the user may not discover is still filtered
+  (TL-Script, tables) or masked (form fields).
+- The setting applies to the class and its specializations. A specialization with a setting of its own
+  replaces it; an empty setting (`discover-attributes=""`) withdraws all discover attributes. A class
+  entry without the setting keeps the setting of the generalizations.
+- If two independent generalizations pass on different settings and the type has none of its own, the
+  start fails with a configuration error.
+- An attribute name the class does not have is a configuration error. The editor of the access rights
+  offers the attributes of the class to choose from.
+- A module entry has no discover attributes: configure them on a common generalization instead.
+
+The question without an object is `ModelAccessRights.getDiscoverAttributes(TLClass)`. In the
+"Access rights…" dialog of a type, the `Read` cell of a discover attribute without a read grant of its
+own says that the attribute is readable with `Discover`.
 
 ### Operations: which operations apply to a type
 
@@ -170,9 +287,10 @@ that **applies** to a type may be granted on it:
 - The declarations of all configuration layers are appended, like the grants.
 - The operation must be a command group of the `CommandGroupRegistry` and needs labels
   `commandGroup.<Name>` and `commandGroup.<Name>.tooltip` in a resource bundle of the application.
-- A type with an access parent may declare operations, too (it still has no grants): a custom
-  operation on such a type is checked as the same operation on the parent, so it must apply to the
-  parent type as well, unless it is implied by an operation the parent has.
+- A type with an access parent may declare operations, too (it has no grants of its own for the
+  delegated operations): a custom operation on such a type, if delegated, is checked as the same
+  operation on the parent, so it must apply to the parent type as well, unless it is implied by an
+  operation the parent has.
 
 **`implied-by="X"`**: whoever holds the operation `X` on an object also holds the declared
 operation on it. This generalizes "every right implies `Discover`": an application that grants
@@ -182,7 +300,7 @@ later explicit `<grant operation="Show" .../>` changes no view. Implications are
 declarations of the same operation add their implying operations. The implied roles count
 everywhere a grant counts: `isAllowed`, `getAllowedRoles(TLClass, BoundCommandGroup)`,
 `getAccessibleTypes`, the checks on a singleton and the coverage check. For a type with an access
-parent, the implying operation is checked on the parent.
+parent, the implying operation is checked on the parent (with `operations`: only if it is delegated).
 
 **Configuration errors**, reported when the service starts:
 
@@ -218,24 +336,48 @@ the one mark when the other is set, and the access rights dialog refuses to save
   since no role is granted), but the coverage check does not report the missing definition.
   Specializations inherit the mark; on a module it covers every class of the module.
 
-### Access parent: delegating the whole decision
+The engine sets these marks for its own types in `com.top_logic.element/…/ElementConf.config.xml`:
+the modules `tl.changelog` and `tl.imagegallery` are `internal` (maintained by the engine's own
+code; for the change log see the section "Access rights" of the article `change-log` of
+`com.top_logic.element`), the class `tl.core:Revision` is `without-security` (commit metadata readable by everyone; a
+revision cannot hold roles). The attribute `author` of a revision is the exception: the authors of
+all commits would form an activity profile of every person, so that only an administrator reads the
+author of every revision, every other person only the own one. The engine decides this rule itself; an application
+cannot change it by grants.
+
+### Access parent: delegating the decision
 
 A `<class>` entry with an `<access-parent>` element other than `<self/>` makes the type
-delegate to its **access parent**, the object whose access definition decides. The type has no
-grants, no marks and no roles of its own (an entry combining them is rejected at startup and by the
-editor):
+delegate to its **access parent**, the object whose access definition decides. The marks
+`internal` and `without-security` contradict an access parent and are rejected at startup and by
+the editor. Unless the access parent is restricted to some operations (see below) or names the
+object itself as candidate (see [The object itself as candidate](#the-object-itself-as-candidate-self)),
+the type has no grants and no roles of its own: grants of the type for an operation the access
+parent decides alone take no effect. They are no error, since a module may ship the grants and an
+application the access parent in the entry merged from both; they are reported as a warning at
+startup ("... decides the operations ... alone, the grants of the type for them are ignored"), by
+the editor, and as finding "ignored grant" of the [coverage check](#checking-that-the-definition-is-complete-the-coverage-check):
 
 - Read, Write and Export on the object are Read, Write and Export on the parent.
 - Create and Delete of the object are **Write** on the parent, since a part is created or deleted
   by editing the whole. Creating an object of such a type in a context requires Write on that
   context; creating one without a context (the transient-then-copy pattern of the view layer) is
   not restricted, since the object is inaccessible until it is put into a container, which is a
-  write of the container.
+  write of the container. A `<referer>` never decides the creation, and with several access
+  parents only a container candidate does, see
+  [Several access parents](#several-access-parents-any-of-referer).
 - The parent may delegate further; the chain is followed at runtime. An object whose relation
-  leads nowhere is not accessible, and a chain running in a cycle is denied (and logged as an
-  error).
+  leads nowhere is denied the delegated operations (without `operations`: every operation), unless
+  the own grants of the type imply them. A chain running in a cycle is logged as an error (as info
+  where the access parent has several candidates): the check reaching itself again is denied, so an
+  unrestricted type is denied altogether, while a restricted one is still decided by its own roles.
 - Attribute-level `<part>` grants on the type are checked against the roles the user holds at the
-  end of the chain.
+  end of the chain (for an access parent restricted to operations: at the object deciding the
+  requested operation, the object itself where the operation is not delegated; for several access
+  parents: at the end of any of the chains).
+- A historic object (one of an earlier revision) is checked with its access parents in that
+  revision: its container, the targets of its references and the objects referring to it are those
+  of the revision, not the current ones.
 - Specializations inherit the setting unless they have one of their own.
 
 The `<access-parent>` element holds exactly one definition of the relation. The kind of relation is
@@ -248,12 +390,61 @@ unambiguous:
 | (no `<access-parent>` element) | inherited from the generalizations, else the default below |
 | `<container/>` | the container, whichever composition holds the object (`TLObject.tContainer()`) |
 | `<container reference="..."/>` with a composition holding the type | the container, only when it holds the object through that composition (navigated backwards) |
-| `<target reference="..."/>` with a to-one reference of the type (mandatory) | the object the reference points to (navigated forwards) |
-| `<script expr="..."/>` | the object a TL-Script function computes, see below |
-| `<self/>` | none: the type decides through its own grants and roles |
+| `<target reference="..."/>` with a reference of the type (mandatory) | the objects the reference points to (navigated forwards), each of a multi-valued reference |
+| `<referer reference="..."/>` with a reference pointing to the type | the objects pointing to the object through the reference (navigated backwards), any cardinality |
+| `<script expr="..."/>` | the objects a TL-Script function computes, see below |
+| `<any-of>` with several of the above | the access parents of all candidates, see [Several access parents](#several-access-parents-any-of-referer) |
+| `<self/>` | none: the type decides through its own grants and roles; as candidate of `<any-of>`, the type decides beside the other candidates, see [The object itself as candidate](#the-object-itself-as-candidate-self) |
 
 A reference not fitting the definition (a composition not holding the type for `container`, a
-multiple or foreign reference for `target`) and an empty `<access-parent/>` are configuration errors.
+foreign reference for `target`, a reference whose target type does not fit the type for `referer`)
+and an empty `<access-parent/>` are configuration errors.
+
+**Delegating only some operations (`operations`).** The building blocks `<container>`, `<target>`,
+`<referer>` and `<script>` take an optional attribute `operations="Read,Write,..."`
+(comma-separated, the operation names of the grants). Without it everything is delegated as
+described above. With it the access parent decides only the listed operations; the type decides
+all others itself:
+
+- The list is literal: **Create** and **Delete** are delegated only if listed, `Write` does not bring
+  them along. **Discover** is delegated whenever any operation is delegated.
+- The names are the operations on the delegating object. The mapping of Create and Delete to Write
+  on the parent happens afterwards.
+- An operation `Y` is allowed through the parent if `Y` is delegated and the parent allows `Y`, or
+  if a delegated operation `X` implies `Y`
+  (see [operations](#operations-which-operations-apply-to-a-type)) and the parent allows `X`, also
+  when `Y` itself is not delegated. Conversely, an operation `X` that is not delegated may imply a
+  delegated `Y`: holding `X` by a grant of the type on the object itself allows `Y` as well.
+- The operations that are not delegated fall back to the grants of the type itself, checked with
+  the roles the user holds on the object itself (assignments, role rules, role parents). Without a
+  grant the operation is denied.
+- Grants of the type for an operation it delegates take no effect and are reported as ignored
+  (see above), whether the type declares them itself, inherits them with `inherit="true"` from a
+  generalization, or receives them from the entry of its module. To leave the operation to the
+  access parent without a warning, revoke them (`<revoke operation="Read"/>`, also for a delegated
+  operation); to let them decide beside the access parent, name the object itself as candidate.
+- Unknown or inapplicable operation names are configuration errors. `operations` is not allowed on
+  `<self/>`, on `<any-of>` nor on `<access-parent>` itself.
+- At runtime, the role holder (the object whose roles decide, see step 7 above), the explanation of
+  the effective access and the type-level checks (commands, view elements) work per operation.
+- In the tooling, the grants editor shows grant columns only for the operations the type decides
+  itself, and the coverage check treats the built-in operations of such a type like those of a
+  self-deciding type and reports declared operations that are neither delegated nor granted.
+
+Example: an entry of a catalog is readable by everybody who may read the catalog, but writing it is
+a right of its own, granted to a role the user holds on the entry itself:
+
+```xml
+<class name="my.module:Entry">
+	<access-parent>
+		<target reference="my.module:Entry#catalog" operations="Read"/>
+	</access-parent>
+	<grant operation="Write" roles="Editor"/>
+</class>
+```
+
+Read and Discover of an entry follow the catalog; Write is allowed to holders of `Editor` on the
+entry. A Read grant on `my.module:Entry` would be ignored and reported.
 
 **Upgrading from `TL_8.0.0-alpha9`.** The attributes `access-parent="..."` and `access-reference="..."`
 of a `<class>` entry are gone and rejected at startup: `access-parent="container"` becomes
@@ -268,15 +459,21 @@ of the application, too: the access rights dialog of the coverage view writes th
 backward navigation over a reference that is no composition, a multi-valued or derived attribute -
 a TL-Script function computes the access parent (`ScriptAccessParent`, module `tl-model-search`):
 
-- The function receives the object and yields its access parent: one object, or a collection
-  holding exactly one object.
+- The function receives the object and yields its access parents: one object, or a collection of
+  objects, each of them an access parent of its own (allowed as soon as one of them allows the
+  operation, see [Several access parents](#several-access-parents-any-of-referer)).
 - `null` or an empty collection: no access parent, so nobody but the technical admin may access
-  the object. Not logged.
-- Several objects, a value that is no object, an object without access control of its own (a
-  transient object, for instance), or a failure of the function: access is denied and an error is
-  logged. Following an object nobody decides access for would open the object to every user. The
-  author of the function must make sure it yields at most one access controlled object, also when
-  it navigates a multi-valued reference.
+  the object (with `operations`: the grants of the type decide). Not logged. A `null` inside a
+  collection is ignored.
+- A value that is no object or an object without access control of its own (one that cannot hold
+  roles, a transient object for instance) is skipped and logged as an error; the other objects
+  remain access parents. Following an object nobody decides access for would open the object to
+  every user.
+- Only committed objects count: an object created in the running transaction is skipped without a
+  verdict, since whoever creates it sets it up without any check on the object it would open. An
+  object whose type is `without-security` is not access controlled and opens the object to
+  everybody.
+- A failure of the function denies access and is logged as an error.
 - The function is evaluated without access checks: it can navigate through objects the user may
   not read, and it does not recurse into the check it is part of.
 - A check that depends on no concrete object (the commands of a type) counts a type with a
@@ -301,10 +498,195 @@ included), one of the marks, or any `<access-parent>` setting switches the defau
 
 In Java, `ModelAccessRights.getAccessParent(TLClass)` returns the relation in effect as an
 `AccessParentFunction` (`ContainerRelation` - configured or default, any or one composition -,
-`TargetRelation`, `ScriptAccessParent`; `null` for a type deciding for itself). The configured side
-is an `AccessParentDefinition`, resolved once per type at startup; an application can add its own
-implementation with a tag name of its own. `AccessManager.hasRoleSource(TLClass)` is the hook the
-default consults.
+`TargetRelation`, `RefererRelation`, `ScriptAccessParent`, `AnyOfRelation`, wrapped in a
+`RestrictedRelation` where `operations` restricts it; `null` for a type deciding for itself).
+`AccessParentFunction.resolveAll(object, operation)` yields the access parents deciding an
+operation, `ModelAccessRights.getRoleHolders(object, operation)` the objects at the ends of their
+chains, whose roles decide. The configured side is an `AccessParentDefinition`, resolved once per
+type at startup; an application can add its own implementation with a tag name of its own, see
+[Combining access parents in an application](#combining-access-parents-in-an-application).
+`AccessManager.hasRoleSource(TLClass)` is the hook the default consults.
+
+### Several access parents (`<any-of>`, `<referer>`)
+
+An object may have several access parents: the objects referring to it, the targets of a
+multi-valued reference, the objects a script yields, or the access parents of several building
+blocks combined with `<any-of>`. Each access parent gives a verdict of its own, and the operation
+is allowed **as soon as one of them allows it**.
+
+Example: a contact is readable by everybody who may read a document naming it as author or
+reviewer, or who may read a task it is assigned to. Write and everything else stay with the grants
+of the contact itself:
+
+```xml
+<class name="my.module:Contact">
+	<access-parent>
+		<any-of>
+			<referer reference="my.module:Document#author" operations="Read"/>
+			<referer reference="my.module:Document#reviewers" operations="Read"/>
+			<referer reference="my.module:Task#assignee" operations="Read"/>
+		</any-of>
+	</access-parent>
+	<grant operation="Write" roles="ContactEditor"/>
+</class>
+```
+
+Example: a part keeps every right of the folder holding it, and is additionally readable by
+everybody who may read a document relating it:
+
+```xml
+<class name="my.module:Part">
+	<access-parent>
+		<any-of>
+			<container/>
+			<referer reference="my.module:Document#relatedParts" operations="Read"/>
+		</any-of>
+	</access-parent>
+</class>
+```
+
+A reader of such a document reads the part, but may neither write nor delete it; the owner of the
+folder may do everything with it.
+
+- **`<referer reference="T#r"/>`**: the access parents are the objects holding the object in the
+  reference `r`, navigated backwards (`TLObject.tReferers`); `r` may have any cardinality. Its
+  owner `T` is the type of the access parents; the target type of `r` must fit the configured type,
+  which is checked when the configuration is loaded.
+- **`<target reference="..."/>`** of a multi-valued reference: every object the reference points to
+  is an access parent of its own.
+- **`<any-of>`** holds the building blocks (`<container>`, `<target>`, `<referer>`, `<script>`) as
+  its candidates; the access parents of the object are those of all candidates. A building block
+  directly in `<access-parent>` behaves like a single candidate (also for Create, see below). A
+  nested `<any-of>` adds its candidates, an `<any-of>` with a single candidate is that candidate.
+  An empty `<any-of>` and `operations` on `<any-of>` are configuration errors; each candidate
+  restricts its own operations. `<self/>` is a candidate as well, see
+  [The object itself as candidate](#the-object-itself-as-candidate-self).
+- **A candidate not delegating an operation abstains** for it. An operation delegated by no
+  candidate is decided by the grants of the type itself, as for a single restricted access parent.
+  Discover is delegated by a candidate delegating any operation.
+- **No access parent, no verdict.** An object for which no candidate yields an access parent (no
+  referring object, an empty reference) has no verdict from the parents: as with a single access
+  parent, the grants of the type decide where a restricted candidate leaves them room (the contact
+  above, read by nobody but through a document or task), otherwise the operation is denied.
+- **Only committed, access controlled objects count.** An object referring to the object, or
+  yielded by a script, that was created in the running transaction gives no verdict: whoever
+  creates it sets it up without a check on the object it refers to, so it could otherwise open any
+  object. A referring object that cannot hold roles gives no verdict either; it is skipped and
+  logged as an error, like such an object yielded by a script. Only a referring object whose type
+  is `without-security` opens the object to everybody, since every user may access it.
+- **Create and initial values.** Nothing refers to an object being created, so only the candidates
+  leading to the container (`<container>`) decide whether it may be created and which initial
+  attribute values may be set (Write on the container, as described above). An `<any-of>` without
+  a container candidate delegating Create does not delegate Create at all, and neither does a
+  `<referer>` directly in `<access-parent>`: the grants of the type itself decide it, checked with
+  the roles on the context the object is created in, and such a `Create` grant is allowed even
+  though every other operation is delegated. `Create` in the `operations` of a `<referer>` is a
+  configuration error. Where no container candidate delegates the operation of an attribute grant
+  (an `<any-of>` of only `<referer>`, `<target>` or `<script>` candidates, a `<referer>` alone, or
+  a `<container>` candidate restricted to other operations), a draft being created (a transient
+  object, whose access parents are found by `resolveDraft`) has no access parent for it yet: it is
+  free-standing, and the attribute grant does not restrict its initial values
+  (`isAllowedInitial`). A persistent object created in the running transaction, not committed yet,
+  is checked on the access parents all its candidates already yield (`resolveAll`), e.g. a target
+  it already points to; it is free-standing only where they yield none. The grant applies as soon
+  as the object exists and its access parents are found.
+- **Cycles.** Access parents referring to each other (two nodes pointing to each other with `next`)
+  form a cycle. The path that reaches a check under way again is denied, while another candidate
+  may still allow the operation. A denial computed while such a cycle was hit is stored in the
+  [memo of the interaction](#caching-of-decisions) only provisionally, until the check under way is
+  decided: if it is allowed, the provisional denials are discarded, so the object closing the cycle
+  is decided anew when it is checked on its own. The cycle is logged once per object and check,
+  as info where the access parent has several candidates (a matter of the data), as an error
+  otherwise.
+- **Role holders and explanation.** `getRoleHolders` yields the ends of all chains, each deciding
+  the operation for itself. The explanation of the effective access (React admin hub) lists every
+  object deciding an operation; a user may perform it when holding an admitting role on one of
+  them.
+- **Type level.** A check that depends on no concrete object (the commands of a type, the
+  accessible types) counts a type with several candidates as accessible as soon as one of the
+  parent types of one candidate is; a container candidate leads to the types owning a composition
+  of the type, a script candidate to unknown types, which count as accessible. This is a pre-filter:
+  the check of each object decides.
+- **Tooling.** In the access rights dialog, the reference options of the building blocks work
+  inside `<any-of>` as well. The grants editor shows grant columns for the operations no candidate
+  delegates (and `Create` where no container candidate delegates it); the coverage view names every
+  candidate in the access parent column, separated by semicolons.
+
+### The object itself as candidate (`<self/>`)
+
+`<self/>` as candidate of `<any-of>` lets the type decide by its own grants and the roles users
+hold on its objects, **beside** its access parents: an operation is allowed when the grants of the
+type allow it on the object itself, or when one of the access parents deciding it allows it. A
+candidate restricted to some operations abstains for the others, which are decided by the grants
+of the type alone, as before.
+
+Example: a module ships Read and Write on its chat sessions for the role of their owner. An
+application lets every user who may read the subject of a session read the session as well, without
+taking the rights away from the owner and without a role rule of its own:
+
+```xml
+<class name="tl.ai.execution:AgentSession">
+	<access-parent>
+		<any-of>
+			<self/>
+			<target reference="tl.ai.execution:AgentSession#subject" operations="Read"/>
+		</any-of>
+	</access-parent>
+</class>
+```
+
+Read is allowed to the owner (the shipped grants) or to a reader of the subject; Write stays with
+the owner. A session without subject is decided by the grants of the type alone, it does not
+become inaccessible.
+
+- `<self/>` is resolved by `<any-of>` only; inside a combinator of an application it is a
+  configuration error. An `<any-of>` naming nothing but `<self/>` is the type deciding for itself.
+- The roles held on the object itself are checked directly, not by a decision on the object, so the
+  candidate closes no cycle.
+- The object is a role holder of every operation beside the ends of the chains of its access
+  parents (`getRoleHolders`), attribute grants are checked on it as well, and Create is allowed by
+  Write on the container or by the own `Create` grants of the type, checked on the context.
+- No grant of the type is ignored, so the warning of ignored grants does not apply. Role rules of
+  the type take effect and are not reported as shadowed.
+- In the tooling, the grants editor shows grant columns for every operation, setting such an access
+  parent in the access rights dialog keeps the grants of the type, and the explanation of the
+  effective access and the coverage view describe the type as deciding itself and through its
+  access parents.
+
+### Combining access parents in an application
+
+`<any-of>` combines its candidates by OR. An application needing another combination (all of
+several access parents, for instance) adds an `AccessParentDefinition` of its own with a tag name
+of its own, like any custom access parent definition:
+
+- Its configuration holds the building blocks as a list of
+  `PolymorphicConfiguration<? extends AccessParentDefinition>`, and extends `ConfigPart` (as
+  `AnyOfAccessParent.Config` does), so that the building blocks inside it offer their reference
+  options in the access rights dialog.
+- It overrides `resolveWith(context, type, candidates)` and resolves each building block through
+  the given `CandidateResolver`, which applies the `operations` of the building block as well.
+- The resulting `AccessParentFunction` overrides `allows(object, operation, check)`, which combines
+  the verdicts: `check.test(parent, operation)` checks the operation on one access parent.
+
+The contract of `allows`, on which caching, cycle handling and the type level rely:
+
+1. `resolveAll(object, operation)` yields at least every object `allows` may pass to the check.
+2. `allows` returns `true` only when the check returned `true` for at least one of these objects.
+3. The decision is monotonic: a check returning `true` for more objects never turns an allowed
+   operation into a denied one. (A check closing a cycle answers `false` provisionally; allowed
+   decisions computed meanwhile are stored.)
+
+A combinator that is not an OR returns `false` from `isDisjunctive()`. The users holding an
+admitting role on one of the role holders are then a superset of the users the combinator admits,
+and the explanation of the effective access says so. `delegates(operation)` tells which
+operations the combinator decides; `delegatesAll()` tells whether it decides every operation, so
+that the type has no grants of its own (`includesSelf()` tells whether the object itself decides
+beside the access parents, as the candidate `<self/>` of `<any-of>` does). By default this is the
+case unless `getOperations()`
+lists the delegated operations: a combinator of restricted building blocks that does not override
+`delegatesAll()` decides every operation, denying those no building block delegates, and the grants
+the type inherits do not apply. `getParentTypes(type)` returns the union of the parent types of
+the building blocks, `null` where they are not known statically.
 
 ### Caching of decisions
 
@@ -315,7 +697,13 @@ memo is replaced when the knowledge base has a newer revision than the one it wa
 a command that commits and then renders does not reuse decisions from before its change; outside
 an interaction a memo serves a single check and its delegations. The memo also detects cycles: a
 decision is marked while it is being computed, and a chain of access parents that reaches the mark
-again is denied.
+again is denied. A denial computed while a mark was reached relies on the decision marked being a
+denial: it is kept provisionally, answers further checks reaching it, and becomes final when the
+decision marked is denied, or is discarded when that decision is allowed. Allowed decisions are
+always stored. So even a dense graph of access parents referring to each other (every node
+pointing to every other one) is decided with each object checked a few times, not once per path
+through the graph. The attribute checks, the initial values, the role holders and the admitting
+roles follow the chains of access parents the same way.
 
 ## Role sources: which roles a user holds on an object
 
@@ -372,6 +760,10 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A role parent is the right choice where the type has grants of its own on top of the inherited
   roles (a sub-project with its own roles). Where the type has nothing of its own, an access parent
   is simpler and cheaper.
+- A role parent rule has **no operation filter**: it passes on roles, and the grants of the type
+  itself decide which operations those roles give. To treat roles of different sources differently,
+  derive distinct roles with role rules of type `inheritance` and grant them separately. (Delegating
+  selected operations to another object is what `operations` of an access parent does.)
 - A role rule of type `inheritance` (`source-role`, `source-meta-element`) derives the role from a
   role the user holds on the object the path leads to; a rule of type `reference` derives it from
   a relation to a group.
@@ -398,6 +790,73 @@ module, independent of the object: `module` names the module, `singleton-name` t
 </security-parents>
 ```
 
+The engine ships such rules for the account types `tl.accounts:Group` and `tl.accounts:Address`
+(`tl.accounts.config.xml`) and for the units and currencies, `tl.units:AbstractUnit` with
+`inherit="true"` (`tl.units.config.xml`). The grants are the application's: for its users to read
+the currencies, it grants `Read` on the module `tl.units` to a role they hold on the security root.
+
+### Historic versions of objects
+
+A historic version of an object (e.g. `inRevision`, the value of a historic reference) is checked
+like a current object, but each rule decides in which data its path is navigated. The attribute
+`history` of a role rule or role parent rule selects it; the complete definition is the
+[specification](doc:access-historic-spec).
+
+| `history` | Current object | Historic version `Y@r` |
+|---|---|---|
+| `current` (default of a role rule) | path in the current data | path in the **current** data: the roles of the object hold for each of its versions |
+| `historic` (default of a role parent rule) | path in the current data | path as of revision **r** |
+| `anchored` | **no role** | path as of r, but only if a current object refers to the version through one of the references in `anchors` |
+
+Without the attribute, the engine behaves as before: whoever holds a role on an object through a
+role rule holds it on each version of the object, and the role parents of a version are those it
+had in its revision.
+
+```xml
+<!-- A release refers to the released version of a document through the historic reference
+     Release#snapshot. The users of the partner of a section read the section in exactly the
+     released versions, and never the current working version. -->
+<rule id="PartnerReadsReleasedSections" meta-element="myapp:Section" role="myapp.PartnerReader"
+	history="anchored" anchors="myapp:Release#snapshot">
+	<step attribute="myapp:Section#partner"/>
+	<step attribute="myapp:Partner#group"/>
+</rule>
+
+<!-- The recipients of a release read exactly the released version of the document. -->
+<inheritance-rule id="RecipientsReadReleasedDocument" meta-element="myapp:Document"
+	role="myapp.ReleaseRecipient" source-role="myapp.ReleaseRecipient">
+	<step attribute="myapp:Release#snapshot" inverse="true"/>
+</inheritance-rule>
+```
+
+- **Anchor step.** A step with `inverse="true"` over a reference with `history-type="historic"`
+  leads from a historic version to the current objects (the *anchors*) referring to exactly this
+  version: same object, same revision. From a current object the step leads nowhere. A rule with
+  such a step always starts at the checked version and must not set `history`. This is how the
+  roles held on an anchor are passed to the version it refers to (second rule above).
+- **`anchored` and `anchors`.** The rule takes the role from the data of the version itself, but
+  only for a version that an anchor *covers*: the anchor refers to the version or, in the same
+  revision, to one of its containers. `anchors` names the historic references that count. The role
+  is given to a group only if the path leads to it and the group may read the anchor reference on
+  the anchor, or if one of two such groups contains the other (then the smaller one receives the
+  role). The rule grants nothing on current objects, so a type needs another rule for them.
+- **Who may create an anchor grants read access.** Whoever may create an anchor, or set the
+  references the groups on the anchor are taken from, decides which groups read the covered
+  versions. Grant `Create` on the anchor type and `Write` on these references like the right to
+  release a version.
+- **Operations.** Only operations of type `read` are decided on the version. An operation of type
+  `write` or `delete` checked on a version is decided on the current object, so a role granted
+  through an anchor never admits a modification.
+- **Direct role assignments** hold for each version of the object. A historic version is no
+  context of a role assignment.
+- **Storage of the anchor reference.** Store a reference used as anchor in a link table (the
+  default of a reference without a column of its own). A historic reference in a column of its own
+  has no index, and one stored in generic attribute tables cannot be navigated backwards at all;
+  the coverage check reports both.
+- **Cost.** Roles on historic versions and roles of rules navigating a historic reference in
+  forward direction are not kept in the security storage. They are computed when access is checked
+  and kept for the current interaction only.
+
 ## Where the files are
 
 - Framework and module defaults: `WEB-INF/conf/*.config.xml` of the modules (for example
@@ -416,10 +875,11 @@ module not listed in its `excluded-modules` and reports, per type:
 
 | Finding | Meaning | Fix |
 |---|---|---|
-| no role source | neither a role rule nor a role parent rule applies and no composition holds the objects, so no user can hold a role and every access is denied (direct assignments do not count as a definition) | access parent through a to-one reference, role parent rule, role rule, or mark internal |
+| no role source | neither a role rule nor a role parent rule applies and no composition holds the objects, so no user can hold a role and every access is denied (direct assignments do not count as a definition) | access parent through a reference, role parent rule, role rule, or mark internal |
 | no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
-| dead grant | an operation is granted to roles that no rule can deliver on the type or its role parents; the grant never takes effect | add a rule delivering the role, or grant a delivered role |
+| dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
+| ignored grant | an operation is granted on the type (by the type, a generalization or its module), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |
 | ungranted operation | an operation declared for the type (not a built-in one) is held by no role there, neither by a grant nor through an implying operation, so every check of it on the type is refused | grant it to a role, or declare it `implied-by` an operation the roles hold |
 | inapplicable operation | a view unit, a command, a form or a privileged script checks an operation on the type that does not apply to it (a check on the security root is reported for the type of the root) | declare the operation for the type, or check another one |
 | unknown operation | such a place checks an operation that is no registered command group | register the command group, or check another one |
@@ -431,7 +891,9 @@ The places checking an operation are reported to the check by the `OperationUseP
 privileged scripts of the configured TL-Script functions (see the section "Administration of
 grants" of the article `view-layer/access-control` of that module). A place
 naming the type it checks is checked against that type and its concrete specializations; a type
-delegating to an access parent is not checked for applicability. A place not declaring its type (a
+delegating to an access parent, restricted to operations or not, is not checked for applicability
+by the coverage analysis (the check at startup, which reports an operation not applying to the type
+of a place as a configuration error, covers every type). A place not declaring its type (a
 privileged script, a form, a command whose unit lies in another view file) is only checked for an
 unknown operation; such findings belong to no type and are reported by
 `SecurityCoverageAnalysis.getUnattachedFindings()`.
@@ -448,7 +910,10 @@ The unchecked grants are only reported when the places checking an operation are
 module contributes an `OperationUseProvider` (as `com.top_logic.layout.view` does).
 
 A type is **covered** when it has a role source and at least one role may read it, **delegated**
-when it has an access parent (whether the parent is accessible is reported with the parent's type),
+when it has an access parent (whether the parent is accessible is reported with the parent's type;
+a type whose access parent is restricted to operations is delegated, too, but additionally gets the
+findings of the operations it decides itself: no role source, an operation neither delegated nor
+granted, dead or unchecked grants),
 **exempt** when it is internal or without security, **incomplete** otherwise.
 
 - At startup the findings of the access definition are logged at INFO (`log-findings="false"`
@@ -464,7 +929,10 @@ when it has an access parent (whether the parent is accessible is reported with 
   sets is dropped - by a mark, or by removing it in the dialog - by storing `<self/>`, written with
   `config:override="true"`, since an access parent left out would leave that one in effect.
 - The grants of a type are edited as a matrix in Administration → Access control → Grants: a row
-  per role a user can hold on the type (`SecurityCoverageAnalysis.getHoldableRoles`), a column per
+  per role a user can hold on the type (`SecurityCoverageAnalysis.getHoldableRoles`) or holding a
+  grant that takes effect (`SecurityCoverageAnalysis.isLiveGrant`, e.g. a `Create` grant to a role
+  delivered on the container), a row marked ineffective per role none of whose grants takes
+  effect, a column per
   operation applying to it (see the section "Administration of grants" of the article
   `view-layer/access-control`). A changed
   cell is stored as a single `<grant>` or `<revoke>` of the role in the entry of the type

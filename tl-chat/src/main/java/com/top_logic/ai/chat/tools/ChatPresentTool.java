@@ -9,17 +9,17 @@ import java.util.Set;
 
 import com.top_logic.ai.chat.view.ChatViewBinding;
 import com.top_logic.ai.chat.view.ChatWindowService;
+import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.scripting.WindowAccess;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.tl.ai.core.agent.ToolContext;
-import com.top_logic.tl.ai.core.security.RunPrincipal;
-import com.top_logic.tl.ai.core.tools.present.PresentAs;
-import com.top_logic.tl.ai.core.tools.present.PresentTool;
-import com.top_logic.tl.ai.core.tools.present.Presentation;
-import com.top_logic.tl.ai.tool.api.ToolExecutionContext;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.tools.present.PresentAs;
+import com.top_logic.ai.core.tools.present.PresentTool;
+import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -29,8 +29,8 @@ import com.top_logic.util.TLContextManager;
  * <p>
  * What stands on the channel afterwards is a form's object for a {@link PresentAs#FORM form} - so
  * every element of the page that reads the channel as "the open object" goes on working - and the
- * {@link Presentation} itself for a table or a chart. A {@code <chat-rail input="…">} renders all of
- * them; see {@code PresentationPane}.
+ * {@link Presentation} itself for a table or a chart. A {@code <presentation-pane input="…">} renders
+ * all of them; see {@code PresentationPane}.
  * </p>
  *
  * <h2>What bounds it</h2>

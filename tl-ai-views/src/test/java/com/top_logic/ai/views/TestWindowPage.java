@@ -17,6 +17,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.views.tools.ViewTools;
 import com.top_logic.ai.views.tools.ViewTools.Edit;
 import com.top_logic.ai.views.tools.ViewTools.Op;
@@ -31,13 +32,12 @@ import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
-import com.top_logic.layout.view.ReloadableControl;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.command.CommandCliqueService;
-import com.top_logic.tl.ai.core.agent.RunWindow;
-import com.top_logic.tl.ai.core.agent.ToolContext;
-import com.top_logic.tl.ai.tool.api.ToolResult;
+import com.top_logic.ai.core.agent.RunWindow;
+import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -165,8 +165,7 @@ public class TestWindowPage extends BasicTestCase {
 		SSEUpdateQueue queue = registry.getOrCreateQueue("window");
 		DefaultReactContext react = new DefaultReactContext("", "window", queue, registry);
 		ViewContext context = new DefaultViewContext(react, SHELL);
-		ReloadableControl content =
-			new ReloadableControl(SHELL, context, (ReactControl) ViewLoader.loadView(SHELL).createControl(context));
+		ViewUnitControl content = ViewUnitControl.forView(context, SHELL, ViewLoader.loadView(SHELL));
 		content.setViewSource(SHELL);
 		ReactControl root = new ReactStackControl(react, List.of(content));
 		queue.setRootControl(root);

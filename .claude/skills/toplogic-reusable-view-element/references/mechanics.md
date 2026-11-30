@@ -3,7 +3,8 @@
 Public API signatures and a minimal skeleton for the Java↔React spine of a reusable, data-bound view
 element. All of this is public API usable from an application module (e.g. `tl-chat`); none requires
 editing the engine. The canonical live example is `DataListElement`/`DataListControl` +
-`data-list.tsx` in `tl-chat`.
+`TLDataList.tsx`, built that way in `tl-chat` and since moved to `com.top_logic.layout.view` /
+`com.top_logic.layout.react`.
 
 ## Table of contents
 - [Key public API](#key-public-api)
@@ -21,7 +22,7 @@ editing the engine. The canonical live example is `DataListElement`/`DataListCon
     or feeds channel values positionally to a `rows` expression.
 - `com.top_logic.layout.react.control.ReactControl` (extend it)
   - `protected void putState(String key, Object value)` — value may be a nested JSON tree
-    (`List<Map<String,Object>>` works; proven by `ChatRailControl`). React reads `useTLState()[key]`.
+    (`List<Map<String,Object>>` works; proven by `ReactSideRailControl`). React reads `useTLState()[key]`.
     An embedded `ReactControl` — anywhere in that tree — is serialized as a child descriptor and
     rendered by `<TLChild control={…}/>`; attach, detach and disposal follow the state automatically.
   - `@ReactCommandHandler(value="name", params={@ReactParam(name="x", type="string", description="…")})`

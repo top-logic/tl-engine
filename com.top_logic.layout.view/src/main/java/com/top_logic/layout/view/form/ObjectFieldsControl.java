@@ -25,6 +25,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.annotate.Visibility;
 import com.top_logic.model.form.definition.FormVisibility;
@@ -238,7 +239,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			dropOverlay();
 			_base = target;
 			if (editing) {
-				_overlay = new TLObjectOverlay(target);
+				_overlay = TLObjectOverlay.newOverlay(target);
 				_session = session;
 				session.addOverlay(_overlay, target);
 			}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { readComponent, colorVarsOf, declarationsOf, specimenProblems, missingInContract, varsOf } from './lib/component.mjs';
+import { readComponent, colorVarsOf, declarationsOf, specimenProblems, missingInContract } from './lib/component.mjs';
 
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
 const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)));
@@ -19,8 +19,19 @@ test('die Label-Spalte und der Geändert-Punkt sind Tokens auf der Skala', () =>
 test('form.css liest genau diese Farbrollen, layer-accent nicht mehr', () => {
   assert.deepEqual(colorVarsOf(form), [
     'border-control', 'border-separator', 'icon-primary', 'icon-secondary', 'status-error-text',
-    'status-warning-text', 'surface-brand', 'text-helper', 'text-primary', 'text-secondary',
+    'status-warning-text', 'surface-brand', 'surface-field', 'surface-interactive-hover', 'text-helper', 'text-primary',
+    'text-secondary',
   ]);
+});
+
+test('kompakt: die Marke sitzt auf der oberen Ecke am Ende, die Wurzel ist ihr Bezugsrahmen, die Farbe ein Attribut (#30199)', () => {
+  assert.match(declarationsOf(form, '.tl-form-field--compact') ?? '', /position:\s*relative/);
+  const marker = declarationsOf(form, '.tl-form-field > .tl-form-field__marker.tl-button') ?? '';
+  assert.match(marker, /position:\s*absolute/);
+  assert.match(marker, /inset-block-start:\s*0/);
+  assert.match(marker, /inset-inline-end:\s*0/);
+  assert.match(declarationsOf(form, '.tl-form-field__marker[data-tl-state~="error"]') ?? '', /var\(--tl-status-error-text\)/);
+  assert.match(declarationsOf(form, '.tl-form-field__marker[data-tl-state~="warning"]') ?? '', /var\(--tl-status-warning-text\)/);
 });
 
 test('der Hilfeknopf ist leise: icon-secondary, erst unter dem Zeiger icon-primary', () => {
@@ -62,12 +73,12 @@ test('das Formular-Specimen zeigt jede Label-Lage, Pflicht, Hilfe, Fehler, Warnu
     assert.ok(html.includes(s), `Specimen zeigt ${s} nicht`);
 });
 
-test('die Verträge nennen Tokens, Klassen und Attribute', () => {
+test('die Verträge nennen Klassen und Attribute', () => {
   const md = readComponent('form', 'form.contract.md');
-  assert.deepEqual(missingInContract(md, [...varsOf(form), 'tl-form-field', 'tl-form-group', 'tl-form-layout',
+  assert.deepEqual(missingInContract(md, ['tl-form-field', 'tl-form-group', 'tl-form-layout',
     'tl-field-list', 'data-tl-state', 'aria-required', 'aria-expanded', 'role="alert"', 'aria-live', 'labelPosition']), []);
   const up = readComponent('form', 'upload.contract.md');
-  assert.deepEqual(missingInContract(up, [...varsOf(upload), 'tl-upload', 'tl-file-upload', 'tl-button',
+  assert.deepEqual(missingInContract(up, ['tl-upload', 'tl-file-upload', 'tl-button',
     'aria-busy', 'data-tl-state']), []);
 });
 

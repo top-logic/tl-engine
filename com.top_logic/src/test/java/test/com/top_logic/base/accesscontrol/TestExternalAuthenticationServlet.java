@@ -6,6 +6,8 @@
 package test.com.top_logic.base.accesscontrol;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -29,18 +31,23 @@ import com.meterware.servletunit.ServletUnitClient;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
+import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet.ForwardRequiredException;
+import com.top_logic.base.accesscontrol.ExternalLoginFailure;
 import com.top_logic.base.accesscontrol.ExternalUserMapping;
 import com.top_logic.base.accesscontrol.I18NConstants;
-import com.top_logic.base.accesscontrol.IdentityVerifications.Outcome;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
 import com.top_logic.base.accesscontrol.Login.LoginDeniedException;
+import com.top_logic.base.accesscontrol.Login.LoginFailedException;
 import com.top_logic.base.accesscontrol.Login.UnknownAccountException;
 import com.top_logic.base.accesscontrol.LoginCredentials;
 import com.top_logic.base.accesscontrol.SessionService;
+import com.top_logic.base.accesscontrol.VerificationResult;
+import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -52,8 +59,8 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.util.Resources;
 
 /**
- * Test for the identity verification and the unknown account branch of
- * {@link ExternalAuthenticationServlet}.
+ * Test for the identity verification, the unknown account branch and the handling of rejected logins
+ * of {@link ExternalAuthenticationServlet}.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -65,15 +72,25 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 	 */
 	public static class TestingServlet extends ExternalAuthenticationServlet {
 
+		/**
+		 * Number of calls to {@link #discardRejectedAuthentication(HttpServletRequest, HttpServletResponse)}.
+		 */
+		static final AtomicInteger _discards = new AtomicInteger();
+
+		@Override
+		protected void discardRejectedAuthentication(HttpServletRequest request, HttpServletResponse response) {
+			_discards.incrementAndGet();
+		}
+
 		@Override
 		public String getVerificationToken(HttpServletRequest request) {
 			return super.getVerificationToken(request);
 		}
 
 		@Override
-		public void writeVerificationResult(HttpServletResponse response, Outcome outcome)
+		public void writeVerificationResult(HttpServletResponse response, VerificationResult result)
 				throws IOException {
-			super.writeVerificationResult(response, outcome);
+			super.writeVerificationResult(response, result);
 		}
 
 		@Override
@@ -130,9 +147,32 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 	}
 
 	/**
+	 * {@link ExternalAuthenticationServlet} that denies the login with {@link #REASON} for the user.
+	 */
+	public static class DeniedWithReasonServlet extends TestingServlet {
+
+		/**
+		 * The reason of the denial to show the user.
+		 */
+		static final ResKey REASON = ResKey.text("Login refused with a reason in this test.");
+
+		@Override
+		protected boolean isExtAuthEnabled() {
+			return true;
+		}
+
+		@Override
+		protected LoginCredentials retrieveLoginCredentials(HttpServletRequest request,
+				HttpServletResponse response) {
+			throw new LoginDeniedException(REASON, "Authentication rejected with a reason in this test.");
+		}
+
+	}
+
+	/**
 	 * {@link ExternalAuthenticationServlet} whose login fails with {@link #_failure}, before or after
 	 * the session has been changed for the user (e.g. like a login whose tokens cannot be
-	 * installed).
+	 * installed), or succeeds without a {@link #_failure}.
 	 */
 	public static class FailingLoginServlet extends TestingServlet {
 
@@ -142,7 +182,8 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		static volatile Person _user;
 
 		/**
-		 * The {@link RuntimeException} or {@link Error} the login fails with.
+		 * The {@link RuntimeException}, {@link InMaintenanceModeException} or {@link Error} the login
+		 * fails with, <code>null</code> for a successful login.
 		 */
 		static volatile Throwable _failure;
 
@@ -168,8 +209,14 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 			if (!_failBeforeLogin) {
 				super.loginUser(person, request, response);
 			}
+			if (_failure == null) {
+				return;
+			}
 			if (_failure instanceof Error error) {
 				throw error;
+			}
+			if (_failure instanceof InMaintenanceModeException maintenance) {
+				throw maintenance;
 			}
 			throw (RuntimeException) _failure;
 		}
@@ -196,6 +243,10 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
 			response.setContentType("text/plain");
 			response.getWriter().write(MARKER);
+			Object message = request.getAttribute(ExternalAuthenticationServlet.ERROR_MESSAGE_ATTRIBUTE);
+			if (message != null) {
+				response.getWriter().write(": " + message);
+			}
 		}
 
 	}
@@ -214,6 +265,8 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 
 	private static final String DENIED_SERVLET = "deniedServlet";
 
+	private static final String DENIED_WITH_REASON_SERVLET = "deniedWithReasonServlet";
+
 	private static final String FAILING_LOGIN_SERVLET = "failingLoginServlet";
 
 	private ServletUnitClient _client;
@@ -225,10 +278,13 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		super.setUp();
 		_userSessions = UserSessionCleanup.snapshot(PersistencyLayer.getKnowledgeBase());
 
+		TestingServlet._discards.set(0);
+
 		ServletRunner runner = new ServletRunner();
 		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
 		runner.registerServlet(UNKNOWN_ACCOUNT_SERVLET, UnknownAccountServlet.class.getName());
 		runner.registerServlet(DENIED_SERVLET, DeniedServlet.class.getName());
+		runner.registerServlet(DENIED_WITH_REASON_SERVLET, DeniedWithReasonServlet.class.getName());
 		runner.registerServlet(FAILING_LOGIN_SERVLET, FailingLoginServlet.class.getName());
 		runner.registerServlet(ApplicationPages.getInstance().getLoginRetrySSOPage(),
 			LoginRetryServlet.class.getName());
@@ -261,37 +317,30 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 	}
 
 	/**
-	 * Every outcome produces a page that says what happened, and only the confirmed one tries to
-	 * close the window.
+	 * Every outcome produces a page that says what happened, and exactly the results delivered to
+	 * the window that asked - accepted or refused - try to close the window.
 	 */
 	public void testResultPage() throws Exception {
-		assertPage(Outcome.VERIFIED, true);
-		assertPage(Outcome.MISMATCH, false);
-		assertPage(Outcome.UNKNOWN, false);
+		assertPage(VerificationResult.verified(I18NConstants.IDENTITY_VERIFIED).delivered(), true);
+		assertPage(VerificationResult.refused(I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED).delivered(), true);
+		assertPage(VerificationResult.verified(I18NConstants.IDENTITY_VERIFIED), false);
+		assertPage(VerificationResult.refused(I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED), false);
+		assertPage(VerificationResult.mismatch(), false);
+		assertPage(VerificationResult.unknown(), false);
+		assertPage(VerificationResult.expired().delivered(), true);
+		assertPage(VerificationResult.expired(), false);
 	}
 
-	private void assertPage(Outcome outcome, boolean closesWindow) throws Exception {
+	private void assertPage(VerificationResult result, boolean closesWindow) throws Exception {
 		InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest("http://ignore/lpServlet"));
-		new TestingServlet().writeVerificationResult(invocation.getResponse(), outcome);
+		new TestingServlet().writeVerificationResult(invocation.getResponse(), result);
 		String page = invocation.getServletResponse().getText();
 
 		assertContains("<!DOCTYPE html>", page);
 		assertContains(Resources.getInstance().getString(I18NConstants.IDENTITY_VERIFICATION_TITLE), page);
-		assertContains(expectedMessage(outcome), page);
-		assertEquals("Only a confirmed identity may close the window.", closesWindow,
+		assertContains(Resources.getInstance().getString(result.getMessage()), page);
+		assertEquals("Exactly a delivered result may close the window.", closesWindow,
 			page.contains("window.close()"));
-	}
-
-	private String expectedMessage(Outcome outcome) {
-		Resources resources = Resources.getInstance();
-		switch (outcome) {
-			case VERIFIED:
-				return resources.getString(I18NConstants.IDENTITY_VERIFIED);
-			case MISMATCH:
-				return resources.getString(I18NConstants.ERROR_IDENTITY_MISMATCH);
-			default:
-				return resources.getString(I18NConstants.ERROR_IDENTITY_VERIFICATION_UNKNOWN);
-		}
 	}
 
 	/**
@@ -334,6 +383,32 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		assertNull("A denial without an established identity must not be redirected.",
 			response.getHeaderField("Location"));
 		assertContains(LoginRetryServlet.MARKER, response.getText());
+	}
+
+	/**
+	 * A denial without reason tells the user only that the login failed.
+	 */
+	public void testLoginDeniedGeneralMessage() throws Exception {
+		assertDeniedMessage(DENIED_SERVLET, I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED);
+	}
+
+	/**
+	 * The {@link LoginDeniedException#getReason() reason} of a denial reaches the login retry page
+	 * and is reported as {@link ExternalLoginFailure} of the session.
+	 */
+	public void testLoginDeniedReason() throws Exception {
+		assertDeniedMessage(DENIED_WITH_REASON_SERVLET, DeniedWithReasonServlet.REASON);
+	}
+
+	private void assertDeniedMessage(String servletName, ResKey expected) throws Exception {
+		InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest("http://ignore/" + servletName));
+		ExternalAuthenticationServlet servlet = (ExternalAuthenticationServlet) invocation.getServlet();
+		servlet.doPost(invocation.getRequest(), invocation.getResponse());
+
+		String page = invocation.getServletResponse().getText();
+		assertContains(LoginRetryServlet.MARKER, page);
+		assertContains(Resources.getInstance().getString(expected), page);
+		assertEquals(expected, ExternalLoginFailure.take(invocation.getRequest().getSession(false)));
 	}
 
 	/**
@@ -405,6 +480,119 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 			assertTrue("Session not touched by the failed login must be kept.", service.validateSession(request));
 
 			service.terminateSession(sessionId);
+		} finally {
+			FailingLoginServlet.reset();
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * A login rejected because the application has no account for the authenticated identity
+	 * discards that identity.
+	 */
+	public void testUnknownAccountDiscardsAuthentication() throws Exception {
+		service(UNKNOWN_ACCOUNT_SERVLET);
+
+		assertEquals("Rejected authentication not discarded exactly once.", 1, TestingServlet._discards.get());
+	}
+
+	/**
+	 * A denied login discards the authentication and keeps the session with the reason of the
+	 * denial.
+	 */
+	public void testLoginDeniedDiscardsAuthentication() throws Exception {
+		assertDeniedMessage(DENIED_WITH_REASON_SERVLET, DeniedWithReasonServlet.REASON);
+
+		assertEquals("Rejected authentication not discarded exactly once.", 1, TestingServlet._discards.get());
+	}
+
+	/**
+	 * A failed login discards the authentication and keeps the session with the reason of the
+	 * failure.
+	 */
+	public void testLoginFailedDiscardsAuthentication() throws Exception {
+		assertRejectionDiscardsAuthentication(user -> new LoginFailedException("Login failed in this test."));
+	}
+
+	/**
+	 * A login rejected in maintenance mode discards the authentication and keeps the session with
+	 * the reason of the rejection.
+	 */
+	public void testMaintenanceModeDiscardsAuthentication() throws Exception {
+		assertRejectionDiscardsAuthentication(user -> new InMaintenanceModeException(user));
+	}
+
+	/**
+	 * A login failing with an unexpected error discards the authentication and keeps the session
+	 * with the reason of the failure.
+	 */
+	public void testUnexpectedErrorDiscardsAuthentication() throws Exception {
+		assertRejectionDiscardsAuthentication(user -> new IllegalStateException("Unexpected failure in this test."));
+	}
+
+	private void assertRejectionDiscardsAuthentication(Function<Person, Throwable> failure)
+			throws Exception {
+		Person user = createPerson("externalRejectedUser");
+		try {
+			FailingLoginServlet._user = user;
+			FailingLoginServlet._failure = failure.apply(user);
+			FailingLoginServlet._failBeforeLogin = true;
+			InvocationContext invocation =
+				_client.newInvocation(new GetMethodWebRequest("http://ignore/" + FAILING_LOGIN_SERVLET));
+			doPost(invocation);
+
+			assertContains(LoginRetryServlet.MARKER, invocation.getServletResponse().getText());
+			assertEquals("Rejected authentication not discarded exactly once.", 1, TestingServlet._discards.get());
+			HttpSession session = invocation.getRequest().getSession(false);
+			assertNotNull("Session carrying the reason of the rejection must be kept.", session);
+			assertNotNull("Reason of the rejection must stay in the session.", ExternalLoginFailure.take(session));
+		} finally {
+			FailingLoginServlet.reset();
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * A login forwarded elsewhere is no rejection and keeps the authentication.
+	 */
+	public void testForwardKeepsAuthentication() throws Exception {
+		Person user = createPerson("externalForwardedUser");
+		try {
+			FailingLoginServlet._user = user;
+			FailingLoginServlet._failure =
+				new ForwardRequiredException(ApplicationPages.getInstance().getLoginRetrySSOPage());
+			FailingLoginServlet._failBeforeLogin = true;
+			InvocationContext invocation =
+				_client.newInvocation(new GetMethodWebRequest("http://ignore/" + FAILING_LOGIN_SERVLET));
+			doPost(invocation);
+
+			assertContains(LoginRetryServlet.MARKER, invocation.getServletResponse().getText());
+			assertEquals("Forwarded login must not discard the authentication.", 0, TestingServlet._discards.get());
+		} finally {
+			FailingLoginServlet.reset();
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * A successful login keeps the authentication.
+	 */
+	public void testSuccessfulLoginKeepsAuthentication() throws Exception {
+		SessionService service = SessionService.getInstance();
+		Person user = createPerson("externalSuccessfulUser");
+		try {
+			FailingLoginServlet._user = user;
+			InvocationContext invocation =
+				_client.newInvocation(new GetMethodWebRequest("http://ignore/" + FAILING_LOGIN_SERVLET));
+			doPost(invocation);
+
+			HttpSession session = invocation.getRequest().getSession(false);
+			assertNotNull("Login must establish a session.", session);
+			assertEquals("Login did not succeed.", user, service.getUser(session.getId()));
+			assertEquals("Successful login must not discard the authentication.", 0,
+				TestingServlet._discards.get());
+
+			service.terminateSession(session.getId());
 		} finally {
 			FailingLoginServlet.reset();
 			deleteIfValid(user);
@@ -546,7 +734,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test test = ServiceTestSetup.createSetup(new TestSuite(TestExternalAuthenticationServlet.class),
-			SessionService.Module.INSTANCE, Login.Module.INSTANCE);
+			SessionService.Module.INSTANCE, Login.Module.INSTANCE, MaintenanceWindowManager.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 

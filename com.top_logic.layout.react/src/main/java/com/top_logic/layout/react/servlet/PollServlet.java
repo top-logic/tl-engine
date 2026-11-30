@@ -42,11 +42,17 @@ import com.top_logic.util.TLContextManager;
  *
  * <p>
  * Answers: {@code 401} without a session, {@code 410} for a window or token the server no longer
- * knows - the page has to be loaded again -, {@code 409} for a token poll that needs the full state,
+ * knows - the page has to be loaded again -, both with the error code
+ * {@link ReactServlet#ERROR_CODE_STALE_UI}, {@code 409} for a token poll that needs the full state,
  * which the client then asks for with the cookie.
  * </p>
  */
 public class PollServlet extends HttpServlet {
+
+	/**
+	 * Description of a poll in a {@link ReactWindowRegistry#reportStaleWindow(String, String) report}.
+	 */
+	private static final String POLL_REQUEST = "Poll for events";
 
 	@Override
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -60,7 +66,8 @@ public class PollServlet extends HttpServlet {
 		if (token != null && !token.isEmpty()) {
 			SSEUpdateQueue queue = SSEUpdateQueue.forPollToken(token);
 			if (queue == null) {
-				response.sendError(HttpServletResponse.SC_GONE, "Unknown window.");
+				ReactServlet.sendError(response, HttpServletResponse.SC_GONE, ReactServlet.ERROR_CODE_STALE_UI,
+					"Unknown window.");
 				return;
 			}
 			if (queue.needsFullState(after)) {
@@ -73,18 +80,21 @@ public class PollServlet extends HttpServlet {
 
 		HttpSession session = request.getSession(false);
 		if (session == null) {
-			response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "No session.");
+			ReactServlet.sendError(response, HttpServletResponse.SC_UNAUTHORIZED, ReactServlet.ERROR_CODE_STALE_UI,
+				"No session.");
 			return;
 		}
 		String windowName = request.getParameter("windowName");
 		if (windowName == null || windowName.isEmpty()) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing windowName parameter.");
+			response.sendError(HttpServletResponse.SC_BAD_REQUEST, ReactServlet.MISSING_WINDOW_NAME_MESSAGE);
 			return;
 		}
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 		SSEUpdateQueue queue = registry.getQueue(windowName);
 		if (queue == null) {
-			response.sendError(HttpServletResponse.SC_GONE, "Unknown window.");
+			registry.reportStaleWindow(windowName, POLL_REQUEST);
+			ReactServlet.sendError(response, HttpServletResponse.SC_GONE, ReactServlet.ERROR_CODE_STALE_UI,
+				"Unknown window.");
 			return;
 		}
 		if ("true".equals(request.getParameter("peek"))) {

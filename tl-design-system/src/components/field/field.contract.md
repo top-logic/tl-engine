@@ -16,7 +16,7 @@ Vom Server über `useTLState()`, gemeinsam aus `ReactFormFieldControl`:
 | `value` | je Control | Der Wert des Feldes. |
 | `placeholder` | string, optional | Platzhalter, solange das Feld leer ist (nur beim Bearbeiten). |
 | `icon` | string, optional | Icon im Feld, vor dem Getippten: kodiertes ThemeImage (`ThemeIcon` in `tl-icon-sm`) im `tl-field-group__icon`. |
-| `clearable` | boolean, optional | Das Feld bietet einen Knopf, der es leert: die Aktion der Gruppe, ein `tl-button--icon`. |
+| `clearable` | boolean, optional | Text-, Passwort- und Zahlenfeld (`TLTextInput` einzeilig und mehrzeilig, `TLPasswordInput`, `TLNumberInput`): das Feld bietet einen Knopf, der es leert, die Aktion der Gruppe, ein `tl-button--icon`; im mehrzeiligen Feld steht er oben am Ende. Ohne ihn leert man das Feld durch Löschen. |
 | `debounceMs` | number, optional | Wie lange ein getippter Wert zurückgehalten wird, bevor er gesendet wird, in Millisekunden. |
 | `multiline` | boolean, optional | Das Textfeld ist ein mehrzeiliges `textarea`, Klasse `tl-field--multiline`. |
 | `rows` | number, optional | Sichtbare Zeilen des mehrzeiligen Feldes. |
@@ -41,6 +41,7 @@ Zusätze je Control:
 | `TLTextInput`, `TLPasswordInput` | `inputType` | Welche Art Wert das Feld bearbeitet: das HTML-`type` des `input`. Fehlt er, gilt `text`. |
 | `TLDatePicker` | `inputType` | Welches HTML-`input` der Client rendert. |
 | `TLDatePicker` | `displayValue` | Der Wert als lokalisierter Text für die Leseansicht. |
+| `TLDatePicker` | `mandatory` | Ein bearbeitbares, nicht pflichtiges Feld mit Wert bietet den Löschknopf: das `input` steht dann in einem `tl-field-group`, der Knopf ist dessen Aktion. Ein Klick sendet `null` sofort. Das native Feld lässt sich sonst nur Segment für Segment leeren. |
 | `TLDatePicker` | `placeholder` | Das native Datumsfeld zeigt keinen Platzhalter: ein leeres Feld zeigt ihn als Hinweis `tl-field-hint` neben dem `input` (Wurzel dann `tl-field-hint-host`), der die Eingabe beschreibt (`aria-describedby`). |
 | `TLNumberInput` | `inputMode` | Welche Bildschirmtastatur das Feld anfordert: `numeric`, `decimal` oder `text`. |
 | `TLNumberInput` | `unit` | Einheit nach dem Wert, optional (`min` in „120 min“): beim Bearbeiten im `tl-field-group__suffix` nach dem Feld, im Lesewert im `tl-field-value__suffix` nach dem Text. Nur Anzeige: nicht getippt, nicht Teil von `value`. |
@@ -65,12 +66,13 @@ Zusätze je Control:
 | Rand | `--tl-border-control`, Breite `--tl-border-width-sm` |
 | Rand beim Zeigen | `--tl-border-emphasis` |
 | Text / Platzhalter | `--tl-text-primary` / `--tl-text-placeholder` |
+| Schrift auf dem Handy | `--tl-font-size-field-touch` (16 px) auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`: Handy und Tablet, hoch und quer), für jedes Feld (`input`, `textarea`, `select`, bearbeitbarer Inhalt, `tl-field`) aus `base.css`; darunter zoomt iOS-Safari beim Antippen hinein. Desktop und Laptop, auch mit Touchscreen, behalten die Typo-Klasse |
 | Fehler | Rand `--tl-status-error-border` |
 | Warnung | Rand `--tl-status-warning-border` |
 | deaktiviert (vom Kontrast-Gate ausgenommen) | Fläche `--tl-surface-disabled`, Text `--tl-text-disabled`, Rand `--tl-border-disabled` |
 | Icon | Farbe `--tl-icon-secondary`, Abstand zum Rand `--tl-space-control-x` |
-| Endknopf | ein `tl-button--icon` mit `--sm` und `--ghost` (`button.contract.md`): Farben und Deaktiviert von dort; Abstand zum Rand `--tl-space-2xs`, senkrecht in der Mitte. Als Knopf im Feld zeigt er `--tl-surface-interactive-selected` und drückt `--tl-surface-interactive-active` — die Ghost-Stufe `--tl-surface-interactive-hover` ist auf `--tl-surface-field` hell nicht zu sehen (`docs/skalen.md` „Knöpfe im Feld zeigen eine Stufe kräftiger“) |
-| Kalenderknopf (Datum, Zeit, Zeitpunkt) | das native `::-webkit-calendar-picker-indicator` als Knopf im Feld: Quadrat `--tl-size-control-sm`, Ecke `--tl-radius-sm`, das native Icon in `--tl-size-icon-sm` mittig, Abstand zum Text `--tl-space-xs`, zum Rand `--tl-space-2xs`; Zeigen `--tl-surface-interactive-selected`, Drücken `--tl-surface-interactive-active`, Übergang `--tl-duration-fast` `--tl-easing-standard`; deaktiviert ohne Fläche. Das Icon zeichnet der Browser und folgt `color-scheme` aus `tokens.css`. Nur Chromium und WebKit; Firefox zeichnet einen eigenen Knopf, den kein Stylesheet erreicht |
+| Endknopf | ein `tl-button--icon` mit `--sm` und `--ghost` (`button.contract.md`): Farben und Deaktiviert von dort; Abstand zum Rand `--tl-space-2xs`, senkrecht in der Mitte. Als Knopf im Feld zeigt er `--tl-surface-interactive-strong` und drückt `--tl-surface-interactive-active` — die Ghost-Stufe `--tl-surface-interactive-hover` ist auf `--tl-surface-field` hell nicht zu sehen (`docs/skalen.md` „Knöpfe im Feld zeigen eine Stufe kräftiger“) |
+| Kalenderknopf (Datum, Zeit, Zeitpunkt) | das native `::-webkit-calendar-picker-indicator` als Knopf im Feld: Quadrat `--tl-size-control-sm`, Ecke `--tl-radius-sm`, das native Icon in `--tl-size-icon-sm` mittig, Abstand zum Text `--tl-space-xs`, zum Rand `--tl-space-2xs`; Zeigen `--tl-surface-interactive-strong`, Drücken `--tl-surface-interactive-active`, Übergang `--tl-duration-fast` `--tl-easing-standard`; deaktiviert ohne Fläche. Das Icon zeichnet der Browser und folgt `color-scheme` aus `tokens.css`. Nur Chromium und WebKit; Firefox zeichnet einen eigenen Knopf, den kein Stylesheet erreicht |
 | reservierter Platz im Feld | Icon: `--tl-space-control-x` + `--tl-size-icon-sm` + `--tl-space-xs`. Endknopf: `--tl-space-2xs` + `--tl-size-control-sm` (der Knopf) + eine Lücke `--tl-space-xs` |
 | Lesewert | Text `--tl-text-primary`, Abstand `--tl-space-xs` |
 | Lesewert mit Aktion | Lücke zwischen Wert und Aktion `--tl-space-xs` |

@@ -19,6 +19,7 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.view.element.WithBadge;
 import com.top_logic.layout.view.channel.NamedInputs;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
@@ -28,6 +29,8 @@ import com.top_logic.layout.react.control.button.KeyStroke;
 import com.top_logic.layout.react.control.button.KeyStrokeFormat;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
+import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -47,7 +50,7 @@ public interface ViewCommand {
 	@Id(ViewCommand.class)
 	@TypeIcon("css:bi bi-lightning")
 	interface Config extends PolymorphicConfiguration<ViewCommand>, ExecutabilityConfig, NamedInputs,
-			ActionScopeDefinition {
+			ActionScopeDefinition, WithBadge {
 
 		/** Access to the default methods of this interface for the configuration proxy. */
 		Lookup LOOKUP = MethodHandles.lookup();
@@ -58,11 +61,23 @@ public interface ViewCommand {
 		/** Configuration name for {@link #getLabel()}. */
 		String LABEL = "label";
 
+		/** Configuration name for {@link #getLabelExpr()}. */
+		String LABEL_EXPR = "label-expr";
+
 		/** Configuration name for {@link #getImage()}. */
 		String IMAGE = "image";
 
+		/** Configuration name for {@link #getImageExpr()}. */
+		String IMAGE_EXPR = "image-expr";
+
 		/** Configuration name for {@link #getTooltip()}. */
 		String TOOLTIP = "tooltip";
+
+		/** Configuration name for {@link #getTooltipExpr()}. */
+		String TOOLTIP_EXPR = "tooltip-expr";
+
+		/** Configuration name for {@link #getActiveExpr()}. */
+		String ACTIVE_EXPR = "active-expr";
 
 		/** Configuration name for {@link #getCssClasses()}. */
 		String CSS_CLASSES = "css-classes";
@@ -75,6 +90,9 @@ public interface ViewCommand {
 
 		/** Configuration name for {@link #getClique()}. */
 		String CLIQUE = "clique";
+
+		/** Configuration name for {@link #getTone()}. */
+		String TONE = "tone";
 
 		/** Configuration name for {@link #getCheckDirty()}. */
 		String CHECK_DIRTY = "check-dirty";
@@ -99,24 +117,119 @@ public interface ViewCommand {
 
 		/**
 		 * The user-visible label for this command.
+		 *
+		 * <p>
+		 * Where a {@link #getLabelExpr() label expression} is configured, this is the label shown
+		 * while the expression yields nothing.
+		 * </p>
 		 */
 		@Name(LABEL)
 		@Nullable
 		ResKey getLabel();
 
 		/**
+		 * The label of this command, computed from its arguments.
+		 *
+		 * <p>
+		 * The result is a text, an internationalized text written as
+		 * <code>#('Text'@en, 'Text'@de)</code>, or any other value shown by its label. Where the
+		 * expression yields nothing - no value, or an empty text - the fixed {@link #getLabel()
+		 * label} is shown.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression uses the arguments of the command as variables, without declaring them,
+		 * like the {@link VisibleIf.Config#getExpr() predicate of a visibility rule}. It is evaluated
+		 * whenever the executability of the command is evaluated: when an input takes a new value,
+		 * or when the object an input holds is changed. A command offered on every row of a table
+		 * is labeled by its row.
+		 * </p>
+		 */
+		@Name(LABEL_EXPR)
+		@ScriptContextVariables(ActionScriptVariables.class)
+		Expr getLabelExpr();
+
+		/**
 		 * The icon displayed for this command.
+		 *
+		 * <p>
+		 * Where an {@link #getImageExpr() image expression} is configured, this is the icon shown
+		 * while the expression yields no icon.
+		 * </p>
 		 */
 		@Name(IMAGE)
 		@Nullable
 		ThemeImage getImage();
 
 		/**
+		 * The icon of this command, computed from its arguments.
+		 *
+		 * <p>
+		 * The result is an icon, its text form as the fixed {@link #getImage() image} is written,
+		 * e.g. <code>css:bi bi-star</code>, or image data: a value of type
+		 * <code>tl.core:Binary</code> with an image content type (<code>image/...</code>) of at
+		 * most 32 KB. Any other result - <code>null</code>, an empty text, data that is no image or
+		 * is too large, a number, a model object, ... - counts as no icon, the fixed
+		 * {@link #getImage() image} is shown then.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression sees the same variables and is evaluated at the same moments as the
+		 * {@link #getLabelExpr() label expression}.
+		 * </p>
+		 */
+		@Name(IMAGE_EXPR)
+		@ScriptContextVariables(ActionScriptVariables.class)
+		Expr getImageExpr();
+
+		/**
 		 * The tooltip shown on hover for this command's button.
+		 *
+		 * <p>
+		 * Where a {@link #getTooltipExpr() tooltip expression} is configured, this is the tooltip
+		 * shown while the expression yields nothing.
+		 * </p>
 		 */
 		@Name(TOOLTIP)
 		@Nullable
 		ResKey getTooltip();
+
+		/**
+		 * The tooltip of this command, computed from its arguments.
+		 *
+		 * <p>
+		 * The result is read like the result of the {@link #getLabelExpr() label expression}; where
+		 * it is nothing, the fixed {@link #getTooltip() tooltip} is shown. While the command is
+		 * disabled, its button explains the reason instead.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression sees the same variables and is evaluated at the same moments as the
+		 * {@link #getLabelExpr() label expression}.
+		 * </p>
+		 */
+		@Name(TOOLTIP_EXPR)
+		@ScriptContextVariables(ActionScriptVariables.class)
+		Expr getTooltipExpr();
+
+		/**
+		 * Whether the effect of this command is in force, computed from its arguments.
+		 *
+		 * <p>
+		 * While the expression yields a value TL-Script takes as true, the button of the command is
+		 * shown pressed and reported pressed to assistive technology - e.g. a button that opens and
+		 * closes a panel, while the panel is open. Without an expression, the button is never
+		 * pressed.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression sees the same variables and is evaluated at the same moments as the
+		 * {@link #getLabelExpr() label expression}.
+		 * </p>
+		 */
+		@Name(ACTIVE_EXPR)
+		@ScriptContextVariables(ActionScriptVariables.class)
+		Expr getActiveExpr();
 
 		/**
 		 * Additional CSS classes to apply to the command's UI element.
@@ -148,11 +261,45 @@ public interface ViewCommand {
 		/**
 		 * The clique name for grouping related commands.
 		 *
+		 * <p>
+		 * The clique decides where the command is placed. Without a {@link #getTone() tone} of its
+		 * own, a command in the clique of deleting commands is destructive: its button and the
+		 * affirmative answer of a confirmation in its chain are drawn as destructive.
+		 * </p>
+		 *
+		 * @implNote The tone of a command is resolved by
+		 *           {@link CommandCliques#tone(ViewCommand.Config)}, the clique of deleting commands
+		 *           is {@link CommandCliques#DELETE}.
+		 *
 		 * @see CommandCliques
 		 */
 		@Name(CLIQUE)
 		@Nullable
 		String getClique();
+
+		/**
+		 * Whether the command is destructive.
+		 *
+		 * <p>
+		 * The tone of the command's button or menu entry, and of the affirmative answer of every
+		 * confirmation in its chain. A tone set here always applies, whatever the
+		 * {@link #getClique() clique} of the command and whatever its actions do: the ordinary tone
+		 * {@link ButtonTone#DEFAULT} draws also a command deleting an object as an ordinary one.
+		 * </p>
+		 *
+		 * <p>
+		 * If not set, the tone follows what the command does: a command with a destructive action,
+		 * such as deleting an object, is destructive, and so is a command in the clique of deleting
+		 * commands.
+		 * </p>
+		 *
+		 * @implNote The tone of a command is resolved by
+		 *           {@link CommandCliques#tone(ViewCommand.Config)}.
+		 */
+		@Name(TONE)
+		@Nullable
+		@NullDefault
+		ButtonTone getTone();
 
 		/**
 		 * Which unsaved changes this command asks about before it runs.
@@ -201,7 +348,8 @@ public interface ViewCommand {
 		 * states what is checked. All checks must pass. A command the user can never pass a check
 		 * of is hidden; otherwise, the first failing check disables it, giving the refusal as its
 		 * reason. The checks decide both the state of the button and whether a dispatched command
-		 * is executed.
+		 * is executed. They come after the {@link #getExecutability() configured rules}, so a
+		 * rule hiding the command decides before them.
 		 * </p>
 		 *
 		 * <pre>
@@ -218,6 +366,22 @@ public interface ViewCommand {
 		List<PolymorphicConfiguration<? extends AccessCheck>> getAccess();
 
 		/**
+		 * The names of the parameters of this command: arguments whose values the caller running
+		 * the command passes, in addition to its inputs and the value of its trigger.
+		 *
+		 * <p>
+		 * The actions, the executability rules and the expressions of the command see each
+		 * parameter as an argument of its name, see {@link CommandArguments}. A command of a button
+		 * has none; a command run by another caller - an agent - declares them.
+		 * </p>
+		 *
+		 * @return The names of the parameters, empty for none.
+		 */
+		default List<String> parameterNames() {
+			return List.of();
+		}
+
+		/**
 		 * The name of the value the trigger of this command supplies.
 		 *
 		 * @param trigger
@@ -230,10 +394,33 @@ public interface ViewCommand {
 		}
 
 		/**
-		 * The actions of a command run with its {@link CommandArguments arguments}.
+		 * The scope the configured rules of this command - its {@link #getExecutability()
+		 * executability} and its {@link #getAccess() access} checks - decide over.
+		 *
+		 * <p>
+		 * By default, the rules decide over the {@link CommandArguments arguments} of the command,
+		 * like its actions.
+		 * </p>
+		 *
+		 * @param trigger
+		 *        The scope the trigger supplies, {@link ActionScope#NONE} for a trigger supplying no
+		 *        value of its own.
+		 * @return The scope the rules are instantiated in. Its default argument is the one a rule
+		 *         deciding over a single value sees.
+		 */
+		default ActionScope ruleScope(ActionScope trigger) {
+			return CommandArguments.of(this, trigger).scope();
+		}
+
+		/**
+		 * The actions of a command run with its {@link CommandArguments arguments}, its configured
+		 * rules decide over their {@link #ruleScope(ActionScope) rule scope}.
 		 */
 		@Override
 		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
+			if (ActionScopes.contains(getExecutability(), part) || ActionScopes.contains(getAccess(), part)) {
+				return ruleScope(outer);
+			}
 			return CommandArguments.of(this, outer).scope();
 		}
 	}
@@ -274,28 +461,15 @@ public interface ViewCommand {
 	}
 
 	/**
-	 * Whether executing this command applies the values entered into the enclosing form.
-	 *
-	 * <p>
-	 * Such a command is disabled while the form displays validation errors, since the form would
-	 * reject it.
-	 * </p>
-	 *
-	 * @see FormValid
-	 */
-	default boolean appliesFormState() {
-		return false;
-	}
-
-	/**
 	 * The executability this command brings of its own, decided by what the command knows about
 	 * itself rather than by what its use site configured.
 	 *
 	 * <p>
 	 * A command that cannot be carried out in certain circumstances - a dialog's cancel while the
 	 * dialog holds a running command, say - says so here, and its button gives that reason instead
-	 * of doing nothing when pressed. The rule is combined with the
-	 * {@link Config#getExecutability() configured rules} and takes part in the same way: it is
+	 * of doing nothing when pressed. The rule is appended to the
+	 * {@link Config#getExecutability() configured rules} and the {@link Config#getAccess() access}
+	 * checks, so these decide before it, and it takes part in the same way: it is
 	 * {@link ContextDependentRule#bind(com.top_logic.layout.view.ViewContext) bound} to the
 	 * context of the command and {@link ObservableRule observed} while its button is attached.
 	 * </p>
@@ -312,8 +486,10 @@ public interface ViewCommand {
 	 * The kind of action this command stands for, decided by what the command does.
 	 *
 	 * <p>
-	 * {@link ButtonTone#DANGER} for a command that destroys or discards what the user has. There is
-	 * no configuration for it: an author states what a command does, the command's UI shows it.
+	 * {@link ButtonTone#DANGER} for a command that destroys or discards what the user has. This is
+	 * the tone of a command without a configured one: a {@link Config#getTone() configured tone},
+	 * or the {@link Config#getClique() clique} of deleting commands, decides before it, see
+	 * {@link CommandCliques#tone(ViewCommand.Config)}.
 	 * </p>
 	 *
 	 * @return {@link ButtonTone#DEFAULT} for an ordinary command.

@@ -4,7 +4,6 @@
  */
 package com.top_logic.layout.view.command;
 
-import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
@@ -12,11 +11,11 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.configedit.ConfigFormControl;
 import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.form.ValidationErrors;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -79,15 +78,17 @@ public class CheckConfigFormAction implements ViewAction {
 			return input;
 		}
 		ConfigValidation.Refusal first = null;
+		ConfigFormControl firstRefusing = null;
 		for (ConfigFormControl form : scope.getForms()) {
 			// Every form is checked, so that all their problems are on display at once.
 			ConfigValidation.Refusal refusal = form.checkForSave();
-			if (first == null) {
+			if (first == null && refusal != null) {
 				first = refusal;
+				firstRefusing = form;
 			}
 		}
 		if (first != null) {
-			throw refusal(first);
+			throw refusal(first, firstRefusing);
 		}
 		return input;
 	}
@@ -101,16 +102,14 @@ public class CheckConfigFormAction implements ViewAction {
 	 * violations are listed below the message, where the error display shows the messages of the
 	 * causes.
 	 * </p>
+	 *
+	 * <p>
+	 * The command is not sent from inside the form - its button sits in a toolbar or in the footer
+	 * of a dialog - so the refusal names the form as the place of the errors, where the focus goes.
+	 * </p>
 	 */
-	private static TopLogicException refusal(ConfigValidation.Refusal refusal) {
-		List<ResKey> details = refusal.details();
-		TopLogicException cause = null;
-		for (int n = details.size() - 1; n >= 0; n--) {
-			cause = cause == null ? new TopLogicException(details.get(n))
-				: new TopLogicException(details.get(n), cause);
-		}
-		return cause == null ? new TopLogicException(refusal.message())
-			: new TopLogicException(refusal.message(), cause);
+	private static TopLogicException refusal(ConfigValidation.Refusal refusal, ConfigFormControl form) {
+		return ValidationErrors.refusal(refusal.message(), refusal.details(), form);
 	}
 
 }

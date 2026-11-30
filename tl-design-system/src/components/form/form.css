@@ -102,17 +102,31 @@
 }
 
 /* Ein Feld, dessen eingegebener Wert einen geerbten verdeckt, bietet neben der Eingabe den Knopf an,
-   der den eingegebenen Wert entfernt (tl-form-field__reset). Die Eingabe nimmt den Platz, der Knopf
-   steht am Ende. */
-.tl-form-field__input--resettable {
+   der den eingegebenen Wert entfernt (tl-form-field__reset); ein Feld ohne sichtbare Beschriftung, das
+   eine Erklärung hat, zeigt neben der Eingabe das Info-Icon (tl-form-field__info). Die Eingabe nimmt
+   den Platz, Knopf und Icon stehen am Ende. */
+.tl-form-field__input--resettable,
+.tl-form-field__input--explained {
   display: flex;
   align-items: center;
   gap: var(--tl-space-2xs);
 }
 
-.tl-form-field__input--resettable > :not(.tl-form-field__reset) {
+.tl-form-field__input--resettable > :not(.tl-form-field__reset, .tl-form-field__info),
+.tl-form-field__input--explained > :not(.tl-form-field__reset, .tl-form-field__info) {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* Das Info-Icon steht für die versteckte Beschriftung: ein Hilfeknopf (tl-form-field__help) im
+   Bearbeiten-Modus, sonst nur die Glyphe, in derselben Trefferfläche size-control-sm. */
+.tl-form-field__info {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tl-size-control-sm);
+  min-height: var(--tl-size-control-sm);
 }
 
 .tl-form-field__reset {
@@ -155,6 +169,61 @@
 
 .tl-form-field__help-text {
   color: var(--tl-text-helper);
+}
+
+/* Kompakt (tl-form-field--compact): das Feld ist so groß wie seine Eingabe und nimmt die Breite, die die Eingabe
+   allein nähme, etwa in einer Tabellenzelle: Zeilenhöhe und Spaltenbreite bleiben. Statt Meldungszeilen sitzt eine
+   Marke (tl-form-field__marker) auf der oberen Ecke am Ende des Felds, bündig mit dessen Oberkante und zur Hälfte über
+   das Ende hinaus: sie verdeckt keinen Inhalt der Eingabe (Pfeil, Leeren-Knopf), und ein Behälter, der oben und unten
+   beschneidet (die Tabellenzelle, deren Zeile kaum höher ist als das Feld), schneidet sie nicht ab; über das Ende
+   reicht sie um eine halbe Markenbreite, die der Innenabstand des Behälters aufnimmt (eine Feldzelle der Tabelle
+   hat nur space-2xs und hält ihn frei, solange die Marke steht, siehe table.css). Die Wurzel ist
+   ihr Bezugsrahmen. Die Marke ist rund (eine Form, kein Radius) und in der Farbe der Meldung. */
+.tl-form-field--compact {
+  position: relative;
+  width: 100%;
+  /* Die Eingabe ist der einzige Fluss-Inhalt (Label, Meldungstext und Marke liegen absolut): ihre Zeile nimmt die
+     Höhe, auf die ein Behälter das Feld streckt, wie die Tabellenzelle — sonst bliebe sie so hoch wie ihr Text. */
+  align-content: stretch;
+}
+
+.tl-form-field > .tl-form-field__marker.tl-button {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  translate: 50% 0;
+  width: var(--tl-size-icon-sm);
+  height: var(--tl-size-icon-sm);
+  min-height: 0;
+  border-radius: 50%;
+  background: var(--tl-surface-field);
+}
+
+.tl-form-field > .tl-form-field__marker.tl-button:hover {
+  background: var(--tl-surface-interactive-hover);
+}
+
+.tl-form-field__marker[data-tl-state~="warning"] {
+  color: var(--tl-status-warning-text);
+}
+
+.tl-form-field__marker[data-tl-state~="error"] {
+  color: var(--tl-status-error-text);
+}
+
+/* Die Meldungen der Marke stehen in einem Popover; der Text bricht um, statt über den Viewport zu laufen. */
+.tl-form-field__messages {
+  display: grid;
+  gap: var(--tl-space-2xs);
+  max-width: var(--tl-size-popover-content-max);
+}
+
+.tl-form-field__messages[data-tl-state~="warning"] > .tl-form-field__message {
+  color: var(--tl-status-warning-text);
+}
+
+.tl-form-field__messages[data-tl-state~="error"] > .tl-form-field__message {
+  color: var(--tl-status-error-text);
 }
 
 /* --- Gruppe ------------------------------------------------------------------------ */
@@ -223,8 +292,14 @@
 }
 .tl-form-layout[hidden] { display: none; }
 
+/* Ohne Modell zeigt das Formular nur seine Meldung, in der Mitte des Platzes, den es bekommt: das Formular füllt
+   dann (TLFormLayout), die automatischen Ränder mitteln die Meldung in beiden Achsen. Der Innenabstand gilt auch dort,
+   wo das Formular ohne Inset im Panel steht. */
 .tl-form-layout__empty {
+  margin: auto;
+  padding: var(--tl-space-lg);
   color: var(--tl-text-secondary);
+  text-align: center;
 }
 
 /* Ein Formular, das eine füllende Region trägt, ist eine Spalte: das füllende Kind nimmt die Höhe, die

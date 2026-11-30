@@ -27,45 +27,45 @@ import com.top_logic.ai.a2a.protocol.A2AJson;
 import com.top_logic.ai.a2a.protocol.ArtifactRef;
 import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.a2a.protocol.TaskState;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
-import com.top_logic.tl.ai.core.agent.AgentFactory;
-import com.top_logic.tl.ai.core.agent.AgentResult;
-import com.top_logic.tl.ai.core.agent.SecurityContext;
-import com.top_logic.tl.ai.core.agent.StopReason;
-import com.top_logic.tl.ai.core.agent.ToolContext;
-import com.top_logic.tl.ai.core.agent.TransactionScope;
-import com.top_logic.tl.ai.core.agent.approval.ApprovalCallback;
-import com.top_logic.tl.ai.core.agent.event.AgentEvent;
-import com.top_logic.tl.ai.core.agent.event.CompositeAgentEventListener;
-import com.top_logic.tl.ai.core.execution.AgentEnvironment;
-import com.top_logic.tl.ai.core.execution.AgentExecutionStore;
-import com.top_logic.tl.ai.core.execution.AgentRunner;
-import com.top_logic.tl.ai.core.execution.CancelSignalObserver;
-import com.top_logic.tl.ai.core.execution.ExecutionRecorder;
-import com.top_logic.tl.ai.core.execution.model.AgentExecution;
-import com.top_logic.tl.ai.core.execution.model.AgentSession;
-import com.top_logic.tl.ai.core.message.ContentPart;
-import com.top_logic.tl.ai.core.message.Conversation;
-import com.top_logic.tl.ai.core.message.TextContent;
-import com.top_logic.tl.ai.core.message.UserMessage;
-import com.top_logic.tl.ai.core.security.ReadFilter;
-import com.top_logic.tl.ai.core.security.RunEntryPoint;
-import com.top_logic.tl.ai.core.security.RunPrincipal;
-import com.top_logic.tl.ai.core.security.RunSecurity;
-import com.top_logic.tl.ai.core.session.ConversationLog;
-import com.top_logic.tl.ai.core.session.ConversationLogListener;
-import com.top_logic.tl.ai.core.session.ConversationLogReplay;
-import com.top_logic.tl.ai.core.session.Part;
-import com.top_logic.tl.ai.core.session.persist.ConversationLogSerializer;
-import com.top_logic.tl.ai.core.tools.ToolRegistry;
-import com.top_logic.tl.ai.core.tools.interaction.ToolRegistryReloadFlag;
-import com.top_logic.tl.ai.core.tools.task.TaskStore;
-import com.top_logic.tl.ai.tool.api.CancellationToken;
+import com.top_logic.ai.core.agent.AgentFactory;
+import com.top_logic.ai.core.agent.AgentResult;
+import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
+import com.top_logic.ai.core.execution.AgentEnvironment;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.CancelSignalObserver;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogListener;
+import com.top_logic.ai.core.session.ConversationLogReplay;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.tools.ToolRegistry;
+import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
+import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -77,10 +77,9 @@ import com.top_logic.util.TLContextManager;
  * follow-up continues it, also after a restart.</li>
  * <li>One task = one recorded run ({@link AgentRunner}), visible in the application's agent
  * activity.</li>
- * <li>The run acts as the calling account ({@link RunEntryPoint#A2A}). It is attended - the remote
- * agent answers its questions ({@link A2AInteractionStore}) - so the account's grants bound it, not
- * the background allowlist. Tool calls are approved automatically; an agent exposed without
- * {@code allow-writes} is not offered the tools that change the application ({@link WriteGuard}).</li>
+ * <li>The run acts as the calling account ({@link RunEntryPoint#A2A}), and it is a background run:
+ * the grants of the account and the {@code <background-allowlist>} bound its tools, also for an
+ * administrator account. See {@link #toolContext}.</li>
  * </ul>
  */
 public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
@@ -223,10 +222,8 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				: createSession(store, person, task, agent, context, metadata, text);
 			persist(task, context);
 
-			SecurityContext security = RunSecurity.contextFor(
-				new RunPrincipal(person, RunEntryPoint.A2A, false, ExecutionRecorder.conversationIdOf(session)));
-			ToolContext toolContext = new ToolContext(agent.getAllowWrites() ? security : new WriteGuard(security),
-				ApprovalCallback.AUTO_APPROVE, new TransactionScope(token), token);
+			ToolContext toolContext =
+				toolContext(person, agent.getAllowWrites(), ExecutionRecorder.conversationIdOf(session), token);
 			run[0] = toolContext;
 
 			String prompt = header(message, task.peer(), context._subject) + text;
@@ -260,6 +257,43 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				context._lock.unlock();
 			}
 		}
+	}
+
+	/**
+	 * The tool context of an A2A run that acts as the given account.
+	 *
+	 * <p>
+	 * The run is a background run. The calling agent answers the questions of the run, but it
+	 * approves no tool call, and the person of the account is not present. So the
+	 * {@code <background-allowlist>} bounds the tools of the run in addition to the grants of the
+	 * account, as for an MCP request. Each tool call that the ceiling admits is approved
+	 * automatically.
+	 * </p>
+	 *
+	 * <p>
+	 * The run stays attended for questions: {@code askUser} goes to the calling agent
+	 * ({@link A2AInteractionStore}). For this reason the context is not made
+	 * {@link ToolContext#unattended() unattended}, and it is not built with
+	 * {@link ToolContext#forBackgroundRun}, which makes a run unattended and names the entry point MCP.
+	 * </p>
+	 *
+	 * <p>
+	 * {@code allow-writes} of the served agent only narrows: without it, the run gets no tool that
+	 * changes the application ({@link WriteGuard}), and with it, a write tool also needs an entry in
+	 * the allowlist.
+	 * </p>
+	 *
+	 * <p>
+	 * Package-visible rather than private so a test can ask what an A2A run is given; it has one
+	 * production caller, {@link #run}.
+	 * </p>
+	 */
+	static ToolContext toolContext(Person person, boolean allowWrites, String conversationId,
+			CancellationToken token) {
+		SecurityContext security = RunSecurity.contextFor(
+			new RunPrincipal(person, RunEntryPoint.A2A, true, conversationId));
+		return new ToolContext(allowWrites ? security : new WriteGuard(security),
+			ApprovalCallback.AUTO_APPROVE, new TransactionScope(token), token);
 	}
 
 	/**
@@ -413,7 +447,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			? "the agent " + agent + " of the application '" + peer + "'"
 			: "the remote client '" + peer + "'";
 		String about = subject == null ? ""
-			: " This conversation is about " + ReadFilter.labelled(subject) + " in this application.";
+			: " This conversation is about " + ReadFilter.identityJson(subject) + " in this application.";
 		return "[A2A message from " + from + ". You talk to that agent, not to a person: what you ask with"
 			+ " askUser goes to it, and your final answer is returned to it." + about + "]\n\n";
 	}

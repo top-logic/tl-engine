@@ -13,6 +13,7 @@ import java.util.function.Function;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.listen.ModelScope;
 
@@ -29,8 +30,8 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
- * By default, a derived channel is read-only: calling {@link #set(Object)} throws
- * {@link UnsupportedOperationException}. When bound with a reverse function via
+ * By default, a derived channel is read-only: it is not {@link #isWritable() writable}, and calling
+ * {@link #set(Object)} throws {@link UnsupportedOperationException}. When bound with a reverse function via
  * {@link #bind(List, Function, Function)}, the channel becomes bidirectional: setting a value
  * applies the reverse function and propagates the result to the first input channel.
  * </p>
@@ -52,6 +53,8 @@ import com.top_logic.model.listen.ModelScope;
 public class DerivedViewChannel implements ObservingChannel {
 
 	private final String _name;
+
+	private final TLClass _valueType;
 
 	private Object _value;
 
@@ -75,12 +78,35 @@ public class DerivedViewChannel implements ObservingChannel {
 	 *        The channel name (for error messages and debugging).
 	 */
 	public DerivedViewChannel(String name) {
+		this(name, null);
+	}
+
+	/**
+	 * Creates a {@link DerivedViewChannel} with a declared value type.
+	 *
+	 * @param name
+	 *        The channel name (for error messages and debugging).
+	 * @param valueType
+	 *        See {@link #getValueType()}, {@code null} for none.
+	 */
+	public DerivedViewChannel(String name, TLClass valueType) {
 		_name = name;
+		_valueType = valueType;
+	}
+
+	@Override
+	public TLClass getValueType() {
+		return _valueType;
 	}
 
 	/**
 	 * Wires this channel to its input channels, computes the initial value, and attaches change
 	 * listeners for automatic recomputation.
+	 *
+	 * <p>
+	 * Listeners registered before are told about the initial value if it differs from the value
+	 * held before, {@code null} for a channel bound the first time.
+	 * </p>
 	 *
 	 * <p>
 	 * The channel is read-only: calling {@link #set(Object)} throws
@@ -147,8 +173,8 @@ public class DerivedViewChannel implements ObservingChannel {
 
 		_evaluator = evaluator;
 		_reverseFunction = reverse;
-		_binding = new ChannelInputBinding(this, inputs, observedTypes, this::recompute, this::recompute);
-		_value = evaluator.apply(_binding.arguments());
+		_binding = new ChannelInputBinding(_name, this, inputs, observedTypes, this::recompute, this::recompute);
+		recompute();
 	}
 
 	/**
@@ -184,6 +210,15 @@ public class DerivedViewChannel implements ObservingChannel {
 		return _value;
 	}
 
+	/**
+	 * Whether this channel was {@link #bind(List, Function, Function) bound} with a reverse function
+	 * mapping a written value back to its first input.
+	 */
+	@Override
+	public boolean isWritable() {
+		return _reverseFunction != null;
+	}
+
 	@Override
 	public boolean set(Object newValue) {
 		if (_reverseFunction == null) {
@@ -207,14 +242,7 @@ public class DerivedViewChannel implements ObservingChannel {
 
 	@Override
 	public List<StateHandler> dirtyHandlers() {
-		if (_vetoListeners.isEmpty()) {
-			return List.of();
-		}
-		VetoCollector dirtyHandlers = new VetoCollector();
-		for (VetoListener vetoListener : _vetoListeners) {
-			dirtyHandlers.addAll(vetoListener.checkDirty(this));
-		}
-		return dirtyHandlers.toList();
+		return VetoCollector.ask(this, _vetoListeners, vetoListener -> vetoListener.checkDirty(this));
 	}
 
 	@Override

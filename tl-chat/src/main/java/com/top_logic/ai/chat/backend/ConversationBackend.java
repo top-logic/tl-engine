@@ -5,9 +5,9 @@
  */
 package com.top_logic.ai.chat.backend;
 
-import com.top_logic.tl.ai.core.agent.event.AgentEvent;
-import com.top_logic.tl.ai.core.agent.event.AgentEventListener;
-import com.top_logic.tl.ai.tool.api.CancellationToken;
+import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.agent.event.AgentEventListener;
 
 /**
  * What produces the answers of a conversation in place of the framework's own agent loop - a
@@ -30,8 +30,9 @@ import com.top_logic.tl.ai.tool.api.CancellationToken;
  *
  * <p>
  * {@link #send(BackendTurn, AgentEventListener, CancellationToken)} is called on the chat's worker
- * thread, which carries the run's context: the user's sub-session, the run's conversation log
- * binding, the window's processing state. Every event the backend hands to the sink has to be
+ * thread, which carries the run's context: a sub-session derived from the user's window, the run's
+ * conversation log binding, the window's processing state. Every event the backend hands to the
+ * sink has to be
  * delivered on that thread, in the order of the run, before
  * {@link #send(BackendTurn, AgentEventListener, CancellationToken) send} returns. A backend that
  * reads its process's output on a thread of its own queues what it reads and drains that queue
@@ -83,7 +84,7 @@ public interface ConversationBackend {
 	 * <p>
 	 * A stop of the user cancels {@code cancel}, on the thread of the stop request; the backend
 	 * listens with {@link CancellationToken#onCancel(Runnable)}, ends its process's work, emits
-	 * {@link AgentEvent.RunCompleted} with {@link com.top_logic.tl.ai.core.agent.StopReason#ABORTED}
+	 * {@link AgentEvent.RunCompleted} with {@link com.top_logic.ai.core.agent.StopReason#ABORTED}
 	 * and returns what it answered so far.
 	 * </p>
 	 *

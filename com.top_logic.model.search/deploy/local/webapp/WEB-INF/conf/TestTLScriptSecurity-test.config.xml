@@ -21,6 +21,10 @@
 					<role name="TestTLScriptSecurity.PathViewer"/>
 					<role name="TestTLScriptSecurity.NoteWriter"/>
 					<role name="TestTLScriptSecurity.PathWriter"/>
+					<role name="TestTLScriptSecurity.UnitReader"/>
+					<role name="TestTLScriptSecurity.NameReader"/>
+					<role name="TestTLScriptSecurity.NameKeeper"/>
+					<role name="TestTLScriptSecurity.NameWriter"/>
 				</roles>
 			</instance>
 		</config>
@@ -39,6 +43,16 @@
 		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
 			<instance class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
 				<scripts>
+					<!-- Reads the latest commit without security and restricts it for the caller (TestChangeLogSecurity). -->
+					<privileged-script name="testRestrictedChangeLog"
+						command-group="Read"
+						security-object="$obj"
+					>
+						<parameters>
+							<parameter name="obj"/>
+						</parameters>
+						<implementation>changeLog(null, 1).map(cs -> changeSetRestrict($cs))</implementation>
+					</privileged-script>
 					<!-- Writes the name of a proposal, which an approver may not write directly. -->
 					<privileged-script name="testPrivilegedRename"
 						command-group="Approve"
@@ -249,6 +263,18 @@
 							<script expr="t -> $t.get(`TestTLScriptSecurity:ProjectTask#assignee`).referers(`TestTLScriptSecurity:Project#responsible`)"/>
 						</access-parent>
 					</class>
+					<class name="TestTLScriptSecurity:RestrictedTask">
+						<!--
+							The project of the assignee decides Read only. All other operations are
+							decided by the task itself, which grants none.
+						-->
+						<access-parent>
+							<script
+								expr="t -> $t.get(`TestTLScriptSecurity:ProjectTask#assignee`).referers(`TestTLScriptSecurity:Project#responsible`)"
+								operations="Read"
+							/>
+						</access-parent>
+					</class>
 					<class name="TestTLScriptSecurity:ExternalEmployee">
 						<!-- The create right inherited from Employee is withdrawn: nobody may create an
 							external employee, even where creating an employee is allowed. -->
@@ -297,14 +323,29 @@
 							roles="TestTLScriptSecurity.PathViewer"
 						/>
 					</part>
-					<!-- The path writer may set the enumeration attributes of a B. -->
+					<!-- The path role reads the notes of a B, which are parts of the B's composition. -->
+					<part name="TestTLScriptSecurity:PathB#notes">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.PathViewer"
+						/>
+					</part>
+					<!-- The path writer may read and set the enumeration attributes of a B. -->
 					<part name="TestTLScriptSecurity:PathB#priority">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.PathWriter"
+						/>
 						<grant
 							operation="Write"
 							roles="TestTLScriptSecurity.PathWriter"
 						/>
 					</part>
 					<part name="TestTLScriptSecurity:PathB#tags">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.PathWriter"
+						/>
 						<grant
 							operation="Write"
 							roles="TestTLScriptSecurity.PathWriter"
@@ -351,12 +392,62 @@
 							roles="TestTLScriptSecurity.ProjectReader"
 						/>
 					</singleton>
+					<class name="TestTLScriptSecurity:Named">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestTLScriptSecurity.NameReader"
+						/>
+					</class>
+					<!-- The person in Bar#writer reads and writes the Bar (TestChangeLogSecurity). -->
+					<class name="TestTLScriptSecurity:Bar">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestTLScriptSecurity.NameWriter"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="TestTLScriptSecurity.NameWriter"
+						/>
+					</class>
+					<!-- NameKeeper may discover a DiscoverNamed and thereby read its name and related objects. -->
+					<class name="TestTLScriptSecurity:DiscoverNamed"
+						discover-attributes="name,related"
+					>
+						<grant
+							operation="Discover"
+							roles="TestTLScriptSecurity.NameKeeper"
+						/>
+					</class>
+					<!-- Foo overrides name: the rights apply to Foo, not to the other types sharing the definition. -->
+					<part name="TestTLScriptSecurity:Foo#name">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.NameKeeper"
+						/>
+					</part>
+					<!-- Sub inherits name unchanged: the rights apply to Sub and SubSub, not to Bar and BarSibling. -->
+					<part name="TestTLScriptSecurity:Sub#name">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.NameKeeper"
+						/>
+					</part>
 					<part name="TestTLScriptSecurity:PathOffice#title">
 						<grant
 							operation="Read"
 							roles="TestTLScriptSecurity.PathViewer"
 						/>
 					</part>
+					<!-- Units and currencies are readable for whoever holds the role on the security root. -->
+					<module name="tl.units">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.UnitReader"
+						/>
+					</module>
 				</security-config>
 			</instance>
 		</config>
@@ -473,6 +564,36 @@
 							<path>
 								<step attribute="TestTLScriptSecurity:Proposal#readers"/>
 								<step attribute="TestTLScriptSecurity:Employee#account"/>
+							</path>
+						</rule>
+						<rule
+							id="7e2c41d8-5b93-4f0a-a6c1-2d8e9b3f4a01"
+							inherit="true"
+							meta-element="TestTLScriptSecurity:Named"
+							role="TestTLScriptSecurity.NameReader"
+						>
+							<path>
+								<step attribute="TestTLScriptSecurity:Named#accountA"/>
+							</path>
+						</rule>
+						<rule
+							id="7e2c41d8-5b93-4f0a-a6c1-2d8e9b3f4a03"
+							inherit="true"
+							meta-element="TestTLScriptSecurity:Bar"
+							role="TestTLScriptSecurity.NameWriter"
+						>
+							<path>
+								<step attribute="TestTLScriptSecurity:Bar#writer"/>
+							</path>
+						</rule>
+						<rule
+							id="7e2c41d8-5b93-4f0a-a6c1-2d8e9b3f4a02"
+							inherit="true"
+							meta-element="TestTLScriptSecurity:Named"
+							role="TestTLScriptSecurity.NameKeeper"
+						>
+							<path>
+								<step attribute="TestTLScriptSecurity:Named#accountB"/>
 							</path>
 						</rule>
 						<inheritance-rule

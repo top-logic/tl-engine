@@ -338,7 +338,8 @@ public class TransientTLObjectImpl extends TransientObject {
 					}
 					return result;
 				}
-			} else if (part.isOrdered()) {
+			} else if (part.isOrdered() || part.isBag()) {
+				// A bag keeps duplicates, also when it is not ordered.
 				if (newValue instanceof List<?>) {
 					return new ArrayList<Object>((List<?>) newValue);
 				}

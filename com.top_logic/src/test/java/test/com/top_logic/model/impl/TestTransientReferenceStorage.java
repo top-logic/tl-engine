@@ -23,7 +23,10 @@ import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLPrimitive.Kind;
+import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLReference;
+import com.top_logic.model.builtin.TLCore;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.impl.TransientTLObjectImpl;
@@ -65,6 +68,10 @@ public class TestTransientReferenceStorage extends AbstractDBKnowledgeBaseTest {
 
 	private TLReference _bag;
 
+	private TLReference _unorderedBag;
+
+	private TLProperty _stringBag;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -76,6 +83,12 @@ public class TestTransientReferenceStorage extends AbstractDBKnowledgeBaseTest {
 		_set = addReference(module, "set", false, false);
 		_list = addReference(module, "list", true, false);
 		_bag = addReference(module, "bag", true, true);
+		_unorderedBag = addReference(module, "unorderedBag", false, true);
+
+		_stringBag = TLModelUtil.addProperty(_type, "stringBag", TLCore.getPrimitiveType(model, Kind.STRING));
+		_stringBag.setMultiple(true);
+		_stringBag.setOrdered(false);
+		_stringBag.setBag(true);
 	}
 
 	private TLReference addReference(TLModule module, String name, boolean ordered, boolean bag) {
@@ -94,6 +107,8 @@ public class TestTransientReferenceStorage extends AbstractDBKnowledgeBaseTest {
 		_set = null;
 		_list = null;
 		_bag = null;
+		_unorderedBag = null;
+		_stringBag = null;
 
 		super.tearDown();
 	}
@@ -225,6 +240,68 @@ public class TestTransientReferenceStorage extends AbstractDBKnowledgeBaseTest {
 		owner.tUpdate(_bag, List.of(a, b, a));
 
 		assertEquals(List.of(a, b, a), owner.tValue(_bag));
+	}
+
+	/**
+	 * A bag that is not ordered keeps duplicates from an update and from an add.
+	 */
+	public void testUnorderedBagWithDuplicates() {
+		TLObject owner = newTransient(null);
+		TLObject a = newTransient(null);
+		TLObject b = newTransient(null);
+		TLObject c = newTransient(null);
+
+		owner.tUpdate(_unorderedBag, List.of(a, b, a));
+		assertEquals(2, count(owner.tValue(_unorderedBag), a));
+		assertEquals(1, count(owner.tValue(_unorderedBag), b));
+		assertEquals(3, ((Collection<?>) owner.tValue(_unorderedBag)).size());
+
+		owner.tAdd(_unorderedBag, a);
+		assertEquals(3, count(owner.tValue(_unorderedBag), a));
+		assertEquals(4, ((Collection<?>) owner.tValue(_unorderedBag)).size());
+
+		assertTrue(owner.tContains(_unorderedBag, a));
+		assertTrue(owner.tContains(_unorderedBag, b));
+		assertFalse(owner.tContains(_unorderedBag, c));
+		assertFalse(owner.tContains(_unorderedBag, null));
+
+		// Removing a value removes one occurrence.
+		owner.tRemove(_unorderedBag, a);
+		assertEquals(2, count(owner.tValue(_unorderedBag), a));
+		assertTrue(owner.tContains(_unorderedBag, a));
+
+		owner.tRemove(_unorderedBag, b);
+		assertEquals(0, count(owner.tValue(_unorderedBag), b));
+		assertFalse(owner.tContains(_unorderedBag, b));
+
+		owner.tRemove(_unorderedBag, a);
+		owner.tRemove(_unorderedBag, a);
+		assertFalse(owner.tContains(_unorderedBag, a));
+		assertTrue(((Collection<?>) owner.tValue(_unorderedBag)).isEmpty());
+	}
+
+	/**
+	 * A primitive bag that is not ordered keeps duplicates from an update.
+	 */
+	public void testUnorderedPrimitiveBagWithDuplicates() {
+		TLObject owner = newTransient(null);
+
+		owner.tUpdate(_stringBag, List.of("a", "b", "a"));
+
+		Collection<?> value = (Collection<?>) owner.tValue(_stringBag);
+		assertEquals(3, value.size());
+		assertEquals(2, value.stream().filter("a"::equals).count());
+		assertEquals(1, value.stream().filter("b"::equals).count());
+	}
+
+	private static int count(Object value, Object element) {
+		int result = 0;
+		for (Object entry : (Collection<?>) value) {
+			if (entry == element) {
+				result++;
+			}
+		}
+		return result;
 	}
 
 	/**

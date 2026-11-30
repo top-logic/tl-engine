@@ -210,13 +210,15 @@ A fact is a name and a value. Text the model is to **follow** - house rules per 
 ```java
 public class ClientHouseRules implements SystemPromptContributor {
 	@Override
-	public String contribute(AgentDefinition agent, AgentModelAssignment assignment) {
+	public String contribute(AgentDefinition agent, AgentModelAssignment assignment, RunPrincipal run) {
 		return rulesOf(TLContext.currentUser()); // null or blank contributes nothing
 	}
 }
 ```
 
 `AgentFactory.buildConfig` asks every contributor once per run, in configuration order, after the generated skill and delegate sections and before the environment block is composed, so a placeholder in the contributed text is filled. A contributor that throws costs its own section and a log line, not the run. **What a contributor returns must not change within a conversation**, for the cache reason above.
+
+The third argument describes the run: the account, the entry point, whether it runs in the background, the conversation and the [subject](#the-subject-of-a-run). It is the principal of the run's security context, so its `subject()` is set only when the run may read the object ([the read check](#the-read-check)). It is `null` only for a context that describes no run, which only a test builds.
 
 | | use |
 |--|--|

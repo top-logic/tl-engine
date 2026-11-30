@@ -37,6 +37,7 @@ import com.top_logic.ai.core.agent.environment.PromptPlaceholders;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.security.AllAgentNames;
+import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.util.Resources;
 
 /**
@@ -179,7 +180,7 @@ public class TextPromptContributor extends AbstractConfiguredInstance<TextPrompt
 	}
 
 	@Override
-	public String contribute(AgentDefinition agent, AgentModelAssignment assignment) {
+	public String contribute(AgentDefinition agent, AgentModelAssignment assignment, RunPrincipal run) {
 		if (!appliesTo(agent.name())) {
 			return null;
 		}

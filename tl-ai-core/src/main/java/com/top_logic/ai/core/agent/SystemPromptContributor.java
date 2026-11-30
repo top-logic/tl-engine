@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.agent;
 
 import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.security.RunPrincipal;
 
 /**
  * Adds a section to the system prompt of every agent run.
@@ -31,11 +32,11 @@ import com.top_logic.ai.core.provider.AgentModelAssignment;
  * </p>
  *
  * <p>
- * Configured on {@code AgentRuntimeService}; an installation that configures none is unchanged. Every
- * contributor is asked once per run, in configuration order, and its text is appended after the
- * generated skill and delegate sections and before the {@code <environment>} block is composed - so a
- * {@code {{...}}} placeholder written into the contributed text is filled like one in the agent's own
- * prompt.
+ * Configured in {@code <prompt-contributors>} of {@link AgentApplicationService}; an installation
+ * that configures none is unchanged. Every contributor is asked once per run, in configuration order,
+ * and its text is appended after the generated skill and delegate sections and before the
+ * {@code <environment>} block is composed - so a {@code {{...}}} placeholder written into the
+ * contributed text is filled like one in the agent's own prompt.
  * </p>
  *
  * @see AgentFactory#buildConfig
@@ -54,8 +55,12 @@ public interface SystemPromptContributor {
 	 *        The agent this run is. Never <code>null</code>.
 	 * @param assignment
 	 *        The model the run talks to and what it was configured with. Never <code>null</code>.
+	 * @param run
+	 *        Who the run acts as and how it was started, as the run's security context names it: its
+	 *        {@link RunPrincipal#subject() subject} is set only when the run may read it.
+	 *        <code>null</code> only for a context that describes no run, which only a test builds.
 	 * @return The text, or <code>null</code> or blank to contribute nothing to this run.
 	 */
-	String contribute(AgentDefinition agent, AgentModelAssignment assignment);
+	String contribute(AgentDefinition agent, AgentModelAssignment assignment, RunPrincipal run);
 
 }

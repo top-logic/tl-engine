@@ -88,8 +88,8 @@ public class TestTextPromptContributor extends TestCase {
 	public void testOnlyTheNamedAgentGetsTheText() throws ConfigurationException {
 		List<SystemPromptContributor> contributors = List.of(contributor(ALBERT_ONLY));
 
-		String albert = AgentFactory.appendContributions(ALBERT, ASSIGNMENT, "You are Albert.", contributors);
-		String improver = AgentFactory.appendContributions(IMPROVER, ASSIGNMENT, "Improve the draft.",
+		String albert = AgentFactory.appendContributions(ALBERT, ASSIGNMENT, null, "You are Albert.", contributors);
+		String improver = AgentFactory.appendContributions(IMPROVER, ASSIGNMENT, null, "Improve the draft.",
 			contributors);
 
 		assertTrue(albert, albert.startsWith("You are Albert.\n\n"));
@@ -112,7 +112,7 @@ public class TestTextPromptContributor extends TestCase {
 		assertTrue(contributor.appliesTo(ALBERT.name()));
 		assertTrue(contributor.appliesTo(IMPROVER.name()));
 		assertEquals("Improve the draft.\n\nHouse rule.",
-			AgentFactory.appendContributions(IMPROVER, ASSIGNMENT, "Improve the draft.", List.of(contributor)));
+			AgentFactory.appendContributions(IMPROVER, ASSIGNMENT, null, "Improve the draft.", List.of(contributor)));
 	}
 
 	/**
@@ -128,7 +128,7 @@ public class TestTextPromptContributor extends TestCase {
 			</contributor>
 			""");
 
-		String prompt = AgentFactory.appendContributions(ALBERT, ASSIGNMENT, "You are Albert.", List.of(contributor));
+		String prompt = AgentFactory.appendContributions(ALBERT, ASSIGNMENT, null, "You are Albert.", List.of(contributor));
 		String filled = RunEnvironment.of("", Map.of(
 			PromptPlaceholders.USER, "Ada Lovelace",
 			PromptPlaceholders.APPLICATION, "Order Desk")).apply(prompt);
@@ -179,14 +179,14 @@ public class TestTextPromptContributor extends TestCase {
 		TextPromptContributor.Config<TextPromptContributor> config =
 			(TextPromptContributor.Config<TextPromptContributor>) read(ALBERT_ONLY);
 		TextPromptContributor running = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
-		String first = running.contribute(ALBERT, ASSIGNMENT);
+		String first = running.contribute(ALBERT, ASSIGNMENT, null);
 
 		// What saving in the service editor does: a changed copy of the configuration.
 		TextPromptContributor.Config<?> edited = TypedConfiguration.copy(config);
 		edited.update(edited.descriptor().getProperty(TextPromptContributor.Config.TEXT),
 			ResKey.builder().add(Locale.ENGLISH, "New text.").add(Locale.GERMAN, "Neuer Text.").build());
 
-		assertEquals(first, running.contribute(ALBERT, ASSIGNMENT));
+		assertEquals(first, running.contribute(ALBERT, ASSIGNMENT, null));
 		assertEquals("New text.",
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(edited).text(Locale.ENGLISH));
 	}

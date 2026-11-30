@@ -264,7 +264,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(context.security());
 
-		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, subjectOf(context.security()));
+		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, context.security().principal());
 		LLMProvider provider = buildProvider(coreConfig.model(), assignment.provider());
 
 		// Tell the run's tools which agent they are serving, as plain data. The name is resolved
@@ -721,7 +721,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities, subjectOf(security));
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
 		LLMProvider provider = buildProvider(config.model(), assignment.provider());
 		ToolRegistry registry = buildToolCatalog(agentDef, capabilities);
 
@@ -760,7 +760,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
 		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities, subjectOf(security));
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
 		LLMProvider provider = buildProvider(config.model(), assignment.provider());
 		// Full parity with the parent agent's toolset, minus the ability to spawn subagents.
 		ToolRegistry registry = agentDef.skills().isEmpty()
@@ -799,12 +799,16 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * which is the one point every run passes through, including the runs that never come through here.
 	 * </p>
 	 *
-	 * @param subject
-	 *        The subject of the run as {@link com.top_logic.ai.core.security.RunSecurity} checked it, or
-	 *        <code>null</code> for none.
+	 * @param run
+	 *        The principal of the run's security context, or <code>null</code> for a context that
+	 *        describes no run. It is read from the context, because
+	 *        {@link com.top_logic.ai.core.security.RunSecurity} removes a subject the run may not read
+	 *        there. A delegate or a subagent carries the context of its parent, so it gets the same
+	 *        subject.
 	 */
 	AgentParams buildConfig(AgentDefinition agent, AgentModelAssignment assignment,
-			AgentCapabilities capabilities, TLObject subject) {
+			AgentCapabilities capabilities, RunPrincipal run) {
+		TLObject subject = run == null ? null : run.subject();
 		LLMProviderService llmRegistry = LLMProviderService.getInstance();
 		String model = assignment.model();
 
@@ -819,7 +823,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		String systemPrompt = agent.systemPrompt();
 		systemPrompt = injectSkills(agent, systemPrompt, capabilities);
 		systemPrompt = injectDelegateDescriptions(agent, systemPrompt, capabilities);
-		systemPrompt = appendContributions(agent, assignment, systemPrompt,
+		systemPrompt = appendContributions(agent, assignment, run, systemPrompt,
 			AgentApplicationService.promptContributors());
 
 		// The environment block is composed last, so that a placeholder written into a skill or a
@@ -885,12 +889,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	static String appendContributions(AgentDefinition agent, AgentModelAssignment assignment,
-			String systemPrompt, List<SystemPromptContributor> contributors) {
+			RunPrincipal run, String systemPrompt, List<SystemPromptContributor> contributors) {
 		String result = systemPrompt == null ? "" : systemPrompt;
 		for (SystemPromptContributor contributor : contributors) {
 			String text;
 			try {
-				text = contributor.contribute(agent, assignment);
+				text = contributor.contribute(agent, assignment, run);
 			} catch (RuntimeException ex) {
 				Logger.error("System prompt contributor " + contributor.getClass().getName()
 					+ " failed for agent '" + agent.name() + "': " + ex.getMessage(), ex,
@@ -904,20 +908,6 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			result = trimmed.isEmpty() ? text.strip() : trimmed + "\n\n" + text.strip();
 		}
 		return result;
-	}
-
-	/**
-	 * The subject of the run that the given context authorizes, or <code>null</code> for none.
-	 *
-	 * <p>
-	 * Read from the principal of the context, because {@link com.top_logic.ai.core.security.RunSecurity}
-	 * removes a subject the run may not read there. A delegate or a subagent carries the context of
-	 * its parent, so it gets the same subject.
-	 * </p>
-	 */
-	private static TLObject subjectOf(SecurityContext security) {
-		RunPrincipal principal = security.principal();
-		return principal == null ? null : principal.subject();
 	}
 
 	/**

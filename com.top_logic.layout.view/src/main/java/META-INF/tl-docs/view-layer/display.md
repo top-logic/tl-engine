@@ -69,7 +69,7 @@ The box the picture is shown in is described by `aspect-ratio` (`16/9`, so a row
 
 `<overlay>` stacks content over a base: its **first child is the base**, every further child is a layer over it. The base gives the overlay its height; its width is what the surrounding layout grants, and a base sized relative to it (`width="100%"`) fills it. A base of fixed width wants a container that does not stretch its items (`<stack align="start">`), or the overlay is stretched past the base and anchors its layers to the free space beside it. A `<layer position="fill|top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right" css-class="…">` brings the position its content takes and a class of its own; a child written without a layer covers the base as a whole. A layer passes the pointer through wherever it shows nothing (`.tl-overlay__layer` is `pointer-events: none`, its content `auto`), so the base stays usable below the free space of a layer that only anchors a badge. Placement comes from the element, the look from application CSS on the layer's class — a badge pill, a caption scrim.
 
-`<avatar input="ch" image="photoCh" size="small|medium|large|x-large"/>` shows the picture of the `image` channel circle-cropped, and the initials of the `input` value's label while there is none, on one of the eight category roles of the design system (`data-tl-role="category-<n>"`, derived from the label, the same two tokens a pill of that category reads). The four sizes are words (`medium` when absent); the client maps them to the classes `tl-avatar--sm|lg|xl` and the tokens `size-avatar-sm` to `size-avatar-xl`, and they do not follow the density; the initials carry the type class of their size. The picture follows its channel, so a photo replaced elsewhere appears without the avatar being built anew.
+`<avatar input="ch" image="photoCh" size="small|medium|large|x-large"/>` shows the picture of the `image` channel circle-cropped, and the initials of the `input` value's label while there is none, on one of the eight category roles of the design system (`data-tl-role="category-<n>"`, derived from the label, the same two tokens a pill of that category reads). The four sizes are words (`medium` when absent); the client maps them to the classes `tl-avatar--sm|lg|xl` and the tokens `size-avatar-sm` to `size-avatar-xl`, and they do not follow the density; the initials carry the type class of their size. The picture follows its channel, so a photo replaced elsewhere appears without the avatar being built anew. `badge`, `badge-role` and `badge-label` put a badge over the corner of the circle; the avatar is then named by its name and the badge, e.g. "Anna Meier, Open tickets: 3" (see [Badges](doc:view-layer/badges)).
 
 ```xml
 <overlay>
@@ -196,6 +196,28 @@ text that is a badge of the application's own making takes its tone. `appearance
 default) leaves it as it was: a pill for a value with a colour, plain text for one without. A pill
 asked for by the element reads in the size of the text's own `variant`; one the value's colour
 produced reads in the pill's own size.
+
+A `tooltip` on `<text>` explains the value to the user pointing at it - what a status means, say.
+It is a TL-Script expression. With an `input`, it sees the channel value as a variable named after
+the channel, or by the name given with `as`, and is recomputed together with the text and the
+colour, so it follows a new value on the channel and an edit of the object it holds. Without an
+`input`, it is a constant, e.g. a text in the languages of the application. An empty result or
+`null` leaves the text without a tooltip.
+
+```xml
+<text
+	appearance="pill"
+	input="status as s"
+	tooltip="#('Status {0}'@en, 'Status {0}'@de).fill($s)"
+/>
+<text
+	label="Draft"
+	tooltip="#('Not yet published'@en, 'Noch nicht veröffentlicht'@de)"
+/>
+```
+
+The pill of a status in a [`<data-list>`](doc:view-layer/lists#the-entry) entry is a `<text>` in the
+template of its `<trailing>` slot.
 
 The sites that fill the field:
 

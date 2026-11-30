@@ -18,6 +18,9 @@ import java.util.function.Supplier;
 
 import com.top_logic.ai.chat.api.ChatCapabilities;
 import com.top_logic.ai.chat.api.ChatTranscripts;
+import com.top_logic.ai.chat.backend.BackendFeatures;
+import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
 import com.top_logic.ai.chat.view.ChatConversationElement.Actions;
 import com.top_logic.ai.chat.view.ChatConversationElement.AgentCommand;
@@ -25,38 +28,53 @@ import com.top_logic.ai.chat.view.ChatConversationElement.Config;
 import com.top_logic.ai.chat.view.ChatConversationElement.Context;
 import com.top_logic.ai.chat.view.ChatConversationElement.Controls;
 import com.top_logic.ai.chat.view.ChatConversationElement.Fact;
+import com.top_logic.ai.chat.view.ChatConversationElement.HeaderCommands;
 import com.top_logic.ai.chat.view.ChatConversationElement.Mention;
 import com.top_logic.ai.chat.view.ChatConversationElement.Prompt;
 import com.top_logic.ai.chat.view.ChatConversationElement.Prompts;
 import com.top_logic.ai.chat.view.ChatConversationElement.Selection;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.button.CommandPlacement;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.CommandScope;
+import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tl.ai.core.agent.environment.EnvironmentFact;
-import com.top_logic.tl.ai.core.execution.model.TlAiExecutionFactory;
-import com.top_logic.tl.ai.core.security.ReadFilter;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.environment.EnvironmentFact;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.util.TLContext;
 
 /**
  * React control for {@code <chat-conversation/>}.
  *
  * <p>
- * Binds the window once through {@link ChatViewBinding}. An optional {@code input} channel selects
- * the open session, mapped by {@link ChatSessionIds}; an optional {@code busy} channel is written
+ * Binds the window once through {@link ChatViewBinding}. The {@code input} channel - a configured
+ * one, or an internal one - selects the open session, mapped by {@link ChatSessionIds}; a chat the
+ * window switches to on the server is written onto it, see {@link SessionSelection#adopt(String)}.
+ * An optional {@code busy} channel is written
  * from the browser while the agent works. Prompt improvement is a composer concern: this control
  * names the agent on the shared tracker.
  * </p>
@@ -98,12 +116,56 @@ public class ChatConversationControl extends ChatControl {
 	public static final String STATE_CAPABILITIES = "capabilities";
 
 	/**
-	 * The {@code input} channel and what the browser is told of it, or <code>null</code> when the
-	 * element wires none and the browser's store is the source.
+	 * State key: whether the conversation shown may only be read - the acting account may not write
+	 * it, or the element's {@link ChatConversationElement.Config#getWritable() writable} function
+	 * refuses it. The browser then shows no input line and no action that changes the conversation.
+	 * A new conversation, which has no session yet, is never read-only.
+	 */
+	public static final String STATE_READ_ONLY = "readOnly";
+
+	/**
+	 * State key: what a conversation about the subject of the element offers
+	 * ({@link ConversationBackendService#featuresFor(TLStructuredType)} for the type of the object
+	 * in the {@link ChatConversationElement.Config#getSubject() subject} channel), written when the
+	 * control is built and whenever the channel changes. The browser offers these controls in a chat
+	 * that shows no conversation yet; without a subject, the ones of the framework's own agent.
+	 */
+	public static final String STATE_SUBJECT_FEATURES = "subjectFeatures";
+
+	/**
+	 * Command by which the browser reports the conversation it shows, see
+	 * {@link #publishSession(Map)}. Takes {@link #ARG_PUBLISHED_ID}.
+	 */
+	public static final String CMD_PUBLISH_SESSION = "publishSession";
+
+	/** Argument of {@link #CMD_PUBLISH_SESSION}: the id of the conversation, empty for a fresh one. */
+	public static final String ARG_PUBLISHED_ID = "id";
+
+	/**
+	 * Name of the channel that holds the open conversation of an element that wires no
+	 * {@code input}.
+	 */
+	static final String INTERNAL_INPUT = "input";
+
+	/**
+	 * The {@code input} channel - the configured one, or an internal one - and what the browser is
+	 * told of it.
 	 */
 	private final SessionSelection _selection;
 
+	/** The listening to the window's active chat while this control is displayed. */
+	private Registration _activeSessionWatch = Registration.NONE;
+
+	/**
+	 * The window's active chat when this control was last hidden, <code>null</code> before it was
+	 * displayed: what is no news when it is displayed again.
+	 */
+	private String _activeWhenHidden;
+
 	private final ViewChannel _busyChannel;
+
+	/** The compiled {@link ChatConversationElement.Config#getWritable()}, <code>null</code> for none. */
+	private final QueryExecutor _writable;
 
 	/** The account's chat list, as the browser is told it. */
 	private final SessionListWatch _sessions;
@@ -195,6 +257,12 @@ public class ChatConversationControl extends ChatControl {
 	/** Whether {@link #_offers} are offered now. */
 	private boolean _offering;
 
+	/**
+	 * State: the toolbar of the {@link Config#getCommands() commands} at the end of the head of the
+	 * transcript; absent without commands.
+	 */
+	public static final String HEADER_COMMANDS = "headerCommands";
+
 	/** The dock this conversation is in, <code>null</code> outside a dock. */
 	private ChatDockScope _dock;
 
@@ -203,8 +271,10 @@ public class ChatConversationControl extends ChatControl {
 	 * {@link Config#getAgentCommands() agent commands} on its own.
 	 */
 	public ChatConversationControl(ViewContext context, Config config) {
-		this(context, config, ChatConversationElement.instantiateAgentCommands(
-			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
+		this(context, config,
+			ChatConversationElement.instantiateAgentCommands(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+				config),
+			HeaderCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
 	}
 
 	/**
@@ -212,8 +282,11 @@ public class ChatConversationControl extends ChatControl {
 	 *
 	 * @param agentCommands
 	 *        The commands instantiated from {@link Config#getAgentCommands()}, in their order.
+	 * @param headerCommands
+	 *        The commands instantiated from {@link Config#getCommands()}, in their order.
 	 */
-	public ChatConversationControl(ViewContext context, Config config, List<ViewCommand> agentCommands) {
+	public ChatConversationControl(ViewContext context, Config config, List<ViewCommand> agentCommands,
+			HeaderCommands headerCommands) {
 		// The element's own chat-id when it has one, otherwise the enclosing <chat>'s, otherwise
 		// "default".
 		super(context, blankToDefault(config.getReactElement(), "TLChatConversation"),
@@ -250,6 +323,7 @@ public class ChatConversationControl extends ChatControl {
 		putState("timestamp", Boolean.valueOf(actions.getTimestamp()));
 		List<String> host = actions.getHost();
 		putState("hostActions", host == null ? List.of() : List.copyOf(host));
+		writeHeaderCommands(context, headerCommands);
 
 		// Composer.
 		putState("promptImprovementEnabled", Boolean.valueOf(configuredImprover != null));
@@ -286,21 +360,23 @@ public class ChatConversationControl extends ChatControl {
 		putState("attachments", Boolean.valueOf(controls.getAttachments()));
 		putState("tracePicker", Boolean.valueOf(controls.getTracePicker()));
 
+		// The open conversation is what the channel holds. Without a configured one, the element keeps
+		// a channel of its own, which the server keeps over a reload of the page as well.
 		ChannelRef inputRef = config.getInput();
-		// Whether a selection channel is wired. The browser distinguishes "no channel, the store is the
-		// source" from "channel wired but empty, which means a fresh conversation".
-		putState("hasInput", Boolean.valueOf(inputRef != null));
-		if (inputRef == null) {
-			_selection = null;
-			putState(SessionSelection.SELECTED, "");
-		} else {
-			ViewChannel input = context.resolveChannel(inputRef);
-			_selection = new SessionSelection(input, this::putState, ChatConversationControl::currentPerson);
-			ViewChannel.ChannelListener listener = _selection.listener();
-			input.addListener(listener);
-			addCleanupAction(() -> input.removeListener(listener));
-			_selection.apply();
-		}
+		ViewChannel input =
+			inputRef == null ? new DefaultViewChannel(INTERNAL_INPUT) : context.resolveChannel(inputRef);
+		Expr writable = config.getWritable();
+		_writable = writable == null ? null : QueryExecutor.compile(writable);
+		_selection = new SessionSelection(input, this::putState, ChatConversationControl::currentPerson,
+			this::writeReadOnly);
+		ViewChannel.ChannelListener listener = _selection.listener();
+		input.addListener(listener);
+		addCleanupAction(() -> input.removeListener(listener));
+		_selection.apply();
+		// A chat the window switches to on the server - one a command of the page started - is opened
+		// here, while this control is displayed, and when it is displayed again.
+		addDetachListener(this::stopWatchingActiveSession);
+		addCleanupAction(this::stopWatchingActiveSession);
 
 		// The chats of the account, which the conversation's header and the App rail read their titles
 		// from: written with every render, and again whenever they change (#596).
@@ -312,10 +388,18 @@ public class ChatConversationControl extends ChatControl {
 		// What a conversation started here is about: offered to the chat while this control offers
 		// the agent anything (offersToAgent), and read by the request that creates the conversation,
 		// before its first message is sent.
+		// What a conversation about it offers is what an empty chat offers, and follows the channel.
 		ChannelRef subjectRef = config.getSubject();
 		if (subjectRef != null) {
 			ViewChannel subject = context.resolveChannel(subjectRef);
 			offerToAgent(() -> binding().offerSubject(subject), () -> binding().withdrawSubject(subject));
+			ViewChannel.ChannelListener featuresListener =
+				(sender, oldValue, newValue) -> writeSubjectFeatures(newValue);
+			subject.addListener(featuresListener);
+			addCleanupAction(() -> subject.removeListener(featuresListener));
+			writeSubjectFeatures(subject.get());
+		} else {
+			writeSubjectFeatures(null);
 		}
 
 		ChannelRef busyRef = config.getBusy();
@@ -424,9 +508,52 @@ public class ChatConversationControl extends ChatControl {
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
 		_sessions.write();
+		writeReadOnly(_selection.selected());
 		Person person = signedInPerson();
 		putState(STATE_CAPABILITIES, person == null ? ChatCapabilitiesResponse.create()
 			: ChatCapabilities.build(person, binding().tracker().getPromptImproverAgentName()));
+	}
+
+	/**
+	 * Writes {@link #STATE_SUBJECT_FEATURES} for the given value of the subject channel.
+	 *
+	 * @param subjectValue
+	 *        The channel's value; no single object (see {@link ChatViewBinding#singleObject(Object)})
+	 *        is no subject.
+	 */
+	private void writeSubjectFeatures(Object subjectValue) {
+		TLObject subject = ChatViewBinding.singleObject(subjectValue);
+		putState(STATE_SUBJECT_FEATURES, ChatTranscripts.featuresDto(subjectFeatures(subject)));
+	}
+
+	private static BackendFeatures subjectFeatures(TLObject subject) {
+		if (subject == null) {
+			return BackendFeatures.INTERNAL;
+		}
+		try {
+			return ConversationBackendService.featuresFor(subject.tType());
+		} catch (RuntimeException ex) {
+			// The send asks the resolvers again and fails there, where the user is told; showing the
+			// chat must not break on it.
+			Logger.warn("Could not ask what a conversation about " + subject.tHandle().getObjectName().toExternalForm()
+				+ " offers.", ex, ChatConversationControl.class);
+			return BackendFeatures.INTERNAL;
+		}
+	}
+
+	/**
+	 * Writes {@link #STATE_READ_ONLY} for the given session, the one the conversation shows.
+	 *
+	 * @param session
+	 *        The session shown, <code>null</code> for a new conversation.
+	 */
+	private void writeReadOnly(TLObject session) {
+		putState(STATE_READ_ONLY, Boolean.valueOf(session != null && !mayWrite(currentPerson(), session)));
+	}
+
+	@Override
+	protected boolean isWritable(TLObject session) {
+		return _writable == null || SearchExpression.isTrue(_writable.execute(session));
 	}
 
 	/**
@@ -440,9 +567,8 @@ public class ChatConversationControl extends ChatControl {
 	@Override
 	protected void onAttach() {
 		super.onAttach();
-		if (_selection != null) {
-			_selection.apply();
-		}
+		_selection.apply();
+		watchActiveSession();
 		reapply(_agentChannel, this::applyAgentFromChannel);
 		reapply(_modelChannel, this::applyModelFromChannel);
 		reapply(_effortChannel, this::applyEffortFromChannel);
@@ -456,6 +582,27 @@ public class ChatConversationControl extends ChatControl {
 	private static void reapply(ViewChannel channel, Consumer<Object> apply) {
 		if (channel != null) {
 			apply.accept(channel.get());
+		}
+	}
+
+	/**
+	 * Follows the window's active chat from now on, and opens the one the window switched to while
+	 * this control was hidden.
+	 */
+	private void watchActiveSession() {
+		_activeSessionWatch.dispose();
+		TaskProgressTracker tracker = binding().tracker();
+		_activeSessionWatch = tracker.addActiveSessionListener((sessionId, owner) -> _selection.adopt(sessionId));
+		String active = tracker.getActiveSessionId();
+		if (active != null && !active.equals(_activeWhenHidden)) {
+			_selection.adopt(active);
+		}
+	}
+
+	private void stopWatchingActiveSession() {
+		if (_activeSessionWatch.isActive()) {
+			_activeSessionWatch.dispose();
+			_activeWhenHidden = binding().tracker().getActiveSessionId();
 		}
 	}
 
@@ -480,8 +627,8 @@ public class ChatConversationControl extends ChatControl {
 	 *
 	 * <p>
 	 * This makes the {@code input} channel two-way: the conversation follows a selection and writes its
-	 * own session back when the store creates one (first send) or restores one (reload). It replaces the
-	 * former separate {@code <chat-session-binding/>}. Empty id clears the channel - a fresh conversation
+	 * own session back when the store creates one (first send) or opens one (a pick from its rail).
+	 * Empty id clears the channel - a fresh conversation
 	 * that has not persisted a session yet.
 	 * </p>
 	 *
@@ -492,17 +639,15 @@ public class ChatConversationControl extends ChatControl {
 	 * </p>
 	 *
 	 * @param args
-	 *        {@code id} is the owned chat session id, or empty to clear.
+	 *        {@link #ARG_PUBLISHED_ID} is the id of a chat the account may read, or empty to clear.
 	 */
-	@ReactCommandHandler(value = "publishSession", params = {
-		@ReactParam(name = "id", type = "string", description = "Owned chat session id, or empty to clear.")
+	@ReactCommandHandler(value = CMD_PUBLISH_SESSION, params = {
+		@ReactParam(name = ARG_PUBLISHED_ID, type = "string", description = "Id of a readable chat session, or empty to clear.")
 	})
 	public void publishSession(Map<String, Object> args) {
-		String id = args == null ? "" : String.valueOf(args.getOrDefault("id", "")).trim();
-		TLObject session = id.isEmpty() ? null : ChatSessionIds.ownedSession(id, currentPerson());
-		if (_selection == null) {
-			return;
-		}
+		String id = args == null ? "" : String.valueOf(args.getOrDefault(ARG_PUBLISHED_ID, "")).trim();
+		TLObject session =
+			id.isEmpty() ? null : ChatSessionIds.accessibleSession(id, currentPerson(), SimpleBoundCommandGroup.READ);
 		_selection.publish(id, session);
 	}
 
@@ -815,8 +960,8 @@ public class ChatConversationControl extends ChatControl {
 	 * {@code <chat-dock>} only while that dock is open.
 	 *
 	 * <p>
-	 * A closed dock keeps its content displayed - hidden, so that the rail's badges and the browser
-	 * store follow the conversation - but nobody sees it. One conversation has one set of
+	 * A closed dock keeps its content displayed - hidden, so that the browser store follows the
+	 * conversation - but nobody sees it. One conversation has one set of
 	 * registrations on its {@link ChatViewBinding}, and the allow list of {@code present} is the
 	 * union of the window's displayed channels, so a closed dock that offered its pane would take the
 	 * tables of a page showing the same conversation, the last one attached winning.
@@ -1198,5 +1343,21 @@ public class ChatConversationControl extends ChatControl {
 			return flag.booleanValue();
 		}
 		return value != null && Boolean.parseBoolean(String.valueOf(value));
+	}
+
+	/**
+	 * Puts the {@link Config#getCommands() commands} as a toolbar into the head of the transcript.
+	 */
+	private void writeHeaderCommands(ViewContext context, HeaderCommands headerCommands) {
+		if (headerCommands.commands().isEmpty()) {
+			return;
+		}
+		List<ViewCommandModel> models =
+			ViewCommands.buildCommandModels(context, headerCommands.commands(), headerCommands.configs());
+		ViewCommands.registerLifecycle(context, models, this);
+		ReactToolbarControl toolbar = ToolbarBuilder.buildLive(context, new CommandScope(models),
+			List.of(CommandPlacement.TOOLBAR, CommandPlacement.BUTTON_BAR), CommandCliqueService.getInstance(),
+			ButtonDisplayMode.ICON_ONLY);
+		putState(HEADER_COMMANDS, toolbar);
 	}
 }

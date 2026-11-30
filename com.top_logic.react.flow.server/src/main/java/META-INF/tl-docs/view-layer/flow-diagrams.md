@@ -1,5 +1,5 @@
 ---
-description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle), the context menu of a diagram through <context-menu input="..."> on the selection channel, and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
+description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle, empty-area-selection for the object a click on the empty area selects), the context menu of a diagram through <context-menu input="..."> on the selection channel, dropping table rows or tree nodes onto a diagram (<drop target="node|diagram"> with x / y / x-as / y-as, reactFlowDropRegion, FlowDiagramControl.setDropTarget, Widget.dropTarget, nodeAt), and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
 order: 75
 ---
 
@@ -13,6 +13,7 @@ order: 75
 - **`createChart`** is the script, usually written as element content in a CDATA section. It uses the inputs as variables without declaring them (`$product`; a script starting with a parameter declaration such as `product -> …` is a configuration error), sees each handler of `handlers` as the variable named like the handler (`$onClick`), and returns a diagram created with `reactFlowChart(root: …)`. A box returned instead of a diagram becomes the root of a diagram; any other result is an empty diagram. Always configure it: the default expression does not name a function of this module.
 - **`selection`** names a channel the diagram shares its selection through, in both directions (see [selection](#selection) below).
 - **`selection-mode`** is `single` (the default) or `multi`, as for a table: whether the user may select one element at a time or any number of them. It applies to every diagram the script builds.
+- **`empty-area-selection`** is an optional script computing the object the empty area of the diagram stands for, which the `selection` channel receives when the user leaves no element selected (see [the empty area](#the-empty-area) below).
 
 The diagram is built when the element is displayed and built anew whenever one of the input channels takes a new value; the script runs again as a whole. A mutation that changes what the diagram shows without changing an input - an action editing the displayed module - therefore rebuilds the diagram only through an input of its own: the model editor (`com.top_logic.dev.tools`) declares a `reload` channel as a second input and writes `now()` into it after each change.
 
@@ -58,7 +59,11 @@ A diagram always fills the space its container offers (it takes part in the fill
 
 A label that should stay readable while a long span is scrolled partly out of view goes into `reactFlowSticky`: like `position: sticky` in CSS, the box takes the whole width of the span and keeps its content at the left edge of the visible time range, at most until the content ends at the end of the span. Borders and backgrounds around it stay in place, e.g. the year cell of a frozen calendar row `reactFlowGanttSpan(…, box: reactFlowBorder(reactFlowSticky(reactFlowText("2026"))))`. It works in the header and data rows of a Gantt chart; a `reactFlowLod` in its content chooses its variant by the width of the whole span. A text that may be longer than its span is given `reactFlowText(…, ellipsis: true)`: it is then cut to the width of the span and ends with "…", and the full text shows as tooltip, like `text-overflow: ellipsis` in CSS; this works for every text that gets less width than it needs, inside `reactFlowSticky` or not. To center a label vertically in a bar that is higher than the text, wrap it in `reactFlowAlign(…, hAlign: "strech", vAlign: "middle")`.
 
-A Gantt dependency (`reactFlowGanttEdge`) is a plain line unless it names connector symbols: `sourceSymbol` and `targetSymbol` take the values of `reactFlowGraphEdge` (`arrow`, `closedArrow`, `filledArrow`, `diamond`, `filledDiamond`) and are drawn pointing into the source and target item, in the stroke color and width the edge currently shows (the violated style while its constraint is violated), solid also for a dashed edge.
+A Gantt dependency (`reactFlowGanttEdge`) is a plain line unless it names connector symbols: `sourceSymbol` and `targetSymbol` take the values of `reactFlowGraphEdge` (`arrow`, `closedArrow`, `filledArrow`, `diamond`, `filledDiamond`) and are drawn pointing into the source and target item, in the stroke color and width the edge currently shows (the violated style while its dependency is violated), solid also for a dashed edge.
+
+A dependency is violated while its source endpoint lies after its target endpoint, whatever its `enforce` mode; the mode only decides whether dragging is limited. Between non-adjacent rows, the horizontal segment of an edge runs in the gap next to the source row, on the side of the target row, so it does not cross the items of the rows in between; edges passing through the same gap with overlapping horizontal ranges run on separate lanes.
+
+Edges and decorations are colored by a color role of the user interface (`neutral`, `brand`, `error`, `warning`, `success`, `info`, `category-1` … `category-8`, the values of `ValueColor`, as for the colors of enumeration values): `strokeRole` and `violatedStrokeRole` of `reactFlowGanttEdge`, `colorRole` of `reactFlowGanttLineDeco` and `reactFlowGanttRangeDeco`. A role follows the theme and the dark mode; an exported SVG or PDF shows it in a fixed substitute color. Without any specification an edge is `neutral` and a violated edge `error`. A fixed color (`strokeColor`, `violatedStrokeColor`, `color`) takes precedence over the role. A decoration created without color and role keeps the default color of its function.
 
 A diagram larger than its space is scaled down to fit, never above 100 %, and the user pans it with the wheel or by dragging and zooms it with ctrl+wheel (ctrl+0 resets the zoom). `reactFlowChart(fixedView: true, …)` switches this off: the diagram stays unscaled at its origin, while an element with its own viewport keeps scrolling and zooming. Ctrl+wheel over a diagram never zooms the browser page, whether it is fixed or not. Use it for a diagram that is laid out to its space anyway, e.g. one showing only a Gantt chart below a title, as the Gantt schedule of `com.top_logic.demo.react` does (`WEB-INF/views/demo/gantt-schedule-demo.view.xml`).
 
@@ -71,6 +76,19 @@ A diagram element is selectable when the script makes it so: `reactFlowSelection
 - The channel then holds the user object of the selected element, the set of user objects for several, and no value for none.
 - A value written to the channel by another element - a row selected in a table over the same objects - marks every element carrying that user object. A value no element of the diagram carries is shown as no selection and is left on the channel.
 - An element without a user object takes no part in the shared selection.
+
+### The empty area
+
+By default, a click on the empty area of the diagram clears the selection: the channel holds no value. A diagram displaying one object - the module of a class diagram, the product of a construction plan - lets the empty area stand for that object instead, so that a click beside the nodes selects it and the commands of that object apply:
+
+```xml
+<flow-diagram inputs="selectedModule as module" selection="selectedPart"
+    empty-area-selection="$module">
+  ...
+</flow-diagram>
+```
+
+The script sees the same variables as `createChart` (the inputs, followed by the handlers) and is evaluated at the moment of the click. Its result is written whenever the user leaves no element of the diagram selected: a plain click on the empty area, a right-click on it (see [context menu](#context-menu)), and a ctrl-click giving up the last selected element. A result of `null` clears the selection as without the option. A form with unsaved input bound to the channel is asked about its changes first, and a refusal keeps the selected element, as for a click on a node. Only the user's action writes the object: a rebuilt diagram that no longer contains the selected element writes no value, as described above. The object usually has no element in the diagram, so the diagram shows no selection while the channel holds it (`DiagramSelectionBinding.noSelectionValue()`, `SelectionChannelBinding.noSelectionValue()`).
 
 Rebuilding the diagram drops its selection, so a form with unsaved input bound to the selection channel is asked about its changes before an input of the diagram is written (see [unsaved changes](doc:view-layer/forms#unsaved-changes-are-asked-before-a-channel-write-transitively)).
 
@@ -93,9 +111,36 @@ Before the menu opens, the right-click adjusts the selection the menu acts on (`
 
 - On an element outside the selection, that element is selected alone - like a click without a modifier, so the selected objects the diagram does not display are given up as well.
 - On a selected element, the selection stays as it is, also a selection of several elements, and the menu acts on all of them.
-- On the empty area, the selection is cleared: commands that need an object are not executable, commands without one are.
+- On the empty area, the selection is cleared: commands that need an object are not executable, commands without one are. With `empty-area-selection`, the channel receives the object the empty area stands for instead, and the menu acts on it.
 
 A modifier key does not change this: a right-click never adds to the selection. A form with unsaved input bound to the selection channel is asked about its changes before the selection changes, as for a click. The client reports the right-click before the menu region asks for the menu, both through the command channel of the page, so the menu always opens on the adjusted selection.
+
+## Drag and drop onto a diagram
+
+A `<flow-diagram>` declares `<drop>` exactly as a [table](doc:view-layer/tables#drag-and-drop-of-table-rows) does and takes part in the same protocol: rows of a table, nodes of a tree or cards of a board are dropped onto it (`FlowDropConfig`, the shared `DropConfig`). `target` is `diagram` (default) or `node`:
+
+| `target` | applies | arguments | renamed by |
+|---|---|---|---|
+| `diagram` | on the free area of the diagram | `objects`, `target` (always `null`), `x`, `y`: the point relative to the origin of the diagram | `as`, `target-as`, `x-as`, `y-as` |
+| `node` | onto the node under the pointer | `objects`, `target`: the user object of the node, `x`, `y`: the point relative to its upper left corner | `as`, `target-as`, `x-as`, `y-as` |
+
+- **The node** a drop is made onto is the innermost box under the pointer that is a drop region (`reactFlowDropRegion`) or has a user object; its user object is the `target`. A drop region without a user object stands for the diagram as a whole - a way to keep a part of a diagram from being dropped onto. Beside such boxes, the drop is made on the diagram.
+- **The point** is in diagram units, independent of zoom and scrolling, so an action can create a node exactly where the drop was made, e.g. a `reactFlowPosition(x: ..., y: ...)` inside a `reactFlowFloating` root, whose origin is the diagram's origin. `refuse-if` sees the point as well.
+- A `diagram` drop applies only on the free area where a `node` drop is declared for the dragged kind; without one, it applies anywhere on the diagram, the point then relative to the diagram's origin also over a node. A `node` drop refusing a drop does not hand it to the `diagram` drop: the place is one or the other.
+- While a drag hovers the diagram, the node under the pointer is framed, or the diagram as a whole, and a refusal is shown at the pointer with its reason (`dropProbe`, asked once per drag, node and square of 10 diagram units).
+
+```xml
+<flow-diagram observed-types="test.flowchart:FlowNode">
+  <createChart>reactFlowChart(root: reactFlowFloating(contents: ... reactFlowPosition(x: ..., y: ..., userObject: $s, content: ...)))</createChart>
+  <drop accept="flowStep" as="steps" target="diagram">
+    <with-transaction>
+      <execute-script function="$steps.foreach(s -> { $s.set(`test.flowchart:FlowNode#x`, $x); $s.set(`test.flowchart:FlowNode#y`, $y); })"/>
+    </with-transaction>
+  </drop>
+</flow-diagram>
+```
+
+**Underneath**: the user object of a widget never reaches the client, so the server tells it which widgets have one - the derived flag `Widget.dropTarget`, which `FlowDiagramControl` brings up to date before it serializes the diagram and before it sends a patch, so a user object set later reaches the client. The GWT control answers `nodeAt(clientX, clientY, findNode)` - the client-side ID of the node, the point through the inverse `getScreenCTM()` of the SVG minus the origin of the node, and the node's place on the screen - and knows no drag and drop otherwise; `TLFlowDiagram.tsx` handles `dragover` and `drop` with the helpers of `tl-react-bridge` (`dragKindAccepted`, `dragModes`, `putDropPoint`, `DropHint`) and sends `drop` / `dropProbe` with the node as `targetKey` and the point as `x` / `y`. `FlowDiagramControl.setDropTarget(…)` takes any `DropTarget`; a recorded drop names its node by the key of the node's user object.
 
 ## Drawing rule for diagram elements
 

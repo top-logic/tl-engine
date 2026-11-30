@@ -7,7 +7,7 @@
 			an invoice a read tool showed the model is put on the run's reading list as one of these
 			kinds, by its type; the reader is shown the label.
 		-->
-		<config service-class="com.top_logic.tl.ai.core.citation.CitationKinds">
+		<config service-class="com.top_logic.ai.core.citation.CitationKinds">
 			<instance>
 				<kinds>
 					<kind name="event"
@@ -69,7 +69,7 @@
 			than two reading tool calls runs two of them at a time; the log says at the first such
 			batch "Parallel tool calls are bounded to 2 at a time".
 		-->
-		<config service-class="com.top_logic.tl.ai.core.agent.AgentRuntimeService">
+		<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
 			<instance>
 				<capacity
 					chat-workers="1"
@@ -79,12 +79,14 @@
 		</config>
 
 		<!--
-			The database of this application was created before it had migrations of its own. The
-			minimum module makes the migrations of "tl-ai-demo" run on such a database instead of
-			being skipped as migrations of a module new to the application.
+			The database of this application was created before it had migrations of its own, and
+			before "tl-bpe-app", "tl-security-auth-pac4j", "tl-layout-view", "tl-ai-mcp-server" and
+			"tl-ai-views" became migration modules. The minimum modules make the migrations of these
+			modules run on such a database instead of being skipped as migrations of a module new to
+			the application.
 		-->
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
-			<instance minimum-modules="tl-ai-demo">
+			<instance minimum-modules="tl-bpe-app, tl-security-auth-pac4j, tl-layout-view, tl-ai-mcp-server, tl-ai-views, tl-ai-demo">
 				<modules>
 					<module name="tl-ai-demo" />
 				</modules>
@@ -131,7 +133,7 @@
 			that file is on this application's configuration load path (see
 			TestBrowserToolsServiceDemoConfig).
 		-->
-		<config service-class="com.top_logic.tl.ai.browser.BrowserToolsService">
+		<config service-class="com.top_logic.ai.browser.BrowserToolsService">
 			<instance allowed-domains="quotes.toscrape.com" />
 		</config>
 

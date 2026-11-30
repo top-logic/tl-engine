@@ -22,22 +22,25 @@ import java.util.regex.Pattern;
 import com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent;
 import com.top_logic.ai.chat.api.messages.ApprovalResolvedEvent;
 import com.top_logic.ai.chat.api.messages.CompactionStartedEvent;
-import com.top_logic.ai.chat.api.messages.ContextCompositionEvent;
 import com.top_logic.ai.chat.api.messages.ConnectedEvent;
+import com.top_logic.ai.chat.api.messages.ContextCompositionEvent;
 import com.top_logic.ai.chat.api.messages.DelegationEventWrapper;
 import com.top_logic.ai.chat.api.messages.HeartbeatEvent;
-import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.api.messages.LeadWakesExhaustedEvent;
 import com.top_logic.ai.chat.api.messages.LeadWokenEvent;
-import com.top_logic.ai.chat.api.messages.WokenSubagent;
+import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ModelSwitchedEvent;
-import com.top_logic.ai.chat.api.messages.RetryScheduledEvent;
 import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
+import com.top_logic.ai.chat.api.messages.RetryScheduledEvent;
 import com.top_logic.ai.chat.api.messages.RunCompletedEvent;
 import com.top_logic.ai.chat.api.messages.RunStartedEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
+import com.top_logic.ai.chat.api.messages.SubagentMessageDto;
+import com.top_logic.ai.chat.api.messages.SubagentMessagesReadEvent;
+import com.top_logic.ai.chat.api.messages.SubagentStatusEvent;
+import com.top_logic.ai.chat.api.messages.TaskUpdateEvent;
 import com.top_logic.ai.chat.api.messages.TextDeltaEvent;
 import com.top_logic.ai.chat.api.messages.ThinkingDeltaEvent;
 import com.top_logic.ai.chat.api.messages.TokenUsageDto;
@@ -46,13 +49,10 @@ import com.top_logic.ai.chat.api.messages.ToolDeniedEvent;
 import com.top_logic.ai.chat.api.messages.ToolFailedEvent;
 import com.top_logic.ai.chat.api.messages.ToolStartedEvent;
 import com.top_logic.ai.chat.api.messages.TransactionCommittedEvent;
-import com.top_logic.ai.chat.api.messages.SubagentMessageDto;
-import com.top_logic.ai.chat.api.messages.SubagentMessagesReadEvent;
-import com.top_logic.ai.chat.api.messages.SubagentStatusEvent;
-import com.top_logic.ai.chat.api.messages.TaskUpdateEvent;
 import com.top_logic.ai.chat.api.messages.TransactionRolledBackEvent;
 import com.top_logic.ai.chat.api.messages.TurnCompletedEvent;
 import com.top_logic.ai.chat.api.messages.TurnStartedEvent;
+import com.top_logic.ai.chat.api.messages.WokenSubagent;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -60,24 +60,25 @@ import com.top_logic.ai.chat.layout.Chat;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.tool.api.json.JsonEscape;
+import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.protocol.PatchEvent;
-import com.top_logic.model.TLObject;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
-import com.top_logic.tl.ai.core.agent.approval.ApprovalMode;
-import com.top_logic.tl.ai.core.agent.approval.UserInteractionRequest;
-import com.top_logic.tl.ai.core.agent.approval.UserInteractionStore;
-import com.top_logic.basic.Logger;
-import com.top_logic.tl.ai.core.agent.event.AgentEvent;
-import com.top_logic.tl.ai.core.cost.CostConversion;
-import com.top_logic.tl.ai.core.execution.model.AgentSession;
-import com.top_logic.tl.ai.core.cost.Money;
-import com.top_logic.tl.ai.core.agent.subagent.SubagentInbox;
-import com.top_logic.tl.ai.core.agent.subagent.SubagentNews;
-import com.top_logic.tl.ai.core.message.TokenUsage;
-import com.top_logic.tl.ai.tool.api.json.JsonEscape;
+import com.top_logic.model.TLObject;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.agent.subagent.SubagentInbox;
+import com.top_logic.ai.core.agent.subagent.SubagentNews;
+import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.cost.Money;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.message.TokenUsage;
 
 /**
  * Push-based implementation of {@link ChatEventHandler} that writes the chat's frames onto the
@@ -459,9 +460,11 @@ public class ChatSSEHandler implements ChatEventHandler {
 			return null;
 		}
 		try {
-			TLObject session = ChatHistoryService.findOwnedSessionById(sessionId, owner);
+			TLObject session = ChatHistoryService.findAccessibleSession(sessionId, owner, SimpleBoundCommandGroup.READ);
 			ConversationBackend backend =
-				session instanceof AgentSession agentSession ? ConversationBackendService.backendFor(agentSession) : null;
+				session instanceof AgentSession agentSession
+					? ConversationBackendService.backendFor(agentSession.getSubject())
+					: null;
 			return backend == null ? null : Integer.valueOf(backend.contextWindow());
 		} catch (RuntimeException ex) {
 			Logger.warn("Could not ask which backend answers chat " + sessionId + ".", ex, ChatSSEHandler.class);
@@ -603,7 +606,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 		// Heartbeat if no activity for 15s - into a stream that is read. A queue that still holds what
 		// it could not write has no browser on it: the browser attaches again when it misses the
 		// heartbeat, and a page that is gone would collect one more heartbeat every 15 s until its
-		// session ends (Pietro #738).
+		// session ends.
 		long now = System.currentTimeMillis();
 		if (now - _lastActivityTime > HEARTBEAT_INTERVAL_MS && _queue.pendingEventCount() == 0) {
 			sendHeartbeat();
@@ -992,7 +995,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 	}
 
 	private int usedTokens() {
-		com.top_logic.tl.ai.core.memory.ConversationMemory memory = _tracker.getConversationMemory();
+		com.top_logic.ai.core.memory.ConversationMemory memory = _tracker.getConversationMemory();
 		return memory == null ? 0 : memory.estimateTokens();
 	}
 
@@ -1001,7 +1004,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 		if (backendWindow != null) {
 			return backendWindow.intValue();
 		}
-		com.top_logic.tl.ai.core.memory.ConversationMemory memory = _tracker.getConversationMemory();
+		com.top_logic.ai.core.memory.ConversationMemory memory = _tracker.getConversationMemory();
 		return memory == null ? 0 : memory.contextWindowTokens();
 	}
 

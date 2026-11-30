@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.button;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
@@ -62,6 +63,19 @@ public interface CommandModel {
 	}
 
 	/**
+	 * The badge at the command's button - a count or a dot saying that something waits for the
+	 * command -, or {@code null} for none.
+	 *
+	 * <p>
+	 * A change of the badge is reported like any other change of the model's state. Returns
+	 * {@code null} by default.
+	 * </p>
+	 */
+	default BadgeDisplay getBadge() {
+		return null;
+	}
+
+	/**
 	 * Whether the command is currently executable.
 	 */
 	boolean isExecutable();
@@ -81,6 +95,18 @@ public interface CommandModel {
 	 * </p>
 	 */
 	default boolean isActive() {
+		return false;
+	}
+
+	/**
+	 * Whether the command is a toggle, which is either {@link #isActive() active} or not.
+	 *
+	 * <p>
+	 * The button of a toggle reports whether it is pressed or not, e.g. a button opening and closing
+	 * a panel; the button of another command reports only while it is active.
+	 * </p>
+	 */
+	default boolean isToggle() {
 		return false;
 	}
 

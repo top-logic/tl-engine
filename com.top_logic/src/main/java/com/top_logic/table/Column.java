@@ -5,6 +5,7 @@
  */
 package com.top_logic.table;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -82,7 +83,8 @@ public interface Column<R, V> {
 	 * <p>
 	 * The default implementation takes the text from the {@link #renderCell(Object) rendered
 	 * cell content}, so the search finds what the user sees: the
-	 * {@link CellContent.Text} and {@link CellContent.Labeled} variants carry text, while
+	 * {@link CellContent.Text}, {@link CellContent.Labeled} and {@link CellContent.Placeholder}
+	 * variants carry text, while
 	 * {@link CellContent.Editable}, {@link CellContent.Raw} and {@link CellContent.Empty}
 	 * carry none - a column rendering those never matches a search. A column that can produce
 	 * its text more cheaply than by rendering, or that renders a bespoke control over a
@@ -97,6 +99,9 @@ public interface Column<R, V> {
 		if (content instanceof CellContent.Labeled labeled) {
 			return labeled.text();
 		}
+		if (content instanceof CellContent.Placeholder placeholder) {
+			return placeholder.text();
+		}
 		return null;
 	}
 
@@ -109,8 +114,46 @@ public interface Column<R, V> {
 
 	/**
 	 * The filter capability, or empty if the column is not filterable.
+	 *
+	 * <p>
+	 * A column offering a single kind of filter overrides this method. A column offering several
+	 * kinds overrides {@link #filters()} and answers its first one here.
+	 * </p>
 	 */
 	default Optional<ColumnFilter<V>> filter() {
+		return Optional.empty();
+	}
+
+	/**
+	 * The kinds of filter this column offers, empty if the column is not filterable.
+	 *
+	 * <p>
+	 * The column is filtered by one of them at a time, the one its {@link ColumnFilterState}
+	 * names; a plain {@link FilterState} is one of the first. Their {@link ColumnFilter#kind()
+	 * kinds} are unique within the list. The default is the single {@link #filter()}.
+	 * </p>
+	 */
+	default List<ColumnFilter<V>> filters() {
+		Optional<ColumnFilter<V>> filter = filter();
+		return filter.isPresent() ? List.of(filter.get()) : List.of();
+	}
+
+	/**
+	 * The filter of the given {@link ColumnFilter#kind() kind}, or empty if this column offers no
+	 * such filter.
+	 *
+	 * @param kind
+	 *        The kind of filter, {@code null} for the {@link #filter() first} one.
+	 */
+	default Optional<ColumnFilter<V>> filter(String kind) {
+		if (kind == null) {
+			return filter();
+		}
+		for (ColumnFilter<V> filter : filters()) {
+			if (filter.kind().equals(kind)) {
+				return Optional.of(filter);
+			}
+		}
 		return Optional.empty();
 	}
 
@@ -187,6 +230,19 @@ public interface Column<R, V> {
 	 * </p>
 	 */
 	default boolean pinnedEnd() {
+		return false;
+	}
+
+	/**
+	 * Whether a value is required in every cell of this column the user edits, so that its heading
+	 * marks the column as mandatory.
+	 *
+	 * <p>
+	 * Only a column that edits its cells can require a value. A value that is required in some rows
+	 * only is marked at the input of the cell, not at the heading.
+	 * </p>
+	 */
+	default boolean required() {
 		return false;
 	}
 
@@ -277,6 +333,27 @@ public interface Column<R, V> {
 	 */
 	default Optional<CellExistence<R>> existence() {
 		return Optional.empty();
+	}
+
+	/**
+	 * The text the header row of a group shows in place of the value the group stands for when
+	 * the rows of the group have {@link #isNoValue(Object) no value} in this column.
+	 *
+	 * <p>
+	 * The default is the neutral {@link I18NConstants#EMPTY_GROUP}. A column whose missing value
+	 * means something to the user names it, e.g. "Not assigned" for a column of persons.
+	 * </p>
+	 */
+	default ResKey emptyGroupLabel() {
+		return I18NConstants.EMPTY_GROUP;
+	}
+
+	/**
+	 * Whether the given cell value shows nothing: no value at all, or an empty collection of a
+	 * column over several values.
+	 */
+	static boolean isNoValue(Object value) {
+		return value == null || value instanceof Collection<?> collection && collection.isEmpty();
 	}
 
 }

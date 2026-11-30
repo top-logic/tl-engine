@@ -20,6 +20,7 @@ import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.ColumnFilterState;
 import com.top_logic.table.ColumnOption;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.FilterCodec;
@@ -30,7 +31,6 @@ import com.top_logic.table.GroupSpec;
 import com.top_logic.table.MatchCounts;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
-import com.top_logic.table.NegatedFilterState;
 import com.top_logic.table.Row;
 import com.top_logic.table.RowHierarchy;
 import com.top_logic.table.RowKind;
@@ -47,6 +47,7 @@ import com.top_logic.table.TableViewListener;
 import com.top_logic.table.TableViewState;
 import com.top_logic.table.ViewStateStore;
 import com.top_logic.table.filter.TextFilterState;
+import com.top_logic.util.Resources;
 
 /**
  * Default {@link TableView}: composes a column model, a {@link RowSource} and a
@@ -62,7 +63,10 @@ public class DefaultTableView<R> implements TableView<R> {
 	/** JSON key of a column's inner {@link FilterState}, see {@link #filterCodec()}. */
 	private static final String STATE = "state";
 
-	/** JSON key marking a column's filter as {@link NegatedFilterState inverted}. */
+	/** JSON key of the {@link ColumnFilterState#kind() kind of filter} a column's filter state is of. */
+	private static final String KIND = "kind";
+
+	/** JSON key marking a column's filter as {@link ColumnFilterState#inverted() inverted}. */
 	private static final String INVERTED = "inverted";
 
 	private final Map<String, Column<R, ?>> _columns = new LinkedHashMap<>();
@@ -137,7 +141,9 @@ public class DefaultTableView<R> implements TableView<R> {
 	 * @param source
 	 *        The row source.
 	 * @param state
-	 *        The (mutable) view state.
+	 *        The (mutable) view state. A sort or grouping column it names that is not among the
+	 *        given columns - or a sort column that cannot be sorted by - is dropped from it, so
+	 *        that a column withheld from the user takes no effect.
 	 * @param store
 	 *        Where personalization (column order/widths/frozen/sort/grouping) is persisted, or
 	 *        {@code null} to disable persistence.
@@ -202,6 +208,10 @@ public class DefaultTableView<R> implements TableView<R> {
 			_columns.put(column.name(), column);
 		}
 		_source = source;
+		// A sort or grouping of the given state naming a column this table does not have - one
+		// withheld from the user, for instance - has no effect, neither now nor after a reset.
+		state.setSort(knownSort(state.getSort()));
+		state.setGrouping(knownGrouping(state.getGrouping()));
 		_state = state;
 		_defaults = state.copy();
 		_store = store;
@@ -382,6 +392,7 @@ public class DefaultTableView<R> implements TableView<R> {
 				column.filter().isPresent(),
 				frozen,
 				column.pinnedEnd(),
+				column.required(),
 				column.alignment(),
 				column.cssClass(),
 				column.aggregate().isPresent(),
@@ -822,7 +833,10 @@ public class DefaultTableView<R> implements TableView<R> {
 	/**
 	 * The content displaying what a group stands for: its value, rendered by the column the rows
 	 * are grouped by, so that the header shows the value exactly as that column's cells show it -
-	 * a classifier by its label, a date by its format.
+	 * a classifier by its label, a date by its format. A group of the rows that have
+	 * {@link Column#isNoValue(Object) no value} in the grouping column shows the column's
+	 * {@link Column#emptyGroupLabel() label of an empty group} as a {@link CellContent.Placeholder
+	 * placeholder}.
 	 */
 	private CellContent groupValue(Group<R> group) {
 		List<Object> values = group.key().values();
@@ -837,7 +851,11 @@ public class DefaultTableView<R> implements TableView<R> {
 		if (groupColumn == null) {
 			return CellContent.empty();
 		}
-		return renderValue(groupColumn, values.get(level));
+		Object value = values.get(level);
+		if (Column.isNoValue(value)) {
+			return CellContent.placeholder(Resources.getInstance().getString(groupColumn.emptyGroupLabel()));
+		}
+		return renderValue(groupColumn, value);
 	}
 
 	/**
@@ -857,14 +875,19 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	@Override
-	public ColumnFilter<?> columnFilter(String column) {
+	public List<? extends ColumnFilter<?>> columnFilters(String column) {
 		Column<R, ?> definition = _columns.get(column);
-		return definition == null ? null : definition.filter().orElse(null);
+		return definition == null ? List.of() : definition.filters();
 	}
 
 	@Override
 	public MatchCounts columnMatchCounts(String column) {
 		return _source.matchCounts(column);
+	}
+
+	@Override
+	public MatchCounts columnMatchCounts(String column, String kind) {
+		return _source.matchCounts(column, kind);
 	}
 
 	/**
@@ -886,12 +909,13 @@ public class DefaultTableView<R> implements TableView<R> {
 	 *
 	 * <p>
 	 * A grouped table shows the group values in the header rows in its first displayed column,
-	 * and usually hides the grouping column itself. Sorting that first column therefore orders
-	 * the groups in the same direction: when the grouping column is sortable and not sorted
-	 * itself, but the first displayed column is, the grouping column is put in front of the
-	 * user's sort with the direction of the first displayed column. This decides the direction of
-	 * the group order and leaves the order within a group as it is, since all members of a group
-	 * share the grouping value. The {@link TableViewState#getSort() sort of the state} stays the
+	 * and usually hides the grouping columns themselves. Sorting that first column therefore orders
+	 * the groups of every level in the same direction: when the first displayed column is sorted,
+	 * each grouping column that is sortable and not sorted itself is put in front of the user's
+	 * sort, in grouping order, with the direction of the first displayed column. This decides the
+	 * direction of the group order of its level and leaves the order within a group as it is,
+	 * since all members of a group share the grouping value. A grouping column the user sorts
+	 * itself orders its level in its own direction. The {@link TableViewState#getSort() sort of the state} stays the
 	 * user's sort.
 	 * </p>
 	 *
@@ -906,17 +930,21 @@ public class DefaultTableView<R> implements TableView<R> {
 		if (grouping.isEmpty() || order.isEmpty()) {
 			return new SortSpec(sort);
 		}
-		String groupColumn = grouping.get(0);
-		Column<R, ?> definition = _columns.get(groupColumn);
-		if (definition == null || definition.sort().isEmpty() || sortEntry(sort, groupColumn) != null) {
-			return new SortSpec(sort);
-		}
 		SortColumn firstColumnSort = sortEntry(sort, order.get(0));
 		if (firstColumnSort == null) {
 			return new SortSpec(sort);
 		}
-		List<SortColumn> result = new ArrayList<>(sort.size() + 1);
-		result.add(new SortColumn(groupColumn, firstColumnSort.ascending()));
+		List<SortColumn> result = new ArrayList<>(grouping.size() + sort.size());
+		for (String groupColumn : grouping) {
+			Column<R, ?> definition = _columns.get(groupColumn);
+			if (definition == null || definition.sort().isEmpty() || sortEntry(sort, groupColumn) != null) {
+				continue;
+			}
+			result.add(new SortColumn(groupColumn, firstColumnSort.ascending()));
+		}
+		if (result.isEmpty()) {
+			return new SortSpec(sort);
+		}
 		result.addAll(sort);
 		return new SortSpec(result);
 	}
@@ -941,8 +969,18 @@ public class DefaultTableView<R> implements TableView<R> {
 
 	// ---- commands ----
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws IllegalArgumentException
+	 *         If the given order names a column this table does not have. The table then keeps its
+	 *         order.
+	 */
 	@Override
 	public void sort(SortSpec spec) {
+		for (SortColumn sortColumn : spec.columns()) {
+			ColumnLogic.require(_columns, sortColumn.column());
+		}
 		_state.setSort(new ArrayList<>(spec.columns()));
 		pushOrder();
 		persist();
@@ -1123,7 +1161,7 @@ public class DefaultTableView<R> implements TableView<R> {
 		Map<String, FilterState> result = new LinkedHashMap<>();
 		for (Map.Entry<String, FilterState> entry : filter.filters().entrySet()) {
 			Column<R, ?> column = _columns.get(entry.getKey());
-			if (column != null && column.filter().isPresent()) {
+			if (column != null && column.filter(ColumnFilterState.kindOf(entry.getValue())).isPresent()) {
 				result.put(entry.getKey(), entry.getValue());
 			}
 		}
@@ -1142,6 +1180,11 @@ public class DefaultTableView<R> implements TableView<R> {
 	@Override
 	public int matchCount(NamedFilter filter) {
 		return _source.matchCount(filterSpec(applicableCriteria(filter), filter.search()));
+	}
+
+	@Override
+	public boolean isPersonalized() {
+		return _store != null && _id != null;
 	}
 
 	@Override
@@ -1206,8 +1249,18 @@ public class DefaultTableView<R> implements TableView<R> {
 		return null;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws IllegalArgumentException
+	 *         If the given grouping names a column this table does not have. The table then keeps
+	 *         its grouping.
+	 */
 	@Override
 	public void group(GroupSpec spec) {
+		for (String name : spec.columns()) {
+			ColumnLogic.require(_columns, name);
+		}
 		for (String name : spec.columns()) {
 			if (isPinnedEnd(name)) {
 				// A pinned column carries what acts on a row, not a value the rows are bucketed by.
@@ -1558,34 +1611,23 @@ public class DefaultTableView<R> implements TableView<R> {
 
 		_state.setFrozenCount(Math.min(persisted.getFrozenCount(), _state.getColumnOrder().size()));
 
-		List<SortColumn> sort = new ArrayList<>();
-		for (SortColumn sortColumn : persisted.getSort()) {
-			Column<R, ?> column = _columns.get(sortColumn.column());
-			if (column != null && column.sort().isPresent()) {
-				sort.add(sortColumn);
-			}
-		}
+		List<SortColumn> sort = knownSort(persisted.getSort());
 		// An empty persisted sort means the user never sorted this table, so the configured
 		// default order stays in effect.
 		if (!sort.isEmpty()) {
 			_state.setSort(sort);
 		}
 
-		List<String> groupColumns = new ArrayList<>();
-		for (String name : persisted.getGrouping().columns()) {
-			if (_columns.containsKey(name)) {
-				groupColumns.add(name);
-			}
-		}
+		GroupSpec grouping = knownGrouping(persisted.getGrouping());
 		// An empty persisted grouping means the user never grouped this table, so the configured
 		// initial grouping stays in effect. The constructor tells the source about the outcome.
-		if (!groupColumns.isEmpty()) {
-			_state.setGrouping(new GroupSpec(groupColumns));
+		if (!grouping.columns().isEmpty()) {
+			_state.setGrouping(grouping);
 		}
 
 		for (Map.Entry<String, FilterState> entry : persisted.getFilters().entrySet()) {
 			Column<R, ?> column = _columns.get(entry.getKey());
-			if (column != null && column.filter().isPresent()) {
+			if (column != null && column.filter(ColumnFilterState.kindOf(entry.getValue())).isPresent()) {
 				_state.getFilters().put(entry.getKey(), entry.getValue());
 			}
 		}
@@ -1598,6 +1640,33 @@ public class DefaultTableView<R> implements TableView<R> {
 		if (!_state.getFilters().isEmpty() || _state.getSearch() != null) {
 			applyFilter();
 		}
+	}
+
+	/**
+	 * The given sort without the columns this table does not have or that cannot be sorted by.
+	 */
+	private List<SortColumn> knownSort(List<SortColumn> sort) {
+		List<SortColumn> result = new ArrayList<>(sort.size());
+		for (SortColumn sortColumn : sort) {
+			Column<R, ?> column = _columns.get(sortColumn.column());
+			if (column != null && column.sort().isPresent()) {
+				result.add(sortColumn);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The given grouping without the columns this table does not have.
+	 */
+	private GroupSpec knownGrouping(GroupSpec grouping) {
+		List<String> result = new ArrayList<>(grouping.columns().size());
+		for (String name : grouping.columns()) {
+			if (_columns.containsKey(name)) {
+				result.add(name);
+			}
+		}
+		return result.size() == grouping.columns().size() ? grouping : new GroupSpec(result);
 	}
 
 	/**
@@ -1632,27 +1701,41 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	/**
-	 * A {@link FilterCodec} bridging this view's columns: it delegates a column's inner state to its
-	 * {@link ColumnFilter#toJson(FilterState) filter} and handles {@link NegatedFilterState
-	 * inversion} generically.
+	 * A {@link FilterCodec} bridging this view's columns: it delegates a column's inner state to the
+	 * {@link ColumnFilter#toJson(FilterState) filter} of its kind and stores the
+	 * {@link ColumnFilterState#kind() kind} and the {@link ColumnFilterState#inverted() inversion}
+	 * generically.
+	 *
+	 * <p>
+	 * A stored state without {@link #KIND} - the form a state of a column with a single kind of
+	 * filter was stored in - is read by the kinds of filter of the column in their order: the
+	 * first kind whose {@link ColumnFilter#fromJson(Object)} accepts it is the kind of the restored
+	 * state. A state naming a kind the column does not have is not restored.
+	 * </p>
 	 */
 	private FilterCodec filterCodec() {
 		return new FilterCodec() {
 			@Override
 			public Object toJson(String column, FilterState state) {
-				ColumnFilter<?> filter = columnFilter(column);
+				Column<R, ?> definition = _columns.get(column);
+				if (definition == null) {
+					return null;
+				}
+				String kind = ColumnFilterState.kindOf(state);
+				ColumnFilter<?> filter = definition.filter(kind).orElse(null);
 				if (filter == null) {
 					return null;
 				}
-				boolean inverted = state instanceof NegatedFilterState;
-				FilterState inner = inverted ? ((NegatedFilterState) state).inner() : state;
-				Object innerJson = filter.toJson(inner);
+				Object innerJson = filter.toJson(ColumnFilterState.innerOf(state));
 				if (innerJson == null) {
 					return null;
 				}
 				Map<String, Object> result = new LinkedHashMap<>();
+				if (kind != null) {
+					result.put(KIND, kind);
+				}
 				result.put(STATE, innerJson);
-				if (inverted) {
+				if (ColumnFilterState.isInverted(state)) {
 					result.put(INVERTED, Boolean.TRUE);
 				}
 				return result;
@@ -1660,15 +1743,33 @@ public class DefaultTableView<R> implements TableView<R> {
 
 			@Override
 			public FilterState fromJson(String column, Object json) {
-				ColumnFilter<?> filter = columnFilter(column);
-				if (filter == null || !(json instanceof Map<?, ?> map)) {
+				Column<R, ?> definition = _columns.get(column);
+				if (definition == null || !(json instanceof Map<?, ?> map)) {
+					return null;
+				}
+				boolean inverted = Boolean.TRUE.equals(map.get(INVERTED));
+				Object storedKind = map.get(KIND);
+				if (storedKind == null) {
+					// A state stored without its kind is one of the kinds the column offers: the first
+					// one, in the column's order, that can read it.
+					for (ColumnFilter<?> filter : definition.filters()) {
+						FilterState inner = filter.fromJson(map.get(STATE));
+						if (inner != null) {
+							return ColumnFilterState.of(definition.filters(), filter.kind(), inner, inverted);
+						}
+					}
+					return null;
+				}
+				String kind = String.valueOf(storedKind);
+				ColumnFilter<?> filter = definition.filter(kind).orElse(null);
+				if (filter == null) {
 					return null;
 				}
 				FilterState inner = filter.fromJson(map.get(STATE));
 				if (inner == null) {
 					return null;
 				}
-				return Boolean.TRUE.equals(map.get(INVERTED)) ? new NegatedFilterState(inner) : inner;
+				return ColumnFilterState.of(definition.filters(), kind, inner, inverted);
 			}
 		};
 	}

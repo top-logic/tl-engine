@@ -33,6 +33,8 @@
  *   TLSlider          - SliderState
  *   TLFloatingAction  - FloatingActionState
  *   TLDataList        - DataListState
+ *   TLSideRail        - SideRailState
+ *   TLSideRailSections - SideRailSectionsState
  *
  * The message of an atomic control, which draws its look through the parts of 'tl-react-bridge'
  * (see "replacePart" and the developer article view-layer/parts). A component library replaces
@@ -46,6 +48,7 @@
  *   TLNumberInput     - NumberInputState
  *   TLOptionChips     - DropdownSelectState
  *   TLProgress        - ProgressState
+ *   TLDivider         - DividerState
  *   TLLink            - LinkState
  *   TLAvatar          - AvatarState
  *
@@ -172,6 +175,13 @@ export interface ButtonStateJson extends ControlStateJson {
 	active: boolean;
 
 	/**
+	 * Whether the button is a toggle: it reports to assistive technology whether it is pressed -
+	 * {@link ButtonStateJson.active} - or not, e.g. a button opening and closing a panel. Absent for a button that
+	 * is no toggle, which reports pressed only while it is {@link ButtonStateJson.active}.
+	 */
+	toggle: boolean;
+
+	/**
 	 * The icon of the button, the encoded form of a theme image (e.g. `css:fas fa-edit` for
 	 * an icon font class, or the URL of an image file).
 	 */
@@ -226,6 +236,12 @@ export interface ButtonStateJson extends ControlStateJson {
 	 * The keyboard gesture that triggers the button (e.g. `ENTER`, `Ctrl+S`).
 	 */
 	keyGesture: string;
+
+	/**
+	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
+	 * button; at a button showing its icon alone it is part of the accessible name.
+	 */
+	badge?: BadgeJson;
 }
 
 export namespace ButtonStateJson {
@@ -379,6 +395,73 @@ export interface ChildControlJson {
 	 * control that is no view root.
 	 */
 	viewSource: string;
+}
+
+/**
+ * A small marker at the corner of an element - a button, a tab, a navigation entry, an avatar - that
+ * counts or marks something waiting there, drawn through the part `Badge` of
+ * 'tl-react-bridge'.
+ *
+ * A state property holding a badge is absent where the element shows none; an update removing the
+ * badge of an element sends it as `null`, which means the same. A badge shows either
+ * the {@link BadgeJson.content}, or - where {@link BadgeJson.dot} is set - a dot without content.
+ *
+ * The badge belongs to the accessible name of its element. Its own name is the {@link BadgeJson.label} of a
+ * dot, and the {@link BadgeJson.content} of a count, after the {@link BadgeJson.label} where there is one ("New
+ * entries: 3"). Beside a visible label (a button, a tab) a plain count is visible text read with
+ * the label, a dot or a count with a label an image of that name; an element without visible text
+ * (an icon-only button, an avatar) is named by its label followed by the name of its badge
+ * ("Inbox, 3"), and the badge itself is hidden from assistive technology.
+ */
+export interface BadgeJson {
+	/**
+	 * What the badge shows: a count of at most two digits, the overflow `99+`, or a short
+	 * text. Absent for a {@link BadgeJson.dot}.
+	 */
+	content: string;
+
+	/**
+	 * Whether the badge is a dot marking the element without counting.
+	 */
+	dot: boolean;
+
+	/**
+	 * The color role. Absent means `'brand'`.
+	 */
+	role: BadgeJson.Role;
+
+	/**
+	 * The accessible name of a dot, or what a count counts, read before the count ("New entries:
+	 * 3"). Absent: the content alone names a count; a dot stays unnamed.
+	 */
+	label: string;
+}
+
+export namespace BadgeJson {
+	/**
+	 * The color role of a badge.
+	 */
+	export type Role =
+		/**
+		 * The color of the brand.
+		 */
+		| 'brand'
+		/**
+		 * Something failed.
+		 */
+		| 'error'
+		/**
+		 * Something calls for attention before it fails.
+		 */
+		| 'warning'
+		/**
+		 * Something went well.
+		 */
+		| 'success'
+		/**
+		 * Something to know.
+		 */
+		| 'info';
 }
 
 /**
@@ -895,6 +978,11 @@ export namespace TabBarStateJson {
 		 * while another tab is visible.
 		 */
 		hidden: boolean;
+
+		/**
+		 * The badge of the tab, standing after its label as visible text of the tab. Absent: none.
+		 */
+		badge?: BadgeJson;
 	}
 }
 
@@ -1279,6 +1367,12 @@ export namespace MenuStateJson {
 		 * Whether the item cannot be chosen.
 		 */
 		disabled: boolean;
+
+		/**
+		 * The text explaining the item: for a disabled item the reason it cannot be chosen,
+		 * otherwise the description of its command. Absent where there is nothing to explain.
+		 */
+		tooltip: string;
 
 		/**
 		 * Whether the effect of the item's command is currently in force, marking the item as the
@@ -2030,6 +2124,80 @@ export interface ProgressStateJson extends ControlStateJson {
 }
 
 /**
+ * State of a line separating the content before it from the content after it, the component
+ * `TLDivider`, drawn by the part `Divider`.
+ *
+ * The component sends no commands.
+ */
+export interface DividerStateJson extends ControlStateJson {
+	/**
+	 * The direction of the line. Absent: `horizontal`.
+	 */
+	orientation: DividerStateJson.Orientation;
+
+	/**
+	 * A short text shown in the line, plain text; only a horizontal line carries one. Absent: a
+	 * plain line.
+	 */
+	label: string;
+
+	/**
+	 * Where the {@link DividerStateJson.label} stands in the line. Absent: `center`.
+	 */
+	labelPosition: DividerStateJson.LabelPosition;
+
+	/**
+	 * Where the line begins. Absent: `none`, the whole width.
+	 */
+	inset: DividerStateJson.Inset;
+}
+
+export namespace DividerStateJson {
+	/**
+	 * The direction of a divider.
+	 */
+	export type Orientation =
+		/**
+		 * A line across, between content stacked one above the other.
+		 */
+		| 'horizontal'
+		/**
+		 * A line standing in a row and stretching to its height.
+		 */
+		| 'vertical';
+
+	/**
+	 * Where the text of a divider stands in its line.
+	 */
+	export type LabelPosition =
+		/**
+		 * At the start of the line.
+		 */
+		| 'start'
+		/**
+		 * In the middle, with a line on either side.
+		 */
+		| 'center'
+		/**
+		 * At the end of the line.
+		 */
+		| 'end';
+
+	/**
+	 * Where a divider begins.
+	 */
+	export type Inset =
+		/**
+		 * The line spans the whole width.
+		 */
+		| 'none'
+		/**
+		 * The line is shortened at its start by the indent of an entry of a list.
+		 */
+		| 'start';
+}
+
+/**
  * State properties of a control displaying a picture.
  *
  * The client only ever loads an address: either the {@link ImageSourceStateJson.url} naming the picture, or - while
@@ -2076,6 +2244,12 @@ export interface AvatarStateJson extends ImageSourceStateJson {
 	 * The diameter of the circle. Absent means `'medium'`.
 	 */
 	size: AvatarStateJson.Size;
+
+	/**
+	 * The badge at the corner of the avatar. The avatar with its badge is one image named by the
+	 * {@link AvatarStateJson.name} and the badge ("Anna Meier, Open tickets: 3"). Absent: none.
+	 */
+	badge?: BadgeJson;
 }
 
 export namespace AvatarStateJson {
@@ -2196,23 +2370,6 @@ export interface DataListStateJson extends ControlStateJson {
 	search: boolean;
 
 	/**
-	 * Whether the header carries the toggle collapsing the list to a narrow strip.
-	 */
-	collapsible: boolean;
-
-	/**
-	 * Whether the list starts collapsed; needs {@link DataListStateJson.collapsible}.
-	 */
-	collapsed: boolean;
-
-	/**
-	 * The width of the element containing the list, in rem, below which a {@link DataListStateJson.collapsible} list
-	 * keeps only its strip and its toggle opens the list as a drawer over its neighbours. Zero: the
-	 * list never becomes a drawer.
-	 */
-	drawerBelow: number;
-
-	/**
 	 * The command buttons of the list, in display order. Absent: none.
 	 */
 	buttons: ChildControlJson[];
@@ -2300,11 +2457,12 @@ export namespace DataListStateJson {
 	}
 
 	/**
-	 * What stands after the lines of a {@link DataListStateJson.Row}: metadata text, or a badge.
+	 * What stands after the lines of a {@link DataListStateJson.Row}: metadata text, a badge, or the content of a
+	 * template.
 	 */
 	export interface Trailing {
 		/**
-		 * The text, plain text.
+		 * The text, plain text. Ignored with a {@link DataListStateJson.Trailing.control}.
 		 */
 		text: string;
 
@@ -2313,6 +2471,12 @@ export namespace DataListStateJson {
 		 * metadata text.
 		 */
 		badge: boolean;
+
+		/**
+		 * The content of the template the application configured for the row, drawn instead of the
+		 * {@link DataListStateJson.Trailing.text}. Absent: the {@link DataListStateJson.Trailing.text} is drawn.
+		 */
+		control?: ChildControlJson;
 	}
 
 	/**
@@ -2351,4 +2515,155 @@ export namespace DataListStateJson {
 		 */
 		cssClass: string;
 	}
+}
+
+/**
+ * State of a side rail: a collapsible column beside another element, with sections, the component
+ * `TLSideRail`.
+ *
+ * The rail shows a strip with the icon of every {@link SideRailStateJson.Section} and, while it is {@link SideRailStateJson.open}, a
+ * column with the sections stacked ({@link SideRailStateJson.body}). A click on an icon of the strip sends the command
+ * `showSection` with the argument `name` (the {@link SideRailStateJson.Section.name}): it opens the rail
+ * with the section expanded, or closes the rail when that section is already shown in it.
+ *
+ * Where the area the rail measures itself against (its nearest positioned ancestor) is narrower than
+ * {@link SideRailStateJson.drawerBelow} rem, the rail shows only its strip and renders the {@link SideRailStateJson.drawer} in place of
+ * the column; it reports this with the command `setDrawer` and the argument `drawer`
+ * (boolean). While it is a drawer, {@link SideRailStateJson.open} says whether the drawer is open.
+ *
+ * Dragging the inner edge of a {@link SideRailStateJson.resizable} column sends the command `setWidth` with the
+ * argument `width`, the new width in pixels.
+ */
+export interface SideRailStateJson extends ControlStateJson {
+	/**
+	 * The side of its neighbour the rail stands on. Absent means `'left'`.
+	 */
+	side: SideRailStateJson.Side;
+
+	/**
+	 * Whether the strip of section icons is shown. A rail without strip shows nothing while it is
+	 * closed.
+	 */
+	strip: boolean;
+
+	/**
+	 * Whether the rail is open: its column, or - while it is a drawer - its drawer.
+	 */
+	open: boolean;
+
+	/**
+	 * The width of the area the rail stands in, in rem, below which it is a drawer. Zero: never.
+	 */
+	drawerBelow: number;
+
+	/**
+	 * The sections, top to bottom, without their content.
+	 */
+	sections: SideRailStateJson.Section[];
+
+	/**
+	 * The column with the sections and their content, rendered while the rail is open and not a
+	 * drawer.
+	 */
+	body?: ChildControlJson;
+
+	/**
+	 * The drawer showing the {@link SideRailStateJson.body}, rendered in place of the column while the rail is a
+	 * drawer.
+	 */
+	drawer?: ChildControlJson;
+
+	/**
+	 * Whether the column has a width of its own, which the user changes by dragging its inner edge.
+	 * Otherwise the column fills the area of the rail, e.g. the pane of a split panel, whose size the
+	 * split panel decides.
+	 */
+	resizable: boolean;
+
+	/**
+	 * The width of a {@link SideRailStateJson.resizable} column in pixels.
+	 */
+	width: number;
+
+	/**
+	 * The width in pixels an expanded section asks for while it is shown, taking precedence over
+	 * {@link SideRailStateJson.width}. Zero: none.
+	 */
+	sectionWidth: number;
+}
+
+export namespace SideRailStateJson {
+	/**
+	 * The side of its neighbour the rail stands on.
+	 */
+	export type Side =
+		/**
+		 * The rail stands at the start (left in a left-to-right page); its column opens towards the end.
+		 */
+		| 'left'
+		/**
+		 * The rail stands at the end; its column opens towards the start.
+		 */
+		| 'right';
+
+	/**
+	 * A section of the rail, as the strip and the column show it.
+	 */
+	export interface Section {
+		/**
+		 * The name of the section, unique within the rail.
+		 */
+		name: string;
+
+		/**
+		 * The label of the section, in its header and as the name of its strip icon.
+		 */
+		label: string;
+
+		/**
+		 * The icon on the strip, the encoded form of a theme image. Absent: a generic glyph.
+		 */
+		icon: string;
+
+		/**
+		 * Whether the body of the section is expanded in the column.
+		 */
+		expanded: boolean;
+
+		/**
+		 * Whether the section is left out of the rail, strip icon and header included.
+		 */
+		hidden: boolean;
+
+		/**
+		 * The badge of the section, on its strip icon and in its header. Absent: none.
+		 */
+		badge?: BadgeJson;
+
+		/**
+		 * Whether the section has no header: it is always expanded, for content that brings a title
+		 * bar of its own.
+		 */
+		headless: boolean;
+
+		/**
+		 * The content of the section. Present in {@link SideRailSectionsStateJson.sections} only.
+		 */
+		content?: ChildControlJson;
+	}
+}
+
+/**
+ * State of the column of a side rail: the sections stacked, each with a header and its content, the
+ * component `TLSideRailSections`.
+ *
+ * A click on the header of a section sends the command `toggleSection` with the argument
+ * `name` (the name of the {@link SideRailStateJson.Section}). The content of a collapsed section stays
+ * mounted and hidden, so that it keeps what the user did there and keeps reporting its badge.
+ */
+export interface SideRailSectionsStateJson extends ControlStateJson {
+	/**
+	 * The sections, top to bottom, with their content.
+	 */
+	sections: SideRailStateJson.Section[];
 }

@@ -103,20 +103,22 @@ public class SSEServlet extends HttpServlet {
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
 		HttpSession session = request.getSession(false);
 		if (session == null) {
-			response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "No session.");
+			ReactServlet.sendError(response, HttpServletResponse.SC_UNAUTHORIZED, ReactServlet.ERROR_CODE_STALE_UI,
+				"No session.");
 			return;
 		}
 
 		String windowName = request.getParameter("windowName");
 		if (windowName == null || windowName.isEmpty()) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing windowName parameter.");
+			response.sendError(HttpServletResponse.SC_BAD_REQUEST, ReactServlet.MISSING_WINDOW_NAME_MESSAGE);
 			return;
 		}
 
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 		if (registry.getQueue(windowName) == null) {
 			registry.reportStaleWindow(windowName, EVENT_STREAM_REQUEST);
-			response.sendError(HttpServletResponse.SC_GONE, "Unknown window.");
+			ReactServlet.sendError(response, HttpServletResponse.SC_GONE, ReactServlet.ERROR_CODE_STALE_UI,
+				"Unknown window.");
 			return;
 		}
 

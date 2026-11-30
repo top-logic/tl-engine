@@ -17,6 +17,7 @@ import com.top_logic.basic.config.ConfigurationDescriptorConfig;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.EntryTag;
@@ -31,6 +32,7 @@ import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
@@ -50,8 +52,8 @@ import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
-import com.top_logic.tl.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
-import com.top_logic.tl.ai.core.tools.parameters.DeclaredParameters;
+import com.top_logic.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
+import com.top_logic.ai.core.tools.parameters.DeclaredParameters;
 
 /**
  * Declarative {@code <chat-conversation/>} element: the transcript and the prompt field as one view
@@ -60,7 +62,7 @@ import com.top_logic.tl.ai.core.tools.parameters.DeclaredParameters;
  * <p>
  * Merges what used to be the separate {@code <chat-thread/>} and {@code <chat-composer/>} elements.
  * Transcript and input almost always sit together, so they are one placeable box; a session list (a
- * {@code <data-list>} of {@code AgentSession}s) and a rail ({@code <chat-rail/>}) stay separate
+ * {@code <data-list>} of {@code AgentSession}s) and a rail ({@code <side-rail>}) stay separate
  * because those genuinely want independent placement. Several chat elements on one page join the
  * same conversation through {@code chat-id}. The optional {@code input} channel carries the open
  * {@code AgentSession}; the optional {@code busy} channel is written {@code true} while the agent
@@ -158,6 +160,13 @@ public class ChatConversationElement implements UIElement {
 		 * @see #getSubject()
 		 */
 		String SUBJECT = "subject";
+
+		/**
+		 * Configuration property name for {@link #getWritable()}.
+		 *
+		 * @see #getWritable()
+		 */
+		String WRITABLE = "writable";
 
 		/**
 		 * Configuration property name for {@link #getBusy()}.
@@ -335,6 +344,13 @@ public class ChatConversationElement implements UIElement {
 		String MENU_ITEMS = "menu-items";
 
 		/**
+		 * Configuration property name for {@link #getCommands()}.
+		 *
+		 * @see #getCommands()
+		 */
+		String COMMANDS = "commands";
+
+		/**
 		 * Configuration property name for {@link #getReactElement()}.
 		 *
 		 * @see #getReactElement()
@@ -377,10 +393,23 @@ public class ChatConversationElement implements UIElement {
 		String getChatId();
 
 		/**
-		 * Optional channel holding the open {@code AgentSession}. The conversation follows a write.
+		 * Optional channel holding the open {@code AgentSession}. The conversation follows a write and
+		 * writes back the chat it creates or the user opens.
 		 *
-		 * Leave empty when the conversation should only talk to the other chat elements through
-		 * {@code chat-id}.
+		 * <p>
+		 * A chat the window switches to on the server - one started by a command of the page with
+		 * {@code chatStart} - is written onto the channel as well: at once while the conversation is
+		 * displayed, otherwise when it is displayed. That includes its first display: a conversation
+		 * displayed in a window that already has an open chat of its {@code chat-id} (after a reload,
+		 * or after {@code chatStart}) shows that chat; in a window without one, the channel stays
+		 * empty, a fresh conversation. Only chats the signed-in account may read are written, and a
+		 * channel listener that refuses the chat and writes another one wins.
+		 * </p>
+		 *
+		 * <p>
+		 * Leave empty when no other element of the page needs the open conversation: the element then
+		 * keeps an internal channel that behaves the same way.
+		 * </p>
 		 */
 		@Name(INPUT)
 		@Label("Input")
@@ -427,6 +456,34 @@ public class ChatConversationElement implements UIElement {
 		@Format(ChannelRefFormat.class)
 		@Nullable
 		ChannelRef getSubject();
+
+		/**
+		 * Optional TL-Script function of the open {@code tl.ai.execution:AgentSession} deciding
+		 * whether it may be written in this element at all.
+		 *
+		 * <p>
+		 * Who may read or write a conversation is decided by the model-based security: Read on the
+		 * session shows it, Write lets the account send into it and change it. This function narrows
+		 * Write for reasons that are no question of rights, e.g. a conversation about an object that
+		 * has been archived:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;chat-conversation input="chatSession" subject="project"
+		 *     writable="s -&gt; $s.get(`tl.ai.execution:AgentSession#subject`).get(`my.module:Project#closed`) != true"/&gt;
+		 * </pre>
+		 *
+		 * <p>
+		 * The session may be written where the account has Write on it and the function answers
+		 * {@code true}. Otherwise the conversation shows it read-only: without the input line and
+		 * without the actions that change it, and the server refuses such commands. A new
+		 * conversation, which has no session yet, is always writable. Empty: Write alone decides.
+		 * </p>
+		 */
+		@Name(WRITABLE)
+		@Label("Writable")
+		@Nullable
+		Expr getWritable();
 
 		/**
 		 * Optional output channel written {@code true} while the agent is working.
@@ -507,7 +564,7 @@ public class ChatConversationElement implements UIElement {
 		 *
 		 * <p>
 		 * The agent writes the objects, not the rendering: what the value looks like is whatever
-		 * element reads that channel - a {@code <chat-rail>}'s pane, a {@code <form>}, a
+		 * element reads that channel - a {@code <presentation-pane>}, a {@code <form>}, a
 		 * {@code <data-list>}. Usually one channel, the one the pane reads:
 		 * {@code present="paneObject"}.
 		 * </p>
@@ -571,6 +628,22 @@ public class ChatConversationElement implements UIElement {
 		@Key(ViewCommand.Config.NAME)
 		@EntryTag(AgentCommand.TAG_NAME)
 		List<AgentCommand> getAgentCommands();
+
+		/**
+		 * Commands shown as buttons at the end of the head of the transcript.
+		 *
+		 * <p>
+		 * Each is a standard view command - a {@code <generic-command>} with label, image, badge,
+		 * executability and input. A page with a {@code <side-rail>} beside the conversation puts the
+		 * button here that opens and closes the rail: it toggles the {@code open-channel} of the rail
+		 * and shows the {@code badge-channel} of the rail as its badge.
+		 * </p>
+		 */
+		@Name(COMMANDS)
+		@Label("Commands")
+		@EntryTag("command")
+		@TreeProperty
+		List<PolymorphicConfiguration<? extends ViewCommand>> getCommands();
 
 		/**
 		 * Optional two-way channel holding the text standing in the composer, unsent.
@@ -982,7 +1055,7 @@ public class ChatConversationElement implements UIElement {
 		 * tooltip and image expressions see each parameter as argument of its name, e.g.
 		 * {@code $tab}. A parameter holding a model object has the type
 		 * {@code com.top_logic.model.TLObject}, the format
-		 * {@code com.top_logic.tl.ai.core.tools.model.AgentObjectFormat} and the model type in
+		 * {@code com.top_logic.ai.core.tools.model.AgentObjectFormat} and the model type in
 		 * {@code <object-type>}: the agent passes the id of the object, which is read with the
 		 * rights of the user. A click on a button of the same command has no values for the
 		 * parameters; there, they are {@code null}.
@@ -1509,7 +1582,7 @@ public class ChatConversationElement implements UIElement {
 		 * The icon on the card, e.g. {@code css:bi bi-receipt}.
 		 *
 		 * <p>
-		 * Named the way a {@code <chat-rail/>} section names its icon. Cards without one show their
+		 * Named the way a {@code <side-rail>} section names its icon. Cards without one show their
 		 * label alone, which is what a set of cards that say nothing an icon could add should do.
 		 * </p>
 		 */
@@ -1716,16 +1789,51 @@ public class ChatConversationElement implements UIElement {
 
 	private final List<ViewCommand> _agentCommands;
 
+	private final HeaderCommands _commands;
+
 	/** Creates a {@link ChatConversationElement}. */
 	@CalledByReflection
 	public ChatConversationElement(InstantiationContext context, Config config) {
 		_config = config;
 		_agentCommands = instantiateAgentCommands(context, config);
+		_commands = HeaderCommands.instantiate(context, config);
 	}
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new ChatConversationControl(context, _config, _agentCommands);
+		return new ChatConversationControl(context, _config, _agentCommands, _commands);
+	}
+
+	/**
+	 * The instantiated {@link Config#getCommands() commands} with their configurations, in their
+	 * order.
+	 *
+	 * @param commands
+	 *        The commands.
+	 * @param configs
+	 *        Their configurations.
+	 */
+	record HeaderCommands(List<ViewCommand> commands, List<ViewCommand.Config> configs) {
+
+		/**
+		 * Instantiates the {@link Config#getCommands() commands} of the given configuration.
+		 *
+		 * @param context
+		 *        The context to instantiate the commands in; reports a command that cannot be
+		 *        created.
+		 */
+		static HeaderCommands instantiate(InstantiationContext context, Config config) {
+			List<ViewCommand> commands = new ArrayList<>();
+			List<ViewCommand.Config> configs = new ArrayList<>();
+			for (PolymorphicConfiguration<? extends ViewCommand> commandConfig : config.getCommands()) {
+				ViewCommand command = context.getInstance(commandConfig);
+				if (command != null && commandConfig instanceof ViewCommand.Config viewConfig) {
+					commands.add(command);
+					configs.add(viewConfig);
+				}
+			}
+			return new HeaderCommands(commands, configs);
+		}
 	}
 
 	/**

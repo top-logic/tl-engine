@@ -66,15 +66,15 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tl.ai.core.display.CollapsedDisplay;
-import com.top_logic.tl.ai.core.tools.present.ChartData;
-import com.top_logic.tl.ai.core.tools.present.PresentAs;
-import com.top_logic.tl.ai.core.tools.present.Presentation;
+import com.top_logic.ai.core.display.CollapsedDisplay;
+import com.top_logic.ai.core.tools.present.ChartData;
+import com.top_logic.ai.core.tools.present.PresentAs;
+import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.util.Resources;
 
 /**
- * The pane of a {@code <chat-rail input="…">}: shows whatever stands on the rail's input channel, for
- * any type, and remembers what it showed before.
+ * The content of a {@link PresentationPaneElement} ({@code <presentation-pane input="…">}): shows
+ * whatever stands on its input channel, for any type, and remembers what it showed before.
  *
  * <p>
  * <b>What it shows.</b> One object as its form, several as a table with the columns of their type,

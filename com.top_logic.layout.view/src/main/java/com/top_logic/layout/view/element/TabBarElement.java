@@ -28,6 +28,7 @@ import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -88,7 +89,7 @@ public class TabBarElement implements UIElement {
 	 * Configuration for a single tab.
 	 */
 	@TagName("tab")
-	public interface TabConfig extends ContentSectionConfig, WithFinalTitle {
+	public interface TabConfig extends ContentSectionConfig, WithFinalTitle, WithBadge {
 
 		/** Configuration name for {@link #getRoute()}. */
 		String ROUTE = "route";
@@ -124,7 +125,7 @@ public class TabBarElement implements UIElement {
 		_tabs = new ArrayList<>();
 		for (TabConfig tabConfig : config.getTabs()) {
 			_tabs.add(new TabEntry(ContentSection.of(context, tabConfig), tabConfig.getRoute(),
-				tabConfig.getFinalTitle()));
+				tabConfig.getFinalTitle(), tabConfig));
 		}
 		_activeTab = config.getActiveTab();
 		_cssClass = config.getCssClass();
@@ -142,6 +143,7 @@ public class TabBarElement implements UIElement {
 		RevealPath here = RevealPath.of(context);
 		List<TabDefinition> tabDefs = new ArrayList<>();
 		Map<String, UnitHiding> hidings = new LinkedHashMap<>();
+		Map<String, BadgeBinding> badges = new LinkedHashMap<>();
 		for (TabEntry entry : _tabs) {
 			ContentSection section = entry._section();
 			if (!section.isAccessible()) {
@@ -155,7 +157,8 @@ public class TabBarElement implements UIElement {
 			// context must already say where that content will sit.
 			ViewContext tabContext = context.withScope(RevealPath.class, here.append(this, section.getId()));
 			TabDefinition tabDef = new TabDefinition(section.getId(), section.label(),
-				() -> createContent(section, tabContext, dirtyChannel), dirtyChannel);
+				() -> ViewUnitControl.create(tabContext, ctx -> createContent(section, ctx, dirtyChannel)),
+				dirtyChannel);
 			if (section.getIcon() != null) {
 				tabDef.withIcon(section.getIcon());
 			}
@@ -163,6 +166,11 @@ public class TabBarElement implements UIElement {
 			if (hiding != null) {
 				tabDef.withHidden(hiding.isHidden());
 				hidings.put(section.getId(), hiding);
+			}
+			BadgeBinding badge = BadgeBinding.create(context, entry._badge());
+			if (badge != null) {
+				tabDef.withBadge(badge.current());
+				badges.put(section.getId(), badge);
 			}
 			String effectiveRoute = SidebarElement.resolveRoute(entry._route(), section.getId());
 			if (effectiveRoute != null) {
@@ -175,6 +183,7 @@ public class TabBarElement implements UIElement {
 		ReactTabBarControl tabBar = new ReactTabBarControl(context, null, tabDefs, activeTab);
 		tabBar.setCssClass(_cssClass);
 		hidings.forEach((id, hiding) -> hiding.bind(tabBar, hidden -> tabBar.setTabHidden(id, hidden)));
+		badges.forEach((id, badge) -> badge.bind(tabBar, display -> tabBar.setTabBadge(id, display)));
 
 		RevealRegistry registry = context.getRevealRegistry();
 		if (registry != null) {
@@ -194,6 +203,6 @@ public class TabBarElement implements UIElement {
 	/**
 	 * A configured tab, as far as it is the same for every session.
 	 */
-	private record TabEntry(ContentSection _section, String _route, boolean _finalTitle) {
+	private record TabEntry(ContentSection _section, String _route, boolean _finalTitle, WithBadge _badge) {
 	}
 }

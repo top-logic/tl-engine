@@ -46,6 +46,12 @@ test('hell ist der Standard, dunkel und kompakt sind Attribute', () => {
   assert.ok(!tok.includes('data-modus'), 'alte Attribute');
 });
 
+test('Dichte: der Block normal steht vor dem Block kompakt und setzt --tl-size-row', () => {
+  const i = tok.indexOf('[data-tl-density="normal"] {'), j = tok.indexOf('[data-tl-density="compact"] {');
+  assert.ok(i > 0 && j > i, 'normal-Block steht vor dem kompakt-Block');
+  assert.match(tok.slice(i, j), /--tl-size-row:/);
+});
+
 test('color-scheme folgt dem Modus', () => {
   assert.ok(tok.includes('color-scheme: light;'));
   assert.ok(tok.includes('color-scheme: dark;'));
@@ -112,11 +118,13 @@ test('U66: eine unbekannte Rolle in type oder print bricht die Erzeugung ab und 
 test('base.css: Zahlenklasse, Fokusring, Reduced Motion, Druckklassen', () => {
   assert.ok(base.includes('.tl-nums {'));
   assert.ok(base.includes('font-variant-numeric: tabular-nums slashed-zero'));
-  // Drei Selektoren, eine Regel: der Ring am fokussierten Element, am Cursor-Element eines Behälters
-  // mit aria-activedescendant (3b §3) und an der Dashboard-Kachel, deren verborgener Knopf den Fokus hat (5c §6).
+  // Fünf Selektoren, eine Regel: der Ring am fokussierten Element, am Cursor-Element eines Behälters
+  // mit aria-activedescendant (3b §3), an der Dashboard-Kachel, deren verborgener Knopf den Fokus hat (5c §6), an
+  // der Fläche eines Bildfelds, deren verborgenes Dateifeld den Fokus hat, und an der Hülle des scrollenden
+  // Tabellenkörpers, der den Fokus hat (#30129).
   // Die Deklaration steht genau einmal (focus.test.mjs). Dazu die eine Ausnahme: der Behälter mit Cursor zeichnet
   // kein Browser-Outline.
-  assert.equal((base.match(/:focus-visible/g) ?? []).length, 4, 'ein Fokusring, drei Selektoren, eine Ausnahme');
+  assert.equal((base.match(/:focus-visible/g) ?? []).length, 6, 'ein Fokusring, fünf Selektoren, eine Ausnahme');
   assert.ok(base.includes('outline: var(--tl-focus-width) solid var(--tl-focus-ring)'));
   assert.ok(base.includes('outline-offset: var(--tl-focus-offset)'));
   assert.ok(!/:focus\b(?!-visible)/.test(base), 'kein :focus ohne -visible');
@@ -158,4 +166,17 @@ test('components.css hängt jede Komponente unter src/components/**/ in Pfadreih
   assert.ok(out.includes('.tl-button {'), 'Inhalt fehlt');
   const names = comps.map((c) => c.name);
   assert.deepEqual(names, [...names].sort(), 'nicht nach Pfad sortiert');
+});
+
+test('#30477: auf dem Handy haben Felder 16 px Schrift, sonst zoomt iOS-Safari beim Antippen hinein', () => {
+  // 16 px ist die Schwelle von WebKit; text-3 ist 1rem.
+  assert.equal(T.measure['font-size-field-touch'], '{text-3}');
+  assert.equal(parseFloat(P.measure['text-3']), 1);
+  // Nach Gerät, nicht nach Maß: nur reine Finger-Geräte, in jeder Lage; Laptops mit Touchscreen haben ein Trackpad.
+  const m = /@media \(hover: none\) and \(pointer: coarse\) \{\n([\s\S]*?)\n\}/.exec(base);
+  assert.ok(m, 'Handy-Regel fehlt in base.css');
+  // :is() nimmt die Spezifität seines stärksten Arguments (.tl-field): die Regel schlägt die Typo-Klasse am Feld,
+  // die vor ihr steht.
+  assert.match(m[1], /:is\(input, textarea, select, \[contenteditable\]:not\(\[contenteditable="false"\]\), \.tl-field\) \{\s*font-size: var\(--tl-font-size-field-touch\);\s*\}/);
+  assert.ok(base.indexOf(m[0]) > base.indexOf('.tl-type-body {'), 'Handy-Regel muss nach den Typo-Klassen stehen');
 });

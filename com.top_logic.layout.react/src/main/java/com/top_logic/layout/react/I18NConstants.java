@@ -9,6 +9,7 @@ import com.top_logic.basic.i18n.CustomKey;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -75,6 +76,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en File upload failed.
 	 */
 	public static ResKey FILE_UPLOAD_FAILED;
+
+	/**
+	 * @en Nothing was added: at most {0} values are allowed. {1} selected, room for {2}.
+	 */
+	public static ResKey3 ERROR_TOO_MANY_VALUES_ADDED__MAX_SELECTED_ROOM;
 
 	/**
 	 * @en No file data received.
@@ -219,6 +225,20 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.drawer.close")
 	public static ResKey JS_DRAWER_CLOSE;
 
+	// -- Side rail client-side i18n keys --
+
+	/**
+	 * @en Sections
+	 */
+	@CustomKey("js.sideRail.strip")
+	public static ResKey JS_SIDE_RAIL_STRIP;
+
+	/**
+	 * @en Width of the side column
+	 */
+	@CustomKey("js.sideRail.resize")
+	public static ResKey JS_SIDE_RAIL_RESIZE;
+
 	// -- Client-side i18n keys (js.* prefix, names match keys used by React controls) --
 
 	/**
@@ -250,6 +270,18 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.uploading")
 	public static ResKey JS_UPLOADING;
+
+	/**
+	 * @en Connection to the server lost. Reconnecting\u2026
+	 */
+	@CustomKey("js.connection.reconnecting")
+	public static ResKey JS_CONNECTION_RECONNECTING;
+
+	/**
+	 * @en This part of the view could not be displayed.
+	 */
+	@CustomKey("js.child.renderError")
+	public static ResKey JS_CHILD_RENDER_ERROR;
 
 	/**
 	 * @en Record audio
@@ -310,6 +342,96 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.fileChips.remove")
 	public static ResKey JS_FILE_CHIPS_REMOVE;
+
+	/**
+	 * @en Upload image
+	 */
+	@CustomKey("js.imageField.upload")
+	public static ResKey JS_IMAGE_FIELD_UPLOAD;
+
+	/**
+	 * @en Add image
+	 */
+	@CustomKey("js.imageField.add")
+	public static ResKey JS_IMAGE_FIELD_ADD;
+
+	/**
+	 * @en Replace
+	 */
+	@CustomKey("js.imageField.replaceShown")
+	public static ResKey JS_IMAGE_FIELD_REPLACE_SHOWN;
+
+	/**
+	 * @en Remove
+	 */
+	@CustomKey("js.imageField.removeShown")
+	public static ResKey JS_IMAGE_FIELD_REMOVE_SHOWN;
+
+	/**
+	 * @en Manage images
+	 */
+	@CustomKey("js.imageField.manage")
+	public static ResKey JS_IMAGE_FIELD_MANAGE;
+
+	/**
+	 * @en Images ({0})
+	 */
+	@CustomKey("js.imageField.editorTitle")
+	public static ResKey JS_IMAGE_FIELD_EDITOR_TITLE;
+
+	/**
+	 * @en Replace {0}
+	 */
+	@CustomKey("js.imageField.replace")
+	public static ResKey JS_IMAGE_FIELD_REPLACE;
+
+	/**
+	 * @en Remove {0}
+	 */
+	@CustomKey("js.imageField.remove")
+	public static ResKey JS_IMAGE_FIELD_REMOVE;
+
+	/**
+	 * @en Previous image
+	 */
+	@CustomKey("js.imageField.previous")
+	public static ResKey JS_IMAGE_FIELD_PREVIOUS;
+
+	/**
+	 * @en Next image
+	 */
+	@CustomKey("js.imageField.next")
+	public static ResKey JS_IMAGE_FIELD_NEXT;
+
+	/**
+	 * @en {0} of {1}
+	 */
+	@CustomKey("js.imageField.counter")
+	public static ResKey JS_IMAGE_FIELD_COUNTER;
+
+	/**
+	 * @en Show {0} full page
+	 */
+	@CustomKey("js.imageField.open")
+	public static ResKey JS_IMAGE_FIELD_OPEN;
+
+	/**
+	 * @en Show {0}
+	 */
+	@CustomKey("js.imageField.show")
+	public static ResKey JS_IMAGE_FIELD_SHOW;
+
+	/**
+	 * @en Done
+	 */
+	@CustomKey("js.imageField.done")
+	public static ResKey JS_IMAGE_FIELD_DONE;
+
+	/**
+	 * @en Close
+	 */
+	@CustomKey("js.imageField.close")
+	public static ResKey JS_IMAGE_FIELD_CLOSE;
 
 	/**
 	 * @en Open camera
@@ -418,18 +540,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_BREADCRUMB_LABEL;
 
 	// -- Data list client-side i18n keys --
-
-	/**
-	 * @en Collapse list
-	 */
-	@CustomKey("js.dataList.collapse")
-	public static ResKey JS_DATA_LIST_COLLAPSE;
-
-	/**
-	 * @en Expand list
-	 */
-	@CustomKey("js.dataList.expand")
-	public static ResKey JS_DATA_LIST_EXPAND;
 
 	/**
 	 * @en Search
@@ -558,6 +668,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TEXT_INPUT_COPY;
 
 	/**
+	 * @en Powered by
+	 */
+	@CustomKey("js.loginBackdrop.poweredBy")
+	public static ResKey JS_LOGIN_BACKDROP_POWERED_BY;
+
+	/**
 	 * @en Copied
 	 */
 	@CustomKey("js.textInput.copied")
@@ -677,6 +793,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey COMPACT_FIELD_EDIT_BUTTON;
 
 	/**
+	 * @en Edit the value (required)
+	 */
+	public static ResKey COMPACT_FIELD_EDIT_REQUIRED_BUTTON;
+
+	/**
 	 * @en Value
 	 */
 	public static ResKey COMPACT_FIELD_TITLE;
@@ -772,6 +893,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_EMPTY;
 
 	/**
+	 * @en Rows of the table
+	 */
+	@CustomKey("js.table.rows")
+	public static ResKey JS_TABLE_ROWS;
+
+	/**
 	 * @en Freeze up to here
 	 */
 	@CustomKey("js.table.freezeUpTo")
@@ -818,6 +945,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.table.columns")
 	public static ResKey JS_TABLE_COLUMNS;
+
+	/**
+	 * @en Reset columns
+	 */
+	@CustomKey("js.table.columnsReset")
+	public static ResKey JS_TABLE_COLUMNS_RESET;
 
 	/**
 	 * @en Find column
@@ -892,6 +1025,54 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_COLUMNS_LOCKED;
 
 	/**
+	 * @en Movable
+	 */
+	@CustomKey("js.table.columnsMovable")
+	public static ResKey JS_TABLE_COLUMNS_MOVABLE;
+
+	/**
+	 * @en Hidden
+	 */
+	@CustomKey("js.table.columnsHidden")
+	public static ResKey JS_TABLE_COLUMNS_HIDDEN;
+
+	/**
+	 * @en Drag here to freeze
+	 */
+	@CustomKey("js.table.columnDropLocked")
+	public static ResKey JS_TABLE_COLUMN_DROP_LOCKED;
+
+	/**
+	 * @en Drag here to unfreeze
+	 */
+	@CustomKey("js.table.columnDropMovable")
+	public static ResKey JS_TABLE_COLUMN_DROP_MOVABLE;
+
+	/**
+	 * @en Drag here to hide
+	 */
+	@CustomKey("js.table.columnDropHidden")
+	public static ResKey JS_TABLE_COLUMN_DROP_HIDDEN;
+
+	/**
+	 * @en {0}, frozen, position {1} of {2}
+	 */
+	@CustomKey("js.table.columnMovedLocked")
+	public static ResKey JS_TABLE_COLUMN_MOVED_LOCKED;
+
+	/**
+	 * @en {0}, movable, position {1} of {2}
+	 */
+	@CustomKey("js.table.columnMovedMovable")
+	public static ResKey JS_TABLE_COLUMN_MOVED_MOVABLE;
+
+	/**
+	 * @en {0}, hidden
+	 */
+	@CustomKey("js.table.columnMovedHidden")
+	public static ResKey JS_TABLE_COLUMN_MOVED_HIDDEN;
+
+	/**
 	 * @en At least one column stays visible
 	 */
 	@CustomKey("js.table.columnLastVisible")
@@ -904,16 +1085,46 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_GROUP_BY;
 
 	/**
+	 * @en Additionally group by this column
+	 */
+	@CustomKey("js.table.groupByAlso")
+	public static ResKey JS_TABLE_GROUP_BY_ALSO;
+
+	/**
 	 * @en Remove grouping
 	 */
 	@CustomKey("js.table.ungroup")
 	public static ResKey JS_TABLE_UNGROUP;
 
 	/**
+	 * @en Remove grouping by this column
+	 */
+	@CustomKey("js.table.ungroupColumn")
+	public static ResKey JS_TABLE_UNGROUP_COLUMN;
+
+	/**
 	 * @en The rows are grouped by this column
 	 */
 	@CustomKey("js.table.grouped")
 	public static ResKey JS_TABLE_GROUPED;
+
+	/**
+	 * @en The rows are grouped by this column, level {0}
+	 */
+	@CustomKey("js.table.groupedLevel")
+	public static ResKey JS_TABLE_GROUPED_LEVEL;
+
+	/**
+	 * @en Grouping level
+	 */
+	@CustomKey("js.table.groupLevel")
+	public static ResKey JS_TABLE_GROUP_LEVEL;
+
+	/**
+	 * @en Sort priority
+	 */
+	@CustomKey("js.table.sortPriority")
+	public static ResKey JS_TABLE_SORT_PRIORITY;
 
 	/**
 	 * @en Fit width to content
@@ -932,6 +1143,28 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.table.searchHint")
 	public static ResKey JS_TABLE_SEARCH_HINT;
+
+	/**
+	 * @en Filter by
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
+	 */
+	public static ResKey FILTER_KIND;
+
+	/**
+	 * @en {0} (not available)
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
+	 */
+	public static ResKey1 FILTER_KIND_NOT_AVAILABLE__KIND;
+
+	/**
+	 * @en This kind of filter is not offered for the values the column currently holds. The column
+	 *     stays filtered by it until you choose another kind or reset the filter.
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
+	 */
+	public static ResKey FILTER_KIND_NOT_AVAILABLE_NOTICE;
 
 	/**
 	 * @en Show all rows again
@@ -968,11 +1201,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.table.cancelSave")
 	public static ResKey JS_TABLE_CANCEL_SAVE;
-
-	/**
-	 * @en Restore default
-	 */
-	public static ResKey TABLE_COLUMNS_RESET;
 
 	/**
 	 * @en {0,choice,0#No rows|1#1 row|2#{0} rows}
@@ -1315,17 +1543,17 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_NO_FREE_ENTRY;
 
 	/**
-	 * @en Cannot drop here: this table does not accept the dragged objects.
+	 * @en The dragged objects cannot be dropped here.
 	 */
 	public static ResKey ERROR_DROP_NOT_ACCEPTED;
 
 	/**
-	 * @en Cannot drop: the dragged objects or the target row are no longer present: {0}
+	 * @en Cannot drop: the dragged objects or the target are no longer present: {0}
 	 */
 	public static ResKey1 ERROR_DROP_UNRESOLVED__OBJECTS;
 
 	/**
-	 * @en Cannot drop: the dragged rows include one that cannot be dragged.
+	 * @en Cannot drop: the dragged objects include one that cannot be dragged.
 	 */
 	public static ResKey ERROR_DROP_NOT_DRAGGABLE;
 

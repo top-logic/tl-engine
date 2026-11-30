@@ -22,7 +22,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
-import com.top_logic.tl.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -30,10 +30,10 @@ import com.top_logic.util.model.ModelService;
  * {@code <chat-conversation>} (Issue #576).
  *
  * <p>
- * The host here binds one conversation to the page, as BOS/Consulting binds one per project: a
+ * The host here binds one conversation to the page, as an application may bind one per project: a
  * session the browser reports that is not the page's own is refused, and the page's own is written
- * back. The browser restored the conversation of the page it came from, so the report is exactly
- * such a session.
+ * back. The browser reports a conversation it opened that is not the page's own, so the report is
+ * exactly such a session.
  * </p>
  */
 public class TestSessionSelection extends BasicTestCase {
@@ -55,7 +55,9 @@ public class TestSessionSelection extends BasicTestCase {
 			user = TestPerson.createPerson("selection-owner");
 		}
 		_channel = new DefaultViewChannel("chatSession");
-		_selection = new SessionSelection(_channel, _state::put, () -> user);
+		_selection = new SessionSelection(_channel, _state::put, () -> user, session -> {
+			// What the conversation derives from the selection is not under test here.
+		});
 		// The conversation's own listener first, as it is on a page: the element that shows the
 		// conversation is built before the helper that corrects it.
 		_follower = _selection.listener();
@@ -63,7 +65,7 @@ public class TestSessionSelection extends BasicTestCase {
 	}
 
 	/**
-	 * A page with no conversation of its own refuses the one the browser restored, and the browser
+	 * A page with no conversation of its own refuses the one the browser reported, and the browser
 	 * is told to start a fresh one - although {@code selected} reads {@code ""} before and after.
 	 */
 	public void testARefusedSessionLeavesTheChannelEmptyAndSaysSo() {
@@ -127,8 +129,8 @@ public class TestSessionSelection extends BasicTestCase {
 	}
 
 	/**
-	 * Installs a host that keeps the channel on the given conversation, the way Consulting's
-	 * {@code ProjectConversationControl} pushes back a conversation of another project.
+	 * Installs a host that keeps the channel on the given conversation, the way a host binding one
+	 * conversation per project pushes back a conversation of another project.
 	 */
 	private void hostOwns(TLObject own) {
 		_channel.addListener((sender, oldValue, newValue) -> {

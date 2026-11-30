@@ -14,6 +14,7 @@ import java.util.Set;
 
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.util.Resources;
 import com.top_logic.table.filter.TextFilterState;
 
 /**
@@ -238,13 +239,15 @@ public interface TableView<R> {
 	 * <p>
 	 * The value is written as the column the rows are grouped by at the group's level displays it.
 	 * A column that displays its values by a control rather than a text writes the value by its
-	 * label. The number of rows in the group, which the header shows next to the value, is not part
-	 * of the text.
+	 * label. A group of the rows that have {@link Column#isNoValue(Object) no value} in the grouping
+	 * column is written by the column's {@link Column#emptyGroupLabel() label of an empty group}.
+	 * The number of rows in the group, which the header shows next to the value, is not part of the
+	 * text.
 	 * </p>
 	 *
 	 * @param group
 	 *        The group of a {@link RowKind#GROUP_HEADER group header} row.
-	 * @return The text, empty if the group stands for no value.
+	 * @return The text, empty if the group stands for no value of a grouping column.
 	 */
 	default String groupText(Group<R> group) {
 		List<Object> values = group.key().values();
@@ -258,6 +261,9 @@ public interface TableView<R> {
 			return "";
 		}
 		Object value = values.get(level);
+		if (Column.isNoValue(value)) {
+			return Resources.getInstance().getString(groupColumn.emptyGroupLabel());
+		}
 		CellContent content = renderGroupValue(groupColumn, value);
 		String text = "";
 		if (content instanceof CellContent.Text plain) {
@@ -345,16 +351,33 @@ public interface TableView<R> {
 	}
 
 	/**
-	 * The filter of the named column, or {@code null} if the column is not filterable. Used
-	 * by a UI tier (together with {@link #columnMatchCounts} and the current
-	 * {@link #state()}) to build a filter editor.
+	 * The {@link Column#filters() kinds of filter} of the named column, empty if the column is
+	 * unknown or not filterable. Used by a UI tier (together with
+	 * {@link #columnMatchCounts(String, String)} and the current {@link #state()}) to build a filter
+	 * editor.
 	 */
-	ColumnFilter<?> columnFilter(String column);
+	List<? extends ColumnFilter<?>> columnFilters(String column);
 
 	/**
-	 * Facet counts for the named column, or {@link MatchCounts#NONE} if unavailable.
+	 * Facet counts for the named column, as its active kind of filter buckets the values, or
+	 * {@link MatchCounts#NONE} if unavailable.
+	 *
+	 * @see RowSource#matchCounts(String)
 	 */
 	MatchCounts columnMatchCounts(String column);
+
+	/**
+	 * Facet counts for the named column, as the given kind of filter of it buckets the values, or
+	 * {@link MatchCounts#NONE} if unavailable.
+	 *
+	 * @param column
+	 *        The name of the column.
+	 * @param kind
+	 *        The {@link ColumnFilter#kind()}, {@code null} for the first filter of the column.
+	 *
+	 * @see RowSource#matchCounts(String, String)
+	 */
+	MatchCounts columnMatchCounts(String column, String kind);
 
 	// ---- named filters ----
 
@@ -435,6 +458,19 @@ public interface TableView<R> {
 	 * </p>
 	 */
 	boolean savesNamedFilters();
+
+	/**
+	 * Whether this table keeps its state - the arrangement and the filters the user chose - so that
+	 * it survives the session.
+	 *
+	 * <p>
+	 * A UI asks this before offering choices about the table: a table without a place to keep them
+	 * would lose every choice at once.
+	 * </p>
+	 */
+	default boolean isPersonalized() {
+		return false;
+	}
 
 	/**
 	 * Saves the current column filters and search term as a {@link NamedFilter} of the user's own,

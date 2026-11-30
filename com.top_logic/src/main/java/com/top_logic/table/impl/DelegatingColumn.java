@@ -5,6 +5,7 @@
  */
 package com.top_logic.table.impl;
 
+import java.util.List;
 import java.util.Optional;
 
 import com.top_logic.basic.util.ResKey;
@@ -95,6 +96,11 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public List<ColumnFilter<V>> filters() {
+		return _inner.filters();
+	}
+
+	@Override
 	public Optional<ColumnFilter<V>> filter() {
 		return _inner.filter();
 	}
@@ -130,6 +136,11 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public boolean required() {
+		return _inner.required();
+	}
+
+	@Override
 	public ColumnAlignment alignment() {
 		return _inner.alignment();
 	}
@@ -150,6 +161,11 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public ResKey emptyGroupLabel() {
+		return _inner.emptyGroupLabel();
+	}
+
+	@Override
 	public String cssClass(R row) {
 		return _inner.cssClass(row);
 	}
@@ -162,6 +178,25 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	@Override
 	public Optional<CellExistence<R>> existence() {
 		return _inner.existence();
+	}
+
+	/**
+	 * The given column with another {@link Column#emptyGroupLabel() label of an empty group}.
+	 *
+	 * @param column
+	 *        The column to label the empty group of.
+	 * @param label
+	 *        The text the header row of a group shows when its rows have no value in the column.
+	 * @return A column identical to the given one, except for its
+	 *         {@link Column#emptyGroupLabel() label of an empty group}.
+	 */
+	public static <R, V> Column<R, V> withEmptyGroupLabel(Column<R, V> column, ResKey label) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public ResKey emptyGroupLabel() {
+				return label;
+			}
+		};
 	}
 
 	/**

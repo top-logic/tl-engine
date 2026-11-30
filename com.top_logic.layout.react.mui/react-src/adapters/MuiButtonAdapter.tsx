@@ -1,4 +1,4 @@
-import { React, ThemeIcon, buttonPartAttributes, buttonLinkAttributes } from 'tl-react-bridge';
+import { React, ThemeIcon, buttonPartAttributes, buttonLinkAttributes, StateBadge, useButtonDefaults } from 'tl-react-bridge';
 import type { ButtonPartProps, PartRef } from 'tl-react-bridge';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -45,6 +45,10 @@ const TOGGLE_VALUE = 'on';
  * <p>A link ({@link ButtonPartProps.href}) is the `IconButton` or `Button` drawn as an anchor
  * (`component` `a`) with the attributes {@link buttonLinkAttributes} gives.</p>
  *
+ * <p>A badge ({@link ButtonPartProps.badge}) is drawn through the part `Badge`: after the label, as
+ * `endIcon` of a `Button`; over the corner of the icon of an `IconButton` and of a `ToggleButton` showing its
+ * icon alone (tl-icon-badge).</p>
+ *
  * <p>small → size `small`; active → the selected background of the MUI theme. The accessible name,
  * the pressed, current or checked state, the role of a menu entry and the tooltip are the ones
  * {@link buttonPartAttributes} gives.</p>
@@ -52,11 +56,22 @@ const TOGGLE_VALUE = 'on';
 const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
   const {
     id, ref, href, target: _target, label, image, display, appearance, danger: dangerTone, small, active, checked, radio,
-    disabled, tabIndex, tooltip: _tooltip, className, onClick, onMouseDown, onPointerDown, onKeyDown, ...attributes
+    disabled, tabIndex, tooltip: _tooltip, badge, className, onClick, onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
+  const badgeAfterLabel = badge && <StateBadge badge={badge} alone={false} />;
+  // The icon of a button showing its icon alone, with the badge over its corner: the element around the part
+  // places it.
+  const iconAlone = badge ? (
+    <span className="tl-icon-badge">
+      <ThemeIcon encoded={image} className={ICON_ALONE_CLASS} />
+      <span className="tl-icon-badge__count"><StateBadge badge={badge} alone={true} /></span>
+    </span>
+  ) : <ThemeIcon encoded={image} className={ICON_ALONE_CLASS} />;
   const isLink = appearance === 'link';
   const danger = dangerTone === true && !isLink;
   const showIcon = !!image && display !== 'label-only';
+  // A table row (ButtonDefaults small) makes an icon button small, but not a button with a label.
+  const smallByRow = useButtonDefaults().small === true && showIcon && display === 'icon-only';
   const accessibility: Record<string, string | number | boolean | undefined> = { ...buttonPartAttributes(props), ...attributes };
   const common = { id, ref: ref as PartRef<HTMLButtonElement>, disabled, tabIndex, className, onClick, onMouseDown, onPointerDown, onKeyDown };
   // A link is an anchor also while disabled, when it has no address.
@@ -78,19 +93,21 @@ const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
           </ListItemIcon>
         )}
         <ListItemText>{label}</ListItemText>
+        {badgeAfterLabel}
       </ListItemButton>
     );
   }
 
-  const size = small ? 'small' : 'medium';
+  const size = small || smallByRow ? 'small' : 'medium';
 
   if (checked !== undefined) {
     // The MUI toggle button reports its pressed state itself, also while not pressed.
     const { 'aria-pressed': _pressed, ...toggleAttributes } = accessibility;
     return (
       <ToggleButton {...common} value={TOGGLE_VALUE} selected={checked} size={size} {...toggleAttributes}>
-        {showIcon && <ThemeIcon encoded={image} className={display === 'icon-only' ? ICON_ALONE_CLASS : ICON_WITH_LABEL_CLASS} />}
+        {showIcon && (display === 'icon-only' ? iconAlone : <ThemeIcon encoded={image} className={ICON_WITH_LABEL_CLASS} />)}
         {(!showIcon || display !== 'icon-only') && label}
+        {(!showIcon || display !== 'icon-only') && badge && <>{' '}{badgeAfterLabel}</>}
       </ToggleButton>
     );
   }
@@ -105,7 +122,7 @@ const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
         {...link}
         {...accessibility}
       >
-        <ThemeIcon encoded={image} className={ICON_ALONE_CLASS} />
+        {iconAlone}
       </IconButton>
     );
   }
@@ -117,6 +134,7 @@ const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
       variant={buttonVariant(appearance)}
       color={buttonColor(danger)}
       startIcon={showIcon ? <ThemeIcon encoded={image} className={ICON_WITH_LABEL_CLASS} /> : undefined}
+      endIcon={badgeAfterLabel || undefined}
       sx={[isLink && LINK_SX, active && ACTIVE_SX].filter(Boolean) as SxProps<Theme>}
       {...link}
       {...accessibility}

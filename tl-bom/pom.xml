@@ -85,7 +85,7 @@
 		<!-- Also the version of the msgbuf generator plugin of the modules. -->
 		<msgbuf.version>1.3.0</msgbuf.version>
 		<mcp.sdk.version>2.1.0</mcp.sdk.version>
-		<langchain4j.version>1.23.0</langchain4j.version>
+		<langchain4j.version>1.24.1</langchain4j.version>
 		<langchain4j.beta.version>1.22.0-beta32</langchain4j.beta.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<!-- WebAuthn relying party library (passkeys), see tl-security-passkey. -->
@@ -93,7 +93,9 @@
 		<!-- Proof-of-work captcha library (ALTCHA, MIT), see tl-security-captcha. -->
 		<altcha.version>2.1.1</altcha.version>
 		<batik.version>1.20</batik.version>
-		<commonmark.version>0.32.0</commonmark.version>
+		<commonmark.version>0.33.0</commonmark.version>
+		<!-- Runtime class generation, see TypedObjectClasses in tl-core. -->
+		<bytebuddy.version>1.18.17</bytebuddy.version>
 		<tl.license.version>7.8.2</tl.license.version>
 	</properties>
 
@@ -901,6 +903,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-service-openapi-common</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-service-openapi-client</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1044,7 +1053,7 @@
 			<dependency>
 			    <groupId>org.postgresql</groupId>
 			    <artifactId>postgresql</artifactId>
-			    <version>42.7.14</version>
+			    <version>42.7.15</version>
 			</dependency>
 
 			<!-- External dependencies -->
@@ -1243,7 +1252,7 @@
 			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
 			    <groupId>com.github.luben</groupId>
 			    <artifactId>zstd-jni</artifactId>
-			    <version>1.5.7-28</version>
+			    <version>1.6.0-1</version>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.zookeeper</groupId>
@@ -1437,7 +1446,7 @@
 				<!-- Headless Chromium for the browser tools of tl-ai-browser. -->
 				<groupId>com.microsoft.playwright</groupId>
 				<artifactId>playwright</artifactId>
-				<version>1.65.0</version>
+				<version>1.65.1</version>
 			</dependency>
 			<dependency>
 				<!-- In-process embedder of tl-ai-index-onnx (MIT). -->
@@ -1465,7 +1474,7 @@
 			<dependency>
 				<groupId>io.grpc</groupId>
 				<artifactId>grpc-protobuf</artifactId>
-				<version>1.85.1</version>
+				<version>1.86.0</version>
 			</dependency>
 			<dependency>
 				<!-- LangChain4j: embedding models and vector stores of tl-ai-vector-index. -->
@@ -1609,7 +1618,7 @@
 			<dependency>
 			    <groupId>org.jsoup</groupId>
 			    <artifactId>jsoup</artifactId>
-			    <version>1.23.2</version>
+			    <version>1.24.1</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -1678,7 +1687,7 @@
 		  	<dependency>
 			    <groupId>org.apache.maven</groupId>
 				<artifactId>maven-model-builder</artifactId>
-				<version>3.10.1</version>
+				<version>3.10.2</version>
 		  	</dependency>
 			<dependency>
 				<groupId>org.apache.logging.log4j</groupId>
@@ -1731,6 +1740,11 @@
 				<groupId>org.commonmark</groupId>
 				<artifactId>commonmark-ext-heading-anchor</artifactId>
 				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>net.bytebuddy</groupId>
+				<artifactId>byte-buddy</artifactId>
+				<version>${bytebuddy.version}</version>
 			</dependency>
 			
 			<!-- Test modules -->
@@ -1866,7 +1880,7 @@
 					<plugin>
 						<groupId>org.sonatype.central</groupId>
 						<artifactId>central-publishing-maven-plugin</artifactId>
-						<version>0.11.1</version>
+						<version>0.12.0</version>
 						<extensions>true</extensions>
 						<configuration>
 							<publishingServerId>tl-ossrh</publishingServerId>

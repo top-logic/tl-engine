@@ -4,19 +4,24 @@
  */
 package com.top_logic.model.security;
 
-import java.util.Collection;
-
 import com.top_logic.basic.config.constraint.algorithm.GenericPropertyConstraint;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.util.ResKey;
 
 /**
- * Constraint rejecting an access parent on a type that has a definition of its own.
+ * Constraint rejecting an access parent on a type that is marked to need no access check or to be
+ * internal.
  * <p>
  * The first checked property holds the {@link AccessParentConfig access parent setting}; the others
- * hold the grants and the marks of the same entry. A type delegating its access decision to another
- * object has no grants and no marks, so a {@link AccessParentConfig#delegates(AccessParentConfig)
- * delegating} setting is reported as the problem whenever one of the others is set.
+ * hold the marks of the same entry. A type delegating its access decision to another object
+ * contradicts a mark deciding the access of all its objects at once, so a
+ * {@link AccessParentConfig#delegates(AccessParentConfig) delegating} setting is reported as the
+ * problem whenever one of the marks is set.
+ * </p>
+ * <p>
+ * The grants of the type are no contradiction: they decide the operations not delegated, and the
+ * delegated ones as well, when the setting names the object itself as candidate. Grants the access
+ * parent ignores are reported by {@link IgnoredGrants}.
  * </p>
  * 
  * @see SecurityConfigurationService.TLClassAccessRights#getAccessParent()
@@ -24,15 +29,6 @@ import com.top_logic.basic.util.ResKey;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class AccessParentStandsAlone extends GenericPropertyConstraint {
-
-	/**
-	 * Singleton {@link AccessParentStandsAlone} instance.
-	 */
-	public static final AccessParentStandsAlone INSTANCE = new AccessParentStandsAlone();
-
-	private AccessParentStandsAlone() {
-		// Singleton constructor.
-	}
 
 	@Override
 	public void check(PropertyModel<?>... models) {
@@ -45,7 +41,7 @@ public class AccessParentStandsAlone extends GenericPropertyConstraint {
 		}
 		for (int n = 1, cnt = models.length; n < cnt; n++) {
 			PropertyModel<?> other = models[n];
-			if (isSet(other.getValue())) {
+			if (Boolean.TRUE.equals(other.getValue())) {
 				self.setProblemDescription(
 					I18NConstants.ACCESS_PARENT_EXCLUDES_OWN_DEFINITION__PROPERTY.fill(label(other)));
 			}
@@ -60,18 +56,8 @@ public class AccessParentStandsAlone extends GenericPropertyConstraint {
 	 * never sees.
 	 * </p>
 	 */
-	private static ResKey label(PropertyModel<?> model) {
+	static ResKey label(PropertyModel<?> model) {
 		return ResKey.fallback(model.getProperty().labelKey(null), model.getLabel());
-	}
-
-	/**
-	 * Whether the given value of a grants list or of a mark counts as a definition of the type.
-	 */
-	private static boolean isSet(Object value) {
-		if (value instanceof Collection<?> collection) {
-			return !collection.isEmpty();
-		}
-		return Boolean.TRUE.equals(value);
 	}
 
 	@Override

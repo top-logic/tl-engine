@@ -16,7 +16,7 @@ An application has one of two user interfaces, or both:
 
 A step marked **[React]** or **[Classic]** applies only to that UI.
 
-An application made with `tl-archetype-app` and `useAI=true` already has steps 1 and 3. It also has a template for step 5 in `autoconf/com.top_logic.tl.ai.core.security.AiToolAccessService.config.xml`.
+An application made with `tl-archetype-app` and `useAI=true` already has steps 1 and 3. It also has a template for step 5 in `autoconf/com.top_logic.ai.core.security.AiToolAccessService.config.xml`.
 
 ## Before you start
 
@@ -191,9 +191,9 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 - A conversation in a closed dock offers Albert nothing: no channel for `present`, no page command and no facts. Albert presents tables, charts and forms in the pane that the user sees.
 - The dock hides itself while a page shows the same conversation, for example the Albert page. An open dock closes when such a page appears.
 
-**Change the page.** Do not copy the page. Write a same-path overlay `views/tl-chat/albert.view.xml` in the application and address the elements by their ids: `albert` (the `<chat>`), `chats` (the chat list), `conversation` (the `<chat-conversation>`) and `rail` (the `<chat-rail>`). See [overlays](doc:view-layer/overlays).
+**Change the page.** Do not copy the page. Write a same-path overlay `views/tl-chat/albert.view.xml` in the application and address the elements by their ids: `albert` (the `<chat>`), `chatSplit` (the `<split-panel>` inside it, with the panes `chatListPane`, `conversationPane` and `railPane`; a pane of your own beside them is added here), `chats` (the chat list), `conversation` (the `<chat-conversation>`) and `rail` (the `<side-rail>`, see [side rail](doc:view-layer/side-rail)). See [overlays](doc:view-layer/overlays).
 
-The sections of the rail have the names `progress`, `sources` and `memories`. The name is the key of a section. A `<section>` with a new name adds a section. Use `config:position` and `config:reference` to put it between the shipped sections. A `<section>` with a shipped name changes that section, and `config:operation="remove"` removes it.
+The sections of the rail have the names `presented`, `progress`, `sources` and `memories`. `presented` holds the `<presentation-pane>`, which shows what Albert presents; it is visible while the channel `paneObject` holds something and the other sections give way to it, so a section of your own carries the visibility `isEmpty($paneObject)` as well. The name is the key of a section. A `<section>` with a new name adds a section. Use `config:position` and `config:reference` to put it between the shipped sections. A `<section>` with a shipped name changes that section, and `config:operation="remove"` removes it.
 
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
@@ -204,15 +204,16 @@ The sections of the rail have the names `progress`, `sources` and `memories`. Th
 		</placeholder>
 		<controls model-picker="false"/>
 	</chat-conversation>
-	<chat-rail config:ref="rail">
+	<side-rail config:ref="rail">
 		<section name="orders" config:position="after" config:reference="sources"
-			icon="css:bi bi-receipt"
+			icon="css:bi bi-receipt" open="false"
 		>
 			<label>
 				<en>Orders</en>
 				<de>Aufträge</de>
 			</label>
-			<data-list selection="paneObject" search="false" collapsible="false">
+			<visibility inputs="paneObject" expr="isEmpty($paneObject)"/>
+			<data-list selection="paneObject" search="false">
 				<lines>
 					<line attribute="name"/>
 				</lines>
@@ -220,11 +221,11 @@ The sections of the rail have the names `progress`, `sources` and `memories`. Th
 			</data-list>
 		</section>
 		<section name="memories" open="true"/>
-	</chat-rail>
+	</side-rail>
 </view>
 ```
 
-A row of the section *Orders* opens the order in the pane of the rail.
+A row of the section *Orders* opens the order in the section *Presented* of the rail.
 
 | Goal | Change on `conversation` |
 |---|---|
@@ -247,9 +248,6 @@ The view hides controls only. What an account can do is the decision of the poli
 	<view name="tl-chat/chat/tabLayout.layout.xml#TabLayout">
 		<commandGroup name="Read"/>
 	</view>
-	<view name="tl-chat/chat/agent.layout.xml#agent">
-		<commandGroup name="Read"/>
-	</view>
 </profile>
 ```
 
@@ -263,7 +261,7 @@ The chat list is a TL-Script. A TL-Script result contains only objects that the 
 
 The policy of `AiToolAccessService` tells which tool groups Albert can use for a role, and which roles can talk to Albert. The `<security-config>` tells which objects a tool can read or change. Both checks apply to each tool call.
 
-Write the policy in `autoconf/com.top_logic.tl.ai.core.security.AiToolAccessService.config.xml`:
+Write the policy in `autoconf/com.top_logic.ai.core.security.AiToolAccessService.config.xml`:
 
 ```xml
 <?xml version="1.0" encoding="utf-8" ?>
@@ -271,8 +269,8 @@ Write the policy in `autoconf/com.top_logic.tl.ai.core.security.AiToolAccessServ
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
 	<services>
-		<config service-class="com.top_logic.tl.ai.core.security.AiToolAccessService">
-			<instance class="com.top_logic.tl.ai.core.security.AiToolAccessService">
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance class="com.top_logic.ai.core.security.AiToolAccessService">
 				<tool-access>
 					<role name="SecurityStructure.Reader">
 						<grants>
@@ -335,7 +333,7 @@ The tool groups and the rules are in [tool access configuration](doc:ai/security
 
 Albert knows the model from the labels and tooltips of its elements. Give each module, type and attribute a label and a tooltip in English and German. Keep `conf/resources/*.properties` normalized.
 
-Write the terms and the fixed rules of the domain into `autoconf/com.top_logic.tl.ai.core.agent.AgentApplicationService.config.xml`. Keep the text short: each run sends it to the model.
+Write the terms and the fixed rules of the domain into `autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml`. Keep the text short: each run sends it to the model.
 
 ```xml
 <?xml version="1.0" encoding="utf-8" ?>
@@ -343,10 +341,10 @@ Write the terms and the fixed rules of the domain into `autoconf/com.top_logic.t
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
 	<services>
-		<config service-class="com.top_logic.tl.ai.core.agent.AgentApplicationService">
-			<instance class="com.top_logic.tl.ai.core.agent.AgentApplicationService">
+		<config service-class="com.top_logic.ai.core.agent.AgentApplicationService">
+			<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
 				<prompt-contributors>
-					<contributor class="com.top_logic.tl.ai.core.agent.TextPromptContributor"
+					<contributor class="com.top_logic.ai.core.agent.TextPromptContributor"
 						agents="TL_SingleAgent"
 						name="application-context"
 					>

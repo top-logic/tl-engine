@@ -20,7 +20,7 @@ declare module 'tl-react-bridge' {
    * A container element's Java control serializes each child it displays as `{controlId, module,
    * state}`; this component looks the module up, gives the child its own state store and SSE
    * subscription, and renders it. That is what lets a chat element host arbitrary configured view
-   * elements - `<chat-rail>`'s sections, for one.
+   * elements - the steps of a `<presentation-pane>`, for one.
    */
   export const TLChild: ReactTypes.FC<{ control: unknown }>
 
@@ -29,6 +29,19 @@ declare module 'tl-react-bridge' {
    * its height against the element around them, and nothing further out reacts to it.
    */
   export const FillBarrier: ReactTypes.FC<{ children?: ReactTypes.ReactNode }>
+
+  /**
+   * Opens a keyboard scope for its children on the dispatcher's stack of scopes: the innermost
+   * active scope binding a gesture handles it, the scopes around it only when none inside did.
+   */
+  export const KeyboardScopeProvider: ReactTypes.FC<{
+    active?: () => boolean
+    modal?: boolean
+    children?: ReactTypes.ReactNode
+  }>
+
+  /** Binds Escape to `onClose` in the enclosing keyboard scope. */
+  export const EscapeToClose: ReactTypes.FC<{ onClose: () => void }>
 
   export function useTLState(): Record<string, unknown>
 
@@ -41,6 +54,13 @@ declare module 'tl-react-bridge' {
 
   /** Whether the page is navigating away and must not talk to the server any more. */
   export function isPageLeaving(): boolean
+
+  /**
+   * Whether the key belongs to an input method composition (for example for Japanese), including the
+   * Enter that ends it, which Safari reports after the end of the composition. A key handler leaves
+   * such a key to the input method; a React handler passes `event.nativeEvent`.
+   */
+  export function isCompositionKey(event: KeyboardEvent): boolean
 
   /** Stops a listener `subscribe` added. */
   export function unsubscribe(controlId: string, listener: (patch: Record<string, unknown>) => void): void
@@ -105,4 +125,62 @@ declare module 'tl-react-bridge' {
    * server), to which the caller appends `&key=…`.
    */
   export function useTLDataUrl(): string
+
+  /**
+   * The state of a badge: a count or short text, or a dot, in a color role, with the name a screen
+   * reader gives it where the content does not say it itself.
+   */
+  export interface BadgeJson {
+    /** What the badge shows: a count, the overflow `99+`, or a short text. Absent for a dot. */
+    content: string
+    /** Whether the badge is a dot marking the element without counting. */
+    dot: boolean
+    /** The color role. Absent means `'brand'`. */
+    role: BadgeJson.Role
+    /** The accessible name of a dot, or what a count counts. */
+    label: string
+  }
+
+  export namespace BadgeJson {
+    /** The color role of a badge. */
+    export type Role = 'brand' | 'error' | 'warning' | 'success' | 'info'
+  }
+
+  /**
+   * Draws the given badge through the part `Badge`, which a component library may replace.
+   *
+   * `alone`: the badge stands over the corner of an icon whose element is named by
+   * {@link labelWithBadge}, so the badge itself is hidden from assistive technology.
+   */
+  export const StateBadge: ReactTypes.FC<{ badge: Partial<BadgeJson>; alone: boolean }>
+
+  /** The accessible name of an element named by the given label and carrying the given badge. */
+  export function labelWithBadge(
+    label: string | undefined,
+    badge: Partial<BadgeJson> | null | undefined,
+  ): string | undefined
+
+  /** The encoded theme image of the "previous" arrow, e.g. of a back button. */
+  export const ICON_PREVIOUS: string
+
+  /** The encoded theme image of a close button. */
+  export const ICON_CLOSE: string
+
+  /**
+   * The texts of the given i18n keys in the language of the session, each falling back to the
+   * default given with it until the translations have arrived.
+   */
+  export function useI18N<K extends string>(keys: Record<K, string>): Record<K, string>
+
+  /** The props of the part `Button`, as far as this bundle draws buttons through it. */
+  export interface ButtonPartProps {
+    label?: string
+    image?: string
+    display: 'icon-only' | 'icon-label' | 'label-only'
+    appearance: 'primary' | 'secondary' | 'ghost' | 'link'
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+  }
+
+  /** The drawing of a part, which a component library may replace. */
+  export function usePart(name: 'Button'): ReactTypes.FC<ButtonPartProps>
 }

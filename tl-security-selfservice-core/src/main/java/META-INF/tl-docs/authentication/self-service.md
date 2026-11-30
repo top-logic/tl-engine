@@ -1,5 +1,5 @@
 ---
-description: Read before offering users a password reset, a reset of their second factor, an invitation to create their own account or an open self-registration without invitation - the UI-independent module tl-security-selfservice-core (InvitationModule with the invitation lifecycle - createInvitation, findOpenInvitation, acceptInvitation, renewInvitation, sendInvitation, resendInvitation -, its options invitation-validity, invitation-link and authentication-device, InvitationLink, the configurable mail texts (invitation-text, verification-text, reset-password-text, reset-mfa-text, MailText) and mail scripts written in the language of the recipient, sendResetPasswordMail, sendResetMFAMail, the TL-Script functions sendInvitation, invitationRenew and invitationResend, the model type tl.security.selfservice:Invitation with its state open / expired / accepted and its language, CurrentUserLanguageDefault, the self-registration SelfRegistration with its option self-registration - mode off / direct / approval, set from the variable tl_self_registration (alias %SELF_REGISTRATION%, default off), captcha, set from the variable tl_self_registration_captcha (alias %SELF_REGISTRATION_CAPTCHA%, default true), callback, registration-text, registration-mail, registration-exists-text, registration-exists-mail, approval-text, approval-mail -, requestCode, register, approve, pendingRegistration, the TL-Script functions registrationEnabled, registrationCaptcha, registrationApprove and registrationPending, the model type tl.security.selfservice:Registration with its state pending / approved, ApplicationAddress), the classic module tl-security-selfservice (the login hook CreateLoginHook, the shared dialogs CheckAccountCode and CreateAccountDialog with the classic AccountRequest (InvitationRequest, RegistrationRequest), the registration dialog RegisterDialog with its login command RegisterDialog$Opener and the captcha field, ForgotPasswordDialog, ResetMFADialog, AbstractVerificationCodeDialog, the admin dialogs "Invite users", "Invitations" and "Registrations" and the command "Approve registration" of the account table) and the React flows of tl-layout-view-selfservice (<request-password-reset>, <apply-password-reset>, forgot-password.view.xml, reset-password.view.xml, the invitation page accept-invitation.view.xml with <request-invitation-code>, the registration dialog register.view.xml with <request-registration-code> and the captcha, the shared dialogs verification-code.view.xml and create-account.view.xml with <check-verification-code>, <send-new-code>, <create-own-account> and the AccountRequest (InvitationRequest, RegistrationRequest), the login command "Register", the administration views admin/access-control/invitations.view.xml with create-invitation.view.xml and admin/access-control/registrations.view.xml, the command "Approve" added to accounts.view.xml), the approval of registered accounts and who may approve, the demo setup, and VerificationCode, the code of all these flows.
+description: Read before offering users a password reset, a reset of their second factor, an invitation to create their own account or an open self-registration without invitation - the UI-independent module tl-security-selfservice-core (InvitationModule with the invitation lifecycle - createInvitation, findOpenInvitation, acceptInvitation, renewInvitation, sendInvitation, resendInvitation -, its options invitation-validity, invitation-link and authentication-device, InvitationLink, the configurable mail texts (invitation-text, verification-text, reset-password-text, reset-mfa-text, MailText) and mail scripts written in the language of the recipient, sendResetPasswordMail, sendResetMFAMail, the TL-Script functions sendInvitation, invitationRenew, invitationResend and invitationExistingAccount, taken addresses (existingAccount, Person.allByEMail, accounts synchronized by LDAP or provisioned by OpenID with a user name other than their e-mail address), the model type tl.security.selfservice:Invitation with its state open / expired / accepted and its language, CurrentUserLanguageDefault, the self-registration SelfRegistration with its option self-registration - mode off / direct / approval, set from the variable tl_self_registration (alias %SELF_REGISTRATION%, default off), captcha, set from the variable tl_self_registration_captcha (alias %SELF_REGISTRATION_CAPTCHA%, default true), callback, registration-text, registration-mail, registration-exists-text, registration-exists-mail, approval-text, approval-mail -, requestCode, register, approve, reject, pendingRegistration, the TL-Script functions registrationEnabled, registrationCaptcha, registrationApprove, registrationReject and registrationPending, the model type tl.security.selfservice:Registration with its state pending / approved, ApplicationAddress), the classic module tl-security-selfservice (the login hook CreateLoginHook, the shared dialogs CheckAccountCode and CreateAccountDialog with the classic AccountRequest (InvitationRequest, RegistrationRequest), the registration dialog RegisterDialog with its login command RegisterDialog$Opener and the captcha field, ForgotPasswordDialog, ResetMFADialog, AbstractVerificationCodeDialog, the admin dialogs "Invite users", "Invitations" with the commands "Revoke invitation" and "Revoke access", and "Registrations" with the commands "Approve registration" and "Reject registration", and the command "Approve registration" of the account table) and the React flows of tl-layout-view-selfservice (<request-password-reset>, <apply-password-reset>, forgot-password.view.xml, reset-password.view.xml, the invitation page accept-invitation.view.xml with <request-invitation-code>, the registration dialog register.view.xml with <request-registration-code> and the captcha, the shared dialogs verification-code.view.xml and create-account.view.xml with <check-verification-code>, <send-new-code>, <create-own-account> and the AccountRequest (InvitationRequest, RegistrationRequest), the login command "Register", the administration views admin/access-control/invitations.view.xml with create-invitation.view.xml and the commands "Revoke invitation" and "Revoke access", admin/access-control/registrations.view.xml with the commands "Approve" and "Reject", the command "Approve" added to accounts.view.xml), the approval and rejection of registered accounts and who may approve or reject, the demo setup, and VerificationCode, the code of all these flows.
 order: 20
 ---
 
@@ -138,8 +138,9 @@ this language, also in a redefined script:
 - `reset-password-mail` and `reset-mfa-mail`: the language of the account the mail is for
   (`InvitationModule.accountLanguage(...)`).
 - The mails of the [self-registration](doc:authentication/self-service#self-registration):
-  `registration-exists-mail` and `approval-mail` in the language of the account the mail is about;
-  `registration-mail` in the default language of the application
+  `registration-exists-mail` and `approval-mail` in the language of the account the mail is about,
+  `registration-exists-mail` for an address with an open invitation in the language of the
+  invitation; `registration-mail` in the default language of the application
   (`InvitationModule.defaultLanguage()`), since the visitor has neither an account nor an invitation.
 
 Without such a language, the mail is written in the default language of the application
@@ -201,12 +202,12 @@ by the dialog that sent it and never stored in the database.
 | Attribute | Meaning |
 |---|---|
 | `id` | Hidden secure random string (`SecureStringDefaultProvider` with `size="32"`, 32 random bytes), the token in the invitation link. |
-| `email` | Mandatory. The address the invitation goes to, and the user name of the new account. Its constraints reject an invalid address, an existing account with that name and a second open invitation for the same address (case-insensitive); expired and accepted invitations do not count. |
+| `email` | Mandatory. The address the invitation goes to, and the user name of the new account. Its constraints reject an invalid address, a [taken address](doc:authentication/self-service#taken-addresses) (TL-Script `invitationExistingAccount($email)`) and a second open invitation for the same address (case-insensitive); expired and accepted invitations do not count. |
 | `mfaRequirement` | `MfaRequirement` of the new account; overrides the default of the authentication device. |
 | `language` | The language of the mails of the invitation and of the new account; one of the supported languages of the application (`supportedLocales`). The default is the language of the user creating the invitation (`CurrentUserLanguageDefault` of `com.top_logic`). Without a language, the mails are written in the default language of the application and the account gets the default language. |
 | `createdAt`, `createdBy` | Derived: when and by whom the invitation was created, taken from the commit that created it. |
 | `expires` | Until when the invitation can be accepted; set to the time of creation plus `invitation-validity` (`InvitationExpiryDefault`). The default is computed in the transaction storing the invitation (`DefaultProvider#isComputedInTransaction()`): a transient draft, such as the one a create dialog edits, has no expiry date, and storing it with `<persist-transient>` or `$draft.copy(transient: false, skipTransactionDefaults: true)` counts the validity from that moment. The token `id` is generated on the draft already and is kept when it is stored. |
-| `accepted`, `account` | When the invitation was accepted and the account created from it; empty while it is not accepted. |
+| `accepted`, `account` | When the invitation was accepted and the account created from it; empty while it is not accepted. Deleting the account deletes the invitation (`deletion-policy="delete-referer"` on `account`). |
 | `state` | Derived (`<query>`), the enumeration `tl.security.selfservice:InvitationState`: `ACCEPTED` if `accepted` is set, otherwise `EXPIRED` once `expires` has passed, otherwise `OPEN`. |
 | `createCallback` | Derived (`tl.model.search:Expr`, a `<storage-algorithm><query>`): a function called with the new account. The base type answers `invitation -> person -> null`. |
 
@@ -225,10 +226,10 @@ React actions and scripts share them:
 
 | Operation | Effect |
 |---|---|
-| `createInvitation(email, mfaRequirement)` | Creates an open invitation expiring after `invitation-validity`; the constraints of `email`, checked when the invitation is stored, refuse an address with an account or with another open invitation. |
+| `createInvitation(email, mfaRequirement)` | Creates an open invitation expiring after `invitation-validity`; the constraints of `email`, checked when the invitation is stored, refuse a [taken address](doc:authentication/self-service#taken-addresses) or an address with another open invitation. |
 | `findInvitation(token)` | The invitation with the token in any state, or `null`. |
 | `findOpenInvitation(token)` | The open invitation with the token; otherwise a `TopLogicException` with `ERROR_UNKNOWN_INVITATION`, `ERROR_INVITATION_EXPIRED` or `ERROR_INVITATION_ACCEPTED` (`com.top_logic.security.selfservice.I18NConstants`), so the user interface can show the reason. |
-| `acceptInvitation(invitation, surname, givenName, password)` | In one transaction: creates the account on the device `authentication-device` with the e-mail address as user name, the `mfaRequirement` of the invitation, surname, given name and e-mail address, and the `language` of the invitation, if set; checks the password against the password rules of the device and sets it, if the device manages passwords; runs `createCallback`, whose answer other than `null` refuses the account (`ERROR_ACCOUNT_CREATION_DENIED` with the answer as details); sets `accepted` and `account`. A refusal leaves neither account nor change. Expired and accepted invitations are refused. |
+| `acceptInvitation(invitation, surname, givenName, password)` | In one transaction: creates the account on the device `authentication-device` with the e-mail address as user name, the `mfaRequirement` of the invitation, surname, given name and e-mail address, and the `language` of the invitation, if set; refuses an address [taken](doc:authentication/self-service#taken-addresses) by an account in the meantime (`ERROR_ACCOUNT_EXISTS__EMAIL`), e.g. by an account synchronized after the invitation was created; checks the password against the password rules of the device and sets it, if the device manages passwords; runs `createCallback`, whose answer other than `null` refuses the account (`ERROR_ACCOUNT_CREATION_DENIED` with the answer as details); sets `accepted` and `account`. A refusal leaves neither account nor change. Expired and accepted invitations are refused. |
 | `renewInvitation(invitation)` | Gives an open or expired invitation a new token and a new `expires`, so the old link is invalid; refuses an accepted one. |
 | `invitationLink(invitation)` | The absolute link of the invitation. |
 | `sendInvitation(invitation)` | Runs `invitation-mail` with the invitation, the application title, the link and the texts of `invitation-text`, in the language of the invitation; refuses an invitation that is not open. |
@@ -236,7 +237,30 @@ React actions and scripts share them:
 | `sendVerificationMail(invitation, code)` | Runs `verification-mail` in the language of the invitation. |
 | `sendResetPasswordMail(account, code)`, `sendResetMFAMail(account, code)` | Run `reset-password-mail` or `reset-mfa-mail` with the e-mail address of the account, in the language of the account; answer `false` without running the script if the account has no e-mail address. |
 
-An accepted invitation is kept as the record of the account created from it.
+An accepted invitation is kept as the record of the account created from it as long as the account
+exists: deleting the account deletes the invitation, so the address can be invited again.
+
+### Taken addresses
+
+An address is taken if an account has it
+
+- as user name, compared ignoring case (`Person.byName(...)`), or
+- as e-mail address (`getUser().getEMail()`), compared ignoring case and leading and trailing
+  whitespace (`Person.allByEMail(...)`); several accounts with the same address also take it.
+
+The second case covers accounts whose user name is not their e-mail address, e.g. accounts
+synchronized from an LDAP directory or provisioned by an OpenID login (`jdoe` with the e-mail address
+`john.doe@example.com`). `InvitationModule.existingAccount(address)` answers the account that has
+taken an address, `null` for a free address; the TL-Script function
+`invitationExistingAccount(email)` calls it. The check applies to
+
+- the constraint of `Invitation#email` of an invitation not yet accepted, so no invitation goes to a
+  taken address (the address of an accepted invitation is taken by the account created from it),
+- the creation of the account (`InvitationModule.createAccount(...)`), shared by
+  `acceptInvitation` and the self-registration `register`, which refuses a taken address with
+  `ERROR_ACCOUNT_EXISTS__EMAIL`, and
+- the code request of the self-registration (`requestCode`), which sends `registration-exists-mail`
+  for a taken address.
 
 ### The link
 
@@ -276,13 +300,22 @@ with the dialog "Registrations", see
   `optional`, and sends it with `sendInvitation`.
 - "Invitations" (`existingInvitations/invitationsGrid.layout.xml`) lists all invitations with the
   columns e-mail address, `language`, `state`, `expires`, `createdAt`, `createdBy`, `accepted`, `account` and
-  `mfaRequirement`, and offers two commands for the selected invitation:
+  `mfaRequirement`, and offers these commands for the selected invitation:
   - "Send invitation again" calls `invitationResend($invitation)`: an open invitation is sent with
     its link, an expired one gets a new link and a new expiry date first.
-  - "Revoke invitation" deletes the invitation (`GenericDeleteCommandHandler`), so its link no
-    longer works.
+  - "Revoke invitation" deletes an open or expired invitation (`GenericDeleteCommandHandler`), so
+    its link no longer works.
+  - "Revoke access" replaces "Revoke invitation" for an accepted invitation
+    (`CommandHandlerByExpression`). After a confirmation, it deletes the account created from the
+    invitation, which deletes the invitation with it. Only the account (`tl.accounts:Person`) is
+    deleted; the contact data of the person remain, as with removing the login of a contact. An
+    accepted invitation without account (its account was deleted while the invitation was not yet
+    deleted with it) is deleted itself. The command is disabled for the own account and for an
+    administrator account.
 
-  Both are disabled for an accepted invitation, which stays as the record of the account.
+  "Revoke invitation" and "Revoke access" are switched by visibility (`rule-by-expression` with
+  `show-disabled="false"`), never shown both. "Send invitation again" is disabled for an accepted
+  invitation.
 
 The messages of these commands are the keys `tl.security.selfservice.invitations.*` of the bundle
 `tl-security-selfservice.app-messages`.
@@ -303,13 +336,22 @@ first (`sort="DESC"` on `createdAt`), and offers:
   with a warning that it was not sent.
 - "Send again": `invitationResend($selectedInvitation)`, with a warning when the mail script answers
   `false`.
-- "Revoke": `<delete-object/>` after a confirmation.
+- "Revoke invitation": `<delete-object/>` after a confirmation, shown for an open or expired
+  invitation.
+- "Revoke access": shown instead of "Revoke invitation" for an accepted invitation (`<visible-if>` on
+  `state`). Its input is the derived channel `invitationRevokeTarget`, the `account` of the
+  invitation, or the invitation itself for an accepted invitation without account. After a
+  confirmation, `<delete-object/>` deletes the account, and the invitation with it, or the
+  invitation without account. The contact data of the person remain, as with "Remove login" of the
+  contact administration. The command is disabled for the own account and for an administrator
+  account, like "Delete" of the account administration.
 
-"Send again" and "Revoke" are disabled for an accepted invitation (`<disabled-if>` on `state`), with
-the reason as tooltip. The messages are written in the view files. The view is shown to whoever
+"Send again" is disabled for an accepted invitation (`<disabled-if>` on `state`), with the reason as
+tooltip. The messages are written in the view files. The view is shown to whoever
 sees the administration (operation `Administration` on the security root); the commands are further
 subject to the access rights on `tl.security.selfservice:Invitation` - create, write and delete
-below the `SecurityStructure` singleton -, which an application grants to its administrator roles.
+below the `SecurityStructure` singleton -, which an application grants to its administrator roles;
+"Revoke access" needs the right to delete the account.
 
 TL-Script offers the operations as functions of `tl-security-selfservice-core`, usable from any
 user interface. They open a transaction of their own and are called from a command without
@@ -439,7 +481,7 @@ updates the `<self-registration>` element of an earlier one instead of replacing
 | `callback` | Function called with each registered account in the transaction creating it, e.g. to assign roles or groups. It answers `null` to accept the account, or an internationalizable value as the reason to refuse it (`ERROR_ACCOUNT_CREATION_DENIED` with the answer as details), which rolls the registration back. |
 | `registration-text` | Subject and content of the mail with the verification code; `{0}` is the application title, `{1}` the code. |
 | `registration-mail` | Called with the e-mail address, the application title, the verification code and subject and content of `registration-text`. |
-| `registration-exists-text` | Subject and content of the mail sent instead of the code when an account with the address exists; `{0}` is the application title. The shipped text points to "Forgot password". |
+| `registration-exists-text` | Subject and content of the mail sent instead of the code when the address is [taken](doc:authentication/self-service#taken-addresses) or has an open invitation; `{0}` is the application title. The shipped text points to "Forgot password". |
 | `registration-exists-mail` | Called with the e-mail address, the application title and subject and content of `registration-exists-text`. |
 | `approval-text` | Subject and content of the mail telling that a registration has been approved; `{0}` is the application title, `{1}` the address of the login page. |
 | `approval-mail` | Called with the e-mail address of the registration, the application title, the address of the login page (`ApplicationAddress.loginUrl()`, built like the [invitation link](doc:authentication/self-service#the-link) from `tl_host`, the context path and `loginPage` of `ApplicationPages`) and subject and content of `approval-text`; without a value, no mail is sent. |
@@ -459,9 +501,10 @@ application can send mails (`MailSenderService.isConfigured()`).
 | Operation | Effect |
 |---|---|
 | `getMode()`, `isEnabled()`, `isCaptchaRequired()` | The configured mode; whether visitors can register; whether a code request needs a solved captcha. |
-| `requestCode(email, captchaPayload, clientAddress)` | Refuses when registration is not enabled (`ERROR_SELF_REGISTRATION_DISABLED`); checks the captcha if required; checks the syntax of the address (`ERROR_INVALID_EMAIL__ADDRESS`, the same check as the constraint of `Invitation#email`); throttles; sends `registration-mail` with a new `VerificationCode`, or `registration-exists-mail` if an account with the address exists, and answers a code in both cases, so the caller behaves the same and does not reveal which addresses have an account. A script answering `false` fails with `ERROR_VERIFICATION_CODE_NOT_SENT`. Nothing is stored. |
-| `register(email, surname, givenName, password)` | Refuses when registration is not enabled. In one transaction: creates the account like an accepted invitation (`InvitationModule.createAccount(...)`: device `authentication-device`, the address as user name, surname, given name, the password checked against the password rules of the device), locks it in mode `approval`, runs `callback`, and stores a `Registration`. A refusal leaves neither account nor record. The caller has checked the code sent to the address before. |
-| `approve(registration)` | Refuses an approved registration (`ERROR_REGISTRATION_NOT_PENDING`). In one transaction: unlocks the account and sets `approved` and `approvedBy` (the current user, the approving administrator); then sends `approval-mail` and answers its result. Without a public address and request, nothing is changed (`ERROR_NO_PUBLIC_ADDRESS`). |
+| `requestCode(email, captchaPayload, clientAddress)` | Refuses when registration is not enabled (`ERROR_SELF_REGISTRATION_DISABLED`); checks the captcha if required; checks the syntax of the address (`ERROR_INVALID_EMAIL__ADDRESS`, the same check as the constraint of `Invitation#email`); throttles; sends `registration-mail` with a new `VerificationCode`, or `registration-exists-mail` if the address is [taken](doc:authentication/self-service#taken-addresses) by an account (in the language of the account) or has an open invitation (in the language of the invitation), and answers a code in all cases, so the caller behaves the same and does not reveal which addresses have an account. A script answering `false` fails with `ERROR_VERIFICATION_CODE_NOT_SENT`. Nothing is stored. |
+| `register(email, surname, givenName, password)` | Refuses when registration is not enabled. In one transaction: creates the account like an accepted invitation (`InvitationModule.createAccount(...)`: device `authentication-device`, the address as user name, surname, given name, the password checked against the password rules of the device; a [taken address](doc:authentication/self-service#taken-addresses) is refused with `ERROR_ACCOUNT_EXISTS__EMAIL`), locks it in mode `approval`, runs `callback`, and stores a `Registration`. A refusal leaves neither account nor record. The caller has checked the code sent to the address before. |
+| `approve(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`). In one transaction: unlocks the account and sets `approved` and `approvedBy` (the current user, the approving administrator); then sends `approval-mail` and answers its result. Without a public address and request, nothing is changed (`ERROR_NO_PUBLIC_ADDRESS`). |
+| `reject(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`) and an account the current user may not delete (`DeleteObject.checkDeletePermission(...)`, the check of the TL-Script function `delete()`). In the transaction of the caller: deletes the account and its user data (`Person.getUser()` if it is a persistent object - the `PersonContact` if the contact module is used, also a contact the registration has taken over), and with the account the `Registration`. No mail is sent; the address can be registered again. |
 | `pendingRegistration(account)`, `isPending(registration)` | The registration of an account that waits for its approval - not approved, account locked -, `null` otherwise. |
 
 A user interface keeps the `VerificationCode` and the address it was sent to on the server side of
@@ -475,6 +518,7 @@ TL-Script functions (`RegistrationFunctions`):
 | `registrationEnabled()` | `isEnabled()`. |
 | `registrationCaptcha()` | `isCaptchaRequired()`, the option `captcha`. |
 | `registrationApprove($registration)` | `approve(...)`, in a transaction of its own; answers the result of `approval-mail`. |
+| `registrationReject($registration)` | `reject(...)`, in the transaction of the calling command. |
 | `registrationPending($account)` | `pendingRegistration(...)`. |
 
 ### Classic UI
@@ -550,7 +594,7 @@ registration:
 | Attribute | Meaning |
 |---|---|
 | `email` | The registered address, the user name of the account. |
-| `account` | The registered account. Deleting the account deletes the registration (`deletion-policy="delete-referer"`), so an administrator rejects a pending registration by deleting its account. |
+| `account` | The registered account. Deleting the account deletes the registration (`deletion-policy="delete-referer"`); [rejecting](doc:authentication/self-service#approving-registrations) a pending registration deletes the account. |
 | `createdAt` | Derived: the time of the commit that created the registration. |
 | `approved`, `approvedBy` | When and by whom the registration was approved. In mode `direct`, `approved` is the time of the registration and `approvedBy` stays empty. |
 | `state` | Derived, the enumeration `tl.security.selfservice:RegistrationState`: `PENDING` while `approved` is empty and the account is locked, otherwise `APPROVED` - also for an account unlocked in the account administration. |
@@ -568,8 +612,9 @@ Registrations are secured below the `SecurityStructure` singleton (access parent
   any address, waits longer each time.
 - Captcha: with `captcha="true"`, a request without a solved proof-of-work captcha is refused before
   it is counted, so requests of bots do not delay the requests of others.
-- No address enumeration: an address with an account gets `registration-exists-mail` instead of a
-  code, and the caller cannot tell the difference.
+- No address enumeration: a [taken address](doc:authentication/self-service#taken-addresses) and an
+  address with an open invitation get `registration-exists-mail` instead of a code, and the caller
+  cannot tell the difference.
 - Approval: in mode `approval`, a registered account cannot log in before an administrator approves
   it (see [Approving registrations](doc:authentication/self-service#approving-registrations)).
 
@@ -578,12 +623,15 @@ Registrations are secured below the `SecurityStructure` singleton (access parent
 In mode `approval` the registered account is locked (`tl.accounts:Person#locked`, see
 [locked accounts](doc:authentication#locked-accounts)): every login is refused until an administrator
 approves the registration. Approving calls `registrationApprove(...)`, which unlocks the account,
-sets `approved` and `approvedBy` and sends `approval-mail` to the registered address. Rejecting a
-registration is deleting its account in the account administration; the `Registration` is deleted
-with it. A registration is pending only while it is not approved and its account is locked: an
-administrator who unlocks the account in its form instead lets it log in as well, and the
-registration counts as approved from then on (`state` `APPROVED`, with `approved` and `approvedBy`
-empty); no approval mail is sent then.
+sets `approved` and `approvedBy` and sends `approval-mail` to the registered address. Rejecting
+calls `registrationReject(...)` after a confirmation, which deletes the account with its personal
+data (the contact, if the contact module is used) and with them the `Registration`: the person no
+longer appears in the list of people, gets no mail, and the address can be registered again. There
+is no rejected state and no record is kept. A registration is pending only while it is not approved
+and its account is locked: an administrator who unlocks the account in its form instead lets it log
+in as well, and the registration counts as approved from then on (`state` `APPROVED`, with
+`approved` and `approvedBy` empty); no approval mail is sent then, and neither command is available
+for it any more.
 
 Classic UI (`tl-security-selfservice`, through the overlay
 `admin/security/accounts/accountsTable.layout.overlay.xml` of the account table):
@@ -594,8 +642,11 @@ Classic UI (`tl-security-selfservice`, through the overlay
   not wait for an approval.
 - The dialog "Registrations" (`existingRegistrations/registrationsGrid.layout.xml`, beside
   "Invitations") lists all registrations with the columns e-mail address, `state`, `createdAt`,
-  `approved`, `approvedBy` and `account`, and offers "Approve registration" for the selected
-  registration, disabled for an approved one.
+  `approved`, `approvedBy` and `account`, and offers "Approve registration" and "Reject
+  registration" for the selected registration, both disabled for an approved one. "Reject
+  registration" (`CommandHandlerByExpression` with `transaction="true"` and a
+  `ScriptedConfirmation` naming the address) tells "The registration has been rejected, the account
+  and its personal data have been deleted."
 
 The messages of these commands are the keys `tl.security.selfservice.registrations.*` of the bundle
 `tl-security-selfservice.app-messages`.
@@ -605,7 +656,9 @@ React UI (`tl-layout-view-selfservice`):
 - The view "Registrations" (`admin/access-control/registrations.view.xml`, a tab after
   "Invitations" in the section "Access control", added by the same overlay of
   `admin/admin.view.xml`) lists all registrations with the same columns, newest first, and offers
-  "Approve" for the selected registration, disabled for an approved one.
+  "Approve" and "Reject" for the selected registration, both disabled for an approved one. "Reject"
+  (command `reject-registration`) asks for confirmation, runs `registrationReject(...)` in
+  `<with-transaction>` and clears the selection.
 - "Approve" is also added to the list panel of the account administration by a same-path overlay of
   `admin/access-control/accounts.view.xml` (command `approve-registration` in the panel
   `list-panel`). It works on the channel `selectedAccount`, so it also works in the administration
@@ -623,11 +676,11 @@ of each registered account.
 
 The administration is shown to whoever holds the operation `Administration` on the security root
 (see the article `view-layer/access-control` of `com.top_logic.layout.view`). The commands
-approving a registration need the operation `Write` on the `Registration` (React: `<access>` of
-the commands; classic: the command group of `CommandHandlerByExpression`). Registrations are
-secured below the `SecurityStructure` singleton (`SecRootForRegistration`), so an application
-grants the operations on the module `tl.security.selfservice` to the role its administrators hold
-on the security root, together with those for the invitations:
+approving or rejecting a registration need the operation `Write` on the `Registration` (React:
+`<access>` of the commands; classic: the command group of `CommandHandlerByExpression`).
+Registrations are secured below the `SecurityStructure` singleton (`SecRootForRegistration`), so
+an application grants the operations on the module `tl.security.selfservice` to the role its
+administrators hold on the security root, together with those for the invitations:
 
 ```xml
 <config service-class="com.top_logic.model.security.SecurityConfigurationService">
@@ -645,8 +698,9 @@ on the security root, together with those for the invitations:
 ```
 
 The approval itself unlocks the account without a further check, so `Write` on the account is not
-needed. Rejecting by deleting the account needs the right to delete the account. An account with
-`admin` set (such as `root`) needs no grant.
+needed. Rejecting checks in addition that the current user may delete the account (operation
+`Delete` on the `tl.accounts:Person`); without it, the rejection is refused and nothing is
+deleted. An account with `admin` set (such as `root`) needs no grant.
 
 ### The demo applications
 
@@ -654,11 +708,13 @@ Both demo applications offer the registration, with the captcha, and need a mail
 `smtp_active`, `smtp_server`, ... of `tl-mail-smtp`):
 
 - `tl-demo` (classic UI) registers in mode `direct`: the new account is logged in right away.
+  Started with `tl_self_registration=approval`, a registered account waits in the dialog
+  "Registrations" of the account administration, where it is approved or rejected.
 - `tl-demo-react` (React view UI) registers in mode `approval`: the new account is locked until an
   administrator approves it under Administration → Access control → People ("Approve") or
-  → Registrations. Its role `demo.react.Administrator` holds the grants on
-  `tl.security.selfservice` shown above; in `tl-demo` the role `SecurityStructure.superuser` holds
-  them.
+  → Registrations, where it can also be rejected ("Reject"). Its role `demo.react.Administrator`
+  holds the grants on `tl.security.selfservice` shown above; in `tl-demo` the role
+  `SecurityStructure.superuser` holds them.
 
 These are the defaults of `tl_self_registration` in `DemoConf.xml` and `demoReactConf.xml` (alias
 `%SELF_REGISTRATION%`); a demo started with `tl_self_registration=off` offers no registration.
@@ -677,5 +733,5 @@ with the variable `tl_self_registration_captcha=false` of `tl-security-selfservi
 - An application with both `tl-security-selfservice` and `tl-layout-view-selfservice` gets the
   invitation link of the module configured last; it sets `page` in its own configuration of
   `InvitationModule` to the UI that is to accept invitations.
-- An accepted invitation cannot be revoked in the "Invitations" dialog or view; it is the record of
-  the account and refers to it in `account`.
+- An accepted invitation whose account was deleted while the invitation was not yet deleted with
+  its account remains without account; it is not migrated. "Revoke access" deletes it.

@@ -77,10 +77,10 @@ const SCHICHT_FLAECHE = { '.tl-toggle:hover': 'var(--tl-surface-state-hover)', '
 // Punkt 9: Attributselektoren, die auf Klassen zielen, umgehen das BEM/Prefix-Gate.
 const CLASS_ATTR_SELECTOR = /\[class[*^~]=/;
 // Punkt 10: Zustände sind Attribute (:disabled, [aria-pressed], [aria-busy], :focus-visible), nie Klassen.
-const STATE_MODIFIER = /--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-refused|minimized|covered|current|done|upcoming|forward|backward)$/;
+const STATE_MODIFIER = /--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-target|drop-refused|minimized|covered|current|done|upcoming|forward|backward)$/;
 // Punkt 10a: Am Element ist jeder Zustand ein Attribut — auch Fehler und Warnung, die ein Block (tl-alert,
 // tl-pill) als Bedeutung trägt. tl-x__y--error ist ein Zustand, der sich als Modifier tarnt.
-const ELEMENT_STATE_MODIFIER = /^tl-[a-z0-9-]+__[a-z0-9-]+--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|error|warning|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-refused|minimized|covered|current|done|upcoming|forward|backward)$/;
+const ELEMENT_STATE_MODIFIER = /^tl-[a-z0-9-]+__[a-z0-9-]+--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|error|warning|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-target|drop-refused|minimized|covered|current|done|upcoming|forward|backward)$/;
 // Punkt 11: Die Modifier eines Blocks sind entschieden (docs/skalen.md), nicht gewachsen.
 const MODIFIERS = {
   'tl-button': new Set(['primary', 'secondary', 'ghost', 'link', 'danger', 'sm', 'icon']),
@@ -108,8 +108,8 @@ const MODIFIERS = {
   'tl-upload': new Set([]),
   'tl-file-upload': new Set([]),
   'tl-alert': new Set([]), // Die Bedeutung ist Pflicht und ein Attribut (data-tl-role).
-  'tl-badge': new Set([]),
-  'tl-divider': new Set(['vertical']),
+  'tl-badge': new Set(['dot']), // Punkt ohne Ziffern: eine Form; die Bedeutung ist ein Attribut (data-tl-role).
+  'tl-divider': new Set(['vertical', 'labeled', 'label-start', 'label-end', 'inset']), // Lage des Texts, Einzug (#29657): Formen, kein Zustand.
   'tl-toggle': new Set(['end']), // Öffnet zum Zeilenende (Seitenleiste, #29787): eine Form, kein Zustand.
   'tl-spinner': new Set(['sm']),
   'tl-popover': new Set(['content']), // Inhalts-Popover (#29659): bündig, begrenzte Breite — eine Form, kein Zustand.
@@ -119,6 +119,7 @@ const MODIFIERS = {
   'tl-tabs': new Set([]),
   'tl-breadcrumb': new Set([]),
   'tl-skeleton': new Set(['text', 'circle']), // Die Form; das Rechteck ist die Grundform.
+  'tl-login-backdrop': new Set([]),
   'tl-status': new Set([]),
   'tl-login-alternatives': new Set([]), // Gruppe der Anmelde-Alternativen (#30296): eine Form, kein Zustand.
   'tl-login-card': new Set([]), // Karte der Anmeldeseite (#30296): eine Form, kein Zustand.
@@ -149,6 +150,7 @@ const MODIFIERS = {
   'tl-item': new Set([]),
   'tl-deck': new Set([]),
   'tl-split': new Set(['horizontal', 'vertical']), // Alle eingeklappt: data-tl-state.
+  'tl-side-rail': new Set(['start', 'end']), // Offen, Schublade, eigene Breite: data-tl-state.
   'tl-tile-stack': new Set([]), // Richtung und Übergang: data-tl-state.
   'tl-swatch': new Set(['color', 'wide']), // Leer, Fehler, Warnung: Attribute.
   'tl-picker': new Set([]),
@@ -160,6 +162,9 @@ const MODIFIERS = {
   'tl-media': new Set(['cover', 'contain', 'document', 'preview']), // Einpassung, Papier, Vorschau; gespiegelt: data-tl-state.
   'tl-prose': new Set([]),
   'tl-file': new Set([]), // Leer: data-tl-state.
+  'tl-image-field': new Set(['single']), // Bühne und Leiste; single: ein einzelnes Bild (eine Form); Ziehen, Ablegen: data-tl-state.
+  'tl-image-overlay': new Set(['view']), // Ebene über der Seite: Editor eines Bildfelds, mit view die ganzseitige Ansicht (eine Form).
+  'tl-image-editor': new Set([]), // Kacheln eines Bildfelds; Ziehen, Ablegen: data-tl-state.
   'tl-steps': new Set(['vertical']), // Erledigt: data-tl-state; aktuell: aria-current.
   'tl-job-status': new Set([]),
   'tl-calendar': new Set([]), // Heute, arbeitsfrei, anderer Monat, Termintag, Vorschau, gewählt: Attribute; Kategorie: data-tl-role.
@@ -184,14 +189,20 @@ const MODIFIERS = {
   'tl-fill': new Set([]), // layout.css, table.css
   'tl-region': new Set([]), // layout.css, tabs.css, dialog.css
   'tl-reveal-on-hover': new Set([]), // layout.css
+  'tl-table-view-options': new Set([]), // table.css
+  'tl-filter-list': new Set([]), // filter-list.css
 };
 
 // Punkt 11b: Die Modifier eines Elements (block__element--modifier) sind ebenso entschieden. Ein Element ohne
 // Eintrag hat keinen Modifier.
 const ELEMENT_MODIFIERS = {
   'tl-card__body': new Set(['pad-default', 'pad-compact']),
+  'tl-drawer__scrim': new Set(['viewport']), // Der Scrim einer am Viewport verankerten modalen Schublade.
   'tl-form-field__input': new Set(['explained', 'resettable']),
-  'tl-menu__item': new Set(['danger']),
+  'tl-image-field__step': new Set(['previous', 'next']),
+  'tl-image-overlay__step': new Set(['previous', 'next']),
+  // check: die Zeile mit gezeichneter Marke (menuitemcheckbox, #30102).
+  'tl-menu__item': new Set(['danger', 'check']),
   'tl-overlay__layer': new Set(['bottom', 'bottom-left', 'bottom-right', 'center', 'fill', 'left', 'right', 'top',
     'top-left', 'top-right']), // Die Anker der Überlagerung.
   'tl-rich-text__markup': new Set(['inline']),
@@ -200,6 +211,9 @@ const ELEMENT_MODIFIERS = {
 };
 
 // Die einzige Ausnahme vom Ring: der Behälter mit virtuellem Cursor, nur in base.css (Spec 3b §3).
+// Auf dem Handy bekommen Felder 16 px Schrift, sonst zoomt iOS-Safari beim Antippen hinein (Ticket 30477): die einzige
+// Schriftgröße in base.css außerhalb einer Typo-Klasse, weil sie jedes Feld treffen muss, gleich welche Klasse es trägt.
+const FIELD_TOUCH = ':is(input, textarea, select, [contenteditable]:not([contenteditable="false"]), .tl-field)';
 const CURSOR_CONTAINER = ':where(:not(input, textarea, [role="combobox"])[aria-activedescendant]):focus-visible';
 
 export function knownVariables(css) {
@@ -219,7 +233,8 @@ export function lint(css, { known, file, base = new Set() }) {
   const say = (d, msg) => out.push(`${file}:${d.line} ${d.selector} { ${d.property} } — ${msg}`);
   for (const d of declarations(css)) {
     const sel = d.selector;
-    const isTypeClass = TYPE_FILES.test(file) && TYPE_SELECTOR.test(sel);
+    const isTypeClass = TYPE_FILES.test(file) && TYPE_SELECTOR.test(sel)
+      || (file === 'base.css' && sel.trim() === FIELD_TOUCH && d.property === 'font-size');
 
     // Punkt 2: Fallback im var() — vor jeder weiteren Wert-Verarbeitung, sonst ist der
     // Fallback schon aus dem Wert verschwunden.

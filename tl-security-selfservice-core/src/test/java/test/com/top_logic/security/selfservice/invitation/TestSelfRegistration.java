@@ -8,6 +8,7 @@ package test.com.top_logic.security.selfservice.invitation;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
@@ -31,6 +32,7 @@ import com.top_logic.base.accesscontrol.LoginFailuresModule;
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.mail.MailText;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.base.user.UserInterface;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -46,6 +48,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.security.captcha.CaptchaService;
@@ -54,6 +57,7 @@ import com.top_logic.security.selfservice.invitation.InvitationModule;
 import com.top_logic.security.selfservice.invitation.SelfRegistration;
 import com.top_logic.security.selfservice.invitation.SelfRegistrationMode;
 import com.top_logic.security.selfservice.invitation.VerificationCode;
+import com.top_logic.security.selfservice.model.Invitation;
 import com.top_logic.security.selfservice.model.Registration;
 import com.top_logic.security.selfservice.model.RegistrationState;
 import com.top_logic.util.Resources;
@@ -89,6 +93,8 @@ public class TestSelfRegistration extends BasicTestCase {
 
 	private final List<String> _accounts = new ArrayList<>();
 
+	private final List<Invitation> _invitations = new ArrayList<>();
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -109,9 +115,15 @@ public class TestSelfRegistration extends BasicTestCase {
 				}
 				TestPerson.deletePersonAndUser(account);
 			}
+			for (Invitation invitation : _invitations) {
+				if (invitation.tValid()) {
+					invitation.tDelete();
+				}
+			}
 			tx.commit();
 		}
 		_accounts.clear();
+		_invitations.clear();
 		configure(SelfRegistrationMode.OFF, false, null);
 		RecordedMails.take();
 		super.tearDown();
@@ -272,7 +284,7 @@ public class TestSelfRegistration extends BasicTestCase {
 	}
 
 	/**
-	 * Deleting the account of a registration, e.g. to reject a pending registration, deletes the
+	 * Deleting the account of a registration, e.g. in the account administration, deletes the
 	 * registration.
 	 */
 	public void testDeletingAccountDeletesRegistration() throws Exception {
@@ -295,6 +307,62 @@ public class TestSelfRegistration extends BasicTestCase {
 	}
 
 	/**
+	 * Rejecting a pending registration deletes the account, its user data and the registration;
+	 * the address can be registered again, and no mail is sent.
+	 */
+	public void testReject() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		String email = "reject@example.com";
+		Person account = register(email);
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+		UserInterface user = account.getUser();
+		RecordedMails.take();
+
+		reject(record);
+
+		assertFalse(account.tValid());
+		assertFalse(record.tValid());
+		assertTrue("Account without persistent user data: " + user, user instanceof TLObject);
+		assertFalse("User data of the account not deleted.", ((TLObject) user).tValid());
+		assertNull(Person.byName(kb(), email));
+		assertTrue(Person.allByEMail(email).isEmpty());
+		assertTrue(registrations(email).isEmpty());
+		assertTrue(RecordedMails.take().isEmpty());
+
+		Person again = register(email);
+		assertNotNull(SelfRegistration.pendingRegistration(again));
+	}
+
+	/**
+	 * An approved registration, or one whose account has been unlocked, cannot be rejected; nothing
+	 * is deleted.
+	 */
+	public void testRejectNotPendingRefused() throws Exception {
+		configure(SelfRegistrationMode.DIRECT, false, null);
+		String approvedAddress = "reject-approved@example.com";
+		Person approved = register(approvedAddress);
+		Registration approvedRecord = registrationOf(approved);
+		assertRefused(I18NConstants.ERROR_REGISTRATION_NOT_PENDING, () -> reject(approvedRecord));
+		assertTrue(approved.tValid());
+		assertTrue(approvedRecord.tValid());
+
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+		String unlockedAddress = "reject-unlocked@example.com";
+		Person unlocked = register(unlockedAddress);
+		Registration unlockedRecord = SelfRegistration.pendingRegistration(unlocked);
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Unlock account"))) {
+			unlocked.setLocked(false);
+			tx.commit();
+		}
+		assertRefused(I18NConstants.ERROR_REGISTRATION_NOT_PENDING, () -> reject(unlockedRecord));
+		assertTrue(unlocked.tValid());
+		assertTrue(unlockedRecord.tValid());
+		assertSame(unlocked, Person.byName(kb(), unlockedAddress));
+	}
+
+	/**
 	 * For an address with an account, a mail telling so is sent instead of the code; the caller
 	 * gets a code nevertheless.
 	 */
@@ -310,6 +378,78 @@ public class TestSelfRegistration extends BasicTestCase {
 		assertEquals(List.of(new Mail(EXISTS_MAIL, email, null,
 			subject(config().getRegistrationExistsText(), InvitationModule.accountLanguage(account)))),
 			RecordedMails.take());
+	}
+
+	/**
+	 * An address that an account with another name carries as e-mail address, e.g. an account
+	 * synchronized from a directory, gets the mail telling so instead of the code and cannot be
+	 * registered.
+	 */
+	public void testAccountWithOtherName() throws Exception {
+		configure(SelfRegistrationMode.DIRECT, false, null);
+		String name = "regJdoe";
+		_accounts.add(name);
+		Person account = TestPerson.createPerson(name);
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Set e-mail address"))) {
+			account.getUser().setEMail("John.Doe@example.com");
+			tx.commit();
+		}
+
+		String email = "john.doe@example.com";
+		VerificationCode code = registration().requestCode(email, null, newClient());
+		assertNotNull(code);
+		assertEquals(List.of(new Mail(EXISTS_MAIL, email, null,
+			subject(config().getRegistrationExistsText(), InvitationModule.accountLanguage(account)))),
+			RecordedMails.take());
+
+		assertRefused(I18NConstants.ERROR_ACCOUNT_EXISTS__EMAIL,
+			() -> registration().register(email, "Doe", "John", PASSWORD.toCharArray()));
+		assertNull(Person.byName(kb(), email));
+		assertEquals(List.of(account), Person.allByEMail(email));
+		assertTrue(registrations(email).isEmpty());
+	}
+
+	/**
+	 * An address with an open invitation gets the mail telling that there is an access instead of
+	 * the code, in the language of the invitation.
+	 */
+	public void testOpenInvitation() throws Exception {
+		configure(SelfRegistrationMode.DIRECT, false, null);
+		Locale language = otherLanguage(defaultLanguage());
+		Invitation invitation = InvitationModule.getInstance().createInvitation("Invited@example.com", null);
+		_invitations.add(invitation);
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Set invitation language"))) {
+			invitation.setLanguage(language);
+			tx.commit();
+		}
+
+		String email = "invited@example.com";
+		VerificationCode code = registration().requestCode(email, null, newClient());
+		assertNotNull(code);
+		assertEquals(List.of(new Mail(EXISTS_MAIL, email, null,
+			subject(config().getRegistrationExistsText(), language))), RecordedMails.take());
+	}
+
+	/**
+	 * An address of neither an account nor an open invitation gets the code and can be registered,
+	 * also if an expired invitation exists for it.
+	 */
+	public void testFreeAddress() throws Exception {
+		configure(SelfRegistrationMode.DIRECT, false, null);
+		String email = "free@example.com";
+		Invitation expired = InvitationModule.getInstance().createInvitation(email, null);
+		_invitations.add(expired);
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Expire invitation"))) {
+			expired.setExpires(new Date(System.currentTimeMillis() - 1000));
+			tx.commit();
+		}
+
+		VerificationCode code = registration().requestCode(email, null, newClient());
+		assertEquals(List.of(new Mail(REGISTRATION_MAIL, email, code.getCode(),
+			subject(config().getRegistrationText(), defaultLanguage()))), RecordedMails.take());
+
+		Person account = register(email);
+		assertSame(account, Person.byName(kb(), email));
 	}
 
 	/** An invalid address is refused before anything is sent. */
@@ -459,6 +599,17 @@ public class TestSelfRegistration extends BasicTestCase {
 		String name = "registration-approver";
 		_accounts.add(name);
 		return TestPerson.createPerson(name);
+	}
+
+	/**
+	 * Rejects the given registration in a transaction of its own; the transaction is rolled back if
+	 * the rejection fails.
+	 */
+	private static void reject(Registration registration) {
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Reject registration"))) {
+			registration().reject(registration);
+			tx.commit();
+		}
 	}
 
 	private Person register(String email) {

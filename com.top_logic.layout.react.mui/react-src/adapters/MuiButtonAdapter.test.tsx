@@ -10,9 +10,11 @@ import type { ButtonStateJson, ButtonDefaultsValue, ToggleButtonStateJson } from
 import TLButton from '../../../com.top_logic.layout.react/react-src/controls/TLButton';
 import TLToggleButton from '../../../com.top_logic.layout.react/react-src/controls/TLToggleButton';
 import MuiButtonAdapter from './MuiButtonAdapter';
+import MuiBadgeAdapter from './MuiBadgeAdapter';
 import { CONTROL_ID, mountAdapter, settle } from './wire-test-support';
 
 replacePart('Button', MuiButtonAdapter);
+replacePart('Badge', MuiBadgeAdapter);
 
 /** The only command a button sends: it was clicked (or its keyboard gesture was pressed). */
 const CMD_CLICK = 'click';
@@ -392,3 +394,75 @@ describe('radio group in a menu', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 });
+
+describe('TLButton with a badge as MUI Button', () => {
+  it('draws the count after the label, read with the label', () => {
+    mountButton({ label: 'Inbox', badge: { content: '3', role: 'error' } as ButtonStateJson['badge'] });
+
+    const button = screen.getByRole('button', { name: /^Inbox\s*3$/ });
+    const marker = button.querySelector('.MuiBadge-badge')!;
+    expect(marker.textContent).toBe('3');
+    expect(marker.classList).toContain('MuiBadge-colorError');
+  });
+
+  it('puts the badge over the corner of the icon of an icon button and into its name', () => {
+    mountButton({ label: 'Inbox', image: IMAGE_EDIT, displayMode: 'icon-only', badge: { content: '12' } as ButtonStateJson['badge'] });
+
+    const button = screen.getByRole('button', { name: 'Inbox, 12' });
+    expect(button.querySelector('.tl-icon-badge__count .MuiBadge-root')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('puts the badge over the corner of the icon of a toggle showing its icon alone and into its name', () => {
+    render(<MuiButtonAdapter label="Group" image={IMAGE_EDIT} display="icon-only" checked
+      badge={{ content: '2', label: 'Level' }} onClick={() => {}} />);
+
+    const button = screen.getByRole('button', { name: 'Group, Level: 2' });
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.querySelector('.tl-icon-badge__count .MuiBadge-root')!.getAttribute('aria-hidden')).toBe('true');
+    expect(button.querySelector('.MuiBadge-badge')!.textContent).toBe('2');
+  });
+
+  it('combines the label of a counting badge with its count in the name of an icon button', () => {
+    mountButton({ label: 'Inbox', image: IMAGE_EDIT, displayMode: 'icon-only', badge: { content: '1', label: 'Open tickets' } as ButtonStateJson['badge'] });
+
+    expect(screen.getByRole('button', { name: 'Inbox, Open tickets: 1' })).not.toBeNull();
+  });
+
+  it('reads a badge of null as none, with icon and label and with the icon alone', () => {
+    mountButton({ label: 'Inbox', image: IMAGE_EDIT, displayMode: 'icon-label', badge: null as unknown as ButtonStateJson['badge'] });
+    expect(screen.getByRole('button', { name: 'Inbox' }).querySelector('.MuiBadge-root')).toBeNull();
+    cleanup();
+
+    mountButton({ label: 'Inbox', image: IMAGE_EDIT, displayMode: 'icon-only', badge: null as unknown as ButtonStateJson['badge'] });
+    const button = screen.getByRole('button', { name: 'Inbox' });
+    expect(button.querySelector('.MuiBadge-root')).toBeNull();
+    expect(button.querySelector('.tl-icon-badge')).toBeNull();
+  });
+});
+
+describe('buttons in a table row (ButtonDefaults small)', () => {
+  const ROW: ButtonDefaultsValue = { small: true };
+  const small = () => screen.getByRole('button').classList.contains('MuiIconButton-sizeSmall');
+
+  it('draws an icon button with an image small', () => {
+    mountInContainer({ label: 'Bearbeiten', image: IMAGE_EDIT, displayMode: 'icon-only' }, ROW);
+    expect(small()).toBe(true);
+  });
+
+  it('draws an icon button outside a row as it is', () => {
+    mountButton({ label: 'Bearbeiten', image: IMAGE_EDIT, displayMode: 'icon-only' });
+    expect(small()).toBe(false);
+  });
+
+  it('draws a button with a label as it is', () => {
+    mountInContainer({ label: 'Bearbeiten', image: IMAGE_EDIT, displayMode: 'icon-label' }, ROW);
+    expect(screen.getByRole('button').classList).not.toContain('MuiButton-sizeSmall');
+  });
+
+  it('draws an icon-only button without an image as a label button, not small', () => {
+    mountInContainer({ label: 'Bearbeiten', displayMode: 'icon-only' }, ROW);
+    expect(screen.getByRole('button').classList).not.toContain('MuiButton-sizeSmall');
+    expect(screen.getByRole('button').classList).not.toContain('MuiIconButton-sizeSmall');
+  });
+});
+

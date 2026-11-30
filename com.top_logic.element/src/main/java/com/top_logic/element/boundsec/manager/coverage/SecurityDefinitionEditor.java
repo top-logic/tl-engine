@@ -939,7 +939,11 @@ public class SecurityDefinitionEditor {
 	 * Sets the access parent of the given type, or drops that setting.
 	 * <p>
 	 * A type with a delegating access parent has no grants and no marks of its own, so setting one
-	 * drops the grants and marks the stored configuration holds for the type.
+	 * drops the grants and marks the stored configuration holds for the type. An access parent
+	 * {@link AccessParentConfig#isRestricted(AccessParentConfig) restricted} to some operations
+	 * keeps the grants of the operations it does not delegate, an access parent
+	 * {@link AccessParentConfig#includesSelf(AccessParentConfig) naming the object itself} as
+	 * candidate keeps all grants.
 	 * </p>
 	 * 
 	 * @param type
@@ -963,7 +967,12 @@ public class SecurityDefinitionEditor {
 			setting.setDefinition(definition);
 			entry.setAccessParent(setting);
 			if (AccessParentConfig.delegates(setting)) {
-				entry.getGrants().clear();
+				if (!AccessParentConfig.includesSelf(setting)) {
+					boolean restricted = AccessParentConfig.isRestricted(setting);
+					entry.getGrants().removeIf(
+						grant -> !restricted || grant.getOperation() == null
+							|| AccessParentConfig.delegatesOperation(setting, grant.getOperation().id()));
+				}
 				entry.setInternal(false);
 				entry.setWithoutSecurity(false);
 			}
@@ -1326,8 +1335,8 @@ public class SecurityDefinitionEditor {
 	}
 
 	/**
-	 * Sets the marks and the access parent of the given effective entry that the given copy does
-	 * not set of its own.
+	 * Sets the marks, the access parent and the discover attributes of the given effective entry
+	 * that the given copy does not set of its own.
 	 *
 	 * <p>
 	 * Only a value differing from the default is taken over, so that a copy handed back unchanged
@@ -1346,6 +1355,12 @@ public class SecurityDefinitionEditor {
 			&& !isSet(copy, TLClassAccessRights.ACCESS_PARENT)
 			&& classEffective.getAccessParent() != null) {
 			classCopy.setAccessParent(TypedConfiguration.copy(classEffective.getAccessParent()));
+		}
+		if (copy instanceof TLClassAccessRights classCopy
+			&& effective instanceof TLClassAccessRights classEffective
+			&& !isSet(copy, TLClassAccessRights.DISCOVER_ATTRIBUTES)
+			&& isSet(classEffective, TLClassAccessRights.DISCOVER_ATTRIBUTES)) {
+			classCopy.setDiscoverAttributes(new ArrayList<>(classEffective.getDiscoverAttributes()));
 		}
 	}
 

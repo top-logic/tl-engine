@@ -20,6 +20,14 @@
 			expr="{ tickets = all(`demo.tickets:Ticket`).size(); if($tickets == 0, null, $tickets); }"
 			observed-types="demo.tickets:Ticket"
 		/>
+		<!--
+			The number of open tickets: the badge of the "badge-demo" item, in the role error. A zero
+			shows no badge.
+		-->
+		<derived-channel name="openTicketCount"
+			expr="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#open`).size()"
+			observed-types="demo.tickets:Ticket"
+		/>
 	</channels>
 
 	<sidebar
@@ -108,6 +116,15 @@
 						<label>
 							<en>Projects</en>
 							<de>Projekte</de>
+						</label>
+					</nav-item>
+					<nav-item id="baselines"
+						icon="css:bi bi-bookmark-check"
+					>
+						<view-ref view="baselines.view.xml"/>
+						<label>
+							<en>Baselines</en>
+							<de>Abnahmestände</de>
 						</label>
 					</nav-item>
 				</section>
@@ -341,6 +358,17 @@
 							<de>Akkordeon</de>
 						</label>
 					</nav-item>
+					<nav-item id="badge-demo"
+						badge="openTicketCount"
+						badge-role="error"
+						icon="css:bi bi-app-indicator"
+					>
+						<view-ref view="demo/badge-demo.view.xml"/>
+						<label>
+							<en>Badges</en>
+							<de>Badges</de>
+						</label>
+					</nav-item>
 					<nav-item id="tabs-overflow-demo"
 						icon="css:bi bi-segmented-nav"
 					>
@@ -402,6 +430,15 @@
 						<label>
 							<en>Repeater</en>
 							<de>Repeater</de>
+						</label>
+					</nav-item>
+					<nav-item id="openable-cards"
+						icon="css:bi bi-box-arrow-up-right"
+					>
+						<view-ref view="demo/openable-cards-demo.view.xml"/>
+						<label>
+							<en>Openable cards</en>
+							<de>Öffenbare Karten</de>
 						</label>
 					</nav-item>
 					<nav-item id="images"
@@ -510,6 +547,24 @@
 						<label>
 							<en>List</en>
 							<de>Liste</de>
+						</label>
+					</nav-item>
+					<nav-item id="side-rail-demo"
+						icon="css:bi bi-layout-sidebar"
+					>
+						<view-ref view="demo/side-rail-demo.view.xml"/>
+						<label>
+							<en>Side rail</en>
+							<de>Seitenspalte</de>
+						</label>
+					</nav-item>
+					<nav-item id="data-list-status-demo"
+						icon="css:bi bi-card-checklist"
+					>
+						<view-ref view="demo/data-list-status-demo.view.xml"/>
+						<label>
+							<en>Status list</en>
+							<de>Statusliste</de>
 						</label>
 					</nav-item>
 					<nav-item id="sensor-locking"

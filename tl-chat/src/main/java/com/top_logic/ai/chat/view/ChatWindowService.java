@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
@@ -22,9 +23,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
 import com.top_logic.layout.react.scripting.WindowAccess;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.tl.ai.core.agent.RunWindow;
-import com.top_logic.tl.ai.core.execution.AgentExecutionStore;
-import com.top_logic.tl.ai.tool.api.AICategory;
+import com.top_logic.ai.core.agent.RunWindow;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 
 /**
  * Connects agent runs to the browser windows the chat is displayed in.
@@ -178,7 +178,8 @@ public class ChatWindowService extends ConfiguredManagedClass<ChatWindowService.
 	}
 
 	/**
-	 * Drops the deleted chat out of the in-memory state of every live window of its owner.
+	 * Drops the deleted chat out of the in-memory state of every live window of its owner, and the
+	 * files attached in it out of every live window.
 	 *
 	 * <p>
 	 * Done inline: a window whose active session was just deleted must not accept another message
@@ -189,6 +190,9 @@ public class ChatWindowService extends ConfiguredManagedClass<ChatWindowService.
 	@Override
 	public void onSessionDeleted(Person owner, String sessionId) {
 		for (TLSubSessionContext subSession : ReactWindowRegistry.windowSubSessions()) {
+			// The files attached in the deleted chat go in every window, also in one of another
+			// account that was writing in it.
+			ChatViewBinding.dropAttachments(subSession, sessionId);
 			if (owner != null && !owner.equals(subSession.getPerson())) {
 				continue;
 			}

@@ -79,7 +79,7 @@ export function kontrastPaare(T) {
   // Zeile (Stufen seit 07.10.: hell red-41/amber-43, dunkel red-34/amber-36), Platzhalter-Ton im Text.
   for (const bg of [...AUSWAHL, 'surface-interactive-hover', 'surface-interactive-strong']) paar('focus-ring', bg, 3.0);
   // Auswahl (UI-Durchgang 1): Icons und die Kante `border-selected` auf beiden gewählten Flächen; die Kante ist nur
-  // Vordergrund. Kopfzeile und Gruppenzeile der Tabelle tragen Text auf surface-layer-muted.
+  // Vordergrund. Kopfzeile, Zebra und Gruppenzeile der Tabelle tragen Text auf surface-layer-muted.
   for (const bg of AUSWAHL) {
     paar('icon-primary', bg, 3.0); paar('icon-secondary', bg, 3.0); paar('border-selected', bg, 3.0);
     paar('border-interactive', bg, 3.0); // Fokusring des Zellfelds auf der gewählten Zeile, auch gezeigt
@@ -90,9 +90,15 @@ export function kontrastPaare(T) {
   // auf Panels und im Dialog.
   for (const bg of ['surface-base', 'surface-layer', 'surface-layer-nested', 'surface-overlay', 'surface-interactive-hover']) paar('border-selected', bg, 3.0);
   paar('text-primary', 'surface-layer-muted', 4.5); paar('text-secondary', 'surface-layer-muted', 4.5);
+  // Der Platzhalter eines fehlenden Werts (tl-table__no-value) steht in der Gruppenzeile, auch gezeigt.
+  paar('text-secondary', 'surface-interactive-hover', 4.5);
   // Die Icons der Kopfzeile (Trichter, Sortierpfeil, Zahnrad) stehen auf surface-layer-muted.
   paar('icon-primary', 'surface-layer-muted', 3.0); paar('icon-secondary', 'surface-layer-muted', 3.0);
   paar('text-link', 'surface-layer-muted', 3.0); // der Trichter einer gefilterten Spalte ist Markenblau (#29999)
+  // Pflichtstern im Kopf (#30383): Symbol, 3:1 wie der Trichter; auch beim Zeigen auf die Kopfzelle.
+  for (const bg of ['surface-layer-muted', 'surface-interactive-strong']) paar('status-error-text', bg, 3.0);
+  // Pflichtecke im Feld der Tabellenzeile (#30383): Symbol, 3:1 gegen die Feldfläche (gemessen hell 4,29, dunkel 4,89).
+  paar('status-error-text', 'surface-field', 3.0);
   // icon-secondary auf surface-interactive-strong steht seit Bernhards Knöpfen im Feld schon in der Liste (b985047).
   paar('icon-secondary', 'surface-layer', 3.0);
   paar('border-emphasis', 'surface-layer', 3.0);
@@ -115,6 +121,11 @@ export function kontrastPaare(T) {
     // Diagrammmarke (Spec Diagrammfarben §2): nicht-textliche Grafik, 3:1 auf Grund und Layer.
     for (const bg of ['surface-base', 'surface-layer']) paar(`category-${k}-mark`, bg, 3.0);
   }
+  // Punkt des Badges (#29653): ohne Schrift, seine Fläche braucht 3:1 zum Grund — die Linie der Marke und der Text
+  // jeder Bedeutung, auf jedem Grund, an dem ein Badge steht (Panel, Dialog, gezeigter und gewählter Eintrag, Reiter).
+  for (const fill of ['border-interactive', ...STATUS.map((s) => `status-${s}-text`)])
+    for (const bg of ['surface-base', 'surface-layer', 'surface-layer-nested', 'surface-overlay',
+      'surface-interactive-hover', 'surface-selected', 'surface-brand-subtle']) paar(fill, bg, 3.0);
   // Tooltip: Text auf der inversen Fläche (Welle 5d).
   paar('text-inverse', 'surface-inverse', 4.5);
   for (const [name, { surface }] of Object.entries(T.derived.light))

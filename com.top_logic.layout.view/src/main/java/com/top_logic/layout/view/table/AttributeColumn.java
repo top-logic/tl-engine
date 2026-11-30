@@ -20,8 +20,9 @@ import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.util.TLModelNamingConvention;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
  * The {@code <column>} of a table: one column showing a model attribute of its rows.
@@ -35,8 +36,10 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  *
  * <p>
  * The column follows the model access rights of the user: a cell whose value the user may not read
- * on its row is empty, and a column whose attribute the user may read on no row at all does not
- * exist - it is neither displayed nor offered - until the user gains the right to read it. Where the rows are edited, a cell is edited as a form field for its attribute on that row
+ * on its row is empty, and a column whose attribute has a read grant of its own listing no role the
+ * user holds does not exist - it is neither displayed nor offered - until the user gains such a
+ * role. The read right on the type of the rows never withholds the column; it decides which rows
+ * the table shows. Where the rows are edited, a cell is edited as a form field for its attribute on that row
  * is: only where the model lets the attribute be edited and the user may write it.
  * </p>
  */
@@ -121,17 +124,50 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 		String attribute = _attribute;
 		TLStructuredTypePart part = scope.part(attribute);
 		return List.of(setup(attribute, derivedLabel(part), ColumnType.of(part),
-			row -> ColumnProviderService.attributeValue(row, attribute), new AttributeCellEditing(attribute),
+			row -> ColumnProviderService.attributeValue(row, attribute),
+			new AttributeCellEditing(attribute, alwaysRequired(scope, attribute)),
 			row -> holdsAttribute(row, attribute), scope).releasedIf(readable(scope, part)));
 	}
 
 	/**
+	 * Whether every row type of the table holding the given attribute requires a value for it, its
+	 * visibility lets it be edited, and no row decides that by a {@link DynamicVisibility dynamic
+	 * mode}.
+	 *
+	 * <p>
+	 * A dynamic mode may make a mandatory attribute optional in some rows (mode
+	 * {@link com.top_logic.model.form.definition.FormVisibility#EDITABLE}), and whether its script
+	 * ever does cannot be told in advance. The heading of such a column therefore promises nothing;
+	 * the input of each cell that requires a value still shows its own mark.
+	 * </p>
+	 */
+	private static boolean alwaysRequired(ColumnResolution scope, String attribute) {
+		boolean held = false;
+		for (TLStructuredType type : scope.rowTypes()) {
+			TLStructuredTypePart part = type.getPart(attribute);
+			if (part == null) {
+				continue;
+			}
+			if (!part.isMandatory() || part.isDerived() || !DisplayAnnotations.isEditable(part)
+				|| DynamicVisibility.modeSelector(part) != null) {
+				return false;
+			}
+			held = true;
+		}
+		return held;
+	}
+
+	/**
 	 * The condition under which the access rights of the user release the column of the given
-	 * attribute: the user may read the attribute on one of the row types holding it.
+	 * attribute: the column is withheld only by a read grant of the attribute itself listing no
+	 * role the user holds, on every row type holding the attribute, see
+	 * {@link ModelAccessPolicy#onAttributeColumn(TLStructuredType, TLStructuredTypePart)}. The read
+	 * right on the row type never withholds the column; it decides about the rows and their cells.
 	 *
 	 * <p>
 	 * The condition is asked anew whenever the table is updated, so that the column appears once
-	 * the user gains the right to read the attribute, and disappears when the user loses it.
+	 * the user gains a role the attribute's read grant lists, and disappears when the user loses
+	 * it.
 	 * </p>
 	 *
 	 * @param part
@@ -162,8 +198,10 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 	}
 
 	/**
-	 * Whether the current user may read the given attribute on any of the row types holding one of
-	 * that name.
+	 * Whether the column of the given attribute is offered to the current user for any of the row
+	 * types holding one of that name: it is withheld only for a type whose attribute has a read
+	 * grant of its own listing no role the user holds, see
+	 * {@link ModelAccessPolicy#onAttributeColumn(TLStructuredType, TLStructuredTypePart)}.
 	 *
 	 * <p>
 	 * Each type is checked with the attribute it holds itself: an attribute of the same name on
@@ -173,8 +211,7 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 	private static boolean mayRead(List<TLStructuredType> rowTypes, String attribute) {
 		for (TLStructuredType type : rowTypes) {
 			TLStructuredTypePart part = type.getPart(attribute);
-			if (part != null && ModelAccessPolicy
-				.onAttributeOfType(SimpleBoundCommandGroup.READ, type, part).isExecutable()) {
+			if (part != null && ModelAccessPolicy.onAttributeColumn(type, part).isExecutable()) {
 				return true;
 			}
 		}
@@ -186,7 +223,7 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 	 * holds no such attribute - or could not be resolved at all.
 	 */
 	private ResKey derivedLabel(TLStructuredTypePart part) {
-		return part != null ? TLModelNamingConvention.resourceKey(part) : ResKey.text(_attribute);
+		return part != null ? TLModelNamingConvention.getTypePartLabelKey(part) : ResKey.text(_attribute);
 	}
 
 }

@@ -18,18 +18,18 @@ import com.top_logic.ai.chat.api.messages.ModelOptionDto;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.tl.ai.core.agent.AgentDefinition;
-import com.top_logic.tl.ai.core.agent.AgentDefinitionQuery;
-import com.top_logic.tl.ai.core.agent.AgentFactory;
-import com.top_logic.tl.ai.core.agent.AgentRuntimeService;
-import com.top_logic.tl.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.tl.ai.core.mcp.McpServerRegistry;
-import com.top_logic.tl.ai.core.provider.AgentModelAssignment;
-import com.top_logic.tl.ai.core.provider.EffortLevels;
-import com.top_logic.tl.ai.core.provider.LLMProviderService;
-import com.top_logic.tl.ai.core.provider.catalog.ModelInfo;
-import com.top_logic.tl.ai.core.security.AiToolAccessService;
-import com.top_logic.tl.ai.core.security.RunAuthorization;
+import com.top_logic.ai.core.agent.AgentDefinition;
+import com.top_logic.ai.core.agent.AgentDefinitionQuery;
+import com.top_logic.ai.core.agent.AgentFactory;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.mcp.McpServerRegistry;
+import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.provider.EffortLevels;
+import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.util.Resources;
 
 /**
@@ -120,7 +120,7 @@ public final class ChatCapabilities {
 				}
 				// Empty for a model that cannot reason, or whose provider has no such setting: a
 				// UI must not offer a level the provider would reject.
-				List<String> levels = EffortLevels.forModel(provider, info);
+				List<String> levels = EffortLevels.forModel(llm.getApiFamily(modelId), info);
 				dto.getEffortLevels().addAll(levels);
 				if (!levels.isEmpty()) {
 					String assigned = assignedEffort(llm, modelId);
@@ -287,9 +287,9 @@ public final class ChatCapabilities {
 	 */
 	/*
 	 * Read from the definition rather than from a table of the five agents this product ships, which
-	 * is what this was until #392. That table left every other agent - a customer's own record, a
-	 * consulting installation's - with an empty line under its name, and there was nowhere to write
-	 * one. The text now lives where the agent does: a <summary> in the agent's configuration, or the
+	 * is what this was until #392. That table left every other agent - an application's own record,
+	 * one an installation configured - with an empty line under its name, and there was nowhere to
+	 * write one. The text now lives where the agent does: a <summary> in the agent's configuration, or the
 	 * summary attribute of its record.
 	 */
 	/**

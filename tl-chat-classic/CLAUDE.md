@@ -51,7 +51,7 @@ write one.
 |--|--|
 | `WEB-INF/layouts/mainTabbar.layout.overlay.xml` | Prepends the Albert tab to a host's `mainTabbar`. |
 | `WEB-INF/layouts/tl-chat/chat/tabLayout.layout.xml` | The tab. The reusable piece: a host that builds its own tab bar references it. |
-| `WEB-INF/layouts/tl-chat/chat/agent.layout.xml` → `agent.xml` | The `ReactViewComponent`, `view="tl-chat-classic/chat.view.xml"`. |
+| `WEB-INF/layouts/tl-chat/chat/agent.xml` | The `ReactViewComponent`, `view="tl-chat-classic/chat.view.xml"`, the only content of the tab. The tab is the one security node of the chat. |
 | `WEB-INF/views/tl-chat-classic/chat.view.xml` | The default chat: the user's chats, the conversation, a rail with Progress and Sources, and the rail's pane, in which the agent's `present` shows a table, a chart or a form (#649). Generic on purpose - no application facts. |
 
 The layout paths stay `tl-chat/chat/…`: they are how a host's persisted layouts and its
@@ -64,10 +64,10 @@ the `chat-id`, facts about the situation (`<context>`, `<selection>`), the rail 
 `chat-id="classic"`, so the classic tab is a conversation of its own, not the React pages' `chat`.
 
 **A copy keeps the pane's three parts together** (#649): the `paneObject` channel,
-`present="paneObject"` on `<chat-conversation>` and `input="paneObject"` on `<chat-rail>`. Without
-`present` the agent is not offered the `present` tool and answers "show me all X as a table" in text;
-without the rail's `input` it puts the table on a channel nothing displays and tells the user they see
-it. `<selection channel="paneObject">` belongs with them: it tells the agent which object the pane
+`present="paneObject"` on `<chat-conversation>` and `<presentation-pane input="paneObject">` in a
+section of the `<side-rail>`. Without `present` the agent is not offered the `present` tool and answers
+"show me all X as a table" in text; without the pane it puts the table on a channel nothing displays
+and tells the user they see it. `<selection channel="paneObject">` belongs with them: it tells the agent which object the pane
 shows. A copy is a copy - a view overlay cannot change the `<chat-conversation>` element, because the
 children of a view are an unkeyed list - so an application updates it when this file changes.
 

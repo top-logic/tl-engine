@@ -26,6 +26,7 @@ import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.NonNegative;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.view.I18NConstants;
@@ -35,6 +36,7 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.annotate.AnnotationLookup;
@@ -121,6 +123,9 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		/** Configuration name for {@link #getVisible()}. */
 		String VISIBLE = "visible";
 
+		/** Configuration name for {@link #isHiddenWhenCompact()}. */
+		String HIDE_WHEN_COMPACT = "hide-when-compact";
+
 		/** Configuration name for {@link #getComparator()}. */
 		String COMPARATOR = "comparator";
 
@@ -148,12 +153,27 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		/** Configuration name for {@link #getSortable()}. */
 		String SORTABLE = "sortable";
 
+		/** Configuration name for {@link #getEmptyGroupLabel()}. */
+		String EMPTY_GROUP_LABEL = "empty-group-label";
+
 		/**
 		 * The column header label, or unset to keep the label the column derives - the label of the
 		 * attribute it shows, and the column's name where no attribute says it.
 		 */
 		@Name(LABEL)
 		ResKey getLabel();
+
+		/**
+		 * What the header row of a group shows when the table is grouped by this column and the
+		 * rows of the group have no value in it.
+		 *
+		 * <p>
+		 * Unset, the group is labeled with the neutral "(empty)". Set it where the missing value
+		 * means something to the user, e.g. "Not assigned" for a column of persons responsible.
+		 * </p>
+		 */
+		@Name(EMPTY_GROUP_LABEL)
+		ResKey getEmptyGroupLabel();
 
 		/**
 		 * An application-defined filter for this column, overriding the type-derived default. The
@@ -261,6 +281,24 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		@Name(VISIBLE)
 		@BooleanDefault(true)
 		boolean getVisible();
+
+		/**
+		 * Whether the table leaves the column out while the window is compact, on a phone.
+		 *
+		 * <p>
+		 * A table whose columns do not fit a phone would scroll sideways, and a column the reader
+		 * needs could end up out of sight. Marking the columns a phone can do without lets the
+		 * table show the ones it cannot do without instead.
+		 * </p>
+		 *
+		 * <p>
+		 * The column comes back as soon as the window is wide enough again. The user's own
+		 * arrangement of the table - the columns displayed, their order, the frozen columns - stays
+		 * as it is; the column only takes no room while the window is compact.
+		 * </p>
+		 */
+		@Name(HIDE_WHEN_COMPACT)
+		boolean isHiddenWhenCompact();
 
 		/**
 		 * The order of this column's values: an expression comparing two cell values, by which the
@@ -509,6 +547,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 	private final ResKey _label;
 
+	private final ResKey _emptyGroupLabel;
+
 	private final ColumnBinding _binding;
 
 	private final boolean _readonly;
@@ -561,6 +601,9 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 	private final boolean _hiddenByDefault;
 
+	/** See {@link Config#isHiddenWhenCompact()}. */
+	private final boolean _hiddenWhenCompact;
+
 	private final boolean _sortable;
 
 	private final ColumnExport _export;
@@ -578,6 +621,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 */
 	protected AbstractColumnDeclaration(InstantiationContext context, Config<?> config) {
 		_label = config.getLabel();
+		_emptyGroupLabel = config.getEmptyGroupLabel();
 		_binding = binding(context, config.getFilter());
 		_readonly = config.getReadonly();
 		_canUpdate = InputScript.compile(config, Config.CAN_UPDATE);
@@ -602,6 +646,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_headerInputs = _headerRole != null || _headerClass != null
 			? InputScript.inputs(config, config.descriptor().getProperty(Config.HEADER_ROLE)) : List.of();
 		_hiddenByDefault = !config.getVisible();
+		_hiddenWhenCompact = config.isHiddenWhenCompact();
 		_sortable = config.getSortable();
 		_export = ColumnExport.of(context, config);
 		_annotations = config.getAnnotations().isEmpty() ? null : config;
@@ -655,6 +700,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 */
 	protected AbstractColumnDeclaration(boolean hiddenByDefault) {
 		_label = null;
+		_emptyGroupLabel = null;
 		_binding = ColumnBinding.TYPE_DERIVED;
 		_readonly = false;
 		_canUpdate = null;
@@ -674,6 +720,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_headerClass = null;
 		_headerInputs = List.of();
 		_hiddenByDefault = hiddenByDefault;
+		_hiddenWhenCompact = false;
 		_sortable = true;
 		_export = ColumnExport.DEFAULT;
 		_annotations = null;
@@ -684,6 +731,11 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 */
 	protected final ResKey label() {
 		return _label;
+	}
+
+	@Override
+	public List<String> hiddenWhenCompact() {
+		return _hiddenWhenCompact ? declaredNames() : List.of();
 	}
 
 	@Override
@@ -741,7 +793,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 			_width, editing(editing, inputs), aggregate(_aggregate, inputs), comparator(_comparator, inputs),
 			_hiddenByDefault, _export, tooltip(_tooltip, inputs), cellClass(_cellClass, inputs),
 			cellRole(_cellRole, inputs), _display, _sortable, _align, exists(_existsIf, _existsInputs, scope),
-			cellExists, header(scope));
+			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel);
 	}
 
 	/**
@@ -968,6 +1020,16 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 			return text.toString();
 		}
 		return MetaLabelProvider.INSTANCE.getLabel(result);
+	}
+
+	/**
+	 * The tooltip a script computed, written as HTML: the {@link #tooltipText(Object) text} of the
+	 * result with a line break for each line break of the text, {@code null} for an empty or no
+	 * text.
+	 */
+	public static String tooltipHtml(Object result) {
+		String text = tooltipText(result);
+		return text == null || text.isEmpty() ? null : HTMLUtil.encodeBRforNewLine(TagUtil.encodeXML(text));
 	}
 
 	/**

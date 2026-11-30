@@ -151,7 +151,7 @@ The decisive property: **everything that enters the context window is untrusted 
                        └─────────────────────────────────────────────┘
 ```
 
-The layers are **independent**: L1 does not assume L2 ran, and L3 filters what a tool hands back whatever the tool checked. All types live in `com.top_logic.tl.ai.core.security` unless named otherwise.
+The layers are **independent**: L1 does not assume L2 ran, and L3 filters what a tool hands back whatever the tool checked. All types live in `com.top_logic.ai.core.security` unless named otherwise.
 
 **A write is checked by the tool that makes it**, under the run's account, and the turn commits what its tools wrote ([the agent loop](doc:ai/agent-loop)). A Java tool asks the run's `ModelSecurity` before it writes - the [object tools](doc:ai/security/object-tools) do so per object and per attribute, the initial values of a new object included; asking is the obligation of every Java tool that writes. TL-Script - `changeData` and every script tool - writes through `new`, `set`, `add`, `remove` and `delete`, which check the user's rights themselves; for an object created in the same transaction `set` asks the right to give it an initial value. A remote MCP tool writes in its own system, outside this application's transaction.
 
@@ -171,6 +171,7 @@ The layers are **independent**: L1 does not assume L2 ran, and L3 filters what a
 | `<security-config>` present, no `<tool-access>` | The smallest working setup: read tools from the default baseline, data rights per object from the engine |
 | Both present | The intended state. A `<tool-access>` that names a role also needs a `<background-allowlist>`, or the application does not boot |
 | Uses `/mcp/*` from an external client | Two explicit switches: the module `MCPServerService$Module` (shipped `false`) and an authentication on `MCPServerService` - see [the MCP endpoint](doc:ai/security/mcp-endpoint) |
+| Serves agents over A2A (`<agents>` of `A2AService`) | The run acts as the account of the caller's credential and is a background run: the `<background-allowlist>` bounds its tools, also for an administrator; see [capping unattended runs](doc:ai/security/tool-access-recipes#cap-what-an-unattended-run-can-do) |
 | Uses `aiAgentChat` from TL-Script | The run acts as the calling account; a thread with no bound account is refused |
 | Runs agents unattended (`AgentTask`, `aiAgentChatAsync`) | The run acts as a configured account and is bounded by the `<background-allowlist>` |
 

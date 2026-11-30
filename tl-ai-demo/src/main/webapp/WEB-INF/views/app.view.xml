@@ -55,8 +55,8 @@
 		<header>
 			<app-bar>
 				<title>
-					<en>Albert</en>
-					<de>Albert</de>
+					<en>Event Planner</en>
+					<de>Veranstaltungsplaner</de>
 				</title>
 			</app-bar>
 		</header>
@@ -65,16 +65,16 @@
 				<header config:override="true">
 					<text>
 						<label>
-							<en>Albert</en>
-							<de>Albert</de>
+							<en>Event Planner</en>
+							<de>Veranstaltungsplaner</de>
 						</label>
 					</text>
 				</header>
 				<header-collapsed config:override="true">
 					<text>
 						<label>
-							<en>A</en>
-							<de>A</de>
+							<en>EP</en>
+							<de>VP</de>
 						</label>
 					</text>
 				</header-collapsed>
@@ -99,8 +99,8 @@
 						icon="css:bi bi-chat-dots"
 					>
 						<label>
-							<en>Chat</en>
-							<de>Chat</de>
+							<en>Albert</en>
+							<de>Albert</de>
 						</label>
 						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<!--
@@ -168,22 +168,6 @@
 							/>
 						</view-ref>
 					</nav-item>
-
-					<!--
-						The badges of a <side-rail>: sections counting the demo's events and venues,
-						a number to try the rules of a badge and a dot, beside a conversation whose
-						rail button shows what the sections count together.
-					-->
-					<nav-item id="rail-badges"
-						icon="css:bi bi-layout-sidebar-inset-reverse"
-					>
-						<label>
-							<en>Rail badges</en>
-							<de>Badges der Leiste</de>
-						</label>
-						<visibility expr="!currentUser().accountIsAnonymous()"/>
-						<view-ref view="tl-ai-demo/rail-badges.view.xml"/>
-					</nav-item>
 				</section>
 			</sidebar>
 		</content>
@@ -201,8 +185,8 @@
 			so both join the default conversation. A dock on another chat id writes it on the dock and
 			on the <chat> inside, and the two must agree.
 			
-			The default conversation is the Chat page's own: this is the SAME conversation,
-			reachable from every other page without leaving it. On the Chat page itself there is
+			The default conversation is the Albert page's own: this is the SAME conversation,
+			reachable from every other page without leaving it. On the Albert page itself there is
 			nothing for the dock to open, so it hides, and an open dock closes - showing it there would
 			put two composers on one draft channel.
 			
@@ -233,7 +217,7 @@
 							<de>Albert</de>
 						</label>
 						<!--
-							The chat page tl-chat ships, with this demo's overlay, as on the Chat item. Its
+							The chat page tl-chat ships, with this demo's overlay, as on the Albert item. Its
 							"chatDraft" is the shell's own, so "Dazu fragen" on the page behind the dock puts
 							its question here (#440); its "pageSelection" is the shell's, so the conversation
 							states what that page has open. Its "railBadge" is the launcher's badge, and its

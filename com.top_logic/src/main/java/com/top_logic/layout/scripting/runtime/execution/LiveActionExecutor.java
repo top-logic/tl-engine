@@ -11,6 +11,9 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
+import com.top_logic.base.accesscontrol.Login;
+import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
+import com.top_logic.base.accesscontrol.Login.LoginDeniedException;
 import com.top_logic.base.accesscontrol.LoginCredentials;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
@@ -376,6 +379,12 @@ public class LiveActionExecutor {
 				}
 			} finally {
 				login.clearPassword();
+			}
+			// The session of a foreign account is a login of that account.
+			try {
+				Login.getInstance().checkMayLogIn(account);
+			} catch (LoginDeniedException | InMaintenanceModeException ex) {
+				throw ApplicationAssertions.fail(action, "Script account '" + accountName + "' may not log in.", ex);
 			}
 		}
 	

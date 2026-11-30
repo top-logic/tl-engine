@@ -15,7 +15,8 @@ import java.util.Map;
  * 
  * <p>
  * Elements with the same key can only appear once in this list, but the order
- * of elements is preserved.
+ * of elements is preserved. {@link #contains(Object)} is answered from the index, which requires
+ * equal elements to have equal keys.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -36,6 +37,20 @@ public class IndexedList<K, V> extends ObservableList<V> {
 	public IndexedList(Map<K, V> indexMap, Mapping<? super V, ? extends K> keyMapping) {
 		this.index = indexMap;
 		this.keyMapping = keyMapping;
+	}
+
+	/**
+	 * Looks up the given object in the index.
+	 *
+	 * @throws ClassCastException
+	 *         If the given object cannot be mapped to a key by the key mapping of this list.
+	 */
+	@Override
+	public boolean contains(Object o) {
+		@SuppressWarnings("unchecked")
+		K key = keyMapping.map((V) o);
+		V indexedElement = index.get(key);
+		return indexedElement != null && (indexedElement == o || indexedElement.equals(o));
 	}
 
 	@Override

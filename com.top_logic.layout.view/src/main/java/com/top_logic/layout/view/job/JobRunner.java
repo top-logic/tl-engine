@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.sched.SchedulerService;
@@ -273,7 +274,7 @@ public class JobRunner implements JobControl, JobMonitor {
 	 * {@link CommandErrors#messages(Throwable) messages} a failed command shows: the first as the
 	 * {@link JobState#error() error}, the others - e.g. the individual problems behind a rejected
 	 * commit - as its {@link JobState#errorDetails() details}. Any other failure ends the job with a
-	 * generic error naming its technical message.
+	 * generic error naming its {@link ExceptionUtil#reasonKey(Throwable) reason}.
 	 * </p>
 	 *
 	 * <p>
@@ -304,13 +305,12 @@ public class JobRunner implements JobControl, JobMonitor {
 				status = JobStatus.CANCELLED;
 			} else {
 				status = JobStatus.FAILED;
-				if (CommandErrors.findI18NFailure(ex) != null) {
+				if (ExceptionUtil.findI18NFailure(ex) != null) {
 					List<ResKey> messages = CommandErrors.messages(ex);
 					error = messages.get(0);
 					errorDetails = messages.subList(1, messages.size());
 				} else {
-					String message = ex.getMessage() == null ? ex.getClass().getName() : ex.getMessage();
-					error = I18NConstants.ERROR_JOB_FAILED__MESSAGE.fill(message);
+					error = I18NConstants.ERROR_JOB_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex));
 				}
 				log(ex);
 			}

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NFailure;
@@ -223,38 +224,6 @@ public final class CommandErrors {
 	}
 
 	/**
-	 * The message an exception gives the user: the {@link I18NFailure#getErrorKey() message} of
-	 * the first {@link I18NFailure} in its cause chain, its technical message for an exception
-	 * without one.
-	 *
-	 * @param ex
-	 *        The exception to describe.
-	 * @return The message, never {@code null}.
-	 */
-	public static ResKey message(Throwable ex) {
-		I18NFailure failure = findI18NFailure(ex);
-		return failure != null ? failure.getErrorKey() : ResKey.text(ex.getMessage());
-	}
-
-	/**
-	 * Searches the exception cause chain for an {@link I18NFailure}.
-	 *
-	 * @param ex
-	 *        The exception to start the search at.
-	 * @return The first {@link I18NFailure} found, or <code>null</code> if the chain holds none.
-	 */
-	public static I18NFailure findI18NFailure(Throwable ex) {
-		Throwable current = ex;
-		while (current != null) {
-			if (current instanceof I18NFailure) {
-				return (I18NFailure) current;
-			}
-			current = current.getCause();
-		}
-		return null;
-	}
-
-	/**
 	 * Shows an exception thrown by a command in the snackbar of the given {@link ErrorSink}.
 	 *
 	 * <p>
@@ -263,7 +232,7 @@ public final class CommandErrors {
 	 * chained below it as causes (e.g. the individual constraint violations behind a vetoed commit)
 	 * are listed below the summary, so the user learns which value on which object was rejected
 	 * and where one message ends and the next begins. An exception without such a message is shown
-	 * as a generic failure, with its technical message as detail.
+	 * as a generic failure, with its {@link ExceptionUtil#reasonKey(Throwable) reason} as detail.
 	 * </p>
 	 *
 	 * <p>
@@ -293,7 +262,7 @@ public final class CommandErrors {
 	 * The first {@link I18NFailure} of the cause chain gives the summary, its
 	 * {@link I18NRuntimeException#getDetails() details} and the messages of the {@link I18NFailure}s
 	 * chained below it the details. An exception without such a message is summarized as a
-	 * generic failure, with its technical message as detail.
+	 * generic failure, with its {@link ExceptionUtil#reasonKey(Throwable) reason} as detail.
 	 * </p>
 	 *
 	 * @param ex
@@ -303,7 +272,7 @@ public final class CommandErrors {
 	 * @see #show(ErrorSink, Throwable)
 	 */
 	public static List<ResKey> messages(Throwable ex) {
-		I18NFailure failure = findI18NFailure(ex);
+		I18NFailure failure = ExceptionUtil.findI18NFailure(ex);
 		ResKey titleKey = failure != null ? failure.getErrorKey() : I18NConstants.ERROR_COMMAND_FAILED;
 
 		Resources resources = Resources.getInstance();
@@ -312,7 +281,7 @@ public final class CommandErrors {
 		List<ResKey> messages = new ArrayList<>();
 		messages.add(titleKey);
 		if (failure == null) {
-			addDetail(messages, seen, resources, message(ex));
+			addDetail(messages, seen, resources, ExceptionUtil.reasonKey(ex));
 		} else {
 			if (failure instanceof I18NRuntimeException runtime) {
 				addDetail(messages, seen, resources, runtime.getDetails());
@@ -342,7 +311,7 @@ public final class CommandErrors {
 	 */
 	public static String text(Throwable ex) {
 		Resources resources = Resources.getInstance();
-		if (findI18NFailure(ex) == null) {
+		if (ExceptionUtil.findI18NFailure(ex) == null) {
 			return resources.getString(I18NConstants.ERROR_COMMAND_FAILED);
 		}
 		StringBuilder result = new StringBuilder();

@@ -31,6 +31,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -534,7 +535,7 @@ public class ChatProcessor {
 			if (!state.isProcessing()) {
 				Throwable error = state.getError();
 				if (error != null) {
-					String errorMsg = "Error: " + formatErrorMessage(error);
+					String errorMsg = "Error: " + ExceptionUtil.reason(error);
 					if (error instanceof InterruptedException) {
 						errorMsg = "Processing was cancelled";
 					}
@@ -1157,15 +1158,6 @@ public class ChatProcessor {
 			security, approvalCallback, new TransactionScope(cancellationToken),
 			chat.approvedTools(), cancellationToken);
 		return unattended ? context.unattended() : context;
-	}
-
-	/** Returns a human-readable error description, never null. */
-	static String formatErrorMessage(Throwable error) {
-		String msg = error.getMessage();
-		if (msg != null && !msg.isEmpty()) {
-			return msg;
-		}
-		return error.getClass().getSimpleName();
 	}
 
 	/**

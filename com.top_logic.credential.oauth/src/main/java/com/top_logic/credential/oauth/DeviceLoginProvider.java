@@ -29,6 +29,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyUtil;
@@ -93,11 +94,18 @@ import com.top_logic.basic.util.ResourcesModule;
  * message, only the URL to open and the code the user confirms there.
  * </p>
  *
+ * <p>
+ * The provider is also a {@link SecretSource}, whose secret is the current access token from the
+ * same cache. It can be used wherever a secret is expected, e.g. as password of a
+ * {@link com.top_logic.basic.credential.BasicCredentials} or as secret of a
+ * {@link com.top_logic.basic.credential.HeaderCredentials}.
+ * </p>
+ *
  * @implNote The requests are created with {@link DeviceAuthorizationRequest},
  *           {@link DeviceCodeGrant} and {@link RefreshTokenGrant} of the Nimbus OAuth 2.0 SDK.
  */
 public class DeviceLoginProvider extends AbstractConfiguredInstance<DeviceLoginProvider.Config>
-		implements CredentialProvider {
+		implements CredentialProvider, SecretSource {
 
 	/**
 	 * Configuration options for {@link DeviceLoginProvider}.
@@ -229,8 +237,37 @@ public class DeviceLoginProvider extends AbstractConfiguredInstance<DeviceLoginP
 
 	@Override
 	public void authenticate(RequestAuthentication request) {
-		IssuedToken token = _tokens.getToken(last -> fetchToken());
-		request.setHeader(AUTHORIZATION, token.getAuthorization());
+		request.setHeader(AUTHORIZATION, currentToken().getAuthorization());
+	}
+
+	/**
+	 * The value of the current access token, without authentication scheme.
+	 *
+	 * <p>
+	 * The token is taken from the same cache as the one sent by
+	 * {@link #authenticate(RequestAuthentication)}. If no valid token is cached and none can be
+	 * obtained with the refresh token, a device login is started and its instruction is reported as
+	 * error, as by {@link #authenticate(RequestAuthentication)}.
+	 * </p>
+	 */
+	@Override
+	public String getSecret() {
+		return currentToken().getAccessToken().getValue();
+	}
+
+	/**
+	 * The value of the cached access token, without contacting the authorization server.
+	 *
+	 * @return The cached token, <code>null</code> if none is cached or it is due for renewal.
+	 */
+	@Override
+	public String lookup() {
+		IssuedToken token = _tokens.getCached();
+		return token == null ? null : token.getAccessToken().getValue();
+	}
+
+	private IssuedToken currentToken() {
+		return _tokens.getToken(last -> fetchToken());
 	}
 
 	/**
@@ -256,6 +293,11 @@ public class DeviceLoginProvider extends AbstractConfiguredInstance<DeviceLoginP
 	@Override
 	public boolean isAvailable() {
 		return _client.isAvailable();
+	}
+
+	@Override
+	public ResKey reference() {
+		return CredentialProvider.super.reference();
 	}
 
 	/**

@@ -11,6 +11,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.NamedConstant;
@@ -103,8 +104,9 @@ public class DefaultInstantiationContext extends AbstractInstantiationContext {
 		} catch (ConfigurationException ex) {
 			throw ex;
 		} catch (Exception ex) {
-			throw new ConfigurationException(I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION
-				.fill(configuration.getImplementationClass(), configuration.location()), null, null, ex);
+			throw new ConfigurationException(I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION_REASON
+				.fill(configuration.getImplementationClass(), configuration.location(), ExceptionUtil.reasonKey(ex)),
+				null, null, ex);
 		}
 	}
 

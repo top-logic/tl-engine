@@ -42,6 +42,19 @@ order: 70
 - **The drawer is anchored inside the element** (`ReactDrawerControl.Anchor.CONTAINER`), not in the viewport: it slides in over the selector within the element's own area, so the enclosing panel's title bar, toolbar and the rest of the page chrome stay visible and interactive. There is no backdrop; the selector underneath keeps taking input.
 - **The compact fallback is the drill-in either way.** On a narrow viewport a `drawer` element renders exactly like a `split` one: selector, then detail. A drawer as wide as a phone is a full-screen panel, which is what the drill-in already is.
 - **The bar above the detail is a link back to the previous level.** Nested `<adaptive-detail>` elements share one bar, which the outermost element shows while something is selected. It holds a left arrow and the name of the previous level: the selected object of the level above, or on the first detail the first level, named by `<home-label>` ("Overview" without it). A long name is cut to one line. Tapping the link clears the selections from that level down. The bar shows no full path: on a phone the path wraps over several lines, and the shown level names itself, as in the apps of iOS and Android. The link is at least 44 px high, and a screen reader reads it as "Back to" with the name of the previous level. On the first level, the list, there is no bar.
+- **The back link needs no configuration.** It is on for each `<adaptive-detail>` in the compact display class (a browser window up to 768 px wide), in both renderers; there is no switch. An application that does nothing gets the link with the name of its first level "Overview" ("Übersicht"), and the names of the selected objects as their labels show them (`MetaLabelProvider`). To adapt it, name the first level with `<home-label>` and give the objects a short label. In `demo/responsive-md-demo.view.xml`, the link above a selected scope reads "← Project Scopes":
+
+  ```xml
+  <adaptive-detail selection="selectedScope">
+  	<home-label>
+  		<en>Project Scopes</en>
+  		<de>Projekt-Scopes</de>
+  	</home-label>
+  	…
+  </adaptive-detail>
+  ```
+
+  To see it in a desktop browser, switch on the device mode of Chrome DevTools with a phone (for example "iPhone 12 Pro", 390 px wide). The page changes to the drill-in at once; a window wider than 768 px shows the split or the drawer again.
 - Both demos live in `com.top_logic.demo.react`: `demo/responsive-md-demo.view.xml` (the split presentation, nested scopes → milestones) and `demo/detail-drawer-demo.view.xml` (the drawer presentation over a full-width ticket table).
 
 ## Drill-down navigation with `<tile-stack>`

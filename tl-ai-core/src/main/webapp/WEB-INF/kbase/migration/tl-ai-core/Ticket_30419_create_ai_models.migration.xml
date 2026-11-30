@@ -44,12 +44,6 @@
 			module="tl-ai-core"
 		/>
 	</dependencies>
-	<dropped-dependencies>
-		<module name="tl-bpe"/>
-		<module name="tl-doc"/>
-		<module name="tl-layout-formeditor"/>
-		<module name="tl-search-lucene"/>
-	</dropped-dependencies>
 	<added-dependencies>
 		<module name="tl-layout-view"/>
 		<module name="tl-security-auth-pac4j"/>

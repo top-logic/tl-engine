@@ -29,6 +29,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_NO_INTROSPECTION_ENDPOINT__DOMAIN;
 
+	/**
+	 * @en The access token names the agent account "{0}" as its user. An agent account acts for a
+	 *     client only where the administrator maps the client to it.
+	 */
+	public static ResKey1 ERROR_AGENT_ACCOUNT_IN_TOKEN__USER;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

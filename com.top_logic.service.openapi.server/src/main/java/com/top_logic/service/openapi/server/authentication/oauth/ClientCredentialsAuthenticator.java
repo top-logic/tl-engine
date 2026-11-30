@@ -22,6 +22,8 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.common.authentication.oauth.ClientSecret;
 import com.top_logic.service.openapi.common.authentication.oauth.TokenURIProvider;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
@@ -95,7 +97,8 @@ public class ClientCredentialsAuthenticator extends TokenBasedAuthenticator {
 		String clientID = introspectionResponse.getClientID().toString();
 		String username = _userNameByClientId.getOrDefault(clientID, _defaultUser);
 
-		if (StringServices.isEmpty(username)) {
+		boolean fromToken = StringServices.isEmpty(username);
+		if (fromToken) {
 			// No technical user was associated with the requesting client, take the user from the
 			// authorization token.
 			if (_usernameField != null) {
@@ -127,7 +130,30 @@ public class ClientCredentialsAuthenticator extends TokenBasedAuthenticator {
 			});
 			throw authenticationFailure;
 		}
+		if (fromToken) {
+			checkNoAgentAccount(username);
+		}
 		return username;
+	}
+
+	/**
+	 * Refuses an {@link Person#isAgentAccount() agent account} that the claims of a token name.
+	 *
+	 * <p>
+	 * An agent account never signs in at an identity provider, so a token whose user is an agent
+	 * account is no credential of it. An administrator can still map a client to an agent account
+	 * (the technical users of the configuration).
+	 * </p>
+	 */
+	private static void checkNoAgentAccount(String username) throws AuthenticationFailure {
+		// A request thread has no interaction to read the account in.
+		boolean agentAccount = ThreadContext.inSystemContext(ClientCredentialsAuthenticator.class, () -> {
+			Person account = Person.byName(username);
+			return account != null && account.isAgentAccount();
+		});
+		if (agentAccount) {
+			throw new AuthenticationFailure(I18NConstants.ERROR_AGENT_ACCOUNT_IN_TOKEN__USER.fill(username));
+		}
 	}
 	@Override
 	protected ClientSecretPost getClientAuth() {

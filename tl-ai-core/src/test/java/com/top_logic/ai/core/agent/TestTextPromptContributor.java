@@ -131,7 +131,7 @@ public class TestTextPromptContributor extends TestCase {
 		String prompt = AgentFactory.appendContributions(ALBERT, ASSIGNMENT, null, "You are Albert.", List.of(contributor));
 		String filled = RunEnvironment.of("", Map.of(
 			PromptPlaceholders.USER, "Ada Lovelace",
-			PromptPlaceholders.APPLICATION, "Order Desk")).apply(prompt);
+			PromptPlaceholders.APPLICATION, "Order Desk")).apply(prompt, null);
 
 		assertEquals("You are Albert.\n\nYou work for Ada Lovelace in Order Desk.", filled);
 	}

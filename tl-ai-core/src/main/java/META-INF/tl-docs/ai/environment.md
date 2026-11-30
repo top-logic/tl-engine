@@ -120,12 +120,76 @@ A run can be about one object of the application: the project of the page that s
 
 The line gives the identity of the object as JSON, in the form that the tool results use for an object (`ReadFilter.identityJson`). So a question such as "Which tickets are still open here?" needs no more words about the project. Every agent gets the line, and no agent definition must change. The word `Subject` is not translated: it is the word of the configuration and of `tl.ai.execution:AgentSession#subject`. A run without a subject gets the same block as before. A conversation keeps its subject for all its runs, so the block stays the same from turn to turn.
 
-| Entry point | The subject |
-|--|--|
-| chat (`<chat-conversation subject="...">`, `chatStart(chatId, subject, text)`) | the subject of the chat session, which is written when the conversation is created |
-| `aiAgentChat(agent, message, subject)`, `aiAgentChatAsync(agent, message, subject)` | the optional third argument |
-| `com.top_logic.ai.chat.sched.AgentTask` | `<subject-expression>`, TL-Script evaluated at each run start ([agents on a schedule](doc:ai/script-and-scheduled-runs#agents-on-a-schedule)) |
-| A2A | what an `A2ASubjectResolver` finds, else the subject remembered for the context |
+### Turn it on
+
+There is no switch. A run has a subject only when its entry point states one, and then the agent gets the line. An application that states no subject gets the same environment block as before, so its runs do not change. An application that already states a subject, with `<chat-conversation subject>`, `chatStart` or an `A2ASubjectResolver`, gets the line in these runs without a change.
+
+**The chat.** Give `<chat-conversation>` the channel that holds the object of the page:
+
+```xml
+<channels>
+	<channel name="project"/>
+</channels>
+...
+<chat-conversation input="chatSession" subject="project"/>
+```
+
+The first message of a new conversation creates its session with the object on the channel as `AgentSession#subject`. Each run of the conversation takes the subject from its session. An older conversation that the user opens again keeps the object that it was started with. A command can start a conversation about an object on the server with `chatStart(chatId, subject, text)`:
+
+```
+x -> chatStart("classic", $x, "Give me a short overview of this event.")
+```
+
+**A script.** Give the object as the optional third argument of `aiAgentChat` or `aiAgentChatAsync`:
+
+```
+aiAgentChat("my-agent", "Which tickets are still open here?", $project)
+aiAgentChatAsync("my-agent", "Summarize the week of this project.", $project)
+```
+
+**A scheduled task.** Give `com.top_logic.ai.chat.sched.AgentTask` a `<subject-expression>`: TL-Script that the task evaluates at each run start ([agents on a schedule](doc:ai/script-and-scheduled-runs#agents-on-a-schedule)). The `run-as` account must be allowed to read the object:
+
+```xml
+<task class="com.top_logic.ai.chat.sched.AgentTask"
+	name="WeeklyProjectSummary"
+	run-as="root"
+>
+	<prompt>Summarize the week of this project.</prompt>
+	<subject-expression>all(`my.module:Project`).filter(p -> $p.get(`my.module:Project#name`) == "Website relaunch").firstElement()</subject-expression>
+	<schedules>
+		<daily time-of-day="07:00"/>
+	</schedules>
+</task>
+```
+
+**A2A.** Write an `A2ASubjectResolver` that finds the object of an incoming conversation, and register it on `A2AService`. A calling tl-ai application sends the label of its subject in the metadata entry `tlAi.subject`. The resolver only finds the object, and the engine checks Read. When no resolver answers, the conversation gets the subject that this application remembered for the context (a peer calls back in a context that this application started), or none.
+
+```java
+public class ProjectSubjectResolver implements A2ASubjectResolver {
+	@Override
+	public TLObject resolveSubject(Request request) {
+		Object tlAi = request.metadata().get("tlAi");
+		Object label = tlAi instanceof Map<?, ?> map ? map.get(A2AJson.SUBJECT_METADATA) : null;
+		return label == null ? null : findProjectByName(label.toString());
+	}
+}
+```
+
+```xml
+<config service-class="com.top_logic.ai.a2a.A2AService">
+	<instance class="com.top_logic.ai.a2a.A2AService">
+		<subject-resolvers>
+			<resolver class="my.module.ProjectSubjectResolver"/>
+		</subject-resolvers>
+	</instance>
+</config>
+```
+
+### See it
+
+The run detail of the agent activity shows the filled environment block of each run ([what an administrator sees](#what-an-administrator-sees)). In the classic user interface, open *Administration > Monitor > AI agents > Runs* (German: *KI-Agenten > Läufe*), select the run, and open the group *Environment* (German: *Umgebung*). A run with a subject has the line `- Subject: {...}` as the first line of the application context, before the facts. When an entry point stated a subject and the run has no line, the account of the run may not read the object, and the log has one INFO line of `RunSecurity` that says so ([the read check](#the-read-check)).
+
+### The read check
 
 **One read check.** The entry point states the subject in the run description `RunPrincipal`. `RunSecurity.contextFor` asks the `SecurityContextFactory` with the stated subject, and then checks Read on it with the `modelSecurity()` of the context that the factory returned: the rights that the run really has. If the run may not read the object, the run has no subject, and the log gets one line at level INFO with the entry point, the account, and the type and the identifier of the object, but not its label. Example: a user opens an old link to a project that the user may not read. The run has no subject, and the agent answers as without a project.
 

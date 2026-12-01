@@ -22,7 +22,6 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.sql.CommitContext;
-import com.top_logic.basic.sql.CommitContextWrapper;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
@@ -779,19 +778,11 @@ public class NewDataManager extends AbstractDataManager {
 	 */
 	@Override
 	public boolean delete(DataObject anObject) throws SQLException {
-		PooledConnection connection = connectionPool.borrowWriteConnection();
 		try {
-			CommitContextWrapper commitContext = new CommitContextWrapper(connection);
-			
-			boolean result = deleteChildren(commitContext, anObject) | deleteFlat(commitContext, anObject);
-			connection.commit();
-			
-			return result;
+			return inWriteTransaction(context -> deleteChildren(context, anObject) | deleteFlat(context, anObject));
 		} catch (SQLException ex) {
 			Logger.error("failed to delete " + anObject, ex, this);
 			throw ex;
-		} finally {
-			connectionPool.releaseWriteConnection(connection);
 		}
 	}
 

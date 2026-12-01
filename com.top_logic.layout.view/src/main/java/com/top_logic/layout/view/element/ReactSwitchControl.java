@@ -10,6 +10,7 @@ import java.util.Set;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
@@ -54,6 +55,17 @@ public class ReactSwitchControl extends ReactControl {
 	private static final String REACT_MODULE = "TLDeckPane";
 
 	private static final String ACTIVE_CHILD = "activeChild";
+
+	/**
+	 * Segment by which the content of a case extends the {@link ViewContext#getPersonalizationKey()
+	 * personalization key}, followed by the segment of the case.
+	 */
+	private static final String SWITCH_SEGMENT = "switch";
+
+	/**
+	 * Segment naming the default branch, shown while no case matches.
+	 */
+	private static final String DEFAULT_SEGMENT = "default";
 
 	private final ViewContext _context;
 
@@ -159,8 +171,22 @@ public class ReactSwitchControl extends ReactControl {
 		return index < _cases.size() ? _cases.get(index)._content() : _default;
 	}
 
+	/**
+	 * Builds the content of the case at the given index, or of the default branch for the index
+	 * after the last case.
+	 *
+	 * <p>
+	 * The {@link ViewContext#getPersonalizationKey() personalization key} of the content names the
+	 * case - by its id, or its index for an anonymous case - or the default branch, so that
+	 * stateful elements in two cases keep apart personalizations.
+	 * </p>
+	 */
 	private ReactControl buildContent(int index, List<UIElement> elements) {
-		ViewContext childContext = _context.childContext("switch").withChildSlotPath(String.valueOf(index));
+		String caseSegment = index < _cases.size()
+			? ContainerElement.childSegment(_cases.get(index)._id(), index)
+			: DEFAULT_SEGMENT;
+		ViewContext childContext = _context.childContext(SWITCH_SEGMENT).childContext(caseSegment)
+			.withChildSlotPath(String.valueOf(index));
 		return ViewUnitControl.create(childContext, ctx -> ContentControls.toControl(elements, ctx));
 	}
 

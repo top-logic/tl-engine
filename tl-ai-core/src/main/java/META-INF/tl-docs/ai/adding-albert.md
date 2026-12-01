@@ -232,6 +232,7 @@ A row of the section *Orders* opens the order in the section *Presented* of the 
 | Hide the selection of model, agent, MCP servers, attachments or thinking | `<controls model-picker="false" agent-picker="false" mcp="false" attachments="false" thinking="false"/>` |
 | Hide copy, rate or regenerate below the answers | `<actions copy="false" rate="false" regenerate="false"/>` |
 | Own text in the input field, first questions | `<placeholder>`, `<prompts>` |
+| Offer a first question only to who may read its answer | `<access-control operation="..."/>` in the `<prompt>`, as on a `<nav-item>` |
 | Tell Albert what the page shows | `<context>`, `<selection>`; for a dock: `<chat-channels>` in the shell and `<page-selection>` in the pages |
 
 The view hides controls only. What an account can do is the decision of the policy of step 5. [The chat UI](doc:ai/chat-ui) and the module documentation of `tl-chat` describe the elements.

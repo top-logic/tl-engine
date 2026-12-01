@@ -20,6 +20,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -125,16 +126,24 @@ public class XAIProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public XAIProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
 	public CredentialProvider getCredentials() {
 		return _credentials;
+	}
+
+	@Override
+	public ClientTLS getClientTLS() {
+		return _tls;
 	}
 
 	@Override
@@ -145,14 +154,14 @@ public class XAIProviderConfig implements LLMProviderConfig {
 		Map<String, String> customHeaders = _config.getCustomHeaders();
 
 		return switch (_config.getProtocol()) {
-			case RESPONSES -> new OpenAIResponsesProvider(_credentials, baseUrl, connectTimeout, requestTimeout, customHeaders);
-			case CHAT_COMPLETIONS -> new ChatCompletionsProvider(_credentials, baseUrl, connectTimeout, requestTimeout, customHeaders);
+			case RESPONSES -> new OpenAIResponsesProvider(_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders);
+			case CHAT_COMPLETIONS -> new ChatCompletionsProvider(_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders);
 		};
 	}
 
 	@Override
 	public List<String> discoverModels() {
-		return ModelDiscoveryHelper.fetchModels(_credentials,
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls,
 			ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()));
 	}
 

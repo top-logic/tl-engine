@@ -9,7 +9,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.AnswerMarking;
@@ -17,6 +21,7 @@ import com.top_logic.ai.tool.api.P;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.basic.util.ResourcesModule;
 
 /**
  * Tests {@link ToolMethod#dryRun()} and {@link ToolMethod#check()}: what a call is classified as, and
@@ -173,5 +178,13 @@ public class TestDryRunAndCheck extends TestCase {
 			result.put((String) keysAndValues[i], keysAndValues[i + 1]);
 		}
 		return result;
+	}
+
+	/**
+	 * Suite providing the resources the refusals are resolved with.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestDryRunAndCheck.class, ResourcesModule.Module.INSTANCE));
 	}
 }

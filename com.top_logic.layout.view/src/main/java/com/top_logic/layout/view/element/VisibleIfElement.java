@@ -173,7 +173,7 @@ public class VisibleIfElement implements UIElement {
 		List<UIElement> content = config.getContent().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
-		_case = new SwitchCase(test, content);
+		_case = new SwitchCase(null, test, content);
 		_cssClass = config.getCssClass();
 	}
 

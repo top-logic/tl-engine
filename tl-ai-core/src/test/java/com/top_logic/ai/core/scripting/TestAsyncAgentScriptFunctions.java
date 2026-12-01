@@ -6,6 +6,10 @@
 package com.top_logic.ai.core.scripting;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -16,6 +20,7 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -35,7 +40,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Integration tests for the async agent TL-Script functions
- * {@link AIScriptFunctions#agentChatAsync(String, Object)},
+ * {@link AIScriptFunctions#agentChatAsync(String, Object, com.top_logic.model.TLObject)},
  * {@link AIScriptFunctions#agentRunStatus(Object, boolean)} and
  * {@link AIScriptFunctions#agentRunResult(Object, boolean)}.
  *
@@ -75,7 +80,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 
 	/**
 	 * A freshly created session with no execution recorded yet - the state right after
-	 * {@link AIScriptFunctions#agentChatAsync(String, Object)} returns - resolves to
+	 * {@link AIScriptFunctions#agentChatAsync(String, Object, com.top_logic.model.TLObject)} returns - resolves to
 	 * {@code RUNNING} with no result.
 	 */
 	public void testHandleWithoutExecutionIsRunning() throws Exception {
@@ -316,6 +321,57 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The timer of the observer does not wait for a busy writer of the store. It runs on the few
+	 * threads that the scheduler shares with the whole application: while the writer is held and
+	 * more runs observe their markers than the scheduler has threads, a task given to the scheduler
+	 * still runs at once.
+	 */
+	public void testBusyWriterDoesNotHoldTheScheduler() throws Exception {
+		AgentSession session = _store.createSession(SessionKind.BACKGROUND, null, "busy-writer");
+		AgentExecution execution =
+			_store.beginExecution(session, "run-busy-writer", "test-agent", "test-model", null, null);
+		ExecutionHandle handle = new ExecutionHandle();
+		handle.set(execution);
+
+		CountDownLatch writerBusy = new CountDownLatch(1);
+		CountDownLatch releaseWriter = new CountDownLatch(1);
+		// The supplier of a checkpoint is asked on the writer thread: it holds the writer.
+		assertTrue(_store.checkpointTranscript(execution, () -> {
+			writerBusy.countDown();
+			try {
+				releaseWriter.await(60, TimeUnit.SECONDS);
+			} catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+			return null;
+		}));
+		List<CancelSignalObserver> observers = new ArrayList<>();
+		try {
+			assertTrue("The writer did not start the checkpoint.", writerBusy.await(10, TimeUnit.SECONDS));
+			// More runs than the scheduler has threads: ticks that waited for the writer would hold
+			// every thread.
+			int runs = SchedulerService.getInstance().getConfig().getCorePoolSize() + 2;
+			for (int i = 0; i < runs; i++) {
+				CancelSignalObserver observer = new CancelSignalObserver(handle, new CancellationToken());
+				observers.add(observer);
+				observer.onEvent(new AgentEvent.RunStarted("run-busy-writer", 0, Instant.now(), "test-model"));
+			}
+			// Past the first two ticks of every timer.
+			Thread.sleep(2500);
+
+			CountDownLatch ran = new CountDownLatch(1);
+			SchedulerService.getInstance().submit(ran::countDown);
+			assertTrue("The marker reads of the runs hold the threads of the scheduler.",
+				ran.await(5, TimeUnit.SECONDS));
+		} finally {
+			releaseWriter.countDown();
+			for (CancelSignalObserver observer : observers) {
+				observer.close();
+			}
+		}
+	}
+
 	/** Waits up to {@code timeoutMs} for the token to become cancelled. */
 	private static boolean awaitCancelled(CancellationToken token, long timeoutMs) throws Exception {
 		long deadline = System.currentTimeMillis() + timeoutMs;
@@ -359,7 +415,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 
 		if (subSession == null || person == null) {
 			try {
-				AIScriptFunctions.agentChatAsync("__no_such_agent__", "hello");
+				AIScriptFunctions.agentChatAsync("__no_such_agent__", "hello", null);
 				fail("Expected agentChatAsync to fail fast without a usable sub-session.");
 			} catch (IllegalStateException expected) {
 				// Fail-closed guard: no silent fallback to a system user.
@@ -367,7 +423,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 			return;
 		}
 
-		String handle = AIScriptFunctions.agentChatAsync("__no_such_agent__", "hello");
+		String handle = AIScriptFunctions.agentChatAsync("__no_such_agent__", "hello", null);
 		assertNotNull("async kickoff must return a handle immediately", handle);
 
 		String status = pollUntilTerminal(handle);

@@ -418,14 +418,18 @@ public class HTMLUtil {
         return rawValue;
     }
 
-    /**
-     * Return the locale defined in the header field "accept-language" of the given request.
-     *
-     * This field will be filled by the browser automatically.
-     * 
-     * @param    aRequest    The request to get the locale from, may be <code>null</code>.
-     * @return   The found locale or the default locale in case of any error.
-     */
+	/**
+	 * The locale negotiated from the header field "Accept-Language" of the given request.
+	 * <p>
+	 * The browser fills this field automatically. The result is the supported locale of the
+	 * application that best matches the languages of the header, or the default locale of the
+	 * application, see {@link Resources#getAcceptLanguageLocale(String)}.
+	 * </p>
+	 *
+	 * @param aRequest
+	 *        The request to get the locale from, may be <code>null</code>.
+	 * @return The negotiated locale, never <code>null</code>.
+	 */
     public static Locale getLocale(HttpServletRequest aRequest) {
 		return Resources.getAcceptLanguageLocale((aRequest == null) ? null : aRequest.getHeader("accept-language"));
     }

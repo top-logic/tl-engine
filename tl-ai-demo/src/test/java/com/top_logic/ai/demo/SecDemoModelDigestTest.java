@@ -67,20 +67,23 @@ public class SecDemoModelDigestTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * A module the persona may read no type of is absent with everything in it.
+	 * In the demo's own {@code demo.events} model, the digest describes the types every account may
+	 * read and leaves out those only some roles read.
 	 *
 	 * <p>
-	 * The demo's own {@code demo.events} model carries no grant at all, which is the
-	 * deny-by-default case: no persona of this fixture may read any of its types, so no persona is told
-	 * that the module exists. An administrator, who bypasses the rights, is told - which is what makes
-	 * this a statement about the scoping rather than about the module being missing.
+	 * Every persona joins the default group and therefore reads the events
+	 * ({@code demo.events.security.config.xml}); none of them is a member of the group
+	 * {@code accounting}, which alone reads the invoices, and none manages an event, which alone
+	 * reads its registrations. So the module is there for Anna, with the events and without the
+	 * invoices and registrations.
 	 * </p>
 	 */
-	public void testAModuleWithNoReadableTypeIsAbsent() {
+	public void testATypeOfAModuleWithoutReadGrantIsAbsent() {
 		String forAnna = outline(ANNA);
-		assertHasNot("No persona holds a grant in the event-management model.", "## demo.events",
-			forAnna);
-		assertHas("...while the module the fixture does grant on is there.", "## pm", forAnna);
+		assertHas("Every account reads the events.", "class Event", forAnna);
+		assertHasNot("Only accounting reads the invoices.", "class Invoice ", forAnna);
+		assertHasNot("Only the manager and the organizer of an event read its registrations.",
+			"class Registration", forAnna);
 	}
 
 	/**

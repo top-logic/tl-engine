@@ -96,6 +96,21 @@ describe('TLMenu as MUI Menu', () => {
     expect(menu.querySelector('.MuiDivider-root')).not.toBeNull();
   });
 
+  it('renders a toggle as a menuitemcheckbox that is on or off, not as the choice in force', () => {
+    mountMenu({
+      items: [
+        { type: 'item', id: 'on', label: 'Striped', toggle: true, active: true },
+        { type: 'item', id: 'off', label: 'Lines', toggle: true },
+      ] as MenuStateJson.Entry[],
+    });
+
+    const [on, off] = screen.getAllByRole('menuitemcheckbox');
+    expect(on.getAttribute('aria-checked')).toBe('true');
+    expect(off.getAttribute('aria-checked')).toBe('false');
+    expect(on.getAttribute('aria-current')).toBeNull();
+    expect(on.classList).not.toContain('Mui-selected');
+  });
+
   it('paints a header with the background of the menu surface, including its elevation overlay', () => {
     mountMenu({});
 
@@ -291,5 +306,173 @@ describe('TLMenu as MUI Menu', () => {
     await settle();
 
     expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+/** A menu with pages: a command, a choice row with a value and its page, a choice row without a value and its page. */
+const PAGE_ITEMS: Entry[] = [
+  { type: 'item', id: '0:logout', label: 'Abmelden' },
+  { type: 'separator' },
+  { type: 'page', id: 'page:0', label: 'Theme', value: 'System' },
+  { type: 'page', id: 'page:1', label: 'Darstellung' },
+  { type: 'item', id: '1:light', label: 'Hell', page: 'page:0' },
+  { type: 'item', id: '1:system', label: 'System', page: 'page:0', active: true },
+  { type: 'header', label: 'Dichte', page: 'page:1' },
+  { type: 'item', id: '2:normal', label: 'Normal', page: 'page:1', active: true },
+  { type: 'item', id: '3:zebra', label: 'Zebra', page: 'page:1', toggle: true },
+];
+
+/** The names of the items on the level shown. */
+function shown(): string[] {
+  return [...screen.getByRole('menu').querySelectorAll('[role^="menuitem"]')].map(item => item.textContent!.trim());
+}
+
+describe('TLMenu pages as MUI Menu', () => {
+  const mountPages = () => mountMenu({ items: PAGE_ITEMS as MenuStateJson.Entry[] });
+
+  it('shows the choice rows with their value on the first level, the items of a page only on the page', () => {
+    mountPages();
+
+    expect(shown()).toEqual(['Abmelden', 'Theme System', 'Darstellung']);
+    expect(screen.getByRole('menuitem', { name: /^Theme/ }).textContent).toBe('Theme System');
+  });
+
+  it('opens a page on a click with its way back first and the focus on the alternative in force, sending nothing', async () => {
+    const sent = mountPages();
+
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Theme/ }));
+    await settle();
+
+    expect(shown()).toEqual(['Theme', 'Hell', 'System']);
+    expect(screen.getAllByRole('menuitem')[0].querySelector('i.fa-chevron-left')).not.toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'System' }));
+    expect(screen.getByRole('menuitem', { name: 'System' }).getAttribute('tabindex')).toBe('0');
+    expect(screen.getByRole('menuitem', { name: 'Hell' }).getAttribute('tabindex')).toBe('-1');
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('puts the focus on the first item of a page when none is in force, and a switch is none', async () => {
+    mountMenu({ items: PAGE_ITEMS.map(item => item.id === '1:system' || item.id === '2:normal'
+      ? { ...item, active: false } : item.id === '3:zebra' ? { ...item, active: true } : item) as MenuStateJson.Entry[] });
+
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Theme/ }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Hell' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Darstellung' }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Normal' }));
+  });
+
+  it('keeps the space of an icon in front of the rows opening a page when an item of the first level has an icon', () => {
+    mountMenu({ items: PAGE_ITEMS.map(item => item.id === '0:logout' ? { ...item, icon: IMAGE_COPY } : item) as MenuStateJson.Entry[] });
+
+    for (const name of [/^Theme/, 'Darstellung']) {
+      expect(screen.getByRole('menuitem', { name }).querySelector('.MuiListItemIcon-root')).not.toBeNull();
+    }
+  });
+
+  it('shows the icon of a row opening a page', () => {
+    mountMenu({ items: PAGE_ITEMS.map(item => item.id === 'page:0' ? { ...item, icon: IMAGE_COPY } : item) as MenuStateJson.Entry[] });
+
+    expect(screen.getByRole('menuitem', { name: /^Theme/ }).querySelector('.MuiListItemIcon-root i, .MuiListItemIcon-root img, .MuiListItemIcon-root svg')).not.toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Darstellung' }).querySelector('.MuiListItemIcon-root')).toBeNull();
+  });
+
+  it('keeps no space of an icon in front of a row opening a page when no item of the first level has one', () => {
+    mountPages();
+
+    expect(screen.getByRole('menuitem', { name: /^Theme/ }).querySelector('.MuiListItemIcon-root')).toBeNull();
+  });
+
+  it('opens a page with the right arrow on its row, and only there', async () => {
+    mountPages();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Abmelden' })));
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(shown()).toEqual(['Abmelden', 'Theme System', 'Darstellung']);
+
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+    expect(shown()).toEqual(['Darstellung', 'Normal', 'Zebra']);
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Normal' }));
+  });
+
+  it('goes back on a click on the way back, with the left arrow and with Escape, to the row it came from', async () => {
+    const sent = mountPages();
+    const theme = () => screen.getByRole('menuitem', { name: /^Theme/ });
+
+    await userEvent.click(theme());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Theme' }));
+    expect(shown()).toEqual(['Abmelden', 'Theme System', 'Darstellung']);
+    expect(document.activeElement).toBe(theme());
+
+    await userEvent.click(theme());
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(shown()).toEqual(['Abmelden', 'Theme System', 'Darstellung']);
+    expect(document.activeElement).toBe(theme());
+
+    await userEvent.click(theme());
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(shown()).toEqual(['Abmelden', 'Theme System', 'Darstellung']);
+    expect(document.activeElement).toBe(theme());
+    expect(sent).not.toHaveBeenCalled();
+
+    // On the first level Escape closes.
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(sent.mock.calls).toEqual([[CMD_CLOSE, {}]]);
+  });
+
+  it('roves over the way back and the items of the page only', async () => {
+    mountPages();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Darstellung' }));
+
+    await userEvent.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Darstellung' }));
+    await userEvent.keyboard('{End}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitemcheckbox', { name: 'Zebra' }));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Darstellung' }));
+  });
+
+  it('sends selectItem for an item of a page, and stays on the page when the server sends the items again', async () => {
+    const sent = mountPages();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Darstellung' }));
+
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Zebra' }));
+    await settle();
+    expect(sent.mock.calls).toEqual([chosen('3:zebra')]);
+
+    patchState({ items: PAGE_ITEMS.map(item => item.id === '3:zebra' ? { ...item, active: true } : item) });
+    expect(shown()).toEqual(['Darstellung', 'Normal', 'Zebra']);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Zebra' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('opens on the first level again after it was closed', async () => {
+    mountPages();
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Theme/ }));
+
+    patchState({ open: false });
+    patchState({ open: true });
+
+    expect(shown()).toEqual(['Abmelden', 'Theme System', 'Darstellung']);
+  });
+
+  it('never gets narrower from level to level, and grows when a level needs more', async () => {
+    let width = 200;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: 0, bottom: 0, width: this.classList.contains('MuiPaper-root') ? width : 0 } as DOMRect;
+    });
+    mountPages();
+    const surface = () => screen.getByRole('menu').parentElement!;
+    expect(surface().style.minWidth).toBe('200px');
+
+    width = 120;
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Theme/ }));
+    expect(surface().style.minWidth).toBe('200px');
+
+    width = 260;
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Theme' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Darstellung' }));
+    expect(surface().style.minWidth).toBe('260px');
   });
 });

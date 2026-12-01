@@ -1204,6 +1204,9 @@ public class SecurityCoverageTable implements UIElement {
 		if (parent == null) {
 			return null;
 		}
+		if (parent.includesSelf()) {
+			return I18NConstants.COVERAGE_DELEGATED_WITH_SELF__CANDIDATES.fill(parent.getLabel());
+		}
 		Set<BoundCommandGroup> operations = parent.getOperations();
 		if (operations == null && !parent.delegatesCreation()) {
 			return I18NConstants.COVERAGE_DELEGATED_ANY_OF_OWN_CREATE__CANDIDATES.fill(parent.getLabel());
@@ -1212,26 +1215,34 @@ public class SecurityCoverageTable implements UIElement {
 			if (operations == null) {
 				return I18NConstants.COVERAGE_DELEGATED_ANY_OF__CANDIDATES.fill(parent.getLabel());
 			}
-			return I18NConstants.COVERAGE_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS.fill(parent.getLabel(),
-				SecurityGrantFunctions.operationLabels(operations));
+			return (delegatesDiscover(parent) ? I18NConstants.COVERAGE_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS
+				: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_ANY_OF_DISCOVER_IMPLIED__CANDIDATES_OPERATIONS)
+					.fill(parent.getLabel(), SecurityGrantFunctions.operationLabels(operations));
 		}
 		if (parent.getRelation() instanceof ContainerRelation container && container.composition() == null) {
 			String containers = coverage.containerReferences().stream()
 				.map(TLModelUtil::qualifiedName)
 				.collect(Collectors.joining(VALUE_SEPARATOR));
 			if (operations != null) {
-				return I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER__CONTAINERS_OPERATIONS.fill(containers,
-					SecurityGrantFunctions.operationLabels(operations));
+				return (delegatesDiscover(parent)
+					? I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER__CONTAINERS_OPERATIONS
+					: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER_DISCOVER_IMPLIED__CONTAINERS_OPERATIONS)
+						.fill(containers, SecurityGrantFunctions.operationLabels(operations));
 			}
 			return container.configured()
 				? I18NConstants.COVERAGE_DELEGATED_CONTAINER__CONTAINERS.fill(containers)
 				: I18NConstants.COVERAGE_DELEGATED_DEFAULT__CONTAINERS.fill(containers);
 		}
 		if (operations != null) {
-			return I18NConstants.COVERAGE_DELEGATED_RESTRICTED__PARENT_OPERATIONS.fill(parent.getRelation().getLabel(),
-				SecurityGrantFunctions.operationLabels(operations));
+			return (delegatesDiscover(parent) ? I18NConstants.COVERAGE_DELEGATED_RESTRICTED__PARENT_OPERATIONS
+				: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_DISCOVER_IMPLIED__PARENT_OPERATIONS)
+					.fill(parent.getRelation().getLabel(), SecurityGrantFunctions.operationLabels(operations));
 		}
 		return I18NConstants.COVERAGE_DELEGATED__PARENT.fill(accessParent(coverage));
+	}
+
+	private static boolean delegatesDiscover(AccessParentFunction parent) {
+		return SecurityGrantFunctions.delegatesDiscover(parent);
 	}
 
 	/**
@@ -1249,6 +1260,9 @@ public class SecurityCoverageTable implements UIElement {
 						.collect(Collectors.joining(VALUE_SEPARATOR)));
 			case SHADOWED_RULES -> I18NConstants.COVERAGE_PROBLEM_SHADOWED_RULES__RULES
 				.fill(String.join(VALUE_SEPARATOR, finding.getRuleIds()));
+			case IGNORED_GRANT -> I18NConstants.COVERAGE_PROBLEM_IGNORED_GRANT__OPERATION_ROLES.fill(
+				finding.getOperationLabel(),
+				finding.getRoles().stream().map(BoundedRole::getName).sorted().collect(Collectors.joining(VALUE_SEPARATOR)));
 			case UNGRANTED_OPERATION -> I18NConstants.COVERAGE_PROBLEM_UNGRANTED_OPERATION__OPERATION
 				.fill(finding.getOperationLabel());
 			case INAPPLICABLE_OPERATION -> I18NConstants.COVERAGE_PROBLEM_INAPPLICABLE_OPERATION__OPERATION_USERS
@@ -1295,6 +1309,10 @@ public class SecurityCoverageTable implements UIElement {
 			case SHADOWED_RULES -> {
 				solutions.add(I18NConstants.COVERAGE_SOLUTION_REMOVE_SHADOWED_RULES);
 				solutions.add(I18NConstants.COVERAGE_SOLUTION_REMOVE_ACCESS_PARENT);
+			}
+			case IGNORED_GRANT -> {
+				solutions.add(I18NConstants.COVERAGE_SOLUTION_SELF_CANDIDATE);
+				solutions.add(I18NConstants.COVERAGE_SOLUTION_REVOKE_IGNORED_GRANT);
 			}
 			case UNGRANTED_OPERATION -> {
 				solutions.add(I18NConstants.COVERAGE_SOLUTION_GRANT_OPERATION);

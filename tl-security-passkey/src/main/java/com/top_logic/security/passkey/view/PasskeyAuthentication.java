@@ -28,14 +28,47 @@ import com.top_logic.security.passkey.PendingAuthentication;
  */
 public class PasskeyAuthentication extends PasskeyCeremony<PendingAuthentication, Person> {
 
+	private final boolean _identityConfirmation;
+
 	/**
-	 * Creates a {@link PasskeyAuthentication}.
+	 * Creates a {@link PasskeyAuthentication} of a login.
 	 *
 	 * @param onAuthenticated
 	 *        Receives the account that proved itself with its passkey.
 	 */
 	public PasskeyAuthentication(BiConsumer<ReactContext, Person> onAuthenticated) {
+		this(onAuthenticated, false);
+	}
+
+	/**
+	 * Creates a {@link PasskeyAuthentication}.
+	 *
+	 * @param onAuthenticated
+	 *        Receives the account that proved itself with its passkey.
+	 * @param identityConfirmation
+	 *        Whether the ceremony confirms the identity of a session's account, see
+	 *        {@link #identityConfirmation(BiConsumer)}, rather than logging in.
+	 */
+	protected PasskeyAuthentication(BiConsumer<ReactContext, Person> onAuthenticated, boolean identityConfirmation) {
 		super(onAuthenticated);
+		_identityConfirmation = identityConfirmation;
+	}
+
+	/**
+	 * Creates a {@link PasskeyAuthentication} confirming that the holder of the account it is
+	 * {@link #offer(Person) offered} for is at the keyboard of a session logged in to it.
+	 *
+	 * <p>
+	 * Started with {@link PasskeyService#startIdentityConfirmation(Person)}: offered under every
+	 * usage of the passkeys, with the verification of the user always required, and only a passkey
+	 * of the offered account is accepted.
+	 * </p>
+	 *
+	 * @param onConfirmed
+	 *        Receives the confirmed account.
+	 */
+	public static PasskeyAuthentication identityConfirmation(BiConsumer<ReactContext, Person> onConfirmed) {
+		return new PasskeyAuthentication(onConfirmed, true);
 	}
 
 	@Override
@@ -45,6 +78,9 @@ public class PasskeyAuthentication extends PasskeyCeremony<PendingAuthentication
 
 	@Override
 	protected PendingAuthentication start(Person account) {
+		if (_identityConfirmation) {
+			return service().startIdentityConfirmation(account);
+		}
 		return service().startAuthentication(account);
 	}
 

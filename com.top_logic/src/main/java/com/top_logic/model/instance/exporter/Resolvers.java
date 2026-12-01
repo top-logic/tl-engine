@@ -14,6 +14,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.XMLStreamWriter;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueBinding;
@@ -116,7 +117,7 @@ public class Resolvers {
 			TLStructuredType type = _typeByName.computeIfAbsent(kind, this::lookupType);
 			typeResolver = resolver(type);
 		} catch (Exception ex) {
-			_log.error(I18NConstants.FAILED_RESOLVING_TYPE__KIND_MSG.fill(kind, ex.getMessage()), ex);
+			_log.error(I18NConstants.FAILED_RESOLVING_TYPE__KIND_MSG.fill(kind, ExceptionUtil.reasonKey(ex)), ex);
 			typeResolver = NoInstanceResolver.INSTANCE;
 		}
 		_resolverByKind.put(kind, typeResolver);
@@ -200,7 +201,7 @@ public class Resolvers {
 						in.close();
 						return result;
 					} catch (ConfigurationException | XMLStreamException ex) {
-						_log.error(I18NConstants.FAILED_READING_VALUE__ATR_MSG.fill(concreteAttribute, ex.getMessage()),
+						_log.error(I18NConstants.FAILED_READING_VALUE__ATR_MSG.fill(concreteAttribute, ExceptionUtil.reasonKey(ex)),
 							ex);
 						return null;
 					}
@@ -221,7 +222,7 @@ public class Resolvers {
 						out.close();
 					} catch (XMLStreamException ex) {
 						_log.error(I18NConstants.FAILED_TO_SERIALIZE__VAL_ATTR_MSG.fill(value, concreteAttribute,
-							ex.getMessage()), ex);
+							ExceptionUtil.reasonKey(ex)), ex);
 						return null;
 					}
 

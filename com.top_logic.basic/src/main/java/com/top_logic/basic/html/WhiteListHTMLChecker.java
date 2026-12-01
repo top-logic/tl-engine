@@ -25,6 +25,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.parser.Parser;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.exception.I18NException;
@@ -148,7 +149,7 @@ class WhiteListHTMLChecker implements HTMLChecker {
 			}
 		} catch (XMLStreamException ex) {
 			if (save) {
-				throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ex.getMessage()));
+				throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ExceptionUtil.reasonKey(ex)));
 			}
 		}
 	}

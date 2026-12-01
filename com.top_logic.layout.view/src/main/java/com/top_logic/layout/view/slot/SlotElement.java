@@ -118,10 +118,11 @@ public class SlotElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		ViewContext emptyContext = context.withChildSlotPath(EMPTY_SEGMENT);
+		ViewContext emptyContext = context.childContext(EMPTY_SEGMENT).withChildSlotPath(EMPTY_SEGMENT);
 		List<ReactControl> emptyControls = new ArrayList<>(_empty.size());
 		for (int i = 0; i < _empty.size(); i++) {
-			ViewContext elementContext = emptyContext.withChildSlotPath(Integer.toString(i));
+			String segment = Integer.toString(i);
+			ViewContext elementContext = emptyContext.childContext(segment).withChildSlotPath(segment);
 			emptyControls.add((ReactControl) _empty.get(i).createControl(elementContext));
 		}
 		SlotPlaceholderControl result = new SlotPlaceholderControl(context, _name, context.getSlotPath(),

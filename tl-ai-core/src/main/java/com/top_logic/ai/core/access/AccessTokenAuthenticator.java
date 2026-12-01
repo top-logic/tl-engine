@@ -19,6 +19,7 @@ import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.GrantedScopes;
 
 /**
  * Resolves {@code Authorization: Bearer <token>} to the person who created the token.
@@ -38,8 +39,8 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  *
  * <p>
  * Only a token with at least one permission for a tool group, see {@link AgentEndpointPermissions},
- * is accepted, and the groups it grants are reported as the limit of the client, see
- * {@link EndpointAuthentication#reportToolGroups(HttpServletRequest, Set)}. A token created for
+ * is accepted, and its permissions are reported as the scopes of the client, see
+ * {@link GrantedScopes} and {@link EndpointAuthentication#toolGroups(Set)}. A token created for
  * other endpoints only - to drive the user interface, say - is refused exactly like an unknown one,
  * so a client learns nothing about tokens it may not use here.
  * </p>
@@ -77,7 +78,7 @@ public class AccessTokenAuthenticator implements Authenticator {
 			Logger.warn("Could not record the use of personal access token '" + token.getName() + "' of '"
 				+ token.getOwner().getName() + "'.", ex, AccessTokenAuthenticator.class);
 		}
-		EndpointAuthentication.reportToolGroups(req, groups);
+		GrantedScopes.report(req, AccessTokens.permissions(token));
 		return token.getOwner();
 	}
 

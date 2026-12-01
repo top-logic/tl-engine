@@ -83,6 +83,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.nimbusds.oauth2.sdk.AuthorizationCode;
 import com.nimbusds.oauth2.sdk.AuthorizationCodeGrant;
 import com.nimbusds.oauth2.sdk.AuthorizationRequest;
+import com.nimbusds.oauth2.sdk.AuthorizationResponse;
 import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
@@ -948,6 +949,29 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	}
 
 	/**
+	 * An OAuth grant carries the tool groups the person chose on the consent page: without
+	 * "Change data" the client does not see {@code change_data}, with "Execute TL-Script" and
+	 * "Change data" it does.
+	 */
+	public void testAnOAuthGrantCarriesTheChosenGroups() {
+		String reading = oauthAccessToken(account(ANNA), MCPServerService.MCP_ENDPOINT,
+			ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+		EndpointAuthentication.Caller readingCaller =
+			resolve(oauthAuthenticator(), "Authorization", "Bearer " + reading);
+		assertEquals(READING, readingCaller.toolGroups());
+		assertFalse("Without the groups for changing, change_data is not listed.",
+			listedTools(ANNA, readingCaller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+
+		String writing = oauthAccessToken(account(ANNA), MCPServerService.MCP_ENDPOINT,
+			ToolGroups.SCRIPT, ToolGroups.DATA_WRITE);
+		EndpointAuthentication.Caller writingCaller =
+			resolve(oauthAuthenticator(), "Authorization", "Bearer " + writing);
+		assertEquals(Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE), writingCaller.toolGroups());
+		assertTrue("With them, change_data is listed.",
+			listedTools(ANNA, writingCaller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+	}
+
+	/**
 	 * An OAuth access token issued for another endpoint is refused at the MCP endpoint, with a
 	 * challenge naming the protected resource metadata of the MCP endpoint.
 	 */
@@ -1057,16 +1081,30 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			TypedConfiguration.newConfigItem(OAuthAccessTokenAuthentication.Config.class);
 		config.update(config.descriptor().getProperty(OAuthAccessTokenAuthentication.Config.RESOURCE),
 			MCPServerService.MCP_ENDPOINT);
+		config.update(config.descriptor().getProperty(OAuthAccessTokenAuthentication.Config.SCOPE_PREFIX),
+			AgentEndpointPermissions.PREFIX);
 		return TypedConfigUtil.createInstance(config).createAuthenticator(List.of());
 	}
 
 	/**
 	 * Lets {@code person} authorize a newly registered client for the endpoint at
-	 * {@code resourcePath} and exchanges the code, the way a client signs in.
+	 * {@code resourcePath} with the reading tool groups, and exchanges the code, the way a client
+	 * signs in.
 	 *
 	 * @return The access token.
 	 */
 	private static String oauthAccessToken(Person person, String resourcePath) {
+		return oauthAccessToken(person, resourcePath, ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+	}
+
+	/**
+	 * Lets {@code person} authorize a newly registered client for the endpoint at
+	 * {@code resourcePath}, choosing the given tool groups on the consent page, and exchanges the
+	 * code, the way a client signs in.
+	 *
+	 * @return The access token.
+	 */
+	private static String oauthAccessToken(Person person, String resourcePath, String... groups) {
 		OAuthAuthorizationServer server = OAuthAuthorizationServer.getInstance();
 		assertNotNull("The OAuth authorization server must run.", server);
 		DiscoveryContext context = requestContext();
@@ -1090,8 +1128,11 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			.build();
 		String code;
 		try {
-			code = server.issueCode(server.validateAuthorizationRequest(request, context), person);
-		} catch (OAuthException ex) {
+			oauthAuthenticator();
+			String pending = server.createPendingAuthorization(server.validateAuthorizationRequest(request, context));
+			URI callback = server.approve(pending, person, permissions(groups));
+			code = AuthorizationResponse.parse(callback).toSuccessResponse().getAuthorizationCode().getValue();
+		} catch (OAuthException | com.nimbusds.oauth2.sdk.ParseException ex) {
 			throw new AssertionError("The authorization request must be accepted.", ex);
 		}
 		TokenResponse response = server.token(new TokenRequest.Builder(

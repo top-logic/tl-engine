@@ -19,6 +19,9 @@
 
 	    claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 
+	The scopes of the OAuth sign-in are the tool groups (scope-prefix "agent-endpoints:", the names of
+	the access token permissions of the agent endpoints); the consent page offers them as checkboxes.
+
 	Every account of the demo may read and change data over MCP, within its own access rights and
 	within the tool groups the person chose for the client when creating the token or on the consent
 	page: the <baseline> of AiToolAccessService in tl-ai-demo.conf.config.xml grants model.read,
@@ -38,6 +41,7 @@
 				<authentications>
 					<oauth-access-token-authentication domain="oauth"
 						resource="/mcp"
+						scope-prefix="agent-endpoints:"
 					/>
 					<personal-access-token-authentication domain="tokens"/>
 				</authentications>

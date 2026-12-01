@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.access;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +27,7 @@ import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.service.openapi.common.authentication.oauth.CredentialSecret;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.GrantedScopes;
 import com.top_logic.service.openapi.server.authentication.apikey.ServerAPIKeySecret;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
@@ -68,14 +70,6 @@ import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentia
  * </p>
  */
 public final class EndpointAuthentication {
-
-	/**
-	 * Name of the request attribute in which the {@link Authenticator} that accepted the request's
-	 * credential reports the tool groups the credential grants.
-	 *
-	 * @see #reportToolGroups(HttpServletRequest, Set)
-	 */
-	public static final String TOOL_GROUPS_ATTRIBUTE = EndpointAuthentication.class.getName() + ".toolGroups";
 
 	private EndpointAuthentication() {
 		// Static utility.
@@ -235,7 +229,7 @@ public final class EndpointAuthentication {
 			Class<?> requester) throws AuthenticationFailure {
 		return ThreadContext.<Caller, AuthenticationFailure, RuntimeException> inSystemContext(requester,
 			() -> {
-				req.removeAttribute(TOOL_GROUPS_ATTRIBUTE);
+				GrantedScopes.clear(req);
 				Person account = authenticator.authenticate(req, resp);
 				if (account == null) {
 					return null;
@@ -245,36 +239,38 @@ public final class EndpointAuthentication {
 				} catch (AccountLockedException ex) {
 					throw new AuthenticationFailure(ex.getReason(), ex);
 				}
-				return new Caller(account, account.getName(), reportedToolGroups(req));
+				return new Caller(account, account.getName(), toolGroups(GrantedScopes.reported(req)));
 			});
 	}
 
 	/**
-	 * Reports the tool groups the credential of the given request grants.
+	 * The tool groups that the scopes a credential grants name.
 	 *
 	 * <p>
-	 * Called by an {@link Authenticator} that accepted a credential naming the tool groups its
-	 * client may use - a personal access token, an OAuth grant. The authenticators of an endpoint are
-	 * combined with {@link Authenticator#or(Authenticator)}, which returns the account only, so the
-	 * groups travel in a request attribute to {@link #resolve(Authenticator, HttpServletRequest,
-	 * HttpServletResponse, Class)}. A credential that names no groups - an API key, an external
-	 * bearer token - reports nothing: it acts with what the roles of its account grant.
+	 * A credential that names what its client may do - the permissions of a personal access token,
+	 * the scope of an OAuth grant - reports these names through {@link GrantedScopes}. Those of
+	 * them that are {@link AgentEndpointPermissions permissions of the agent endpoints} name the
+	 * tool groups of the client. A credential that reports scopes but none of these admits to no
+	 * tool group beyond those every run holds. A credential that reports nothing - an API key, an
+	 * external bearer token - acts with what the roles of its account grant.
 	 * </p>
 	 *
-	 * @param req
-	 *        The request being authenticated.
-	 * @param toolGroups
-	 *        The tool groups the credential grants. May be empty: such a credential admits to no
-	 *        tool beyond those every run holds.
+	 * @param scopes
+	 *        The reported scopes, or <code>null</code> if nothing was reported.
+	 * @return The tool groups, or <code>null</code> for a credential that names none.
 	 */
-	public static void reportToolGroups(HttpServletRequest req, Set<String> toolGroups) {
-		req.setAttribute(TOOL_GROUPS_ATTRIBUTE, Set.copyOf(toolGroups));
-	}
-
-	@SuppressWarnings("unchecked")
-	private static Set<String> reportedToolGroups(HttpServletRequest req) {
-		Object reported = req.getAttribute(TOOL_GROUPS_ATTRIBUTE);
-		return reported instanceof Set<?> groups ? (Set<String>) groups : null;
+	public static Set<String> toolGroups(Set<String> scopes) {
+		if (scopes == null) {
+			return null;
+		}
+		Set<String> result = new LinkedHashSet<>();
+		for (String scope : scopes) {
+			String group = AgentEndpointPermissions.groupOf(scope);
+			if (group != null) {
+				result.add(group);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -286,10 +282,9 @@ public final class EndpointAuthentication {
 	 * @param name
 	 *        The login name of {@code account}.
 	 * @param toolGroups
-	 *        The tool groups the credential grants, see
-	 *        {@link EndpointAuthentication#reportToolGroups(HttpServletRequest, Set)}, or
-	 *        <code>null</code> for a credential that names none and acts with what the roles of its
-	 *        account grant.
+	 *        The tool groups the credential grants, see {@link EndpointAuthentication#toolGroups(Set)},
+	 *        or <code>null</code> for a credential that names none and acts with what the roles of
+	 *        its account grant.
 	 */
 	public record Caller(Person account, String name, Set<String> toolGroups) {
 		// Pure value.

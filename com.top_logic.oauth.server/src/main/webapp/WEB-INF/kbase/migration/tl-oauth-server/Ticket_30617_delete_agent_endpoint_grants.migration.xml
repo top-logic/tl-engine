@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The endpoints /mcp and /a2a declare scopes (Ticket #30617): a person chooses on the consent page
+	what a client may do there, and the grant stores the choice. A grant made before for one of these
+	endpoints stores no choice; it is deleted together with its tokens, and the client signs in again.
+
+	The first migration of the migration module tl-oauth-server. A module without a stored version
+	counts as new and without data (MigrationUtil.getNewVersions): on an existing database this
+	migration only runs if the application lists tl-oauth-server in the minimum-modules of the
+	MigrationService.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30617_delete_agent_endpoint_grants"
+		module="tl-oauth-server"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30600_rebuild_security_storage"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+	</dependencies>
+	<post-processors>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			attribute="resource"
+			pattern="/(mcp|a2a)/?$"
+			table="OAuthGrant"
+		/>
+	</post-processors>
+</migration>

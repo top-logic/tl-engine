@@ -54,11 +54,11 @@ public enum AuthorizationRefusal {
 	 *
 	 * <p>
 	 * Detail: the client ID. The reason is not taken from the URL, since anybody can send a person
-	 * to the refusal page with any parameters; the message asks the server for it, see
-	 * {@link OAuthAuthorizationServer#refusalReason(String)}.
+	 * to the refusal page with any parameters; the message asks the server for it.
 	 * </p>
 	 *
 	 * @see OAuthAuthorizationServer#isMetadataDocumentClientId(String)
+	 * @see OAuthAuthorizationServer#refusalReason(String)
 	 */
 	REJECTED_CLIENT(I18NConstants.REFUSAL_REJECTED_CLIENT__CLIENT),
 

@@ -100,10 +100,10 @@ public class OAuthFunctions extends TLScriptFunctions {
 	 *        {@link OAuthAuthorizationServer#DETAIL_PARAMETER}.
 	 * @return The message naming the reason; a general message if the reason is unknown. For a
 	 *         {@link AuthorizationRefusal#REJECTED_CLIENT rejected client ID metadata document}, the
-	 *         message names why it was rejected, as long as the server remembers it, see
-	 *         {@link OAuthAuthorizationServer#refusalReason(String)}.
+	 *         message names why it was rejected, as long as the server remembers it.
 	 *
 	 * @see AuthorizationRefusal#message(String)
+	 * @see OAuthAuthorizationServer#refusalReason(String)
 	 */
 	@Label("Message of a refused OAuth authorization request")
 	@SideEffectFree

@@ -41,6 +41,17 @@
 						</skills>
 					</agent>
 					<!--
+						Runs on the scripted model with a limit of one turn. For TestChatRunStopReason.
+					-->
+					<agent name="TestTurnLimitedAgent"
+						description="Delegate here to test how a run that reaches its limit of turns ends."
+					>
+						<system-prompt>You are a test agent.</system-prompt>
+						<skills>
+							<skill name="TL_taskManagement"/>
+						</skills>
+					</agent>
+					<!--
 						Assigned the model of a provider without its key. For TestChatRunAccess.
 					-->
 					<agent name="TestGatedAgent"

@@ -115,13 +115,22 @@ public final class RunFailure {
 	 * there is no key or its text is empty.
 	 */
 	public static String userMessage(String words, ResKey key) {
+		ResKey message = userMessageKey(words, key);
+		return message == null ? null : Resources.getInstance().getString(message);
+	}
+
+	/**
+	 * {@link #userMessage(String, ResKey)} as a key: the given key, or the given words where there
+	 * is no key or its text is empty; <code>null</code> when there are neither.
+	 */
+	public static ResKey userMessageKey(String words, ResKey key) {
 		if (key != null) {
 			String text = Resources.getInstance().getString(key);
 			if (text != null && !text.isBlank()) {
-				return text;
+				return key;
 			}
 		}
-		return words;
+		return words == null ? null : ResKey.text(words);
 	}
 
 	/**

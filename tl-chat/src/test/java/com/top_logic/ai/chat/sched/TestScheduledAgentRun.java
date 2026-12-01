@@ -6,10 +6,8 @@
 package com.top_logic.ai.chat.sched;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -20,10 +18,23 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatMessage;
-import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
-import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.ai.chat.layout.ScriptedModel;
+import com.top_logic.ai.chat.run.HeadlessChatOutcome;
+import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
+import com.top_logic.ai.chat.run.HeadlessChatRequest;
+import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentPolicyService;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
@@ -33,13 +44,6 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.approval.ApprovalMode;
-import com.top_logic.ai.core.execution.AgentExecutionStore;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
-import com.top_logic.ai.core.provider.LLMProviderService;
-import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.log.TransientTaskLog;
@@ -52,15 +56,15 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  *
  * <p>
  * What the task contributes is everything <em>around</em> the model call: it resolves the account to
- * act as, binds it to the thread, creates and titles the chat session the sitting is recorded in,
- * declares the run unattended, sends the prompt and waits for the run to end. Each of those is
- * asserted here. What the model answers is not - that is the agent loop's business, and this test
- * has neither a key nor an agent definition to make it interesting.
+ * act as, computes the prompt, asks for the chat session the sitting is recorded in, passes its
+ * approval mode, hands the run a token its stop cancels, and reports how the run ended. Each of those
+ * is asserted here. Running the chat itself is {@link com.top_logic.ai.chat.run.HeadlessChatRun}'s
+ * business.
  * </p>
  *
  * <p>
- * The chat state of a sitting is reached through {@link AgentTask#runSitting}, the task's own
- * extension point: a {@link ProbeTask} notes the tracker it is handed and lets the real sitting run.
+ * The request of a sitting is reached through {@link AgentTask#runChat}: a {@link ProbeTask} notes
+ * the request it is handed and lets the real run go.
  * </p>
  */
 public class TestScheduledAgentRun extends BasicTestCase {
@@ -99,13 +103,14 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		assertEquals("Tageszusammenfassung", title(ChatHistoryService.getSessionsForUser(account).get(0)));
 	}
 
-	/** The prompt reaches the conversation as the user message of the turn. */
+	/** The prompt is the message of the run. */
 	public void testThePromptIsWhatIsSent() throws Exception {
 		ProbeTask task = task("<task %s name='Nightly' run-as='" + account.getName() + "'>"
 			+ "<prompt>Summarise the invoices recorded today.</prompt></task>");
 		task.drive();
 
-		assertEquals("Summarise the invoices recorded today.", sentMessage(task));
+		assertEquals("Summarise the invoices recorded today.", request(task).message());
+		assertEquals(account, request(task).account());
 	}
 
 	/**
@@ -171,16 +176,16 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		}
 	}
 
-	/** In the default approval mode the run declares that it has nobody to ask. */
+	/**
+	 * In the default approval mode the run is unattended: {@link ApprovalMode#AUTO_APPROVE} is what
+	 * declares that it has nobody to ask.
+	 */
 	public void testAutoApproveRunIsUnattended() throws Exception {
 		ProbeTask task = task("<task %s name='Nightly' run-as='" + account.getName() + "'>"
 			+ "<prompt>Summarise today.</prompt></task>");
 		task.drive();
 
-		TaskProgressTracker tracker = tracker(task);
-		assertEquals(ApprovalMode.AUTO_APPROVE, tracker.getApprovalMode());
-		assertTrue("Nothing can answer this run, so askUser must fail rather than park it.",
-			tracker.isUnattended());
+		assertEquals(ApprovalMode.AUTO_APPROVE, request(task).approvalMode());
 	}
 
 	/**
@@ -197,19 +202,15 @@ public class TestScheduledAgentRun extends BasicTestCase {
 			+ "' approval-mode='MANUAL'><prompt>Summarise today.</prompt></task>");
 		task.drive();
 
-		TaskProgressTracker tracker = tracker(task);
-		assertEquals(ApprovalMode.MANUAL, tracker.getApprovalMode());
-		assertFalse(tracker.isUnattended());
+		assertEquals(ApprovalMode.MANUAL, request(task).approvalMode());
 	}
 
 	/**
 	 * A task with {@code record-session='false'} runs, and leaves no session behind.
 	 *
 	 * <p>
-	 * The run still happens - it fails here only for want of a model, which is what the reported
-	 * error is - but nothing of it is kept: the chat state of a tracker with no active session is
-	 * transient, so there is no transcript to open afterwards. That is the whole of what switching
-	 * the option off costs, and the reason it is on by default.
+	 * The run still happens, but nothing of it is kept: there is no transcript to open afterwards.
+	 * That is the whole of what switching the option off costs, and the reason it is on by default.
 	 * </p>
 	 */
 	public void testUnrecordedRunCreatesNoSession() throws Exception {
@@ -219,9 +220,10 @@ public class TestScheduledAgentRun extends BasicTestCase {
 			+ "' record-session='false'><prompt>Summarise today.</prompt></task>");
 		task.drive();
 
+		assertNull("No session is asked for.", request(task).session());
+		assertNotNull("The run still happens.", task.outcome());
+		assertNull(task.outcome().session());
 		assertEquals(before, ChatHistoryService.getSessionsForUser(account).size());
-		assertNull("Nothing is recorded, so the tracker has no session either.",
-			tracker(task).getActiveSessionId());
 	}
 
 	/** A task naming an account that does not exist fails, and names it. */
@@ -231,70 +233,63 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		task.drive();
 
 		assertEquals(ResultType.ERROR, resultType(task));
-		assertNull("Nothing may be started for an account that does not exist.", task.tracker());
+		assertNull("Nothing may be started for an account that does not exist.", task.request());
 	}
 
 	/**
-	 * Being stopped ends the run rather than waiting it out - through the run's cancellation token,
-	 * never by interrupting the agent thread.
-	 *
-	 * <p>
-	 * The scheduler asks a task to stop and then waits for it; this task has handed its work to
-	 * another thread, so it has to pass the signal on. An interrupt is the wrong signal: the agent
-	 * thread may be reading the database, and an interrupt during a read closes H2's file for the
-	 * whole application (Gitea #901). Driven with a run that watches its token the way the agent
-	 * loop does.
-	 * </p>
+	 * A run that ends at its limit of turns has not done its job: the task fails, and says why.
 	 */
-	public void testStopCancelsTheRunWithoutInterruptingIt() throws Exception {
-		ProbeTask task = task("<task %s name='Nightly'><prompt>Summarise today.</prompt></task>");
-		task.stop();
+	public void testTurnLimitFails() throws Exception {
+		ScriptedModel.install((request, turn) -> turn == 0
+			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"))
+			: List.<ContentPart> of(new TextContent("Done.")));
+		ProbeTask task = task("<task %s name='Limited' agent='TestTurnLimitedAgent' run-as='" + account.getName()
+			+ "'><prompt>Work on it.</prompt></task>");
+		task.drive();
 
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		AIProcessingState run = new AIProcessingState();
-		run.setCurrentTaskId(UUID.randomUUID().toString());
-		run.startProcessing();
-		tracker.addProcessingState(run.getCurrentTaskId(), run);
+		assertEquals(Status.INCOMPLETE, task.outcome().status());
+		assertEquals(ResultType.FAILURE, resultType(task));
+	}
 
-		CountDownLatch stopped = new CountDownLatch(1);
-		AtomicBoolean interrupted = new AtomicBoolean();
-		Thread agent = new Thread(() -> {
-			long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
-			while (!run.getCancellationToken().isCancelled() && System.nanoTime() < deadline) {
-				try {
-					Thread.sleep(10);
-				} catch (InterruptedException ex) {
-					interrupted.set(true);
-					return;
-				}
-			}
-			stopped.countDown();
-		}, "TestScheduledAgentRun-agent");
-		agent.setDaemon(true);
-		agent.start();
+	/**
+	 * Being stopped on this cluster node cancels the token of the sitting in flight, and the task
+	 * reports the run as cancelled.
+	 */
+	public void testLocalStopCancelsTheRun() throws Exception {
+		StoppableTask task = new StoppableTask(instantiationContext(),
+			config("<task %s name='Nightly'><prompt>Summarise today.</prompt></task>"), false);
+		Thread sitting = new Thread(
+			() -> ThreadContext.inSystemContext(TestScheduledAgentRun.class, task::drive),
+			"TestScheduledAgentRun-sitting");
+		sitting.setDaemon(true);
+		sitting.start();
 		try {
-			assertFalse("A stopped task must report that the run did not finish.",
-				task.awaitCompletion(tracker));
-			assertTrue("The run's token has to be cancelled; nothing else ends the run.",
-				stopped.await(10, TimeUnit.SECONDS));
-			assertFalse("The agent thread must not be interrupted.", interrupted.get());
+			assertTrue("The sitting did not start its run.", task.started().await(10, TimeUnit.SECONDS));
+			task.signalStopHook();
 		} finally {
-			run.getCancellationToken().cancel();
+			sitting.join(TimeUnit.SECONDS.toMillis(10));
 		}
+		assertFalse("The run did not end when the task was stopped.", sitting.isAlive());
+		assertEquals(ResultType.CANCELED, resultType(task));
 	}
 
-	/** The message the sitting sent, read from the chat its tracker holds. */
-	private static String sentMessage(ProbeTask task) {
-		List<ChatMessage> messages = tracker(task).getChat().getMessages();
-		assertFalse("Nothing was sent.", messages.isEmpty());
-		return messages.get(0).getText();
+	/**
+	 * A stop requested on another cluster node reaches the token of the sitting through
+	 * {@link AgentTask#getShouldStop()}.
+	 */
+	public void testStopOfAnotherNodeCancelsTheRun() throws Exception {
+		StoppableTask task = new StoppableTask(instantiationContext(),
+			config("<task %s name='Nightly'><prompt>Summarise today.</prompt></task>"), true);
+		task.drive();
+
+		assertEquals(ResultType.CANCELED, resultType(task));
 	}
 
-	/** The chat state of the sitting that just ran. */
-	private static TaskProgressTracker tracker(ProbeTask task) {
-		TaskProgressTracker tracker = task.tracker();
-		assertNotNull("No sitting ran.", tracker);
-		return tracker;
+	/** The request the sitting that just ran sent. */
+	private static HeadlessChatRequest request(ProbeTask task) {
+		HeadlessChatRequest request = task.request();
+		assertNotNull("No sitting ran.", request);
+		return request;
 	}
 
 	private static String title(TLObject session) {
@@ -333,22 +328,30 @@ public class TestScheduledAgentRun extends BasicTestCase {
 
 		private volatile boolean _stop;
 
-		private volatile TaskProgressTracker _tracker;
+		private volatile HeadlessChatRequest _request;
+
+		private volatile HeadlessChatOutcome _outcome;
 
 		ProbeTask(InstantiationContext context, Config config) {
 			super(context, config);
 		}
 
 		@Override
-		protected void runSitting(Person runAs, TLSubSessionContext subSession,
-				TaskProgressTracker tracker) {
-			_tracker = tracker;
-			super.runSitting(runAs, subSession, tracker);
+		protected HeadlessChatOutcome runChat(HeadlessChatRequest request, CancellationToken stop) {
+			_request = request;
+			HeadlessChatOutcome outcome = super.runChat(request, stop);
+			_outcome = outcome;
+			return outcome;
 		}
 
-		/** The chat state of the last sitting, or <code>null</code> if none ran. */
-		TaskProgressTracker tracker() {
-			return _tracker;
+		/** The request of the last sitting, or <code>null</code> if none ran. */
+		HeadlessChatRequest request() {
+			return _request;
+		}
+
+		/** How the last sitting ended, or <code>null</code> if none ran. */
+		HeadlessChatOutcome outcome() {
+			return _outcome;
 		}
 
 		@Override
@@ -397,8 +400,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		}
 
 		@Override
-		protected void runSitting(Person runAs, TLSubSessionContext subSession,
-				TaskProgressTracker tracker) {
+		protected void runSitting(Person runAs) {
 			_sittings++;
 			_started.countDown();
 			try {
@@ -414,6 +416,50 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A {@link ProbeTask} whose run waits for its stop token instead of running a chat.
+	 */
+	static class StoppableTask extends ProbeTask {
+
+		private final CountDownLatch _started = new CountDownLatch(1);
+
+		private final boolean _stoppedElsewhere;
+
+		/**
+		 * @param stoppedElsewhere
+		 *        Whether the task is asked to stop from another cluster node from the start, which
+		 *        it learns only through {@link #getShouldStop()}.
+		 */
+		StoppableTask(InstantiationContext context, Config config, boolean stoppedElsewhere) {
+			super(context, config);
+			_stoppedElsewhere = stoppedElsewhere;
+		}
+
+		@Override
+		protected HeadlessChatOutcome runChat(HeadlessChatRequest request, CancellationToken stop) {
+			if (_stoppedElsewhere) {
+				stop();
+			}
+			_started.countDown();
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+			while (!stop.isCancelled() && System.nanoTime() < deadline) {
+				try {
+					Thread.sleep(10);
+				} catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+					break;
+				}
+			}
+			return new HeadlessChatOutcome(stop.isCancelled() ? Status.STOPPED : Status.COMPLETED, null, null,
+				null, null, null, null);
+		}
+
+		/** Counted down when the sitting has started its run. */
+		CountDownLatch started() {
+			return _started;
+		}
+	}
+
 	/** */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
@@ -421,6 +467,8 @@ public class TestScheduledAgentRun extends BasicTestCase {
 				new TestSuite(TestScheduledAgentRun.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ToolRegistryService.Module.INSTANCE,
+				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,

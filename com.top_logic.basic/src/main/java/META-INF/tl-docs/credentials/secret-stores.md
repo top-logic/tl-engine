@@ -50,7 +50,7 @@ A secret that is not available fails its use with a message naming the secret an
 
 ## The stores
 
-All stores are in `com.top_logic.basic.credential`, the Key Vault store in `tl-credential-azure`. Each store looks the secret up at the moment of use, so a rotated secret takes effect without a restart.
+All stores are in `com.top_logic.basic.credential`, the Key Vault store in `tl-credential-azure`. Each store looks the secret up at the moment of use, so a rotated secret takes effect without a restart. Every store works in any thread, also in one without a context of its caller (a thread pool, a background thread); a caller opens no context of its own for reading, storing or removing a secret.
 
 ### EnvironmentSecretStore
 

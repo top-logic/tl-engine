@@ -64,7 +64,7 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 
 	/** Creates an {@link OpenAIResponsesProvider}. */
 	public OpenAIResponsesProvider(CredentialProvider credentials, String baseUrl) {
-		this(credentials, baseUrl, defaultHttpClient());
+		this(credentials, baseUrl, defaultHttpClient(credentials));
 	}
 
 	/** Creates an {@link OpenAIResponsesProvider}. */
@@ -75,7 +75,7 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 	/** Creates an {@link OpenAIResponsesProvider} with configurable timeouts and headers. */
 	public OpenAIResponsesProvider(CredentialProvider credentials, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, baseUrl, defaultHttpClient(credentials, connectTimeoutSeconds),
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 	}
 

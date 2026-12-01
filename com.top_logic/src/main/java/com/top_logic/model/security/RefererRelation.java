@@ -53,15 +53,23 @@ public record RefererRelation(TLReference reference) implements AccessParentFunc
 		return null;
 	}
 
+	/**
+	 * @return The referring objects giving a verdict, searched once per object and interaction,
+	 *         see {@link AccessParentMemo}.
+	 */
 	@Override
 	public Iterable<TLObject> resolveAll(TLObject object, BoundCommandGroup operation) {
 		if (!delegates(operation)) {
 			return List.of();
 		}
-		return () -> object.tReferers(reference).stream()
+		return AccessParentMemo.resolveAll(this, object, this::referers);
+	}
+
+	private List<TLObject> referers(TLObject object) {
+		return object.tReferers(reference).stream()
 			.filter(referer -> AccessParentFunction.givesVerdict(referer, object, description()))
 			.map(TLObject.class::cast)
-			.iterator();
+			.toList();
 	}
 
 	/**

@@ -235,6 +235,10 @@ A server that accepts a short-lived token as basic authentication password, e.g.
 - Asking whether the secret is present (`SecretSource#lookup()`) answers only from the cache and never contacts the authorization server or starts a device login.
 - The [secret overview](doc:credentials/secret-stores#checking-the-secrets-of-an-installation) lists the secrets a token provider uses, e.g. its client secret, not the provider itself.
 
+## Client certificate (mutual TLS)
+
+A service that requires a client certificate is reached with `ClientTLSCredentials` of the module `tl-credential-tls`, which takes the CA certificate, the client certificate and its key from secrets and nests the credentials of the requests. The module documents it in its article `credentials/client-tls`.
+
 ## Personal credentials: the acting person
 
 The providers above send credentials of the application: all persons use the same account in the other system. A personal provider sends the credentials of the person for whom the call acts, the acting person. `CredentialProvider.isPersonal()` tells which kind a provider is. The default is `false`, and the providers above are not personal.
@@ -388,6 +392,14 @@ PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 ```java
 _credentials = CredentialProvider.create(context, "My service", config.getCredentials(), config.getApiKey(),
 	CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+```
+
+The consumer builds its HTTP client once and lets the credentials set it up, e.g. with a client certificate:
+
+```java
+HttpClient.Builder clientBuilder = HttpClient.newBuilder();
+_credentials.configure(clientBuilder);
+_client = clientBuilder.build();
 ```
 
 Each request is authenticated right before it is sent. `RequestAuthentication` adapts the request of the HTTP client: `RequestAuthentication.of(HttpRequest.Builder)` and `RequestAuthentication.of(HttpURLConnection)` for the JDK clients, a method reference such as `request::setHeader` for others. A 401 answer means the credentials were rejected - a cached token may have been revoked before its end - so the consumer invalidates them and repeats the request once:

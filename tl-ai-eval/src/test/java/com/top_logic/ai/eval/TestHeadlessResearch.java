@@ -27,6 +27,8 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
@@ -126,17 +128,17 @@ public class TestHeadlessResearch extends BasicTestCase {
 	}
 
 	/**
-	 * Started without an account, for a named owner: the lead researches with the skill, the report
-	 * with its source lands in a chat of the owner, and the run is kept for the owner (#794).
+	 * Started without an account, for a named agent account: the lead researches with the skill, the
+	 * report with its source lands in a chat of the owner, and the run is kept for the owner (#794).
 	 */
 	public void testAScheduledResearchWritesTheReportIntoTheOwnersChats() throws Exception {
-		Person root = PersonManager.getManager().getRoot();
+		Person owner = freshAgentAccount();
 
-		String handle = startInSystemContext(QUESTION, "quick", root.getName());
+		String handle = startInSystemContext(QUESTION, "quick", owner.getName());
 		AgentExecution run = awaitEnd(handle);
 
 		AgentSession session = run.getSession();
-		assertEquals(root, session.getOwner());
+		assertEquals(owner, session.getOwner());
 		assertEquals("A chat, so that it appears in the owner's chat list.",
 			TlAiExecutionFactory.getCHATSessionKindClassifier(), session.getKind());
 		assertTrue(session.getTitle(), session.getTitle().contains("Which heat pump subsidy"));
@@ -162,7 +164,7 @@ public class TestHeadlessResearch extends BasicTestCase {
 			Set.copyOf(ACTING));
 
 		ResearchRun kept = keptRun(QUESTION);
-		assertEquals("The run is kept for the owner, not for the system context it was started in.", root,
+		assertEquals("The run is kept for the owner, not for the system context it was started in.", owner,
 			kept.getOwner());
 		assertEquals(TlAiExecutionFactory.getQUICKResearchEffortClassifier(), kept.getEffort());
 		ResearchSource cited = kept.getSources().get(0);
@@ -207,7 +209,7 @@ public class TestHeadlessResearch extends BasicTestCase {
 
 	/** A run of an account whose budget is spent asks no model and says why in its chat. */
 	public void testASpentBudgetRefusesTheResearchAndSaysWhy() throws Exception {
-		Person spent = freshAccount();
+		Person spent = freshAgentAccount();
 		recordSpend(spent, 5000);
 		RunLimitsConfig config = RunLimitSettings.newConfig();
 		config.update(config.descriptor().getProperty(RunLimitsConfig.TOKEN_BUDGET), Long.valueOf(1000));
@@ -260,8 +262,18 @@ public class TestHeadlessResearch extends BasicTestCase {
 		return null;
 	}
 
-	private static Person freshAccount() {
-		return TestPerson.createPerson("headless-research-" + (++_accounts));
+	/**
+	 * A new agent account: a research that no person starts acts as an agent account.
+	 */
+	private static Person freshAgentAccount() {
+		Person account = TestPerson.createPerson("headless-research-" + (++_accounts));
+		ThreadContext.inSystemContext(TestHeadlessResearch.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				account.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+				tx.commit();
+			}
+		});
+		return account;
 	}
 
 	/** Records a finished run of the account that spent the given number of tokens. */

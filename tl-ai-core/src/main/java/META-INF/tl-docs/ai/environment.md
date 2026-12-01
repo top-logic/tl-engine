@@ -34,7 +34,7 @@ A system prompt may use these (`PromptPlaceholders`); the run fills them when it
 
 | Placeholder | Value |
 |--|--|
-| `{{user}}` | the acting account's display name (`Person#getFullName`, else its login name) |
+| `{{user}}` | the acting account's display name (`Person#getFullName`, else its login name); for an agent account, the name and the statement that it is an agent account and no person is present |
 | `{{language}}` | the account's UI language, named in that language and tagged: `Deutsch (de)` |
 | `{{date}}` | today in the account's time zone, at day granularity, with the zone |
 | `{{agent}}` | the agent's display name, else its identifier |

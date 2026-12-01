@@ -94,7 +94,7 @@ public class RunEnvironment {
 		Function<ResKey, String> resolve = key -> key == null ? null : resources.getString(key);
 
 		Map<String, String> values = new LinkedHashMap<>();
-		values.put(PromptPlaceholders.USER, userName(account));
+		values.put(PromptPlaceholders.USER, userName(account, resources));
 		values.put(PromptPlaceholders.LANGUAGE, language(locale));
 		values.put(PromptPlaceholders.DATE, date(account));
 		values.put(PromptPlaceholders.AGENT, agentLabel(agentDisplayName, agentName, resolve));
@@ -257,16 +257,25 @@ public class RunEnvironment {
 		}
 	}
 
-	private static String userName(Person account) {
+	/**
+	 * The user the run acts for: the name of the account.
+	 *
+	 * <p>
+	 * The template addresses the user. A run of an agent account has no user: the line says so, so
+	 * that the model does not wait for an answer or address a person who is not there.
+	 * </p>
+	 */
+	private static String userName(Person account, Resources resources) {
 		if (account == null) {
 			return "";
 		}
 		try {
 			String full = account.getFullName();
-			if (full != null && !full.isBlank()) {
-				return full;
+			String name = full != null && !full.isBlank() ? full : account.getName();
+			if (account.isAgentAccount()) {
+				return resources.getString(I18NConstants.ENVIRONMENT_AGENT_ACCOUNT__ACCOUNT.fill(name));
 			}
-			return account.getName();
+			return name;
 		} catch (RuntimeException ex) {
 			Logger.debug("Failed to read the acting account's name.", ex, RunEnvironment.class);
 			return "";

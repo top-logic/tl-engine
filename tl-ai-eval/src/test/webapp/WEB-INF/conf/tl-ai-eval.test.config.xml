@@ -60,9 +60,17 @@
 			What a background subagent may reach. A spawned subagent is an unattended run, and without
 			a declared allowlist it reaches nothing but interaction and introspection - so a research
 			worker, which needs egress for webSearch and webFetch, would not even be started (#723).
+
+			The baseline adds egress to the read-only default: a research that no person starts acts as
+			an agent account, which is no administrator and holds only what every account holds.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance>
+				<baseline>
+					<grant group="model.read"/>
+					<grant group="data.read"/>
+					<grant group="egress"/>
+				</baseline>
 				<background-allowlist>
 					<grant group="model.read"/>
 					<grant group="data.read"/>

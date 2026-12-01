@@ -147,12 +147,21 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_RESEARCH_UNKNOWN_OWNER__NAME;
 
 	/**
-	 * Error when {@code aiResearch} is called without an account and names none.
+	 * Error when {@code aiResearch} is called without an account and names an owner that is no agent
+	 * account.
 	 *
-	 * @en A research needs an owner. Without a logged-in account, name the owner.
-	 * @de Eine Recherche braucht einen Eigentümer. Ohne angemeldetes Konto geben Sie den Eigentümer an.
+	 * @en Without a logged-in account, a research runs as an agent account. {0} is no agent account.
+	 * @de Ohne angemeldetes Konto läuft eine Recherche als Agentenkonto. {0} ist kein Agentenkonto.
 	 */
-	public static ResKey ERROR_RESEARCH_NO_OWNER;
+	public static ResKey1 ERROR_RESEARCH_OWNER_NO_AGENT_ACCOUNT__NAME;
+
+	/**
+	 * Error when {@code aiResearch} is called without an account and names a locked agent account.
+	 *
+	 * @en The agent account {0} is locked.
+	 * @de Das Agentenkonto {0} ist gesperrt.
+	 */
+	public static ResKey1 ERROR_RESEARCH_OWNER_LOCKED__NAME;
 
 	/**
 	 * Error when a logged-in account starts a research for another account.

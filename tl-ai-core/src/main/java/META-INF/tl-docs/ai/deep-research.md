@@ -116,13 +116,13 @@ aiResearch("What did our three main competitors announce this month?", "deep")
 |---|---|---|
 | `question` | - | what to research |
 | `effort` | `standard` | `quick`, `standard` or `deep` |
-| `owner` | the calling account | the account the run acts as - its rights, its budget, its chat list; an account or a login name. Only a call without an account, such as a `ScriptTask`, may name another one |
+| `owner` | the calling account; without one, the agent account of the research agent | the account the run acts as - its rights, its budget, its chat list; an account or a login name. Only a call without an account, such as a `ScriptTask`, may name another one, and it must be an agent account that is not locked |
 
 The function creates a chat of the owner titled "Research:" and the start of the question, and returns the chat's persistent id as the handle. On a background thread Albert gets the question, the instruction to use `TL_deepResearch`, the effort and the information that nobody can answer: the run is unattended, `askUser` answers at once that nobody is there, and the `<background-allowlist>` bounds its tools. The report is the answer of the run, recorded in the chat with footnotes; the owner finds it in the chat list. The engine has no notification for an account that is not logged in; an application that wants a mail reads the report with `aiAgentRunResult` and sends it. The handle works with `aiAgentRunStatus`, `aiAgentRunResult`, `aiAgentRunError` and `aiAgentRunCancel` - read it in a later request than the one that started the run ([agents from TL-Script](doc:ai/script-and-scheduled-runs#asynchronous-runs)).
 
 The owner's token and money budget bound the run like a chat run ([run limits](doc:ai/limits-and-caching#run-limits)). With the budget already spent the run calls no model; the chat holds the question and the refusal as the answer, with status `REJECTED`.
 
-A `ScriptTask` runs TL-Script in a system context, without an account, so it names the owner - in `WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml`:
+A `ScriptTask` runs TL-Script in a system context, without an account. No person starts such a run, so it acts as an agent account ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)): without an owner, the agent account of the research agent `TL_SingleAgent`, which an administrator links to the agent; otherwise the agent account that the task names. The account of a person is refused. The report is in the chat list of the responsible person of the agent account. The task in `WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml`, with the agent account `agent-research`:
 
 ```xml
 <config service-class="com.top_logic.util.sched.Scheduler">
@@ -131,7 +131,7 @@ A `ScriptTask` runs TL-Script in a system context, without an account, so it nam
 			<task class="com.top_logic.model.search.providers.ScriptTask"
 				name="WeeklyFundingResearch"
 			>
-				<script>aiResearch("Which new funding programmes for small companies were announced in the last seven days?", "standard", "jdoe")</script>
+				<script>aiResearch("Which new funding programmes for small companies were announced in the last seven days?", "standard", "agent-research")</script>
 				<schedules>
 					<weekly day-of-week="MONDAY" time-of-day="07:00"/>
 				</schedules>
@@ -146,6 +146,6 @@ The task returns once it started the run; the run continues on its own thread. T
 ## Tests
 
 - `TestDeepResearchSkill` (`tl-ai-eval`) runs the shipped skill and worker on a scripted model and a fixture web (`FixtureWeb`: search results and pages under the reserved domain `.test`): the lead loads the skill, starts one worker per sub-question in one turn, waits, lists the findings, calls no web tool and writes one report that cites exactly the pages the workers read.
-- `TestHeadlessResearch` (`tl-ai-eval`) starts `aiResearch` in a system context for a named owner: the report lands in a chat of the owner with a footnote for the page the worker read, and a spent budget asks no model and records the refusal.
+- `TestHeadlessResearch` (`tl-ai-eval`) starts `aiResearch` in a system context for a named agent account: the report lands in a chat of the account with a footnote for the page the worker read, and a spent budget asks no model and records the refusal.
 - `TestHeadlessResearchArguments` (`tl-ai-core`) checks whom the run acts as and the effort levels.
 - The research eval with real models and the real web is described under [testing](doc:ai/testing#the-research-questions).

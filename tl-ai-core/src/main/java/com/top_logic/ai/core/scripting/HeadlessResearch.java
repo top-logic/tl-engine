@@ -17,6 +17,7 @@ import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -58,6 +59,8 @@ import com.top_logic.util.error.TopLogicException;
  * owner, not as a background session, because the report is meant to be read: the session appears
  * in the owner's chat list, opens like any chat, and shows the report with its footnotes and the
  * cards of the workers. The new entry in the list is how the owner learns that the report is there.
+ * A run started without a calling account acts as an agent account, and its responsible person
+ * finds the report in her chat list.
  * The engine has no notification for an account that is not logged in, and mail is a module this
  * product does not depend on.
  * </p>
@@ -152,12 +155,19 @@ public final class HeadlessResearch {
 	 * start runs that spend someone else's budget and act with someone else's rights.
 	 * </p>
 	 *
+	 * <p>
+	 * A run without a calling account is a run that no person started, so it acts as an agent
+	 * account and never borrows the account of a person: the named account must be an agent account
+	 * that is not locked, and without a name the run acts as the agent account of the research agent.
+	 * </p>
+	 *
 	 * @param current
 	 *        The calling account, {@code null} in a system context.
 	 * @param requested
 	 *        The account the caller named: a {@link Person}, a login name or {@code null}.
 	 * @throws TopLogicException
-	 *         If no account can be determined, the name is unknown, or a user names another account.
+	 *         If no account can be determined, the name is unknown, a user names another account, or
+	 *         a system context names an account that is no agent account or is locked.
 	 */
 	static Person ownerOf(Person current, Object requested) {
 		Person named = null;
@@ -172,13 +182,19 @@ public final class HeadlessResearch {
 			throw new TopLogicException(I18NConstants.ERROR_RESEARCH_UNKNOWN_OWNER__NAME.fill(requested));
 		}
 		if (named == null) {
-			if (current == null) {
-				throw new TopLogicException(I18NConstants.ERROR_RESEARCH_NO_OWNER);
-			}
-			return current;
+			return current != null ? current : AgentAccounts.require(LEAD);
 		}
-		if (current != null && !current.equals(named)) {
-			throw new TopLogicException(I18NConstants.ERROR_RESEARCH_OTHER_OWNER);
+		if (current != null) {
+			if (!current.equals(named)) {
+				throw new TopLogicException(I18NConstants.ERROR_RESEARCH_OTHER_OWNER);
+			}
+			return named;
+		}
+		if (!named.isAgentAccount()) {
+			throw new TopLogicException(I18NConstants.ERROR_RESEARCH_OWNER_NO_AGENT_ACCOUNT__NAME.fill(named.getName()));
+		}
+		if (named.isLocked()) {
+			throw new TopLogicException(I18NConstants.ERROR_RESEARCH_OWNER_LOCKED__NAME.fill(named.getName()));
 		}
 		return named;
 	}

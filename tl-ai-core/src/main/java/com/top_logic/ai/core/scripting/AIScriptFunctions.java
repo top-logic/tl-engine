@@ -974,11 +974,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </pre>
 	 *
 	 * <p>
-	 * From a scheduled {@code ScriptTask}, which runs without an account, name the owner:
+	 * From a scheduled {@code ScriptTask}, which runs without an account, the run acts as an agent
+	 * account: the agent account of the research agent, or the agent account that the call names:
 	 * </p>
 	 *
 	 * <pre>
-	 * aiResearch("Which new funding programmes for SMEs were announced this week?", "standard", "jdoe")
+	 * aiResearch("Which new funding programmes for SMEs were announced this week?", "standard", "agent-research")
 	 * </pre>
 	 *
 	 * @param question
@@ -988,11 +989,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        default) or {@code "deep"} (five to eight workers, two further rounds).
 	 * @param owner
 	 *        The account the research acts as, whose budget it spends and whose chat list shows the
-	 *        report: an account or its login name. Empty means the calling account. Only a call
-	 *        without an account, such as a scheduled task, may name another account.
+	 *        report: an account or its login name. Empty means the calling account, and without one
+	 *        the agent account of the research agent. Only a call without an account, such as a
+	 *        scheduled task, may name another account, and it must be an agent account.
 	 * @return The handle of the run: the persistent id of its chat, as a string.
 	 * @throws TopLogicException
-	 *         If the question is empty, the effort is unknown, no owner can be determined, or a user
+	 *         If the question is empty, the effort is unknown, no owner can be determined, a call
+	 *         without an account names an account that is no agent account or is locked, or a user
 	 *         names another account.
 	 * @see #agentRunResult(Object, boolean)
 	 */

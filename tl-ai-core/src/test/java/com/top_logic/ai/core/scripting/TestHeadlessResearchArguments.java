@@ -10,10 +10,18 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.CustomPropertiesDecorator;
+import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -27,9 +35,18 @@ import com.top_logic.util.model.ModelService;
  */
 public class TestHeadlessResearchArguments extends BasicTestCase {
 
+	/** The login name of the agent account that the configuration of this test links to the research agent. */
+	private static final String RESEARCH_ACCOUNT = "research-agent-account";
+
 	private static Person anna;
 
 	private static Person ben;
+
+	/** An agent account that no agent links. */
+	private static Person robot;
+
+	/** The agent account of the research agent, as the configuration of this test names it. */
+	private static Person researchAccount;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -37,6 +54,15 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 		if (anna == null) {
 			anna = TestPerson.createPerson("research-anna");
 			ben = TestPerson.createPerson("research-ben");
+			robot = TestPerson.createPerson("research-robot");
+			researchAccount = TestPerson.createPerson(RESEARCH_ACCOUNT);
+			ThreadContext.inSystemContext(TestHeadlessResearchArguments.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					robot.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					researchAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					tx.commit();
+				}
+			});
 		}
 	}
 
@@ -54,13 +80,22 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 		assertRefused(anna, ben.getName());
 	}
 
-	/** Without a calling account - a scheduled task - the owner is named, by account or login name. */
-	public void testASystemContextNamesTheOwner() {
-		assertSame(ben, HeadlessResearch.ownerOf(null, ben));
-		assertEquals(ben, HeadlessResearch.ownerOf(null, ben.getName()));
-		assertRefused(null, null);
+	/**
+	 * Without a calling account, for example in a scheduled task, the named owner is an agent account,
+	 * by account or login name: no run without a person borrows the account of a person.
+	 */
+	public void testASystemContextNamesAnAgentAccount() {
+		assertSame(robot, HeadlessResearch.ownerOf(null, robot));
+		assertEquals(robot, HeadlessResearch.ownerOf(null, robot.getName()));
+		assertRefused(null, ben);
+		assertRefused(null, ben.getName());
 		assertRefused(null, "no-such-account");
 		assertRefused(null, Integer.valueOf(42));
+	}
+
+	/** Without a calling account and without a named owner, the agent account of the research agent. */
+	public void testASystemContextWithoutOwnerTakesTheAccountOfTheResearchAgent() {
+		assertEquals(researchAccount, HeadlessResearch.ownerOf(null, null));
 	}
 
 	/** The skill's three levels, in any case; standard when none is named; nothing else. */
@@ -95,10 +130,14 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 		}
 	}
 
-	/** */
+	/** Boots the model, the persons, the rights and the configured agents of this test. */
 	public static Test suite() {
-		return PersonManagerSetup.createPersonManagerSetup(
-			ServiceTestSetup.createSetup(new TestSuite(TestHeadlessResearchArguments.class),
-				ModelService.Module.INSTANCE));
+		Test test = ServiceTestSetup.createSetup(new TestSuite(TestHeadlessResearchArguments.class),
+			ModelService.Module.INSTANCE,
+			AccessManager.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE,
+			TopLogicAgentDefinitions.Module.INSTANCE);
+		String config = CustomPropertiesDecorator.createFileName(TestHeadlessResearchArguments.class);
+		return PersonManagerSetup.createPersonManagerSetup(new CustomPropertiesSetup(test, config, true));
 	}
 }

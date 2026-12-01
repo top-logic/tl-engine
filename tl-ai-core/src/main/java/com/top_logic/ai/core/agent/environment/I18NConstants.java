@@ -7,6 +7,7 @@ package com.top_logic.ai.core.agent.environment;
 
 import com.top_logic.basic.i18n.I18NConstantsBase;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 
 /**
@@ -40,6 +41,15 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Was Sie über diesen Benutzer wissen - aus früheren Unterhaltungen, mit seinem Einverständnis gespeichert:
 	 */
 	public static ResKey ENVIRONMENT_MEMORIES_HEADING;
+
+	/**
+	 * The user of a run of an agent account, inside the environment block. Read by the model, in
+	 * the language of the account the run acts for.
+	 *
+	 * @en {0} (an agent account: no person is present)
+	 * @de {0} (ein Agentenkonto: keine Person ist anwesend)
+	 */
+	public static ResKey1 ENVIRONMENT_AGENT_ACCOUNT__ACCOUNT;
 
 	/**
 	 * Names a memory that says how the user wants to be served. Read by the model.

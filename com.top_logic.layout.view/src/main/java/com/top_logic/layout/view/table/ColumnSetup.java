@@ -618,10 +618,18 @@ public record ColumnSetup(
 	 * <p>
 	 * A collection of values is shown value by value, each by the control the display creates for
 	 * it, arranged as the read-only {@link ReactValueListControl} arranges the values of any field
-	 * holding several of them.
+	 * holding several of them. In a table cell, the values stand on one line, separated, and the line
+	 * ends with an ellipsis where it does not fit.
 	 * </p>
+	 *
+	 * @param context
+	 *        The context to create the controls in.
+	 * @param display
+	 *        The display creating the control of a single value.
+	 * @param cellValue
+	 *        The value to show, or a collection of values.
 	 */
-	private static ReactControl displayControl(ReactContext context, ReactControlProvider display,
+	public static ReactControl displayControl(ReactContext context, ReactControlProvider display,
 			Object cellValue) {
 		if (!(cellValue instanceof Collection<?> values)) {
 			return display.createControl(context, cellValue);

@@ -56,8 +56,9 @@
 
 	<!--
 		An anonymous session has one thing to do here, and it is offered in plain sight: a Login
-		button where the account area is, with no avatar and no menu in front of it. Everything an
-		account carries - and the preferences stored on it - waits until somebody is logged in.
+		button where the account area is, with no avatar in front of it. Everything an account
+		carries - and the preferences stored on it - waits until somebody is logged in. Beside the
+		button, a small menu offers what is no matter of an account: the About dialog.
 	-->
 	<switch id="session"
 		input="currentUser"
@@ -65,25 +66,62 @@
 		<case id="anonymous"
 			test="$currentUser.accountIsAnonymous()"
 		>
-			<button>
-				<action class="com.top_logic.layout.view.command.GenericViewCommand"
-					image="css:bi bi-box-arrow-in-right"
-				>
-					<label>
-						<en>Login</en>
-						<de>Anmelden</de>
-					</label>
-					<execute-script function="new(`tl.login:Credentials`, transient: true)">
-						<with-result>
-							<open-dialog
-								bind-input-to="model"
-								close-on-backdrop="false"
-								dialog-view="login.view.xml"
-							/>
-						</with-result>
-					</execute-script>
-				</action>
-			</button>
+			<stack
+				align="center"
+				direction="row"
+				gap="compact"
+			>
+				<button>
+					<action class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-box-arrow-in-right"
+					>
+						<label>
+							<en>Login</en>
+							<de>Anmelden</de>
+						</label>
+						<execute-script function="new(`tl.login:Credentials`, transient: true)">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									close-on-backdrop="false"
+									dialog-view="login.view.xml"
+								/>
+							</with-result>
+						</execute-script>
+					</action>
+				</button>
+
+				<!--
+					The About entry of the account menu below, for a visitor. The trigger is an icon;
+					its tooltip names it.
+				-->
+				<menu id="anonymous-menu">
+					<theme-icon image="css:bi bi-info-circle">
+						<tooltip>
+							<en>About this application</en>
+							<de>Über diese Anwendung</de>
+						</tooltip>
+					</theme-icon>
+					<command-sources>
+						<command-group>
+							<!-- What the application is: its version and the licenses of the application and its libraries. -->
+							<generic-command name="about"
+								image="css:bi bi-info-circle"
+								label-expr="#('About {0}'@en, 'Über {0}'@de).fill(#'tl.title')"
+							>
+								<label>
+									<en>About</en>
+									<de>Über</de>
+								</label>
+								<open-dialog
+									close-on-backdrop="true"
+									dialog-view="about.view.xml"
+								/>
+							</generic-command>
+						</command-group>
+					</command-sources>
+				</menu>
+			</stack>
 		</case>
 		<default>
 			<!--
@@ -202,6 +240,27 @@
 						<density-commands/>
 						<table-view-commands/>
 					</page>
+
+					<!--
+						What the application is, last after a separator: a group placed among the
+						sources, since the groups precede them.
+					-->
+					<command-group>
+						<!-- What the application is: its version and the licenses of the application and its libraries. -->
+						<generic-command name="about"
+							image="css:bi bi-info-circle"
+							label-expr="#('About {0}'@en, 'Über {0}'@de).fill(#'tl.title')"
+						>
+							<label>
+								<en>About</en>
+								<de>Über</de>
+							</label>
+							<open-dialog
+								close-on-backdrop="true"
+								dialog-view="about.view.xml"
+							/>
+						</generic-command>
+					</command-group>
 				</command-sources>
 			</menu>
 		</default>

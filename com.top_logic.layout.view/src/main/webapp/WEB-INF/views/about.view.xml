@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	What the application is: name and version, description, manufacturer and licenses of the
+	application, and the libraries it uses with version, licenses and manufacturer of each. Opened
+	from the user menu (user-menu.view.xml) by everybody, also before logging in.
+	
+	Everything shown comes from the version data the build writes into the application
+	(/license/version.json, read by Version.getApplicationVersion()): name, version, description,
+	organization and licenses of the project model of the application, and the same for each of its
+	dependencies. The version is the version number alone, without the time of the build. An
+	application built without version data says so instead, and lists no libraries.
+	
+	The libraries are those of the version table of the administration. Their names link to their
+	home pages, the licenses to their texts and the manufacturers to their home pages, each in a new
+	window. The table is sorted and searched by the texts it shows.
+-->
+<view>
+	<window
+		height="80%"
+		resizable="true"
+		width="1000px"
+	>
+		<title>
+			<en>About</en>
+			<de>Über</de>
+		</title>
+		<inset>
+			<child id="application"
+				class="com.top_logic.layout.view.version.ApplicationInfo"
+			/>
+		</inset>
+		<child id="libraries"
+			class="com.top_logic.layout.view.version.LibraryTable"
+		/>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand">
+					<label>
+						<en>Close</en>
+						<de>Schließen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

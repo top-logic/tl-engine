@@ -55,6 +55,10 @@ import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.security.AccessChecks;
+import com.top_logic.layout.view.security.SecuredObject;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.UnitAccess.Display;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -252,6 +256,21 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	private final List<PromptSpec> _prompts = new ArrayList<>();
 
+	/**
+	 * State: the cards of the {@code <prompts>} the acting user is offered, in their order, each a
+	 * map of {@link #PROMPT_LABEL}, {@link #PROMPT_ICON} and {@link #PROMPT_TEXT}.
+	 */
+	public static final String STATE_PROMPTS = "prompts";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: what the card says. */
+	public static final String PROMPT_LABEL = "label";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: the encoded icon of the card. */
+	public static final String PROMPT_ICON = "icon";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: the text a click puts into the composer. */
+	public static final String PROMPT_TEXT = "text";
+
 	/** The channels whose values are the leading arguments of every prompt expression. */
 	private final List<ViewChannel> _promptInputs = new ArrayList<>();
 
@@ -281,7 +300,8 @@ public class ChatConversationControl extends ChatControl {
 		this(context, config,
 			ChatConversationElement.instantiateAgentCommands(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 				config),
-			HeaderCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
+			HeaderCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config),
+			ChatConversationElement.promptAccess(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
 	}
 
 	/**
@@ -291,9 +311,12 @@ public class ChatConversationControl extends ChatControl {
 	 *        The commands instantiated from {@link Config#getAgentCommands()}, in their order.
 	 * @param headerCommands
 	 *        The commands instantiated from {@link Config#getCommands()}, in their order.
+	 * @param promptAccess
+	 *        The access checks of the {@link Config#getPrompts() cards}, one per card in their order,
+	 *        {@code null} for a card without one.
 	 */
 	public ChatConversationControl(ViewContext context, Config config, List<ViewCommand> agentCommands,
-			HeaderCommands headerCommands) {
+			HeaderCommands headerCommands, List<UnitAccess> promptAccess) {
 		// The element's own chat-id when it has one, otherwise the enclosing <chat>'s, otherwise
 		// "default".
 		super(context, blankToDefault(config.getReactElement(), "TLChatConversation"),
@@ -354,7 +377,7 @@ public class ChatConversationControl extends ChatControl {
 		// The other direction: what this page offers the user to ask, evaluated the same way and for
 		// the same reason - a card that names the open invoice has to be re-evaluated when another
 		// one is opened.
-		setupPrompts(context, config.getPrompts());
+		setupPrompts(context, config.getPrompts(), promptAccess);
 		List<String> menuItems = config.getMenuItems();
 		putState("menuItems", menuItems == null ? List.of() : List.copyOf(menuItems));
 		Controls controls = config.getControls();
@@ -1057,16 +1080,31 @@ public class ChatConversationControl extends ChatControl {
 	 * read. The browser then holds a finished sentence, so clicking a card costs no round trip -
 	 * the composer is filled in the same tick as the caret moves.
 	 * </p>
+	 *
+	 * <p>
+	 * A card with an {@link Prompt#getAccessControl() access control} is decided at the same
+	 * moments, for the acting user: the shared check is bound to this session's channels, and a
+	 * check over an object follows its own input channels too.
+	 * </p>
 	 */
-	private void setupPrompts(ViewContext context, Prompts prompts) {
+	private void setupPrompts(ViewContext context, Prompts prompts, List<UnitAccess> promptAccess) {
 		if (prompts == null || prompts.getCards().isEmpty()) {
 			// A <prompts> that offers no card wires no input either: the inputs exist to be the
 			// arguments of expressions there are none of.
 			return;
 		}
-		for (Prompt prompt : prompts.getCards()) {
+		List<Prompt> cards = prompts.getCards();
+		for (int n = 0; n < cards.size(); n++) {
+			Prompt prompt = cards.get(n);
+			UnitAccess access = n < promptAccess.size() ? promptAccess.get(n) : null;
+			SecuredObject secured = access == null ? null : access.bind(context);
+			if (access != null && access.isReactive()) {
+				Registration observation = secured.observe(this::serializePrompts);
+				addCleanupAction(observation::dispose);
+			}
 			_prompts.add(new PromptSpec(ChatViewBinding.resolveText(prompt.getLabel()),
-				ChatIcons.encode(context, prompt.getIcon()), QueryExecutor.compile(prompt.getValue())));
+				ChatIcons.encode(context, prompt.getIcon()), QueryExecutor.compile(prompt.getValue()), access,
+				secured));
 		}
 		for (ChannelRef ref : prompts.getInputs()) {
 			ViewChannel channel = context.resolveChannel(ref);
@@ -1129,26 +1167,56 @@ public class ChatConversationControl extends ChatControl {
 		}
 		List<Map<String, Object>> out = new ArrayList<>(_prompts.size());
 		for (PromptSpec prompt : _prompts) {
+			if (!prompt.isOffered()) {
+				continue;
+			}
 			Map<String, Object> entry = new LinkedHashMap<>();
-			entry.put("label", prompt.label());
-			entry.put("icon", prompt.icon());
-			entry.put("text", prompt.evaluate(arguments));
+			entry.put(PROMPT_LABEL, prompt.label());
+			entry.put(PROMPT_ICON, prompt.icon());
+			entry.put(PROMPT_TEXT, prompt.evaluate(arguments));
 			out.add(entry);
 		}
-		putState("prompts", out);
+		putState(STATE_PROMPTS, out);
 	}
 
 	/**
-	 * One compiled {@code <prompt>}: its label and icon, which the configuration fixed, and the
-	 * expression that says what clicking it puts into the composer.
+	 * One compiled {@code <prompt>}: its label and icon, which the configuration fixed, the
+	 * expression that says what clicking it puts into the composer, and the access check that
+	 * decides whether the acting user is offered it.
 	 *
 	 * <p>
 	 * A card whose expression throws is pushed with an empty text and the browser leaves it out -
 	 * the same trade the facts make. A mistyped expression costs the user one card; it does not
 	 * cost them the page they were reading.
 	 * </p>
+	 *
+	 * @param access
+	 *        The shared access check of the card, {@code null} for a card offered to everybody.
+	 * @param secured
+	 *        The object the check is decided on, bound to this session; {@code null} without check.
 	 */
-	private record PromptSpec(String label, String icon, QueryExecutor value) {
+	private record PromptSpec(String label, String icon, QueryExecutor value, UnitAccess access,
+			SecuredObject secured) {
+
+		/**
+		 * Whether the acting user is offered this card now: the operation is allowed on the
+		 * security root, or on the current object of the check.
+		 */
+		boolean isOffered() {
+			if (!AccessChecks.isOffered(access)) {
+				return false;
+			}
+			if (access == null) {
+				return true;
+			}
+			try {
+				return access.decide(secured) == Display.CONTENT;
+			} catch (RuntimeException ex) {
+				Logger.warn("Access to chat prompt card '" + label + "' could not be decided: " + ex.getMessage(),
+					ex, ChatConversationControl.class);
+				return false;
+			}
+		}
 
 		/**
 		 * The text as it stands now.

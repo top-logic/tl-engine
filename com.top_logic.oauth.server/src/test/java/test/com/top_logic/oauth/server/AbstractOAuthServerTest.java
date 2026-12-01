@@ -10,6 +10,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -51,6 +52,7 @@ import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.token.Tokens;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
+import com.nimbusds.oauth2.sdk.util.URLUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.CalledByReflection;
@@ -66,6 +68,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.oauth.server.AuthorizationRefusal;
 import com.top_logic.oauth.server.ClientMetadataFetcher;
 import com.top_logic.oauth.server.I18NConstants;
 import com.top_logic.oauth.server.OAuthAuthorizationServer;
@@ -137,6 +140,12 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 
 	/** The path of the protected resource the tokens are for. */
 	protected static final String RESOURCE_PATH = "/mcp";
+
+	/** The refusal page configured for the tests that check refusals. */
+	protected static final String REFUSAL_PAGE = "/view/oauth-refused.view.xml";
+
+	/** The HTTP header naming the target of a redirect. */
+	protected static final String LOCATION_HEADER = "Location";
 
 	private ServletUnitClient _client;
 
@@ -351,7 +360,13 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	}
 
 	protected WebResponse postRegistration(URI... redirectUris) throws Exception {
-		ClientMetadata metadata = clientMetadata(redirectUris);
+		return postRegistration(clientMetadata(redirectUris));
+	}
+
+	/**
+	 * Posts a registration request with the given metadata.
+	 */
+	protected WebResponse postRegistration(ClientMetadata metadata) throws Exception {
 		ClientRegistrationRequest request =
 			new ClientRegistrationRequest(URI.create("http://localhost" + OAuthAuthorizationServer.REGISTRATION_PATH),
 				metadata, null);
@@ -371,6 +386,27 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 		result.setContentType(response.getContentType());
 		result.setBody(response.getText());
 		return result;
+	}
+
+	/**
+	 * Checks that the given answer redirects to the {@link #REFUSAL_PAGE} with the given reason.
+	 *
+	 * @return The detail of the refusal, <code>null</code> if there is none.
+	 */
+	protected static String assertRefusalPage(WebResponse response, AuthorizationRefusal expectedReason)
+			throws Exception {
+		assertEquals(response.getText(), 302, response.getResponseCode());
+		String location = response.getHeaderField(LOCATION_HEADER);
+		URI target = URI.create(location);
+		assertTrue(location, target.getPath().endsWith(REFUSAL_PAGE));
+		Map<String, List<String>> parameters = URLUtils.parseParameters(target.getRawQuery());
+		assertEquals(location, List.of(expectedReason.name()), parameters.get(OAuthAuthorizationServer.REASON_PARAMETER));
+		List<String> detail = parameters.get(OAuthAuthorizationServer.DETAIL_PARAMETER);
+		if (detail == null) {
+			return null;
+		}
+		assertEquals(location, 1, detail.size());
+		return detail.get(0);
 	}
 
 	/**

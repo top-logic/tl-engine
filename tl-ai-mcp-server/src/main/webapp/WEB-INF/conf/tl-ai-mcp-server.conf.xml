@@ -3,5 +3,6 @@
 <!-- Main configuration file -->
 <root>
 	<alias>
+		<entry name="%MCP_SERVER_ENABLED%" value="${env:tl_mcp_server_enabled:false}" comment="Whether the MCP endpoint /mcp is served (module MCPServerService). It answers only callers of a configured authentication; see the developer article ai/security/mcp-endpoint."/>
 	</alias>
 </root>

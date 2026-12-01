@@ -16,6 +16,7 @@ import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.UnitAccess.Display;
 import com.top_logic.util.Resources;
@@ -25,11 +26,13 @@ import com.top_logic.util.Resources;
  * decides for the current value of the unit's {@link SecuredObject}.
  *
  * <p>
- * Displays the content while the operation is allowed, nothing while there is no object, and a
- * "no access" placeholder while the operation is refused on a checked object (see
- * {@link UnitAccess#decide(SecuredObject)}). The decision is made anew when an input channel of the
- * unit takes a new value, and when an object an input holds is changed (its roles may depend on
- * it). Content that is no longer displayed is {@link ContentControls#retire(ReactControl) retired}:
+ * Displays the content while the operation is allowed, nothing while there is no object or while
+ * the current user can perform the operation on no object at all (see
+ * {@link UnitAccess#isOffered()}), and a "no access" placeholder while the operation is refused on
+ * a checked object (see {@link UnitAccess#decide(SecuredObject)}). The content is created only
+ * when it is displayed. The decision is made anew when an input channel of the unit takes a new
+ * value, and after every change of any object while the control is attached: a commit may give the
+ * user a role granting the operation or take it away. Content that is no longer displayed is {@link ContentControls#retire(ReactControl) retired}:
  * it is disposed at once, so that the channel notification in progress does not reach it anymore,
  * although it may itself listen to the channel that caused the change. While the decision stays
  * the same, the displayed content stays as it is.
@@ -107,6 +110,7 @@ public class AccessGuardControl extends ReactControl {
 		addCleanupAction(registration::dispose);
 		addAttachListener(() -> _observer.attach(_context.getModelScope()));
 		addDetachListener(_observer::detach);
+		AnyChangeObserver.bind(this, _context, this::update);
 
 		update();
 	}
@@ -129,7 +133,7 @@ public class AccessGuardControl extends ReactControl {
 		if (_disposed) {
 			return;
 		}
-		Display display = _visible != null && !_visible.holds() ? Display.EMPTY : _access.decide(_secured);
+		Display display = decide();
 		if (display == _display && _current != null) {
 			return;
 		}
@@ -149,6 +153,16 @@ public class AccessGuardControl extends ReactControl {
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}
+	}
+
+	private Display decide() {
+		if (_visible != null && !_visible.holds()) {
+			return Display.EMPTY;
+		}
+		if (!_access.isOffered()) {
+			return Display.HIDDEN;
+		}
+		return _access.decide(_secured);
 	}
 
 	private ReactControl build(Display display) {

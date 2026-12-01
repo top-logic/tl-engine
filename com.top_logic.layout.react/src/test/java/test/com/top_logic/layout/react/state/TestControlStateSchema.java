@@ -510,8 +510,8 @@ public class TestControlStateSchema extends TestCase {
 	public void testAccordionKeys() {
 		ReactAccordionControl control = new ReactAccordionControl(createContext(), null, List.of(
 			new AccordionSection("a", "A", this::toggle).withExpanded(true).withIcon("css:fas fa-home")
-				.withActions(toggle()).withHidden(true),
-			new AccordionSection("b", "B", this::toggle)), true);
+				.withActions(toggle()),
+			new AccordionSection("b", "B", this::toggle).withHidden(true)), true);
 		// Creates the content of the expanded section.
 		control.attach();
 		control.setHidden(true);
@@ -521,7 +521,11 @@ public class TestControlStateSchema extends TestCase {
 		assertEquals(properties(AccordionState.class), state.keySet());
 		assertEachDeclared(state.get(AccordionState.SECTIONS__PROP), AccordionState.Section.class);
 		Map<?, ?> first = (Map<?, ?>) ((List<?>) state.get(AccordionState.SECTIONS__PROP)).get(0);
-		assertEquals(properties(AccordionState.Section.class), first.keySet());
+		Map<?, ?> second = (Map<?, ?>) ((List<?>) state.get(AccordionState.SECTIONS__PROP)).get(1);
+		// A hidden section sends neither its header actions nor its content.
+		Set<Object> keys = new HashSet<>(first.keySet());
+		keys.addAll(second.keySet());
+		assertEquals(properties(AccordionState.Section.class), keys);
 		assertChild(first.get(AccordionState.Section.ACTIONS__PROP));
 		assertChild(first.get(AccordionState.Section.CONTENT__PROP));
 	}

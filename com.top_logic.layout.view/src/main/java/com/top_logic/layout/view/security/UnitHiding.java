@@ -15,9 +15,9 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.UnitAccess.Display;
-import com.top_logic.model.listen.ModelScope;
 
 /**
  * Whether a UI unit is currently left out of its container.
@@ -111,10 +111,7 @@ public final class UnitHiding {
 		container.addCleanupAction(observer::detach);
 
 		if (_access != null) {
-			CommitObserver commits = new CommitObserver();
-			container.addAttachListener(() -> commits.attach(_context.getModelScope()));
-			container.addDetachListener(commits::detach);
-			container.addCleanupAction(commits::detach);
+			AnyChangeObserver.bind(container, _context, this::update);
 		}
 	}
 
@@ -177,54 +174,6 @@ public final class UnitHiding {
 			return true;
 		}
 		return _secured != null && _access.decide(_secured) == Display.DENIED;
-	}
-
-	/**
-	 * Decides the state anew after every change of any object in a {@link ModelScope}, while
-	 * attached.
-	 *
-	 * <p>
-	 * A change that happens while detached is caught up when the observation resumes: the state is
-	 * decided anew then.
-	 * </p>
-	 */
-	private final class CommitObserver {
-
-		private Registration _registration;
-
-		/** Whether the observation was stopped and has not begun again. */
-		private boolean _suspended;
-
-		/**
-		 * Begins observing the given scope; idempotent.
-		 *
-		 * @param scope
-		 *        The scope to observe, {@code null} for a unit displayed outside a browser window,
-		 *        which observes nothing.
-		 */
-		void attach(ModelScope scope) {
-			if (_registration != null) {
-				return;
-			}
-			_registration = scope == null ? Registration.NONE : scope.addModelListener(change -> update());
-			if (_suspended) {
-				_suspended = false;
-				update();
-			}
-		}
-
-		/**
-		 * Stops observing; idempotent.
-		 */
-		void detach() {
-			if (_registration == null) {
-				return;
-			}
-			_registration.dispose();
-			_registration = null;
-			_suspended = true;
-		}
-
 	}
 
 }

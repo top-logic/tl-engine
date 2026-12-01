@@ -115,7 +115,7 @@ A table without a column selection that persists its state shows the gear as wel
 How tables look is not a property of a table but of the person, and it holds for **all** tables. It is set in the user menu, not at the table:
 
 - **Density** (the group *Density*): the density of the whole page, tables included. A table has no density of its own and follows the page.
-- **Striped rows** and **Column lines** (the group *Tables*): two switches, both off by default. A command source `<table-view-commands/>` offers them; the user menu of the application lists it after `<density-commands/>`.
+- **Striped rows** and **Column lines** (the group *Tables*): two switches, both off by default. A command source `<table-view-commands/>` offers them; the user menu of the application lists it on the page *Appearance*, after `<density-commands/>` (see [the account menu](doc:view-layer/app-shell#the-account-menu-preferences-as-pages)). A switch applies at once and leaves the menu open.
 
 The two switches are stored in the person's configuration (`react.table.striped`, `react.table.columnLines`), and the page carries them as attributes of its root element (`data-tl-table-striped`, `data-tl-table-column-lines`, beside `data-tl-table-view`); the classic host of a React control on a classic page sets them as well. A switch applies at once to every table of the page. Other windows of the same person show it after they are reloaded. A table state stored before this change keeps its columns, widths and sorting; any view options it may still hold are ignored.
 

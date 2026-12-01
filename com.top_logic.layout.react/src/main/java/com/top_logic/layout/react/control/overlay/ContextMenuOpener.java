@@ -6,8 +6,12 @@
 package com.top_logic.layout.react.control.overlay;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -15,6 +19,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
+import com.top_logic.layout.react.state.MenuState.EntryType;
 
 /**
  * Composes a single context menu from multiple {@link ContextMenuContribution}s and dispatches
@@ -31,6 +36,23 @@ import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
  * that is {@link CommandModel#isActive() active} yields an entry marked as the alternative in
  * force. An entry carries the {@link CommandModel#getTooltip() tooltip} of its command, which for a
  * disabled command is the reason it is disabled.
+ * </p>
+ *
+ * <p>
+ * Contributions that share a {@link ContextMenuContribution#page() page} are shown behind one
+ * {@link EntryType#PAGE page entry} of the first level, whose value is the label of the first
+ * alternative in force on the page. The entries of the page follow that entry and name its ID in
+ * {@link MenuEntry#page()}; the ID is the client's business, a selection never carries it. A
+ * page with a single contribution takes its title from the page, so the contribution's heading is
+ * dropped.
+ * </p>
+ *
+ * <p>
+ * An entry that {@link MenuEntry#keepsMenuOpen() keeps the menu open} - a choice on a page, a
+ * {@link CommandModel#isToggle() switch} - leaves it: the opener composes the entries anew after
+ * the command ran and shows them through {@link MenuRenderer#update(List)}, so that the choice in
+ * force follows. A command that closes the menu itself, or whose effect reloads the page, ends the
+ * menu as any other.
  * </p>
  *
  * <p>
@@ -89,6 +111,20 @@ public class ContextMenuOpener {
 		 * Hide the currently displayed menu.
 		 */
 		void hide();
+
+		/**
+		 * Shows new entries in the menu that is open.
+		 *
+		 * <p>
+		 * A renderer without an open menu ignores it.
+		 * </p>
+		 *
+		 * @param items
+		 *        The entries the menu shows from now on.
+		 */
+		default void update(List<MenuEntry> items) {
+			// Nothing to update.
+		}
 	}
 
 	/**
@@ -109,6 +145,8 @@ public class ContextMenuOpener {
 	private List<Targeted> _active = List.of();
 
 	private List<List<CommandModel>> _activeCommands = List.of();
+
+	private List<MenuEntry> _activeItems = List.of();
 
 	private Supplier<ReactContext> _contextSupplier;
 
@@ -211,34 +249,98 @@ public class ContextMenuOpener {
 			t.contribution().setTarget().accept(t.target());
 		}
 
-		List<MenuEntry> items = new ArrayList<>();
 		List<List<CommandModel>> perContributionCommands = new ArrayList<>();
+		Map<MenuPage, Integer> contributionsOfPage = new IdentityHashMap<>();
+		for (Targeted t : contributions) {
+			ContextMenuContribution contribution = t.contribution();
+			List<CommandModel> visible = contribution.visibleCommands();
+			List<CommandModel> sorted = new ArrayList<>(visible);
+			sorted.sort(Comparator.comparing(cmd -> nullSafe(cmd.getClique())));
+			perContributionCommands.add(sorted);
+			if (!sorted.isEmpty() && contribution.page() != null) {
+				contributionsOfPage.merge(contribution.page(), 1, Integer::sum);
+			}
+		}
+
+		List<MenuEntry> items = new ArrayList<>();
+		Map<MenuPage, Integer> pageRows = new IdentityHashMap<>();
+		MenuPage current = null;
+		String currentId = null;
+		Set<MenuPage> finished = Collections.newSetFromMap(new IdentityHashMap<>());
 		boolean anything = false;
 		for (int i = 0; i < contributions.size(); i++) {
 			ContextMenuContribution contribution = contributions.get(i).contribution();
-			List<CommandModel> visible = contribution.visibleCommands();
-			List<CommandModel> sorted;
-			if (visible.isEmpty()) {
-				sorted = List.of();
-			} else {
-				sorted = new ArrayList<>(visible);
-				sorted.sort(Comparator.comparing(cmd -> nullSafe(cmd.getClique())));
-				if (anything) {
-					items.add(MenuEntry.separator());
-				}
-				String label = contribution.label();
-				if (label != null && !label.isEmpty()) {
-					items.add(MenuEntry.header(label));
-				}
-				appendCliqued(context, items, i, sorted);
-				anything = true;
+			List<CommandModel> sorted = perContributionCommands.get(i);
+			if (sorted.isEmpty()) {
+				continue;
 			}
-			perContributionCommands.add(sorted);
+			MenuPage page = contribution.page();
+			if (page == current) {
+				// The next group of the same page, or of the first level.
+				if (anything) {
+					items.add(onPage(MenuEntry.separator(), currentId));
+				}
+			} else {
+				if (current != null) {
+					finished.add(current);
+				}
+				if (page == null) {
+					items.add(MenuEntry.separator());
+					currentId = null;
+				} else {
+					if (finished.contains(page)) {
+						throw new IllegalStateException(
+							"The contributions of the page '" + page.label() + "' do not follow each other.");
+					}
+					// Entries of consecutive pages form one section of the first level.
+					if (anything && current == null) {
+						items.add(MenuEntry.separator());
+					}
+					currentId = "page:" + pageRows.size();
+					pageRows.put(page, items.size());
+					items.add(MenuEntry.page(currentId, page.label(), ReactImages.encode(context, page.image()), null));
+				}
+				current = page;
+			}
+			String label = contribution.label();
+			boolean heading = label != null && !label.isEmpty()
+				&& (page == null || contributionsOfPage.get(page) > 1);
+			if (heading) {
+				items.add(onPage(MenuEntry.header(label), currentId));
+			}
+			appendCliqued(context, items, i, sorted, currentId);
+			anything = true;
 		}
 		if (!anything) {
 			return null;
 		}
+		for (Map.Entry<MenuPage, Integer> row : pageRows.entrySet()) {
+			String id = items.get(row.getValue()).id();
+			String value = valueOf(items, id);
+			if (value != null) {
+				MenuEntry entry = items.get(row.getValue());
+				items.set(row.getValue(), MenuEntry.page(id, entry.label(), entry.icon(), value));
+			}
+		}
 		return new Assembly(items, perContributionCommands);
+	}
+
+	/**
+	 * The label of the first alternative in force on the page with the given ID, or {@code null}
+	 * if there is none: a switch is no alternative.
+	 */
+	private static String valueOf(List<MenuEntry> items, String pageId) {
+		for (MenuEntry entry : items) {
+			if (pageId.equals(entry.page()) && entry.type() == EntryType.ITEM && entry.active()
+				&& !entry.toggle()) {
+				return entry.label();
+			}
+		}
+		return null;
+	}
+
+	private static MenuEntry onPage(MenuEntry entry, String pageId) {
+		return pageId == null ? entry : entry.onPage(pageId);
 	}
 
 	/**
@@ -253,6 +355,7 @@ public class ContextMenuOpener {
 		notifyClosed();
 		_active = List.copyOf(contributions);
 		_activeCommands = menu.commands();
+		_activeItems = menu.items();
 		_closed = closed;
 	}
 
@@ -268,16 +371,16 @@ public class ContextMenuOpener {
 	}
 
 	private static void appendCliqued(ReactContext context, List<MenuEntry> out, int contributionIndex,
-			List<CommandModel> sorted) {
+			List<CommandModel> sorted, String pageId) {
 		String currentClique = null;
 		boolean first = true;
 		for (int j = 0; j < sorted.size(); j++) {
 			CommandModel cmd = sorted.get(j);
 			String clique = nullSafe(cmd.getClique());
 			if (!first && !clique.equals(currentClique)) {
-				out.add(MenuEntry.separator());
+				out.add(onPage(MenuEntry.separator(), pageId));
 			}
-			out.add(MenuEntry.item(
+			out.add(onPage(MenuEntry.item(
 				contributionIndex + ":" + j,
 				cmd.getLabel(),
 				ReactImages.encode(context, cmd.getImage()),
@@ -286,7 +389,7 @@ public class ContextMenuOpener {
 				cmd.isActive(),
 				cmd.isToggle(),
 				cmd.getTone(),
-				cmd.getTooltip()));
+				cmd.getTooltip()), pageId));
 			currentClique = clique;
 			first = false;
 		}
@@ -303,13 +406,24 @@ public class ContextMenuOpener {
 		List<CommandModel> commands = _activeCommands.get(contributionIdx);
 		CommandModel cmd = commandIdx < commands.size() ? commands.get(commandIdx) : null;
 
+		if (cmd != null && keepsMenuOpen(itemId)) {
+			// A choice on a page and a switch leave the menu open, showing the new state.
+			cmd.executeCommand(currentReactContext());
+			Assembly menu = assemble(currentReactContext(), _active);
+			if (menu == null) {
+				close();
+			} else {
+				_activeCommands = menu.commands();
+				_activeItems = menu.items();
+				_renderer.update(menu.items());
+			}
+			return;
+		}
+
 		// Closing the menu is part of dispatching the selection, so it happens before the command
 		// runs. Otherwise a command that itself opens a menu (e.g. to choose among element types)
 		// would have that menu closed again right after opening it.
-		_renderer.hide();
-		_active = List.of();
-		_activeCommands = List.of();
-		notifyClosed();
+		close();
 
 		if (cmd == null) {
 			// A selection from a menu that has been replaced in the meantime.
@@ -318,9 +432,27 @@ public class ContextMenuOpener {
 		cmd.executeCommand(currentReactContext());
 	}
 
+	private boolean keepsMenuOpen(String itemId) {
+		for (MenuEntry entry : _activeItems) {
+			if (itemId.equals(entry.id())) {
+				return entry.keepsMenuOpen();
+			}
+		}
+		return false;
+	}
+
+	private void close() {
+		_renderer.hide();
+		_active = List.of();
+		_activeCommands = List.of();
+		_activeItems = List.of();
+		notifyClosed();
+	}
+
 	private void handleClose() {
 		_active = List.of();
 		_activeCommands = List.of();
+		_activeItems = List.of();
 		notifyClosed();
 	}
 

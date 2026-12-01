@@ -39,12 +39,13 @@ import com.top_logic.util.Resources;
  * Offered when passkeys are {@link PasskeyService#isAvailable() set up} and the account
  * {@link PasskeyService#isEnrolled(Person) has a passkey}, whatever the
  * {@link PasskeyService#getUsage() usage} of the passkeys. The confirmation is a dialog running the
- * passkey ceremony of {@link PasskeyAuthentication#identityConfirmation(BiConsumer)}
- * for the account, which the browser starts as soon as the dialog is shown; the authenticator must
- * verify its user, and only a passkey of the account is accepted.
+ * passkey ceremony of the passkey login for the account, which the browser starts as soon as the
+ * dialog is shown; the authenticator must verify its user, and only a passkey of the account is
+ * accepted.
  * </p>
  *
  * @see VerifyIdentityAction
+ * @see PasskeyAuthentication#identityConfirmation(BiConsumer)
  */
 public class PasskeyIdentityFactor extends AbstractIdentityFactor<PasskeyIdentityFactor.Config<?>> {
 

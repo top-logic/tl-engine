@@ -45,18 +45,6 @@
 		<dependency name="Ticket_30419_create_ai_models"
 			module="tl-ai-core"
 		/>
-		<dependency name="Ticket_30419_process_execution_label"
-			module="tl-bpe"
-		/>
-		<dependency name="Ticket_28604_changelog"
-			module="tl-doc"
-		/>
-		<dependency name="Ticket_30419_instance_resolvers_and_admin_visibility"
-			module="tl-layout-formeditor"
-		/>
-		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
-			module="tl-search-lucene"
-		/>
 	</dependencies>
 	<processors>
 		<create-module name="tl.ai.mcp.server">

@@ -176,21 +176,32 @@
 				</groups>
 
 				<!--
-					The one-decision preferences, an entry each rather than a form field: one entry
-					per language the application supports, one per theme configured in
-					UIThemeService, labelled and iconed by the theme itself, and the two densities,
-					normal and compact. All mark the choice in force as active, which the menu shows
-					in bold, all head their group with a label naming the choice, and languages and
-					themes contribute nothing when there is only one of them - so an application
-					with a single theme and a single language sees only the densities and the
-					tables. The tables are two switches, striped rows and column lines, each on or
-					off rather than a choice among alternatives.
+					The one-decision preferences, a row each rather than a form field: a row names the
+					preference and shows the choice in force - "Theme  System" - and opens a page with
+					the alternatives, so the menu keeps its size however many preferences modules add.
+					A page is a <page> around the sources it shows; its title is its label, or the
+					label of its only source. Languages and themes contribute nothing when there is
+					only one of them, and a page without entries is left out with its row. The
+					densities and the tables share the page "Appearance": the density is an
+					alternative the row shows, the tables are two switches, striped rows and column
+					lines, each on or off, which leave the menu open. A source outside a <page> keeps
+					its heading and entries in the first level.
 				-->
 				<command-sources>
-					<language-commands/>
-					<theme-commands/>
-					<density-commands/>
-					<table-view-commands/>
+					<page image="css:bi bi-translate">
+						<language-commands/>
+					</page>
+					<page image="css:bi bi-palette">
+						<theme-commands/>
+					</page>
+					<page image="css:bi bi-display">
+						<label>
+							<en>Appearance</en>
+							<de>Darstellung</de>
+						</label>
+						<density-commands/>
+						<table-view-commands/>
+					</page>
 				</command-sources>
 			</menu>
 		</default>

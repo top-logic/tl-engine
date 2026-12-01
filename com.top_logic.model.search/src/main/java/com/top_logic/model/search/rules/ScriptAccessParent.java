@@ -26,6 +26,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.AccessParentDefinition;
 import com.top_logic.model.security.AccessParentFunction;
+import com.top_logic.model.security.AccessParentMemo;
 import com.top_logic.model.security.OperationRestriction;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 
@@ -122,19 +123,24 @@ public class ScriptAccessParent extends AbstractConfiguredInstance<ScriptAccessP
 	 */
 	@Override
 	public TLObject resolve(TLObject object) {
-		List<TLObject> parents = parents(object);
+		List<TLObject> parents = memoizedParents(object);
 		return parents.isEmpty() ? null : parents.get(0);
 	}
 
 	/**
-	 * @return The access parents the function yields, computed when iterating.
+	 * @return The access parents the function yields, the function being evaluated once per object
+	 *         and interaction, see {@link AccessParentMemo}.
 	 */
 	@Override
 	public Iterable<TLObject> resolveAll(TLObject object, BoundCommandGroup operation) {
 		if (!delegates(operation)) {
 			return List.of();
 		}
-		return () -> parents(object).iterator();
+		return memoizedParents(object);
+	}
+
+	private List<TLObject> memoizedParents(TLObject object) {
+		return AccessParentMemo.resolveAll(this, object, this::parents);
 	}
 
 	/**

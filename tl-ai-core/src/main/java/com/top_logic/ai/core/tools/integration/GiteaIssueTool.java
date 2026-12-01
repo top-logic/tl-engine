@@ -117,11 +117,9 @@ public class GiteaIssueTool {
 
 	private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(30);
 
-	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-		.connectTimeout(HTTP_TIMEOUT)
-		.build();
-
 	private final CredentialProvider _credentials;
+
+	private final HttpClient _httpClient;
 
 	/**
 	 * Creates a {@link GiteaIssueTool} authenticated with the access token in the secret
@@ -147,6 +145,9 @@ public class GiteaIssueTool {
 			credentials = defaultCredentials();
 		}
 		_credentials = context.getInstance(credentials);
+		HttpClient.Builder clientBuilder = HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT);
+		_credentials.configure(clientBuilder);
+		_httpClient = clientBuilder.build();
 	}
 
 	/**
@@ -292,7 +293,7 @@ public class GiteaIssueTool {
 		_credentials.authenticate(RequestAuthentication.of(authenticated));
 		HttpRequest httpRequest = authenticated.build();
 		// Stopping the run ends the wait for the server.
-		return RunCancellationBinding.whileBlocked(() -> HTTP_CLIENT.send(httpRequest, BodyHandlers.ofString()));
+		return RunCancellationBinding.whileBlocked(() -> _httpClient.send(httpRequest, BodyHandlers.ofString()));
 	}
 
 	/**

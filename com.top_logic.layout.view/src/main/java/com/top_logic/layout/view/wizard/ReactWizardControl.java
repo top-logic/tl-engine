@@ -149,6 +149,13 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 	private static final String STEP_SLOT = "step";
 
 	/**
+	 * Segment by which the content of a step extends the
+	 * {@link ViewContext#getPersonalizationKey() personalization key}, followed by the id of the
+	 * step.
+	 */
+	private static final String WIZARD_SEGMENT = "wizard";
+
+	/**
 	 * Entry of the headless projection holding the number of the step displayed, counted from
 	 * {@code 1}, as the counter of the indicator shows it; absent while no step is displayed.
 	 *
@@ -483,7 +490,8 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 	 */
 	private ReactControl buildContent(WizardStep step) {
 		String id = idFor(step.key());
-		ViewContext stepContext = _context.childContext("wizard")
+		ViewContext stepContext = _context.childContext(WIZARD_SEGMENT)
+			.childContext(id)
 			.withChildSlotPath(id)
 			.withScope(WizardScope.class, _scope)
 			.withScope(RevealPath.class, _here.append(_element, id));

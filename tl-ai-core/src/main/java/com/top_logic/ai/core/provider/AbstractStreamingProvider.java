@@ -308,22 +308,36 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	// --- Shared utilities ---
 
 	/**
-	 * Creates a new default {@link HttpClient} with a 30-second connect timeout.
+	 * Creates a new default {@link HttpClient} with a 30-second connect timeout, set up by the
+	 * given credentials.
+	 *
+	 * @param credentials
+	 *        The credentials of the requests, which may set up the client, e.g. with a client
+	 *        certificate.
+	 *
+	 * @see CredentialProvider#configure(HttpClient.Builder)
 	 */
-	protected static HttpClient defaultHttpClient() {
-		return defaultHttpClient(30);
+	protected static HttpClient defaultHttpClient(CredentialProvider credentials) {
+		return defaultHttpClient(credentials, 30);
 	}
 
 	/**
-	 * Creates a new default {@link HttpClient} with the given connect timeout.
+	 * Creates a new default {@link HttpClient} with the given connect timeout, set up by the given
+	 * credentials.
 	 *
+	 * @param credentials
+	 *        The credentials of the requests, which may set up the client, e.g. with a client
+	 *        certificate.
 	 * @param connectTimeoutSeconds
 	 *        The connect timeout in seconds.
+	 *
+	 * @see CredentialProvider#configure(HttpClient.Builder)
 	 */
-	protected static HttpClient defaultHttpClient(int connectTimeoutSeconds) {
-		return HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
-			.build();
+	protected static HttpClient defaultHttpClient(CredentialProvider credentials, int connectTimeoutSeconds) {
+		HttpClient.Builder builder = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(connectTimeoutSeconds));
+		credentials.configure(builder);
+		return builder.build();
 	}
 
 	/**

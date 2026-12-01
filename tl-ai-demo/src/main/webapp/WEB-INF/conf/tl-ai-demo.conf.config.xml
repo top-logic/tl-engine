@@ -186,6 +186,39 @@
 				</security-config>
 			</instance>
 		</config>
+
+		<!--
+			What every account of the demo may do with the agent tools, and what an unattended run may
+			reach. The demo grants no roles of its own (no <tool-access>): every account may read and
+			change data in its own model access rights, and run TL-Script.
+
+			The baseline replaces the engine's read-only default (model.read, data.read) - a policy that
+			writes <baseline> gets exactly what it lists.
+
+			An MCP call (the endpoint configured in autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml)
+			is an unattended run, so the background allowlist is its ceiling: the demo lets it read and
+			change data in the account's rights. data.write is needed in addition to script for a change
+			with changeData that is not a dry run. The allowlist applies to every unattended run of the
+			demo - a scheduled task, a detached subagent, an A2A or MCP call - and the aspects in
+			metaConf.txt add their own grants to it. The security test bed (secdemo.config.xml) replaces
+			both the baseline and the allowlist by its own.
+		-->
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<baseline>
+					<grant group="model.read"/>
+					<grant group="data.read"/>
+					<grant group="data.write"/>
+					<grant group="script"/>
+				</baseline>
+				<background-allowlist>
+					<grant group="model.read"/>
+					<grant group="data.read"/>
+					<grant group="data.write"/>
+					<grant group="script"/>
+				</background-allowlist>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

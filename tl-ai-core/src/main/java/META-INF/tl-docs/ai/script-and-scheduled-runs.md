@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, and the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with what an unattended run has and lacks.
+description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, and HeadlessChatRun, the chat run without a window as an account (HeadlessChatRequest, SessionRecord, HeadlessChatOutcome).
 order: 69
 ---
 
@@ -36,6 +36,8 @@ A refusal is a `ProviderException` of kind `INVALID_REQUEST`, raised while the r
 ## A failed run is a failure
 
 `aiChat` and `aiAgentChat` throw a `TopLogicException` carrying the provider's error kind and message for every stop reason but `COMPLETE` - a rejected key, a stream error, an exhausted turn limit, a model that answered nothing - after the run has been recorded. The failed run is a row an administrator can look at and an error the caller cannot mistake for an answer.
+
+Both functions are runs of the acting account under its [run limits](doc:ai/limits-and-caching#run-limits). An account at its limit of concurrent runs, or with a spent budget, gets a `RunLimitExceededException` (a `RuntimeException`) before the model is called.
 
 ### A run about an object
 
@@ -102,11 +104,40 @@ Read a handle in a later request than the one that started the run: the run's se
 | `record-session` | `true` | whether the sitting is kept as a chat session of that account |
 | `session-title` | the task's `name` | the title of that session |
 
-The task goes through the chat, not through `AgentRunner`, because what it leaves behind is a **sitting** - a conversation in the account's chat history a person can open, read and continue. A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state); `ChatHistoryService.createSession` creates the session first and the thread's read revision is advanced past it (`HistoryUtils.updateSessionRevision`); the task's sub-session is the one the agent's tools act in, with the `run-as` account bound to it; and `ChatProcessor.sendMessage` is the entry point, so the busy check, the conversation memory and the recording of a chat run apply to a scheduled one as well.
+The task goes through the chat, not through `AgentRunner`, because what it leaves behind is a **sitting** - a conversation in the account's chat history a person can open, read and continue.
+
+### A chat run without a window
+
+The task runs its sitting with `com.top_logic.ai.chat.run.HeadlessChatRun` (module `tl-chat`), which any background work can call to send one chat message as an account and wait for its end:
+
+```java
+HeadlessChatOutcome outcome = HeadlessChatRun.run(
+	new HeadlessChatRequest(account, "Summarise the invoices recorded today.",
+		new ChatRunOptions(agent, null, false, List.of(), null, subject),
+		ApprovalMode.AUTO_APPROVE,
+		new SessionRecord("Daily invoice summary", null)),
+	cancel);
+```
+
+- `account` is a `Person`; the run binds it to the calling thread itself, with security checks on.
+- `options` names the agent, model and the object the run is about (`ChatRunOptions#subject()`); `null` for the defaults.
+- `SessionRecord` asks for a chat session of the account with that title and, optionally, a subject of the session; `null` records none. A session that cannot be created or activated is a `TopLogicException`, and nothing is sent.
+- The call blocks until the run ends. Cancelling `cancel` - for example from a timer of the caller, there is no timeout parameter - stops the run through the run's own cancellation token, as the chat's stop button does, never by interrupting its thread; an interrupt of the calling thread and the cancellation of its `CancelScope` do the same.
+
+A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state), and `ChatProcessor.sendMessage` is the entry point, so the conversation memory and the recording of a chat run apply to a headless one as well. The `HeadlessChatOutcome` says how the run ended:
+
+| `status` | when |
+|--|--|
+| `COMPLETED` | the agent finished with a complete answer (`StopReason.COMPLETE`), or a conversation backend answered |
+| `INCOMPLETE` | the run worked and ended in order without a complete answer: at a limit (`MAX_TURNS`, `BUDGET_EXHAUSTED`, `OUTPUT_LIMIT`), `NO_ANSWER`, `REJECTED`, `CONTEXT_OVERFLOW` |
+| `STOPPED` | the caller's token, or the run's own cancellation: `aiAgentRunCancel`, the stop button of a chat, the agent activity monitor |
+| `FAILED` | the run failed with an exception or in its model provider, or a limit of the installation refused it |
+
+Besides the status it carries the `stopReason`, the `answer`, the recorded `session`, and `problem()`, the message for the user of what went wrong.
 
 ### Nobody is there
 
-With `approval-mode="AUTO_APPROVE"` the task marks its tracker unattended (`TaskProgressTracker#isUnattended()`), which `ChatProcessor` carries into the run's `ToolContext#attended()`:
+With `approval-mode="AUTO_APPROVE"` the run's tracker is unattended (`TaskProgressTracker#isUnattended()`), which `ChatProcessor` carries into the run's `ToolContext#attended()`:
 
 1. **`askUser` fails at once**: `AskUserTool` answers `error: No user is present in this run ...` instead of parking the agent thread until the interaction timeout, and tells the model to decide and state its assumption, or to stop and say what would have been needed.
 2. **The tool ceiling is the background allowlist.** Approval is what makes a write tool safe, and a run that cannot show a prompt has lost it; its security context is built as a background run, so it may do the intersection of the account's grants and the `<background-allowlist>`. Widen that list, not the account's roles, when a scheduled agent is refused a tool it needs.
@@ -115,10 +146,11 @@ Approval itself does not block: the run's `ChatApprovalCallback` reads the chat'
 
 `approval-mode="MANUAL"` declares that a person will answer: any window of the `run-as` account sees the request in the `run_state` frame of its chat and answers it with the chat's `respond` command. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
 
-### Overlap, stopping, cluster
+### Result, overlap, stopping, cluster
 
+- A run with a complete answer is a success. A run that ends at one of its limits or without an answer (`INCOMPLETE`) has not done the job: the task ends as `FAILURE`, with a message naming the stop reason. A failed run ends as `ERROR` with its problem.
 - A run started while the previous one of the task is still working is **skipped** and reported as a warning in the scheduler's task table; it is not queued.
-- **Stop task** cancels the run's token, as the chat's stop button does, and reports the run as cancelled. It never interrupts the agent thread: an interrupt during a database read closes H2's database file for the whole application. A run stopped with `aiAgentRunCancel` is reported as cancelled too.
+- **Stop task** cancels the run's token, as the chat's stop button does, and reports the run as cancelled - also when the stop was requested on another cluster node. It never interrupts the agent thread: an interrupt during a database read closes H2's database file for the whole application. A run stopped with `aiAgentRunCancel` is reported as cancelled too.
 - The task is not node-local (`isNodeLocal()` is `false`), so one node of a cluster runs it - a run writes, sends and costs money.
 
 | A scheduled run | |

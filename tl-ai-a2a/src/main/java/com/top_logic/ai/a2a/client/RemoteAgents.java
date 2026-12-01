@@ -34,7 +34,8 @@ import com.top_logic.ai.core.tools.web.UrlSafety;
  * The remote A2A agents this application may call, with their agent cards cached.
  *
  * <p>
- * The client reads the card of a remote agent without credentials, so who can change the card can
+ * The client reads the card of a remote agent without credentials - neither with the headers nor
+ * with a client certificate the credentials of the agent set up - so who can change the card can
  * name any address in it. The calls carry the credentials of the agent and the messages of the
  * caller, so they go only to an allowed origin of the agent: the origin of its card URL and the
  * origins of its {@link RemoteAgentConfig#getEndpointOrigins() endpoint origins}. An origin is

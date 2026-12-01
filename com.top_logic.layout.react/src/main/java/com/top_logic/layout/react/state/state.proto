@@ -1307,6 +1307,13 @@ message MenuState extends ControlState {
 		/** A caption naming the entries that follow it; it can neither be chosen nor focused. */
 		@Name("header")
 		HEADER;
+
+		/**
+		 * A row opening a page of the menu: the label of the {@link Entry} is the title, its value the
+		 * choice in force on the page.
+		 */
+		@Name("page")
+		PAGE;
 	}
 
 	/**
@@ -1319,17 +1326,17 @@ message MenuState extends ControlState {
 		EntryType type;
 
 		/**
-		 * The ID of an item.
+		 * The ID of an item or a {@link EntryType#PAGE page}.
 		 */
 		string id;
 
 		/**
-		 * The label of an item or a header.
+		 * The label of an item, a header or a {@link EntryType#PAGE page}.
 		 */
 		string label;
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a {@link EntryType#PAGE page}, the encoded form of a theme image.
 		 */
 		string icon;
 
@@ -1367,6 +1374,19 @@ message MenuState extends ControlState {
 		 * `danger` marks an item whose command destroys or discards what the user has.
 		 */
 		ButtonState.Tone tone;
+
+		/**
+		 * The {@link #id} of the {@link EntryType#PAGE page} the entry belongs to, set on the
+		 * headers, separators and items shown on that page. Absent: the entry belongs to the first
+		 * level of the menu.
+		 */
+		string page;
+
+		/**
+		 * The choice in force on a {@link EntryType#PAGE page}, the label of its chosen
+		 * alternative. Absent where nothing is chosen.
+		 */
+		string value;
 	}
 
 	/**

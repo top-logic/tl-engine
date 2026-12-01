@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.execution;
 
+import java.io.IOException;
+
 import junit.framework.Test;
 import junit.framework.TestCase;
 
@@ -91,6 +93,24 @@ public class TestRunFailure extends TestCase {
 		String message = RunFailure.message(new RuntimeException("Run failed", new TopLogicException(error)));
 
 		assertEquals(Resources.getInstance().getString(error), message);
+	}
+
+	/** A message for the user deeper in the cause chain is found as well. */
+	public void testDeeplyWrappedMessageIsTranslated() {
+		ResKey error = I18NConstants.ERROR_NO_PROVIDER_CONFIGURED;
+		RuntimeException failure = new RuntimeException("Run failed",
+			new IllegalStateException("Step failed", new TopLogicException(error)));
+
+		assertEquals(Resources.getInstance().getString(error), RunFailure.message(failure));
+		assertEquals(error, RunFailure.messageKey(failure));
+	}
+
+	/** A failure without a message for the user is told with the reason, not with its wrapper. */
+	public void testOtherFailureIsToldWithItsReason() {
+		RuntimeException failure = new RuntimeException(new IOException("Connection refused"));
+
+		assertEquals("Connection refused", RunFailure.message(failure));
+		assertNull(RunFailure.messageKey(failure));
 	}
 
 	/** A provider failure keeps the provider's words. */

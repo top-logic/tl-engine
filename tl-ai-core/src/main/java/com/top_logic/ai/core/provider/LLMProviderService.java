@@ -22,6 +22,7 @@ import java.util.function.Function;
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
@@ -518,7 +519,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 					return;
 				}
 				_catalogLoader = null;
-				_catalog = _catalog.withState(CatalogStatus.State.FAILED, failureDetail(ex));
+				_catalog = _catalog.withState(CatalogStatus.State.FAILED, ExceptionUtil.reason(ex));
 			}
 			return;
 		}
@@ -576,14 +577,6 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			result.put(entry.getKey(), new ResolvedModel(entry.getValue(), origin));
 		}
 		return result;
-	}
-
-	/**
-	 * The failure of loading the remote catalog, for {@link CatalogStatus#failure()}.
-	 */
-	private static String failureDetail(IOException ex) {
-		String message = ex.getMessage();
-		return message == null || message.isBlank() ? ex.getClass().getSimpleName() : message;
 	}
 
 	@Override

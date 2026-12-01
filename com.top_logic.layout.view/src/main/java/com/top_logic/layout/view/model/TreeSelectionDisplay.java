@@ -23,6 +23,7 @@ import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.Row;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.table.TableView;
 
 /**
  * The display of a tree whose selection a {@link TreeSelectionBinding} binds to a channel: it
@@ -72,11 +73,20 @@ public interface TreeSelectionDisplay {
 	 *
 	 * @param nodes
 	 *        The nodes to select, empty to select nothing.
-	 * @param reveal
-	 *        Whether to make the given nodes visible: the nodes above them are opened, and a
-	 *        display scrolling its nodes scrolls to them.
+	 * @param revealed
+	 *        The nodes among the given ones to make visible: the nodes above them are opened, and a
+	 *        display scrolling its nodes scrolls to the selection. Empty leaves every node closed
+	 *        that is closed, and a display scrolling its nodes where it is.
 	 */
-	void showSelection(Set<DefaultTreeUINode> nodes, boolean reveal);
+	void showSelection(Set<DefaultTreeUINode> nodes, Set<DefaultTreeUINode> revealed);
+
+	/**
+	 * Whether the display shows the given node: the nodes above it are open.
+	 *
+	 * @param node
+	 *        A node of the tree displayed now.
+	 */
+	boolean isRevealed(DefaultTreeUINode node);
 
 	/**
 	 * Registers a listener for every change of the selection.
@@ -106,11 +116,9 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
-			public void showSelection(Set<DefaultTreeUINode> nodes, boolean reveal) {
-				if (reveal) {
-					for (DefaultTreeUINode node : nodes) {
-						TreeNodes.revealNode(node);
-					}
+			public void showSelection(Set<DefaultTreeUINode> nodes, Set<DefaultTreeUINode> revealed) {
+				for (DefaultTreeUINode node : revealed) {
+					TreeNodes.revealNode(node);
 				}
 				selectionModel.setSelection(nodes);
 
@@ -118,6 +126,11 @@ public interface TreeSelectionDisplay {
 				// control's own command handlers, this change is made on the models directly, so
 				// the control's visible node state has to be rebuilt explicitly.
 				tree.updateVisibleState();
+			}
+
+			@Override
+			public boolean isRevealed(DefaultTreeUINode node) {
+				return TreeNodes.isRevealed(node);
 			}
 
 			@Override
@@ -156,15 +169,27 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
-			public void showSelection(Set<DefaultTreeUINode> nodes, boolean reveal) {
+			public void showSelection(Set<DefaultTreeUINode> nodes, Set<DefaultTreeUINode> revealed) {
 				Set<Object> keys = businessObjects(nodes);
-				if (reveal) {
-					table.expandRows(ancestorKeys(nodes));
+				if (!revealed.isEmpty()) {
+					table.expandRows(ancestorKeys(revealed));
 				} else if (keys.equals(table.getSelectedKeys())) {
 					// Selecting the rows again would scroll the table back to them.
 					return;
 				}
 				table.selectRows(keys);
+			}
+
+			@Override
+			public boolean isRevealed(DefaultTreeUINode node) {
+				Object key = TLTreeModelUtil.getInnerBusinessObject(node);
+				TableView<?> view = table.getView();
+				for (Row<?> row : view.rows(0, view.rowCount())) {
+					if (key.equals(row.key())) {
+						return true;
+					}
+				}
+				return false;
 			}
 
 			@Override
@@ -262,8 +287,13 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
-			public void showSelection(Set<DefaultTreeUINode> nodes, boolean reveal) {
-				display.showSelection(nodes, reveal);
+			public void showSelection(Set<DefaultTreeUINode> nodes, Set<DefaultTreeUINode> revealed) {
+				display.showSelection(nodes, revealed);
+			}
+
+			@Override
+			public boolean isRevealed(DefaultTreeUINode node) {
+				return display.isRevealed(node);
 			}
 
 			@Override

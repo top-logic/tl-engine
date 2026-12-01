@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.sched;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -14,9 +15,11 @@ import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatProcessor.ChatRunOptions;
 import com.top_logic.ai.chat.layout.ChatProcessor.SendResult;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.view.ChatViewBinding;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -96,6 +99,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		/** @see #getPromptExpression() */
 		String PROMPT_EXPRESSION = "prompt-expression";
 
+		/** @see #getSubjectExpression() */
+		String SUBJECT_EXPRESSION = "subject-expression";
+
 		/** @see #getRunAs() */
 		String RUN_AS = "run-as";
 
@@ -150,6 +156,25 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		@Name(PROMPT_EXPRESSION)
 		@Nullable
 		Expr getPromptExpression();
+
+		/**
+		 * TL-Script computing the object the run is about, evaluated at the start of every run.
+		 *
+		 * <p>
+		 * For a task about one object - "summarise the week of this project". The agent reads the
+		 * object in the environment block of its run, as the line {@code - Subject:} with the
+		 * identity of the object. The object reaches the run only if the {@code run-as} account may
+		 * read it. The recorded chat session gets no subject.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression takes no arguments. Its result is one object, or nothing for a run without
+		 * a subject. Any other result ends the run with an error, as an expression that fails does.
+		 * </p>
+		 */
+		@Name(SUBJECT_EXPRESSION)
+		@Nullable
+		Expr getSubjectExpression();
 
 		/**
 		 * Login name of the account the run acts as.
@@ -233,6 +258,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	/** The compiled {@link Config#getPromptExpression()}, or <code>null</code> if none is configured. */
 	private final QueryExecutor _promptExpression;
 
+	/** The compiled {@link Config#getSubjectExpression()}, or <code>null</code> if none is configured. */
+	private final QueryExecutor _subjectExpression;
+
 	/** Creates an {@link AgentTask} from configuration. */
 	@CalledByReflection
 	public AgentTask(InstantiationContext context, Config config) {
@@ -257,6 +285,13 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 				// the run's own security context.
 				_promptExpression.disableSecurity();
 			}
+		}
+		Expr subjectExpression = config.getSubjectExpression();
+		_subjectExpression = subjectExpression == null ? null : QueryExecutor.compile(subjectExpression);
+		if (_subjectExpression != null) {
+			// Like the prompt, the subject is named by the task itself. Whether the run may read it
+			// is decided where the run's security context is built, with the run-as account's rights.
+			_subjectExpression.disableSecurity();
 		}
 	}
 
@@ -333,7 +368,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			Logger.error("Task '" + getName() + "': computing the prompt failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
-				I18NConstants.PROMPT_FAILED__MESSAGE.fill(message(ex)), ex);
+				I18NConstants.PROMPT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
 			return;
 		}
 		if (isEmpty(prompt)) {
@@ -341,13 +376,33 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			getLog().taskEnded(ResultType.FAILURE, I18NConstants.PROMPT_EMPTY);
 			return;
 		}
+		Object computedSubject;
+		try {
+			computedSubject = computedSubject();
+		} catch (RuntimeException ex) {
+			Logger.error("Task '" + getName() + "': computing the subject failed: " + ex.getMessage(), ex,
+				AgentTask.class);
+			getLog().taskEnded(ResultType.ERROR,
+				I18NConstants.SUBJECT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
+			return;
+		}
+		TLObject subject = ChatViewBinding.singleObject(computedSubject);
+		if (subject == null && !isNothing(computedSubject)) {
+			Logger.error("Task '" + getName() + "': the subject expression computed no single object.",
+				AgentTask.class);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.SUBJECT_NOT_ONE_OBJECT);
+			return;
+		}
 
 		if (getConfig().isRecordSession() && !openSession(tracker, account)) {
 			return;
 		}
 
+		// The subject travels with the message and never goes onto the session: a task that records no
+		// session has its subject too, and a role rule over the subject of a session would open the
+		// transcript of a run that acts as the run-as account to each reader of the object.
 		SendResult sent = ChatProcessor.sendMessage(tracker, subSession, account.getName(), prompt, null,
-			new ChatRunOptions(getConfig().getAgent(), null, false, List.of()));
+			new ChatRunOptions(getConfig().getAgent(), null, false, List.of(), null, subject));
 		if (sent.isBusy()) {
 			Logger.info("Task '" + getName() + "' skipped: its chat session is already processing.",
 				AgentTask.class);
@@ -463,7 +518,14 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		if (error != null) {
 			Logger.error("Task '" + getName() + "': the agent run failed: " + error.getMessage(), error,
 				AgentTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.RUN_FAILED__MESSAGE.fill(message(error)), error);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.RUN_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(error)), error);
+			return;
+		}
+		// The run ended by itself, but because it was told to: aiAgentRunCancel or the stop command of
+		// the agent activity monitor set its cancel marker, or a window of the account stopped it.
+		if (state != null && state.getCancellationToken().isCancelled()) {
+			Logger.info("Task '" + getName() + "': its agent run was cancelled.", AgentTask.class);
+			getLog().taskEnded(ResultType.CANCELED, I18NConstants.RUN_CANCELLED);
 			return;
 		}
 		Logger.info("Task '" + getName() + "' finished its agent run.", AgentTask.class);
@@ -503,15 +565,23 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		return computed == null ? null : computed.toString();
 	}
 
+	/**
+	 * The result of the configured subject expression evaluated now, or <code>null</code> when none
+	 * is configured.
+	 */
+	private Object computedSubject() {
+		return _subjectExpression == null ? null : _subjectExpression.execute();
+	}
+
+	/** Whether a computed subject names no object at all, which is a run without a subject. */
+	private static boolean isNothing(Object computed) {
+		return computed == null || computed instanceof Collection<?> none && none.isEmpty();
+	}
+
 	/** The title the recorded session is created with. */
 	private String sessionTitle() {
 		String configured = getConfig().getSessionTitle();
 		return isEmpty(configured) ? getName() : configured;
-	}
-
-	private static String message(Throwable ex) {
-		String message = ex.getMessage();
-		return message == null || message.isEmpty() ? ex.getClass().getSimpleName() : message;
 	}
 
 	private static boolean isEmpty(String value) {

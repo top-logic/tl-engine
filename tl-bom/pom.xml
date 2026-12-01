@@ -76,7 +76,7 @@
 		<jetty.version>12.1.15</jetty.version>
 		<poi.version>5.5.1</poi.version>
 		<kafka.version>3.9.2</kafka.version>
-		<zookeeper.version>3.9.7</zookeeper.version>
+		<zookeeper.version>3.10.0</zookeeper.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<log4j.version>2.26.1</log4j.version>
 		<fasterxml.version>2.23.0</fasterxml.version>
@@ -1136,7 +1136,7 @@
 			<dependency>
 				<groupId>com.github.librepdf</groupId>
 				<artifactId>openpdf</artifactId>
-				<version>1.4.2</version>
+				<version>1.4.3</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -1638,7 +1638,7 @@
 			<dependency>
 				<groupId>com.nimbusds</groupId>
 				<artifactId>nimbus-jose-jwt</artifactId>
-				<version>10.10</version>
+				<version>10.11</version>
 			</dependency>
 			<dependency>
 				<groupId>net.minidev</groupId>

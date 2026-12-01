@@ -86,6 +86,41 @@ public class TestPageCommandSource extends TestCase {
 			"Plain-cmd"), shape(items));
 	}
 
+	/**
+	 * The sources come first, the groups follow them, the commands of the element close the menu,
+	 * each set off by a separator.
+	 */
+	public void testSourcesComeBeforeGroupsBeforeCommands() throws Exception {
+		List<MenuEntry> items = open("""
+				<commands>
+					<generic-command name="leave"><label><en>Leave</en></label></generic-command>
+				</commands>
+				<groups>
+					<group id="account">
+						<generic-command name="settings"><label><en>Settings</en></label></generic-command>
+					</group>
+				</groups>
+				<command-sources>
+					<page>%s</page>
+					<page>%s</page>
+					%s
+				</command-sources>
+				""".formatted(SOURCE.formatted("Language"), SOURCE.formatted("Theme"), SOURCE.formatted("Plain")));
+
+		assertEquals(List.of(
+			"page page:0 Language=null",
+			"Language-cmd @page:0",
+			"page page:1 Theme=null",
+			"Theme-cmd @page:1",
+			"---",
+			"# Plain",
+			"Plain-cmd",
+			"---",
+			"Settings",
+			"---",
+			"Leave"), shape(items));
+	}
+
 	/** The row that opens a page carries the icon of the page; a page without one has none. */
 	public void testTheRowOfAPageCarriesItsIcon() throws Exception {
 		List<MenuEntry> items = open("""

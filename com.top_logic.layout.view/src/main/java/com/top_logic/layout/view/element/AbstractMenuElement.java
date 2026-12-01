@@ -103,8 +103,8 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 * by its label where it has one.
 		 *
 		 * <p>
-		 * The entries declared in {@link #getCommands()} are the first group; these follow it, and
-		 * the {@link #getCommandSources() sources} follow them. A group none of whose entries are
+		 * The {@link #getCommandSources() sources} come first, these groups follow them, and the
+		 * entries declared in {@link #getCommands()} close the menu. A group none of whose entries are
 		 * currently available is left out together with its separator and heading, so a menu never
 		 * opens on a dividing line with nothing beneath it.
 		 * </p>
@@ -182,8 +182,9 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 * runtime.
 		 *
 		 * <p>
-		 * Their entries follow the ones declared in {@link #getCommands()}, each source's in the
-		 * order it supplies them. A {@link PageCommandSource page} shows the entries of its sources
+		 * Their entries come first in the menu, before the {@link #getGroups() groups} and the ones
+		 * declared in {@link #getCommands()}, each source's in the order it supplies them. A
+		 * {@link PageCommandSource page} shows the entries of its sources
 		 * behind one row of the menu instead.
 		 * </p>
 		 */
@@ -269,21 +270,13 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		Supplier<Object> targetSupplier = () -> targetChannel.get();
 
 		// One contribution per group of entries, because the opener draws a separator between
-		// contributions and heads each labelled one: the commands written in the view are one
-		// group, each configured group is another, and so is each source; the sources of a page
-		// are contributions of one page. A group that currently
+		// contributions and heads each labelled one: each source is one (the sources of a page
+		// are contributions of one page), each configured group is another, and the commands
+		// written in the view close the menu. A group that currently
 		// offers nothing is skipped along with its separator and heading. Headings are resolved
 		// here, per rendering, in the language of the session being served.
 		List<ContextMenuContribution> contributions =
 			new ArrayList<>(1 + _groups.size() + _commandSources.size());
-		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
-
-		List<ViewCommandModel> groupModels = new ArrayList<>();
-		for (Group group : _groups) {
-			List<ViewCommandModel> models = group.buildModels(context);
-			groupModels.addAll(models);
-			contributions.add(new ContextMenuContribution(setter, menuCommands(models), heading(group._label)));
-		}
 
 		for (ViewCommandSource source : _commandSources) {
 			if (source instanceof PageCommandSource pageSource) {
@@ -298,6 +291,15 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 					new ContextMenuContribution(setter, source.getCommands(context), heading(source.getLabel())));
 			}
 		}
+
+		List<ViewCommandModel> groupModels = new ArrayList<>();
+		for (Group group : _groups) {
+			List<ViewCommandModel> models = group.buildModels(context);
+			groupModels.addAll(models);
+			contributions.add(new ContextMenuContribution(setter, menuCommands(models), heading(group._label)));
+		}
+
+		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
 
 		MenuRegionControl region = new MenuRegionControl(context, content, contributions, targetSupplier,
 			opener, getTrigger(), hideWhileEmpty());

@@ -89,8 +89,8 @@
 			<!--
 				The children are the trigger, the commands are the entries.
 				
-				Leaving the session is the first group, everything about the account that stays
-				logged in follows after a separator.
+				The preferences come first, then what the account offers, and leaving the session
+				closes the menu.
 			-->
 			<menu id="account-menu">
 				<avatar input="accountName"/>
@@ -102,9 +102,9 @@
 
 				<commands>
 					<!--
-						Leaving comes first. It is the one entry a user looks for rather than browses
-						to, and the only one whose position should never depend on what a module
-						contributed below it.
+						Leaving comes last. Declared as a command of the menu it stays behind every group,
+						also behind the ones a module contributes without a position, and it is not the
+						entry the keyboard lands on when the menu opens.
 					-->
 					<logout-command image="css:bi bi-box-arrow-right">
 						<label>

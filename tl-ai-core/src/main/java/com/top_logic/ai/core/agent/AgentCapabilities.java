@@ -20,7 +20,6 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.security.DeclaredTypeAccess;
-import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
@@ -249,7 +248,7 @@ public class AgentCapabilities {
 	 *        The run's security context.
 	 */
 	public AgentCapabilities(Function<String, Tool> toolResolver, SecurityContext security) {
-		this(toolResolver, security, deployed(security.modelSecurity()));
+		this(toolResolver, security, deployed(security));
 	}
 
 	/**
@@ -289,25 +288,26 @@ public class AgentCapabilities {
 	}
 
 	/**
-	 * The graph of the running deployment, as the given reader knows it.
+	 * The graph of the running deployment, as the given run knows it.
 	 *
-	 * @param reader
-	 *        The model rights of the run. A stored agent or skill that the reader may not read is not
-	 *        part of the graph, so a delegate, a subagent or a skill of that name is unknown, the same
-	 *        as a name that nothing has.
-	 * @see AgentDefinitionQuery#findAgentByName(String, ModelSecurity)
+	 * @param run
+	 *        The security context of the run. A stored agent or skill that its model rights may not
+	 *        read, or that a run of an agent account does not know, is not part of the graph, so a
+	 *        delegate, a subagent or a skill of that name is unknown, the same as a name that nothing
+	 *        has.
+	 * @see AgentDefinitionQuery#findAgentByName(String, SecurityContext)
 	 */
-	private static AgentGraph deployed(ModelSecurity reader) {
+	private static AgentGraph deployed(SecurityContext run) {
 		return new AgentGraph() {
 
 			@Override
 			public AgentDefinition agent(String name) {
-				return AgentDefinitionQuery.getInstance().findAgentByName(name, reader);
+				return AgentDefinitionQuery.getInstance().findAgentByName(name, run);
 			}
 
 			@Override
 			public SkillDefinition skill(String name) {
-				return AgentDefinitionQuery.getInstance().findSkillByName(name, reader);
+				return AgentDefinitionQuery.getInstance().findSkillByName(name, run);
 			}
 
 			@Override

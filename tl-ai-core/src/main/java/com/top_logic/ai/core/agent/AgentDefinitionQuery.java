@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -25,6 +26,8 @@ import com.top_logic.ai.core.model.impl.AgentBase;
 import com.top_logic.ai.core.model.impl.SkillBase;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.SecurityContextFactory;
 
 /**
  * Unified resolution layer for agent and skill definitions.
@@ -52,6 +55,15 @@ import com.top_logic.ai.core.security.ModelSecurity;
  * an administrator changes a stored agent that links an agent account
  * ({@link AgentWithAccountAdministratorOnly}), so the agents that remain are those that an
  * administrator controls.
+ * </p>
+ *
+ * <p>
+ * A run is a run of an agent account when the account of its principal is an agent account
+ * ({@link RunPrincipal#account()}). A run asks with its {@link SecurityContext}, so that its
+ * principal decides this and not the class of its model rights: a {@link SecurityContextFactory} of
+ * the application may wrap the model rights of a run, and a run of an agent account must not know
+ * more for that reason. A lookup with model rights alone decides it from the account of a
+ * {@link ModelAccessRightsSecurity}, and a reader of another class is no run of an agent account.
  * </p>
  *
  * <p>
@@ -109,8 +121,30 @@ public class AgentDefinitionQuery {
 	 *         this name.
 	 */
 	public AgentDefinition findAgentByName(String name, ModelSecurity reader) {
+		return lookUpAgent(name, reader, accountOf(reader));
+	}
+
+	/**
+	 * Finds an agent definition by name for the given run, using layered lookup (KB first, then
+	 * config).
+	 *
+	 * @param name
+	 *        The agent name.
+	 * @param run
+	 *        The security context of the run the answer is for. A stored agent that its model rights
+	 *        may not read is unknown, and so is a stored agent that a run of an agent account does not
+	 *        know: the configured agent of the same name answers in its place, if there is one.
+	 * @return The merged {@link AgentDefinition}, or {@code null} if the run knows no agent of this
+	 *         name.
+	 */
+	@FrameworkInternal
+	public AgentDefinition findAgentByName(String name, SecurityContext run) {
+		return lookUpAgent(name, run.modelSecurity(), runAccount(run));
+	}
+
+	private AgentDefinition lookUpAgent(String name, ModelSecurity reader, Person runAccount) {
 		Agent kbAgent = findStoredAgent(name, reader);
-		if (kbAgent != null && knows(reader, kbAgent)) {
+		if (kbAgent != null && knows(runAccount, kbAgent)) {
 			AgentSource source = hasConfigAgent(name) ? AgentSource.KB_OVERRIDE : AgentSource.KB;
 			return toAgentDefinition(kbAgent, source);
 		}
@@ -144,6 +178,24 @@ public class AgentDefinitionQuery {
 	 * @see #findAgentByName(String, ModelSecurity)
 	 */
 	public Collection<AgentDefinition> getAllAgents(ModelSecurity reader) {
+		return allAgents(reader, accountOf(reader));
+	}
+
+	/**
+	 * All agent definitions the given run knows, merged from config and KB, with KB overriding
+	 * config by name.
+	 *
+	 * @param run
+	 *        The security context of the run the answer is for. A stored agent that its model rights
+	 *        may not read, or that a run of an agent account does not know, is left out.
+	 * @see #findAgentByName(String, SecurityContext)
+	 */
+	@FrameworkInternal
+	public Collection<AgentDefinition> getAllAgents(SecurityContext run) {
+		return allAgents(run.modelSecurity(), runAccount(run));
+	}
+
+	private Collection<AgentDefinition> allAgents(ModelSecurity reader, Person runAccount) {
 		Map<String, AgentDefinition> result = new LinkedHashMap<>();
 
 		if (isConfigServiceActive()) {
@@ -151,7 +203,7 @@ public class AgentDefinitionQuery {
 		}
 
 		for (Agent kbAgent : reader.filterReadable(getAllKBAgents())) {
-			if (!knows(reader, kbAgent)) {
+			if (!knows(runAccount, kbAgent)) {
 				continue;
 			}
 			String name = kbAgent.getName();
@@ -192,8 +244,30 @@ public class AgentDefinitionQuery {
 	 *         this name.
 	 */
 	public SkillDefinition findSkillByName(String name, ModelSecurity reader) {
+		return lookUpSkill(name, reader, accountOf(reader));
+	}
+
+	/**
+	 * Finds a skill definition by name for the given run, using layered lookup (KB first, then
+	 * config).
+	 *
+	 * @param name
+	 *        The skill name.
+	 * @param run
+	 *        The security context of the run the answer is for. A stored skill that its model rights
+	 *        may not read is unknown, and a run of an agent account knows no stored skill: the
+	 *        configured skill of the same name answers in its place, if there is one.
+	 * @return The merged {@link SkillDefinition}, or {@code null} if the run knows no skill of this
+	 *         name.
+	 */
+	@FrameworkInternal
+	public SkillDefinition findSkillByName(String name, SecurityContext run) {
+		return lookUpSkill(name, run.modelSecurity(), runAccount(run));
+	}
+
+	private SkillDefinition lookUpSkill(String name, ModelSecurity reader, Person runAccount) {
 		Skill kbSkill = findStoredSkill(name, reader);
-		if (kbSkill != null && knows(reader, kbSkill)) {
+		if (kbSkill != null && knows(runAccount, kbSkill)) {
 			AgentSource source = hasConfigSkill(name) ? AgentSource.KB_OVERRIDE : AgentSource.KB;
 			return toSkillDefinition(kbSkill, source);
 		}
@@ -233,8 +307,9 @@ public class AgentDefinitionQuery {
 			result.putAll(getConfigService().getAllConfigSkills());
 		}
 
+		Person runAccount = accountOf(reader);
 		for (Skill kbSkill : reader.filterReadable(getAllKBSkills())) {
-			if (!knows(reader, kbSkill)) {
+			if (!knows(runAccount, kbSkill)) {
 				continue;
 			}
 			String name = kbSkill.getName();
@@ -330,7 +405,8 @@ public class AgentDefinitionQuery {
 	}
 
 	/**
-	 * Whether the given reader takes the given stored record into account, which it may read.
+	 * Whether a run of the given account takes the given stored record into account, which it may
+	 * read.
 	 *
 	 * <p>
 	 * The run of an agent account knows no stored skill and, of the stored agents, only those that
@@ -338,13 +414,30 @@ public class AgentDefinitionQuery {
 	 * {@link #findStoredAgent(String, ModelSecurity)} and {@link #findStoredSkill(String, ModelSecurity)}
 	 * do not ask this: they find the record to change, and the rights to change it decide there.
 	 * </p>
+	 *
+	 * @param runAccount
+	 *        The account of the run, or <code>null</code> for an answer that is for no run of an
+	 *        account.
 	 */
-	private static boolean knows(ModelSecurity reader, TLObject record) {
-		Person account = reader instanceof ModelAccessRightsSecurity rights ? rights.person() : null;
-		if (account == null || !account.isAgentAccount()) {
+	private static boolean knows(Person runAccount, TLObject record) {
+		if (runAccount == null || !runAccount.isAgentAccount()) {
 			return true;
 		}
-		return record instanceof Agent agent && account.equals(agent.getAccount());
+		return record instanceof Agent agent && runAccount.equals(agent.getAccount());
+	}
+
+	/**
+	 * The account of the given run: the account of its principal. A context that names no principal
+	 * is a test seam; its model rights name the account.
+	 */
+	private static Person runAccount(SecurityContext run) {
+		RunPrincipal principal = run.principal();
+		return principal != null ? principal.account() : accountOf(run.modelSecurity());
+	}
+
+	/** The account whose model rights the given reader checks, or <code>null</code> if it names none. */
+	private static Person accountOf(ModelSecurity reader) {
+		return reader instanceof ModelAccessRightsSecurity rights ? rights.person() : null;
 	}
 
 	private static <T extends TLObject> T readable(T record, ModelSecurity reader) {

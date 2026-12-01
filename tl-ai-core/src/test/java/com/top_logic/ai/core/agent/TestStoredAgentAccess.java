@@ -25,6 +25,9 @@ import com.top_logic.ai.core.model.Skill;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.tools.authoring.AgentAuthoringTool;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.base.services.InitialGroupManager;
@@ -465,6 +468,26 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The run of an agent account knows less also when a factory of the application wraps the model
+	 * rights of the run: the principal of the run decides that it is a run of an agent account, not
+	 * the class of its model rights.
+	 */
+	public void testAWrappedReaderOfAnAgentAccountKnowsLess() {
+		Person agentAccount = newAgentAccount("stored-access-wrapped-reader", true);
+		try {
+			AgentCapabilities.AgentGraph graph = AgentCapabilities.forRun(runWithWrappedRights(agentAccount)).graph();
+
+			assertNull("A stored skill is unknown to the run.", graph.skill(STORED_SKILL));
+			assertNull("A stored agent that does not link the account is unknown to the run.",
+				graph.agent(STORED_AGENT));
+			assertNotNull(graph.skill(CONFIGURED_SKILL));
+			assertNotNull(graph.agent(CONFIGURED_AGENT));
+		} finally {
+			deleteAccount(agentAccount);
+		}
+	}
+
 	/** The tool hands out an attribute only where the run may read it. */
 	public void testTheToolAnswersOnlyTheReadableAttributes() {
 		AgentAuthoringTool tool = new AgentAuthoringTool();
@@ -592,6 +615,26 @@ public class TestStoredAgentAccess extends BasicTestCase {
 			}
 		});
 		return account;
+	}
+
+	/**
+	 * The context of a scheduled run of the given account, whose model rights a factory of the
+	 * application wrapped, as {@link SecurityContextProxy} allows.
+	 */
+	private static SecurityContext runWithWrappedRights(Person account) {
+		RunPrincipal principal = new RunPrincipal(account, RunEntryPoint.SCHEDULED, true);
+		ModelSecurity wrapped = new Narrowed(rights(account), false, false, null);
+		return new SecurityContextProxy(SecurityContext.UNRESTRICTED) {
+			@Override
+			public RunPrincipal principal() {
+				return principal;
+			}
+
+			@Override
+			public ModelSecurity modelSecurity() {
+				return wrapped;
+			}
+		};
 	}
 
 	/** Removes the links of the stored agents to the given account, and the account. */

@@ -237,7 +237,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// The run's own model rights: a stored agent the account may not read is unknown to it, and
 		// the answer is the same as for a name that nothing has.
 		AgentDefinition agentDef =
-			AgentDefinitionQuery.getInstance().findAgentByName(name, context.security().modelSecurity());
+			AgentDefinitionQuery.getInstance().findAgentByName(name, context.security());
 		if (agentDef == null) {
 			throw new RuntimeException(
 				"No agent found with name '" + name + "'.");
@@ -702,7 +702,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	public AgentLoop buildAgentLoop(String name, SecurityContext security) {
 		// A delegate the account may not read is unknown, exactly like a name that nothing has.
 		AgentDefinition agentDef =
-			AgentDefinitionQuery.getInstance().findAgentByName(name, security.modelSecurity());
+			AgentDefinitionQuery.getInstance().findAgentByName(name, security);
 		if (agentDef == null) {
 			throw new IllegalArgumentException("No agent found with name: " + name);
 		}
@@ -749,7 +749,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	@Override
 	public AgentLoop buildSubagentLoop(String name, SecurityContext security) {
 		AgentDefinition agentDef =
-			AgentDefinitionQuery.getInstance().findAgentByName(name, security.modelSecurity());
+			AgentDefinitionQuery.getInstance().findAgentByName(name, security);
 		if (agentDef == null) {
 			throw new IllegalArgumentException("No agent found with name: " + name);
 		}

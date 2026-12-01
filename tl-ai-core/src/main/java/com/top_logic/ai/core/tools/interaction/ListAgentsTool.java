@@ -93,7 +93,7 @@ public class ListAgentsTool implements Tool {
 		SecurityContext security = security(context);
 		// Only the agents the run's account may read: a stored agent it may not read is unknown to it.
 		Collection<AgentDefinition> agents =
-			AgentDefinitionQuery.getInstance().getAllAgents(security.modelSecurity());
+			AgentDefinitionQuery.getInstance().getAllAgents(security);
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
 
 		StringBuilder json = new StringBuilder("[");

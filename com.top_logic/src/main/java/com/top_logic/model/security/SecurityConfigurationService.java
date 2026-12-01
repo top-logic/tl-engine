@@ -335,10 +335,9 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		 * then decide the delegated operations as well, together with the access parents.
 		 * </p>
 		 * <p>
-		 * Without a setting the type inherits the setting of its generalizations; without one, a
-		 * composition part without a role rule, without a role parent rule and without marks
-		 * delegates to its container by default. The specializations of the type inherit the
-		 * setting unless they have one of their own.
+		 * Without a setting the type inherits the setting of its generalizations; without one, the
+		 * type decides for itself, even when a composition holds its objects. The specializations
+		 * of the type inherit the setting unless they have one of their own.
 		 * </p>
 		 *
 		 * @see ContainerAccessParent
@@ -1382,8 +1381,7 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * Resolves the configured access parent of the given type and enters it into the given map.
 	 * <p>
 	 * A type {@link SelfAccessParent deciding for itself} is entered as <code>null</code>, which also
-	 * switches off the default of a composition part and an access parent inherited from a
-	 * generalization. A definition restricted to some operations is entered as
+	 * switches off an access parent inherited from a generalization. A definition restricted to some operations is entered as
 	 * {@link RestrictedRelation}. An unusable setting is reported and not entered.
 	 * </p>
 	 *
@@ -1595,22 +1593,13 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
-	 * @implNote The configured access parents are resolved once at startup, the default of a
-	 *           composition part is decided per call: whether a rule delivers a role on the type is
-	 *           answered by the {@link AccessManager}, which is loaded after this service and may be
-	 *           reloaded independently of it.
+	 * @implNote The configured access parents are resolved once at startup. A type without a
+	 *           setting of its own or of its generalizations decides for itself, a composition part
+	 *           as well.
 	 */
 	@Override
 	public AccessParentFunction getAccessParent(TLClass type) {
-		TypeEntry entry = entry(type);
-		if (entry._hasAccessParent) {
-			return entry._accessParent;
-		}
-		if (!entry._containerTypes.isEmpty() && entry._withoutSecurity.isEmpty() && entry._internal.isEmpty()
-			&& !accessManager().hasRoleSource(type)) {
-			return ContainerRelation.DEFAULT;
-		}
-		return null;
+		return entry(type)._accessParent;
 	}
 
 	/**

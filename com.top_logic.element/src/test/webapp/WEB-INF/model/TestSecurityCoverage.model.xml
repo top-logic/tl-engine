@@ -28,7 +28,7 @@
 					</attributes>
 				</class>
 
-				<!-- Composition part without any definition: delegates to its container by default. -->
+				<!-- Composition part with its container as access parent. -->
 				<class name="PartOfCovered">
 					<attributes>
 						<property name="name"
@@ -42,7 +42,7 @@
 					</attributes>
 				</class>
 
-				<!-- Composition part of a composition part: delegates along the chain of containers. -->
+				<!-- Composition part of a composition part with its container as access parent: delegates along the chain of containers. -->
 				<class name="SubPart"/>
 
 				<!--
@@ -237,7 +237,7 @@
 
 				<!--
 					Grants an operation of its own, which another declared operation is implied by.
-					Holds parts deciding by their container by default.
+					Holds parts deciding by their container.
 				-->
 				<class name="GrantedOperation">
 					<attributes>
@@ -254,7 +254,7 @@
 					</attributes>
 				</class>
 
-				<!-- Contained in a GrantedOperation: delegates to its container by default. -->
+				<!-- Contained in a GrantedOperation, with its container as access parent. -->
 				<class name="PartOfGranted"/>
 
 				<!-- Contained in a GrantedOperation: delegates to its container or to the related Covered. -->
@@ -275,10 +275,10 @@
 					</attributes>
 				</class>
 
-				<!-- Contained in one composition: delegates to its container by default. -->
+				<!-- Contained in one composition without an access parent: reported as without a role source. -->
 				<class name="SingleContained"/>
 
-				<!-- Contained in two compositions: delegates to whichever container holds it. -->
+				<!-- Contained in two compositions, with its container as access parent: delegates to whichever container holds it. -->
 				<class name="DoubleContained"/>
 
 				<class name="Container">

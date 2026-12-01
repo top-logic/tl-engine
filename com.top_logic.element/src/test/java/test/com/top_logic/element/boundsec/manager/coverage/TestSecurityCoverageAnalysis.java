@@ -313,21 +313,23 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		assertNotNull(finding.getMessage());
 	}
 
-	public void testCompositionPartDelegatesToContainerByDefault() {
+	public void testCompositionPartWithoutAccessParent() {
 		TypeCoverage coverage = coverage(SINGLE_CONTAINED);
-		assertEquals(coverage.toString(), CoverageStatus.DELEGATED, coverage.status());
-		assertTrue(coverage.toString(), coverage.findings().isEmpty());
-		AccessParentFunction parent = coverage.accessParent();
-		assertSame("A composition part without a role source has its container as access parent by default.",
-			ContainerRelation.DEFAULT, parent);
+		assertNull("A composition part has an access parent only by configuration.", coverage.accessParent());
+		assertEquals(coverage.toString(), CoverageStatus.INCOMPLETE, coverage.status());
+		assertEquals(Set.of(FindingKind.NO_ROLE_SOURCE, FindingKind.NO_READ_GRANT), findingKinds(coverage));
 		assertEquals(List.of(SINGLES_REFERENCE), qualifiedNames(coverage.containerReferences()));
+
+		CoverageFinding finding = singleFinding(coverage, FindingKind.NO_ROLE_SOURCE);
+		assertEquals("The finding names the compositions holding the type.",
+			I18NConstants.NO_ROLE_SOURCE_PART__TYPE_CONTAINERS.getKey(), finding.getMessage().plain().getKey());
 	}
 
 	public void testPartOfSeveralCompositionsDelegatesToContainer() {
 		TypeCoverage coverage = coverage(DOUBLE_CONTAINED);
 		assertEquals(coverage.toString(), CoverageStatus.DELEGATED, coverage.status());
 		assertSame("Several compositions are no ambiguity: the container holding the object decides.",
-			ContainerRelation.DEFAULT, coverage.accessParent());
+			ContainerRelation.ANY, coverage.accessParent());
 		assertEquals(List.of(DOUBLES_A_REFERENCE, DOUBLES_B_REFERENCE),
 			qualifiedNames(coverage.containerReferences()));
 	}
@@ -352,7 +354,6 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 	public void testConfiguredAccessParentBackwards() {
 		TypeCoverage coverage = coverage(EXPLICIT_PART);
 		ContainerRelation parent = (ContainerRelation) coverage.accessParent();
-		assertTrue(parent.configured());
 		assertEquals("A composition is navigated backwards to the container.", EXPLICIT_PARTS_REFERENCE,
 			TLModelUtil.qualifiedName(parent.composition()));
 

@@ -162,8 +162,7 @@ public interface ModelAccessRights {
 	 * access parent delegating every operation leaves the type no grants and no roles of its own.
 	 * An access parent {@link AccessParentFunction#getOperations() restricted} to some operations
 	 * leaves the other operations to the grants of the type and the roles held on the object
-	 * itself. A composition part gets its container as access parent by default, unless a rule
-	 * delivers a role on it or the configuration names another parent.
+	 * itself. A type has an access parent only by configuration, a composition part as well.
 	 * </p>
 	 * 
 	 * @param type

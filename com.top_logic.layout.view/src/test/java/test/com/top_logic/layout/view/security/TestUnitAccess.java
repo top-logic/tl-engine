@@ -220,11 +220,11 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Tests that a unit on a composition part decided by its container, the access parent it gets
-	 * by default, is offered when its operation is grantable on a type of the container, and hidden
+	 * Tests that a unit on a composition part decided by its container, configured as its access
+	 * parent, is offered when its operation is grantable on a type of the container, and hidden
 	 * when it is grantable on none.
 	 */
-	public void testDefaultContainerAccessParent() throws ConfigurationException {
+	public void testContainerAccessParent() throws ConfigurationException {
 		UnitAccess deleteMilestone = access(on(DELETE, MILESTONE));
 		UnitAccess deleteNote = access(on(DELETE, NOTE));
 		UnitAccess readNote = access(on(READ, NOTE));

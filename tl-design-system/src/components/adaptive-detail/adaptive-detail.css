@@ -2,10 +2,17 @@
    Auswahl/Detail entscheidet der Server (DisplayClass der AppShell). Kompakt steht über dem Inhalt die Breadcrumb des
    Pakets (tl-breadcrumb) in einer Leiste. Der Behälter ist der Anker des Detail-Drawers (tl-drawer--container) und
    beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht scrollen, auch nicht durch Fokus. Der Inhalt
-   hält je Kind eine begrenzte Region (tl-region) wie eine Fläche des Splits: sie hält ihr Kind auf die Höhe unter der
-   Leiste, ein höheres Panel rollt in seinem Rumpf. Kompakt bleibt die Auswahl hinter dem Detail stehen
-   (data-tl-state~="covered"): unsichtbar, aber mit ihrem Layout, damit jede Scrollposition darin erhalten bleibt. Beide
-   Regionen liegen in derselben Zelle. */
+   ist eine begrenzte Region (tl-region): kompakt ist ein füllendes Detail so hoch wie der Platz unter der Leiste und
+   scrollt in sich, wie in der Split-Fläche breit. Er beendet die Füllkette nicht: ein füllender Inhalt meldet sein
+   Füllen an den Behälter von <adaptive-detail>. Ein Detail, das nicht füllt, lässt <adaptive-detail> nicht füllen;
+   in einem Panel, das seinem Inhalt folgt, wird alles so hoch wie das Detail, und die begrenzte Region um die Ansicht
+   scrollt (in der Demo der Inhalt der Sidebar). overflow: auto statt hidden: wo der Behälter <adaptive-detail> eine
+   feste Höhe gibt, scrollt ein höherer Inhalt hier, statt abgeschnitten zu werden.
+   In der Zelle des Inhalts hat jedes Kind seine eigene Region (tl-adaptive-detail__pane), so teilen Auswahl und
+   Detail nie eine Scrollposition. Kompakt bleibt die Auswahl hinter dem Detail stehen (data-tl-state~="covered"), wie
+   ein verdeckter Rahmen des Kachelstapels: unsichtbar und nicht fokussierbar, auf die Box des Inhalts gelegt, damit
+   sie dessen Höhe nicht mitbestimmt; ihr Steuerbaum und jede Scrollposition darin bleiben erhalten. Ihr Füllen meldet
+   sie dann nicht (FillGate). */
 
 .tl-adaptive-detail {
   position: relative;
@@ -29,11 +36,10 @@
 }
 
 .tl-adaptive-detail__content {
-  display: grid;
+  position: relative;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+  overflow: auto;
 }
 
 .tl-adaptive-detail__pane {
@@ -43,5 +49,7 @@
 }
 
 .tl-adaptive-detail__pane[data-tl-state~="covered"] {
+  position: absolute;
+  inset: 0;
   visibility: hidden;
 }

@@ -228,20 +228,36 @@ public final class TurnContext {
 		if (text == null || text.isEmpty()) {
 			return "";
 		}
-		String oneLine = LINE_BREAK.matcher(text).replaceAll(" ");
-		Matcher matcher = BLOCK_TAG_IN_VALUE.matcher(oneLine);
-		if (!matcher.find()) {
-			return oneLine;
+		return escapeBlockTags(LINE_BREAK.matcher(text).replaceAll(" "));
+	}
+
+	/**
+	 * The text with the start of each tag of this block and of the environment block made harmless,
+	 * its lines kept.
+	 *
+	 * <p>
+	 * The half of {@link #flatten(String)} for a text that has more than one line and must neither
+	 * open nor close a block either: the instructions by subject type, which stand in the system
+	 * prompt in front of the environment block.
+	 * </p>
+	 */
+	static String escapeBlockTags(String text) {
+		if (text == null || text.isEmpty()) {
+			return "";
 		}
-		StringBuilder out = new StringBuilder(oneLine.length() + 8);
+		Matcher matcher = BLOCK_TAG_IN_VALUE.matcher(text);
+		if (!matcher.find()) {
+			return text;
+		}
+		StringBuilder out = new StringBuilder(text.length() + 8);
 		int copied = 0;
 		do {
-			out.append(oneLine, copied, matcher.start());
+			out.append(text, copied, matcher.start());
 			// Keep the matched text verbatim apart from its opening angle bracket.
-			out.append("&lt;").append(oneLine, matcher.start() + 1, matcher.end());
+			out.append("&lt;").append(text, matcher.start() + 1, matcher.end());
 			copied = matcher.end();
 		} while (matcher.find());
-		out.append(oneLine, copied, oneLine.length());
+		out.append(text, copied, text.length());
 		return out.toString();
 	}
 

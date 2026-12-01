@@ -128,3 +128,19 @@ export const FillProvider: React.FC<{ host: FillHost; children?: React.ReactNode
  */
 export const FillBarrier: React.FC<{ children?: React.ReactNode }> =
   ({ children }) => React.createElement(FillContext.Provider, { value: null }, children);
+
+/**
+ * Passes the fill request of the children rendered inside on to the enclosing container while it is open, and holds it
+ * back while it is closed, as a {@link FillBarrier} does.
+ *
+ * For a child that stays mounted while it is not displayed - a list kept behind the detail that covers it, so that it
+ * keeps its state: the covered child does not decide the height of its container, the displayed one does. Opening and
+ * closing keeps the children mounted, where exchanging a {@link FillProvider} for a {@link FillBarrier} would mount them
+ * anew.
+ *
+ * @param open Whether the fill request of the children reaches the enclosing container.
+ */
+export const FillGate: React.FC<{ open: boolean; children?: React.ReactNode }> = ({ open, children }) => {
+  const host = useContext(FillContext);
+  return React.createElement(FillContext.Provider, { value: open ? host : null }, children);
+};

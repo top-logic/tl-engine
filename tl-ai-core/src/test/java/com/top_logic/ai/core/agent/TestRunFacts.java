@@ -24,6 +24,7 @@ import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.ExprFormat;
@@ -129,10 +130,68 @@ public class TestRunFacts extends BasicTestCase {
 	public void testTheSubjectIsNotPutOnTheReadingList() {
 		ReadingList list = new ReadingList();
 		try (ReadingListBinding.Binding binding = ReadingListBinding.bind(list)) {
-			AgentFactory.runFacts(agent(), PersonManager.getManager().getRoot());
+			AgentFactory.runFacts(agent(), PersonManager.getManager().getRoot(), List.of());
 		}
 
 		assertEquals(List.of(), list.sources());
+	}
+
+	/**
+	 * A fact of the agent whose value is empty gives no line: the line tells the model nothing and
+	 * costs tokens on every request.
+	 */
+	public void testAFactWithAnEmptyValueGivesNoLine() throws ConfigurationException {
+		AgentFact empty = new AgentFact("Empty", true, ExprFormat.INSTANCE.getValue("value", "''"));
+		AgentFact nothing = new AgentFact("Nothing", true, ExprFormat.INSTANCE.getValue("value", "null"));
+
+		assertEquals(List.of(), AgentFactory.runFacts(agentWith(empty, nothing), null, List.of()));
+	}
+
+	/** A fact of the agent that fails gives no line, and the run goes on. */
+	public void testAFactThatFailsGivesNoLine() throws ConfigurationException {
+		AgentFact broken = new AgentFact("Broken", true, ExprFormat.INSTANCE.getValue("value", "throw('boom')"));
+		AgentFact tenant = new AgentFact("Tenant", true, ExprFormat.INSTANCE.getValue("value", "'ACME'"));
+
+		assertEquals(List.of(new EnvironmentFact("Tenant", "ACME", true)),
+			AgentFactory.runFacts(agentWith(broken, tenant), null, List.of()));
+	}
+
+	/**
+	 * A run about an object gets the facts that the application states for the type of the object,
+	 * right after the subject line.
+	 */
+	public void testARunAboutAnObjectGetsTheFactsOfItsType() throws ConfigurationException {
+		TLObject subject = PersonManager.getManager().getRoot();
+		AgentApplicationService service = new AgentApplicationService(
+			new DefaultInstantiationContext(TestRunFacts.class),
+			ServiceConfigFixture.read(AgentApplicationService.class,
+				ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
+					<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+						<subject-types>
+							<subject-type type="tl.accounts:Person">
+								<fact name="Login">
+									<value>p -> $p.get(`tl.accounts:Person#name`)</value>
+								</fact>
+							</subject-type>
+						</subject-types>
+					</instance>""")));
+		service.startUp();
+		try {
+			String block = blockAbout(subject, agent());
+
+			List<String> factLines =
+				Stream.of(block.split("\\R", -1)).filter(line -> line.startsWith("- ")).toList();
+			assertEquals(block, List.of(
+				"- " + AgentFactory.SUBJECT_FACT + ": " + ReadFilter.identityJson(subject),
+				"- Login: root"), factLines);
+		} finally {
+			service.shutDown();
+		}
+	}
+
+	private static AgentDefinition agentWith(AgentFact... facts) {
+		return new AgentDefinition("TestAgent", null, "d", null, "", List.of(), List.of(), List.of(),
+			List.of(), AgentSource.CONFIG, List.of(facts), false);
 	}
 
 	/** A run without a subject gets the block it got before there was one. */
@@ -154,21 +213,22 @@ public class TestRunFacts extends BasicTestCase {
 	 */
 	private static String blockAbout(TLObject subject, AgentDefinition agent, EnvironmentFact... pageFacts) {
 		try (RunFactsBinding.Binding binding = RunFactsBinding.bind(List.of(pageFacts))) {
-			return RunEnvironment.compose(null, agent.name(), "test-model", AgentFactory.runFacts(agent, subject))
+			return RunEnvironment.compose(null, agent.name(), "test-model",
+				AgentFactory.runFacts(agent, subject, AgentFactory.subjectKnowledge(agent, subject).facts()))
 				.block();
 		}
 	}
 
 	/** A headless run of an agent that states nothing is told nothing by the page either. */
 	public void testAHeadlessRunHasNoPageFacts() {
-		assertEquals(List.of(), AgentFactory.runFacts(agent(), null));
+		assertEquals(List.of(), AgentFactory.runFacts(agent(), null, List.of()));
 	}
 
 	/** What a chat bound for the run reaches the agent that runs in it. */
 	public void testTheBoundFactsReachTheRun() {
 		EnvironmentFact project = new EnvironmentFact("Project", "Airport expansion", true);
 		try (RunFactsBinding.Binding binding = RunFactsBinding.bind(List.of(project))) {
-			assertEquals(List.of(project), AgentFactory.runFacts(agent(), null));
+			assertEquals(List.of(project), AgentFactory.runFacts(agent(), null, List.of()));
 			assertEquals(List.of(project), RunFactsBinding.facts());
 		}
 

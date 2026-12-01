@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, useFill, FillBarrier, stateAttr } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, FillGate, stateAttr } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { Breadcrumb } from './TLBreadcrumb';
 
@@ -11,7 +11,10 @@ interface Crumb {
   label: string;
 }
 
-/** The region displaying the given child, identified by the child's control, hidden while the child is parked. */
+/**
+ * The region displaying the given child, identified by the child's control, covered while the child is parked. Only the
+ * child that is displayed reports its fill to the container of the element.
+ */
 function region(control: unknown, isParked: boolean): React.ReactElement {
   return (
     <div
@@ -19,7 +22,7 @@ function region(control: unknown, isParked: boolean): React.ReactElement {
       className="tl-adaptive-detail__pane tl-region"
       data-tl-state={stateAttr(isParked && 'covered')}
     >
-      <FillBarrier><TLChild control={control} /></FillBarrier>
+      <FillGate open={!isParked}><TLChild control={control} /></FillGate>
     </div>
   );
 }
@@ -35,15 +38,17 @@ function region(control: unknown, isParked: boolean): React.ReactElement {
  * breadcrumb of the design system; choosing a crumb sends a `navigate` command that clears the
  * selections from that level down.
  *
- * Always fills its container. The content area holds a bounded region (tl-region) per child that ends the fill chain,
- * exactly as a pane of a split panel: it holds its child to the height left below the breadcrumb, so a panel taller
- * than that scrolls its own body. Each child has a region of its own, so the selector and the detail that replaces it
- * never share a scroll position.
+ * The content area below the breadcrumb is a bounded region (tl-region) that holds a region of its own per child, both
+ * in its one cell: it gives the child its height, so that a filling detail ends at the bottom of the screen and scrolls
+ * inside itself. It does not end the fill chain: the fill request of the displayed child reaches the container of the
+ * element. Each child has a region of its own, so the selector and the detail that replaces it never share a scroll
+ * position.
  *
  * While the compact presentation displays the detail, the server keeps the selector as the `parked` child. Its region
- * stays mounted in the same place, before the one of the detail, and is only hidden (`data-tl-state~="covered"`,
- * `visibility: hidden`, which keeps its layout and with it every scroll position inside). When the selection is
- * dropped, the same selector becomes the `content` again and shows as the user left it.
+ * stays mounted in the same place, before the one of the detail, and is only covered (`data-tl-state~="covered"`):
+ * invisible and laid out apart from the cell, so that it decides neither the height of the area nor, behind a closed
+ * {@link FillGate}, whether the element fills, while its control tree and every scroll position inside are kept. When
+ * the selection is dropped, the same selector becomes the `content` again and shows as the user left it.
  *
  * State:
  * - content:    ChildDescriptor        - the active presentation control (split, selector, or detail)
@@ -55,7 +60,6 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
-  const fillClass = useFill(true);
 
   const content = state.content as unknown;
   const parked = state.parked as unknown;
@@ -63,7 +67,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const crumbs = ((state.breadcrumb as Crumb[] | null) ?? []).map((crumb) => ({ id: String(crumb.depth), label: crumb.label }));
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail', fillClass)}>
+    <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail')}>
       {crumbs.length > 0 && (
         <div className="tl-adaptive-detail__bar">
           <Breadcrumb
@@ -74,7 +78,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
           />
         </div>
       )}
-      <div className="tl-adaptive-detail__content">
+      <div className="tl-adaptive-detail__content tl-region">
         {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
             element in the document would lose its scroll positions. */}
         {!!parked && region(parked, true)}

@@ -20,6 +20,7 @@ import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.TurnCommitMessage;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.ToolExecutions;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -222,7 +223,10 @@ public class McpToolAdapter {
 		if (writes) {
 			scope.begin();
 		}
-		try {
+		// What ToolExecutions binds for a tool call of an agent loop, also around the commit message,
+		// whose expression is a script, too: a run that a script of this call starts has the limits of
+		// this request, which is a background run.
+		try (ToolExecutions.RunBinding run = ToolExecutions.bindRun(context)) {
 			if (writes) {
 				// Before the call, in its transaction: what it is about to delete can still be read.
 				commitMessage = TurnCommitMessage.of(context.runInfo().agentName(), null,

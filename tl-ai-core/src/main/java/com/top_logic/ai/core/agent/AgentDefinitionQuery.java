@@ -23,6 +23,7 @@ import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.Skill;
 import com.top_logic.ai.core.model.impl.AgentBase;
 import com.top_logic.ai.core.model.impl.SkillBase;
+import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ModelSecurity;
 
 /**
@@ -42,6 +43,15 @@ import com.top_logic.ai.core.security.ModelSecurity;
  * must see every definition and passes {@link ModelSecurity#UNCHECKED}, so that each lookup without
  * a check is visible at its call. The older methods without a reader are deprecated, because they
  * skip the check and the call does not show it.
+ * </p>
+ *
+ * <p>
+ * A run of an agent account knows less: no stored skill, and of the stored agents only those that
+ * link its own agent account. Such a run acts with the rights of the agent account, and a person who
+ * may write a stored skill or a stored agent would otherwise write the instructions of the run. Only
+ * an administrator changes a stored agent that links an agent account
+ * ({@link AgentWithAccountAdministratorOnly}), so the agents that remain are those that an
+ * administrator controls.
  * </p>
  *
  * <p>
@@ -93,14 +103,14 @@ public class AgentDefinitionQuery {
 	 * @param reader
 	 *        The model rights of the account the answer is for, usually
 	 *        {@link SecurityContext#modelSecurity()} of a run. A stored agent that the reader may not
-	 *        read is unknown: the configured agent of the same name answers in its place, if there is
-	 *        one.
+	 *        read, or does not know as the run of an agent account, is unknown: the configured agent
+	 *        of the same name answers in its place, if there is one.
 	 * @return The merged {@link AgentDefinition}, or {@code null} if the reader knows no agent of
 	 *         this name.
 	 */
 	public AgentDefinition findAgentByName(String name, ModelSecurity reader) {
 		Agent kbAgent = findStoredAgent(name, reader);
-		if (kbAgent != null) {
+		if (kbAgent != null && knows(reader, kbAgent)) {
 			AgentSource source = hasConfigAgent(name) ? AgentSource.KB_OVERRIDE : AgentSource.KB;
 			return toAgentDefinition(kbAgent, source);
 		}
@@ -130,7 +140,7 @@ public class AgentDefinitionQuery {
 	 *
 	 * @param reader
 	 *        The model rights of the account the answer is for. A stored agent that the reader may
-	 *        not read is left out.
+	 *        not read, or does not know as the run of an agent account, is left out.
 	 * @see #findAgentByName(String, ModelSecurity)
 	 */
 	public Collection<AgentDefinition> getAllAgents(ModelSecurity reader) {
@@ -141,6 +151,9 @@ public class AgentDefinitionQuery {
 		}
 
 		for (Agent kbAgent : reader.filterReadable(getAllKBAgents())) {
+			if (!knows(reader, kbAgent)) {
+				continue;
+			}
 			String name = kbAgent.getName();
 			String overridden = sameName(result.keySet(), name);
 			AgentSource source = overridden != null ? AgentSource.KB_OVERRIDE : AgentSource.KB;
@@ -173,14 +186,14 @@ public class AgentDefinitionQuery {
 	 *        The skill name.
 	 * @param reader
 	 *        The model rights of the account the answer is for. A stored skill that the reader may
-	 *        not read is unknown: the configured skill of the same name answers in its place, if there
-	 *        is one.
+	 *        not read is unknown, and the run of an agent account knows no stored skill: the
+	 *        configured skill of the same name answers in its place, if there is one.
 	 * @return The merged {@link SkillDefinition}, or {@code null} if the reader knows no skill of
 	 *         this name.
 	 */
 	public SkillDefinition findSkillByName(String name, ModelSecurity reader) {
 		Skill kbSkill = findStoredSkill(name, reader);
-		if (kbSkill != null) {
+		if (kbSkill != null && knows(reader, kbSkill)) {
 			AgentSource source = hasConfigSkill(name) ? AgentSource.KB_OVERRIDE : AgentSource.KB;
 			return toSkillDefinition(kbSkill, source);
 		}
@@ -210,7 +223,7 @@ public class AgentDefinitionQuery {
 	 *
 	 * @param reader
 	 *        The model rights of the account the answer is for. A stored skill that the reader may
-	 *        not read is left out.
+	 *        not read is left out, and the run of an agent account knows no stored skill.
 	 * @see #findSkillByName(String, ModelSecurity)
 	 */
 	public Collection<SkillDefinition> getAllSkills(ModelSecurity reader) {
@@ -221,6 +234,9 @@ public class AgentDefinitionQuery {
 		}
 
 		for (Skill kbSkill : reader.filterReadable(getAllKBSkills())) {
+			if (!knows(reader, kbSkill)) {
+				continue;
+			}
 			String name = kbSkill.getName();
 			String overridden = sameName(result.keySet(), name);
 			AgentSource source = overridden != null ? AgentSource.KB_OVERRIDE : AgentSource.KB;
@@ -311,6 +327,24 @@ public class AgentDefinitionQuery {
 			return null;
 		}
 		return named(WrapperFactory.getWrappersByAttribute(SKILL_TABLE, kb, SkillBase.NAME_ATTR, name), name);
+	}
+
+	/**
+	 * Whether the given reader takes the given stored record into account, which it may read.
+	 *
+	 * <p>
+	 * The run of an agent account knows no stored skill and, of the stored agents, only those that
+	 * link its own agent account. See the class comment. The record lookups
+	 * {@link #findStoredAgent(String, ModelSecurity)} and {@link #findStoredSkill(String, ModelSecurity)}
+	 * do not ask this: they find the record to change, and the rights to change it decide there.
+	 * </p>
+	 */
+	private static boolean knows(ModelSecurity reader, TLObject record) {
+		Person account = reader instanceof ModelAccessRightsSecurity rights ? rights.person() : null;
+		if (account == null || !account.isAgentAccount()) {
+			return true;
+		}
+		return record instanceof Agent agent && account.equals(agent.getAccount());
 	}
 
 	private static <T extends TLObject> T readable(T record, ModelSecurity reader) {

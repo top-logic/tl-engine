@@ -44,6 +44,7 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -397,6 +398,73 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A run of an agent account knows no stored skill: a person who may write a stored skill must not
+	 * write the instructions of a run with the rights of an agent account. A configured skill stays
+	 * known.
+	 */
+	public void testAnAgentAccountKnowsNoStoredSkill() {
+		Person agentAccount = newAgentAccount("stored-access-skill-reader", true);
+		try {
+			assertNotNull("The account reads the record, as each member of the group 'user'.",
+				query().findStoredSkill(STORED_SKILL, rights(agentAccount)));
+
+			assertNull(query().findSkillByName(STORED_SKILL, rights(agentAccount)));
+			assertFalse(skillNames(query().getAllSkills(rights(agentAccount))).contains(STORED_SKILL));
+			assertNotNull(query().findSkillByName(CONFIGURED_SKILL, rights(agentAccount)));
+		} finally {
+			deleteAccount(agentAccount);
+		}
+	}
+
+	/**
+	 * A run of an agent account knows of the stored agents only those that link this agent account:
+	 * only an administrator changes such an agent. A stored agent of the name of a configured agent
+	 * that does not link it leaves the configured agent in its place.
+	 */
+	public void testAnAgentAccountKnowsOnlyTheStoredAgentsThatLinkIt() {
+		Person agentAccount = newAgentAccount("stored-access-agent-reader", true);
+		try {
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> createAgent(CONFIGURED_AGENT_OTHER_CASE));
+			assertEquals(AgentSource.KB_OVERRIDE, query().findAgentByName(CONFIGURED_AGENT, rights(member)).source());
+
+			assertNull(query().findAgentByName(STORED_AGENT, rights(agentAccount)));
+			assertFalse(names(query().getAllAgents(rights(agentAccount))).contains(STORED_AGENT));
+			assertEquals(AgentSource.CONFIG, query().findAgentByName(CONFIGURED_AGENT, rights(agentAccount)).source());
+			assertEquals(AgentSource.CONFIG, sourceOf(CONFIGURED_AGENT, query().getAllAgents(rights(agentAccount))));
+
+			linkAccount(storedAgent(STORED_AGENT), agentAccount);
+			assertNotNull(query().findAgentByName(STORED_AGENT, rights(agentAccount)));
+			assertTrue(names(query().getAllAgents(rights(agentAccount))).contains(STORED_AGENT));
+		} finally {
+			unlinkAndDelete(agentAccount);
+		}
+	}
+
+	/**
+	 * The agent account of an agent is refused when the run of the account would not find the agent
+	 * whose link named it: the run would otherwise act for one agent with the instructions of
+	 * another.
+	 */
+	public void testTheAgentAccountMustKnowItsAgent() {
+		Person agentAccount = newAgentAccount("stored-access-blind-account", false);
+		try {
+			ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> createAgent(CONFIGURED_AGENT_OTHER_CASE));
+			linkAccount(storedAgent(CONFIGURED_AGENT_OTHER_CASE), agentAccount);
+			assertEquals("The run of the account would find the configured agent, not the stored one.",
+				AgentSource.CONFIG, query().findAgentByName(CONFIGURED_AGENT, rights(agentAccount)).source());
+
+			try {
+				Person resolved = AgentAccounts.require(CONFIGURED_AGENT);
+				fail("Resolved " + resolved.getName() + " for an agent that its run does not find.");
+			} catch (TopLogicException expected) {
+				// Expected.
+			}
+		} finally {
+			unlinkAndDelete(agentAccount);
+		}
+	}
+
 	/** The tool hands out an attribute only where the run may read it. */
 	public void testTheToolAnswersOnlyTheReadableAttributes() {
 		AgentAuthoringTool tool = new AgentAuthoringTool();
@@ -509,6 +577,53 @@ public class TestStoredAgentAccess extends BasicTestCase {
 				tx.commit();
 			}
 		});
+	}
+
+	/** A new agent account, in the group "user" or outside it. */
+	private static Person newAgentAccount(String login, boolean inUserGroup) {
+		Person account = TestPerson.createPerson(login);
+		ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				account.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+				if (!inUserGroup) {
+					Group.getGroupByName("user").removeMember(account);
+				}
+				tx.commit();
+			}
+		});
+		return account;
+	}
+
+	/** Removes the links of the stored agents to the given account, and the account. */
+	private static void unlinkAndDelete(Person account) {
+		ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				for (Agent agent : query().getAllKBAgents()) {
+					if (agent.tValid() && account.equals(agent.getAccount())) {
+						agent.setAccount(null);
+					}
+				}
+				tx.commit();
+			}
+		});
+		deleteAccount(account);
+	}
+
+	private static void deleteAccount(Person account) {
+		ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				account.tDelete();
+				tx.commit();
+			}
+		});
+	}
+
+	private static List<String> skillNames(Iterable<SkillDefinition> skills) {
+		List<String> names = new ArrayList<>();
+		for (SkillDefinition skill : skills) {
+			names.add(skill.name());
+		}
+		return names;
 	}
 
 	private static void createAgent(String name) {

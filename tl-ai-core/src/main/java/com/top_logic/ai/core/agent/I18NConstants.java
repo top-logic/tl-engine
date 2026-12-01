@@ -215,6 +215,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_AGENT_ACCOUNT_LOCKED__AGENT_ACCOUNT;
 
 	/**
+	 * @en The agent account ''{1}'' of the agent ''{0}'' does not find the agent ''{0}'' that links it.
+	 *     The account may not read the agent, or another agent of this name answers for it. An
+	 *     administrator gives the account Read on the agent.
+	 * @de Das Agentenkonto ''{1}'' des Agenten ''{0}'' findet den Agenten ''{0}'' nicht, der es
+	 *     verknüpft. Das Konto darf den Agenten nicht lesen, oder ein anderer Agent dieses Namens
+	 *     antwortet an seiner Stelle. Ein Administrator gibt dem Konto das Leserecht auf den Agenten.
+	 */
+	public static ResKey2 ERROR_AGENT_UNKNOWN_TO_ITS_ACCOUNT__AGENT_ACCOUNT;
+
+	/**
 	 * @en The account ''{0}'' is no agent account. Only an agent account can be linked to an agent.
 	 * @de Das Konto ''{0}'' ist kein Agentenkonto. Nur ein Agentenkonto kann mit einem Agenten verknüpft werden.
 	 */

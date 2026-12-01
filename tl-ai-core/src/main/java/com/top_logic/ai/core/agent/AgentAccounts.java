@@ -35,12 +35,25 @@ public final class AgentAccounts {
 	 * acts as, not the account that asks.
 	 * </p>
 	 *
+	 * <p>
+	 * The run of the account looks up the agent again by its name, with the model rights of the
+	 * account. One lookup for both would need the run to take the definition instead of the name,
+	 * through the chat, the runner and the agent factory. Two rules make the second lookup safe
+	 * instead. First, the run of an agent account knows only the stored agents that link its own
+	 * account, and no stored skill ({@link AgentDefinitionQuery}), so a stored definition that a
+	 * person who is no administrator wrote never runs with the rights of an agent account, also when
+	 * it is created between the two lookups. Second, this method refuses the account if its run
+	 * finds an agent that does not link it, for example because the account may not read its stored
+	 * agent and a configured agent of the same name would run in its place.
+	 * </p>
+	 *
 	 * @param agentName
 	 *        The name of the agent.
 	 * @return The agent account, never <code>null</code>.
 	 * @throws TopLogicException
 	 *         If no agent has the given name, the agent has no agent account, the linked account does
-	 *         not exist, is no agent account or is locked. The message names the agent.
+	 *         not exist, is no agent account or is locked, or the run of the account would not find
+	 *         an agent that links it. The message names the agent.
 	 */
 	public static Person require(String agentName) {
 		AgentDefinition agent = AgentDefinitionQuery.getInstance().findAgentByName(agentName, ModelSecurity.UNCHECKED);
@@ -60,6 +73,12 @@ public final class AgentAccounts {
 		}
 		if (account.isLocked()) {
 			throw new TopLogicException(I18NConstants.ERROR_AGENT_ACCOUNT_LOCKED__AGENT_ACCOUNT.fill(agentName, login));
+		}
+		AgentDefinition run =
+			AgentDefinitionQuery.getInstance().findAgentByName(agentName, ModelSecurity.forAccount(account));
+		if (run == null || !login.equals(run.account())) {
+			throw new TopLogicException(
+				I18NConstants.ERROR_AGENT_UNKNOWN_TO_ITS_ACCOUNT__AGENT_ACCOUNT.fill(agentName, login));
 		}
 		return account;
 	}

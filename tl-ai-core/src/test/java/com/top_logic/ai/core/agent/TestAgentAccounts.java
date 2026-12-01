@@ -18,12 +18,16 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
+import com.top_logic.base.services.InitialGroupManager;
+import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -183,11 +187,16 @@ public class TestAgentAccounts extends BasicTestCase {
 	}
 
 	/**
-	 * The suite of tests to execute.
+	 * The suite of tests to execute, with the model rights that decide which agent the run of an
+	 * agent account finds.
 	 */
 	public static Test suite() {
 		Test test = ServiceTestSetup.createSetup(new TestSuite(TestAgentAccounts.class),
 			ModelService.Module.INSTANCE,
+			InitialRolesManager.Module.INSTANCE,
+			InitialGroupManager.Module.INSTANCE,
+			AccessManager.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE,
 			TopLogicAgentDefinitions.Module.INSTANCE);
 		String config = CustomPropertiesDecorator.createFileName(TestAgentAccounts.class);
 		return PersonManagerSetup.createPersonManagerSetup(new CustomPropertiesSetup(test, config, true));

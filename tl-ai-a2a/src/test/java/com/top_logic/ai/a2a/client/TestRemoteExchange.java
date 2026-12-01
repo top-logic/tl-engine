@@ -298,7 +298,7 @@ public class TestRemoteExchange extends TestCase {
 				return;
 			}
 			String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-			handler.handle(body, exchange.getRequestHeaders().getFirst("A2A-Version"), "beta", "alpha",
+			handler.handle(body, exchange.getRequestHeaders().getFirst("A2A-Version"), "beta", null, "alpha",
 				new A2ARequestHandler.Transport() {
 					@Override
 					public void sendJson(String json) throws IOException {

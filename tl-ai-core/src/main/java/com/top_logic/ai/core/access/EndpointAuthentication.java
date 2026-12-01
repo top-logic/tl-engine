@@ -8,6 +8,7 @@ package com.top_logic.ai.core.access;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,6 +68,14 @@ import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentia
  * </p>
  */
 public final class EndpointAuthentication {
+
+	/**
+	 * Name of the request attribute in which the {@link Authenticator} that accepted the request's
+	 * credential reports the tool groups the credential grants.
+	 *
+	 * @see #reportToolGroups(HttpServletRequest, Set)
+	 */
+	public static final String TOOL_GROUPS_ATTRIBUTE = EndpointAuthentication.class.getName() + ".toolGroups";
 
 	private EndpointAuthentication() {
 		// Static utility.
@@ -226,6 +235,7 @@ public final class EndpointAuthentication {
 			Class<?> requester) throws AuthenticationFailure {
 		return ThreadContext.<Caller, AuthenticationFailure, RuntimeException> inSystemContext(requester,
 			() -> {
+				req.removeAttribute(TOOL_GROUPS_ATTRIBUTE);
 				Person account = authenticator.authenticate(req, resp);
 				if (account == null) {
 					return null;
@@ -235,8 +245,36 @@ public final class EndpointAuthentication {
 				} catch (AccountLockedException ex) {
 					throw new AuthenticationFailure(ex.getReason(), ex);
 				}
-				return new Caller(account, account.getName());
+				return new Caller(account, account.getName(), reportedToolGroups(req));
 			});
+	}
+
+	/**
+	 * Reports the tool groups the credential of the given request grants.
+	 *
+	 * <p>
+	 * Called by an {@link Authenticator} that accepted a credential naming the tool groups its
+	 * client may use - a personal access token, an OAuth grant. The authenticators of an endpoint are
+	 * combined with {@link Authenticator#or(Authenticator)}, which returns the account only, so the
+	 * groups travel in a request attribute to {@link #resolve(Authenticator, HttpServletRequest,
+	 * HttpServletResponse, Class)}. A credential that names no groups - an API key, an external
+	 * bearer token - reports nothing: it acts with what the roles of its account grant.
+	 * </p>
+	 *
+	 * @param req
+	 *        The request being authenticated.
+	 * @param toolGroups
+	 *        The tool groups the credential grants. May be empty: such a credential admits to no
+	 *        tool beyond those every run holds.
+	 */
+	public static void reportToolGroups(HttpServletRequest req, Set<String> toolGroups) {
+		req.setAttribute(TOOL_GROUPS_ATTRIBUTE, Set.copyOf(toolGroups));
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Set<String> reportedToolGroups(HttpServletRequest req) {
+		Object reported = req.getAttribute(TOOL_GROUPS_ATTRIBUTE);
+		return reported instanceof Set<?> groups ? (Set<String>) groups : null;
 	}
 
 	/**
@@ -247,8 +285,13 @@ public final class EndpointAuthentication {
 	 *        The authenticated account.
 	 * @param name
 	 *        The login name of {@code account}.
+	 * @param toolGroups
+	 *        The tool groups the credential grants, see
+	 *        {@link EndpointAuthentication#reportToolGroups(HttpServletRequest, Set)}, or
+	 *        <code>null</code> for a credential that names none and acts with what the roles of its
+	 *        account grant.
 	 */
-	public record Caller(Person account, String name) {
+	public record Caller(Person account, String name, Set<String> toolGroups) {
 		// Pure value.
 	}
 

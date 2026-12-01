@@ -19,10 +19,11 @@
 
 	    claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 
-	Every account of the demo may read and change data over MCP, within its own access rights: an
-	MCP call is an unattended run, and the <baseline> and <background-allowlist> of
-	AiToolAccessService in tl-ai-demo.conf.config.xml grant model.read, data.read, data.write and
-	script to every account and to such runs.
+	Every account of the demo may read and change data over MCP, within its own access rights and
+	within the tool groups the person chose for the client when creating the token or on the consent
+	page: the <baseline> of AiToolAccessService in tl-ai-demo.conf.config.xml grants model.read,
+	data.read, data.write and script to every account. change_data needs "Execute TL-Script" and
+	"Change data".
 -->
 <application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"

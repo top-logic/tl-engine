@@ -362,8 +362,9 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		 * Nothing is published that is not listed here, so an empty list publishes no tool. An entry
 		 * names a single tool - and may give it the name, title and description an external model
 		 * reads - or a whole tool group. A tool that is not listed is unknown to an MCP client. A
-		 * listed tool is still authorized per call against the caller's roles and the background
-		 * allowlist, and a caller sees in {@code tools/list} only the listed tools it may call.
+		 * listed tool is still authorized per call against the caller's roles and the tool groups its
+		 * credential grants, and a caller sees in {@code tools/list} only the listed tools it may
+		 * call.
 		 * </p>
 		 */
 		@Name(EXPOSED_TOOLS)
@@ -651,8 +652,8 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			+ " and accepting the browser origins " + getConfig().getAllowedOrigins() + ". Every"
 			+ " request is authenticated and acts as the account it authenticated: resource reads are"
 			+ " filtered by that account's model access rights, and tool calls are authorized against"
-			+ " its roles, bounded by the <background-allowlist> because an MCP caller has no human to"
-			+ " answer an approval prompt. tools/list shows a caller only the published tools it may"
+			+ " its roles, bounded by the tool groups its credential grants because an MCP caller has no"
+			+ " human to answer an approval prompt. tools/list shows a caller only the published tools it may"
 			+ " call. See the developer article ai/security/mcp-endpoint.",
 			MCPServerService.class);
 	}

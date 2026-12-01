@@ -6,6 +6,7 @@
 package com.top_logic.ai.mcp.server.authentication;
 
 import java.util.Objects;
+import java.util.Set;
 
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
@@ -51,7 +52,20 @@ public final class McpCallerContext {
 	 * it.
 	 * </p>
 	 */
-	private static final ThreadLocal<Person> CALLER = new ThreadLocal<>();
+	private static final ThreadLocal<Binding> CALLER = new ThreadLocal<>();
+
+	/**
+	 * The account of a request and the tool groups its credential grants.
+	 *
+	 * @param account
+	 *        The authenticated account.
+	 * @param toolGroups
+	 *        The tool groups the credential grants, or <code>null</code> for a credential that names
+	 *        none.
+	 */
+	private record Binding(Person account, Set<String> toolGroups) {
+		// Pure value.
+	}
 
 	private McpCallerContext() {
 		// Static utility.
@@ -65,6 +79,11 @@ public final class McpCallerContext {
 	 * pooled thread.
 	 * </p>
 	 *
+	 * <p>
+	 * The caller's credential names no tool groups - an API key, an external bearer token -, so the
+	 * request acts with what the roles of the account grant.
+	 * </p>
+	 *
 	 * @param caller
 	 *        The authenticated account. Never <code>null</code>: an unauthenticated request is
 	 *        refused before it reaches here.
@@ -73,10 +92,28 @@ public final class McpCallerContext {
 	 */
 	public static <T, E1 extends Throwable, E2 extends Throwable> T withCaller(Person caller,
 			ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		return withCaller(caller, null, job);
+	}
+
+	/**
+	 * Binds {@code caller} and the tool groups of its credential to the calling thread and runs
+	 * {@code job} with them bound.
+	 *
+	 * @param caller
+	 *        The authenticated account. Never <code>null</code>.
+	 * @param toolGroups
+	 *        The tool groups the credential grants, the limit of every tool the request lists and
+	 *        calls; <code>null</code> for a credential that names none.
+	 * @param job
+	 *        What to run.
+	 * @see #withCaller(Person, ComputationEx2)
+	 */
+	public static <T, E1 extends Throwable, E2 extends Throwable> T withCaller(Person caller,
+			Set<String> toolGroups, ComputationEx2<T, E1, E2> job) throws E1, E2 {
 		Objects.requireNonNull(caller, "The MCP endpoint has no context without an account.");
 
-		Person before = CALLER.get();
-		CALLER.set(caller);
+		Binding before = CALLER.get();
+		CALLER.set(new Binding(caller, toolGroups == null ? null : Set.copyOf(toolGroups)));
 		try {
 			return job.run();
 		} finally {
@@ -95,7 +132,19 @@ public final class McpCallerContext {
 	 *         request.
 	 */
 	public static Person caller() {
-		return CALLER.get();
+		Binding binding = CALLER.get();
+		return binding == null ? null : binding.account();
+	}
+
+	/**
+	 * The tool groups the credential of the request being served on this thread grants.
+	 *
+	 * @return The groups, or <code>null</code> if the credential names none or no request is
+	 *         served.
+	 */
+	public static Set<String> toolGroups() {
+		Binding binding = CALLER.get();
+		return binding == null ? null : binding.toolGroups();
 	}
 
 	/**
@@ -107,7 +156,7 @@ public final class McpCallerContext {
 	 *         answers are wrong.
 	 */
 	public static Person requireCaller() {
-		Person caller = CALLER.get();
+		Person caller = caller();
 		if (caller == null) {
 			throw new IllegalStateException("What this MCP request may see is decided against the"
 				+ " account it was authenticated as, and no account is bound to this thread. The"

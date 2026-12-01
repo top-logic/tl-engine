@@ -15,6 +15,7 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -41,9 +42,10 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
  * A call executes as the account the request was authenticated as, and is authorized exactly like a
  * call from the chat UI: the account's roles decide which tools it reaches, and its model access
  * rights decide what those tools may see and change. What differs is that an MCP caller has
- * <b>nobody to answer an approval prompt</b>, so the run is a background run and the policy's
- * {@code <background-allowlist>} is its additional ceiling - see
- * {@link ToolContext#forBackgroundRun(Person)}.
+ * <b>nobody to answer an approval prompt</b>, so the run is a background run and the credential of
+ * the request is its additional ceiling: the tool groups of a personal access token or an OAuth
+ * grant, the roles of the account for an API key - see
+ * {@link ToolContext#forBackgroundRun(Person, CredentialScope)}.
  * </p>
  *
  * <p>
@@ -142,13 +144,21 @@ public class McpToolAdapter {
 			return false;
 		}
 		try {
-			return callGate(ToolContext.forBackgroundRun(caller)).test(tool);
+			return callGate(ToolContext.forBackgroundRun(caller, credential())).test(tool);
 		} catch (RuntimeException ex) {
 			Logger.error("Hid MCP tool '" + publishedName + "' from the tools/list of account '"
 				+ caller.getName() + "': checking its access failed: " + ex.getMessage(), ex,
 				McpToolAdapter.class);
 			return false;
 		}
+	}
+
+	/**
+	 * The scope of the credential of the current request: the tool groups a personal access token or
+	 * an OAuth grant names, or the roles of the account for a credential that names none.
+	 */
+	private static CredentialScope credential() {
+		return CredentialScope.of(McpCallerContext.toolGroups());
 	}
 
 	/**
@@ -184,7 +194,7 @@ public class McpToolAdapter {
 			return error(ex.getMessage());
 		}
 
-		ToolContext context = ToolContext.forBackgroundRun(caller);
+		ToolContext context = ToolContext.forBackgroundRun(caller, credential());
 
 		String denial = callGate(context).denialReason(tool);
 		if (denial != null) {

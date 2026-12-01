@@ -243,12 +243,12 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * What an agent run may use when nobody approves its tool calls: a scheduled or asynchronous run,
-	 * or a request of an external client over MCP or A2A.
+	 * What an agent run the application starts without a person may use: a scheduled or
+	 * asynchronous run, a detached subagent.
 	 *
 	 * <p>
-	 * Such a run confirms every tool call itself, so this is its upper limit; the acting user's roles
-	 * apply on top. An application that lists any role above and leaves this out does not start.
+	 * The acting user's roles apply on top. An application that lists any role above and leaves this
+	 * out does not start. A client over MCP or A2A is bounded by its credential instead.
 	 * </p>
 	 *
 	 * @see BackgroundAllowlist

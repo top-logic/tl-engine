@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.access;
 
 import java.time.Instant;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,8 +38,10 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  *
  * <p>
  * Only a token with at least one permission for a tool group, see {@link AgentEndpointPermissions},
- * is accepted. A token created for other endpoints only - to drive the user interface, say - is
- * refused exactly like an unknown one, so a client learns nothing about tokens it may not use here.
+ * is accepted, and the groups it grants are reported as the limit of the client, see
+ * {@link EndpointAuthentication#reportToolGroups(HttpServletRequest, Set)}. A token created for
+ * other endpoints only - to drive the user interface, say - is refused exactly like an unknown one,
+ * so a client learns nothing about tokens it may not use here.
  * </p>
  */
 public class AccessTokenAuthenticator implements Authenticator {
@@ -57,7 +60,8 @@ public class AccessTokenAuthenticator implements Authenticator {
 		}
 
 		AccessToken token = AccessTokens.find(presented);
-		if (token == null || !AgentEndpointPermissions.admits(token)) {
+		Set<String> groups = token == null ? Set.of() : AgentEndpointPermissions.groups(token);
+		if (groups.isEmpty()) {
 			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_UNKNOWN, "invalid_token");
 		}
 		Instant now = Instant.now();
@@ -73,6 +77,7 @@ public class AccessTokenAuthenticator implements Authenticator {
 			Logger.warn("Could not record the use of personal access token '" + token.getName() + "' of '"
 				+ token.getOwner().getName() + "'.", ex, AccessTokenAuthenticator.class);
 		}
+		EndpointAuthentication.reportToolGroups(req, groups);
 		return token.getOwner();
 	}
 

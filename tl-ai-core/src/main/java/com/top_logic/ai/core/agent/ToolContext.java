@@ -19,6 +19,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.limits.BudgetAllowance;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
@@ -129,28 +130,35 @@ public class ToolContext implements ToolExecutionContext {
 	 * </p>
 	 *
 	 * <p>
-	 * The run is therefore a {@link SecurityContext#isBackgroundRun() background run}: its tool
-	 * ceiling is the intersection of the account's grants and the policy's
-	 * {@code <background-allowlist>}, which is the configured substitute for the prompt it cannot
-	 * show. Such a run confirms its own tool calls - hence {@link ApprovalCallback#AUTO_APPROVE} -
-	 * and the allowlist is what bounds it.
+	 * The run is therefore a {@link SecurityContext#isBackgroundRun() background run}. Such a run
+	 * confirms its own tool calls - hence {@link ApprovalCallback#AUTO_APPROVE}.
 	 * </p>
 	 *
 	 * <p>
-	 * Gets a live {@link TransactionScope}, so a write-classified tool the allowlist admits can
+	 * Gets a live {@link TransactionScope}, so a write-classified tool the credential admits can
 	 * actually be committed by whoever drives the call.
+	 * </p>
+	 *
+	 * <p>
+	 * The client's credential, not the {@code <background-allowlist>}, is the upper limit: the tool
+	 * groups a personal access token or an OAuth grant names, or the roles of the account for an API
+	 * key or an external bearer token, see {@link CredentialScope}.
 	 * </p>
 	 *
 	 * @param principal
 	 *        The authenticated account the run acts as. Never <code>null</code>.
+	 * @param credential
+	 *        The scope of the client's credential. Never <code>null</code>.
 	 * @throws IllegalStateException
 	 *         If {@code principal} is <code>null</code> - see
 	 *         {@link TopLogicSecurityContext#forRun(Person, boolean)}.
 	 */
-	public static ToolContext forBackgroundRun(Person principal) {
+	public static ToolContext forBackgroundRun(Person principal, CredentialScope credential) {
 		CancellationToken cancellationToken = new CancellationToken();
 		return new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(principal, RunEntryPoint.MCP, true)),
+			RunSecurity.contextFor(
+				new RunPrincipal(principal, RunEntryPoint.MCP, true, null, null,
+					Objects.requireNonNull(credential, "An MCP request has a credential."))),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken)
 				.unattended();
 	}

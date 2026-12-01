@@ -85,7 +85,7 @@ public final class RunSecurity {
 		if (subject == null || mayRead(context, run, subject)) {
 			return run;
 		}
-		return new RunPrincipal(run.account(), run.entryPoint(), run.background(), run.conversationId(), null);
+		return run.withoutSubject();
 	}
 
 	private static boolean mayRead(SecurityContext context, RunPrincipal run, TLObject subject) {

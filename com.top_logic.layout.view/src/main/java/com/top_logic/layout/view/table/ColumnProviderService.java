@@ -128,16 +128,18 @@ import com.top_logic.util.TLCollator;
  * <p>
  * Whether a list of values and a text filter make sense depends on the type of the values, not on
  * how many of them there are: content - a rich text, a script, a text of several lines, a file -
- * is filtered by its text only, and a value shown as a graphic - a color, an icon - by the list of
- * its values only, see {@link Config#getContentTypes() the content types} and
- * {@link Config#getGraphicTypes() the graphic types}.
+ * is filtered by its text and a list holding only "no value", and a value shown as a graphic - a
+ * color, an icon - by the list of its values only, see {@link Config#getContentTypes() the content
+ * types} and {@link Config#getGraphicTypes() the graphic types}.
  * </p>
  *
  * <p>
- * A list of values offers the values occurring in the rows, as long as there are at most
- * {@link Config#getMaxValueOptions()} distinct ones, see
- * {@link OptionsColumnFilter#occurring(Function, BoundCodec, int) the occurring values filter}. A
- * cell holding several values matches if one of them is selected.
+ * A list of values offers the values occurring in the rows, see
+ * {@link OptionsColumnFilter#occurring(Function, BoundCodec, int) the occurring values filter}, at
+ * most {@link Config#getMaxValueOptions()} of them at a time, narrowed down by a search text where
+ * the column holds more. Its last option is always "no value", matching the empty cells, whether
+ * or not a cell is currently empty - except for a two-valued boolean column, which has no empty
+ * cells. A cell holding several values matches if one of them is selected.
  * </p>
  *
  * <p>
@@ -294,13 +296,12 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		int getLabelWidth();
 
 		/**
-		 * The maximum number of distinct values a column may hold for its filter to offer them as a
-		 * list of values to choose from.
+		 * The maximum number of values a list of values to choose from shows at a time.
 		 *
 		 * <p>
-		 * A column holding more distinct values is filtered by its other kinds of filter only (a
-		 * range, a text). A column of classifiers of an enumeration offers all classifiers,
-		 * however many there are.
+		 * The list of values of a column holding more distinct values offers a search field: it
+		 * shows the values containing the search text, at most this many. A column of classifiers
+		 * of an enumeration offers all classifiers, however many there are.
 		 * </p>
 		 */
 		@Name(MAX_VALUE_OPTIONS)
@@ -314,8 +315,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		 *
 		 * <p>
 		 * Two such values are hardly ever equal, and a list of them shows whole documents, so a
-		 * column over them offers no list of values to choose from: it is filtered by the text it
-		 * shows. The same holds without being listed here for a text written on several lines (a
+		 * column over them offers no list of its values to choose from: it is filtered by the text
+		 * it shows, and by a list holding only "no value" to find the empty cells. The same holds without being listed here for a text written on several lines (a
 		 * type or an attribute annotated as multi-line) and for binary data.
 		 * </p>
 		 */
@@ -651,6 +652,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 						string -> string instanceof String && !string.isEmpty() ? List.of(string) : List.of(),
 						BoundCodec.text(Function.identity()), maxValues));
 				}
+				if (labelFilters.noValue()) {
+					filters.add(noValueFilter());
+				}
 				return typedColumn(name, label, type, width, value, String.class,
 					Comparator.<String> naturalOrder(), filters);
 			}
@@ -663,14 +667,18 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 	/**
 	 * Which of the filters of a column over values known by their label or text the column offers:
-	 * the list of the values occurring in it, the text filter, or both.
+	 * the list of the values occurring in it, the text filter, or both - or instead of the list of
+	 * its values a list holding only "no value".
 	 *
 	 * @param values
 	 *        Whether the column offers the list of its values.
 	 * @param text
 	 *        Whether the column offers the text filter.
+	 * @param noValue
+	 *        Whether the column offers a list holding only "no value", see
+	 *        {@link ColumnProviderService#noValueFilter()}.
 	 */
-	private record LabelFilters(boolean values, boolean text) {
+	private record LabelFilters(boolean values, boolean text, boolean noValue) {
 		// Pure value type.
 	}
 
@@ -681,7 +689,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * <p>
 	 * A value that is content rather than a choice - a type listed in
 	 * {@link Config#getContentTypes() the content types}, a text written on several lines, binary
-	 * data - is filtered by text only. A value shown as a graphic - a type listed in
+	 * data - is filtered by text, and by a list holding only "no value". A value shown as a graphic - a type listed in
 	 * {@link Config#getGraphicTypes() the graphic types} - is filtered by the list of its values
 	 * only. Every other value offers both.
 	 * </p>
@@ -693,19 +701,19 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	private LabelFilters labelFilters(ColumnType type) {
 		if (isSecret(type)) {
-			return new LabelFilters(false, false);
+			return new LabelFilters(false, false, false);
 		}
 		TLType valueType = type.type();
 		if (valueType == null) {
-			return new LabelFilters(true, true);
+			return new LabelFilters(true, true, false);
 		}
 		String qualifiedName = TLModelUtil.qualifiedName(valueType);
 		if (_graphicTypes.contains(qualifiedName)) {
-			return new LabelFilters(true, false);
+			return new LabelFilters(true, false, false);
 		}
 		boolean content = _contentTypes.contains(qualifiedName) || isMultiLine(type)
 			|| valueType instanceof TLPrimitive primitive && primitive.getKind() == TLPrimitive.Kind.BINARY;
-		return new LabelFilters(!content, true);
+		return new LabelFilters(!content, true, content);
 	}
 
 	/**
@@ -993,6 +1001,14 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		};
 	}
 
+	/**
+	 * The list of values of a column whose values are content rather than a choice: it offers no
+	 * value of the column, only {@link Option#NO_VALUE "no value"}, matching the empty cells.
+	 */
+	private static <V> OptionsColumnFilter<V> noValueFilter() {
+		return optionsFilter(List.of());
+	}
+
 	private static <V> OptionsColumnFilter<V> optionsFilter(List<Option> options) {
 		return new OptionsColumnFilter<>(options) {
 			@Override
@@ -1215,6 +1231,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		}
 		if (offered.text()) {
 			filters.add(new TextColumnFilter<>(text));
+		}
+		if (offered.noValue()) {
+			filters.add(noValueFilter());
 		}
 		return valueColumn(name, label, type, width, value)
 			.sort(cellSort(() -> Comparator.comparing(text)))

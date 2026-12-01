@@ -156,6 +156,9 @@ public class ViewElement implements UIElement {
 			.map(binding -> new ParamBinding(binding, labelProvider(context, binding)))
 			.collect(Collectors.toList());
 		_queryBindings = config.getQueryBindings();
+		for (QueryBindingConfig binding : _queryBindings) {
+			QueryBindingParticipant.checkQueryParam(context, binding);
+		}
 		PolymorphicConfiguration<? extends UIElement> contentConfig = config.getContent();
 		if (contentConfig == null) {
 			context.error("View element must have a content element.");

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- typed configuration for TestAgentAccountsOfScheduledTasks -->
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+
+	<services>
+
+		<!-- The scheduled agent tasks that the migration step reads. They are not started. -->
+		<config service-class="com.top_logic.util.sched.Scheduler">
+			<instance class="com.top_logic.util.sched.Scheduler">
+				<tasks>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationSameOne"
+						agent="TestAgentWithoutSummary"
+						enabled="false"
+						run-as="migration-anna"
+					>
+						<prompt>One.</prompt>
+					</task>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationSameTwo"
+						agent="TestAgentWithoutSummary"
+						enabled="false"
+						run-as="migration-anna"
+					>
+						<prompt>Two.</prompt>
+					</task>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationMixedAnna"
+						agent="TestGatedAgent"
+						enabled="false"
+						run-as="migration-anna"
+					>
+						<prompt>Anna.</prompt>
+					</task>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationMixedBen"
+						agent="TestGatedAgent"
+						enabled="false"
+						run-as="migration-ben"
+					>
+						<prompt>Ben.</prompt>
+					</task>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationStored"
+						agent="migration-stored-agent"
+						enabled="false"
+					>
+						<prompt>Root.</prompt>
+					</task>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationTaken"
+						agent="migration-taken-agent"
+						enabled="false"
+					>
+						<prompt>Taken.</prompt>
+					</task>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationLinked"
+						agent="TestChatPlanner"
+						enabled="false"
+					>
+						<prompt>Linked.</prompt>
+					</task>
+				</tasks>
+			</instance>
+		</config>
+
+	</services>
+
+</application>

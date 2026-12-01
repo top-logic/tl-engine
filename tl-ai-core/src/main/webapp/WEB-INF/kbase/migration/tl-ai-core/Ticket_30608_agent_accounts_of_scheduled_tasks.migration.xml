@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Gives each agent that a scheduled agent task starts an agent account, from the account that the
+	task ran as. A migration of its own, so that it also runs in an application that has already
+	applied Ticket_30608_agent_accounts.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30608_agent_accounts_of_scheduled_tasks"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30608_agent_accounts"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30419_tl_layout_view_migration_module"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30608_agent_accounts"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors/>
+	<post-processors/>
+	<startup-actions>
+		<startup-action class="com.top_logic.ai.core.agent.AgentAccountsOfScheduledTasks"/>
+	</startup-actions>
+</migration>

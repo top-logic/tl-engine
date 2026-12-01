@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, and the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, approval-mode, record-session, session-title, the agent account it runs as, its responsible person, the removed run-as) with what an unattended run has and lacks.
+description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, and the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, approval-mode, record-session, session-title, the agent account it runs as, its responsible person, the removed run-as and its migration) with what an unattended run has and lacks.
 order: 69
 ---
 
@@ -112,6 +112,8 @@ At each start the task resolves the agent account of its agent, or of the entry-
 - `approval-mode="MANUAL"` and the agent account has no responsible person (`tl.accounts:Person#responsiblePerson`).
 
 An agent account can name a **responsible person**. She reads the sessions of the agent account in her chat history, with the name of the account, through the role `AiAgentAccountResponsible` ([administration](doc:ai/security/administration#the-shipped-access-policy-for-conversations)), and she answers what its runs ask. She cannot send into such a session, rename it or delete it.
+
+On the first start after the update, a migration creates an agent account for each agent that a scheduled task starts, `agent-` and the name of the agent, with the groups and roles of the previous `run-as` account (of `root` for a task without `run-as`), never with the administrator right. The role assignments go to a new group `agent-<name>-roles`, which the account joins: the representative group of an account that the migration creates exists only after the migration commits, so the migration cannot assign a role to the account itself. A person as previous account becomes the responsible person, `root` never. The migration links a stored agent; for a configured agent, the log names the line `account="agent-<name>"` to add to its configuration. Tasks of one agent that ran as different accounts give the new account no groups and roles. Check the rights of each new account afterwards.
 
 ### Nobody is there
 

@@ -196,17 +196,7 @@ Choosing an entry on a page - an alternative (language, theme, density) or a swi
 
 ## The application help: `help` and the help window
 
-The app bar of the shell carries a help button (`<button id="help">`, icon `bi-question-circle`) that opens the help of the application in a window of its own (`app-help.view.xml`): a tree of the chapters and pages beside the selected page, a search narrowing the tree to the pages containing every word typed, and a Back command. The help is written as Markdown pages under `WEB-INF/help/<language>/` of the application and its modules, in the language of the user, a page missing in it taken from the default language (`HelpDocs`, the TL-Script functions `docsHelpRoot()`, `docsHasHelp()` and the other `docs…` functions). The button is shown to a logged-in user of an application that ships a help only (`<authenticated-only/>`, `<visible-if expr="docsHasHelp()"/>`).
-
-The help opens on the page describing what the user sees. A view names that page with its attribute `help` - the name of the page as a `doc:` link of the help names it, relative to the root of the help:
-
-```xml
-<view help="orders/editing">
-	...
-</view>
-```
-
-The page of a display is the one of the most deeply nested *displayed* view naming a page: a view shown inside a view naming a page of its own describes the display more closely, content that is not shown - a tab not selected, a frame a tile stack covers - does not count, and an open dialog naming a page wins over the page it is shown on (the topmost one, if several are open). Where no displayed view names a page, the start page of the help is shown, the `index.md` of its root. Pressed while the help window is open, the button moves that window to the page of the current display; the page the window shows is part of its address, so the user goes back from there with the Back command or the back button of the browser.
+The app bar of the shell carries a help button (`<button id="help">`, icon `bi-question-circle`) that opens the help of the application in a window of its own (`app-help.view.xml`): a tree of the chapters and pages beside the selected page, a search narrowing the tree to the pages containing every word typed, and a Back command. It opens on the page the most deeply nested displayed view - or the topmost open dialog - names with its attribute `help`, else on the start page; pressed while the help window is open, it moves that window to the page of the current display, which the user leaves again with Back or the back button of the browser. Writing the pages, attaching them to views, which view decides, moving or removing the button and the translation of the help are described in [the application help](doc:view-layer/application-help).
 
 How it is wired, for an application that offers the same for something else:
 
@@ -221,8 +211,6 @@ How it is wired, for an application that offers the same for something else:
 	</channel-values>
 </open-window>
 ```
-
-An application moves the button with a same-path overlay of `app.view.xml`, e.g. `<button config:ref="help" config:position="after" config:reference="dev-menu"/>`, or removes it with `<button config:ref="help" config:operation="remove"/>`, both written directly in the `<view>` (see [overlays](doc:view-layer/overlays)).
 
 ## Login, anonymous sessions and the login view
 

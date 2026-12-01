@@ -163,7 +163,7 @@
 	the keys shorter: the <option-labels> of the field's SelectControlProvider ("Mail", "Call",
 	"Web") hold for this field alone, while the value stored stays the key.
 -->
-<view>
+<view help="tickets">
 	<channels>
 		<channel name="model"/>
 		<channel name="ticket"/>

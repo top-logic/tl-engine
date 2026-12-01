@@ -5,13 +5,19 @@
  */
 package com.top_logic.dev.tools.model;
 
+import com.top_logic.base.config.i18n.Internationalized;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourceTransaction;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.layout.meta.TLMetaModelUtil;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -23,6 +29,7 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLNamedPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLProperty;
@@ -43,12 +50,21 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * The mutating operations create their result through the {@link TLModelUtil} primitives and return
  * the newly created part to its follow-up actions, so it can be written to the
- * editor's selection channel. The created element's name (and, for an attribute, its value type and
- * cardinality) come from the transient object the action processes (the result of an enclosing
- * {@code <store-form-state>} in the dialog form); the container to create the element in comes
- * from the configured {@link Config#getContainer() container channel}. All operations must run
+ * editor's selection channel. The created element's name and label (and, for an attribute, its value
+ * type and cardinality) come from the transient object the action processes (the result of an
+ * enclosing {@code <store-form-state>} in the dialog form); the container to create the element in
+ * comes from the configured {@link Config#getContainer() container channel}. All operations must run
  * inside a transaction (wrap the action in {@code <with-transaction>}).
  * </p>
+ *
+ * <p>
+ * The label of a created part is stored in the application resources, as the model editor of the
+ * classic UI does. A label left empty stores the label derived from the name, as does the opposite
+ * reference created with a new reference.
+ * </p>
+ *
+ * @see TLMetaModelUtil#saveI18NForPart(TLNamedPart, Internationalized, ResourceTransaction)
+ * @see LabelFromNameListener#derivedLabel(String)
  */
 public class ModelEditAction implements ViewAction {
 
@@ -57,6 +73,12 @@ public class ModelEditAction implements ViewAction {
 
 	/** Transient input attribute holding the name of the element to create. */
 	private static final String NAME = "name";
+
+	/**
+	 * Transient input attribute holding the internationalized label of the element to create, see
+	 * {@link LabelFromNameListener}.
+	 */
+	private static final String LABEL = "label";
 
 	/** Transient input attribute holding the kind ({@code class}/{@code enumeration}) of a new type. */
 	private static final String KIND = "kind";
@@ -213,7 +235,7 @@ public class ModelEditAction implements ViewAction {
 	 */
 	private TLModule createModule(Object input) {
 		String name = requireName(input);
-		return TLModelUtil.addModule(ModelService.getApplicationModel(), name);
+		return withLabel(TLModelUtil.addModule(ModelService.getApplicationModel(), name), label(input, name));
 	}
 
 	/**
@@ -228,7 +250,8 @@ public class ModelEditAction implements ViewAction {
 		}
 		Object kind = model.tValueByName(KIND);
 		boolean enumeration = kind instanceof TLClassifier classifier && KIND_ENUMERATION.equals(classifier.getName());
-		return enumeration ? TLModelUtil.addEnumeration(module, name) : TLModelUtil.addClass(module, name);
+		TLType type = enumeration ? TLModelUtil.addEnumeration(module, name) : TLModelUtil.addClass(module, name);
+		return withLabel(type, label(model, name));
 	}
 
 	/**
@@ -270,7 +293,7 @@ public class ModelEditAction implements ViewAction {
 		if (multiple) {
 			part.setMultiple(true);
 		}
-		return part;
+		return withLabel(part, label(model, name));
 	}
 
 	/**
@@ -305,7 +328,8 @@ public class ModelEditAction implements ViewAction {
 		}
 		TLReference reference = TLModelUtil.addReference(owner, name, end);
 		if (targetClass != null) {
-			TLModelUtil.addReference(targetClass, opposite, ownerEnd);
+			withLabel(TLModelUtil.addReference(targetClass, opposite, ownerEnd),
+				LabelFromNameListener.derivedLabel(opposite));
 			ownerEnd.setNavigate(true);
 		}
 		return reference;
@@ -341,7 +365,8 @@ public class ModelEditAction implements ViewAction {
 	 * Adds a new classifier named by the input to the container enumeration.
 	 */
 	private TLClassifier createClassifier(ReactContext context, Object input) {
-		String name = requireName(asTransient(input));
+		TLObject model = asTransient(input);
+		String name = requireName(model);
 		Object container = container(context);
 		TLEnumeration enumeration;
 		if (container instanceof TLEnumeration e) {
@@ -351,7 +376,7 @@ public class ModelEditAction implements ViewAction {
 		} else {
 			throw new TopLogicException(I18NConstants.ERROR_NO_TARGET);
 		}
-		return TLModelUtil.addClassifier(enumeration, name);
+		return withLabel(TLModelUtil.addClassifier(enumeration, name), label(model, name));
 	}
 
 	/**
@@ -464,6 +489,34 @@ public class ModelEditAction implements ViewAction {
 			return null;
 		}
 		return viewContext.resolveChannel(new ChannelRef(_containerChannel)).get();
+	}
+
+	/**
+	 * The {@link #LABEL label} entered in the given input, or the
+	 * {@link LabelFromNameListener#derivedLabel(String) label derived from the name} when none is
+	 * entered.
+	 */
+	private static ResKey label(Object input, String name) {
+		if (input instanceof TLObject object && object.tValueByName(LABEL) instanceof ResKey label
+				&& !LabelFromNameListener.isEmpty(label)) {
+			return label;
+		}
+		return LabelFromNameListener.derivedLabel(name);
+	}
+
+	/**
+	 * Stores the given label of the given newly created part in the application resources.
+	 *
+	 * @return The given part.
+	 */
+	private static <T extends TLNamedPart> T withLabel(T part, ResKey label) {
+		Internationalized i18n = TypedConfiguration.newConfigItem(Internationalized.class);
+		i18n.setLabel(label);
+		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
+			TLMetaModelUtil.saveI18NForPart(part, i18n, tx);
+			tx.commit();
+		}
+		return part;
 	}
 
 	/**

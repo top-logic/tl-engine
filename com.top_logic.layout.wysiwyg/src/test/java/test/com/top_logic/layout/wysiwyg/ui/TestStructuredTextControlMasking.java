@@ -514,6 +514,22 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * A new link to an object the writer may discover, but not read, is saved: the save needs the
+	 * Discover right only. Whether a reader may follow the link is decided by the display.
+	 */
+	public void testSaveKeepsNewLinkToUnreadableObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+		String text = "<p>Text " + link(_found, "found label") + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
+	}
+
+	/**
 	 * The save reads the text of the client as the HTML parser reads it: there, the start of a CDATA
 	 * section is a comment, and the link after it is a link of the text.
 	 */

@@ -124,7 +124,7 @@ Both produce the same merged view (`TestViewOverlayKeyedLists` pins that, with t
 
 ## The engine's examples
 
-`tl-layout-view` ships the account area of the app bar as `WEB-INF/views/user-menu.view.xml`: a `<switch id="session">` that offers a Login button in its case `anonymous` and the `<menu id="account-menu">` in its `<default>`. The `<groups>` of a menu are keyed by `id` (see [commands](doc:view-layer/commands)); the menu ships the group `account`. The overlay of `com.top_logic.demo.react` (`WEB-INF/views/user-menu.view.xml` of that module) contributes a group `demo` with an "About this demo" entry:
+`tl-layout-view` ships the account area of the app bar as `WEB-INF/views/user-menu.view.xml`: a `<switch id="session">` that offers a Login button in its case `anonymous` and the `<menu id="account-menu">` in its `<default>`. The `<groups>` of a menu are keyed by `id` (see [commands](doc:view-layer/commands)); the menu ships the group `account`; a group an overlay adds without a position stands behind the existing ones and before the `<commands>` of the menu, which close it (*Logout*). The overlay of `com.top_logic.demo.react` (`WEB-INF/views/user-menu.view.xml` of that module) contributes a group `demo` with an "About this demo" entry:
 
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">

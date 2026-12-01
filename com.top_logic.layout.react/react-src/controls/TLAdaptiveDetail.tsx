@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_BACK } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 
@@ -49,7 +49,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
             aria-label={i18n['js.adaptiveDetail.back'].replace('{0}', () => previous.label)}
             onClick={() => sendCommand('navigate', { depth: previous.depth })}
           >
-            <ThemeIcon encoded={ICON_BACK} className="tl-button__icon tl-icon-sm" />
+            <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
             <span className="tl-button__label">{previous.label}</span>
           </button>
         </div>

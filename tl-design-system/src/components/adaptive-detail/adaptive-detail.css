@@ -34,7 +34,7 @@
 }
 
 /* Der Link füllt die Leiste bis an den oberen Rand des Behälters, und der Behälter schneidet mit clip. Der Ring liegt
-   darum innen; der seitliche Abstand des Links hält ihn vom Pfeil und von der Auslassung fern. */
+   darum innen; der seitliche Abstand des Links hält ihn vom Chevron und von der Auslassung fern. */
 .tl-adaptive-detail__bar .tl-adaptive-detail__back:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }

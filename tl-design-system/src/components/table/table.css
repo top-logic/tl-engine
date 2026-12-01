@@ -217,6 +217,10 @@
 }
 .tl-table__sort[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten trägt die sortierbare Beschriftung eine unsichtbare Trefffläche von size-touch-target um
+   ihre Mitte (WCAG 2.5.5, Ticket 30630); die Kopfzelle schneidet sie an ihrem Rand, der Griff der Breite liegt darüber. */
+/* @tl-touch-target: .tl-table__sort */
+
 /* Unter dem Zeiger zeigt die ganze Kopfzelle ihre Fläche, nicht nur der Sortierknopf (Review !2014): die Fläche reicht
    bis an den Griff der Breite und zeigt so, wo die Spalte endet und wo man zieht. Nur Kopfzellen, die etwas tun —
    sortieren oder in der Breite ziehen; die Auswahl- und die Befehlsspalte tragen keinen der beiden. Der Kopf liegt auf
@@ -367,6 +371,15 @@
   z-index: var(--tl-layer-raised);
   width: var(--tl-space-xs);
   cursor: col-resize;
+}
+
+/* Auf reinen Finger-Geräten ist der Griff size-touch-target-min breit (WCAG 2.5.8, Ticket 30630), über die volle Höhe
+   der Kopfzelle an ihrem Ende; die Linie bleibt auf der Spaltengrenze. Nicht size-touch-target: die Kopfzelle schneidet,
+   was über die Spaltengrenze ragt, und ein breiterer Griff nähme der sortierbaren Beschriftung ihre Fläche. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__resize {
+    width: var(--tl-size-touch-target-min);
+  }
 }
 
 .tl-table__freeze {

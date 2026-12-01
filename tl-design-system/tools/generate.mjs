@@ -88,9 +88,30 @@ ${roleFills(T, R).map(([rolle, farbe]) => `${rolle}=${farbe}`).join('\n')}
 `;
 }
 
+// Trefffläche für Finger (Ticket 30630): ein kleines Bedienelement einer Komponente (Icon-Knopf, Sortierknopf, Glied
+// eines Brotkrumenpfads) bekommt seine Fläche über den Marker-Kommentar `/* @tl-touch-target: <selektor> */`, und hier
+// entstehen aus touchTarget() die Regeln in TOUCH_MEDIA — die Rechnung steht nur hier, nicht in jeder Komponente, und
+// dieselbe Regel trägt die Klasse tl-touch-target in base.css. Ein Element, das sein ::after schon selbst zeichnet,
+// nennt `::before` hinter dem Selektor: `/* @tl-touch-target: <selektor> ::before */`. Der Selektor trifft ein
+// Element, keine Liste: an `a, b::after` hinge die Fläche nur an b.
+const TOUCH_MARKER = /\/\*\s*@tl-touch-target:\s*(.+?)(?:\s+(::before|::after))?\s*\*\//g;
+
+/** Ersetzt jeden Marker `/* @tl-touch-target: <selektor> [::before] *\/` durch die Regeln der Trefffläche. */
+export function expandTouchTargets(css) {
+  return css.replace(TOUCH_MARKER, (_, sel, pseudo) => {
+    if (sel.includes(',')) throw new Error(`@tl-touch-target: ${sel} ist eine Liste; je Marker ein Selektor`);
+    return `${TOUCH_MEDIA} {\n${touchTarget(sel, pseudo)}\n}`;
+  });
+}
+
+/** Ersetzt alle Marker einer Komponentendatei: @tl-roles und @tl-touch-target. */
+export function expandMarkers(css, T) {
+  return expandTouchTargets(expandRoles(css, T));
+}
+
 function componentsCss(components, T) {
   return `${HERKUNFT}/* Components, one section per file under src/components/. */\n\n`
-    + components.map((c) => `/* --- ${c.name} --- */\n${expandRoles(c.css, T).trimEnd()}\n`).join('\n');
+    + components.map((c) => `/* --- ${c.name} --- */\n${expandMarkers(c.css, T).trimEnd()}\n`).join('\n');
 }
 
 const REF = /^\{([a-z0-9-]+)\}$/;
@@ -231,8 +252,8 @@ ${TOUCH_MEDIA} {
 
 /* Trefffläche für Finger (Ticket 30630): auf reinen Finger-Geräten (dieselbe Regel wie oben) trägt ein kleines
    Bedienelement eine unsichtbare Fläche von mindestens size-touch-target je Achse um seine Mitte (WCAG 2.5.5).
-   Sichtbares und Layout bleiben, mit Maus und Trackpad gilt die Regel nicht. Ein Element bekommt die Fläche über die
-   Klasse tl-touch-target. */
+   Sichtbares und Layout bleiben, mit Maus und Trackpad gilt die Regel nicht. Ein Element ohne eigene Komponente
+   bekommt die Fläche über die Klasse tl-touch-target, eines einer Komponente über den Marker @tl-touch-target. */
 ${TOUCH_MEDIA} {
 ${touchTarget('.tl-touch-target')}
 }

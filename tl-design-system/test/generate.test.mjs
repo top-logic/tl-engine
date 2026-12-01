@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { generate, componentSources } from '../tools/generate.mjs';
+import { generate, componentSources, expandTouchTargets } from '../tools/generate.mjs';
 import { rulesOf, aufgeloest } from './lib/component.mjs';
 
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
@@ -199,4 +199,27 @@ test('#30630: auf reinen Finger-Geräten trägt tl-touch-target eine Trefffläch
   assert.match(regel, /:where\(\.tl-touch-target\) \{\s*position: relative;\s*\}/);
   // Unsichtbar, über dem Element, je Achse um die fehlende Hälfte gewachsen; ein größeres Element wächst nicht.
   assert.match(regel, /\.tl-touch-target::after \{\s*content: "";\s*position: absolute;\s*inset: min\(0px, calc\(\(100% - var\(--tl-size-touch-target\)\) \/ 2\)\);\s*\}/);
+});
+
+test('#30630: der Marker @tl-touch-target erzeugt die Trefffläche nur in der Handy-Regel', () => {
+  const css = expandTouchTargets('.tl-x { }\n/* @tl-touch-target: .tl-x__y > .tl-button */\n/* @tl-touch-target: .tl-z ::before */\n');
+  const touch = [...css.matchAll(/@media \(hover: none\) and \(pointer: coarse\) \{\n([\s\S]*?)\n\}/g)];
+  assert.equal(touch.length, 2, css);
+  assert.match(touch[0][1], /^  :where\(\.tl-x__y > \.tl-button\) \{\s*position: relative;\s*\}\s*\.tl-x__y > \.tl-button::after \{\s*content: "";\s*position: absolute;\s*inset: min\(0px, calc\(\(100% - var\(--tl-size-touch-target\)\) \/ 2\)\);\s*\}$/);
+  assert.match(touch[1][1], /\.tl-z::before \{\s*content: "";/, 'ein Element mit eigenem ::after nennt ::before');
+  // Außerhalb der Handy-Regel bleibt nur, was vorher dort stand.
+  assert.equal(touch.reduce((rest, m) => rest.replace(m[0], ''), css), '.tl-x { }\n\n\n');
+  assert.throws(() => expandTouchTargets('/* @tl-touch-target: .tl-a, .tl-b */'), /Liste/);
+});
+
+test('#30630: Icon-Knopf, Toggle, sortierbare Spaltenbeschriftung und Brotkrumenglied tragen die Trefffläche', () => {
+  const comps = generate(P, T, componentSources(new URL('../src/components/', import.meta.url)))['components.css'];
+  for (const sel of ['.tl-button--icon', '.tl-toggle', '.tl-table__sort', '.tl-breadcrumb__entry > .tl-button']) {
+    const regel = `@media (hover: none) and (pointer: coarse) {\n  :where(${sel}) {\n    position: relative;\n  }\n  ${sel}::after {`;
+    assert.ok(comps.includes(regel), `${sel}: Trefffläche fehlt`);
+  }
+  // Der Griff der Spaltenbreite: 24 px über die volle Höhe, nur auf Finger-Geräten.
+  assert.match(comps, /@media \(hover: none\) and \(pointer: coarse\) \{\s*\.tl-table__resize \{\s*width: var\(--tl-size-touch-target-min\);\s*\}\s*\}/);
+  // Kein Marker bleibt stehen.
+  assert.ok(!comps.includes('@tl-touch-target:'), 'Marker nicht ersetzt');
 });

@@ -35,6 +35,7 @@ die aktuelle Seite ist kein Ziel.
 | Abstand zwischen Stufe, Trenner und Stufe | `--tl-space-2xs` |
 | Trenner | `--tl-icon-secondary` |
 | Aktuelle Seite | `--tl-text-primary` |
+| Trefffläche einer Stufe | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) unsichtbar mindestens `--tl-size-touch-target` (44 px) je Achse um die Mitte der Stufe (Marker `@tl-touch-target`, WCAG 2.5.5); Maße und Layout bleiben, mit Maus und Trackpad gilt sie nicht |
 
 Die Stufen sind `tl-button--link` und tragen dessen Tokens; Text liefert `tl-type-body` an Stufe und
 aktueller Seite. Das Breadcrumb hat keine eigene Schrift und keine eigene Fokusregel; den Ring liefert

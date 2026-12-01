@@ -119,6 +119,15 @@ const SEARCH_DEBOUNCE_MS = 300;
 const RESTORE_TIMEOUT_MS = 1000;
 
 /**
+ * Whether the key event ends the edit of a row: a plain Enter or Escape that no input method
+ * composes and nothing handled before.
+ */
+export function rowEditKey(e: React.KeyboardEvent): boolean {
+  return (e.key === 'Enter' || e.key === 'Escape') && !e.defaultPrevented && !isCompositionKey(e.nativeEvent)
+    && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+}
+
+/**
  * Whether the given table body is bounded by its container, so that its height is a viewport onto
  * the rows rather than the height of all of them.
  *
@@ -330,6 +339,41 @@ const NO_GROUPING: string[] = [];
  */
 const SELECT_ON_EDITOR_FOCUS = 'selectOnEditorFocus';
 
+/**
+ * State key (TableViewControl.ROW_EDIT_KEYS) telling whether Enter and Escape in an editor of a row
+ * save the row and discard its changes.
+ */
+const ROW_EDIT_KEYS = 'rowEditKeys';
+
+/**
+ * State key (TableViewControl.FOCUS_REQUEST) of the server's last request to move the focus to a row:
+ * its number, the index of the row, whether the row shows an editor, and the column of the editor.
+ */
+const FOCUS_REQUEST = 'focusRequest';
+
+/** A request of the server to move the focus to a row, see {@link FOCUS_REQUEST}. */
+interface FocusRequest {
+  id: number;
+  index: number;
+  editor: boolean;
+  col?: string;
+}
+
+/**
+ * The focus requests already answered, by table and number: a table mounted again (when its tab is
+ * shown again, say) does not take the focus a second time for the request it still holds.
+ */
+const answeredFocusRequests = new Set<string>();
+
+/** Argument (CommitRowArguments.COLUMN) naming the column of the editor a row edit key was pressed in. */
+const ARG_COLUMN = 'column';
+
+/** Command (TableViewControl.CMD_COMMIT_ROW) saving the row of the editor Enter was pressed in. */
+const CMD_COMMIT_ROW = 'commitRow';
+
+/** Command (TableViewControl.CMD_DISCARD_ROW) discarding the changes of the row of the editor Escape was pressed in. */
+const CMD_DISCARD_ROW = 'discardRow';
+
 /** State word (drag.css) of each marker drawn at a row. */
 const ROW_MARKER_STATE: Record<Exclude<TLDropMarker, 'control'>, string> = {
   before: 'drop-before',
@@ -513,6 +557,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   /** How many rows are selected; empty while nothing is or the table selects a single row only. */
   const rowCountSelected = (state.rowCountSelected as string) ?? '';
   const selectOnEditorFocus = (state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false;
+  const rowEditKeys = (state[ROW_EDIT_KEYS] as boolean) ?? false;
 
   const sortedColumnCount = React.useMemo(
     () => columns.filter((c) => c.sortPriority && c.sortPriority > 0).length,
@@ -583,7 +628,28 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // as editable. Set on a selecting cell-click (edit the clicked cell) and on Tab-wrap to a
   // neighbouring row; consumed by the focus effect below. Addressed by row index (stable across
   // virtual scrolling) rather than the transient row id.
-  const pendingFocusRef = React.useRef<{ index: number; col?: string; last?: boolean } | null>(null);
+  const pendingFocusRef = React.useRef<{ index: number; col?: string; last?: boolean; requested?: boolean } | null>(null);
+
+  // A focus request of the server becomes the pending focus, answered by the effect below once the
+  // row is shown: the server changed the rows on behalf of the user (saved or added a row) and moves
+  // the focus to where the user continues.
+  const focusRequest = state[FOCUS_REQUEST] as FocusRequest | undefined;
+  React.useEffect(() => {
+    if (!focusRequest) {
+      return;
+    }
+    const key = controlId + ':' + focusRequest.id;
+    if (answeredFocusRequests.has(key)) {
+      return;
+    }
+    answeredFocusRequests.add(key);
+    if (focusRequest.editor) {
+      pendingFocusRef.current = { index: focusRequest.index, col: focusRequest.col, requested: true };
+    } else {
+      pendingFocusRef.current = null;
+      gridRef.current?.focus({ preventScroll: true });
+    }
+  }, [focusRequest, controlId]);
 
   // -- Resize state --
   const [columnWidthOverrides, setColumnWidthOverrides] = React.useState<Record<string, number>>({});
@@ -1384,9 +1450,10 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     pendingFocusRef.current = null;
     // A click that opened a control of its own (a dropdown's option list, a date picker) has moved
     // the focus out of the table on purpose; taking it back would close what was just opened. The
-    // clicked row has given the focus to the grid, which holds the body.
+    // clicked row has given the focus to the grid, which holds the body. A focus the server asked for
+    // is taken from wherever it is - the button of the command that changed the rows, say.
     const active = document.activeElement;
-    if (active && active !== document.body && !gridRef.current?.contains(active)) {
+    if (!pending.requested && active && active !== document.body && !gridRef.current?.contains(active)) {
       return;
     }
     const input = focusTargetInRow(body, row.id, { col: pending.col, last: pending.last });
@@ -1399,7 +1466,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (input instanceof HTMLInputElement) {
       input.select();
     }
-  }, [rows, selectedRows]);
+  }, [rows, selectedRows, focusRequest]);
 
   // Tab at a row boundary wraps to the neighbouring row: forward from the last editable cell to the
   // start of the next row, backward from the first to the end of the previous row. In a single-row-
@@ -1409,6 +1476,19 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // client has not been sent yet; the viewport follows the cursor, and the focus moves once the row
   // has arrived editable.
   const handleBodyKeyDown = React.useCallback((e: React.KeyboardEvent) => {
+    if (rowEditKeys && rowEditKey(e)) {
+      // Enter saves the row of the editor, Escape discards its changes - in an editor of a row only,
+      // and not while an input method composes a character. A multi-line editor keeps Enter.
+      const active = e.target instanceof Element ? e.target : null;
+      const cell = active && isEditorTarget(active) ? active.closest<HTMLElement>('[data-row][data-col]') : null;
+      if (cell && !(e.key === 'Enter' && active instanceof HTMLTextAreaElement)) {
+        e.preventDefault();
+        e.stopPropagation();
+        sendCommand(e.key === 'Enter' ? CMD_COMMIT_ROW : CMD_DISCARD_ROW,
+          { [ARG_ROW_ID]: cell.dataset.row!, [ARG_COLUMN]: cell.dataset.col! });
+        return;
+      }
+    }
     if (e.key !== 'Tab') {
       return;
     }
@@ -1459,7 +1539,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     e.preventDefault();
     pendingFocusRef.current = { index: targetIndex, last: !forward };
     sendCommand('select', { [ARG_ROW_ID]: neighbour.id, ctrlKey: false, shiftKey: false });
-  }, [rows, totalRowCount, cursorIndex, sendCommand]);
+  }, [rows, totalRowCount, cursorIndex, sendCommand, rowEditKeys]);
 
   const handleCheckboxClick = React.useCallback((row: RowState) => {
     // The box is no stop of its own (tabindex -1): the keyboard stays with the grid, whose cursor

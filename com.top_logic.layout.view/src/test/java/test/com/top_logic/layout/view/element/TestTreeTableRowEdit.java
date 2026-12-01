@@ -488,18 +488,14 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A row-editing tree table outside a form cannot be built.
+	 * A row-editing tree table outside a form edits its rows itself, row by row.
 	 */
-	public void testRowEditRequiresForm() throws Exception {
+	public void testRowEditWithoutFormEditsRowByRow() throws Exception {
 		becomeUser(_root);
 		TreeTableElement element = treeTable(RowEditPolicy.ALL, "", true);
-		try {
-			element.createControl(_context);
-			fail("A row-editing tree table requires a form.");
-		} catch (IllegalStateException ex) {
-			assertTrue(ex.getMessage(), ex.getMessage().contains("<" + TREE_TABLE + ">"));
-			assertTrue(ex.getMessage(), ex.getMessage().contains("<form>"));
-		}
+		RowSetTableControl table = (RowSetTableControl) element.createControl(_context);
+		assertNotNull("The table edits its rows itself.", table.getRowEdit());
+		assertTrue("The rows are edited while the table is displayed.", table.session().isRunning());
 	}
 
 	/**

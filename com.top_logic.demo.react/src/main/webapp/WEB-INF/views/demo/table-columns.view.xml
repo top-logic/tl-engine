@@ -13,7 +13,8 @@
 	declared with sortable="false", whose groups follow the order of the rows.
 	"Editable column" edits a computed column through its update function. "Cell options" chooses
 	the value of computed reference columns from options computed per row. "Edited in place" edits
-	the due dates of the milestones right in the table, each entered date written at once.
+	the due dates of the milestones right in the table, each entered date written at once. "Edited
+	row by row" edits the milestones in a table without a form, each row saved on its own.
 	"Default columns" shows what a table displays when it declares no columns: the main properties
 	of its row type. "Mixed row types" shows milestones and tickets in one table, each attribute
 	column taking its label, sort order and filter from the row type that holds the attribute.
@@ -667,6 +668,48 @@
 								</label>
 								<value><![CDATA[$row.get(`tl.demo.projectManagement:Milestone#dueDate`)]]></value>
 							</computed-column>
+						</columns>
+						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="row-by-row"
+				icon="css:bi bi-pencil"
+			>
+				<label>
+					<en>Edited row by row</en>
+					<de>Zeilenweise bearbeitet</de>
+				</label>
+				<panel>
+					<title>
+						<en>Editing the rows of a table without a form</en>
+						<de>Bearbeiten der Zeilen einer Tabelle ohne Formular</de>
+					</title>
+					<!--
+						The table is in no form, so it edits its rows itself: each row is an edit of its own.
+						Selecting a row only checks whether someone else edits it; then the row is shown
+						read-only and the user is told who holds the lock. The first input in the selected
+						row locks the milestone. Selecting another row or pressing Enter saves the row in a
+						transaction of its own and releases the lock; Escape discards its changes. "Save
+						row" and "Discard row" in the toolbar do the same. "Add" adds a row that is created
+						when it is saved; deleting asks first and deletes at once.
+					-->
+					<table
+						create-type="tl.demo.projectManagement:Milestone"
+						observed-types="tl.demo.projectManagement:Milestone"
+						on-remove="DELETE"
+						personalization-key="table-columns-row-by-row"
+						row-edit="SELECTED"
+						selection-mode="multi"
+						types="tl.demo.projectManagement:Milestone"
+					>
+						<columns>
+							<column
+								attribute="name"
+								sort="ASC"
+							/>
+							<column attribute="dueDate"/>
+							<column attribute="approved"/>
 						</columns>
 						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
 					</table>

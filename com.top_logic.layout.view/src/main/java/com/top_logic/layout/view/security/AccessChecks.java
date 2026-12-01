@@ -29,8 +29,9 @@ import com.top_logic.layout.view.channel.ChannelCondition;
  * created: the content is displayed as the access check decides for the current object of the
  * unit.</li>
  * <li>{@link #hiding(UnitAccess, ChannelCondition, ViewContext)} when the container builds the
- * entry of the unit: a unit {@link DeniedUnitDisplay#HIDE hidden} while it is denied is left out of
- * its container for as long as the check fails on its object.</li>
+ * entry of the unit: the unit is left out of its container for as long as the user can perform its
+ * operation on no object, and a unit {@link DeniedUnitDisplay#HIDE hidden} while it is denied for as
+ * long as the check fails on its object.</li>
  * </ol>
  *
  * <p>
@@ -76,8 +77,9 @@ public class AccessChecks {
 
 	/**
 	 * The state telling whether a UI unit is currently left out of its container: while its
-	 * visibility condition does not hold, or while its operation is refused on its object and it is
-	 * configured to be {@link DeniedUnitDisplay#HIDE hidden} then.
+	 * visibility condition does not hold, while the current user can perform its operation on no
+	 * object at all (see {@link UnitAccess#isOffered()}), or while its operation is refused on its
+	 * object and it is configured to be {@link DeniedUnitDisplay#HIDE hidden} then.
 	 *
 	 * <p>
 	 * Each container implements the state once for its kind of entry: it builds the entry as
@@ -93,19 +95,18 @@ public class AccessChecks {
 	 *        has none.
 	 * @param context
 	 *        The context the unit is displayed in.
-	 * @return {@code null} when the unit is never left out: it has no visibility condition, and it
-	 *         is not guarded, is checked on the security root, or shows a placeholder when denied.
+	 * @return {@code null} when the unit is never left out: it has neither a visibility condition
+	 *         nor an access check.
 	 */
 	public static UnitHiding hiding(UnitAccess access, ChannelCondition visible, ViewContext context) {
-		boolean hidesDenied =
-			access != null && access.isReactive() && access.getDenied() == DeniedUnitDisplay.HIDE;
-		if (!hidesDenied) {
+		if (access == null) {
 			if (visible == null) {
 				return null;
 			}
 			return new UnitHiding(visible, null, null, context);
 		}
-		return new UnitHiding(visible, access, access.bind(context), context);
+		boolean hidesDenied = access.isReactive() && access.getDenied() == DeniedUnitDisplay.HIDE;
+		return new UnitHiding(visible, access, hidesDenied ? access.bind(context) : null, context);
 	}
 
 	/**

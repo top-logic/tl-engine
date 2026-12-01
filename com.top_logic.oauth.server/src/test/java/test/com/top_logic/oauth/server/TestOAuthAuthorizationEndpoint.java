@@ -58,14 +58,8 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 	/** The consent page configured for the test. */
 	private static final String CONSENT_PAGE = "/view/oauth-consent.view.xml";
 
-	/** The refusal page configured for the test. */
-	private static final String REFUSAL_PAGE = "/view/oauth-refused.view.xml";
-
 	/** The parameter of an authorization request naming the response type. */
 	private static final String RESPONSE_TYPE_PARAMETER = "response_type";
-
-	/** The HTTP header naming the target of a redirect. */
-	private static final String LOCATION_HEADER = "Location";
 
 	private boolean _autoRedirect;
 
@@ -428,27 +422,6 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		AuthorizationResponse parsed = AuthorizationResponse.parse(location);
 		assertFalse(parsed.indicatesSuccess());
 		return parsed.toErrorResponse();
-	}
-
-	/**
-	 * Checks that the given answer redirects to the refusal page with the given reason.
-	 *
-	 * @return The detail of the refusal, <code>null</code> if there is none.
-	 */
-	private static String assertRefusalPage(WebResponse response, AuthorizationRefusal expectedReason)
-			throws Exception {
-		assertEquals(response.getText(), 302, response.getResponseCode());
-		String location = response.getHeaderField(LOCATION_HEADER);
-		URI target = URI.create(location);
-		assertTrue(location, target.getPath().endsWith(REFUSAL_PAGE));
-		Map<String, List<String>> parameters = URLUtils.parseParameters(target.getRawQuery());
-		assertEquals(location, List.of(expectedReason.name()), parameters.get(OAuthAuthorizationServer.REASON_PARAMETER));
-		List<String> detail = parameters.get(OAuthAuthorizationServer.DETAIL_PARAMETER);
-		if (detail == null) {
-			return null;
-		}
-		assertEquals(location, 1, detail.size());
-		return detail.get(0);
 	}
 
 	private interface Refusable {

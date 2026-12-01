@@ -154,7 +154,7 @@ public class TestRemoteAgentOrigin extends TestCase {
 	/** A remote agent without credentials: the messages and the caller metadata do not go out either. */
 	public void testAgentWithoutCredentials() throws Exception {
 		RemoteAgents agents = new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of());
-		agents.add(new RemoteAgent("alpha", _cardUrl, List.of(), A2AClient.NO_CREDENTIALS));
+		agents.add(new RemoteAgent("alpha", _cardUrl, List.of(), null, A2AClient.NO_CREDENTIALS));
 		assertNothingSent(() -> ask(agents));
 		assertNothingSent(() -> fetch(agents));
 	}
@@ -219,7 +219,7 @@ public class TestRemoteAgentOrigin extends TestCase {
 	/** Case, a trailing dot and a default port do not change an origin. */
 	public void testSameOriginInAnotherSpelling() {
 		RemoteAgent agent = new RemoteAgent("alpha", "https://Agents.Example.COM./a2a/alpha/agent-card.json",
-			List.of("HTTPS://other.example.com:443"), A2AClient.NO_CREDENTIALS);
+			List.of("HTTPS://other.example.com:443"), null, A2AClient.NO_CREDENTIALS);
 		assertTrue(agent.allows("https://agents.example.com:443/a2a/alpha"));
 		assertTrue(agent.allows("https://other.example.com/a2a/alpha"));
 		for (String foreign : List.of("http://agents.example.com/a2a/alpha", "https://agents.example.com:8443/a2a/alpha",
@@ -312,7 +312,7 @@ public class TestRemoteAgentOrigin extends TestCase {
 	private static RemoteAgents agents(String cardUrl, String... endpointOrigins) {
 		RemoteAgents agents = new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of());
 		agents.add(new RemoteAgent("alpha", cardUrl, List.of(endpointOrigins),
-			request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + TOKEN)));
+			null, request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + TOKEN)));
 		return agents;
 	}
 

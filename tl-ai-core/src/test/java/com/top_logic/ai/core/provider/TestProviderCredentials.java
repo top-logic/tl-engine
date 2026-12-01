@@ -264,7 +264,7 @@ public class TestProviderCredentials extends TestCase {
 			? HttpURLConnection.HTTP_OK
 			: HttpURLConnection.HTTP_UNAUTHORIZED;
 
-		List<String> models = ModelDiscoveryHelper.fetchModels(credentials, baseUrl());
+		List<String> models = ModelDiscoveryHelper.fetchModels(credentials, null, baseUrl());
 
 		assertEquals(List.of("m1"), models);
 		assertEquals(1, credentials._invalidations);
@@ -349,7 +349,7 @@ public class TestProviderCredentials extends TestCase {
 	private final class OpenAIProviderStub extends AbstractStreamingProvider {
 
 		OpenAIProviderStub(CredentialProvider credentials) {
-			super(credentials, baseUrl(), defaultHttpClient(credentials));
+			super(credentials, baseUrl(), defaultHttpClient());
 		}
 
 		@Override

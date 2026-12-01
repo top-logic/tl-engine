@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The tab "Assistant" of the settings dialog (settings-tabs.view.xml of this module): the free text
+	the signed-in account writes about how it wants to be served - how to address the user, how long
+	an answer should be, which language to prefer where several would do. It is an attribute of
+	tl.accounts:Person added by this module, so every agent the user talks to reads the same text, in
+	the chat and in a scheduled run alike; the field's tooltip says so.
+	
+	The length cap is configuration (AgentPolicyService, max-preferences-length), enforced by a
+	constraint on the attribute: a text above it is refused here with a message naming the limit.
+	
+	The account is read here rather than passed in: a <view-ref> gives its content a channel
+	namespace of its own, and the session's own account is what the settings dialog edits.
+-->
+<view>
+	<channels>
+		<!-- The account being edited: the session's own, always. -->
+		<derived-channel name="account"
+			expr="currentUser()"
+		/>
+	</channels>
+	<!-- Save reaches the dialog's single button bar while this tab is displayed, and closes the dialog; see the settings dialog of tl-layout-view. -->
+	<form
+		initial-edit-mode="true"
+		input="account"
+		mode-switch="false"
+		with-inset="true"
+	>
+		<field attribute="aiPreferences"/>
+		<commands>
+			<generic-command
+				image="css:bi bi-check-lg"
+				placement="BUTTON_BAR"
+			>
+				<label>
+					<en>Save</en>
+					<de>Speichern</de>
+				</label>
+				<store-form-state/>
+				<close-dialog/>
+			</generic-command>
+		</commands>
+	</form>
+</view>

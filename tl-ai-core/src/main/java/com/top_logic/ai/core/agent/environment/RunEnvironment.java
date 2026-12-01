@@ -139,7 +139,8 @@ public class RunEnvironment {
 	}
 
 	/**
-	 * Fills the placeholders of a system prompt and makes sure the block is in it.
+	 * Fills the placeholders of a system prompt, adds the instructions by subject type and makes sure
+	 * the block is in it.
 	 *
 	 * <p>
 	 * A prompt that names {@code {{environment}}} decides where the block goes. A prompt that does
@@ -147,21 +148,35 @@ public class RunEnvironment {
 	 * gains the block without editing a single agent.
 	 * </p>
 	 *
+	 * <p>
+	 * The instructions are added after the placeholders are filled, because they are data: a
+	 * {@code {{user}}} that a user wrote into an attribute stays as it is. They stand after the
+	 * contributed texts, which are part of the given prompt, and before the block.
+	 * </p>
+	 *
 	 * @param systemPrompt
-	 *        The agent's prompt, possibly {@code null}.
+	 *        The agent's prompt with the contributed texts, possibly {@code null}.
+	 * @param instructions
+	 *        The instructions by subject type, as {@link SubjectTypes.Knowledge#instructions()}
+	 *        gives them; possibly {@code null} or empty.
 	 * @return The prompt the run sends.
 	 */
-	public String apply(String systemPrompt) {
+	public String apply(String systemPrompt, String instructions) {
 		String base = systemPrompt == null ? "" : systemPrompt;
-		String filled = PromptPlaceholders.fill(base, _values);
+		String filled = append(PromptPlaceholders.fill(base, _values), instructions);
 		if (PromptPlaceholders.uses(base, PromptPlaceholders.ENVIRONMENT)) {
 			return filled;
 		}
-		if (_block.isEmpty()) {
-			return filled;
+		return append(filled, _block);
+	}
+
+	/** The text with the part after it, separated by a blank line; the text alone for no part. */
+	private static String append(String text, String part) {
+		if (part == null || part.isEmpty()) {
+			return text;
 		}
-		String trimmed = filled.stripTrailing();
-		return trimmed.isEmpty() ? _block : trimmed + "\n\n" + _block;
+		String trimmed = text.stripTrailing();
+		return trimmed.isEmpty() ? part : trimmed + "\n\n" + part;
 	}
 
 	/**

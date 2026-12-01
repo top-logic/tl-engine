@@ -134,7 +134,8 @@ public final class ContentSection {
 	 * The context the content of this part is created in.
 	 *
 	 * <p>
-	 * Extends the personalization key with the given segment and the slot path with the
+	 * Extends the personalization key with the given segment and the {@link #getId() ID}, so that
+	 * stateful elements in two parts keep apart personalizations, and the slot path with the
 	 * {@link #getId() ID}, so that same-named {@code <slot-content>} in two parts route into
 	 * independent positions. Channels are not forked: only a {@code <view>} declares channels, so
 	 * the content shares the enclosing view's channels. A part needing its own channel namespace
@@ -149,7 +150,7 @@ public final class ContentSection {
 	 *        The personalization key segment naming the kind of part.
 	 */
 	public ViewContext contentContext(ViewContext context, String segment) {
-		ViewContext baseContext = context.childContext(segment).withChildSlotPath(_id);
+		ViewContext baseContext = context.childContext(segment).childContext(_id).withChildSlotPath(_id);
 		return AccessChecks.contentContext(_access, baseContext);
 	}
 

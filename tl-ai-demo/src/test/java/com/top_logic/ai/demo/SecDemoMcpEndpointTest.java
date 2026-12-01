@@ -382,6 +382,54 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	}
 
 	/**
+	 * The tools the demo's own configuration publishes are listed to an ordinary account, and its
+	 * {@code query} answers.
+	 *
+	 * <p>
+	 * Read from the booted application configuration, so a published tool whose capability the
+	 * background allowlist withholds, or a tool name that does not resolve, fails here. {@code Ben}
+	 * holds no administrator bypass; his role grants {@code model.read}, {@code data.read} and
+	 * {@code script}.
+	 * </p>
+	 */
+	public void testTheDemoConfigurationPublishesItsTools() throws ConfigurationException {
+		MCPServerService.Config<?> config = (MCPServerService.Config<?>) ApplicationConfig.getInstance()
+			.getServiceConfiguration(MCPServerService.class);
+		List<McpExposure.Published> published = McpExposure.resolve(config.getExposedTools());
+		assertEquals("Every configured tool resolves in the live registry.",
+			config.getExposedTools().size(), published.size());
+
+		Set<String> listed = listedTools(BEN, published);
+		Set<String> listedNames = new TreeSet<>();
+		McpExposure.Published query = null;
+		for (McpExposure.Published entry : published) {
+			if (listed.contains(entry.configName())) {
+				listedNames.add(entry.name());
+			}
+			if (QUERY_TOOL.equals(entry.configName())) {
+				query = entry;
+			}
+		}
+		assertEquals("An ordinary account is listed every tool the demo publishes.",
+			new TreeSet<>(List.of("outline_model", "search_model", "list_modules", "list_types",
+				"list_type_parts", "query", "list_tlscript_functions", "get_tlscript_function_documentation",
+				"change_data")),
+			listedNames);
+
+		assertNotNull("The demo publishes " + QUERY_TOOL + ".", query);
+		McpServerFeatures.SyncToolSpecification specification = McpToolAdapter.adapt(query);
+		McpSchema.CallToolResult result = McpCallerContext.withCaller(account(BEN),
+			() -> specification.callHandler().apply(null,
+				McpSchema.CallToolRequest.builder(specification.tool().name())
+					.arguments(new HashMap<>(Map.of("expression", "all(`pm:Ticket`).size()")))
+					.build()));
+		assertFalse("A query over the published tool answers: " + text(result),
+			Boolean.TRUE.equals(result.isError()));
+		assertTrue("The answer is the count, marked as data of the application: " + text(result),
+			text(result).matches("(?s)<untrusted_model_data[^>]*>\\s*\\d+\\s*</untrusted_model_data>\\s*"));
+	}
+
+	/**
 	 * For every published tool and every persona, the tool is listed exactly when its call is not
 	 * refused by the gate - and a refused call answers the gate's reason.
 	 */

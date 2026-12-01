@@ -18,6 +18,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -92,16 +93,24 @@ public class BedrockConverseProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public BedrockConverseProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
 	public CredentialProvider getCredentials() {
 		return _credentials;
+	}
+
+	@Override
+	public ClientTLS getClientTLS() {
+		return _tls;
 	}
 
 	@Override
@@ -113,7 +122,7 @@ public class BedrockConverseProviderConfig implements LLMProviderConfig {
 		int requestTimeout = _config.getRequestTimeout();
 		Map<String, String> customHeaders = _config.getCustomHeaders();
 
-		return new BedrockConverseProvider(_credentials, baseUrl, connectTimeout, requestTimeout, customHeaders);
+		return new BedrockConverseProvider(_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders);
 	}
 
 	@Override

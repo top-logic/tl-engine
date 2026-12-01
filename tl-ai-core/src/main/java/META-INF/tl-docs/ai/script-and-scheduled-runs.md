@@ -37,6 +37,8 @@ A refusal is a `ProviderException` of kind `INVALID_REQUEST`, raised while the r
 
 `aiChat` and `aiAgentChat` throw a `TopLogicException` carrying the provider's error kind and message for every stop reason but `COMPLETE` - a rejected key, a stream error, an exhausted turn limit, a model that answered nothing - after the run has been recorded. The failed run is a row an administrator can look at and an error the caller cannot mistake for an answer.
 
+Both functions are runs of the acting account under its [run limits](doc:ai/limits-and-caching#run-limits). An account at its limit of concurrent runs, or with a spent budget, gets a `RunLimitExceededException` (a `RuntimeException`) before the model is called.
+
 ### A run about an object
 
 `aiAgentChat(agent, message, subject)` and `aiAgentChatAsync(agent, message, subject)` take the object the run is about as an optional third argument:
@@ -46,6 +48,8 @@ aiAgentChat("my-agent", "Which tickets are still open here?", $project)
 ```
 
 The agent reads the object in the environment block of its run, as the line `- Subject:`, if the calling account may read it. The session of the run gets no subject. See [the subject of a run](doc:ai/environment#the-subject-of-a-run).
+
+In a script that a run executes, for example the script of a tool, the nested run keeps every limit of that run ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)). Without a subject argument it has the subject of that run. A subject argument counts only if that run may read the object ([the read check](doc:ai/environment#the-read-check)).
 
 ### Asynchronous runs
 
@@ -143,6 +147,8 @@ With `approval-mode="AUTO_APPROVE"` the run's tracker is unattended (`TaskProgre
 Approval itself does not block: the run's `ChatApprovalCallback` reads the chat's mode at every call and answers "approved" on the calling thread.
 
 `approval-mode="MANUAL"` declares that a person will answer: any window of the `run-as` account sees the request in the `run_state` frame of its chat and answers it with the chat's `respond` command. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
+
+In both modes nobody watches the `prompt-expression` and the `subject-expression`: the task computes them before the run, as a background run of the `run-as` account. A run that an expression starts with `aiCallTool`, `aiAgentChat` or `aiChat` with tools therefore gets only the tools of the `<background-allowlist>`, and `chatStart` refuses ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)).
 
 ### Result, overlap, stopping, cluster
 

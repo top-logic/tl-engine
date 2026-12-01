@@ -51,6 +51,10 @@ Four kinds of item:
 
 `<nav-item>`, `<group>` and `<section>` take an `<access-control operation="…"/>` (see [access control of UI units](doc:view-layer/access-control)): an item the current user can never reach is not built at all, a group or section whose access is denied withholds everything inside it, and the check of a group or section applies to the content of every item in it. A `<visibility>` condition shows an item, group or section only for some objects (see [showing a unit only for some objects](doc:view-layer/access-control#showing-a-unit-only-for-some-objects-visibility)).
 
+`active-item` names the navigation item the sidebar opens with; without it, the first navigation item. The sidebar opens it only for a user who sees it: an item not built because of its `<access-control>`, or withheld by its `<visibility>` (or by that of a group or section around it) when the sidebar is built, is replaced by the first navigation item the user sees, in the order the items are listed. An application shell whose start page is meant for accounts - a chat, say - therefore needs no second shell for anonymous visitors: their sidebar opens the first page they may see. This decides the start only; an item that is open when its entry is withheld later stays open.
+
+An item whose entry is withheld is not opened at all while it is: a URL naming it is taken up like a URL naming nothing (the sidebar keeps the item it shows, and the address bar is corrected to it), and the select command of the client and a `<show-view>` leading through it are refused with the message that the view is not available - the show stops there and writes no channel of the view behind the item. Its route stays declared, so the same URL opens the item once its entry is drawn again.
+
 ```xml
 <sidebar active-item="attributes">
     <header>

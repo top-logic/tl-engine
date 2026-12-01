@@ -1,5 +1,5 @@
 ---
-description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of LLM providers, web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, BasicCredentials with user name and password in one secret (user:password, BasicCredentials.userPasswordSecret), an access token of a token provider as secret (SecretSource) e.g. as basic authentication password (x-access-token), CredentialProvider.create, RequestAuthentication, 401 handling (invalidate); personal credentials of the acting person (CredentialProvider.isPersonal, ActingPerson.require, when a request or a run has an acting person, AbstractPersonalCredentialProviderTest).
+description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of LLM providers, web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, BasicCredentials with user name and password in one secret (user:password, BasicCredentials.userPasswordSecret), an access token of a token provider as secret (SecretSource) e.g. as basic authentication password (x-access-token), CredentialProvider.create, RequestAuthentication, 401 handling (invalidate), client TLS as the separate consumer property tls (ClientTLSConfig, HttpClients.newBuilder); personal credentials of the acting person (CredentialProvider.isPersonal, ActingPerson.require, when a request or a run has an acting person, AbstractPersonalCredentialProviderTest).
 order: 20
 ---
 
@@ -237,7 +237,7 @@ A server that accepts a short-lived token as basic authentication password, e.g.
 
 ## Client certificate (mutual TLS)
 
-A service that requires a client certificate is reached with `ClientTLSCredentials` of the module `tl-credential-tls`, which takes the CA certificate, the client certificate and its key from secrets and nests the credentials of the requests. The module documents it in its article `credentials/client-tls`.
+A client certificate secures the connection, not a single request, so it is not a credential provider: a consumer configures it in its property `<tls>` next to its `<credentials>`. The property is declared by the configuration mixin `ClientTLSConfig` and holds a `ClientTLS`, which hands over the TLS settings as an `SSLContext`. `SecretClientTLS` of the module `tl-credential-tls` takes the CA certificate, the client certificate and its key from secrets; the module documents it in its article `credentials/client-tls`.
 
 ## Personal credentials: the acting person
 
@@ -394,12 +394,11 @@ _credentials = CredentialProvider.create(context, "My service", config.getCreden
 	CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
 ```
 
-The consumer builds its HTTP client once and lets the credentials set it up, e.g. with a client certificate:
+The consumer builds its HTTP client once. If its configuration inherits `ClientTLSConfig`, it opens the connections with the configured client TLS (see [client certificate](#client-certificate-mutual-tls)):
 
 ```java
-HttpClient.Builder clientBuilder = HttpClient.newBuilder();
-_credentials.configure(clientBuilder);
-_client = clientBuilder.build();
+ClientTLS tls = context.getInstance(config.getTls());
+_client = HttpClients.newBuilder(tls).build();
 ```
 
 Each request is authenticated right before it is sent. `RequestAuthentication` adapts the request of the HTTP client: `RequestAuthentication.of(HttpRequest.Builder)` and `RequestAuthentication.of(HttpURLConnection)` for the JDK clients, a method reference such as `request::setHeader` for others. A 401 answer means the credentials were rejected - a cached token may have been revoked before its end - so the consumer invalidates them and repeats the request once:

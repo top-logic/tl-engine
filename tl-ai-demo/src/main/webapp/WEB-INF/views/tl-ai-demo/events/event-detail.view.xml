@@ -3,15 +3,19 @@
 <!--
 	One event, on tabs: an overview with the figures the model computes and the master data, then
 	its four compositions - the programme, the registrations, the sponsors and the invoices.
-
+	
 	One form around the whole <tab-bar>: the event is edited and saved as one, whichever tab the
 	user changes it on. A <composition-table> adds, edits and removes rows of a composite reference,
 	saved with that form. A session and an invoice have parts of their own (speakers, invoice
 	lines), so their rows open a detail dialog that edits those in turn.
-
+	
 	The content of each tab is a view file of its own (event-<tab id>.view.xml), so that a command
 	can open the tab with <show-view> - the agent's command "openEventTab" in tl-chat/albert.view.xml.
 	The <view-ref> hands the form on to the fields of that file.
+	
+	The registrations and the sponsors are read by the manager and the organizer of the event only,
+	the invoices by accounting only (demo.events.security.config.xml); their tabs are shown to the
+	accounts holding the operation of the tab on the event.
 -->
 <view>
 	<channels>
@@ -32,7 +36,8 @@
 				<input channel="event"/>
 			</inputs>
 		</page-selection>
-		<form input="event"
+		<form
+			input="event"
 			with-inset="true"
 		>
 			<tab-bar active-tab="overview">
@@ -55,6 +60,12 @@
 						<en>Registrations</en>
 						<de>Anmeldungen</de>
 					</label>
+					<access-control
+						inputs="event"
+						object="$event"
+						operation="ShowRegistrations"
+						type="demo.events:Event"
+					/>
 					<view-ref view="tl-ai-demo/events/event-registrations.view.xml"/>
 				</tab>
 				<tab id="sponsorships">
@@ -62,6 +73,12 @@
 						<en>Sponsors</en>
 						<de>Sponsoren</de>
 					</label>
+					<access-control
+						inputs="event"
+						object="$event"
+						operation="ShowSponsorships"
+						type="demo.events:Event"
+					/>
 					<view-ref view="tl-ai-demo/events/event-sponsorships.view.xml"/>
 				</tab>
 				<tab id="invoices">
@@ -69,6 +86,12 @@
 						<en>Invoices</en>
 						<de>Rechnungen</de>
 					</label>
+					<access-control
+						inputs="event"
+						object="$event"
+						operation="ShowInvoices"
+						type="demo.events:Event"
+					/>
 					<view-ref view="tl-ai-demo/events/event-invoices.view.xml"/>
 				</tab>
 			</tab-bar>

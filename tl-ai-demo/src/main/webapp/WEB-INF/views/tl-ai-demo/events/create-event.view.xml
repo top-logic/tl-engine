@@ -41,12 +41,11 @@
 						<de>Erstellen</de>
 					</label>
 					<store-form-state/>
-					<with-transaction>
-						<execute-script function="$model.copy(transient: false)"/>
+					<persist-transient>
 						<with-result>
 							<write-channel name="selection"/>
 						</with-result>
-					</with-transaction>
+					</persist-transient>
 					<close-dialog/>
 				</generic-command>
 			</commands>

@@ -625,12 +625,12 @@ public class TestControlStateSchema extends TestCase {
 	}
 
 	/**
-	 * A page row sends its title and value, the entries on the page name it; an entry of the first
+	 * A page row sends its title, icon and value, the entries on the page name it; an entry of the first
 	 * level sends no {@code page}.
 	 */
 	public void testMenuPages() {
 		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
-			MenuEntry.page("page:0", "Theme", null, "Dark"),
+			MenuEntry.page("page:0", "Theme", "css:bi bi-palette", "Dark"),
 			MenuEntry.item("0:0", "Dark").onPage("page:0"),
 			MenuEntry.item("1:0", "About")),
 			id -> {}, () -> {
@@ -643,6 +643,7 @@ public class TestControlStateSchema extends TestCase {
 		Map<?, ?> page = (Map<?, ?>) items.get(0);
 		assertEquals("page", page.get(MenuState.Entry.TYPE__PROP));
 		assertEquals("Theme", page.get(MenuState.Entry.LABEL__PROP));
+		assertEquals("css:bi bi-palette", page.get(MenuState.Entry.ICON__PROP));
 		assertEquals("Dark", page.get(MenuState.Entry.VALUE__PROP));
 		assertFalse(page.containsKey(MenuState.Entry.PAGE__PROP));
 		assertEquals("page:0", ((Map<?, ?>) items.get(1)).get(MenuState.Entry.PAGE__PROP));

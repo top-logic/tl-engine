@@ -83,6 +83,9 @@ public class ReactMenuControl extends ReactControl {
 			} else if (entry.type() == EntryType.PAGE) {
 				map.put(MenuState.Entry.ID__PROP, entry.id());
 				map.put(MenuState.Entry.LABEL__PROP, entry.label());
+				if (entry.icon() != null) {
+					map.put(MenuState.Entry.ICON__PROP, entry.icon());
+				}
 				if (entry.value() != null && !entry.value().isEmpty()) {
 					map.put(MenuState.Entry.VALUE__PROP, entry.value());
 				}

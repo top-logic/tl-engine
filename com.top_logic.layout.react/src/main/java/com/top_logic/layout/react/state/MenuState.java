@@ -156,7 +156,7 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		com.top_logic.layout.react.state.MenuState.Entry setLabel(String value);
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a {@link EntryType#PAGE page}, the encoded form of a theme image.
 		 */
 		String getIcon();
 

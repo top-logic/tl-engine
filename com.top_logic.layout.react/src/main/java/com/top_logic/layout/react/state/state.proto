@@ -1336,7 +1336,7 @@ message MenuState extends ControlState {
 		string label;
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a {@link EntryType#PAGE page}, the encoded form of a theme image.
 		 */
 		string icon;
 

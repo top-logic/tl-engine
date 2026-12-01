@@ -1364,7 +1364,7 @@ export namespace MenuStateJson {
 		label: string;
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a page, the encoded form of a theme image.
 		 */
 		icon: string;
 

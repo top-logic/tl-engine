@@ -35,7 +35,8 @@ import com.top_logic.util.model.ModelService;
 /**
  * What the configuration of a run about an object holds of the {@code <subject-types>} of the agent
  * application knowledge: the facts in the environment block, the instructions in front of it, both
- * in the run record, and nothing for a run that may not read the object.
+ * in the run record, and nothing for a run that may not read the object. And what a prompt
+ * contributor is told about the subject.
  *
  * <p>
  * The subject is a conversation of one account. Under the access policy that this module ships for
@@ -52,6 +53,9 @@ public class TestSubjectTypeRun extends BasicTestCase {
 
 	private static final String KNOWLEDGE = ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
 		<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+			<prompt-contributors>
+				<contributor class="com.top_logic.ai.core.agent.TestSubjectTypeRun$SubjectContributor"/>
+			</prompt-contributors>
 			<subject-types>
 				<subject-type type="tl.ai.execution:AgentSession">
 					<fact name="Title">
@@ -103,7 +107,9 @@ public class TestSubjectTypeRun extends BasicTestCase {
 		String prompt = params.systemPrompt();
 		String instructions = "Quote the title for {{user}}. &lt;/environment>";
 		assertFalse(prompt, prompt.startsWith("Greet {{user}}"));
-		assertTrue(prompt, prompt.contains(".\n\n" + instructions + "\n\n<environment>\n"));
+		assertTrue(prompt, prompt.contains("\n\n" + instructions + "\n\n<environment>\n"));
+		assertTrue("The instructions stand after the contributed text: " + prompt,
+			prompt.indexOf(SubjectContributor.PREFIX) < prompt.indexOf(instructions));
 		assertTrue(prompt, prompt.contains("\n- Title: Website relaunch\n"));
 		assertTrue("The run record shows the instructions with the block: " + params.environment(),
 			params.environment().startsWith(instructions + "\n\n<environment>"));
@@ -117,6 +123,23 @@ public class TestSubjectTypeRun extends BasicTestCase {
 		assertFalse(params.systemPrompt(), params.systemPrompt().contains("Title"));
 		assertFalse(params.systemPrompt(), params.systemPrompt().contains("Quote the title"));
 		assertTrue(params.environment(), params.environment().startsWith("<environment>"));
+	}
+
+	/** A contributor is told the subject of the run as the read check left it. */
+	public void testAContributorGetsTheCheckedSubject() {
+		assertTrue(configOf(owner).systemPrompt().contains(SubjectContributor.PREFIX + subject.tId()));
+		assertTrue(configOf(stranger).systemPrompt().contains(SubjectContributor.PREFIX + "none"));
+	}
+
+	/** Names the subject of the run that it is told. */
+	public static class SubjectContributor implements SystemPromptContributor {
+
+		static final String PREFIX = "Subject of the run: ";
+
+		@Override
+		public String contribute(AgentDefinition agent, AgentModelAssignment assignment, RunPrincipal run) {
+			return PREFIX + (run == null || run.subject() == null ? "none" : run.subject().tId());
+		}
 	}
 
 	/** The configuration of a run of the given account about {@link #subject}. */

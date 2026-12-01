@@ -165,8 +165,8 @@ subject is an event, whichever way the run starts:
   `aiAgentChat` takes the same arguments in a script outside the console; the console needs the
   asynchronous call (see the documentation of `aiAgentChat`).
 - **The scheduled task:** `NextEventBriefing`, the second task of the scheduler file above, whose
-  run is about the next event: open **Administration → Scheduler** (German UI: *System →
-  Steuerprogramm*), select `NextEventBriefing` and press "Start task" ("Jetzt ausführen").
+  run is about the next event: in the React UI, open **Administration → System → Scheduler**
+  ("Steuerprogramm"), select `NextEventBriefing` and press "Run now" ("Jetzt ausführen").
 
 Each run shows the fact and the rule in the classic UI, **Administration → Monitor → AI agents →
 Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *Environment*

@@ -79,7 +79,7 @@
 					<provider
 						implementation="com.top_logic.layout.view.docs.DevDocResourceProvider"
 						kind="CODE"
-						type="com.top_logic.basic.docs.DevDoc"
+						type="com.top_logic.basic.docs.DocNode"
 					/>
 					<provider
 						implementation="com.top_logic.layout.view.accesstoken.AccessTokenPermissionResourceProvider"

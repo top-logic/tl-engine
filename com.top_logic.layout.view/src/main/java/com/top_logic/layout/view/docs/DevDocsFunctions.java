@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Locale;
 
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.docs.DevDoc;
 import com.top_logic.basic.docs.DevDocs;
+import com.top_logic.basic.docs.DocNode;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
@@ -34,8 +34,8 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	 */
 	@Label("Root of the developer documentation")
 	@SideEffectFree
-	public static DevDoc root() {
-		return DevDocs.load();
+	public static DocNode root() {
+		return DevDocs.load().getRoot();
 	}
 
 	/**
@@ -51,13 +51,13 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	 */
 	@Label("Entries of a chapter of the developer documentation")
 	@SideEffectFree
-	public static List<DevDoc> children(Object node, String search) {
-		if (!(node instanceof DevDoc doc)) {
+	public static List<DocNode> children(Object node, String search) {
+		if (!(node instanceof DocNode doc)) {
 			return List.of();
 		}
 		List<String> words = words(search);
-		List<DevDoc> result = new ArrayList<>();
-		for (DevDoc child : doc.getChildren()) {
+		List<DocNode> result = new ArrayList<>();
+		for (DocNode child : doc.getChildren()) {
 			if (matches(child, words)) {
 				result.add(child);
 			}
@@ -74,8 +74,8 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	 */
 	@Label("Chapter of an entry of the developer documentation")
 	@SideEffectFree
-	public static DevDoc parent(Object node) {
-		return node instanceof DevDoc doc ? doc.getParent() : null;
+	public static DocNode parent(Object node) {
+		return node instanceof DocNode doc ? doc.getParent() : null;
 	}
 
 	/**
@@ -88,8 +88,8 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	 */
 	@Label("Entry of the developer documentation")
 	@SideEffectFree
-	public static DevDoc get(String link) {
-		return link == null ? null : DevDocs.find(DevDocs.load(), link);
+	public static DocNode get(String link) {
+		return link == null ? null : DevDocs.load().find(link);
 	}
 
 	/**
@@ -105,7 +105,7 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	@Label("Source of an entry of the developer documentation")
 	@SideEffectFree
 	public static String source(Object node) {
-		return node instanceof DevDoc doc ? doc.getSource() : null;
+		return node instanceof DocNode doc ? doc.getSource() : null;
 	}
 
 	/**
@@ -125,7 +125,7 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	@Label("URL key of an entry of the developer documentation")
 	@SideEffectFree
 	public static String routeKey(Object node) {
-		return node instanceof DevDoc doc ? doc.getName().replace('/', ROUTE_SEPARATOR) : null;
+		return node instanceof DocNode doc ? doc.getName().replace('/', ROUTE_SEPARATOR) : null;
 	}
 
 	/**
@@ -137,8 +137,8 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	 */
 	@Label("Entry of the developer documentation by its URL key")
 	@SideEffectFree
-	public static DevDoc byRouteKey(String key) {
-		return key == null || key.isEmpty() ? null : DevDocs.find(DevDocs.load(), key.replace(ROUTE_SEPARATOR, '/'));
+	public static DocNode byRouteKey(String key) {
+		return key == null || key.isEmpty() ? null : DevDocs.load().find(key.replace(ROUTE_SEPARATOR, '/'));
 	}
 
 	/**
@@ -149,19 +149,15 @@ public class DevDocsFunctions extends TLScriptFunctions {
 	 * @return The HTML source: the text and, for a chapter, the list of its entries; {@code null}
 	 *         for no entry.
 	 *
-	 * @see DevDocs#toHtml(DevDoc, DevDoc, String)
+	 * @see com.top_logic.basic.docs.DocTree#toHtml(DocNode, String)
 	 */
 	@Label("Developer documentation as HTML")
 	@SideEffectFree
 	public static String html(Object node) {
-		if (!(node instanceof DevDoc doc)) {
+		if (!(node instanceof DocNode doc)) {
 			return null;
 		}
-		DevDoc root = doc;
-		while (root.getParent() != null) {
-			root = root.getParent();
-		}
-		return DevDocs.toHtml(doc, root, ReactHtmlControl.LINK_ATTRIBUTE);
+		return doc.getTree().toHtml(doc, ReactHtmlControl.LINK_ATTRIBUTE);
 	}
 
 	private static List<String> words(String search) {
@@ -176,7 +172,7 @@ public class DevDocsFunctions extends TLScriptFunctions {
 		return result;
 	}
 
-	private static boolean matches(DevDoc node, List<String> words) {
+	private static boolean matches(DocNode node, List<String> words) {
 		if (words.isEmpty()) {
 			return true;
 		}
@@ -194,7 +190,7 @@ public class DevDocsFunctions extends TLScriptFunctions {
 				return true;
 			}
 		}
-		for (DevDoc child : node.getChildren()) {
+		for (DocNode child : node.getChildren()) {
 			if (matches(child, words)) {
 				return true;
 			}

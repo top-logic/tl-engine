@@ -15,8 +15,9 @@ import java.util.List;
 
 import junit.framework.TestCase;
 
-import com.top_logic.basic.docs.DevDoc;
 import com.top_logic.basic.docs.DevDocs;
+import com.top_logic.basic.docs.DocNode;
+import com.top_logic.basic.docs.DocTree;
 import com.top_logic.layout.view.docs.DevDocsFunctions;
 
 /**
@@ -27,7 +28,9 @@ public class TestDevDocsFunctions extends TestCase {
 
 	private Path _dir;
 
-	private DevDoc _root;
+	private DocTree _tree;
+
+	private DocNode _root;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -39,7 +42,8 @@ public class TestDevDocsFunctions extends TestCase {
 		write(classes, "views/deep/nested.md", "# Nested\n\nPinned columns.\n");
 		write(classes, "access.md", "# Access\n");
 		try (URLClassLoader loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, null)) {
-			_root = DevDocs.load(loader);
+			_tree = DevDocs.load(loader);
+			_root = _tree.getRoot();
 		}
 	}
 
@@ -55,7 +59,7 @@ public class TestDevDocsFunctions extends TestCase {
 	 * The search keeps the articles containing all words and the chapters above them.
 	 */
 	public void testChildren() {
-		DevDoc views = DevDocs.find(_root, "views");
+		DocNode views = _tree.find("views");
 		assertEquals(List.of("access", "views"), names(DevDocsFunctions.children(_root, "")));
 		assertEquals(List.of("views"), names(DevDocsFunctions.children(_root, "PINNED columns")));
 		assertEquals(List.of("views/deep"), names(DevDocsFunctions.children(views, "pinned")));
@@ -67,7 +71,7 @@ public class TestDevDocsFunctions extends TestCase {
 	 * The chapter of an entry.
 	 */
 	public void testParent() {
-		DevDoc basics = DevDocs.find(_root, "views/basics");
+		DocNode basics = _tree.find("views/basics");
 		assertEquals("views", DevDocsFunctions.parent(basics).getName());
 		assertNull(DevDocsFunctions.parent(_root));
 	}
@@ -76,13 +80,13 @@ public class TestDevDocsFunctions extends TestCase {
 	 * The URL key of an entry is a single path segment.
 	 */
 	public void testRouteKey() {
-		DevDoc nested = DevDocs.find(_root, "views/deep/nested");
+		DocNode nested = _tree.find("views/deep/nested");
 		assertEquals("views~deep~nested", DevDocsFunctions.routeKey(nested));
 		assertNull(DevDocsFunctions.routeKey(null));
 	}
 
-	private static List<String> names(List<DevDoc> docs) {
-		return docs.stream().map(DevDoc::getName).toList();
+	private static List<String> names(List<DocNode> docs) {
+		return docs.stream().map(DocNode::getName).toList();
 	}
 
 	private static void write(Path classes, String path, String content) throws IOException {

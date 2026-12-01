@@ -1,6 +1,6 @@
 import { React, useTLState, useTLCommand, useGuardedCommand, rootClassName, stateAttr, ThemeIcon, ICON_NEXT, ICON_PREVIOUS } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson } from 'tl-react-bridge';
-import { Menu, MenuItem, MenuHeader, MenuSeparator } from 'tl-react-bridge';
+import { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useSystemPrefersDark } from 'tl-react-bridge';
 
 /** Command choosing an entry of the menu. Must match {@code ReactMenuControl#SELECT_ITEM_COMMAND}. */
 const CMD_SELECT_ITEM = 'selectItem';
@@ -14,6 +14,7 @@ const IN_FORCE = '[role="menuitem"][aria-current="true"]:not([disabled])';
 /** An entry that can take the focus, on the page that is shown; the way back is not the first. */
 const FIRST_TARGET = '[role^="menuitem"]:not([disabled]):not(.tl-menu__item--back)';
 
+// An identity has no ID; it is never addressed.
 type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.Entry, 'type' | 'id' | 'label'>>;
 
 /**
@@ -28,6 +29,11 @@ type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.
  * shows its icon; one without, where an entry of the first level has an icon, keeps the space of an icon, so that the
  * titles align.</p>
  *
+ * <p>An entry of type {@code identity} heads the first level: an avatar with the name (its label) and the login name
+ * (its value). It is no entry, takes no focus and the arrows pass over it. An item may carry a {@code description}, a
+ * second line under its label; {@code descriptionDark} takes its place while the operating system prefers a dark
+ * appearance (not while the page is dark: a user may have chosen a dark theme on a light system).</p>
+ *
  * <p>An entry is chosen through {@link useGuardedCommand}: choosing an entry again while the choice
  * of an earlier one still awaits its answer is ignored.</p>
  */
@@ -41,6 +47,7 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
     ? document.getElementById(state.anchorId)
     : state.anchorX != null && state.anchorY != null ? { x: state.anchorX, y: state.anchorY } : null;
   const close = React.useCallback(() => sendCommand('close'), [sendCommand]);
+  const systemDark = useSystemPrefersDark();
 
   // The ID of the page that shows, `null` on the first level; a page the server dropped from the items shows nothing.
   const [shownPage, setShownPage] = React.useState<string | null>(null);
@@ -111,6 +118,7 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
   };
 
   const entries = items.filter(item => (item.page ?? null) === pageId).map((item, i) => item.type === 'separator' ? <MenuSeparator key={i} />
+    : item.type === 'identity' ? <MenuIdentity key={i} name={item.label} login={item.value} />
     : item.type === 'header' ? <MenuHeader key={i} label={item.label} />
     : item.type === 'page'
       ? <MenuItem key={item.id} id={rowId(item)} icon={item.icon} label={item.label} className="tl-menu__item--nav" onSelect={() => openPage(item.id)}
@@ -120,7 +128,7 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
             {item.value && <>{' '}<span className="tl-menu__value tl-type-body">{item.value}</span></>}
             <ThemeIcon encoded={ICON_NEXT} className="tl-menu__chevron tl-icon-sm" />
           </>} />
-      : <MenuItem key={item.id} icon={item.icon} label={item.label} disabled={item.disabled} current={item.toggle ? undefined : item.active}
+      : <MenuItem key={item.id} icon={item.icon} label={item.label} description={systemDark ? item.descriptionDark ?? item.description : item.description} disabled={item.disabled} current={item.toggle ? undefined : item.active}
           checked={item.toggle ? item.active === true : undefined}
           danger={item.tone === 'danger'} className={item.cssClasses} tooltip={item.tooltip} onSelect={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id })} />);
 

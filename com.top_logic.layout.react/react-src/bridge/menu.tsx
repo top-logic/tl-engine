@@ -8,7 +8,7 @@ import { usePopupSurface } from './popup-surface';
 import { ThemeIcon } from './ThemeIcon';
 import { tooltipProps } from './tooltip-host';
 
-const { useCallback, useEffect, useRef } = React;
+const { useCallback, useEffect, useId, useRef } = React;
 
 const ITEM = '[role="menuitem"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled]), [role="menuitemradio"]:not([disabled])';
 
@@ -162,35 +162,63 @@ export function menuItemClassName(current?: boolean, extra?: string, danger?: bo
  * page); `tooltip` explains a disabled entry. `checked` makes the entry a switch (role menuitemcheckbox, the switch
  * drawn after the label) that is on or off; it replaces `current`, which marks a choice among alternatives.
  * `leading` stands before the icon and label (the chevron of the way back); `labelClassName` goes on the label (the
- * title of the way back reads strong).
+ * title of the way back reads strong). `description` is a second line under the label, in secondary text: it is
+ * part of the entry's name for assistive technology (aria-describedby) and hidden as text, so it is not read twice.
  */
-export const MenuItem: React.FC<{ id?: string; icon?: string; label: string; disabled?: boolean; current?: boolean | 'page';
-  checked?: boolean; danger?: boolean; className?: string; leading?: React.ReactNode; labelClassName?: string;
-  trailing?: React.ReactNode; tooltip?: string; onSelect: () => void }> =
-  ({ id, icon, label, disabled, current, checked, danger, className, leading, labelClassName, trailing, tooltip, onSelect }) => (
-    <button
-      type="button"
-      id={id}
-      className={menuItemClassName(!!current, checked === undefined ? className : ['tl-menu__item--check', className].filter(Boolean).join(' '), danger)}
-      role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-      aria-checked={checked}
-      aria-current={current === 'page' ? 'page' : current ? 'true' : undefined}
-      disabled={disabled}
-      tabIndex={-1}
-      onClick={onSelect}
-      {...tooltipProps(tooltip)}
-    >
-      {leading}
-      {icon && <ThemeIcon encoded={icon} className="tl-menu__icon tl-icon-sm" />}
-      <span className={labelClassName ? 'tl-menu__label ' + labelClassName : 'tl-menu__label'}>{label}</span>
-      {checked !== undefined && <span className="tl-checkbox tl-checkbox--switch" aria-hidden="true" />}
-      {trailing}
-    </button>
-  );
+export const MenuItem: React.FC<{ id?: string; icon?: string; label: string; description?: string; disabled?: boolean;
+  current?: boolean | 'page'; checked?: boolean; danger?: boolean; className?: string; leading?: React.ReactNode;
+  labelClassName?: string; trailing?: React.ReactNode; tooltip?: string; onSelect: () => void }> =
+  ({ id, icon, label, description, disabled, current, checked, danger, className, leading, labelClassName, trailing, tooltip, onSelect }) => {
+    const descriptionId = useId();
+    const labelElement = <span className={labelClassName ? 'tl-menu__label ' + labelClassName : 'tl-menu__label'}>{label}</span>;
+    return (
+      <button
+        type="button"
+        id={id}
+        className={menuItemClassName(!!current, checked === undefined ? className : ['tl-menu__item--check', className].filter(Boolean).join(' '), danger)}
+        role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+        aria-checked={checked}
+        aria-current={current === 'page' ? 'page' : current ? 'true' : undefined}
+        aria-describedby={description ? descriptionId : undefined}
+        disabled={disabled}
+        tabIndex={-1}
+        onClick={onSelect}
+        {...tooltipProps(tooltip)}
+      >
+        {leading}
+        {icon && <ThemeIcon encoded={icon} className="tl-menu__icon tl-icon-sm" />}
+        {description
+          ? <span className="tl-menu__text">
+              {labelElement}
+              <span className="tl-menu__description tl-type-label" id={descriptionId} aria-hidden="true">{description}</span>
+            </span>
+          : labelElement}
+        {checked !== undefined && <span className="tl-checkbox tl-checkbox--switch" aria-hidden="true" />}
+        {trailing}
+      </button>
+    );
+  };
 
 export const MenuHeader: React.FC<{ label: string }> = ({ label }) => (
   <div className="tl-menu__header tl-type-label" role="presentation">{label}</div>
 );
+
+/**
+ * The head of a menu: who is logged in, an avatar with the name and, under it, the login name. It is no entry: it
+ * cannot be chosen and takes no focus, and the arrows pass over it.
+ */
+export const MenuIdentity: React.FC<{ name: string; login?: string }> = ({ name, login }) => {
+  const Avatar = usePart('Avatar');
+  return (
+    <div className="tl-menu__identity" role="presentation">
+      <Avatar name={name} size="medium" decorative />
+      <span className="tl-menu__text">
+        <span className="tl-menu__name tl-type-body-strong">{name}</span>
+        {login && <span className="tl-menu__description tl-type-label">{login}</span>}
+      </span>
+    </div>
+  );
+};
 
 /**
  * The class of the element around the divider between the sections of a menu, which gives it the

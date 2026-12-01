@@ -28,6 +28,7 @@ import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
+import com.top_logic.tool.boundsec.commandhandlers.SetComponentModelCommand;
 
 /**
  * Test for {@link OpenTLObjectLink}.
@@ -57,6 +58,9 @@ public class TestOpenTLObjectLink extends TestControl {
 		StringField field = FormFactory.newStringField("text");
 		FormContext form = new FormContext("form", ResPrefix.forTest("form"));
 		form.addMember(field);
+		// The command jumps to the section only after the object is opened. The test has no view
+		// that the user may open the object in, so the object becomes the model of the component.
+		OpenTLObjectLink.annotateCommandId(field, type -> SetComponentModelCommand.Config.ID);
 		_control = new StructuredTextControl(field);
 		writeControl(_control);
 

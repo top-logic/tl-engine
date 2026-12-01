@@ -14,6 +14,7 @@
 			<instance>
 				<roles>
 					<role name="TestStructuredTextControlMasking.Reader"/>
+					<role name="TestStructuredTextControlMasking.Finder"/>
 				</roles>
 			</instance>
 		</config>
@@ -21,11 +22,16 @@
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
 				<security-config>
-					<!-- A topic may be read, and thereby discovered, by its reader only. -->
+					<!-- A topic may be read, and thereby discovered, by its reader only. Its finder may
+						discover it, but not read it. -->
 					<class name="TestStructuredTextControlMasking:Topic">
 						<grant
 							operation="Read"
 							roles="TestStructuredTextControlMasking.Reader"
+						/>
+						<grant
+							operation="Discover"
+							roles="TestStructuredTextControlMasking.Finder"
 						/>
 					</class>
 				</security-config>
@@ -44,8 +50,24 @@
 								<step attribute="TestStructuredTextControlMasking:Topic#reader"/>
 							</path>
 						</rule>
+						<rule id="TestStructuredTextControlMasking_Topic_Finder"
+							meta-element="TestStructuredTextControlMasking:Topic"
+							role="TestStructuredTextControlMasking.Finder"
+						>
+							<path>
+								<step attribute="TestStructuredTextControlMasking:Topic#finder"/>
+							</path>
+						</rule>
 					</rules>
 				</role-rules>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.CommandHandlerFactory">
+			<instance>
+				<handlers>
+					<handler class="test.com.top_logic.layout.wysiwyg.ui.TestStructuredTextControlMasking$RefusingOpenCommand"/>
+				</handlers>
 			</instance>
 		</config>
 	</services>

@@ -88,7 +88,9 @@ import com.top_logic.util.error.TopLogicException;
  * reaches the client as a placeholder without label, link, identity and type icon, see
  * {@link TLObjectLinkUtil#maskLinks(Document, java.util.function.Function)}. The placeholder holds a
  * token of this editor. A text received from the client gets back the link of each token it holds,
- * so that saving keeps each hidden link that the user did not delete.
+ * so that saving keeps each hidden link that the user did not delete. The read-only display offers
+ * a link only to an object that the user may read, see
+ * {@link TLObjectLinkUtil#unlinkUnreadable(Document)}.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -500,6 +502,14 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * </p>
 	 *
 	 * <p>
+	 * The read-only display, in which the user can follow a link, offers a link only to an object
+	 * that the user may read: a link to an object that the user may discover, but not read, is
+	 * replaced by its label, without icon, see
+	 * {@link TLObjectLinkUtil#unlinkUnreadable(Document)}. The editor keeps such a link, so that
+	 * saving the text keeps it.
+	 * </p>
+	 *
+	 * <p>
 	 * The text is parsed as XML, but the browser reads the result as HTML, which finds links where
 	 * the XML parser finds none, for example in a CDATA section, a comment or a processing
 	 * instruction. Therefore the result is masked again as HTML. A link that only the browser sees
@@ -520,7 +530,9 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		_maskedLinks.mask(document);
 		resolveImageSources(context, document);
 		if (getFieldModel().isImmutable()) {
+			TLObjectLinkUtil.unlinkUnreadable(document);
 			addTLObjectLinkIcons(context, document);
+			return TLObjectLinkUtil.maskLinksForDisplay(formatDocument(document));
 		}
 		return TLObjectLinkUtil.maskLinks(formatDocument(document), null);
 	}

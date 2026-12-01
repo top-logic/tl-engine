@@ -275,6 +275,12 @@ An object link follows the rules for a masked element (R11):
 - Following a link to such an object gives the answer of a link to an object that does not exist,
   in the React UI and in the classic UI. So a link written by hand does not tell whether the object
   exists or where it is displayed.
+- A link is offered only to a user who may read its object. In the display of the classic UI, a
+  link to an object that the user may discover, but not read, shows its label as text, without the
+  link, the identity and the icon of its type. The editor keeps such a link, so that saving the text
+  keeps it. Following such a link in the classic UI gives the answer of a link to an object that
+  does not exist. When the open command refuses to open the object of a link, the user gets its
+  message.
 - The stored text keeps its form. A user who edits the text keeps each masked link that the user
   does not delete: the editor gives each placeholder a token of its own and puts the stored link
   back when the text is saved. A token is a random value that no other editor hands out. It is
@@ -304,14 +310,17 @@ An object link follows the rules for a masked element (R11):
 
 One function applies the rule: `TLObjectLinkUtil.maskLinks` (with `restoreLinks` for the editor).
 The editors of the React UI and of the classic UI, which keep their tokens in `MaskedLinkTokens`,
-the derived outputs and the label of a formatted text (its label provider) call it. Both UIs follow
-a link through `TLObjectLinkUtil.getDiscoverableObject`. The label masks by default, so that every
-display of it masks. Only a computation on behalf of the system gets the stored text: an unsecured
+the derived outputs and the label of a formatted text (its label provider) call it. The display of
+the classic UI also calls `TLObjectLinkUtil.unlinkUnreadable`. The classic UI follows a link
+through `TLObjectLinkUtil.getReadableObject`, the React UI through
+`TLObjectLinkUtil.getDiscoverableObject`. The label masks by default, so that every display of it
+masks. Only a computation on behalf of the system gets the stored text: an unsecured
 TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.computeForUser`).
 
 Not yet covered: an object link that a client writes by hand into the stored text (#30518), the
-full-text index and the tables of the classic UI (#30543), and the view element `<html>` and the
-REST services that give a formatted text that a script computes (#30544).
+link to an object that the user may discover, but not read, in the display of the React UI, which
+offers and follows it, the full-text index and the tables of the classic UI (#30543), and the view
+element `<html>` and the REST services that give a formatted text that a script computes (#30544).
 
 ### R12 - secured and unsecured script kinds
 

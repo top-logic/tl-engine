@@ -512,7 +512,7 @@ public final class DocTree {
 		StringBuilder html = new StringBuilder();
 		if (node.getText() != null) {
 			html.append(toHtml(node.getText(), node, linkAttribute, resourceAttribute));
-		} else {
+		} else if (!node.getTitle().isEmpty()) {
 			html.append("<h1>").append(TagUtil.encodeXML(node.getTitle())).append("</h1>\n");
 		}
 		if (node.isChapter() && !node.getChildren().isEmpty()) {

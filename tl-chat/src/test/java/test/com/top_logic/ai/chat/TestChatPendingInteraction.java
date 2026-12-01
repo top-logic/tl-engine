@@ -26,6 +26,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.messages.CancelReply;
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
@@ -48,6 +49,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -184,6 +186,27 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_OK, respond(newWindow(cora), cora, "APPROVED"));
 		assertEquals("APPROVED", answer());
+	}
+
+	/**
+	 * The responsible person answers what a run of the agent account asks, but she does not stop the
+	 * run and does not switch its approval mode: both need Write on its chat, and she may only read
+	 * it.
+	 */
+	public void testTheResponsiblePersonDoesNotStopARunOfAnAgentAccount() throws Exception {
+		PendingInteractionRegistry.unregister(_taskId);
+		String robotsChatId = robotsChat.tHandle().getObjectName().toExternalForm();
+		_run.setSessionId(robotsChatId);
+		PendingInteractionRegistry.register(_taskId, robot, _windowA.tracker(), _run);
+		Window corasWindow = newWindow(cora);
+
+		assertEquals(Boolean.FALSE, corasWindow.command(cora, ChatControl.CMD_CANCEL,
+			Map.of(ChatControl.ARG_SESSION_ID, robotsChatId)).get(CancelReply.CANCELLED__PROP));
+		assertFalse("The run must not be stopped.", _run.getCancellationToken().isCancelled());
+
+		assertEquals(ChatControl.STATUS_FORBIDDEN, status(corasWindow.command(cora, ChatControl.CMD_SET_APPROVAL_MODE,
+			Map.of(ChatControl.ARG_SESSION_ID, robotsChatId, ChatControl.ARG_MODE, ApprovalMode.AUTO_APPROVE.name()))));
+		assertFalse("The approval still waits for an answer.", _waiting.isDone());
 	}
 
 	/**

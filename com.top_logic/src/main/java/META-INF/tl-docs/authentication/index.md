@@ -66,7 +66,10 @@ token name. A credential of another system that names an agent account, for exam
 Only an administrator changes the mark and the responsible person of an agent account
 (`tl.accounts:Person#responsiblePerson`): their model rights grant `Write` to no role. A commit that
 makes an agent account an administrator, an agent account the responsible person of an account, or
-an account its own responsible person, is refused.
+an account its own responsible person, is refused. Only an agent account has a responsible person,
+because the responsible person reads the chats of the account: a commit that gives another account
+a responsible person, or that clears the mark of an account that has one, is refused. To make an
+agent account a normal account again, remove its responsible person and clear the mark.
 
 ## Login in the classic UI
 

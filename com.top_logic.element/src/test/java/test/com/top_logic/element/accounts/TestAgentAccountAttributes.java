@@ -33,8 +33,8 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 
 /**
  * Test of the mark {@link Person#isAgentAccount()} and the responsible person of an account: only
- * an administrator writes them, an agent account is no administrator, and the responsible person is
- * no agent account.
+ * an administrator writes them, an agent account is no administrator, only an agent account has a
+ * responsible person, and the responsible person is no agent account.
  */
 public class TestAgentAccountAttributes extends BasicTestCase {
 
@@ -145,6 +145,39 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 
 		assertRefused(I18NConstants.ERROR_RESPONSIBLE_PERSON_IS_ACCOUNT_ITSELF,
 			() -> _member.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), _member));
+	}
+
+	/**
+	 * Only an agent account has a responsible person: the responsible person reads the chats of the
+	 * account, and the chats of a person are no business of another person.
+	 */
+	public void testOnlyAnAgentAccountHasAResponsiblePerson() {
+		assertRefused(I18NConstants.ERROR_RESPONSIBLE_PERSON_OF_NO_AGENT_ACCOUNT,
+			() -> _member.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), _administrator));
+		assertNull(_member.tValue(part(Person.RESPONSIBLE_PERSON_ATTR)));
+	}
+
+	/**
+	 * The mark of an agent account that has a responsible person is not cleared: the responsible
+	 * person would keep reading the chats of an account that is no agent account any more. Removed
+	 * together with the responsible person, the mark is cleared.
+	 */
+	public void testTheMarkStaysWhileTheAccountHasAResponsiblePerson() {
+		try (Transaction tx = kb().beginTransaction()) {
+			_agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), _member);
+			tx.commit();
+		}
+		assertRefused(I18NConstants.ERROR_AGENT_ACCOUNT_HAS_RESPONSIBLE_PERSON,
+			() -> _agent.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, false));
+		assertTrue(_agent.isAgentAccount());
+		assertSame(_member, _agent.tValue(part(Person.RESPONSIBLE_PERSON_ATTR)));
+
+		try (Transaction tx = kb().beginTransaction()) {
+			_agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), null);
+			_agent.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, false);
+			tx.commit();
+		}
+		assertFalse(_agent.isAgentAccount());
 	}
 
 	/**

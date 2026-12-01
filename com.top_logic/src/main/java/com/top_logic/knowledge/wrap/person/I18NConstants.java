@@ -83,6 +83,17 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_RESPONSIBLE_PERSON_IS_ACCOUNT_ITSELF;
 
+	/**
+	 * @en Only an agent account has a responsible person.
+	 */
+	public static ResKey ERROR_RESPONSIBLE_PERSON_OF_NO_AGENT_ACCOUNT;
+
+	/**
+	 * @en The account has a responsible person, so it stays an agent account. Remove the responsible
+	 *     person first.
+	 */
+	public static ResKey ERROR_AGENT_ACCOUNT_HAS_RESPONSIBLE_PERSON;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -125,6 +125,15 @@ public class ChatConversationControl extends ChatControl {
 	public static final String STATE_READ_ONLY = "readOnly";
 
 	/**
+	 * State key: whether the acting account answers the approvals and questions of the runs of a
+	 * {@link #STATE_READ_ONLY read-only} conversation. It is the responsible person of the agent
+	 * account that owns the conversation: nobody signs in as an agent account, so she answers what
+	 * its runs ask, and she may only read its chats. The browser then shows the cards of these
+	 * requests, but no input line.
+	 */
+	public static final String STATE_ANSWERS_REQUESTS = "answersRequests";
+
+	/**
 	 * State key: what a conversation about the subject of the element offers
 	 * ({@link ConversationBackendService#featuresFor(TLStructuredType)} for the type of the object
 	 * in the {@link ChatConversationElement.Config#getSubject() subject} channel), written when the
@@ -586,13 +595,17 @@ public class ChatConversationControl extends ChatControl {
 	}
 
 	/**
-	 * Writes {@link #STATE_READ_ONLY} for the given session, the one the conversation shows.
+	 * Writes {@link #STATE_READ_ONLY} and {@link #STATE_ANSWERS_REQUESTS} for the given session, the
+	 * one the conversation shows.
 	 *
 	 * @param session
 	 *        The session shown, <code>null</code> for a new conversation.
 	 */
 	private void writeReadOnly(TLObject session) {
-		putState(STATE_READ_ONLY, Boolean.valueOf(session != null && !mayWrite(currentPerson(), session)));
+		Person person = currentPerson();
+		boolean readOnly = session != null && !mayWrite(person, session);
+		putState(STATE_READ_ONLY, Boolean.valueOf(readOnly));
+		putState(STATE_ANSWERS_REQUESTS, Boolean.valueOf(readOnly && answersRunsOf(person, session)));
 	}
 
 	@Override

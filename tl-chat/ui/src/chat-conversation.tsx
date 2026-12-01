@@ -7,6 +7,7 @@ import { createDraftReporter } from './draft'
 import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
 import { agentLabel } from './models'
+import { PromptStack } from './prompts'
 import type { ReferenceToken } from './reference'
 import {
   registeredAnnotationRenderer,
@@ -159,6 +160,14 @@ export const STATE_READ_ONLY = 'readOnly'
 export function readOnlyConversation(state: Record<string, unknown>, sessionId: string | null | undefined): boolean {
   return state[STATE_READ_ONLY] === true && Boolean(sessionId)
 }
+
+/**
+ * State entry of a `<chat-conversation/>` control: whether the account answers the approvals and
+ * questions of the runs of a read-only conversation. The responsible person of an agent account may
+ * only read the chats of the account, and she answers what their runs ask. Must match
+ * `ChatConversationControl.STATE_ANSWERS_REQUESTS`.
+ */
+export const STATE_ANSWERS_REQUESTS = 'answersRequests'
 
 /**
  * Whether the cards are shown right now: on a new chat, and nowhere else.
@@ -563,10 +572,13 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   )
 
   // A chat the account may read but not change: the transcript stays, with copying, and everything
-  // that would change the chat goes - the composer with its attachments, the approval and question
-  // cards and the stop button, editing, regenerating, rating, and writing to or stopping a subagent.
-  // The server refuses all of these anyway; not offering them is what tells the reader why.
+  // that would change the chat goes - the composer with its attachments and the stop button,
+  // editing, regenerating, rating, and writing to or stopping a subagent. The server refuses all of
+  // these anyway; not offering them is what tells the reader why. The approval and question cards
+  // stay only for the account that answers the runs of the chat: the responsible person of an agent
+  // account, whom nobody else can stand in for.
   const readOnly = readOnlyConversation(state, chat.sessionId)
+  const answersRequests = readOnly && state[STATE_ANSWERS_REQUESTS] === true
 
   if (!chat.authenticated) {
     return (
@@ -621,9 +633,22 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           <PromptCards cards={promptCards} label={labels.promptCards} onPick={onPickPrompt} />
         ) : null}
         {readOnly ? (
-          <div className="read-only-note" role="status">
-            <span>{labels.readOnly}</span>
-          </div>
+          <>
+            {answersRequests ? (
+              <div className="read-only-prompts">
+                <PromptStack
+                  approvals={pendingApprovals}
+                  questions={pendingQuestions}
+                  onRespond={actions.respond}
+                  labels={labels}
+                  dispatch={actions.dispatch}
+                />
+              </div>
+            ) : null}
+            <div className="read-only-note" role="status">
+              <span>{labels.readOnly}</span>
+            </div>
+          </>
         ) : (
           <Composer
             onImprovePrompt={actions.improvePrompt}

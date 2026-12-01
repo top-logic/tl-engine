@@ -31,6 +31,7 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -52,7 +53,8 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * Three accounts: {@link #anna} owns the chat (the shipped policy gives her Read and Write),
  * {@link #ben} holds the role {@link #READER_ROLE} on it, which the test configuration grants Read
- * only, and {@link #carl} holds nothing. The commands are run as the browser sends them
+ * only, and {@link #carl} holds nothing. A chat of the agent account {@link #robot} is read by its
+ * responsible person {@link #cora}. The commands are run as the browser sends them
  * ({@link ChatCommandDriver}), with the security checks on.
  * </p>
  */
@@ -72,6 +74,13 @@ public class TestChatReadAccess extends BasicTestCase {
 
 	private static TLObject annasChat;
 
+	/** An agent account, whose responsible person is {@link #cora}. */
+	private static Person robot;
+
+	private static Person cora;
+
+	private static TLObject robotsChat;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -85,6 +94,17 @@ public class TestChatReadAccess extends BasicTestCase {
 				BoundedRole.assignRole(annasChat, ben, BoundedRole.getRoleByName(READER_ROLE));
 				tx.commit();
 			}
+			robot = TestPerson.createPerson("robot-has-a-chat");
+			cora = TestPerson.createPerson("cora-answers-it");
+			ThreadContext.inSystemContext(TestChatReadAccess.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					robot.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					robot.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, cora);
+					tx.commit();
+				}
+			});
+			robotsChat = ChatHistoryService.createSession("Lauf des Agentenkontos", robot);
+			HistoryUtils.updateSessionRevision();
 		}
 		ChatSessionRegistry.register(TLContextManager.getSubSession(), null, new TaskProgressTracker());
 	}
@@ -100,6 +120,8 @@ public class TestChatReadAccess extends BasicTestCase {
 				driver.data(conversation, sessionKey()));
 
 			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			assertEquals("A reader answers no request of the runs of the chat.", Boolean.FALSE,
+				conversation.state(ChatConversationControl.STATE_ANSWERS_REQUESTS));
 			conversation.render();
 			assertEquals("A render writes it again.", Boolean.TRUE,
 				conversation.state(ChatConversationControl.STATE_READ_ONLY));
@@ -205,6 +227,7 @@ public class TestChatReadAccess extends BasicTestCase {
 			open(driver, conversation);
 
 			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_ANSWERS_REQUESTS));
 			assertEquals(ChatControl.STATUS_OK, status(driver.command(conversation, ChatControl.CMD_SET_APPROVAL_MODE,
 				Map.of(ChatControl.ARG_SESSION_ID, id(), ChatControl.ARG_MODE, ApprovalMode.MANUAL.name()))));
 		} finally {
@@ -242,15 +265,40 @@ public class TestChatReadAccess extends BasicTestCase {
 	}
 
 	/**
+	 * The responsible person of an agent account opens a chat of the account read-only, and the
+	 * conversation tells her browser that she answers what its runs ask: nobody else can.
+	 */
+	public void testTheResponsiblePersonAnswersInAReadOnlyChat() throws Exception {
+		ChatCommandDriver driver = driver();
+		ChatCommandDriver.Conversation conversation = driver.conversation(cora);
+		try {
+			assertEquals(Boolean.TRUE,
+				open(driver, conversation, ChatSessionIds.idOf(robotsChat)).get(SessionOpenReply.OPENED__PROP));
+
+			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_ANSWERS_REQUESTS));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
 	 * Opens {@link #annasChat} in the conversation as the browser does: the pick, then the report of
 	 * what it shows.
 	 */
 	private static Map<String, Object> open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation) {
+		return open(driver, conversation, id());
+	}
+
+	/** Opens the given chat in the conversation as the browser does. */
+	private static Map<String, Object> open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation,
+			String sessionId) {
 		Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SELECT_SESSION,
-			Map.of(ChatControl.ARG_SESSION_ID, id()));
+			Map.of(ChatControl.ARG_SESSION_ID, sessionId));
 		if (Boolean.TRUE.equals(reply.get(SessionOpenReply.OPENED__PROP))) {
 			driver.command(conversation, ChatConversationControl.CMD_PUBLISH_SESSION,
-				Map.of(ChatConversationControl.ARG_PUBLISHED_ID, id()));
+				Map.of(ChatConversationControl.ARG_PUBLISHED_ID, sessionId));
 		}
 		return reply;
 	}

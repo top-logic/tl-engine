@@ -124,7 +124,7 @@ With `approval-mode="AUTO_APPROVE"` the task marks its tracker unattended (`Task
 
 Approval itself does not block: the run's `ChatApprovalCallback` reads the chat's mode at every call and answers "approved" on the calling thread.
 
-`approval-mode="MANUAL"` declares that a person will answer: the responsible person of the agent account. Any window of hers that shows the chat sees the request (live, and in the `run_state` frame of the chat) and answers it with the chat's `respond` command, although she may only read the chat. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
+`approval-mode="MANUAL"` declares that a person will answer: the responsible person of the agent account. Any window of hers that shows the chat sees the request (live, and in the `run_state` frame of the chat) and answers it with the chat's `respond` command, although she may only read the chat: her read-only conversation shows the approval and question cards, but no input line. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
 
 ### Overlap, stopping, cluster
 

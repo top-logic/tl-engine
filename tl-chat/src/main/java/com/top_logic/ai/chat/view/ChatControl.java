@@ -1522,12 +1522,26 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	private String answerRefusal(String sessionId, Person person) {
 		TLObject session = sessionId == null ? null : ChatHistoryService.findAnySessionById(sessionId);
-		if (session instanceof AgentSession chat && chat.getOwner() != null && chat.getOwner().isAgentAccount()
-			&& person != null && person.equals(AgentAccounts.responderOf(chat.getOwner()))
-			&& ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.READ)) {
+		if (answersRunsOf(person, session)) {
 			return null;
 		}
 		return writeRefusal(sessionId, person);
+	}
+
+	/**
+	 * Whether the given account answers what the runs of the given chat ask, also without the right
+	 * to write the chat: it is the responsible person of the agent account that owns the chat, and it
+	 * may read the chat.
+	 *
+	 * @param person
+	 *        The acting account; may be <code>null</code>.
+	 * @param session
+	 *        The chat; may be <code>null</code>.
+	 */
+	protected static boolean answersRunsOf(Person person, TLObject session) {
+		return session instanceof AgentSession chat && chat.getOwner() != null && chat.getOwner().isAgentAccount()
+			&& person != null && person.equals(AgentAccounts.responderOf(chat.getOwner()))
+			&& ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.READ);
 	}
 
 	/** Whether the given session, if there is one, may be written in this control. */

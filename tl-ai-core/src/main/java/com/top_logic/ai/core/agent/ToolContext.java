@@ -95,9 +95,20 @@ public class ToolContext implements ToolExecutionContext {
 	 * {@code aiAgentChatAsync}, which detaches.
 	 * </p>
 	 *
+	 * <p>
+	 * The exception is a script that a run executes, for example the script of a tool or a fact of
+	 * the agent: the account that started the run does not watch that script. The context then has the
+	 * {@link #security() security context} of that run, which {@link RunSecurityBinding} names, with
+	 * every limit of it: the {@code <background-allowlist>} of a background run the application starts
+	 * itself, the tool groups of the credential of an MCP or A2A client, and each narrowing that the
+	 * entry point of the run added. A nested run is therefore never wider than the run that
+	 * executes it. A new context for the account instead would have the limits of the account only,
+	 * not the limits of the run. The nested run also has the subject of that run.
+	 * </p>
+	 *
 	 * @throws IllegalStateException
-	 *         If no user is bound to the calling thread. A run that cannot name its principal cannot
-	 *         be authorized, and there is no unchecked mode to fall back to.
+	 *         If no run is bound and no user is bound to the calling thread. A run that cannot name
+	 *         its principal cannot be authorized, and there is no unchecked mode to fall back to.
 	 */
 	public static ToolContext forCurrentUser() {
 		return forCurrentUser(null);
@@ -108,16 +119,22 @@ public class ToolContext implements ToolExecutionContext {
 	 *
 	 * @param subject
 	 *        The object the run is about, or <code>null</code> for none. The context names it only if
-	 *        the user may read it - see {@link RunSecurity#contextFor(RunPrincipal)}.
+	 *        the user may read it - see {@link RunSecurity#contextFor(RunPrincipal)}. In a script that
+	 *        a run executes, the context names it only if that run may read it, and <code>null</code>
+	 *        gives the subject of that run - see
+	 *        {@link RunSecurity#forNestedRun(SecurityContext, TLObject)}.
 	 * @throws IllegalStateException
-	 *         If no user is bound to the calling thread - see {@link #forCurrentUser()}.
+	 *         If no run is bound and no user is bound to the calling thread - see
+	 *         {@link #forCurrentUser()}.
 	 */
 	public static ToolContext forCurrentUser(TLObject subject) {
 		CancellationToken cancellationToken = new CancellationToken();
-		return new ToolContext(
-			RunSecurity.contextFor(
-				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, false, null, subject)),
-			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken);
+		SecurityContext outer = RunSecurityBinding.current();
+		SecurityContext security = outer != null ? RunSecurity.forNestedRun(outer, subject)
+			: RunSecurity.contextFor(
+				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, false, null, subject));
+		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
+			cancellationToken);
 	}
 
 	/**

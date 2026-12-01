@@ -24,14 +24,20 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.tools.ToolExecutions;
+import com.top_logic.ai.core.tools.registry.ScriptToolFactory;
+import com.top_logic.ai.core.tools.registry.ScriptToolFactory.ScriptToolConfig;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.TLContextManager;
 
@@ -69,6 +75,13 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 
 	/** The tool groups of a credential for reading only. */
 	private static final Set<String> READING = Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+
+	/** The tool groups of a credential for scripts that do not change data. */
+	private static final Set<String> SCRIPTING = Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT);
+
+	/** The tool groups of a credential for scripts that change data. */
+	private static final Set<String> WRITING =
+		Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT, ToolGroups.DATA_WRITE);
 
 	/** How long the test waits for the question and for the answer. */
 	private static final long WAIT_MILLIS = 10_000;
@@ -258,6 +271,81 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 		} finally {
 			deleteTicketsBeyond(seeded);
 		}
+	}
+
+	/**
+	 * A tool of a served agent with allow-writes="false" cannot change the application through a
+	 * nested run either: the nested run has the rights of the A2A run.
+	 *
+	 * <p>
+	 * The tool is a script tool that only reads, which the guard admits, and its script calls
+	 * {@code changeData} with {@code aiCallTool}. The credential grants {@code script} and
+	 * {@code data.write}, and the account is an administrator, whom the roles bound in nothing: only
+	 * the guard can refuse the nested call.
+	 * </p>
+	 */
+	public void testANestedRunKeepsTheLimitOfAllowWrites() throws Exception {
+		Person administrator = administrator();
+		Tool reading = readingScriptTool(nestedChangeData());
+		ToolContext readOnly = a2aRun(administrator, WRITING, false);
+		List<TLObject> seeded = tickets();
+		try {
+			String result = ToolExecutions.execute(reading, Map.of(), readOnly).text();
+
+			assertTrue("The nested changeData must be refused for the switch of the served agent: "
+				+ result, result.contains("asked by another agent"));
+			assertEquals("Nothing may have been written.", seeded.size(), tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/**
+	 * A nested run that the script of an A2A run starts has the credential of that run as its limit:
+	 * it neither falls back to the {@code <background-allowlist>} nor to the roles of the account.
+	 *
+	 * <p>
+	 * The credential grants {@code script} but not {@code data.write}, the served agent allows writes,
+	 * and the account is an administrator, whom the roles bound in nothing. The nested
+	 * {@code changeData} must still be refused its change, for the credential.
+	 * </p>
+	 */
+	public void testANestedRunKeepsTheCredentialOfTheRun() throws Exception {
+		Person administrator = administrator();
+		Tool reading = readingScriptTool(nestedChangeData());
+		ToolContext run = a2aRun(administrator, SCRIPTING, true);
+		List<TLObject> seeded = tickets();
+		try {
+			String result = ToolExecutions.execute(reading, Map.of(), run).text();
+
+			assertTrue("The nested changeData must be refused data.write, which the credential does not grant: "
+				+ result, result.contains(ToolGroups.DATA_WRITE));
+			assertTrue("The refusal must name the credential, not the allowlist: " + result,
+				result.contains("credential of this client"));
+			assertEquals("Nothing may have been written.", seeded.size(), tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/** A script that creates a ticket through a nested {@code changeData} call. */
+	private static String nestedChangeData() {
+		return "aiCallTool(\"" + SCRIPT_TOOL + "\", {\"script\": \""
+			+ CREATE_TICKET.replace("\"", "\\\"") + "\"})";
+	}
+
+	/**
+	 * A script tool that only reads, as an application configures one, with the given script.
+	 */
+	private static Tool readingScriptTool(String script) throws ConfigurationException {
+		ScriptToolConfig tool = TypedConfiguration.newConfigItem(ScriptToolConfig.class);
+		tool.setName("nestedChange");
+		tool.setImplementation(ExprFormat.INSTANCE.getValue(ScriptToolConfig.IMPLEMENTATION, script));
+		tool.update(tool.descriptor().getProperty(ScriptToolConfig.MODE), ToolMode.READ);
+		ScriptToolFactory.Config factory = TypedConfiguration.newConfigItem(ScriptToolFactory.Config.class);
+		factory.getTools().put(tool.getName(), tool);
+		return new ScriptToolFactory(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, factory)
+			.createTools().get(0);
 	}
 
 	/**

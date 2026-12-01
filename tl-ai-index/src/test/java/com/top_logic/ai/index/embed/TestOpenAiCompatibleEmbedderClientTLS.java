@@ -36,15 +36,16 @@ import com.sun.net.httpserver.HttpsServer;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.credential.tls.ClientTLSCredentials;
+import com.top_logic.credential.tls.SecretClientTLS;
 
 /**
  * Tests {@link OpenAiCompatibleEmbedder} against an HTTPS server requiring a client certificate,
- * with client TLS configured only through its <code>credentials</code>.
+ * with client TLS configured as its {@link ClientTLSConfig#getTls() TLS} next to its credentials.
  */
 public class TestOpenAiCompatibleEmbedderClientTLS extends TestCase {
 
@@ -109,7 +110,7 @@ public class TestOpenAiCompatibleEmbedderClientTLS extends TestCase {
 		super.tearDown();
 	}
 
-	/** With the TLS material, the embedder presents the client certificate and the nested header. */
+	/** With the TLS material, the embedder presents the client certificate and sends the header. */
 	public void testWithMaterial() throws Exception {
 		TestingSecretSource.set(CA, _authority.caPem());
 		TestingSecretSource.set(CERT, _client.certPem());
@@ -148,11 +149,12 @@ public class TestOpenAiCompatibleEmbedderClientTLS extends TestCase {
 			+ " class='" + type + "' base-url='https://" + TLSTestMaterial.LOOPBACK + ":"
 			+ _https.getAddress().getPort() + "'"
 			+ " model='m' dimensions='2' retries='0' retry-delay-millis='1'>"
-			+ "<credentials class='" + ClientTLSCredentials.class.getName() + "'>"
-			+ "<tls>" + source("ca", CA) + source("cert", CERT) + source("key", KEY) + "</tls>"
+			+ "<" + ClientTLSConfig.TLS + " class='" + SecretClientTLS.class.getName() + "'>"
+			+ source(SecretClientTLS.Config.CA, CA) + source(SecretClientTLS.Config.CERT, CERT)
+			+ source(SecretClientTLS.Config.KEY, KEY)
+			+ "</" + ClientTLSConfig.TLS + ">"
 			+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='"
 			+ CredentialProvider.BEARER + "' secret='unencrypted:" + TOKEN + "'/>"
-			+ "</credentials>"
 			+ "</embedder>";
 		Object config = TypedConfiguration.parse(CharacterContents.newContent(xml));
 		@SuppressWarnings("unchecked")

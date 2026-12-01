@@ -181,6 +181,35 @@ in this run" instead of waiting, and what its tools may do is bounded by the too
 `<background-allowlist>` rather than by an approval prompt. How to configure one, and what such a run
 has and lacks, is in the developer article `ai/script-and-scheduled-runs`.
 
+## What a run knows about an event
+
+`WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml` states in
+`<subject-types>` what each run about an event (`demo.events:Event`) is told about it: the fact
+`Freie Plätze` (the event's `remainingCapacity`) and the rule "Nenne bei einer Veranstaltung immer
+Datum und Raum." A run about an event reads `- Freie Plätze: 12` right after its line `- Subject:`,
+and the rule stands in its system prompt in front of the environment block (developer article
+`ai/environment`, section "Facts and instructions by subject type"). It holds for each run whose
+subject is an event, whichever way the run starts:
+
+- **A chat about an event:** in the classic UI, tab "Start chat" ("Chat starten"), select an event
+  and press "Start chat". The tab "Albert" opens the new conversation about the event.
+- **A script:** in the classic UI, **Administration → Development → Script console** ("Script
+  Konsole"), run
+
+  ```
+  aiAgentChatAsync("TL_SingleAgent", "Wie viele Plätze sind noch frei?", all(`demo.events:Event`).firstElement())
+  ```
+
+  `aiAgentChat` takes the same arguments in a script outside the console; the console needs the
+  asynchronous call (see the documentation of `aiAgentChat`).
+- **The scheduled task:** `NextEventBriefing`, the second task of the scheduler file above, whose
+  run is about the next event: in the React UI, open **Administration → System → Scheduler**
+  ("Steuerprogramm"), select `NextEventBriefing` and press "Run now" ("Jetzt ausführen").
+
+Each run shows the fact and the rule in the classic UI, **Administration → Monitor → AI agents →
+Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *Environment*
+(*Umgebung*) of its detail.
+
 ## Web research
 
 Ask Albert to research a topic on the web ("Vergleiche die Wärmepumpen-Förderung in Deutschland,

@@ -11,6 +11,7 @@ import java.util.Set;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.util.TLContextManager;
@@ -145,6 +146,15 @@ public final class McpCallerContext {
 	public static Set<String> toolGroups() {
 		Binding binding = CALLER.get();
 		return binding == null ? null : binding.toolGroups();
+	}
+
+	/**
+	 * The scope of the credential of the request being served on this thread: the tool groups a
+	 * personal access token or an OAuth grant names, or {@link CredentialScope#UNRESTRICTED} - the
+	 * roles of the account - for a credential that names none.
+	 */
+	public static CredentialScope credential() {
+		return CredentialScope.of(toolGroups());
 	}
 
 	/**

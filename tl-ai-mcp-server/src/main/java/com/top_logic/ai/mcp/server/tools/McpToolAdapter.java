@@ -21,6 +21,7 @@ import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.TurnCommitMessage;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.ToolExecutions;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -144,21 +145,13 @@ public class McpToolAdapter {
 			return false;
 		}
 		try {
-			return callGate(ToolContext.forBackgroundRun(caller, credential())).test(tool);
+			return callGate(ToolContext.forBackgroundRun(caller, McpCallerContext.credential())).test(tool);
 		} catch (RuntimeException ex) {
 			Logger.error("Hid MCP tool '" + publishedName + "' from the tools/list of account '"
 				+ caller.getName() + "': checking its access failed: " + ex.getMessage(), ex,
 				McpToolAdapter.class);
 			return false;
 		}
-	}
-
-	/**
-	 * The scope of the credential of the current request: the tool groups a personal access token or
-	 * an OAuth grant names, or the roles of the account for a credential that names none.
-	 */
-	private static CredentialScope credential() {
-		return CredentialScope.of(McpCallerContext.toolGroups());
 	}
 
 	/**
@@ -194,7 +187,7 @@ public class McpToolAdapter {
 			return error(ex.getMessage());
 		}
 
-		ToolContext context = ToolContext.forBackgroundRun(caller, credential());
+		ToolContext context = ToolContext.forBackgroundRun(caller, McpCallerContext.credential());
 
 		String denial = callGate(context).denialReason(tool);
 		if (denial != null) {
@@ -232,7 +225,10 @@ public class McpToolAdapter {
 		if (writes) {
 			scope.begin();
 		}
-		try {
+		// What ToolExecutions binds for a tool call of an agent loop, also around the commit message,
+		// whose expression is a script, too: a run that a script of this call starts has the limits of
+		// this request, which is a background run.
+		try (ToolExecutions.RunBinding run = ToolExecutions.bindRun(context)) {
 			if (writes) {
 				// Before the call, in its transaction: what it is about to delete can still be read.
 				commitMessage = TurnCommitMessage.of(context.runInfo().agentName(), null,

@@ -66,7 +66,9 @@ public interface ModelAccessRights {
 	 *
 	 * <p>
 	 * An access parent {@link AccessParentFunction#includesSelf() including} the object itself lets
-	 * the grants of the type decide beside it, so none of them is ignored.
+	 * the grants of the type decide beside it, so none of them is ignored. A grant the type has
+	 * from the entry of a module only is not reported: a module grants to all of its types, whether
+	 * they delegate the command group or not.
 	 * </p>
 	 *
 	 * @return An empty set when no grant of the command group is ignored, and for an implementation

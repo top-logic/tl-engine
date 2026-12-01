@@ -420,8 +420,9 @@ all others itself:
   the roles the user holds on the object itself (assignments, role rules, role parents). Without a
   grant the operation is denied.
 - Grants of the type for an operation it delegates take no effect and are reported as ignored
-  (see above), whether the type declares them itself, inherits them with `inherit="true"` from a
-  generalization, or receives them from the entry of its module. To leave the operation to the
+  (see above), whether the type declares them itself or inherits them with `inherit="true"` from a
+  generalization. Grants it receives from the entry of a module only take no effect either, but
+  are not reported: a module grants to all of its types, the delegating ones included. To leave the operation to the
   access parent without a warning, revoke them (`<revoke operation="Read"/>`, also for a delegated
   operation); to let them decide beside the access parent, name the object itself as candidate.
 - Unknown or inapplicable operation names are configuration errors. `operations` is not allowed on
@@ -912,7 +913,7 @@ module not listed in its `excluded-modules` and reports, per type:
 | no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
 | dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
-| ignored grant | an operation is granted on the type (by the type, a generalization or its module), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |
+| ignored grant | an operation is granted on the type (by the type or a generalization; a grant of a module entry only is not reported), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |
 | ungranted operation | an operation declared for the type (not a built-in one) is held by no role there, neither by a grant nor through an implying operation, so every check of it on the type is refused | grant it to a role, or declare it `implied-by` an operation the roles hold |
 | inapplicable operation | a view unit, a command, a form or a privileged script checks an operation on the type that does not apply to it (a check on the security root is reported for the type of the root) | declare the operation for the type, or check another one |
 | unknown operation | such a place checks an operation that is no registered command group | register the command group, or check another one |

@@ -838,6 +838,28 @@
 					<class name="TestSecurityCoverageInternal:MarkedInModule"
 						internal="true"
 					/>
+					<!-- Grants to all types of the module, the delegating ones included. -->
+					<module name="TestSecurityCoverageModuleGrant">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</module>
+					<class name="TestSecurityCoverageModuleGrant:ModulePart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverageModuleGrant:OwnGrantPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+						<grant
+							operation="Write"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
 					<class name="TestLocalTypeSecurity:Holder">
 						<grant
 							operation="Read"

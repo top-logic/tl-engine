@@ -56,6 +56,12 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 	/** Name of the module that is kept out of the analysis. */
 	private static final String EXCLUDED_MODULE = "TestSecurityCoverageExcluded";
 
+	/** Part delegating to its container, with a grant of its module only. */
+	private static final String MODULE_PART = "TestSecurityCoverageModuleGrant:ModulePart";
+
+	/** Part delegating to its container, with a grant of its own besides the grant of its module. */
+	private static final String OWN_GRANT_PART = "TestSecurityCoverageModuleGrant:OwnGrantPart";
+
 	/** Type with a role rule and a read grant. */
 	private static final String COVERED = MODULE + ":Covered";
 
@@ -329,6 +335,18 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 	public void testChainOfCompositionParts() {
 		assertEquals(CoverageStatus.DELEGATED, coverage(PART_OF_COVERED).status());
 		assertEquals(CoverageStatus.DELEGATED, coverage(SUB_PART).status());
+	}
+
+	public void testModuleGrantIsNotIgnored() {
+		TypeCoverage modulePart = coverage(MODULE_PART);
+		assertEquals("A grant of the module entry only is no ignored grant of the type: " + modulePart,
+			Set.of(), findingKinds(modulePart));
+		assertEquals(CoverageStatus.DELEGATED, modulePart.status());
+
+		TypeCoverage ownGrantPart = coverage(OWN_GRANT_PART);
+		CoverageFinding finding = singleFinding(ownGrantPart, FindingKind.IGNORED_GRANT);
+		assertEquals("Only the grant of the type itself is reported: " + finding,
+			SimpleBoundCommandGroup.WRITE, finding.getOperation());
 	}
 
 	public void testConfiguredAccessParentBackwards() {

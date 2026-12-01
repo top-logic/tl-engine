@@ -561,6 +561,32 @@
 			</types>
 		</module>
 
+		<!-- Grants Read to all of its types by the module entry. -->
+		<module name="TestSecurityCoverageModuleGrant">
+			<types>
+				<class name="Holder">
+					<attributes>
+						<reference name="moduleParts"
+							composite="true"
+							multiple="true"
+							type="ModulePart"
+						/>
+						<reference name="ownGrantParts"
+							composite="true"
+							multiple="true"
+							type="OwnGrantPart"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Delegates to its container, has a grant of its module only. -->
+				<class name="ModulePart"/>
+
+				<!-- Delegates to its container, has a grant of its own as well. -->
+				<class name="OwnGrantPart"/>
+			</types>
+		</module>
+
 		<!-- Analyzed only when the module is not excluded. -->
 		<module name="TestSecurityCoverageExcluded">
 			<types>

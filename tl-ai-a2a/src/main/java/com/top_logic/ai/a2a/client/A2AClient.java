@@ -28,7 +28,9 @@ import java.util.function.BooleanSupplier;
 
 import com.top_logic.ai.a2a.protocol.A2AError;
 import com.top_logic.ai.a2a.protocol.Json;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.provider.SSEReader;
@@ -42,8 +44,8 @@ import com.top_logic.ai.core.provider.SSEReader;
  * Each request is authenticated by the given {@link CredentialProvider} at the moment it is sent. An
  * answer {@code 401 Unauthorized} invalidates the credentials - a cached access token may have
  * expired or been revoked - and the request is sent once more with fresh ones. The connection is
- * set up by the provider as well (see {@link CredentialProvider#configure(HttpClient.Builder)}),
- * e.g. with a client certificate, so requests with different credentials use different clients.
+ * opened with the given {@link ClientTLS}, e.g. presenting a client certificate, so requests with
+ * different client TLS use different clients.
  * </p>
  */
 public final class A2AClient {
@@ -79,58 +81,56 @@ public final class A2AClient {
 	private static final AtomicLong IDS = new AtomicLong();
 
 	/**
-	 * The {@link HttpClient} of each {@link CredentialProvider} requests were sent with, set up by
-	 * that provider.
-	 *
-	 * <p>
-	 * A provider may set up the connection itself, e.g. with a client certificate, so requests with
-	 * different credentials do not share a client. The providers are compared by identity and held
-	 * weakly.
-	 * </p>
+	 * The {@link HttpClient} of the requests with the default TLS settings of the JVM.
 	 */
-	private final Map<CredentialProvider, HttpClient> _clients = Collections.synchronizedMap(new WeakHashMap<>());
+	private final HttpClient _defaultClient = newClient(null);
 
 	/**
-	 * Creates an {@link A2AClient}.
+	 * The {@link HttpClient} of each {@link ClientTLS} requests were sent with.
 	 *
 	 * <p>
-	 * The client of the requests without credentials, which read the agent cards, is created here,
-	 * the clients of other credentials with their first request.
+	 * Requests with different client TLS, e.g. different client certificates, do not share a
+	 * client. The {@link ClientTLS} are compared by identity and held weakly.
 	 * </p>
 	 */
-	public A2AClient() {
-		client(NO_CREDENTIALS);
+	private final Map<ClientTLS, HttpClient> _clients = Collections.synchronizedMap(new WeakHashMap<>());
+
+	/**
+	 * The {@link HttpClient} for requests with the given client TLS.
+	 */
+	private HttpClient client(ClientTLS tls) {
+		if (tls == null) {
+			return _defaultClient;
+		}
+		return _clients.computeIfAbsent(tls, A2AClient::newClient);
 	}
 
-	/**
-	 * The {@link HttpClient} for requests with the given credentials.
-	 */
-	private HttpClient client(CredentialProvider credentials) {
-		return _clients.computeIfAbsent(credentials, provider -> {
-			HttpClient.Builder builder = HttpClient.newBuilder()
-				.connectTimeout(Duration.ofSeconds(10))
-				.followRedirects(HttpClient.Redirect.NEVER)
-				.version(HttpClient.Version.HTTP_1_1);
-			provider.configure(builder);
-			return builder.build();
-		});
+	private static HttpClient newClient(ClientTLS tls) {
+		return HttpClients.newBuilder(tls)
+			.connectTimeout(Duration.ofSeconds(10))
+			.followRedirects(HttpClient.Redirect.NEVER)
+			.version(HttpClient.Version.HTTP_1_1)
+			.build();
 	}
 
 	/**
 	 * Fetches a JSON document.
 	 *
+	 * @param tls
+	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param credentials
 	 *        Authenticates the request.
 	 * @param notFoundIsAnswer
 	 *        Whether a {@code 404} carries a JSON explanation to return, as the artifact endpoint's
 	 *        answer to an unknown section does.
 	 */
-	public Object getJson(String url, CredentialProvider credentials, boolean notFoundIsAnswer)
+	public Object getJson(String url, ClientTLS tls, CredentialProvider credentials, boolean notFoundIsAnswer)
 			throws IOException, InterruptedException {
 		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).GET()
 			.timeout(Duration.ofSeconds(60)).header("Accept", "application/json");
 		HttpResponse<String> response =
-			send(request, credentials, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+			send(request, tls, credentials, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 		if (!(notFoundIsAnswer && response.statusCode() == 404)) {
 			checkStatus(response.statusCode(), response.body());
 		}
@@ -140,16 +140,19 @@ public final class A2AClient {
 	/**
 	 * Calls a JSON-RPC method and returns its {@code result}.
 	 *
+	 * @param tls
+	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param credentials
 	 *        Authenticates the request.
 	 * @throws A2AError
 	 *         If the server answers with a JSON-RPC error, or with something that is not JSON-RPC.
 	 */
-	public Object call(String endpoint, CredentialProvider credentials, String method, Map<String, Object> params,
-			Duration timeout) throws IOException, InterruptedException {
+	public Object call(String endpoint, ClientTLS tls, CredentialProvider credentials, String method,
+			Map<String, Object> params, Duration timeout) throws IOException, InterruptedException {
 		HttpRequest.Builder httpRequest = request(endpoint, method, params, "application/json").timeout(timeout);
 		HttpResponse<String> response =
-			send(httpRequest, credentials, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+			send(httpRequest, tls, credentials, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 		checkStatus(response.statusCode(), response.body());
 		return result(parse(response.body()));
 	}
@@ -159,6 +162,9 @@ public final class A2AClient {
 	 * hands each event's result to the listener, until the stream or the listener ends, the wait
 	 * passes or the caller is cancelled.
 	 *
+	 * @param tls
+	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param credentials
 	 *        Authenticates the request.
 	 * @param cancelled
@@ -166,12 +172,12 @@ public final class A2AClient {
 	 * @throws A2AError
 	 *         If the server answers with a JSON-RPC error.
 	 */
-	public void stream(String endpoint, CredentialProvider credentials, String method, Map<String, Object> params,
-			StreamListener listener, long waitMillis, BooleanSupplier cancelled) throws IOException, InterruptedException {
+	public void stream(String endpoint, ClientTLS tls, CredentialProvider credentials, String method,
+			Map<String, Object> params, StreamListener listener, long waitMillis, BooleanSupplier cancelled) throws IOException, InterruptedException {
 		HttpRequest.Builder httpRequest = request(endpoint, method, params, "text/event-stream")
 			.timeout(Duration.ofSeconds(60));
 		HttpResponse<InputStream> response =
-			send(httpRequest, credentials, HttpResponse.BodyHandlers.ofInputStream());
+			send(httpRequest, tls, credentials, HttpResponse.BodyHandlers.ofInputStream());
 		InputStream body = response.body();
 		if (!response.headers().firstValue("Content-Type").orElse("").startsWith("text/event-stream")) {
 			// A plain JSON-RPC answer: an error, or a result without a stream.
@@ -223,9 +229,9 @@ public final class A2AClient {
 	 *        The request without credentials; each attempt adds the current ones to a copy of it.
 	 * @return The first answer that is no rejection of the credentials, or the second rejection.
 	 */
-	private <T> HttpResponse<T> send(HttpRequest.Builder request, CredentialProvider credentials,
+	private <T> HttpResponse<T> send(HttpRequest.Builder request, ClientTLS tls, CredentialProvider credentials,
 			HttpResponse.BodyHandler<T> handler) throws IOException, InterruptedException {
-		HttpClient client = client(credentials);
+		HttpClient client = client(tls);
 		boolean renewed = false;
 		while (true) {
 			HttpRequest.Builder attempt = request.copy();

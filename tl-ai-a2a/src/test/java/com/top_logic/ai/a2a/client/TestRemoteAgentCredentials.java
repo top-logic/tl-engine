@@ -98,10 +98,10 @@ public class TestRemoteAgentCredentials extends TestCase {
 			+ " scheme='" + CredentialProvider.BEARER + "'>"
 			+ "<secret class='" + EnvironmentSecretSource.class.getName() + "' name='" + VARIABLE + "'/>"
 			+ "</credentials>");
-		new A2AClient().getJson(url(), agent.credentials(), false);
+		new A2AClient().getJson(url(), agent.tls(), agent.credentials(), false);
 
 		System.setProperty(VARIABLE, "rotated");
-		new A2AClient().getJson(url(), agent.credentials(), false);
+		new A2AClient().getJson(url(), agent.tls(), agent.credentials(), false);
 
 		assertEquals(List.of(CredentialProvider.BEARER + " " + TOKEN, CredentialProvider.BEARER + " rotated"),
 			_authorizations);
@@ -110,7 +110,7 @@ public class TestRemoteAgentCredentials extends TestCase {
 	/** A remote agent without credentials is called without credentials. */
 	public void testNoCredentials() throws Exception {
 		RemoteAgent agent = agent("");
-		new A2AClient().getJson(url(), agent.credentials(), false);
+		new A2AClient().getJson(url(), agent.tls(), agent.credentials(), false);
 
 		assertEquals(List.of("null"), _authorizations);
 	}
@@ -121,7 +121,7 @@ public class TestRemoteAgentCredentials extends TestCase {
 		_status = () -> requests.getAndIncrement() == 0 ? 401 : 200;
 		RotatingCredentials credentials = new RotatingCredentials();
 
-		new A2AClient().getJson(url(), credentials, false);
+		new A2AClient().getJson(url(), null, credentials, false);
 
 		assertEquals(1, credentials._invalidations);
 		assertEquals(List.of("Bearer token-0", "Bearer token-1"), _authorizations);
@@ -132,7 +132,7 @@ public class TestRemoteAgentCredentials extends TestCase {
 		_status = () -> 401;
 		RotatingCredentials credentials = new RotatingCredentials();
 		try {
-			new A2AClient().call(url(), credentials, "GetTask", Json.map("id", "t1"), Duration.ofSeconds(10));
+			new A2AClient().call(url(), null, credentials, "GetTask", Json.map("id", "t1"), Duration.ofSeconds(10));
 			fail("A rejected call must fail.");
 		} catch (A2AError ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("refused the credentials"));

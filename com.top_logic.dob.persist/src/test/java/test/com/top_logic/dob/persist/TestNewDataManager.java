@@ -29,6 +29,7 @@ import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.persist.DataManager;
+import com.top_logic.dob.persist.NewDataManager.Statements;
 
 /** Testcase for the {@link com.top_logic.dob.persist.NewDataManager}.
  *
@@ -51,9 +52,6 @@ public class TestNewDataManager extends AbstractDataManagerTest {
 
 	/** Column holding the type of the stored object. */
 	private static final String TYPE_COLUMN = "TYPE";
-
-	/** Size of {@link #TYPE_COLUMN}. */
-	private static final int TYPE_COLUMN_SIZE = 63;
 
 	/** Column holding the identifier of the stored object. */
 	private static final String IDENTIFIER_COLUMN = "IDENTIFIER";
@@ -163,7 +161,7 @@ public class TestNewDataManager extends AbstractDataManagerTest {
 		sql.append(" WHERE ");
 		sql.append(sqlDialect.columnRef(TYPE_COLUMN));
 		sql.append("=");
-		sqlDialect.appendCastExpression(sql, "?", DBType.STRING, TYPE_COLUMN_SIZE, 0, true);
+		sqlDialect.appendCastExpression(sql, "?", DBType.STRING, Statements.TYPE_COLUMN_SIZE, 0, true);
 		sql.append(" AND ");
 		sql.append(sqlDialect.columnRef(IDENTIFIER_COLUMN));
 		sql.append("=?");

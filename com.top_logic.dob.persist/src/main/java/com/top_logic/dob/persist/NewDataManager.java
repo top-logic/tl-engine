@@ -24,7 +24,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.CommitContextWrapper;
 import com.top_logic.basic.sql.DBHelper;
-import com.top_logic.basic.sql.MSSQLHelper;
+import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.NamedValues;
@@ -54,6 +54,9 @@ public class NewDataManager extends AbstractDataManager {
 
 		private static final String TYPE_COLUMN_NAME = "TYPE";
 
+		/** Size of the column {@link #TYPE_COLUMN_NAME}. */
+		public static final int TYPE_COLUMN_SIZE = 63;
+
 		private static final String TVAL_COLUMN_NAME = "TVAL";
 
 		private static final String SVAL_COLUMN_NAME = "SVAL";
@@ -65,6 +68,12 @@ public class NewDataManager extends AbstractDataManager {
 		private static final String VAL_TYPE_COLUMN_NAME = "VAL_TYPE";
 
 		private static final String ATTR_COLUMN_NAME = "ATTR";
+
+		/** Size of the column {@link #ATTR_COLUMN_NAME}. */
+		public static final int ATTR_COLUMN_SIZE = 254;
+
+		/** Placeholder for a statement parameter. */
+		private static final String PARAMETER = "?";
 
 		private static final String DO_STORAGE_TABLE_NAME = "DO_STORAGE";
 
@@ -107,8 +116,11 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("INSERT INTO ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(lockHintCreate(sqlDialect));
-			sb.append(" VALUES(?,?,?,?,?,?,?,?)");
+			sb.append(" VALUES(");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(",?,");
+			appendAttrParameter(sqlDialect, sb);
+			sb.append(",?,?,?,?,?)");
 
 			return sb.toString();
 		}
@@ -131,13 +143,14 @@ public class NewDataManager extends AbstractDataManager {
 			sb.append(sqlDialect.columnRef(SVAL_COLUMN_NAME));
 			sb.append(",");
 			sb.append(sqlDialect.columnRef(TVAL_COLUMN_NAME));
-			sb.append(lockHintRead(sqlDialect));
 			sb.append(" FROM ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
 			sb.append(" ");
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=?");
 
@@ -152,8 +165,6 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("UPDATE ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(" ");
-			sb.append(lockHintModify(sqlDialect));
 			sb.append(" SET ");
 			sb.append(sqlDialect.columnRef(VAL_TYPE_COLUMN_NAME));
 			sb.append("=?, ");
@@ -167,11 +178,14 @@ public class NewDataManager extends AbstractDataManager {
 			sb.append("=?");
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=? AND ");
 			sb.append(sqlDialect.columnRef(ATTR_COLUMN_NAME));
-			sb.append("=?");
+			sb.append("=");
+			appendAttrParameter(sqlDialect, sb);
 
 			return sb.toString();
 		}
@@ -184,14 +198,16 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("DELETE FROM ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(lockHintModify(sqlDialect));
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=? AND ");
 			sb.append(sqlDialect.columnRef(ATTR_COLUMN_NAME));
-			sb.append("=?");
+			sb.append("=");
+			appendAttrParameter(sqlDialect, sb);
 
 			return sb.toString();
 		}
@@ -204,62 +220,45 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("DELETE FROM ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(lockHintModify(sqlDialect));
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=?");
 
 			return sb.toString();
 		}
 
-		
+
 		/**
-		 * Locking hint for data access operations to prevent deadlocks of
-		 * concurrent updates.
-		 * 
-		 * @param sqlDialect
-		 *        The current SQL dialect.
-		 * @return The lock hint SQL fragment for the given SQL dialect.
+		 * Appends the parameter for a value of the column {@link #TYPE_COLUMN_NAME}.
 		 */
-		protected String lockHintRead(DBHelper sqlDialect) {
-			return "";
-		}
-		
-		/**
-		 * Locking hint for data creation operations to prevent deadlocks of
-		 * concurrent updates.
-		 * 
-		 * @param sqlDialect
-		 *        The current SQL dialect.
-		 * @return The lock hint SQL fragment for the given SQL dialect.
-		 */
-		protected String lockHintCreate(DBHelper sqlDialect) {
-			return "";
+		private static void appendTypeParameter(DBHelper sqlDialect, StringBuilder sb) {
+			appendKeyParameter(sqlDialect, sb, TYPE_COLUMN_SIZE);
 		}
 
 		/**
-		 * Locking hint for data modification operations to prevent deadlocks of
-		 * concurrent updates.
-		 * 
-		 * @param sqlDialect
-		 *        The current SQL dialect.
-		 * @return The lock hint SQL fragment for the given SQL dialect.
+		 * Appends the parameter for a value of the column {@link #ATTR_COLUMN_NAME}.
 		 */
-		protected String lockHintModify(DBHelper sqlDialect) {
-			if (sqlDialect instanceof MSSQLHelper) {
-				// Changes produce locks in the primary index of the table that
-				// block searches that are performed during other parallel
-				// modifications, even if independent identifier ranges are affected.
-				//
-				// Alternative wäre " WITH(TABLOCK HOLDLOCK)" in lockHintModify() und lockHintCreate().
-				return " WITH(READPAST)";
-			} else {
-				return "";
-			}
+		private static void appendAttrParameter(DBHelper sqlDialect, StringBuilder sb) {
+			appendKeyParameter(sqlDialect, sb, ATTR_COLUMN_SIZE);
 		}
-		
+
+		/**
+		 * Appends a parameter for a value of a binary string key column of the given size.
+		 * 
+		 * <p>
+		 * The parameter is cast to the type of the column, so that the database finds the rows by
+		 * the primary key and locks only the rows of the accessed object, even if the driver sends
+		 * string parameters with another type than the column.
+		 * </p>
+		 */
+		private static void appendKeyParameter(DBHelper sqlDialect, StringBuilder sb, int columnSize) {
+			sqlDialect.appendCastExpression(sb, PARAMETER, DBType.STRING, columnSize, 0, true);
+		}
+
 	}
 	
 	/** The SQL statements used by this data manager. */

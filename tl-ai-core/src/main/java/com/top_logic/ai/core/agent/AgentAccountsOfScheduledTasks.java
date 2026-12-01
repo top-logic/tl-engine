@@ -5,9 +5,11 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -25,12 +27,14 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.migration.StartupAction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.Scheduler.SchedulerConfig;
 import com.top_logic.util.sched.task.Task;
@@ -48,7 +52,15 @@ import com.top_logic.util.sched.task.Task;
  * agent ran as different accounts, it gets no groups and roles. A person as previous account becomes
  * the responsible person, but never {@code root}: the runs must stop borrowing its rights. A stored
  * agent is linked to the new account. A configured agent cannot be changed here; the log says which
- * line to add to its configuration.
+ * line to add to its configuration. A configured agent that names the login of an account that does
+ * not exist yet gets the account under this login.
+ * </p>
+ *
+ * <p>
+ * After the commit, the step asks for the account of each agent as a task does
+ * ({@link AgentAccounts#require(String)}), and the log names each agent whose tasks would not start,
+ * for example because the new account may not read its stored agent. The rights of a new account are
+ * not known before the commit.
  * </p>
  *
  * <p>
@@ -77,18 +89,22 @@ public class AgentAccountsOfScheduledTasks implements StartupAction {
 
 	@Override
 	public void perform() {
-		// Creates accounts and writes attributes that only an administrator writes.
 		SchedulerConfig scheduler;
 		try {
 			scheduler = (SchedulerConfig) ApplicationConfig.getInstance().getServiceConfiguration(Scheduler.class);
 		} catch (ConfigurationException ex) {
 			throw new ConfigurationError("The scheduled tasks cannot be read to give their agents agent accounts.", ex);
 		}
+		// Creates accounts and writes attributes that only an administrator writes.
 		ThreadContext.inSystemContext(AgentAccountsOfScheduledTasks.class, () -> {
 			Map<String, Set<String>> sourcesByAgent = sourcesByAgent(scheduler.getTasks().values());
+			List<String> linked = new ArrayList<>();
 			for (Map.Entry<String, Set<String>> entry : sourcesByAgent.entrySet()) {
-				giveAccount(entry.getKey(), entry.getValue());
+				if (giveAccount(entry.getKey(), entry.getValue())) {
+					linked.add(entry.getKey());
+				}
 			}
+			checkAfterCommit(linked);
 		});
 	}
 
@@ -140,27 +156,33 @@ public class AgentAccountsOfScheduledTasks implements StartupAction {
 		return text.trim();
 	}
 
-	/** Gives the given agent an agent account, from the accounts that its tasks ran as. */
-	private static void giveAccount(String agentName, Set<String> sources) {
+	/**
+	 * Gives the given agent an agent account, from the accounts that its tasks ran as.
+	 *
+	 * @return Whether the agent has an agent account now that this step created or linked.
+	 */
+	private static boolean giveAccount(String agentName, Set<String> sources) {
 		AgentDefinition agent = AgentDefinitionQuery.getInstance().findAgentByName(agentName, ModelSecurity.UNCHECKED);
 		if (agent == null) {
 			Logger.warn("A scheduled agent task names the agent '" + agentName + "', which does not exist."
 				+ " No agent account is created for it.", AgentAccountsOfScheduledTasks.class);
-			return;
+			return false;
 		}
-		if (agent.account() != null) {
-			Logger.info("The agent '" + agentName + "' of a scheduled agent task already has the agent account '"
-				+ agent.account() + "'.", AgentAccountsOfScheduledTasks.class);
-			return;
-		}
-		String login = LOGIN_PREFIX + agentName;
+		// A configured agent may name its account before the first start after the update.
+		String named = agent.account();
+		String login = named != null ? named : LOGIN_PREFIX + agentName;
 		Person account = Person.byName(login);
 		if (account != null && !account.isAgentAccount()) {
 			Logger.warn("The login '" + login + "' for the agent account of the agent '" + agentName
 				+ "' belongs to an account that is no agent account. It is not changed, and the scheduled tasks"
 				+ " of the agent do not start until an administrator links an agent account to it.",
 				AgentAccountsOfScheduledTasks.class);
-			return;
+			return false;
+		}
+		if (account != null && named != null) {
+			Logger.info("The agent '" + agentName + "' of a scheduled agent task already has the agent account '"
+				+ login + "'.", AgentAccountsOfScheduledTasks.class);
+			return false;
 		}
 		if (account == null) {
 			account = createAccount(login, agentName, sources);
@@ -168,7 +190,7 @@ public class AgentAccountsOfScheduledTasks implements StartupAction {
 			Logger.info("The agent '" + agentName + "' of a scheduled agent task gets the existing agent account '"
 				+ login + "'.", AgentAccountsOfScheduledTasks.class);
 		}
-		link(agent, account);
+		return named != null || link(agent, account);
 	}
 
 	private static Person createAccount(String login, String agentName, Set<String> sources) {
@@ -222,11 +244,17 @@ public class AgentAccountsOfScheduledTasks implements StartupAction {
 				groups++;
 			}
 		}
+		Group representative = source.getRepresentativeGroup();
+		if (representative == null) {
+			Logger.warn("The account '" + source.getName() + "' has no own group, so it has no role assignments to"
+				+ " copy to the agent account '" + target.getName() + "'.", AgentAccountsOfScheduledTasks.class);
+			return groups + " groups and no role assignments";
+		}
 		String roleGroupName = target.getName() + ROLE_GROUP_SUFFIX;
 		Group roleGroup = null;
 		int roles = 0;
 		try (CloseableIterator<KnowledgeObject> assignments =
-			BoundedRole.roleAssignmentsForGroup(source.getRepresentativeGroup().tHandle())) {
+			BoundedRole.roleAssignmentsForGroup(representative.tHandle())) {
 			while (assignments.hasNext()) {
 				KnowledgeObject assignment = assignments.next();
 				if (roleGroup == null) {
@@ -252,18 +280,56 @@ public class AgentAccountsOfScheduledTasks implements StartupAction {
 				+ " own group of a new account exists only after the migration commits)");
 	}
 
-	/** Links a stored agent to its agent account; names the line to add for a configured agent. */
-	private static void link(AgentDefinition agent, Person account) {
+	/**
+	 * Links a stored agent to its agent account; names the line to add for a configured agent.
+	 *
+	 * @return Whether the agent is linked.
+	 */
+	private static boolean link(AgentDefinition agent, Person account) {
 		if (agent.source() == AgentSource.CONFIG) {
 			Logger.warn("The configured agent '" + agent.name() + "' has no agent account. Add account=\""
 				+ account.getName() + "\" to its configuration: until then its scheduled tasks do not start.",
 				AgentAccountsOfScheduledTasks.class);
-			return;
+			return false;
 		}
 		Agent stored = AgentDefinitionQuery.getInstance().findStoredAgent(agent.name(), ModelSecurity.UNCHECKED);
 		stored.setAccount(account);
 		Logger.info("Linked the stored agent '" + agent.name() + "' to its agent account '" + account.getName() + "'.",
 			AgentAccountsOfScheduledTasks.class);
+		return true;
+	}
+
+	/**
+	 * Asks for the agent account of each given agent after the commit of this step, as a scheduled
+	 * task does, and logs each agent whose tasks would not start.
+	 *
+	 * <p>
+	 * The rights of a new account come from groups and role assignments of this step, which the
+	 * security of the application knows only after the commit. The step runs in the transaction of
+	 * the migration, so the action is registered on a nested transaction, which runs it after the
+	 * outermost commit.
+	 * </p>
+	 */
+	private static void checkAfterCommit(List<String> agentNames) {
+		if (agentNames.isEmpty()) {
+			return;
+		}
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase()
+			.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			tx.afterCommit(changes -> ThreadContext.inSystemContext(AgentAccountsOfScheduledTasks.class, () -> {
+				for (String agentName : agentNames) {
+					try {
+						AgentAccounts.require(agentName);
+					} catch (TopLogicException ex) {
+						Logger.warn("The scheduled tasks of the agent '" + agentName + "' do not start with the"
+							+ " agent account that the migration gave it: " + ex.getMessage()
+							+ " For example, the account may need the right to read its stored agent.",
+							AgentAccountsOfScheduledTasks.class);
+					}
+				}
+			}));
+			tx.commit();
+		}
 	}
 
 }

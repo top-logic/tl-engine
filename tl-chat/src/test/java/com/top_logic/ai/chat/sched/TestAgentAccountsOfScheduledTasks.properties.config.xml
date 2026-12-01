@@ -6,6 +6,20 @@
 
 	<services>
 
+		<!-- A configured agent that names the login of its agent account before the account exists. -->
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance>
+				<agents>
+					<agent name="MigrationNamedAgent"
+						account="migration-named-account"
+						description="Delegate here to test the migration of an agent that names its account."
+					>
+						<system-prompt>You are a test agent.</system-prompt>
+					</agent>
+				</agents>
+			</instance>
+		</config>
+
 		<!-- The scheduled agent tasks that the migration step reads. They are not started. -->
 		<config service-class="com.top_logic.util.sched.Scheduler">
 			<instance class="com.top_logic.util.sched.Scheduler">
@@ -55,6 +69,14 @@
 						enabled="false"
 					>
 						<prompt>Taken.</prompt>
+					</task>
+					<task class="com.top_logic.ai.chat.sched.AgentTask"
+						name="MigrationNamed"
+						agent="MigrationNamedAgent"
+						enabled="false"
+						run-as="migration-anna"
+					>
+						<prompt>Named.</prompt>
 					</task>
 					<task class="com.top_logic.ai.chat.sched.AgentTask"
 						name="MigrationLinked"

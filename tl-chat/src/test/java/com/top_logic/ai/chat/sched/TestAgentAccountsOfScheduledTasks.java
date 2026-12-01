@@ -30,7 +30,9 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.BoundRole;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.model.ModelService;
@@ -50,6 +52,8 @@ import com.top_logic.util.model.ModelService;
  * {@code root}.</li>
  * <li>The stored agent {@value #TAKEN} has a task, and its login is taken by a person.</li>
  * <li>{@code TestChatPlanner} has a task and already has an agent account.</li>
+ * <li>{@value #NAMED} names the login {@value #NAMED_LOGIN} of its agent account, which does not
+ * exist yet, and has a task that ran as {@link #anna}.</li>
  * </ul>
  */
 public class TestAgentAccountsOfScheduledTasks extends BasicTestCase {
@@ -65,6 +69,15 @@ public class TestAgentAccountsOfScheduledTasks extends BasicTestCase {
 	private static final String TAKEN = "migration-taken-agent";
 
 	private static final String PREFIX = "agent-";
+
+	/** The agent account that the test application links to {@code TestChatPlanner}. */
+	private static final String PLANNER_ACCOUNT = "test-chat-planner-account";
+
+	/** A configured agent that names the login of its agent account. */
+	private static final String NAMED = "MigrationNamedAgent";
+
+	/** The login that {@value #NAMED} names, of an account that does not exist before the step. */
+	private static final String NAMED_LOGIN = "migration-named-account";
 
 	private static Person anna;
 
@@ -85,7 +98,10 @@ public class TestAgentAccountsOfScheduledTasks extends BasicTestCase {
 		anna = TestPerson.createPerson("migration-anna");
 		ben = TestPerson.createPerson("migration-ben");
 		TestPerson.createPerson(PREFIX + TAKEN);
+		Person planner = Person.byName(PLANNER_ACCOUNT);
+		Person plannerAccount = planner != null ? planner : TestPerson.createPerson(PLANNER_ACCOUNT);
 		change(() -> {
+			plannerAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
 			annasGroup = Group.createGroup("migrationGroup");
 			annasGroup.addMember(anna);
 			annasRole = BoundedRole.createBoundedRole("migrationRole");
@@ -152,6 +168,22 @@ public class TestAgentAccountsOfScheduledTasks extends BasicTestCase {
 		assertNull(AgentDefinitionQuery.getInstance().findAgentByName(TAKEN, ModelSecurity.UNCHECKED).account());
 	}
 
+	/**
+	 * A configured agent that names the login of an account that does not exist yet gets its agent
+	 * account under this login, with the rights of the account its tasks ran as: the configuration
+	 * that an operator wrote before the first start after the update must not leave the agent without
+	 * an account.
+	 */
+	public void testTheNamedLoginOfAConfiguredAgentIsCreated() {
+		Person account = Person.byName(NAMED_LOGIN);
+
+		assertNotNull("No agent account was created under the login that " + NAMED + " names.", account);
+		assertTrue(account.isAgentAccount());
+		assertTrue(Group.getGroups(account, false, false).contains(annasGroup));
+		assertEquals(anna, account.tValueByName(Person.RESPONSIBLE_PERSON_ATTR));
+		assertNull("No second account under the default login.", Person.byName(PREFIX + NAMED));
+	}
+
 	/** An agent that has an agent account keeps it, and no second account is created. */
 	public void testAnAgentWithAnAccountKeepsIt() {
 		assertNull(Person.byName(PREFIX + "TestChatPlanner"));
@@ -167,12 +199,17 @@ public class TestAgentAccountsOfScheduledTasks extends BasicTestCase {
 		});
 	}
 
-	/** The model, the accounts, the configured agents, and the scheduled tasks of this test. */
+	/**
+	 * The model, the accounts, the configured agents, and the scheduled tasks of this test, with the
+	 * model rights that the step asks after its commit.
+	 */
 	public static Test suite() {
 		Test test = ServiceTestSetup.createSetup(new TestSuite(TestAgentAccountsOfScheduledTasks.class),
 			ModelService.Module.INSTANCE,
 			InitialRolesManager.Module.INSTANCE,
 			InitialGroupManager.Module.INSTANCE,
+			AccessManager.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE,
 			TopLogicAgentDefinitions.Module.INSTANCE);
 		String config = CustomPropertiesDecorator.createFileName(TestAgentAccountsOfScheduledTasks.class);
 		return PersonManagerSetup.createPersonManagerSetup(new CustomPropertiesSetup(test, config, true));

@@ -18,6 +18,8 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -74,6 +76,9 @@ public class TestAccessTokenMigration extends BasicTestCase {
 
 	private static final String OLD_MODULE = "tl.ai.access";
 
+	/** The permission the migration gives every token it moves. */
+	private static final String MIGRATED_PERMISSION = "agent-endpoints";
+
 	/**
 	 * Converts the current state to the one before the migration: the types back into
 	 * <code>tl.ai.access</code>, no permissions and session key in the model or the table.
@@ -97,12 +102,11 @@ public class TestAccessTokenMigration extends BasicTestCase {
 
 	/**
 	 * A token of the agent endpoints keeps its hash and is the only one of the single type
-	 * <code>tl.accounts:AccessToken</code>, with the permission
-	 * {@link AccessTokenAuthenticator#AGENT_ENDPOINTS_PERMISSION}.
+	 * <code>tl.accounts:AccessToken</code>, with the permission {@link #MIGRATED_PERMISSION}.
 	 */
 	public void testMigration() throws Exception {
 		AccessTokens.Created created = AccessTokens.create(PersonManager.getManager().getRoot(), "migrated", null,
-			List.of(AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION), null);
+			List.of(AgentEndpointPermissions.permissionName(ToolGroups.DATA_READ)), null);
 		String hash = AccessTokens.hash(created.plain());
 		long typeId = ((LongID) AccessTokens.accessTokenType().tId().getObjectName()).longValue();
 		try {
@@ -123,7 +127,7 @@ public class TestAccessTokenMigration extends BasicTestCase {
 				((LongID) tokenTypes.get(0).getID()).longValue());
 			assertNull("The module " + OLD_MODULE + " is deleted.", moduleOrNull(OLD_MODULE));
 
-			assertEquals(List.of(List.of(String.valueOf(typeId), AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION)),
+			assertEquals(List.of(List.of(String.valueOf(typeId), MIGRATED_PERMISSION)),
 				tokenRows(hash));
 
 			assertNoTypeCreatedOrDeletedByModelUpgrade();
@@ -260,6 +264,7 @@ public class TestAccessTokenMigration extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestAccessTokenMigration.class),
 				ModelService.Module.INSTANCE,
+				AiToolAccessService.Module.INSTANCE,
 				AccessTokenPermissions.Module.INSTANCE));
 	}
 

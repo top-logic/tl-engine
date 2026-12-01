@@ -108,7 +108,8 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 		/**
 		 * How a calling agent proves who it is: personal access tokens
 		 * (&lt;personal-access-token-authentication&gt;), an API key mapped to an account, OAuth
-		 * bearer tokens, HTTP basic. Empty: every call is refused.
+		 * bearer tokens. Empty: every call is refused. HTTP basic is not accepted: the service does
+		 * not start with it.
 		 */
 		@Override
 		@DisplayMinimized

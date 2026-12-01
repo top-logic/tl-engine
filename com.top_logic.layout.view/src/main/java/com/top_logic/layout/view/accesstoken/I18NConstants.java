@@ -48,6 +48,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_NO_SESSION;
 
+	/**
+	 * Heading of the access token permissions that name no category of their own.
+	 *
+	 * @en Permissions
+	 * @de Berechtigungen
+	 */
+	public static ResKey PERMISSION_CATEGORY_GENERAL;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

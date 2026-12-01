@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
@@ -27,6 +28,7 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.service.openapi.server.authentication.apikey.ServerAPIKeySecret;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
+import com.top_logic.service.openapi.server.authentication.http.basic.BasicAuthentication;
 import com.top_logic.service.openapi.server.authentication.impl.NeverAuthenticated;
 import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentialSecret;
 
@@ -36,11 +38,12 @@ import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentia
  *
  * <p>
  * The mechanism is not decided here. TopLogic already ships a pluggable, {@code Person}-resolving
- * HTTP authentication framework - HTTP basic against the account's authentication device, an API key
- * mapped to an account, and an OAuth bearer token validated by RFC 7662 introspection - and this
- * module adds personal access tokens ({@link AccessTokenAuthentication}). So an application configures
- * {@code <authentications>} and {@code <secrets>} on the endpoint's service exactly the way it already
- * configures them on its <i>OpenAPI</i> server, and the choice becomes a per-deployment one.
+ * HTTP authentication framework - an API key mapped to an account and an OAuth bearer token validated
+ * by RFC 7662 introspection - and this module adds personal access tokens
+ * ({@link AccessTokenAuthentication}). So an application configures {@code <authentications>} and
+ * {@code <secrets>} on the endpoint's service exactly the way it already configures them on its
+ * <i>OpenAPI</i> server, and the choice becomes a per-deployment one. HTTP basic, which the framework
+ * offers as well, is refused, see {@link #checkNoBasicAuthentication(String, Map)}.
  * </p>
  *
  * <h2>Nothing configured means nothing served</h2>
@@ -81,9 +84,13 @@ public final class EndpointAuthentication {
 	 *        {@link EndpointSecret}.
 	 * @return An {@link Authenticator} that refuses everything when {@code authentications} is
 	 *         empty. Never <code>null</code>.
+	 * @throws ConfigurationError
+	 *         If an authentication is HTTP basic: an agent endpoint does not accept the password of
+	 *         an account, see {@link #checkNoBasicAuthentication(String, Map)}.
 	 */
 	public static Authenticator build(String endpoint, Map<String, ServerAuthentication.Config<?>> authentications,
 			List<? extends EndpointSecret> secrets) {
+		checkNoBasicAuthentication(endpoint, authentications);
 		if (authentications.isEmpty()) {
 			// 503 rather than 401: there is no scheme to challenge the caller with, and no credential
 			// the caller could send would change the answer.
@@ -98,6 +105,33 @@ public final class EndpointAuthentication {
 			result = result == null ? next : result.or(next);
 		}
 		return result;
+	}
+
+	/**
+	 * Refuses HTTP basic among the authentications of an agent endpoint.
+	 *
+	 * <p>
+	 * A client of an agent endpoint acts within the tool groups its credential names: a personal
+	 * access token and an OAuth grant carry the groups their owner chose, an API key acts as the
+	 * account it is bound to. The password of an account carries no such choice and would put a
+	 * person's login into a client configuration, so it is not accepted at all.
+	 * </p>
+	 *
+	 * @param endpoint
+	 *        The path the authentications guard, for the message.
+	 * @param authentications
+	 *        The configured authentication schemes by name.
+	 * @throws ConfigurationError
+	 *         If one of them is HTTP basic. The message names the alternatives.
+	 */
+	public static void checkNoBasicAuthentication(String endpoint,
+			Map<String, ServerAuthentication.Config<?>> authentications) {
+		for (Map.Entry<String, ServerAuthentication.Config<?>> entry : authentications.entrySet()) {
+			if (entry.getValue() instanceof BasicAuthentication.Config<?>) {
+				throw new ConfigurationError(
+					I18NConstants.ERROR_BASIC_AUTHENTICATION_REFUSED__ENDPOINT_NAME.fill(endpoint, entry.getKey()));
+			}
+		}
 	}
 
 	/**

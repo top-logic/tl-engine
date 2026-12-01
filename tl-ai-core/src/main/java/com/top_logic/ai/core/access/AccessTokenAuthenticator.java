@@ -36,18 +36,12 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  * </p>
  *
  * <p>
- * Only a token with the permission {@value #AGENT_ENDPOINTS_PERMISSION} is accepted. A token
- * created for other endpoints only - to drive the user interface, say - is refused exactly like
- * an unknown one, so a client learns nothing about tokens it may not use here.
+ * Only a token with at least one permission for a tool group, see {@link AgentEndpointPermissions},
+ * is accepted. A token created for other endpoints only - to drive the user interface, say - is
+ * refused exactly like an unknown one, so a client learns nothing about tokens it may not use here.
  * </p>
  */
 public class AccessTokenAuthenticator implements Authenticator {
-
-	/**
-	 * Name of the {@link com.top_logic.element.accesstoken.AccessTokenPermissions access token
-	 * permission} for the agent endpoints, MCP and A2A, which this module contributes.
-	 */
-	public static final String AGENT_ENDPOINTS_PERMISSION = "agent-endpoints";
 
 	private static final String BEARER = AccessTokenAuthentication.BEARER_SCHEME + ' ';
 
@@ -63,7 +57,7 @@ public class AccessTokenAuthenticator implements Authenticator {
 		}
 
 		AccessToken token = AccessTokens.find(presented);
-		if (token == null || !AccessTokens.hasPermission(token, AGENT_ENDPOINTS_PERMISSION)) {
+		if (token == null || !AgentEndpointPermissions.admits(token)) {
 			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_UNKNOWN, "invalid_token");
 		}
 		Instant now = Instant.now();

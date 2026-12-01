@@ -328,15 +328,14 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		 * <p>
 		 * Configure at least one, or the endpoint refuses every request: it serves nothing it cannot
 		 * attribute to an account. A personal access token is one a person created for their own
-		 * account, HTTP basic authenticates against the account's own password database, an API key
-		 * maps a key to a named account, and a bearer token is validated against the authorization
-		 * server the deployment runs. A caller may present any one of the configured schemes.
+		 * account, an API key maps a key to a named account, and a bearer token is validated against
+		 * the authorization server the deployment runs. A caller may present any one of the
+		 * configured schemes.
 		 * </p>
 		 *
 		 * <p>
-		 * Prefer personal access tokens where people connect their own client, and an API key for a
-		 * service account, over the password of a real person: both are revocable on their own, and
-		 * they keep a login out of a client configuration file.
+		 * HTTP basic is not accepted: the service does not start with it, because it would put the
+		 * password of a person into a client configuration.
 		 * </p>
 		 */
 		@Override

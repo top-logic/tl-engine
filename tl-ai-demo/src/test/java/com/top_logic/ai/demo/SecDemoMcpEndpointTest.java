@@ -33,6 +33,7 @@ import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
+import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger.LogEntry;
@@ -67,6 +68,7 @@ import com.top_logic.oauth.server.model.TlOauthServerFactory;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.ai.core.access.AccessTokenAuthenticator;
+import com.top_logic.ai.core.access.AgentEndpointPermissions;
 import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
@@ -127,8 +129,14 @@ import io.modelcontextprotocol.spec.McpSchema;
  */
 public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 
-	/** The permissions of a token for the agent endpoints. */
-	private static final List<String> AGENT_ENDPOINTS = List.of(AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION);
+	/**
+	 * The permissions of a token for the agent endpoints: the tool groups the roles of every persona
+	 * grant.
+	 */
+	private static final List<String> AGENT_ENDPOINTS = List.of(
+		AgentEndpointPermissions.permissionName(ToolGroups.MODEL_READ),
+		AgentEndpointPermissions.permissionName(ToolGroups.DATA_READ),
+		AgentEndpointPermissions.permissionName(ToolGroups.SCRIPT));
 
 	/**
 	 * A permission of another endpoint, contributed by the test configuration
@@ -730,7 +738,8 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 */
 	public void testATokenWithFurtherPermissionsIsAccepted() {
 		AccessTokens.Created created = AccessTokens.create(account(ANNA), "both", null,
-			List.of(AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION, OTHER_ENDPOINT_PERMISSION), SESSION_KEY);
+			List.of(AgentEndpointPermissions.permissionName(ToolGroups.DATA_READ), OTHER_ENDPOINT_PERMISSION),
+			SESSION_KEY);
 
 		assertTrue(requestWith(created.plain()).chainInvoked);
 	}

@@ -5,9 +5,8 @@
 	Enable it in metaConf.txt. See tl-ai-a2a/README.md.
 
 	A caller authenticates with a personal access token of an account of this application (My
-	settings -> Access tokens), sent as "Authorization: Bearer tlpat_...". Its runs act as that
-	account. For a quick local try, HTTP basic with an account's own login works too - FOR A LOCAL
-	DEMO ONLY, like mcp-demo.config.xml.
+	settings -> Access tokens, choosing the tool groups the caller may use), sent as
+	"Authorization: Bearer tlpat_...". Its runs act as that account.
 
 	    curl -s http://localhost:8080/tl-ai-demo/a2a/albert/agent-card.json
 	    curl -s -X POST http://localhost:8080/tl-ai-demo/a2a/albert -H "Authorization: Bearer $TOKEN" \
@@ -22,7 +21,6 @@
 			>
 				<authentications>
 					<personal-access-token-authentication domain="tokens"/>
-					<basic-authentication domain="a2a-demo" in-user-context="true"/>
 				</authentications>
 				<agents>
 					<agent path="albert" agent="TL_SingleAgent" display-name="Albert" allow-writes="false"

@@ -25,8 +25,10 @@ import com.meterware.servletunit.InvocationContext;
 import com.meterware.servletunit.ServletRunner;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
+import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -52,6 +54,8 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 	private static final String PLAIN = "test-plain";
 
 	private static final String SESSION = "test-session";
+
+	private static final String CATEGORIZED = "test-categorized";
 
 	private final List<AccessToken> _tokens = new ArrayList<>();
 
@@ -96,11 +100,11 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 	}
 
 	/**
-	 * A permission may be passed as offered by {@link AccessTokenFunctions#permissions()}.
+	 * A permission may be passed as offered by {@link AccessTokenFunctions#permissions(ResKey)}.
 	 */
 	public void testCreateWithOfferedPermission() {
 		actAs(TestPerson.createPerson("tokenOwnerOffered"));
-		Object offered = AccessTokenFunctions.permissions().stream()
+		Object offered = AccessTokenFunctions.permissions(null).stream()
 			.filter(permission -> permission.getName().equals(PLAIN))
 			.findFirst()
 			.orElseThrow();
@@ -108,6 +112,27 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		AccessToken token = track(AccessTokens.find(AccessTokenFunctions.create("offered", 1, List.of(offered))));
 
 		assertEquals(List.of(PLAIN), AccessTokens.permissions(token));
+	}
+
+	/**
+	 * The permissions are offered under their categories, a permission without one under the general
+	 * heading, and only the preselected ones are chosen in advance.
+	 */
+	public void testCategoriesAndPreselection() {
+		actAs(TestPerson.createPerson("tokenOwnerCategories"));
+		ResKey category = AccessTokenPermissions.getInstance().getPermission(CATEGORIZED).getCategory();
+		assertNotNull(category);
+
+		assertEquals(List.of(I18NConstants.PERMISSION_CATEGORY_GENERAL, category),
+			AccessTokenFunctions.permissionCategories());
+		assertEquals(List.of(PLAIN, SESSION), names(AccessTokenFunctions.permissions(I18NConstants.PERMISSION_CATEGORY_GENERAL)));
+		assertEquals(List.of(CATEGORIZED), names(AccessTokenFunctions.permissions(category)));
+		assertEquals(List.of(PLAIN, CATEGORIZED, SESSION), names(AccessTokenFunctions.permissions(null)));
+		assertEquals(List.of(PLAIN), names(AccessTokenFunctions.preselectedPermissions()));
+	}
+
+	private static List<String> names(List<PermissionConfig> permissions) {
+		return permissions.stream().map(PermissionConfig::getName).toList();
 	}
 
 	/**

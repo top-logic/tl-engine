@@ -32,13 +32,14 @@ import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Tests that a model exposed by two providers stays routable (issue #105).
+ * Tests that a model exposed by two providers stays routable, through a {@link ModelRef} that names
+ * the provider (issue #105).
  *
  * <p>
  * Every case here starts the real {@link LLMProviderService} and {@link AgentRuntimeService} on a
  * hand-built configuration and asks the two questions the {@code AgentFactory} asks -
  * {@link AgentRuntimeService#resolveModelAssignment(String)} followed by
- * {@link LLMProviderService#buildProvider(String, String)} - because the defect this fixes was
+ * {@link LLMProviderService#buildProvider(ModelRef)} - because the defect this fixes was
  * invisible in the resolution result and showed only in which provider instance came back. The two providers
  * therefore differ in their endpoint, which is the one thing an
  * {@link AbstractStreamingProvider} makes visible.
@@ -89,7 +90,7 @@ public class TestProviderRouting extends TestCase {
 	 * The defect itself: the second provider exposing the model is no longer dropped.
 	 */
 	public void testBothProvidersSurviveStartUp() {
-		start(MODEL, "a1", overrides(), provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
+		start("a1/" + MODEL, overrides(), provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		assertEquals(List.of("a1", "a2"), _service.getProvidersOf(MODEL));
 	}
@@ -98,19 +99,20 @@ public class TestProviderRouting extends TestCase {
 	 * An agent's provider decides which of the two instances serves it - the point of the ticket.
 	 */
 	public void testAgentOverrideSelectsTheProviderInstance() {
-		start(MODEL, "a1", overrides(override("analyst", MODEL, "a2"), override("writer", MODEL, "a1")),
+		start("a1/" + MODEL, overrides(override("analyst", "a2/" + MODEL), override("writer", "a1/" + MODEL)),
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
-		assertEquals("a2", _runtime.resolveModelAssignment("analyst").provider());
+		assertEquals(new ModelRef("a2", MODEL), _runtime.resolveModelAssignment("analyst").model());
 		assertEquals(A2_URL, endpointFor("analyst"));
 		assertEquals(A1_URL, endpointFor("writer"));
 	}
 
 	/**
-	 * An agent that names no model of its own runs the default model through the default provider.
+	 * An agent that names no model of its own runs the default model through the provider the
+	 * default model names.
 	 */
 	public void testDefaultProviderServesInheritingAgents() {
-		start(MODEL, "a2", overrides(override("analyst", null, null)),
+		start("a2/" + MODEL, overrides(override("analyst", null)),
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		assertEquals(A2_URL, endpointFor("analyst"));
@@ -122,11 +124,12 @@ public class TestProviderRouting extends TestCase {
 	 * The overwhelmingly common case: one provider, and no provider named anywhere.
 	 */
 	public void testSingleProviderNeedsNoQualification() {
-		start(MODEL, null, overrides(override("analyst", MODEL, null)), provider("a1", A1_URL, MODEL));
+		start(MODEL, overrides(override("analyst", MODEL)), provider("a1", A1_URL, MODEL));
 
 		assertEquals(List.of("a1"), _service.getProvidersOf(MODEL));
-		assertNull(_runtime.getDefaultProvider());
-		assertNull(_runtime.resolveModelAssignment("analyst").provider());
+		assertEquals(new ModelRef(null, MODEL), _runtime.getDefaultModel());
+		assertEquals("The only provider serves the abbreviation.", new ModelRef("a1", MODEL),
+			_runtime.resolveModelAssignment("analyst").model());
 		assertEquals(MODEL, _runtime.resolveModel("analyst"));
 		assertEquals(A1_URL, endpointFor("analyst"));
 		assertEquals(A1_URL, endpointFor("unlisted"));
@@ -134,13 +137,14 @@ public class TestProviderRouting extends TestCase {
 	}
 
 	/**
-	 * A blank provider attribute means "unqualified", not "a provider named nothing".
+	 * A blank model reference is no reference: the agent runs the first model of the first provider.
 	 */
-	public void testBlankProviderIsTreatedAsUnqualified() {
-		start(MODEL, "", overrides(override("analyst", MODEL, "  ")), provider("a1", A1_URL, MODEL));
+	public void testBlankModelIsNoReference() {
+		start("", overrides(override("analyst", "  ")), provider("a1", A1_URL, MODEL));
 
-		assertNull(_runtime.getDefaultProvider());
-		assertNull(_runtime.resolveModelAssignment("analyst").provider());
+		assertNull(_runtime.getDefaultModel());
+		assertNull(_runtime.getAgentOverride("analyst").getModel());
+		assertEquals(new ModelRef("a1", MODEL), _runtime.resolveModelAssignment("analyst").model());
 		assertEquals(A1_URL, endpointFor("analyst"));
 	}
 
@@ -149,7 +153,7 @@ public class TestProviderRouting extends TestCase {
 	 * answer to give, and answering by configuration order is the defect this fixes.
 	 */
 	public void testAmbiguousDefaultModelRefusesStartUp() {
-		String message = refuseStart(MODEL, null, overrides(override("analyst", MODEL, "a1")),
+		String message = refuseStart(MODEL, overrides(override("analyst", "a1/" + MODEL)),
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		assertContains(message, "The default model");
@@ -160,7 +164,7 @@ public class TestProviderRouting extends TestCase {
 
 	/** The same for an agent override rather than for the default model. */
 	public void testAmbiguousAgentOverrideRefusesStartUp() {
-		String message = refuseStart(MODEL, "a1", overrides(override("analyst", MODEL, null)),
+		String message = refuseStart("a1/" + MODEL, overrides(override("analyst", MODEL)),
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		assertContains(message, "analyst");
@@ -172,7 +176,7 @@ public class TestProviderRouting extends TestCase {
 	 * start is refused, naming agent, the whole reference and the references that would work.
 	 */
 	public void testUnknownProviderRefusesStartUp() {
-		String message = refuseStart(MODEL, null, overrides(override("analyst", MODEL, "a3")),
+		String message = refuseStart(MODEL, overrides(override("analyst", "a3/" + MODEL)),
 			provider("a1", A1_URL, MODEL));
 
 		assertContains(message, "Agent 'analyst'");
@@ -182,7 +186,7 @@ public class TestProviderRouting extends TestCase {
 
 	/** A provider that exists but does not expose the model refuses the start as well. */
 	public void testProviderWithoutTheModelRefusesStartUp() {
-		String message = refuseStart(MODEL, null, overrides(override("analyst", MODEL, "a2")),
+		String message = refuseStart(MODEL, overrides(override("analyst", "a2/" + MODEL)),
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, OTHER_MODEL));
 
 		assertContains(message, "Agent 'analyst'");
@@ -196,20 +200,20 @@ public class TestProviderRouting extends TestCase {
 	 * provider-specific fields of the editor keep working.
 	 */
 	public void testCatalogProviderIdSurvivesTwoInstancesOfOneVendor() {
-		start(MODEL, "a1", overrides(), provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
+		start("a1/" + MODEL, overrides(), provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		assertEquals("anthropic", _service.getProviderId(MODEL));
-		assertEquals("anthropic", _service.getProviderId(MODEL, "a2"));
-		assertNull("A provider that does not expose the model has no ID to give for it.",
-			_service.getProviderId(MODEL, "nobody"));
+		assertEquals("anthropic", _service.getProviderId(new ModelRef("a2", MODEL)));
+		assertNull("A provider that is not configured has no ID to give for the model.",
+			_service.getProviderId(new ModelRef("nobody", MODEL)));
 	}
 
 	/** An unqualified lookup at runtime says what is ambiguous rather than guessing. */
 	public void testUnqualifiedRuntimeLookupOfAnAmbiguousModelFails() {
-		start(MODEL, "a1", overrides(), provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
+		start("a1/" + MODEL, overrides(), provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		try {
-			_service.buildProvider(MODEL);
+			_service.buildProvider(ModelRef.parse(MODEL));
 			fail("Expected the ambiguity to be reported.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_MODEL_REF_AMBIGUOUS__MODEL_REFS.fill(MODEL,
@@ -222,11 +226,11 @@ public class TestProviderRouting extends TestCase {
 	 * available provider, qualified by that provider.
 	 */
 	public void testAgentWithoutAnyModelRunsOnTheFirstProvider() {
-		start(null, null, overrides(), provider("a1", A1_URL, MODEL, OTHER_MODEL), provider("a2", A2_URL, MODEL));
+		start(null, overrides(), provider("a1", A1_URL, MODEL, OTHER_MODEL), provider("a2", A2_URL, MODEL));
 
 		AgentModelAssignment assignment = _runtime.resolveModelAssignment("analyst");
-		assertEquals(MODEL, assignment.model());
-		assertEquals("Qualified, since another provider exposes the same model.", "a1", assignment.provider());
+		assertEquals("Qualified, since another provider exposes the same model.", new ModelRef("a1", MODEL),
+			assignment.model());
 	}
 
 	/**
@@ -235,7 +239,7 @@ public class TestProviderRouting extends TestCase {
 	 * first user of that agent.
 	 */
 	public void testAModelNoProviderExposesRefusesStartUp() {
-		String message = refuseStart(OTHER_MODEL, null, overrides(override("analyst", "no-such-model", null)),
+		String message = refuseStart(OTHER_MODEL, overrides(override("analyst", "no-such-model")),
 			provider("a1", A1_URL, MODEL));
 
 		assertContains(message, "The default model");
@@ -247,10 +251,10 @@ public class TestProviderRouting extends TestCase {
 
 	/** A model no configuration names is an error of the run that asks for it. */
 	public void testUnknownModelIsARuntimeError() {
-		start(MODEL, null, overrides(), provider("a1", A1_URL, MODEL));
+		start(MODEL, overrides(), provider("a1", A1_URL, MODEL));
 
 		try {
-			_service.buildProvider("no-such-model");
+			_service.buildProvider(ModelRef.parse("no-such-model"));
 			fail("Expected the unknown model to be reported.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_MODEL_REF_UNKNOWN__MODEL_REFS.fill("no-such-model", "a1/" + MODEL),
@@ -291,14 +295,14 @@ public class TestProviderRouting extends TestCase {
 	 * </p>
 	 */
 	public void testProviderSpecificFieldsFollowTheNamedProvider() {
-		start(MODEL, "anthropic", overrides(), gateway("gateway", A1_URL, MODEL),
+		start("anthropic/" + MODEL, overrides(), gateway("gateway", A1_URL, MODEL),
 			provider("anthropic", A2_URL, MODEL));
 
 		ProviderFieldMode.AnthropicFieldMode mode = new ProviderFieldMode.AnthropicFieldMode();
-		assertEquals(FieldMode.ACTIVE, mode.invoke(MODEL, "anthropic"));
-		assertEquals(FieldMode.INVISIBLE, mode.invoke(MODEL, "gateway"));
-		assertEquals("Providers that disagree on the vendor leave the question unanswered.",
-			FieldMode.INVISIBLE, mode.invoke(MODEL, null));
+		assertEquals(FieldMode.ACTIVE, mode.invoke(new ModelRef("anthropic", MODEL)));
+		assertEquals(FieldMode.INVISIBLE, mode.invoke(new ModelRef("gateway", MODEL)));
+		assertEquals("An ambiguous abbreviation leaves the question unanswered.",
+			FieldMode.INVISIBLE, mode.invoke(ModelRef.parse(MODEL)));
 	}
 
 	/**
@@ -340,7 +344,7 @@ public class TestProviderRouting extends TestCase {
 	 */
 	private String endpointFor(String agentName) {
 		AgentModelAssignment assignment = _runtime.resolveModelAssignment(agentName);
-		LLMProvider provider = _service.buildProvider(assignment.model(), assignment.provider());
+		LLMProvider provider = _service.buildProvider(assignment.model());
 		return ((AbstractStreamingProvider) provider)._baseUrl;
 	}
 
@@ -348,12 +352,11 @@ public class TestProviderRouting extends TestCase {
 	 * Starts the service without a model catalog: routing is what these cases are about, and a
 	 * catalog would send the start looking for model metadata.
 	 */
-	private void start(String defaultModel, String defaultProvider, List<AgentOverride> overrides,
+	private void start(String defaultModel, List<AgentOverride> overrides,
 			LLMProviderConfig.Config... providers) {
 		start(serviceConfig(providers));
 		AgentRuntimeService.Config<?> runtime = TypedConfiguration.newConfigItem(AgentRuntimeService.Config.class);
-		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, defaultModel);
-		set(runtime, AgentRuntimeService.Config.DEFAULT_PROVIDER, defaultProvider);
+		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
 		for (AgentOverride override : overrides) {
 			runtime.getAgentOverrides().put(override.getName(), override);
 		}
@@ -366,10 +369,10 @@ public class TestProviderRouting extends TestCase {
 		_service = service;
 	}
 
-	private String refuseStart(String defaultModel, String defaultProvider, List<AgentOverride> overrides,
+	private String refuseStart(String defaultModel, List<AgentOverride> overrides,
 			LLMProviderConfig.Config... providers) {
 		try {
-			start(defaultModel, defaultProvider, overrides, providers);
+			start(defaultModel, overrides, providers);
 			fail("Expected the unroutable configuration to refuse the start.");
 			return null;
 		} catch (ConfigurationError ex) {
@@ -392,11 +395,10 @@ public class TestProviderRouting extends TestCase {
 		return List.of(entries);
 	}
 
-	private static AgentOverride override(String agentName, String model, String provider) {
+	private static AgentOverride override(String agentName, String model) {
 		AgentOverride result = TypedConfiguration.newConfigItem(AgentOverride.class);
 		result.setName(agentName);
-		set(result, AgentOverride.MODEL, model);
-		set(result, AgentOverride.PROVIDER, provider);
+		set(result, AgentOverride.MODEL, ModelRef.parse(model));
 		return result;
 	}
 

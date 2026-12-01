@@ -69,8 +69,9 @@ public class TestModelRefResolution extends TestCase {
 		ModelRef nested = ModelRef.parse("gateway/" + LLAMA);
 		assertEquals("gateway", nested.provider());
 		assertEquals(LLAMA, nested.model());
-		assertEquals("References written the same are equal.", nested, ModelRef.of("gateway", LLAMA));
-		assertEquals(ModelRef.parse(LLAMA), ModelRef.of(null, LLAMA));
+		assertEquals(nested, ModelRef.of("gateway", LLAMA));
+		assertEquals("A model name is not split.", LLAMA, ModelRef.of(null, LLAMA).model());
+		assertEquals(LLAMA, ModelRef.of(null, LLAMA).toString());
 
 		assertEquals("/" + OPUS, ModelRef.parse("/" + OPUS).toString());
 		assertNull(ModelRef.parse("/" + OPUS).provider());
@@ -119,7 +120,7 @@ public class TestModelRefResolution extends TestCase {
 			assertEquals(expected, ex.getErrorKey());
 		}
 		try {
-			_service.buildProvider(OPUS);
+			_service.buildProvider(ModelRef.parse(OPUS));
 			fail("An ambiguous abbreviation must not be served.");
 		} catch (TopLogicException ex) {
 			assertEquals(expected, ex.getErrorKey());
@@ -131,7 +132,7 @@ public class TestModelRefResolution extends TestCase {
 		start(anthropic("anthropic", null, OPUS));
 
 		assertEquals(new ModelRef("anthropic", OPUS), _service.resolve(ModelRef.parse(OPUS)));
-		assertNotNull(_service.buildProvider(OPUS));
+		assertNotNull(_service.buildProvider(ModelRef.parse(OPUS)));
 	}
 
 	/**
@@ -145,6 +146,9 @@ public class TestModelRefResolution extends TestCase {
 		assertTrue("Syntactically, the prefix looks like a provider.", ref.isQualified());
 		assertEquals(new ModelRef("gateway", LLAMA), _service.resolve(ref));
 		assertEquals(new ModelRef("gateway", LLAMA), _service.resolve(ModelRef.parse("gateway/" + LLAMA)));
+		assertEquals("A resolved reference resolves to itself.", new ModelRef("gateway", LLAMA),
+			_service.resolve(new ModelRef("gateway", LLAMA)));
+		assertEquals(new ModelRef("gateway", LLAMA), _service.resolve(ModelRef.of(null, LLAMA)));
 		assertTrue(_service.getProvider("gateway") instanceof OpenAICompatibleProviderConfig);
 	}
 
@@ -189,7 +193,7 @@ public class TestModelRefResolution extends TestCase {
 		start(anthropic("anthropic", null, OPUS), anthropic("anthropic-eu", EU_URL, OPUS));
 
 		assertEquals(new ModelRef("anthropic-eu", OPUS), _service.resolve(ModelRef.parse("anthropic-eu/" + OPUS)));
-		assertEquals(EU_URL, ((AbstractStreamingProvider) _service.routeProvider(OPUS, "anthropic-eu"))._baseUrl);
+		assertEquals(EU_URL, ((AbstractStreamingProvider) _service.routeProvider(new ModelRef("anthropic-eu", OPUS)))._baseUrl);
 		assertEquals(new ModelRef("anthropic", OPUS), _service.resolve(ModelRef.parse("anthropic/" + OPUS)));
 		assertNotNull(_service.refusal(ModelRef.parse(OPUS)));
 	}

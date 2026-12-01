@@ -56,7 +56,6 @@ import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -100,7 +99,7 @@ import com.top_logic.util.error.TopLogicException;
 public class LLMProviderService extends ConfiguredManagedClass<LLMProviderService.Config<?>> {
 
 	/**
-	 * Provides model names from the running {@link LLMProviderService} instance.
+	 * Provides the model references of the running {@link LLMProviderService} instance.
 	 *
 	 * <p>
 	 * This does not require a {@link com.top_logic.basic.config.annotation.Container @Container}
@@ -108,33 +107,16 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * reference is not yet set, such as during creation of a new {@link AgentRuntimeService.AgentOverride} entry in a
 	 * keyed map.
 	 * </p>
-	 */
-	public static class ServiceModelOptions extends Function0<List<String>> {
-		@Override
-		public List<String> apply() {
-			if (!LLMProviderService.Module.INSTANCE.isActive()) {
-				return List.of();
-			}
-			return LLMProviderService.getInstance().getConfiguredModelNames();
-		}
-	}
-
-	/**
-	 * Provides provider names from the running {@link LLMProviderService} instance.
 	 *
-	 * <p>
-	 * Does not require a {@link com.top_logic.basic.config.annotation.Container @Container} chain, so
-	 * it serves contexts where the container reference is not yet set - such as creating a new
-	 * {@link AgentRuntimeService.AgentOverride} entry in a keyed map.
-	 * </p>
+	 * @see LLMProviderService#getModelReferences()
 	 */
-	public static class ServiceProviderOptions extends Function0<List<String>> {
+	public static class ServiceModelOptions extends Function0<List<ModelRef>> {
 		@Override
-		public List<String> apply() {
+		public List<ModelRef> apply() {
 			if (!LLMProviderService.Module.INSTANCE.isActive()) {
 				return List.of();
 			}
-			return LLMProviderService.getInstance().getConfiguredProviderNames();
+			return LLMProviderService.getInstance().getModelReferences();
 		}
 	}
 
@@ -308,9 +290,9 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 *
 	 * <p>
 	 * A model exposed by two provider entries has both of them here - neither is dropped. Which of
-	 * them serves a given agent is decided by that agent's {@link AgentRuntimeService.AgentOverride#getProvider()
-	 * provider}, never by iteration order; an unqualified reference to such a model is refused at
-	 * {@link #startUp()}.
+	 * them serves a reference is decided by the provider the {@link ModelRef} names, never by
+	 * iteration order; an abbreviated reference to such a model is {@link #refusal(ModelRef)
+	 * refused}.
 	 * </p>
 	 */
 	private Map<String, List<String>> _modelProviders;
@@ -394,35 +376,47 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * chain for that model name, whichever provider was asked to serve it.
 	 * </p>
 	 *
-	 * @param model
+	 * <p>
+	 * Each entry is {@link #resolve(ModelRef) resolved} where it can be; one that cannot is kept as
+	 * given and reported when the run tries it.
+	 * </p>
+	 *
+	 * @param configured
 	 *        The model the run was configured with; may be <code>null</code>, which yields an
 	 *        empty list.
-	 * @param provider
-	 *        The provider qualifying it, or <code>null</code>.
 	 * @return An immutable list, the configured reference first; never <code>null</code>.
 	 */
-	public List<ModelTarget> failoverChain(String model, String provider) {
-		if (model == null || model.isBlank()) {
+	public List<ModelRef> failoverChain(ModelRef configured) {
+		if (configured == null) {
 			return List.of();
 		}
-		ModelTarget configured = new ModelTarget(model, blankToNull(provider));
+		ModelRef first = resolvedOrGiven(configured);
 		FailoverConfig failover = getConfig().getFailover();
-		FailoverConfig.Chain chain = failover == null ? null : failover.getChains().get(model);
+		FailoverConfig.Chain chain = failover == null ? null : failover.getChains().get(first.model());
 		if (chain == null || chain.getFallbacks().isEmpty()) {
-			return List.of(configured);
+			return List.of(first);
 		}
-		List<ModelTarget> result = new ArrayList<>();
-		result.add(configured);
+		List<ModelRef> result = new ArrayList<>();
+		result.add(first);
 		for (FailoverConfig.Target fallback : chain.getFallbacks()) {
-			ModelTarget target = new ModelTarget(fallback.getModel(), blankToNull(fallback.getProvider()));
+			ModelRef target = resolvedOrGiven(fallback.getModel());
 			// A chain that names the model it is the way out of, or names one twice, would spend a
 			// turn re-trying what just failed. Dropped here rather than refused at start-up: the
 			// duplicate may be the same model served by a second provider, which is legitimate.
-			if (result.stream().noneMatch(target::sameAs)) {
+			if (!result.contains(target)) {
 				result.add(target);
 			}
 		}
 		return List.copyOf(result);
+	}
+
+	/**
+	 * The given reference {@link #resolve(ModelRef) resolved}, or the reference itself if it does
+	 * not resolve.
+	 */
+	private ModelRef resolvedOrGiven(ModelRef ref) {
+		ModelRef target = route(ref).target();
+		return target == null ? ref : target;
 	}
 
 	@Override
@@ -656,7 +650,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			for (Map.Entry<String, FailoverConfig.Chain> entry : failover.getChains().entrySet()) {
 				for (FailoverConfig.Target fallback : entry.getValue().getFallbacks()) {
 					String refusal = routingRefusal("The fallback for model '" + entry.getKey() + "'",
-						fallback.getModel(), fallback.getProvider());
+						fallback.getModel());
 					if (refusal != null) {
 						result.add(refusal);
 					}
@@ -672,15 +666,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 *
 	 * @param subject
 	 *        Who makes the reference, the beginning of the sentence, e.g. {@code "Agent 'X'"}.
-	 * @param model
-	 *        The model name; a blank one is not a reference and answers <code>null</code>.
-	 * @param provider
-	 *        The provider named for it, or <code>null</code>.
+	 * @param ref
+	 *        The reference; <code>null</code> is no reference and answers <code>null</code>.
 	 *
 	 * @see #refusal(ModelRef)
 	 */
-	public String routingRefusal(String subject, String model, String provider) {
-		ModelRef ref = ModelRef.of(provider, model);
+	public String routingRefusal(String subject, ModelRef ref) {
 		if (ref == null) {
 			return null;
 		}
@@ -727,6 +718,17 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 */
 	public ResKey refusal(ModelRef ref) {
 		return route(ref).refusal();
+	}
+
+	/**
+	 * The given reference {@link #resolve(ModelRef) resolved}, or <code>null</code> if it does not
+	 * resolve to exactly one provider.
+	 *
+	 * @param ref
+	 *        The reference to resolve; may be <code>null</code>.
+	 */
+	public ModelRef tryResolve(ModelRef ref) {
+		return ref == null ? null : route(ref).target();
 	}
 
 	/**
@@ -841,11 +843,35 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
+	 * Every reference to a configured model that {@link #resolve(ModelRef) resolves}: one
+	 * {@code provider/model} reference for each provider and model it exposes, and the model name
+	 * alone for a model only one provider exposes.
+	 *
+	 * @return The references, the providers and their models in configuration order, each
+	 *         abbreviation before the qualified references.
+	 */
+	public List<ModelRef> getModelReferences() {
+		List<ModelRef> abbreviations = new ArrayList<>();
+		List<ModelRef> qualified = new ArrayList<>();
+		for (String provider : getConfiguredProviderNames()) {
+			for (String model : getModelsOf(provider)) {
+				qualified.add(new ModelRef(provider, model));
+				if (getProvidersOf(model).size() == 1) {
+					abbreviations.add(new ModelRef(null, model));
+				}
+			}
+		}
+		List<ModelRef> result = new ArrayList<>(abbreviations);
+		result.addAll(qualified);
+		return List.copyOf(result);
+	}
+
+	/**
 	 * The names of the providers exposing the given model, in configuration order.
 	 *
 	 * <p>
 	 * More than one entry means the model must be referenced with a provider - see
-	 * {@link AgentRuntimeService.AgentOverride#getProvider()}.
+	 * {@link ModelRef}.
 	 * </p>
 	 *
 	 * @param modelName
@@ -910,119 +936,79 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * Builds an {@link LLMProvider} for an unqualified model reference.
+	 * Builds an {@link LLMProvider} for the given model reference.
 	 *
-	 * @see #buildProvider(String, String)
-	 */
-	public LLMProvider buildProvider(String modelName) {
-		return buildProvider(modelName, null);
-	}
-
-	/**
-	 * Builds an {@link LLMProvider} for the given model, served by the named provider.
-	 *
-	 * @param modelName
-	 *        The model name to find a provider for.
-	 * @param providerName
-	 *        The configured provider that must serve the model, or {@code null} to let the
-	 *        model's only provider serve it.
+	 * @param ref
+	 *        The model to find a provider for.
 	 * @return A ready-to-use provider.
 	 * @throws TopLogicException
-	 *         if the model cannot be routed to exactly one configured provider, with the
-	 *         {@link #refusal(ModelRef) refusal}.
-	 * @throws TopLogicException
-	 *         if the provider serving the model is not {@link LLMProviderConfig#isAvailable()
-	 *         available}.
+	 *         if the reference cannot be routed to exactly one configured provider, with the
+	 *         {@link #refusal(ModelRef) refusal}, or if the provider serving the model is not
+	 *         {@link LLMProviderConfig#isAvailable() available}.
 	 */
-	public LLMProvider buildProvider(String modelName, String providerName) {
-		LLMProviderConfig providerConfig = routedProvider(modelName, providerName);
+	public LLMProvider buildProvider(ModelRef ref) {
+		ModelRef target = resolve(ref);
+		LLMProviderConfig providerConfig = _providerConfigs.get(target.provider());
 		if (!providerConfig.isAvailable()) {
-			throw new TopLogicException(unavailable(modelName, providerName, providerConfig));
+			throw new TopLogicException(unavailable(target, providerConfig));
 		}
 		return providerConfig.createProvider();
 	}
 
 	/**
-	 * Builds an {@link LLMProvider} for the given model, served by the named provider, whether or
-	 * not the provider is {@link LLMProviderConfig#isAvailable() available} now.
+	 * Builds an {@link LLMProvider} for the given model reference, whether or not the provider is
+	 * {@link LLMProviderConfig#isAvailable() available} now.
 	 *
 	 * <p>
 	 * For a caller that asks {@link LLMProvider#isAvailable()} before each request, e.g. an agent
 	 * run that can pass an inactive provider over for another model of its failover chain.
 	 * </p>
 	 *
-	 * @param modelName
-	 *        The model name to find a provider for.
-	 * @param providerName
-	 *        The configured provider that must serve the model, or {@code null} to let the
-	 *        model's only provider serve it.
+	 * @param ref
+	 *        The model to find a provider for.
 	 * @return A provider that may not be able to authenticate its requests.
 	 * @throws TopLogicException
-	 *         if the model cannot be routed to exactly one configured provider, with the
+	 *         if the reference cannot be routed to exactly one configured provider, with the
 	 *         {@link #refusal(ModelRef) refusal}.
 	 *
-	 * @see #buildProvider(String, String)
+	 * @see #buildProvider(ModelRef)
 	 */
-	public LLMProvider routeProvider(String modelName, String providerName) {
-		return routedProvider(modelName, providerName).createProvider();
-	}
-
-	/**
-	 * The provider configuration serving the given model reference.
-	 *
-	 * @throws TopLogicException
-	 *         if the model cannot be routed to exactly one configured provider.
-	 */
-	private LLMProviderConfig routedProvider(String modelName, String providerName) {
-		ModelRef ref = ModelRef.of(providerName, modelName);
-		if (ref == null) {
-			throw new IllegalArgumentException("No model given.");
-		}
-		return _providerConfigs.get(resolve(ref).provider());
+	public LLMProvider routeProvider(ModelRef ref) {
+		return _providerConfigs.get(resolve(ref).provider()).createProvider();
 	}
 
 	/**
 	 * Why the given model reference cannot be served now because its provider is not
 	 * {@link LLMProviderConfig#isAvailable() available}.
 	 *
-	 * @param modelName
-	 *        The model name.
-	 * @param providerName
-	 *        The provider qualifying the model, or {@code null} for an unqualified reference.
+	 * @param ref
+	 *        The model reference.
 	 * @return The message for the user, naming the provider and the secret it needs;
 	 *         <code>null</code> if the provider is available, or if the reference does not route
-	 *         to exactly one provider, which {@link #buildProvider(String, String)} reports.
+	 *         to exactly one provider, which {@link #buildProvider(ModelRef)} reports.
 	 */
-	public ResKey unavailableReason(String modelName, String providerName) {
-		LLMProviderConfig providerConfig = lookupProvider(modelName, providerName);
-		if (providerConfig == null || providerConfig.isAvailable()) {
+	public ResKey unavailableReason(ModelRef ref) {
+		ModelRef target = tryResolve(ref);
+		if (target == null) {
 			return null;
 		}
-		return unavailable(modelName, providerName, providerConfig);
+		LLMProviderConfig providerConfig = _providerConfigs.get(target.provider());
+		if (providerConfig.isAvailable()) {
+			return null;
+		}
+		return unavailable(target, providerConfig);
 	}
 
 	/**
 	 * The message for a run on a model whose provider is not available.
 	 */
-	private ResKey unavailable(String modelName, String providerName, LLMProviderConfig providerConfig) {
-		String provider = providerName != null && !providerName.isBlank() ? providerName : nameOf(providerConfig);
+	private ResKey unavailable(ModelRef target, LLMProviderConfig providerConfig) {
 		ResKey secret = providerConfig.credentialsReference();
 		if (secret == null) {
-			return I18NConstants.ERROR_PROVIDER_UNAVAILABLE__MODEL_PROVIDER.fill(modelName, provider);
+			return I18NConstants.ERROR_PROVIDER_UNAVAILABLE__MODEL_PROVIDER.fill(target.model(), target.provider());
 		}
-		return I18NConstants.ERROR_PROVIDER_UNAVAILABLE__MODEL_PROVIDER_SECRET.fill(modelName, provider, secret);
-	}
-
-	/**
-	 * The configured name of the given provider.
-	 */
-	private String nameOf(LLMProviderConfig providerConfig) {
-		for (Map.Entry<String, LLMProviderConfig> entry : _providerConfigs.entrySet()) {
-			if (entry.getValue() == providerConfig) {
-				return entry.getKey();
-			}
-		}
-		return null;
+		return I18NConstants.ERROR_PROVIDER_UNAVAILABLE__MODEL_PROVIDER_SECRET.fill(target.model(),
+			target.provider(), secret);
 	}
 
 	/**
@@ -1040,7 +1026,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 *
 	 * @see #noProviderAvailable()
 	 */
-	public ModelTarget defaultTarget() {
+	public ModelRef defaultTarget() {
 		if (_providerConfigs == null) {
 			return null;
 		}
@@ -1050,7 +1036,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			if (models == null || models.isEmpty() || !providerConfig.isAvailable()) {
 				continue;
 			}
-			return new ModelTarget(models.get(0), entry.getKey());
+			return new ModelRef(entry.getKey(), models.get(0));
 		}
 		return null;
 	}
@@ -1083,26 +1069,6 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			return I18NConstants.ERROR_NO_PROVIDER_CONFIGURED;
 		}
 		return I18NConstants.ERROR_NO_PROVIDER_AVAILABLE__SECRETS.fill(list);
-	}
-
-	/**
-	 * The provider configuration serving the given model reference, or {@code null} if the
-	 * reference does not resolve to exactly one provider.
-	 *
-	 * @param modelName
-	 *        The model name.
-	 * @param providerName
-	 *        The provider qualifying the model, or {@code null} for an abbreviated reference.
-	 *
-	 * @see #resolve(ModelRef)
-	 */
-	private LLMProviderConfig lookupProvider(String modelName, String providerName) {
-		ModelRef ref = ModelRef.of(providerName, modelName);
-		if (_providerConfigs == null || ref == null) {
-			return null;
-		}
-		ModelRef target = route(ref).target();
-		return target == null ? null : _providerConfigs.get(target.provider());
 	}
 
 	/**
@@ -1217,54 +1183,31 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * The value of the provider of the given model reference.
-	 *
-	 * @param modelName
-	 *        The model name to look up.
-	 * @param providerName
-	 *        The provider qualifying the model, or {@code null} for an unqualified reference, for
-	 *        which the {@link #agreedValue(String, Function) agreed value} is returned.
-	 * @param property
-	 *        The value of a provider.
-	 * @return The value, {@code null} if the reference does not resolve.
-	 */
-	private String providerValue(String modelName, String providerName,
-			Function<LLMProviderConfig, String> property) {
-		if (providerName == null || providerName.isBlank()) {
-			return agreedValue(modelName, property);
-		}
-		LLMProviderConfig providerConfig = lookupProvider(modelName, providerName);
-		return providerConfig == null ? null : property.apply(providerConfig);
-	}
-
-	/**
 	 * Returns the catalog provider ID of the given model reference, or {@code null} if the
 	 * reference does not resolve to exactly one provider.
 	 *
-	 * @param modelName
-	 *        The model name to look up.
-	 * @param providerName
-	 *        The provider qualifying the model, or {@code null} for an unqualified reference.
+	 * @param ref
+	 *        The model reference to look up.
 	 * @return The catalog provider ID (e.g. "anthropic", "openai"), or {@code null}.
 	 */
-	public String getProviderId(String modelName, String providerName) {
-		return providerValue(modelName, providerName, LLMProviderConfig::getCatalogProviderId);
+	public String getProviderId(ModelRef ref) {
+		ModelRef target = tryResolve(ref);
+		return target == null ? null : _providerConfigs.get(target.provider()).getCatalogProviderId();
 	}
 
 	/**
 	 * The {@link LLMProviderConfig#getToolChoices(String) tool choices} the provider of the given
 	 * model reference accepts.
 	 *
-	 * @param modelName
-	 *        The model name.
-	 * @param providerName
-	 *        The provider qualifying the model, or {@code null} for an unqualified reference.
+	 * @param ref
+	 *        The model reference.
 	 * @return The accepted tool choices; all of them if the reference does not resolve to exactly
 	 *         one provider.
 	 */
-	public Set<ToolChoice> getToolChoices(String modelName, String providerName) {
-		LLMProviderConfig providerConfig = lookupProvider(modelName, providerName);
-		return providerConfig == null ? EnumSet.allOf(ToolChoice.class) : providerConfig.getToolChoices(modelName);
+	public Set<ToolChoice> getToolChoices(ModelRef ref) {
+		ModelRef target = tryResolve(ref);
+		return target == null ? EnumSet.allOf(ToolChoice.class)
+			: _providerConfigs.get(target.provider()).getToolChoices(target.model());
 	}
 
 	/**
@@ -1288,14 +1231,13 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * The {@link LLMProviderConfig#getApiFamily(String) API family} of the given model reference,
 	 * or {@code null} if the reference does not resolve to exactly one provider.
 	 *
-	 * @param modelName
-	 *        The model name to look up.
-	 * @param providerName
-	 *        The provider qualifying the model, or {@code null} for an unqualified reference.
+	 * @param ref
+	 *        The model reference to look up.
 	 * @return The API family (e.g. {@link ApiFamilies#ANTHROPIC}), or {@code null}.
 	 */
-	public String getApiFamily(String modelName, String providerName) {
-		return providerValue(modelName, providerName, provider -> provider.getApiFamily(modelName));
+	public String getApiFamily(ModelRef ref) {
+		ModelRef target = tryResolve(ref);
+		return target == null ? null : _providerConfigs.get(target.provider()).getApiFamily(target.model());
 	}
 
 	/**
@@ -1306,10 +1248,6 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	public int rateLimitWaitSeconds() {
 		FailoverConfig failover = getConfig().getFailover();
 		return failover == null ? AgentTuning.DEFAULT_RATE_LIMIT_WAIT_SECONDS : failover.getRateLimitWaitSeconds();
-	}
-
-	private static String blankToNull(String value) {
-		return value == null || value.isBlank() ? null : value;
 	}
 
 	/**

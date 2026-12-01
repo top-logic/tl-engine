@@ -16,19 +16,20 @@ package com.top_logic.ai.core.provider;
  * </p>
  *
  * <p>
- * Splitting a reference at its first {@link #SEPARATOR} is syntactic. Model names may contain the
- * separator themselves (e.g. {@code meta-llama/llama-4} at an OpenAI-compatible gateway), so
- * whether the part before it is a provider is decided when the reference is
- * {@link LLMProviderService#resolve(ModelRef) resolved} against the configured providers: only a
- * configured provider name is a provider, otherwise the {@link #toString() whole reference} is the
- * model name.
+ * A reference is {@link #parse(String) read} by splitting it at its first {@link #SEPARATOR}, which
+ * is syntactic. Model names may contain the separator themselves (e.g. {@code meta-llama/llama-4}
+ * at an OpenAI-compatible gateway), so whether the part before it is a provider is decided when
+ * the reference is {@link LLMProviderService#resolve(ModelRef) resolved} against the configured
+ * providers: only a configured provider name is a provider, otherwise the {@link #toString() whole
+ * reference} is the model name. A resolved reference names the configured provider and the model
+ * name that provider knows the model by.
  * </p>
  *
  * @param provider
- *        The part before the first {@link #SEPARATOR}, or <code>null</code> if the reference has
- *        no separator between two non-empty parts. Never contains the separator.
+ *        The provider, or <code>null</code> for an abbreviated reference. Never contains the
+ *        separator.
  * @param model
- *        The rest of the reference; never <code>null</code> or empty.
+ *        The model; never <code>null</code> or empty.
  *
  * @see ModelRefFormat
  */
@@ -42,23 +43,10 @@ public record ModelRef(String provider, String model) {
 	/**
 	 * Creates a {@link ModelRef}.
 	 *
-	 * <p>
-	 * A reference without a provider whose model contains the {@link #SEPARATOR} is split at it,
-	 * so that a reference is determined by its {@link #toString() written form}: references that
-	 * are written the same are equal.
-	 * </p>
-	 *
 	 * @throws IllegalArgumentException
 	 *         if the model is empty, or the provider is empty or contains the separator.
 	 */
 	public ModelRef {
-		if (provider == null && model != null) {
-			int separator = model.indexOf(SEPARATOR);
-			if (separator > 0 && separator < model.length() - 1) {
-				provider = model.substring(0, separator);
-				model = model.substring(separator + 1);
-			}
-		}
 		if (model == null || model.isEmpty()) {
 			throw new IllegalArgumentException("A model reference needs a model.");
 		}
@@ -96,7 +84,12 @@ public record ModelRef(String provider, String model) {
 		if (value == null || value.isBlank()) {
 			return null;
 		}
-		return new ModelRef(null, value.strip());
+		String reference = value.strip();
+		int separator = reference.indexOf(SEPARATOR);
+		if (separator > 0 && separator < reference.length() - 1) {
+			return new ModelRef(reference.substring(0, separator), reference.substring(separator + 1));
+		}
+		return new ModelRef(null, reference);
 	}
 
 	/**

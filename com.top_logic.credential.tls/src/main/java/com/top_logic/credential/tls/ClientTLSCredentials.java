@@ -147,6 +147,15 @@ public class ClientTLSCredentials extends AbstractConfiguredInstance<ClientTLSCr
 	}
 
 	/**
+	 * Whether the nested credentials are personal: the TLS material belongs to the application,
+	 * the credentials of the requests are those of the nested provider.
+	 */
+	@Override
+	public boolean isPersonal() {
+		return _credentials.isPersonal();
+	}
+
+	/**
 	 * Whether the secrets of the TLS material are available now and the nested credentials are
 	 * available.
 	 *

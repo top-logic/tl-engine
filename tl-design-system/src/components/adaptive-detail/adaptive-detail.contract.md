@@ -25,5 +25,5 @@ TopLogic garantiert Navigation und Fokus, nicht das Aussehen.
 |---|---|
 | `tl-adaptive-detail` | Wurzel, Behälter und Anker des Drawers |
 | `tl-adaptive-detail__bar` | Leiste um `tl-breadcrumb`; die letzte Krume trägt `aria-current="page"`, `aria-label` aus `js.breadcrumb.label` |
-| `tl-adaptive-detail__content` | Inhalt |
+| `tl-adaptive-detail__content tl-region` | Inhalt: begrenzte Region, die ihren Inhalt auf die Höhe unter der Leiste hält; je Inhalt (Auswahl, Detail) ein eigenes Element, also eine eigene Scrollposition |
 | `tl-drawer--container` | der Detail-Drawer, im Behälter verankert |

@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, useFill, FillBarrier } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { Breadcrumb } from './TLBreadcrumb';
 
@@ -9,6 +9,11 @@ const I18N_KEYS = {
 interface Crumb {
   depth: number;
   label: string;
+}
+
+/** Identifies the content area by the control it shows, so that another control gets an area of its own. */
+function contentKey(content: unknown): string {
+  return (content as { controlId?: string } | null)?.controlId ?? '';
 }
 
 /**
@@ -22,6 +27,11 @@ interface Crumb {
  * breadcrumb of the design system; choosing a crumb sends a `navigate` command that clears the
  * selections from that level down.
  *
+ * Always fills its container. The content area is a bounded region (tl-region) that ends the fill chain, exactly as a
+ * pane of a split panel: it holds its content to the height left below the breadcrumb, so a panel taller than that
+ * scrolls its own body. The area is created anew for every content, so the selector and the detail that replaces it
+ * never share a scroll position.
+ *
  * State:
  * - content:    ChildDescriptor        - the active presentation control (split, selector, or detail)
  * - overlay:    ChildDescriptor | null - the part overlaying the content (the detail drawer)
@@ -31,13 +41,14 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
+  const fillClass = useFill(true);
 
   const content = state.content as unknown;
   const overlay = state.overlay as unknown;
   const crumbs = ((state.breadcrumb as Crumb[] | null) ?? []).map((crumb) => ({ id: String(crumb.depth), label: crumb.label }));
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail')}>
+    <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail', fillClass)}>
       {crumbs.length > 0 && (
         <div className="tl-adaptive-detail__bar">
           <Breadcrumb
@@ -48,7 +59,9 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
           />
         </div>
       )}
-      <div className="tl-adaptive-detail__content">{!!content && <TLChild control={content} />}</div>
+      <div key={contentKey(content)} className="tl-adaptive-detail__content tl-region">
+        <FillBarrier>{!!content && <TLChild control={content} />}</FillBarrier>
+      </div>
       {overlay ? <TLChild control={overlay} /> : null}
     </div>
   );

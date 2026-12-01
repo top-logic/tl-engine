@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
@@ -84,6 +85,9 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 	 *
 	 * @param credentials
 	 *        Authentication of the requests to the Bedrock endpoint.
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param baseUrl
 	 *        The provider base URL. Mandatory.
 	 * @param connectTimeoutSeconds
@@ -93,10 +97,10 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 	 * @param customHeaders
 	 *        Additional HTTP headers applied after all provider-specific headers.
 	 */
-	public BedrockConverseProvider(CredentialProvider credentials, String baseUrl,
+	public BedrockConverseProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds,
 			Map<String, String> customHeaders) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, tls, baseUrl, connectTimeoutSeconds,
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 	}
 

@@ -47,6 +47,7 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentResult;
 import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
@@ -281,8 +282,9 @@ public class ChatProcessor {
 			AgentEventListener sseForwarder =
 				streamForwarder(taskTracker, chatState, taskTracker.getSessionOwner(), logListener);
 			AgentEventListener errorWatch = event -> {
-				if (event instanceof AgentEvent.ProviderError) {
+				if (event instanceof AgentEvent.ProviderError providerError) {
 					state.setErrorStreamed();
+					state.setProviderErrorKey(providerError.messageKey());
 				}
 			};
 			AgentEventListener listener =
@@ -461,13 +463,23 @@ public class ChatProcessor {
 					// catalog evicted has to disappear from the session too, or the next run restores
 					// tools that are no longer loaded.
 					chatState.loadLoadedSkills(loadedSkills);
-					return new Answer(withStopNotice(runResult.response(), runResult.result(), toolContext));
+					AgentResult agentResult = runResult.result();
+					state.setStopReason(agentResult == null ? null : agentResult.stopReason());
+					if (agentResult != null && agentResult.stopReason() == StopReason.ERROR) {
+						state.setFailure(
+							RunFailure.userMessageKey(agentResult.errorMessage(), state.getProviderErrorKey()));
+					}
+					return new Answer(withStopNotice(runResult.response(), agentResult, toolContext));
 				} catch (RunLimitExceededException ex) {
 					// A ceiling of this installation, not a failure: the account's budget was already
 					// spent when the run wanted to start, or the last free slot went to another request
 					// between the pre-check and here. Said as the agent's own answer, because that is
 					// where the user is looking - notifyError would report it as a broken application.
 					Logger.info("Chat run not started: " + ex.getMessage(), ChatProcessor.class);
+					// A spent budget is the same limit a run reaches while it works; a ceiling of
+					// concurrent runs is a passing state of the installation and no stop of an agent loop.
+					state.setStopReason(ex.isTemporary() ? null : StopReason.BUDGET_EXHAUSTED);
+					state.setRefusal(ex.reason());
 					return new Answer(Resources.getInstance().getString(ex.reason()));
 				}
 			}
@@ -634,7 +646,7 @@ public class ChatProcessor {
 				return SendResult.busy();
 			}
 
-			String noRoom = noRoomReason(tracker, spendReading);
+			ResKey noRoom = noRoomKey(tracker, spendReading);
 			if (noRoom != null) {
 				return SendResult.rejected(noRoom);
 			}
@@ -695,10 +707,10 @@ public class ChatProcessor {
 			// and the only path on which the user's message is already in the conversation - so it is
 			// said in the conversation, where they will see it under their own message.
 			Logger.info("Chat run refused for '" + userName + "': " + ex.getMessage(), ChatProcessor.class);
-			String reason = Resources.getInstance().getString(I18NConstants.TOO_MANY_RUNS_IN_PROGRESS);
+			ResKey reason = I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
 			state.completeSuccessfully();
 			tracker.removeProcessingState(taskId);
-			chat.chat().addMessage(new ChatMessage("System", reason));
+			chat.chat().addMessage(new ChatMessage("System", Resources.getInstance().getString(reason)));
 			return SendResult.rejected(reason);
 		}
 		state._backgroundTask = future;
@@ -1008,9 +1020,18 @@ public class ChatProcessor {
 	 *        The send's reading, see {@link RunLimits#spendReading}.
 	 */
 	public static String noRoomReason(TaskProgressTracker tracker, RunLimits.SpendReading spendReading) {
+		ResKey noRoom = noRoomKey(tracker, spendReading);
+		return noRoom == null ? null : Resources.getInstance().getString(noRoom);
+	}
+
+	/**
+	 * {@link #noRoomReason(TaskProgressTracker, RunLimits.SpendReading)} as a key, for a
+	 * {@link SendResult#rejected(ResKey) rejected send}.
+	 */
+	private static ResKey noRoomKey(TaskProgressTracker tracker, RunLimits.SpendReading spendReading) {
 		if (!ChatRunExecutor.hasRoom()) {
 			Logger.info("Chat run refused: " + ChatRunExecutor.noRoomDescription(), ChatProcessor.class);
-			return Resources.getInstance().getString(I18NConstants.TOO_MANY_RUNS_IN_PROGRESS);
+			return I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
 		}
 		ResKey capRefusal = RunLimits.concurrencyRefusal(tracker.getSessionOwner());
 		if (capRefusal == null) {
@@ -1018,7 +1039,7 @@ public class ChatProcessor {
 			// written under which the chat could show the sentence (#722).
 			capRefusal = RunLimits.budgetRefusal(tracker.getSessionOwner(), spendReading);
 		}
-		return capRefusal == null ? null : Resources.getInstance().getString(capRefusal);
+		return capRefusal;
 	}
 
 	/**
@@ -1568,6 +1589,18 @@ public class ChatProcessor {
 		private volatile boolean _completed = false;
 		private volatile Throwable _error = null;
 
+		/** Why the agent loop of the run stopped; see {@link #getStopReason()}. */
+		private volatile StopReason _stopReason = null;
+
+		/** Why the run was not started; see {@link #getRefusal()}. */
+		private volatile ResKey _refusal = null;
+
+		/** The message for the user of the last provider error the run's events reported. */
+		private volatile ResKey _providerErrorKey = null;
+
+		/** Why the run failed in its model provider; see {@link #getFailure()}. */
+		private volatile ResKey _failure = null;
+
 		// Current task ID for progress tracking
 		private volatile String _currentTaskId = null;
 
@@ -1658,6 +1691,10 @@ public class ChatProcessor {
 				_processing = true;
 				_completed = false;
 				_error = null;
+				_stopReason = null;
+				_refusal = null;
+				_providerErrorKey = null;
+				_failure = null;
 				_pendingMessages.clear();
 			}
 		}
@@ -1712,6 +1749,86 @@ public class ChatProcessor {
 		/** The error if processing failed; null otherwise. */
 		public Throwable getError() {
 			return _error;
+		}
+
+		/**
+		 * Why the agent loop of the run stopped.
+		 *
+		 * <p>
+		 * <code>null</code> while the run is working, and for a run that ended without a result of
+		 * the agent loop: a conversation answered by a {@link ConversationBackend}, or a lead turn
+		 * that found no news. A run that was not started because a limit of the installation was
+		 * reached has a {@link #getRefusal() refusal}; its stop reason is
+		 * {@link StopReason#BUDGET_EXHAUSTED} when the account's budget was spent, and
+		 * <code>null</code> when a ceiling of concurrent runs was reached. For a run that failed, {@link #getError()} is
+		 * what decides its outcome, whatever this says.
+		 * </p>
+		 */
+		public StopReason getStopReason() {
+			return _stopReason;
+		}
+
+		/**
+		 * Records why the agent loop of the run stopped.
+		 *
+		 * @see #getStopReason()
+		 */
+		void setStopReason(StopReason stopReason) {
+			_stopReason = stopReason;
+		}
+
+		/**
+		 * Why the run was not started although its send was accepted: a limit of the installation
+		 * that was reached when the run was about to start - the account's budget was spent, or a
+		 * ceiling of concurrent runs was reached. <code>null</code> for a run that started.
+		 */
+		public ResKey getRefusal() {
+			return _refusal;
+		}
+
+		/**
+		 * Records why the run was not started.
+		 *
+		 * @see #getRefusal()
+		 */
+		void setRefusal(ResKey refusal) {
+			_refusal = refusal;
+		}
+
+		/**
+		 * Why the run failed in its model provider, for a run that ended with
+		 * {@link StopReason#ERROR}: the provider's message for the user, or its own words.
+		 *
+		 * <p>
+		 * Such a run ends without an exception - its windows were told by a provider error event -
+		 * so {@link #getError()} is <code>null</code> for it. <code>null</code> for any other run.
+		 * </p>
+		 */
+		public ResKey getFailure() {
+			return _failure;
+		}
+
+		/**
+		 * Records why the run failed in its model provider.
+		 *
+		 * @see #getFailure()
+		 */
+		void setFailure(ResKey failure) {
+			_failure = failure;
+		}
+
+		/** The message for the user of the last provider error the run's events reported. */
+		ResKey getProviderErrorKey() {
+			return _providerErrorKey;
+		}
+
+		/**
+		 * Records the message for the user of a provider error the run's events reported.
+		 *
+		 * @see #getProviderErrorKey()
+		 */
+		void setProviderErrorKey(ResKey key) {
+			_providerErrorKey = key;
 		}
 
 		/**
@@ -1964,9 +2081,9 @@ public class ChatProcessor {
 
 		private final boolean _busy;
 
-		private final String _reason;
+		private final ResKey _reason;
 
-		private SendResult(String taskId, boolean busy, String reason) {
+		private SendResult(String taskId, boolean busy, ResKey reason) {
 			_taskId = taskId;
 			_busy = busy;
 			_reason = reason;
@@ -1996,9 +2113,9 @@ public class ChatProcessor {
 		 * </p>
 		 *
 		 * @param reason
-		 *        The sentence the client shows, in the user's language.
+		 *        Why there is no room, the sentence the client shows.
 		 */
-		public static SendResult rejected(String reason) {
+		public static SendResult rejected(ResKey reason) {
 			return new SendResult(null, false, reason);
 		}
 
@@ -2018,11 +2135,21 @@ public class ChatProcessor {
 		}
 
 		/**
-		 * Why the send was refused, in the user's language, or <code>null</code> if it was not.
+		 * Why the send was refused, in the language of the current thread, or <code>null</code> if
+		 * it was not.
 		 *
-		 * @see #rejected(String)
+		 * @see #getReasonKey()
 		 */
 		public String getReason() {
+			return _reason == null ? null : Resources.getInstance().getString(_reason);
+		}
+
+		/**
+		 * Why the send was refused, or <code>null</code> if it was not.
+		 *
+		 * @see #rejected(ResKey)
+		 */
+		public ResKey getReasonKey() {
 			return _reason;
 		}
 	}

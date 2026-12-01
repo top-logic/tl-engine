@@ -48,6 +48,11 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * <p>
+ * A credential provider authenticates requests only. A client certificate secures the connection
+ * and is configured apart from the credentials, as {@link ClientTLS} of the consumer.
+ * </p>
+ *
+ * <p>
  * A consumer whose service expects a static API key in a known header may accept the key as
  * shorthand next to its credentials and instantiate both with
  * {@link #create(InstantiationContext, String, PolymorphicConfiguration, PolymorphicConfiguration, String, String)}.

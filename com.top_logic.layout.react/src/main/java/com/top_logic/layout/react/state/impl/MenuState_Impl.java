@@ -29,6 +29,10 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 
 		private com.top_logic.layout.react.state.ButtonState.Tone _tone = com.top_logic.layout.react.state.ButtonState.Tone.DEFAULT;
 
+		private String _page = "";
+
+		private String _value = "";
+
 		/**
 		 * Creates a {@link Entry_Impl} instance.
 		 *
@@ -201,6 +205,38 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 		}
 
 		@Override
+		public final String getPage() {
+			return _page;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.MenuState.Entry setPage(String value) {
+			internalSetPage(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getPage()} without chain call utility. */
+		protected final void internalSetPage(String value) {
+			_page = value;
+		}
+
+		@Override
+		public final String getValue() {
+			return _value;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.MenuState.Entry setValue(String value) {
+			internalSetValue(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getValue()} without chain call utility. */
+		protected final void internalSetValue(String value) {
+			_value = value;
+		}
+
+		@Override
 		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 			writeContent(out);
 		}
@@ -228,6 +264,10 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 			out.value(getCssClasses());
 			out.name(TONE__PROP);
 			getTone().writeTo(out);
+			out.name(PAGE__PROP);
+			out.value(getPage());
+			out.name(VALUE__PROP);
+			out.value(getValue());
 		}
 
 		@Override
@@ -243,6 +283,8 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 				case TOGGLE__PROP: setToggle(in.nextBoolean()); break;
 				case CSS_CLASSES__PROP: setCssClasses(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case TONE__PROP: setTone(com.top_logic.layout.react.state.ButtonState.Tone.readTone(in)); break;
+				case PAGE__PROP: setPage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+				case VALUE__PROP: setValue(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				default: super.readField(in, field);
 			}
 		}

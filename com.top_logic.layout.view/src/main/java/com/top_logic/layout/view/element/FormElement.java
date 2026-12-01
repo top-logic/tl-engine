@@ -184,6 +184,15 @@ public class FormElement extends ContainerElement {
 		 * requiring the user to click an Edit button. Useful for create dialogs where the object is
 		 * always editable.
 		 * </p>
+		 *
+		 * <p>
+		 * The form holds its edit session, and the lock of a persistent object, only while it is
+		 * displayed. When it goes out of view - a tab or a sidebar item is left, a unit is hidden by
+		 * its condition - it leaves edit mode, and enters it again when it is displayed again. So
+		 * two forms on the same object, on two tabs of a dialog, say, each edit it while they are
+		 * shown. A form holding unsaved changes is not left silently: the container asks the user
+		 * to save or discard them first.
+		 * </p>
 		 */
 		@Name(INITIAL_EDIT_MODE)
 		@BooleanDefault(false)
@@ -451,13 +460,15 @@ public class FormElement extends ContainerElement {
 		// the formStateChanged event). If an editMode channel is wired and already holds true,
 		// honour that; otherwise fall back to the initial-edit-mode config flag. The form enters edit
 		// mode only if its edit permission allows and nobody else holds the lock of its object;
-		// otherwise it stays in view mode and resets the edit-mode channel to false.
+		// otherwise it stays in view mode and resets the edit-mode channel to false. It does so when
+		// it is displayed, and holds the edit session only while it is: a form created for a tab
+		// that replaces another form on the same object must not compete for that object's lock.
 		ViewChannel editModeChannel = editModeRef != null ? context.resolveChannel(editModeRef) : null;
 		boolean initialEditMode = editModeChannel != null
 			? Boolean.TRUE.equals(editModeChannel.get())
 			: _config.getInitialEditMode();
 		if (initialEditMode) {
-			formControl.enterEditModeByItself();
+			formControl.enterEditModeWhenDisplayed();
 		}
 		if (editModeChannel == null && _config.getInitialEditMode()) {
 			// Without an edit-mode channel governing the mode, initial-edit-mode means "editable

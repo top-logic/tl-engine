@@ -1083,13 +1083,13 @@ public final class RouteManager {
 	}
 
 	/**
-	 * The first route of the given participant that matches the given path, or {@code null} if none
-	 * does.
+	 * The first route of the given participant that matches the given path and that the participant
+	 * {@link RoutingParticipant#acceptsRoute(RouteMatch) accepts}, or {@code null} if none does.
 	 */
 	private static RouteMatch firstMatch(RoutingParticipant participant, String path) {
 		for (RoutePattern pattern : participant.declaredRoutes()) {
 			RouteMatch match = pattern.match(path);
-			if (match != null) {
+			if (match != null && participant.acceptsRoute(match)) {
 				return match;
 			}
 		}

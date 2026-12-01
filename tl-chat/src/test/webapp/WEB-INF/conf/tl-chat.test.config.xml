@@ -50,6 +50,19 @@
 						account="test-entry-point-account"
 					/>
 					<!--
+						Runs on the scripted model with a limit of one turn. For TestChatRunStopReason, and
+						with the agent account of TestChatPlanner for the scheduled task of TestScheduledAgentRun.
+					-->
+					<agent name="TestTurnLimitedAgent"
+						account="test-chat-planner-account"
+						description="Delegate here to test how a run that reaches its limit of turns ends."
+					>
+						<system-prompt>You are a test agent.</system-prompt>
+						<skills>
+							<skill name="TL_taskManagement"/>
+						</skills>
+					</agent>
+					<!--
 						Assigned the model of a provider without its key. For TestChatRunAccess.
 					-->
 					<agent name="TestGatedAgent"

@@ -391,6 +391,8 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 		TLObject contact = stub(TLObject.class, (method, args) -> switch (method) {
 			case "tReferers" -> Set.of(plain, _document);
 			case "tType" -> type(CONTACT);
+			// Not stored: its access parents are resolved directly, not kept in the memo.
+			case "tTransient" -> true;
 			default -> throw new UnsupportedOperationException(method);
 		});
 		RefererRelation relation = new RefererRelation(author);
@@ -405,6 +407,37 @@ public class TestAccessParentAnyOf extends BasicTestCase {
 			listener.deactivate();
 		}
 		assertFalse("The object without access control is logged.", listener.getLogEntries().isEmpty());
+	}
+
+	/**
+	 * The referers of an object are searched once per interaction, not once per operation checked.
+	 */
+	public void testReferersSearchedOncePerInteraction() {
+		int[] searches = { 0 };
+		TLObject contact = stub(TLObject.class, (method, args) -> switch (method) {
+			case "tTransient" -> false;
+			case "tHandle" -> _contact.tHandle();
+			case "tId" -> _contact.tId();
+			case "tKnowledgeBase" -> _contact.tKnowledgeBase();
+			case "tReferers" -> {
+				searches[0]++;
+				yield _contact.tReferers((TLReference) args[0]);
+			}
+			default -> throw new UnsupportedOperationException(method);
+		});
+		RefererRelation relation = new RefererRelation((TLReference) type(DOCUMENT).getPart("author"));
+
+		List<TLObject> read = new ArrayList<>();
+		relation.resolveAll(contact, SimpleBoundCommandGroup.READ).forEach(read::add);
+		List<TLObject> write = new ArrayList<>();
+		relation.resolveAll(contact, SimpleBoundCommandGroup.WRITE).forEach(write::add);
+		relation.resolveAll(contact, SimpleBoundCommandGroup.DELETE).forEach(x -> {
+			// Iterated only.
+		});
+
+		assertEquals(List.of(_document), read);
+		assertEquals(read, write);
+		assertEquals("The referers do not depend on the operation, they are searched once.", 1, searches[0]);
 	}
 
 	/**

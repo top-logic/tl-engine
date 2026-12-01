@@ -25,15 +25,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RUN_SKIPPED_STILL_RUNNING;
 
 	/**
-	 * The run was not started, because the chat session it would have used is busy.
-	 *
-	 * @en The chat session of this task is already processing a message; this run was skipped.
-	 * @de Die Chat-Sitzung dieser Aufgabe verarbeitet bereits eine Nachricht; dieser Lauf wurde
-	 *     übersprungen.
-	 */
-	public static ResKey RUN_SKIPPED_SESSION_BUSY;
-
-	/**
 	 * The task still names an account in {@code run-as}, which is removed.
 	 *
 	 * @en This task names the account "{0}" in run-as. run-as is removed: the task runs as the agent
@@ -106,14 +97,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey SUBJECT_NOT_ONE_OBJECT;
 
 	/**
-	 * The chat session the run would have been recorded in could not be created.
-	 *
-	 * @en The chat session for this run could not be created.
-	 * @de Die Chat-Sitzung für diesen Lauf konnte nicht angelegt werden.
-	 */
-	public static ResKey SESSION_NOT_CREATED;
-
-	/**
 	 * The agent run ended in an error.
 	 *
 	 * @en The agent run failed: {0}
@@ -122,21 +105,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 RUN_FAILED__MESSAGE;
 
 	/**
-	 * The run was stopped before the agent had finished.
+	 * The agent run ended in order, but without a complete answer.
 	 *
-	 * @en The task was stopped; the agent run was interrupted.
-	 * @de Die Aufgabe wurde angehalten; der Agentenlauf wurde abgebrochen.
+	 * @en The agent run ended without a complete answer: {0}
+	 * @de Der Agentenlauf endete ohne vollständige Antwort: {0}
 	 */
-	public static ResKey RUN_STOPPED;
+	public static ResKey1 RUN_INCOMPLETE__STOP_REASON;
 
 	/**
-	 * The run was cancelled from outside the task, for example by its cancel marker, before the
-	 * agent had finished.
+	 * The run was stopped before the agent had finished: the task was stopped, or the run was
+	 * cancelled from outside the task, for example by its cancel marker.
 	 *
-	 * @en The agent run was cancelled while it worked, for example with aiAgentRunCancel.
-	 * @de Der Agentenlauf wurde während der Arbeit abgebrochen, zum Beispiel mit aiAgentRunCancel.
+	 * @en The agent run was stopped before it had finished, by stopping the task or for example with
+	 *     aiAgentRunCancel.
+	 * @de Der Agentenlauf wurde angehalten, bevor er fertig war, durch Anhalten der Aufgabe oder zum
+	 *     Beispiel mit aiAgentRunCancel.
 	 */
-	public static ResKey RUN_CANCELLED;
+	public static ResKey RUN_STOPPED;
 
 	static {
 		initConstants(I18NConstants.class);

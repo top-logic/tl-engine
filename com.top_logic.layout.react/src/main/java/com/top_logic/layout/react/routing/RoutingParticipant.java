@@ -48,6 +48,24 @@ public interface RoutingParticipant {
 	 */
 	void activateRoute(RouteMatch match);
 
+	/**
+	 * Whether this participant displays what the matched route names now.
+	 *
+	 * <p>
+	 * A participant may declare a route whose target it does not offer at the moment - a navigation
+	 * item the current user does not see, which may become visible later. The {@link RouteManager}
+	 * asks before {@link #activateRoute(RouteMatch) activating} a match, and treats a declined match
+	 * like a route no participant declares: the segment stays unresolved, and the address bar is
+	 * corrected to what the display shows once the URL is adopted.
+	 * </p>
+	 *
+	 * @param match
+	 *        A match of one of the {@link #declaredRoutes() declared routes}.
+	 */
+	default boolean acceptsRoute(RouteMatch match) {
+		return true;
+	}
+
     /**
      * Currently active route segment, or {@code null} if no route-forming
      * item is active.

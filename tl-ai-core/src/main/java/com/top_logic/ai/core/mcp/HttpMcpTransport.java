@@ -8,8 +8,11 @@ package com.top_logic.ai.core.mcp;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.http.HttpClient;
 import java.util.Map;
 import java.util.function.Supplier;
+
+import javax.net.ssl.SSLContext;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.ConfigurationError;
@@ -20,6 +23,8 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
 
@@ -56,7 +61,7 @@ public class HttpMcpTransport implements McpTransportConfig {
 	/**
 	 * Configuration for {@link HttpMcpTransport}.
 	 */
-	public interface Config extends PolymorphicConfiguration<HttpMcpTransport> {
+	public interface Config extends PolymorphicConfiguration<HttpMcpTransport>, ClientTLSConfig {
 
 		/** Configuration property name for {@link #getUrl()}. */
 		String URL = "url";
@@ -119,6 +124,12 @@ public class HttpMcpTransport implements McpTransportConfig {
 	private final CredentialProvider _credentials;
 
 	/**
+	 * The TLS context of the {@link Config#getTls() client TLS}, <code>null</code> for the default
+	 * TLS settings of the JVM.
+	 */
+	private final SSLContext _sslContext;
+
+	/**
 	 * Creates a new {@link HttpMcpTransport} from configuration.
 	 *
 	 * @throws ConfigurationError
@@ -136,6 +147,8 @@ public class HttpMcpTransport implements McpTransportConfig {
 			// credentials of one person would go out with the requests of all persons.
 			throw new ConfigurationError(I18NConstants.ERROR_PERSONAL_CREDENTIALS__URL.fill(_url));
 		}
+		ClientTLS tls = context.getInstance(config.getTls());
+		_sslContext = tls == null ? null : tls.getSSLContext();
 	}
 
 	/**
@@ -194,6 +207,7 @@ public class HttpMcpTransport implements McpTransportConfig {
 			// Without an endpoint, the library resolves its default endpoint "/mcp" against the
 			// URL, which replaces the path and the query of the URL.
 			.endpoint(_url)
+			.customizeClient(this::configureClient)
 			.addHttpRequestCustomizer((request, method, uri, body, context) -> {
 				if (_headers != null) {
 					for (NamedValueConfig entry : _headers.values()) {
@@ -229,6 +243,12 @@ public class HttpMcpTransport implements McpTransportConfig {
 					return false;
 				}))
 			.build();
+	}
+
+	private void configureClient(HttpClient.Builder builder) {
+		if (_sslContext != null) {
+			builder.sslContext(_sslContext);
+		}
 	}
 
 	/**

@@ -111,6 +111,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 UNKNOWN_PLACEHOLDER__NAMES_KNOWN;
 
+	/**
+	 * Error message when an entry of the subject types names a type that the model does not have.
+	 *
+	 * @en The model has no class "{0}".
+	 * @de Das Modell hat keine Klasse "{0}".
+	 */
+	public static ResKey1 UNKNOWN_SUBJECT_TYPE__NAME;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

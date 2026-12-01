@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+  <sidebar>
+    <nav-item id="open">
+      <view-ref view="nav-other.view.xml" />
+    </nav-item>
+    <nav-item id="guarded">
+      <view-ref view="nav-item.view.xml" />
+    </nav-item>
+  </sidebar>
+</view>

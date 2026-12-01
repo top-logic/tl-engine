@@ -44,6 +44,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.element.SidebarElement;
 import com.top_logic.layout.view.element.UnitVisibility;
 import com.top_logic.layout.view.element.VisibilityCondition;
 import com.top_logic.layout.view.element.WithVisibility;
@@ -322,6 +323,24 @@ public class TestUnitVisibility extends AbstractModelAccessTest {
 		assertNull("The entry is drawn again.", item(sidebar, PROJECT_UNIT).get(HIDDEN));
 		assertNull(item(sidebar, PROJECT_GROUP).get(HIDDEN));
 		assertEquals(Display.CONTENT, guard.getDisplay());
+	}
+
+	/**
+	 * Tests that a sidebar whose configured start item is withheld by its condition when the
+	 * sidebar is built opens the first item the user sees, and the configured item while its
+	 * condition holds.
+	 */
+	public void testWithheldStartItem() throws ConfigurationException {
+		becomeUser(_responsible);
+		SidebarElement element = (SidebarElement) content(VISIBILITY_SIDEBAR);
+
+		_object.set(_category);
+		ReactSidebarControl withheld = (ReactSidebarControl) element.createControl(_context);
+		assertEquals("The item and the group are withheld.", OPEN, withheld.getActiveItemId());
+
+		_object.set(_project);
+		ReactSidebarControl shown = (ReactSidebarControl) element.createControl(_context);
+		assertEquals(PROJECT_UNIT, shown.getActiveItemId());
 	}
 
 	private static Map<String, Object> item(ReactSidebarControl sidebar, String id) {

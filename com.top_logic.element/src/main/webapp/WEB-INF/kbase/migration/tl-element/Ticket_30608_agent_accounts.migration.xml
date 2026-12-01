@@ -14,7 +14,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30565_composition_container_ends"
+		<dependency name="Ticket_30600_rebuild_security_storage"
 			module="tl-element"
 		/>
 	</dependencies>

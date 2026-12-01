@@ -295,8 +295,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 
 	/**
 	 * The scheduler computes the prompt with nobody to approve anything: a nested call of the
-	 * expression is bounded by the background allowlist, also for an account whose roles bound
-	 * nothing.
+	 * expression is bounded by the background allowlist.
 	 */
 	public void testThePromptExpressionIsBoundedByTheAllowlist() throws Exception {
 		ProbeTask task = task("<task %s name='Nightly' agent='" + AGENT + "'><prompt-expression>"

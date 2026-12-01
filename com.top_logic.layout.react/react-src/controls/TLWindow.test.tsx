@@ -13,7 +13,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { React, register } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import TLWindow from './TLWindow';
+import TLWindow, { SAFE_AREA_PROBE_ATTR } from './TLWindow';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -281,5 +281,80 @@ describe('a window on a small screen', () => {
     expect(surface().style.width).toBe('1200px');
     expect(surface().querySelectorAll('.tl-dialog__resize')).toHaveLength(8);
     expect(surface().querySelectorAll('.tl-titlebar button')).toHaveLength(2);
+  });
+});
+
+describe('moving a window', () => {
+  /**
+   * A screen of the given size with the given safe areas, which CSS computes from env() and jsdom cannot, and a
+   * window laid out at the given place and size.
+   */
+  function onScreen(width: number, height: number, area: { top: number; right: number; bottom: number; left: number },
+    rect: { x: number; y: number; width: number; height: number }): void {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    const computed = window.getComputedStyle.bind(window);
+    vi.stubGlobal('getComputedStyle', (element: Element, pseudo?: string | null) => {
+      const style = computed(element, pseudo);
+      if (!element.hasAttribute(SAFE_AREA_PROBE_ATTR)) {
+        return style;
+      }
+      const values: Record<string, string> = {
+        paddingTop: area.top + 'px', paddingRight: area.right + 'px',
+        paddingBottom: area.bottom + 'px', paddingLeft: area.left + 'px',
+      };
+      return new Proxy(style, {
+        get: (target, property) => typeof property === 'string' && property in values ? values[property]
+          : (target as unknown as Record<string | symbol, unknown>)[property],
+      });
+    });
+    const el = surface();
+    el.getBoundingClientRect = () => ({ ...rect, left: rect.x, top: rect.y, right: rect.x + rect.width,
+      bottom: rect.y + rect.height, toJSON: () => ({}) }) as DOMRect;
+    Object.defineProperty(el, 'offsetWidth', { configurable: true, value: rect.width });
+    Object.defineProperty(el, 'offsetHeight', { configurable: true, value: rect.height });
+  }
+
+  /** Drags the window by its title bar from the given point by the given distance. */
+  function move(fromX: number, fromY: number, dx: number, dy: number): void {
+    const grip = surface().querySelector<HTMLElement>('.tl-titlebar')!;
+    act(() => {
+      grip.dispatchEvent(pointer('pointerdown', fromX, fromY));
+      grip.dispatchEvent(pointer('pointermove', fromX + dx, fromY + dy));
+      grip.dispatchEvent(pointer('pointerup', fromX + dx, fromY + dy));
+    });
+  }
+
+  it('keeps out of the safe areas at the sides of a phone in landscape', () => {
+    mountWindow({ width: '500px' });
+    // The Dynamic Island on the left, the rounded corners on both sides, the home indicator at the bottom.
+    onScreen(844, 390, { top: 0, right: 47, bottom: 21, left: 47 }, { x: 172, y: 50, width: 500, height: 290 });
+
+    move(400, 60, -1000, 0);
+    expect(surface().style.left).toBe('47px');
+
+    move(400, 60, 1000, 0);
+    expect(surface().style.left).toBe((844 - 47 - 500) + 'px');
+  });
+
+  it('keeps out of the safe areas at the top and the bottom of a phone in portrait', () => {
+    mountWindow({ width: '350px' });
+    onScreen(390, 844, { top: 59, right: 0, bottom: 34, left: 0 }, { x: 20, y: 300, width: 350, height: 200 });
+
+    move(100, 310, 0, -1000);
+    expect(surface().style.top).toBe('59px');
+
+    move(100, 310, 0, 1000);
+    expect(surface().style.top).toBe((844 - 34 - 200) + 'px');
+  });
+
+  it('moves up to the edges of a desktop browser window', () => {
+    mountWindow({ width: '500px' });
+    onScreen(1280, 800, { top: 0, right: 0, bottom: 0, left: 0 }, { x: 390, y: 250, width: 500, height: 290 });
+
+    move(400, 260, -1000, -1000);
+
+    expect(surface().style.left).toBe('0px');
+    expect(surface().style.top).toBe('0px');
   });
 });

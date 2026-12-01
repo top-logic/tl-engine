@@ -93,14 +93,52 @@ function sideMargin(element: Element | null): number | null {
   return maxWidth.endsWith('px') ? Math.max(0, (window.innerWidth - parseFloat(maxWidth)) / 2) : null;
 }
 
+/** The safe areas of the screen at its four edges, in pixels. */
+interface SafeArea {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 /**
- * The horizontal position of a window of the given width, kept inside the side margins of the
- * stylesheet, so that the window does not reach into the safe area of the screen. Without a side
- * margin, the bounds are the edges of the browser window.
+ * The attribute of the element that reads the safe areas: a test finds it by this attribute and
+ * gives it the values that jsdom cannot compute.
  */
-function clampX(x: number, width: number, margin: number | null): number {
-  const side = margin ?? 0;
-  return Math.max(side, Math.min(x, window.innerWidth - side - width));
+export const SAFE_AREA_PROBE_ATTR = 'data-safe-area-probe';
+
+/**
+ * The safe areas of the screen (the page has `viewport-fit=cover`): the notch, the Dynamic Island,
+ * the rounded corners, the home indicator. Only CSS knows them (env()), so an invisible element
+ * with these paddings reads them. Without safe areas (a desktop browser) all are 0, and a window
+ * moves up to the edges of the browser window.
+ */
+function safeArea(): SafeArea {
+  const probe = document.createElement('div');
+  probe.setAttribute(SAFE_AREA_PROBE_ATTR, '');
+  probe.style.cssText = 'position: fixed; visibility: hidden; pointer-events: none; padding: '
+    + 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const px = (value: string) => parseFloat(value) || 0;
+  const area = {
+    top: px(style.paddingTop), right: px(style.paddingRight),
+    bottom: px(style.paddingBottom), left: px(style.paddingLeft),
+  };
+  probe.remove();
+  return area;
+}
+
+/**
+ * The given position of a window of the given size, kept inside the browser window less the safe
+ * areas, which also limit the size of the window (the maximum width and height of the stylesheet).
+ * A window larger than that space stands at its top and left edge.
+ */
+function clampToSafeArea(pos: Point, width: number, height: number, area: SafeArea): Point {
+  return {
+    x: Math.max(area.left, Math.min(pos.x, window.innerWidth - area.right - width)),
+    y: Math.max(area.top, Math.min(pos.y, window.innerHeight - area.bottom - height)),
+  };
 }
 
 /** The largest height a window may take in a browser window of the given height. */
@@ -210,6 +248,7 @@ export function useWindowFrame(
     const startW = rect.width;
     const startH = rect.height;
     const margin = sideMargin(el);
+    const area = safeArea();
 
     startPointerDrag(e, {
       cursor: RESIZE_CURSORS[dir],
@@ -244,7 +283,10 @@ export function useWindowFrame(
 
         size(newW, newH);
         const x = startPos.x + posXDelta;
-        place({ x: margin == null ? x : clampX(x, newW, margin), y: startPos.y + posYDelta });
+        place({
+          x: Math.max(area.left, Math.min(x, window.innerWidth - area.right - newW)),
+          y: startPos.y + posYDelta,
+        });
       },
 
       onEnd: (_event, dragged) => {
@@ -288,20 +330,16 @@ export function useWindowFrame(
     const startPos = positionRef.current ?? { x: rect.left, y: rect.top };
     const offsetX = e.clientX - startPos.x;
     const offsetY = e.clientY - startPos.y;
-    const margin = sideMargin(el);
+    const area = safeArea();
 
     // The server keeps no position, so a finished move reports nothing.
     startPointerDrag(e, {
       cursor: 'grabbing',
 
       onMove: (ev) => {
-        // The window stays inside the browser window, and at the sides inside the margins of the
-        // stylesheet.
-        const maxY = window.innerHeight - el.offsetHeight;
-        place({
-          x: clampX(ev.clientX - offsetX, el.offsetWidth, margin),
-          y: Math.max(0, Math.min(ev.clientY - offsetY, maxY)),
-        });
+        // The window stays inside the browser window, out of the safe areas of the screen.
+        place(clampToSafeArea({ x: ev.clientX - offsetX, y: ev.clientY - offsetY },
+          el.offsetWidth, el.offsetHeight, area));
       },
 
       onCancel: () => {

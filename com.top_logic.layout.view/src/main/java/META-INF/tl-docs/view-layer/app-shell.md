@@ -44,11 +44,11 @@ The page fills the whole screen of a phone, also behind the notch and the home i
 
 - the app bar at the top and at its sides, the bottom bar at the bottom and at its sides, the notices at their sides;
 - the content of the shell at its sides, and at the bottom when the shell has no footer; the shell at the top when it has no header. A sidebar that is the content of the shell extends its rail into this area, so that the rail goes to the edge and its items do not;
-- a drawer at the edge of the browser window, a maximized window, the margin of a window that is not maximized, the snackbar, a floating action button at the browser window, the full-screen image view and the login backdrop.
+- a drawer at the edge of the browser window, a maximized window, the margin of a window that is not maximized, a window that the user moves or resizes (it stops at the safe areas; on a desktop it moves up to the edge of the browser window), the snackbar, a floating action button at the browser window, the full-screen image view and the login backdrop.
 
 **On by default.** This is on for each application that shows the React UI through `ViewServlet`. There is no configuration and no switch. Only a browser that reports safe areas gives values that are not 0, for example Safari on an iPhone and Chrome on an Android phone with a camera cutout in the screen. On a desktop and on a device without such areas, all values are 0 and nothing changes. The classic UI keeps its own viewport meta tag and does not change.
 
-**An application that does nothing** gets pages that fill the whole screen, and the shipped elements of the list above keep the safe areas free. The Material UI renderer (`com.top_logic.layout.react.mui`) keeps the areas free in its app bar, maximized window, snackbar and floating action button in the same way.
+**An application that does nothing** gets pages that fill the whole screen, and the shipped elements of the list above keep the safe areas free. The Material UI renderer (`com.top_logic.layout.react.mui`) keeps the areas free in its app bar, its windows (maximized, moved and resized), snackbar and floating action button in the same way.
 
 **An element of the application at an edge of the screen** can be below the notch or the home indicator: a bar of its own with `position: fixed`, or an element in the `header` or `footer` slot of the shell that is not the app bar or the bottom bar. Its stylesheet keeps the area free with `env()`, and its background can go to the edge. There is no design token for the insets. `max()` keeps the usual padding where an inset is 0:
 

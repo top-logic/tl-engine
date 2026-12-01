@@ -52,6 +52,11 @@
 		<derived-channel name="accountName"
 			expr="currentUser()"
 		/>
+
+		<!-- The login name, shown under the name in the head of the menu. -->
+		<derived-channel name="accountLogin"
+			expr="currentUser().get(`tl.accounts:Person#name`)"
+		/>
 	</channels>
 
 	<!--
@@ -89,10 +94,13 @@
 			<!--
 				The children are the trigger, the commands are the entries.
 				
-				The preferences come first, then what the account offers, and leaving the session
-				closes the menu.
+				The head names who is logged in. The preferences come first, then what the account
+				offers, and leaving the session closes the menu.
 			-->
-			<menu id="account-menu">
+			<menu id="account-menu"
+				identity-login="accountLogin"
+				identity-name="accountName"
+			>
 				<avatar input="accountName"/>
 				<text
 					css-class="tl-button__label"

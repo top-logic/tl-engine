@@ -25,12 +25,14 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.MenuPage;
+import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -94,6 +96,38 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		@Nullable
 		@Format(ChannelRefFormat.class)
 		ChannelRef getInput();
+
+		/** Configuration name for {@link #getIdentityName()}. */
+		String IDENTITY_NAME = "identity-name";
+
+		/**
+		 * Optional reference to a channel carrying the account the menu is opened for, whose label
+		 * is shown as the name in the head of the menu, together with an avatar.
+		 *
+		 * <p>
+		 * The channel is read each time the menu opens. Without it, the menu has no head.
+		 * </p>
+		 */
+		@Name(IDENTITY_NAME)
+		@Nullable
+		@Format(ChannelRefFormat.class)
+		ChannelRef getIdentityName();
+
+		/** Configuration name for {@link #getIdentityLogin()}. */
+		String IDENTITY_LOGIN = "identity-login";
+
+		/**
+		 * Optional reference to a channel carrying the login name shown under the name in the head
+		 * of the menu, see {@link #getIdentityName()}.
+		 *
+		 * <p>
+		 * The line is left out where the login name equals the name.
+		 * </p>
+		 */
+		@Name(IDENTITY_LOGIN)
+		@Nullable
+		@Format(ChannelRefFormat.class)
+		ChannelRef getIdentityLogin();
 
 		/** Configuration name for {@link #getGroups()}. */
 		String GROUPS = "groups";
@@ -302,7 +336,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
 
 		MenuRegionControl region = new MenuRegionControl(context, content, contributions, targetSupplier,
-			opener, getTrigger(), hideWhileEmpty());
+			opener, getTrigger(), identityHeader(context), hideWhileEmpty());
 		region.setCssClass(_config.getCssClass());
 
 		// Lazy attach on render, cleanup on dispose. The grouped entries are commands of this
@@ -318,6 +352,31 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		}
 
 		return region;
+	}
+
+	/**
+	 * The head of the menu, read when it opens, or {@code null} for a menu without one.
+	 *
+	 * <p>
+	 * The supplier answers {@code null} while the name channel carries nothing.
+	 * </p>
+	 */
+	private Supplier<MenuEntry> identityHeader(ViewContext context) {
+		ChannelRef nameRef = _config.getIdentityName();
+		if (nameRef == null) {
+			return null;
+		}
+		ViewChannel name = context.resolveChannel(nameRef);
+		ChannelRef loginRef = _config.getIdentityLogin();
+		ViewChannel login = loginRef == null ? null : context.resolveChannel(loginRef);
+		return () -> {
+			String label = label(name.get());
+			return label == null ? null : MenuEntry.identity(label, login == null ? null : label(login.get()));
+		};
+	}
+
+	private static String label(Object value) {
+		return value == null ? null : MetaLabelProvider.INSTANCE.getLabel(value);
 	}
 
 	/**

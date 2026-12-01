@@ -40,6 +40,7 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.MenuRegionControl;
 import com.top_logic.layout.view.command.ViewCommandSource;
 import com.top_logic.layout.view.element.MenuElement;
@@ -121,6 +122,25 @@ public class TestPageCommandSource extends TestCase {
 			"Leave"), shape(items));
 	}
 
+	/**
+	 * A menu with {@code identity-name} opens on the head naming the account; the login name is the
+	 * second line, and none where it equals the name. Without {@code identity-name} there is no head.
+	 */
+	public void testTheHeadNamesTheAccountOfTheChannels() throws Exception {
+		String sources = "<command-sources>" + SOURCE.formatted("Plain") + "</command-sources>";
+
+		List<MenuEntry> items = open("identity-name='name' identity-login='login'", sources,
+			Map.of("name", "Giulia Ferrante", "login", "gferrante"));
+		assertEquals(MenuEntry.identity("Giulia Ferrante", "gferrante"), items.get(0));
+		assertEquals("---", shape(items).get(1));
+
+		items = open("identity-name='name'", sources, Map.of("name", "root"));
+		assertEquals(MenuEntry.identity("root", null), items.get(0));
+
+		items = open("", sources, Map.of());
+		assertEquals("# Plain", shape(items).get(0));
+	}
+
 	/** The row that opens a page carries the icon of the page; a page without one has none. */
 	public void testTheRowOfAPageCarriesItsIcon() throws Exception {
 		List<MenuEntry> items = open("""
@@ -168,9 +188,18 @@ public class TestPageCommandSource extends TestCase {
 
 	/** The entries the menu of a {@code <menu>} with the given sources shows when opened. */
 	private static List<MenuEntry> open(String sources) throws Exception {
+		return open("", sources, Map.of());
+	}
+
+	/**
+	 * As {@link #open(String)}, for a menu with the given attributes whose view has the given
+	 * channels.
+	 */
+	private static List<MenuEntry> open(String attributes, String sources, Map<String, Object> channels)
+			throws Exception {
 		DefaultInstantiationContext instantiationContext = new DefaultInstantiationContext(TestPageCommandSource.class);
 		ViewElement.Config config = ViewLoader.parseConfig(List.of(CharacterContents
-			.newContent("<view><menu><text/>" + sources + "</menu></view>", "test-page.view.xml")));
+			.newContent("<view><menu " + attributes + "><text/>" + sources + "</menu></view>", "test-page.view.xml")));
 		UIElement element = instantiationContext.getInstance(config.getContent());
 		instantiationContext.checkErrors();
 
@@ -189,6 +218,11 @@ public class TestPageCommandSource extends TestCase {
 		};
 		ViewContext context = new DefaultViewContext(new PageContext())
 			.withContextMenuOpener(new ContextMenuOpener(renderer));
+		channels.forEach((name, value) -> {
+			DefaultViewChannel channel = new DefaultViewChannel(name);
+			channel.set(value);
+			context.registerChannel(name, channel);
+		});
 		MenuRegionControl region = (MenuRegionControl) element.createControl(context);
 		region.attach();
 		region.executeClientCommand(MenuRegionControl.CMD_OPEN_MENU, Map.of());
@@ -202,6 +236,7 @@ public class TestPageCommandSource extends TestCase {
 				case PAGE -> "page " + e.id() + " " + e.label() + "=" + e.value();
 				case SEPARATOR -> "---";
 				case HEADER -> "# " + e.label();
+				case IDENTITY -> "identity " + e.label() + "=" + e.value();
 				default -> e.label();
 			};
 			result.add(text + (e.page() == null ? "" : " @" + e.page()));

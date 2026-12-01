@@ -341,6 +341,7 @@ public class TestContextMenuOpener extends TestCase {
 				case PAGE -> "page " + e.id() + " " + e.label() + "=" + e.value();
 				case SEPARATOR -> "---";
 				case HEADER -> "# " + e.label();
+				case IDENTITY -> "identity " + e.label() + "=" + e.value();
 				default -> e.id() + " " + e.label();
 			};
 			result.add(text + (e.page() == null ? "" : " @" + e.page()));
@@ -479,6 +480,74 @@ public class TestContextMenuOpener extends TestCase {
 		assertEquals("The menu is still dispatched to.", 2, runs.get());
 		assertEquals(2, renderer.updates);
 		assertFalse(renderer.lastItems.get(0).active());
+	}
+
+	/** The head comes first, set off from the entries by a separator; a menu without head is unchanged. */
+	public void testTheHeadComesFirstAndIsSetOffFromTheEntries() {
+		RecordingRenderer renderer = new RecordingRenderer();
+		ContextMenuOpener opener = new ContextMenuOpener(renderer);
+		List<Targeted> contributions = contributionsFor(FakeCommandModels.contextMenu("edit", "Edit", true, true));
+
+		opener.open(0, 0, contributions, () -> MenuEntry.identity("Giulia Ferrante", "gferrante"), null);
+
+		assertEquals(List.of("identity Giulia Ferrante=gferrante", "---", "0:0 Edit"), shape(renderer.lastItems));
+
+		opener.open(0, 0, contributions, () -> null, null);
+		assertEquals("A head that answers nothing is left out.", List.of("0:0 Edit"), shape(renderer.lastItems));
+
+		opener.open(0, 0, contributions, null, null);
+		assertEquals(List.of("0:0 Edit"), shape(renderer.lastItems));
+	}
+
+	/** A menu with no entry to offer is not shown for its head alone. */
+	public void testTheHeadAloneDoesNotOpenAMenu() {
+		RecordingRenderer renderer = new RecordingRenderer();
+
+		boolean shown = new ContextMenuOpener(renderer).open(0, 0,
+			contributionsFor(FakeCommandModels.contextMenu("x", "X", false, true)),
+			() -> MenuEntry.identity("Giulia Ferrante", "gferrante"), null);
+
+		assertFalse(shown);
+		assertFalse(renderer.opened);
+	}
+
+	/**
+	 * The head is composed again with the entries when a switch leaves the menu open, and is asked
+	 * for anew each time: what its supplier answers then is shown.
+	 */
+	public void testTheHeadSurvivesTheNewCompositionAfterASwitch() {
+		AtomicBoolean on = new AtomicBoolean();
+		AtomicReference<String> name = new AtomicReference<>("Giulia");
+		CommandModel zebra = SimpleCommandModel.create("zebra", "Zebra", ctx -> on.set(!on.get()))
+			.setToggle(true).setActive(on::get);
+		RecordingRenderer renderer = new RecordingRenderer();
+		ContextMenuOpener opener = new ContextMenuOpener(renderer);
+		opener.open(0, 0, contributionsFor(zebra), () -> MenuEntry.identity(name.get(), "g"), null);
+
+		name.set("Ferrante");
+		renderer.selectHandler.accept("0:0");
+
+		assertEquals(List.of("identity Ferrante=g", "---", "0:0 Zebra"), shape(renderer.lastItems));
+		assertTrue(renderer.lastItems.get(2).active());
+	}
+
+	/** The head does not move the rows of a page, whose values are filled in afterwards. */
+	public void testTheHeadDoesNotDisturbThePageValues() {
+		RecordingRenderer renderer = new RecordingRenderer();
+		MenuPage theme = new MenuPage("Theme");
+		List<Targeted> contributions = List.of(new Targeted(contribution(theme, "Theme",
+			FakeCommandModels.contextMenu("dark", "Dark", true, true, false),
+			FakeCommandModels.contextMenu("light", "Light", true, true, true)), "x"));
+
+		new ContextMenuOpener(renderer).open(0, 0, contributions,
+			() -> MenuEntry.identity("Giulia Ferrante", "gferrante"), null);
+
+		assertEquals(List.of(
+			"identity Giulia Ferrante=gferrante",
+			"---",
+			"page page:0 Theme=Light",
+			"0:0 Dark @page:0",
+			"0:1 Light @page:0"), shape(renderer.lastItems));
 	}
 
 	/** A theme chooser: the command chooses its alternative, which then is the one in force. */

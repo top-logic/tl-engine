@@ -40,7 +40,7 @@
  * <p>A declared tooltip of an element whose text is cut off - the declaring element itself or an
  * element inside it holds the cut-off text - starts with that full text as a line of its own above
  * the declared content, so the explanation does not hide what the element cannot show. A declared
- * tooltip already naming that text - as its caption or as all it says - shows it once; one that
+ * tooltip already naming that text - as its caption or within its text - shows it once; one that
  * resolves to nothing leaves the full text alone.</p>
  *
  * <p>A pointer press closes the tooltip at once and drops one still waiting to open, since what
@@ -544,12 +544,12 @@ function scheduleOpen(anchor: Element, pending: Promise<TooltipData | null>, ful
 }
 
 /**
- * Whether the given tooltip already names the given text: as its caption, or as all it says.
+ * Whether the given tooltip already names the given text: as its caption, or within its text.
  */
 function namesText(data: TooltipData, text: string): boolean {
-  if (data.caption) return collapse(data.caption) === text;
+  if (data.caption && collapse(data.caption) === text) return true;
   const body = data.html != null ? htmlText(data.html) : collapse(data.text ?? '');
-  return body === text;
+  return body.includes(text);
 }
 
 /** The text the given markup shows, whitespace collapsed. */

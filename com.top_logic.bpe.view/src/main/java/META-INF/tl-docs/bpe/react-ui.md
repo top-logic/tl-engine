@@ -88,7 +88,7 @@ discard the change, not to save it, since saving is the business of the view's a
 
 `tl-bpe-view` adds the section *Workflows* to the administration of the React UI with an overlay of
 `WEB-INF/views/admin/admin.view.xml` (see [overlays](doc:view-layer/overlays)). Its view
-`admin/workflows/workflows.view.xml` has three panes. A *BPML file* is the BPMN XML of a workflow with the application specific extensions, the format `bpmlExport` writes (`<name>.bpml`) and `bpmlImport` reads; a plain BPMN file is read as well.
+`admin/workflows/workflows.view.xml` has three levels, nested `<adaptive-detail>`s (see [navigation](doc:view-layer/navigation)): side by side on a wide screen, one after the other with a breadcrumb back on a narrow one, where an element selected in the diagram opens its properties. A *BPML file* is the BPMN XML of a workflow with the application specific extensions, the format `bpmlExport` writes (`<name>.bpml`) and `bpmlImport` reads; a plain BPMN file is read as well.
 
 - **The list** of all workflow definitions with their state. Its toolbar creates a workflow from the
   default diagram (`new-workflow.view.xml` asks for the name, `bpmlCreate`), from a BPML file (an

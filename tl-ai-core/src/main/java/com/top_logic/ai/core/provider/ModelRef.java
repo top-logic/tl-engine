@@ -18,7 +18,7 @@ package com.top_logic.ai.core.provider;
  * <p>
  * A reference is {@link #parse(String) read} by splitting it at its first {@link #SEPARATOR}, which
  * is syntactic. Model names may contain the separator themselves (e.g. {@code meta-llama/llama-4}
- * at an OpenAI-compatible gateway), so whether the part before it is a provider is decided when
+ * at an <code>OpenAI</code>-compatible gateway), so whether the part before it is a provider is decided when
  * the reference is {@link LLMProviderService#resolve(ModelRef) resolved} against the configured
  * providers: only a configured provider name is a provider, otherwise the {@link #toString() whole
  * reference} is the model name. A resolved reference names the configured provider and the model

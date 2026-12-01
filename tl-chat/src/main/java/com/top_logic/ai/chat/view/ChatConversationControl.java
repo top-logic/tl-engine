@@ -1220,9 +1220,12 @@ public class ChatConversationControl extends ChatControl {
 				value = ChatSelection.describe(channel.get(),
 					naming == null ? null : object -> label(naming.execute(object)));
 			} catch (RuntimeException ex) {
-				// The same rule as for a fact: no value, no line.
-				Logger.warn("The chat could not state the selection '" + name + "': " + ex.getMessage(),
-					ex, ChatConversationControl.class);
+				// The same rule as for a fact: no value, no line. And only the class of the exception
+				// in the warning: its message can quote the data of the selected object.
+				Logger.warn("The chat could not state the selection '" + name + "' ("
+					+ ex.getClass().getName() + ").", ChatConversationControl.class);
+				Logger.debug("The chat could not state the selection '" + name + "'.", ex,
+					ChatConversationControl.class);
 				return null;
 			}
 			return new EnvironmentFact(name, value, false);

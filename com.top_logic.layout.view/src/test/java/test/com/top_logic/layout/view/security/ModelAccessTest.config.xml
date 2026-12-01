@@ -396,17 +396,6 @@
 								/>
 							</path>
 						</inheritance-rule>
-						<inheritance-rule id="TestViewModelAccess_MainReport_Responsible"
-							meta-element="TestViewModelAccess:Report"
-							role="TestViewModelAccess.Responsible"
-						>
-							<path>
-								<step
-									attribute="TestViewModelAccess:Project#mainReport"
-									inverse="true"
-								/>
-							</path>
-						</inheritance-rule>
 						<inheritance-rule id="TestViewModelAccess_TaskReport_Responsible"
 							meta-element="TestViewModelAccess:Report"
 							role="TestViewModelAccess.Responsible"

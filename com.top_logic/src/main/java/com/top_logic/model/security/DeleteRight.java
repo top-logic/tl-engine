@@ -20,13 +20,16 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * The checks of the {@link SimpleBoundCommandGroup#DELETE Delete} right: on a deleted object, and on
- * a part taken out of a composition.
+ * a part that a user interface deletes because the user removed it from a composition.
  *
  * <p>
- * A part taken out of a composition is lost to its container, so its remove needs the right to
- * delete the part, as a delete of the part does. TL-Script and both user interfaces use these
- * checks, so that a remove is refused with the same message everywhere. Whether a single object may
- * be deleted is decided by {@link ModelAccessRights#isAllowed(TLObject, com.top_logic.tool.boundsec.BoundCommandGroup)}.
+ * To take a part out of a composition does not delete the part: it stays without container and can
+ * be added to another one. This needs only the right to write the composition. But a user
+ * interface deletes the part that the user removes from a composition, and this delete needs the
+ * right to delete the part, as each delete does. Both user interfaces use these checks, so that the
+ * delete is refused with the same message as <code>delete()</code>. Whether a single object may be
+ * deleted is decided by
+ * {@link ModelAccessRights#isAllowed(TLObject, com.top_logic.tool.boundsec.BoundCommandGroup)}.
  * </p>
  *
  * @see DiscoverRight
@@ -63,14 +66,14 @@ public final class DeleteRight {
 	 * given composition.
 	 *
 	 * <p>
-	 * A reference that is no composition takes out no part. Each operation with security calls this
-	 * before it changes the composition.
+	 * A user interface calls this before it stores the new value, when the store deletes each part
+	 * the new value takes out. A reference that is no composition takes out no part.
 	 * </p>
 	 *
 	 * <p>
-	 * The new value may take out a part the user may not discover: a secured script and a dialog
-	 * see only the parts the user may discover. The refusal for such a part names the container and
-	 * the attribute only, so that it does not reveal the part.
+	 * The new value may take out a part the user may not discover: a dialog sees only the parts the
+	 * user may discover. The refusal for such a part names the container and the attribute only, so
+	 * that it does not reveal the part.
 	 * </p>
 	 *
 	 * @param container
@@ -103,7 +106,8 @@ public final class DeleteRight {
 	}
 
 	/**
-	 * Why the current user may not take the given part out of the composition that holds it.
+	 * Why the current user may not remove the given part from the composition that holds it in a
+	 * user interface, which deletes the removed part.
 	 *
 	 * <p>
 	 * A user interface uses it to disable the remove of a part: the reason is the message the save

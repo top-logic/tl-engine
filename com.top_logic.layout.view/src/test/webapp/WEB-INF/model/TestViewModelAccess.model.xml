@@ -142,10 +142,6 @@
 							ordered="true"
 							type="Report"
 						/>
-						<reference name="mainReport"
-							composite="true"
-							type="Report"
-						/>
 						<reference name="milestones"
 							composite="true"
 							multiple="true"

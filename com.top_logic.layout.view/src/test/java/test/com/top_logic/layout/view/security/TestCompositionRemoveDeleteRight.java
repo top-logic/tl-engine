@@ -25,6 +25,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.form.AttributeFormContext;
+import com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -37,8 +38,6 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.command.PersistTransientAction;
-import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeTableElement;
 import com.top_logic.layout.view.form.AbstractCompositionControl;
@@ -47,7 +46,6 @@ import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.security.DeleteRight;
@@ -55,16 +53,15 @@ import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Tests that a remove of a part from a composition checks the Delete right on the part, as the
- * TL-Script <code>delete()</code> does: the part is lost to its container.
+ * Tests that a user interface checks the Delete right on each part it deletes because the user
+ * removed it from a composition, as the TL-Script <code>delete()</code> does, and that TL-Script
+ * takes a part out of a composition without a delete and without that check.
  *
  * <p>
- * The paths: the TL-Script functions <code>set</code> (with a constant and with a computed
- * attribute) and <code>remove</code>, the save of a composition table, of a row-editing table and of
- * a row-editing tree table that delete removed rows, the save of a form with a changed composition,
- * the persist of a new part into a single-valued composition, which removes the part it replaces,
- * and the save of a form of the classic layout UI. The tables and the classic composition field do
- * not offer the remove of a row the user may not delete.
+ * The deleting paths: the save of a composition table, of a row-editing table and of a row-editing
+ * tree table that delete removed rows, the save of a form with a changed composition, and the save
+ * of a form of the classic layout UI. The tables and the classic composition field do not offer the
+ * remove of a row the user may not delete.
  * </p>
  *
  * <p>
@@ -83,9 +80,6 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	/** Name of the multiple {@link #PROJECT} and {@link #TASK} composition of {@link #REPORT}s. */
 	private static final String REPORTS = "reports";
 
-	/** Name of the single-valued {@link #PROJECT} composition of a {@link #REPORT}. */
-	private static final String MAIN_REPORT = "mainReport";
-
 	/** Name of a type deciding for itself whose objects no role reads or deletes. */
 	private static final String ARCHIVE_ENTRY = "ArchiveEntry";
 
@@ -97,20 +91,12 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 
 	private static final String REMOVE = "p -> a -> r -> $p.remove($a, $r)";
 
-	private static final String DYNAMIC_SET = "p -> a -> v -> $p.set($a, $v)";
-
 	private DefaultViewContext _context;
 
 	private ReactContext _reactContext;
 
 	/** The only report in the {@link #REPORTS} of the project. */
 	private TLObject _report;
-
-	/** The report in the {@link #MAIN_REPORT} of the project. */
-	private TLObject _mainReport;
-
-	/** The only milestone of the project. */
-	private TLObject _milestone;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -119,11 +105,7 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 		_context = new DefaultViewContext(_reactContext);
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			_report = newNamed(REPORT, "report");
-			_mainReport = newNamed(REPORT, "main report");
-			_milestone = newNamed(MILESTONE, "milestone");
 			_project.tUpdateByName(REPORTS, List.of(_report));
-			_project.tUpdateByName(MAIN_REPORT, _mainReport);
-			_project.tUpdateByName(MILESTONES, List.of(_milestone));
 			tx.commit();
 		}
 		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
@@ -136,60 +118,25 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 		_context = null;
 		_reactContext = null;
 		_report = null;
-		_mainReport = null;
-		_milestone = null;
 		super.tearDown();
 	}
 
 	/**
-	 * TL-Script <code>remove</code> of a part the user may not delete is refused.
+	 * TL-Script <code>remove</code> takes a part out of a composition without deleting it: a user
+	 * who may write the composition but not delete the part removes it, and the part stays without
+	 * container.
 	 */
-	public void testScriptRemoveRefused() {
+	public void testScriptRemoveKeepsPart() {
 		becomeUser(_responsible);
-		assertRemoveRefused(_report, () -> script(REMOVE, _project, part(PROJECT, REPORTS), _report));
-		assertEquals(List.of(_report), _project.tValueByName(REPORTS));
+		script(REMOVE, _project, part(PROJECT, REPORTS), _report);
+		assertEquals(List.of(), _project.tValueByName(REPORTS));
+		assertTrue(_report.tValid());
+		assertNull(_report.tContainer());
 	}
 
 	/**
-	 * TL-Script <code>set</code> of a composition without a part the user may not delete is
-	 * refused.
-	 */
-	public void testScriptSetRefused() {
-		becomeUser(_responsible);
-		assertRemoveRefused(_report, () -> script(setScript(REPORTS), _project, List.of()));
-		assertEquals(List.of(_report), _project.tValueByName(REPORTS));
-	}
-
-	/**
-	 * TL-Script <code>set</code> with a computed attribute is checked as with a constant one.
-	 */
-	public void testScriptDynamicSetRefused() {
-		becomeUser(_responsible);
-		assertRemoveRefused(_report, () -> script(DYNAMIC_SET, _project, part(PROJECT, REPORTS), List.of()));
-		assertEquals(List.of(_report), _project.tValueByName(REPORTS));
-	}
-
-	/**
-	 * A new target of a single-valued composition removes the old part, which the user may not
-	 * delete.
-	 */
-	public void testScriptSetSingleRefused() {
-		becomeUser(_responsible);
-		assertRemoveRefused(_mainReport, () -> {
-			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-				TLObject replacement = newNamed(REPORT, "replacement");
-				execute(search(setScript(MAIN_REPORT)), _project, replacement);
-				tx.commit();
-			} catch (ParseException ex) {
-				throw new AssertionError(ex);
-			}
-		});
-		assertSame(_mainReport, _project.tValueByName(MAIN_REPORT));
-	}
-
-	/**
-	 * A remove of a part the user may neither delete nor discover is refused with a message that
-	 * names the container and the composition, but not the part.
+	 * The save of a form whose composition lost a part the user may neither delete nor discover is
+	 * refused with a message that names the container and the composition, but not the part.
 	 */
 	public void testHiddenPartNotNamed() {
 		TLObject entry;
@@ -201,7 +148,11 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 		becomeUser(_responsible);
 		assertFalse(ModelAccessRights.getInstance().isDiscoverAllowed(entry));
 
-		TopLogicException refusal = refusal(entry, () -> script(setScript(ARCHIVE), _project, List.of()));
+		FormControl form = newForm();
+		assertTrue(form.enterEditMode());
+		form.getOverlay().tUpdateByName(ARCHIVE, List.of());
+
+		TopLogicException refusal = refusal(entry, form::executeSave);
 		assertEquals(REMOVE_PERMISSION_DENIED__OBJECT_ATTRIBUTE.getKey(), refusal.getErrorKey().getKey());
 		assertEquals(List.of(_project, part(PROJECT, ARCHIVE)), List.of(refusal.getErrorKey().arguments()));
 		assertEquals(List.of(entry), _project.tValueByName(ARCHIVE));
@@ -323,21 +274,6 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The persist of a new part into a single-valued composition is refused when the user may not
-	 * delete the part it replaces.
-	 */
-	public void testPersistIntoSingleCompositionRefused() throws Exception {
-		ViewAction persist = (ViewAction) parse(PersistTransientAction.Config.class,
-			"<persist-transient container='" + PROJECT_CHANNEL + "' reference='" + MAIN_REPORT + "'/>");
-		TLObject draft = TransientObjectFactory.INSTANCE.createObject(type(REPORT));
-		draft.tUpdateByName(NAME, "replacement");
-
-		becomeUser(_responsible);
-		assertRemoveRefused(_mainReport, () -> persist.execute(_context, draft));
-		assertSame(_mainReport, _project.tValueByName(MAIN_REPORT));
-	}
-
-	/**
 	 * The save of a form of the classic layout UI whose composition lost a part the user may not
 	 * delete is refused before anything is stored.
 	 */
@@ -345,6 +281,7 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 		becomeUser(_responsible);
 		AttributeFormContext form = new AttributeFormContext(ResPrefix.NONE);
 		AttributeUpdate reports = form.editObject(_project).newEditUpdateDefault(part(PROJECT, REPORTS), false);
+		reports.setStoreAlgorithm(CompositionFieldProvider.DELETE_AND_STORE);
 		reports.updateValue(List.of());
 
 		assertRemoveRefused(_report, reports::checkUpdate);
@@ -372,6 +309,7 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 		becomeUser(_responsible);
 		AttributeFormContext form = new AttributeFormContext(ResPrefix.NONE);
 		AttributeUpdate reports = form.editObject(_project).newEditUpdateDefault(part(PROJECT, REPORTS), false);
+		reports.setStoreAlgorithm(CompositionFieldProvider.DELETE_AND_STORE);
 		reports.updateValue(List.of(form.editObject(_report)));
 
 		TopLogicException refusal = refusal(other, reports::checkUpdate);
@@ -379,6 +317,7 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 		assertEquals("The kept row is no removed part.", List.of(other), List.of(refusal.getErrorKey().arguments()));
 
 		AttributeUpdate tasks = form.editObject(_project).newEditUpdateDefault(part(PROJECT, TASKS), false);
+		tasks.setStoreAlgorithm(CompositionFieldProvider.DELETE_AND_STORE);
 		tasks.updateValue(List.of());
 		tasks.checkUpdate();
 	}
@@ -442,15 +381,10 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A user holding the Delete right on a part removes it on each path, as before.
+	 * A user holding the Delete right on a part removes it, as before.
 	 */
 	public void testRemoveWithDeleteRight() throws Exception {
 		becomeUser(_responsible);
-		script(REMOVE, _project, part(PROJECT, TASKS), _task);
-		assertEquals(List.of(), _project.tValueByName(TASKS));
-		// A script leaves the part without container.
-		delete(_task);
-
 		TLObject other = newPart(_project, TASKS, TASK);
 		FormControl form = newForm();
 		CompositionControl tasks = new CompositionControl(form, TASKS);
@@ -468,11 +402,6 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	 */
 	public void testDefaultAccessParentUnchanged() throws Exception {
 		becomeUser(_responsible);
-		script(setScript(MILESTONES), _project, List.of());
-		assertEquals(List.of(), _project.tValueByName(MILESTONES));
-		// A script leaves the part without container.
-		delete(_milestone);
-
 		TLObject other = newPart(_project, MILESTONES, MILESTONE);
 		FormControl form = newForm();
 		CompositionControl milestones = new CompositionControl(form, MILESTONES);
@@ -519,13 +448,6 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 			return "the part is deleted.";
 		}
 		return "the part is not deleted, its container is now " + part.tContainer() + ".";
-	}
-
-	/**
-	 * The script setting the given attribute of the given project to the given value.
-	 */
-	private static String setScript(String attribute) {
-		return "p -> v -> $p.set(`" + qualified(PROJECT) + "#" + attribute + "`, $v)";
 	}
 
 	/**

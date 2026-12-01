@@ -25,7 +25,6 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.provider.DefaultProvider;
 import com.top_logic.model.search.expr.Update;
-import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -53,9 +52,8 @@ import com.top_logic.model.util.TLModelPartRef;
  *
  * <p>
  * The current user must hold the right to create the object and, when it is added to a reference
- * of the container, the right to write that reference. A single-valued composition takes out the
- * part it holds, which needs the right to delete that part. A refusal aborts the chain with the
- * message of the refused TL-Script operation, and nothing is created.
+ * of the container, the right to write that reference. A refusal aborts the chain with the message
+ * of the refused TL-Script operation, and nothing is created.
  * </p>
  *
  * <p>
@@ -89,9 +87,7 @@ import com.top_logic.model.util.TLModelPartRef;
  * @implNote The persistent object is created by a {@link CopyOperation} with security and
  *           {@link CopyOperation#skipTransactionDefaults(boolean)}; the reference of the
  *           container is checked by
- *           {@link Update#checkWritePermission(TLObject, TLStructuredTypePart)}, the part a
- *           single-valued composition takes out by
- *           {@link DeleteRight#checkRemovedParts(TLObject, TLStructuredTypePart, Object)}.
+ *           {@link Update#checkWritePermission(TLObject, TLStructuredTypePart)}.
  */
 @InApp
 public class PersistTransientAction implements ViewAction {
@@ -176,10 +172,6 @@ public class PersistTransientAction implements ViewAction {
 
 		TLObject container = CreationContainer.resolveContainer(context, _config, Config.TAG_NAME);
 		TLStructuredTypePart reference = reference(container);
-		if (reference != null && !reference.isMultiple()) {
-			// The created object takes the place of the part the composition holds.
-			DeleteRight.checkRemovedParts(container, reference, null);
-		}
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(_commitMessage.create(draft))) {
 			CopyOperation operation = CopyOperation.initial();
 			if (container != null) {

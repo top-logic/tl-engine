@@ -39,7 +39,6 @@ import com.top_logic.model.annotate.AnnotationContainer;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.TLAnnotation;
-import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Utils;
@@ -65,6 +64,24 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 		 * @return An action that deletes objects that are marked for deletion.
 		 */
 		Modification store(AttributeUpdate update);
+
+		/**
+		 * Checks that the current user may make the changes of {@link #store(AttributeUpdate)}
+		 * other than the write of the value, before anything is stored.
+		 *
+		 * <p>
+		 * A store that deletes objects checks the right to delete them here.
+		 * </p>
+		 *
+		 * @param update
+		 *        The container for the value to store.
+		 * @throws I18NRuntimeException
+		 *         If the current user may not make one of the changes.
+		 */
+		@FrameworkInternal
+		default void checkStore(AttributeUpdate update) throws I18NRuntimeException {
+			// The write of the value is checked by the update.
+		}
 
 	}
 
@@ -679,8 +696,8 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 	 *
 	 * <p>
 	 * Independent of the configured {@link UpdateCheck}, a reference must not get a new target the
-	 * current user may not discover, see {@link #checkNewTargets()}, and a composition must not lose
-	 * a part the current user may not delete, see {@link #checkRemovedParts()}.
+	 * current user may not discover, see {@link #checkNewTargets()}, and the store must be allowed,
+	 * see {@link StoreAlgorithm#checkStore(AttributeUpdate)}.
 	 * </p>
 	 */
 	@FrameworkInternal
@@ -694,7 +711,7 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 		}
 
 		checkNewTargets();
-		checkRemovedParts();
+		_storeAlgorithm.checkStore(this);
 		_updateCheck.checkUpdate(this);
 	}
 
@@ -717,26 +734,6 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 		} else {
 			DiscoverRight.checkNewTargets(object, attribute, getCorrectValues());
 		}
-	}
-
-	/**
-	 * Checks that the value of this update takes no part out of a composition that the current user
-	 * may not delete.
-	 *
-	 * <p>
-	 * A form stores only a changed value, and an object that is not yet created holds no part. A row
-	 * of a composition is edited in a {@link TLFormObject}, which stands for the part it edits.
-	 * </p>
-	 *
-	 * @see DeleteRight#checkRemovedParts(TLObject, TLStructuredTypePart, Object)
-	 */
-	private void checkRemovedParts() {
-		TLObject object = getObject();
-		if (object == null || !isChanged()) {
-			return;
-		}
-		DeleteRight.checkRemovedParts(object, getAttribute(),
-			AbstractStorageBase.toPersistentValue(getCorrectValues()));
 	}
 
 	/**

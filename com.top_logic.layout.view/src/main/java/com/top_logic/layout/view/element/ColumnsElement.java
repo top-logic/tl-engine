@@ -26,6 +26,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactColumnsControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl.StackGap;
 import com.top_logic.layout.view.ChildGroup;
+import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 
@@ -125,6 +126,12 @@ public class ColumnsElement implements UIElement {
 	private final List<ColumnElement> _columns;
 
 	/**
+	 * The {@link ContainerElement#childSegment(String, int) personalization segments} of the
+	 * {@link #_columns}, in the same order.
+	 */
+	private final List<String> _columnSegments;
+
+	/**
 	 * Creates a new {@link ColumnsElement} from configuration.
 	 */
 	@CalledByReflection
@@ -132,9 +139,11 @@ public class ColumnsElement implements UIElement {
 		_breakpoint = config.getBreakpoint();
 		_gap = config.getGap();
 		_columns = new ArrayList<>();
+		_columnSegments = new ArrayList<>();
 		for (ColumnElement.Config columnConfig : config.getColumns()) {
 			ColumnElement column = (ColumnElement) context.getInstance(columnConfig);
 			if (column != null) {
+				_columnSegments.add(ContainerElement.childSegment(columnConfig.getId(), _columns.size()));
 				_columns.add(column);
 			}
 		}
@@ -156,7 +165,8 @@ public class ColumnsElement implements UIElement {
 		List<ReactControl> columnControls = new ArrayList<>(_columns.size());
 		for (int n = 0, cnt = _columns.size(); n < cnt; n++) {
 			ColumnElement column = _columns.get(n);
-			ViewContext columnContext = context.withChildSlotPath(Integer.toString(n));
+			ViewContext columnContext =
+				context.childContext(_columnSegments.get(n)).withChildSlotPath(Integer.toString(n));
 
 			weights.add(Integer.valueOf(column.getWeight()));
 			columnControls.add((ReactControl) column.createControl(columnContext));

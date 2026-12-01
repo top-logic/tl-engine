@@ -324,6 +324,55 @@ public class TestHistoricSecurity extends BasicTestCase {
 		assertFalse(read(_erik, _s1));
 	}
 
+	/**
+	 * The source role arrives on the anchor in a later transaction than the anchor itself: the
+	 * incremental update of the security storage must not give the role of a rule with an anchor
+	 * step to the current object.
+	 */
+	public void testRecipientAddedLaterReadsOnlyTheReleasedVersion() throws Exception {
+		Person ute;
+		TLObject r4;
+		Revision r4Rev;
+		try (Transaction tx = beginTx()) {
+			ute = TestPerson.createPerson("histsecUte");
+			r4 = release("R4", null);
+			tx.commit();
+			r4Rev = tx.getCommitRevision();
+		}
+		try (Transaction tx = beginTx()) {
+			r4.tUpdateByName("recipients", list(ute));
+			tx.commit();
+		}
+		assertTrue(read(ute, r4));
+		assertTrue(read(ute, at(_d, r4Rev)));
+		assertTrue(read(ute, at(_s1, r4Rev)));
+		assertTrue(read(ute, at(_glossary, r4Rev)));
+		assertFalse("An anchor step leads nowhere from a current object.", read(ute, _d));
+		assertFalse(read(ute, _s1));
+		assertFalse(read(ute, _glossary));
+
+		try (Transaction tx = beginTx()) {
+			r4.tUpdateByName("recipients", list());
+			tx.commit();
+		}
+		assertFalse(read(ute, at(_d, r4Rev)));
+		assertFalse(read(ute, _d));
+	}
+
+	/**
+	 * A change of the role of an existing anchor must not give the role of a rule with an anchor
+	 * step to the current object.
+	 */
+	public void testChangedPartnerOfReleaseGrantsNothingOnCurrentObject() throws Exception {
+		try (Transaction tx = beginTx()) {
+			_r1.tUpdateByName("partner", _partnerQ);
+			tx.commit();
+		}
+		assertTrue(discover(_qUser, at(_d, _r11)));
+		assertFalse(discover(_qUser, _d));
+		assertFalse(discover(_pUser, at(_d, _r11)));
+	}
+
 	public void testReferencedObjectInheritsFromAnchor() {
 		assertTrue(read(_erik, at(_glossary, _r22)));
 		assertFalse(read(_erik, at(_glossary, _r21)));

@@ -83,6 +83,11 @@ import com.top_logic.util.Resources;
  */
 public class ObjectListItems {
 
+	/**
+	 * Prefix of the segment naming an element of the new-element content, followed by its index.
+	 */
+	private static final String NEW_ELEMENT_SEGMENT = "new-element-";
+
 	/** The column carrying the elements, the empty text and the content for entering an element. */
 	private final ReactLayoutControl _display;
 
@@ -264,7 +269,8 @@ public class ObjectListItems {
 		// display while an input is missing: it observes while the list is displayed.
 		ObservingChannels.observeWhileDisplayed(_display, List.of(_newElementChannel), _templateContext);
 		for (int i = 0; i < _newElementContent.size(); i++) {
-			ViewContext childContext = _templateContext.withChildSlotPath("new-element-" + i);
+			String segment = NEW_ELEMENT_SEGMENT + i;
+			ViewContext childContext = _templateContext.childContext(segment).withChildSlotPath(segment);
 			ReactControl control = (ReactControl) _newElementContent.get(i).createControl(childContext);
 			_newElementControls.add(control);
 		}

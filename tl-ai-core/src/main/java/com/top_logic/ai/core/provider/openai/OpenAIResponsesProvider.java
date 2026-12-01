@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.ai.core.message.ContentPart;
@@ -73,9 +74,9 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 	}
 
 	/** Creates an {@link OpenAIResponsesProvider} with configurable timeouts and headers. */
-	public OpenAIResponsesProvider(CredentialProvider credentials, String baseUrl,
+	public OpenAIResponsesProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, tls, baseUrl, connectTimeoutSeconds,
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 	}
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Marks the security storage dirty, so that it is rebuilt at the next startup. Before the fix, the
+	incremental update of the security storage could store the role of a rule with an anchor step
+	for the current object, when the anchor received its source role in a later transaction.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30600_rebuild_security_storage"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30565_composition_container_ends"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<invalidate-security-storage/>
+	</processors>
+	<post-processors/>
+</migration>

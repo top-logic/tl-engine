@@ -69,23 +69,11 @@
 		<dependency name="Ticket_28557_enlarge_contact_attributes"
 			module="tl-contact"
 		/>
-		<dependency name="Ticket_29092_multi_factor_authentication"
-			module="tl-layout-formeditor"
-		/>
 		<dependency name="Ticket_29410_filename_binary"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_28604_changelog"
-			module="tl-doc"
-		/>
-		<dependency name="Ticket_29037_Update_diagram_attribute"
-			module="tl-bpe"
-		/>
 		<dependency name="Ticket_27736_Upgrade_layout"
 			module="tl-monitoring"
-		/>
-		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
-			module="tl-search-lucene"
 		/>
 	</dependencies>
 	<pre-processors>

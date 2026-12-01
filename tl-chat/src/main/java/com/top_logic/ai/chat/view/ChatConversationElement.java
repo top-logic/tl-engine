@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.view;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -52,6 +53,10 @@ import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.security.AccessControl;
+import com.top_logic.layout.view.security.DeniedUnitDisplay;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
@@ -1617,7 +1622,7 @@ public class ChatConversationElement implements UIElement {
 	 * @see Prompts
 	 */
 	@TagName("prompt")
-	public interface Prompt extends ConfigurationItem {
+	public interface Prompt extends WithAccessControl {
 
 		/**
 		 * Configuration property name for {@link #getLabel()}.
@@ -1675,6 +1680,28 @@ public class ChatConversationElement implements UIElement {
 		@Mandatory
 		@NonNullable
 		Expr getValue();
+
+		/**
+		 * The operation the user needs for this card to be offered.
+		 *
+		 * <p>
+		 * The same {@code <access-control>} a navigation item or a tile declares, decided for the
+		 * acting user whenever the cards are computed: a card whose answer the user may not read is
+		 * left out instead of leading to a "no access" answer. Without an
+		 * {@link AccessControl#getObject() object}, the operation is checked on the security root;
+		 * with one, on the object it computes from its own {@link AccessControl#getInputs() inputs},
+		 * and the card follows these channels. A card is left out while the operation is refused or
+		 * there is no object to check; it has no placeholder, so
+		 * {@link DeniedUnitDisplay#PLACEHOLDER} is a configuration error.
+		 * </p>
+		 *
+		 * @return {@code null} for a card offered to everybody.
+		 */
+		@Override
+		@Name(ACCESS_CONTROL)
+		@Label("Access control")
+		@Nullable
+		AccessControl getAccessControl();
 	}
 
 	/**
@@ -1866,12 +1893,15 @@ public class ChatConversationElement implements UIElement {
 
 	private final HeaderCommands _commands;
 
+	private final List<UnitAccess> _promptAccess;
+
 	/** Creates a {@link ChatConversationElement}. */
 	@CalledByReflection
 	public ChatConversationElement(InstantiationContext context, Config config) {
 		_config = config;
 		_agentCommands = instantiateAgentCommands(context, config);
 		_commands = HeaderCommands.instantiate(context, config);
+		_promptAccess = promptAccess(context, config);
 		String missingType = missingSubjectType(config);
 		if (missingType != null) {
 			context.error(missingType);
@@ -1892,7 +1922,38 @@ public class ChatConversationElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new ChatConversationControl(context, _config, _agentCommands, _commands);
+		return new ChatConversationControl(context, _config, _agentCommands, _commands, _promptAccess);
+	}
+
+	/**
+	 * The access checks of the {@link Config#getPrompts() cards}, in their order.
+	 *
+	 * <p>
+	 * The checks are shared by every session displaying the element; what they decide is asked for
+	 * the acting user each time the cards are computed.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context reporting a check that cannot be created.
+	 * @return One entry per card, {@code null} for a card without {@link Prompt#getAccessControl()
+	 *         access control}.
+	 */
+	static List<UnitAccess> promptAccess(InstantiationContext context, Config config) {
+		Prompts prompts = config.getPrompts();
+		if (prompts == null) {
+			return List.of();
+		}
+		List<UnitAccess> result = new ArrayList<>();
+		for (Prompt prompt : prompts.getCards()) {
+			AccessControl access = prompt.getAccessControl();
+			if (access != null && access.getDenied() == DeniedUnitDisplay.PLACEHOLDER) {
+				context.error("The '" + WithAccessControl.ACCESS_CONTROL + "' of a chat prompt card declares '"
+					+ AccessControl.DENIED + "=\"" + DeniedUnitDisplay.PLACEHOLDER.getExternalName()
+					+ "\"', but a card has no placeholder: it is left out while its operation is refused.");
+			}
+			result.add(UnitAccess.create(context, access));
+		}
+		return Collections.unmodifiableList(result);
 	}
 
 	/**

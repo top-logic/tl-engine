@@ -102,7 +102,7 @@ public class TestCallerSubject extends BasicTestCase {
 
 		_service = new RunningService();
 		_service.remoteAgents().add(new RemoteAgent("alpha", base + "/a2a/alpha/agent-card.json", List.of(),
-			request -> request.setHeader("Authorization", "Bearer test")));
+			null, request -> request.setHeader("Authorization", "Bearer test")));
 	}
 
 	@Override

@@ -191,7 +191,7 @@ public class TestRunFacts extends BasicTestCase {
 
 	private static AgentDefinition agentWith(AgentFact... facts) {
 		return new AgentDefinition("TestAgent", null, "d", null, "", List.of(), List.of(), List.of(),
-			List.of(), AgentSource.CONFIG, List.of(facts), false);
+			List.of(), AgentSource.CONFIG, List.of(facts), false, null);
 	}
 
 	/** A run without a subject gets the block it got before there was one. */

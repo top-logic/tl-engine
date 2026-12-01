@@ -10,6 +10,7 @@ import static com.top_logic.model.search.expr.query.QueryExecutor.*;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 
 import junit.framework.Test;
@@ -27,6 +28,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
@@ -42,6 +44,7 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.model.InstanceBrowserTool;
 import com.top_logic.ai.core.tools.script.QueryTool;
+import com.top_logic.util.Country;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -166,7 +169,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			String tid = event.tId().asString();
 
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of(tid), null, ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(tid), Boolean.TRUE, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Result should contain tid", result.contains("\"" + ReadFilter.TID + "\""));
@@ -193,7 +196,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			String tid = event.tId().asString();
 
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of(tid), null, ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(tid), Boolean.TRUE, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			// Event1 has name="Herbstkonferenz"
@@ -212,7 +215,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			String tid = event.tId().asString();
 
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of(tid), null, ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(tid), Boolean.TRUE, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Should contain metadata", result.contains("\"metadata\""));
@@ -511,6 +514,159 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			assertTrue("Should list the rooms of the test",
 				roomsResult.contains("Saal Rhein") && roomsResult.contains("Raum Dom"));
 		});
+	}
+
+	/**
+	 * An event is described by its agent representation: its programme with every session and the
+	 * room it takes place in, each with its id, and no attribute dump.
+	 */
+	public void testGetInstanceShowsEventRepresentation() throws Exception {
+		withTestObjects(objects -> {
+			TLObject event = objects.getEvent(0);
+
+			String result = new InstanceBrowserTool().getInstance(List.of(event.tId().asString()), null,
+				ToolContext.EMPTY);
+
+			assertTrue(result, result.contains("\"representation\""));
+			assertFalse(result, result.contains("\"attributes\""));
+			for (TLObject session : sessions(event)) {
+				assertTrue(result, result.contains("(tl:" + ReadFilter.idOf(session) + ")"));
+				TLObject room = (TLObject) session.tValueByName("room");
+				assertTrue(result, result.contains("(tl:" + ReadFilter.idOf(room) + ")"));
+			}
+		});
+	}
+
+	/**
+	 * The TL-Script function agentRepresentation gives the same description of an event: a Markdown
+	 * table of its sessions, each a link with its id.
+	 */
+	public void testAgentRepresentationOfEvent() throws Exception {
+		withTestObjects(objects -> {
+			TLObject event = objects.getEvent(0);
+
+			String full = (String) execute(search("e -> agentRepresentation($e, \"full\")"), event);
+
+			assertTrue(full, full.startsWith("## Herbstkonferenz"));
+			assertTrue(full, full.contains("Session"));
+			for (TLObject session : sessions(event)) {
+				String link = "[" + MetaLabelProvider.INSTANCE.getLabel(session) + "](tl:" + ReadFilter.idOf(session) + ")";
+				assertTrue(full, full.contains(link));
+			}
+			assertTrue(full, full.contains("[Saal Rhein](tl:"));
+			assertTrue(full, full.contains("[Raum Dom](tl:"));
+		});
+	}
+
+	/**
+	 * The speakers of a session are one link each, with their role, in the one table row of the
+	 * session, and a sponsor is a link with level and amount in the list of sponsors.
+	 */
+	public void testAgentRepresentationOfSpeakersAndSponsors() throws Exception {
+		List<TLObject> created = new ArrayList<>();
+		try {
+			try (Transaction tx = kb().beginTransaction(ResKey.NONE)) {
+				created.add(createObject("new(`Contacts:PersonContact`)"
+					+ "..set(`Contacts:Contact.all#name`, 'Weber')"
+					+ "..set(`Contacts:Contact.Person#firstname`, 'Alice')"));
+				created.add(createObject("new(`Contacts:PersonContact`)"
+					+ "..set(`Contacts:Contact.all#name`, 'Brandt')"
+					+ "..set(`Contacts:Contact.Person#firstname`, 'Bob')"));
+				created.add((TLObject) execute(search("country -> new(`Contacts:CompanyContact`)"
+					+ "..set(`Contacts:Contact.all#name`, 'Acme AG')"
+					+ "..set(`Contacts:Contact.Company#street`, 'Hauptstrasse 1')"
+					+ "..set(`Contacts:Contact.Company#ZIPCode`, '50667')"
+					+ "..set(`Contacts:Contact.Company#city`, 'Koeln')"
+					+ "..set(`Contacts:Contact.Company#country`, $country)"),
+					Country.Format.INSTANCE.getValue("country", "DE")));
+				tx.commit();
+			}
+			TLObject alice = created.get(0);
+			TLObject bob = created.get(1);
+			TLObject acme = created.get(2);
+			TLObject event;
+			try (Transaction tx = kb().beginTransaction(ResKey.NONE)) {
+				event = (TLObject) execute(search("alice -> bob -> acme -> new(`demo.events:Event`)"
+					+ "..set(`demo.events:Named#name`, 'Fachtag')"
+					+ "..set(`demo.events:Event#status`, `demo.events:EventStatus#PLANNED`)"
+					+ "..set(`demo.events:Event#startDate`, today())"
+					+ "..set(`demo.events:Event#sessions`, list("
+					+ "  new(`demo.events:Session`)"
+					+ "    ..set(`demo.events:Named#name`, 'Podium')"
+					+ "    ..set(`demo.events:Session#durationMinutes`, 60)"
+					+ "    ..set(`demo.events:Session#speakers`, list("
+					+ "      new(`demo.events:SpeakerAssignment`)"
+					+ "        ..set(`demo.events:SpeakerAssignment#person`, $alice)"
+					+ "        ..set(`demo.events:SpeakerAssignment#role`, `demo.events:SpeakerRole#MODERATOR`),"
+					+ "      new(`demo.events:SpeakerAssignment`)"
+					+ "        ..set(`demo.events:SpeakerAssignment#person`, $bob)"
+					+ "        ..set(`demo.events:SpeakerAssignment#role`, `demo.events:SpeakerRole#CO_SPEAKER`)))))"
+					+ "..set(`demo.events:Event#sponsorships`, list("
+					+ "  new(`demo.events:Sponsorship`)"
+					+ "    ..set(`demo.events:Sponsorship#sponsor`, $acme)"
+					+ "    ..set(`demo.events:Sponsorship#level`, `demo.events:SponsorLevel#GOLD`)"
+					+ "    ..set(`demo.events:Sponsorship#amount`, 5000)))"), alice, bob, acme);
+				tx.commit();
+			}
+			created.add(0, event);
+
+			String full = (String) execute(search("e -> agentRepresentation($e, \"full\")"), event);
+
+			TLObject session = sessions(event).get(0);
+			String row = lineWith(full, "(tl:" + ReadFilter.idOf(session) + ")");
+			for (Object assignment : (Collection<?>) session.tValueByName("speakers")) {
+				TLObject speaker = (TLObject) ((TLObject) assignment).tValueByName("person");
+				Object role = ((TLObject) assignment).tValueByName("role");
+				assertTrue(full, row.contains(link(speaker) + " (" + MetaLabelProvider.INSTANCE.getLabel(role) + ")"));
+			}
+			String sponsors = full.substring(full.indexOf("### Sponsors"));
+			TLObject sponsorship = (TLObject) ((Collection<?>) event.tValueByName("sponsorships")).iterator().next();
+			String sponsorLine = lineWith(sponsors, link(acme));
+			assertTrue(full,
+				sponsorLine.contains(": " + MetaLabelProvider.INSTANCE.getLabel(sponsorship.tValueByName("level")) + ", 5000"));
+		} finally {
+			try (Transaction tx = kb().beginTransaction(ResKey.NONE)) {
+				for (TLObject obj : created) {
+					if (obj.tValid()) {
+						obj.tDelete();
+					}
+				}
+				tx.commit();
+			}
+		}
+	}
+
+	/** The Markdown link agentRef writes for the given object. */
+	private static String link(TLObject obj) {
+		return "[" + MetaLabelProvider.INSTANCE.getLabel(obj) + "](tl:" + ReadFilter.idOf(obj) + ")";
+	}
+
+	/** The one line of the given text that contains the given part. */
+	private static String lineWith(String text, String part) {
+		List<String> lines = Arrays.stream(text.split("\n")).filter(line -> line.contains(part)).toList();
+		assertEquals(text, 1, lines.size());
+		return lines.get(0);
+	}
+
+	/** Each event of a listing carries its brief agent representation. */
+	public void testListInstancesShowsEventBrief() throws Exception {
+		withTestObjects(objects -> {
+			String result =
+				new InstanceBrowserTool().listInstances(EVENTS_MODULE, EVENT_CLASS, null, null, null, ToolContext.EMPTY);
+
+			assertTrue(result, result.contains("\"brief\":\"Herbstkonferenz ("));
+			assertTrue(result, result.contains("\"brief\":\"Datentag ("));
+		});
+	}
+
+	/** The sessions of the given event. */
+	private static List<TLObject> sessions(TLObject event) {
+		List<TLObject> result = new ArrayList<>();
+		for (Object session : (Collection<?>) event.tValueByName("sessions")) {
+			result.add((TLObject) session);
+		}
+		assertFalse("The fixture event has sessions.", result.isEmpty());
+		return result;
 	}
 
 	/**

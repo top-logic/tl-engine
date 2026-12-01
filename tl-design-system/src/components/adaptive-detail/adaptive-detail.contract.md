@@ -5,7 +5,7 @@ TopLogic garantiert Navigation und Fokus, nicht das Aussehen.
 
 ## Zustand
 
-`content`, `overlay`, `breadcrumb[{depth,label}]`. Der erste Eintrag heißt ohne Konfiguration „Übersicht“.
+`content`, `parked` (die Auswahl, die kompakt hinter dem Detail erhalten bleibt), `overlay`, `breadcrumb[{depth,label}]`. Der erste Eintrag heißt ohne Konfiguration „Übersicht“.
 
 ## Aktionen
 
@@ -25,5 +25,7 @@ TopLogic garantiert Navigation und Fokus, nicht das Aussehen.
 |---|---|
 | `tl-adaptive-detail` | Wurzel, Behälter und Anker des Drawers |
 | `tl-adaptive-detail__bar` | Leiste um `tl-breadcrumb`; die letzte Krume trägt `aria-current="page"`, `aria-label` aus `js.breadcrumb.label` |
-| `tl-adaptive-detail__content tl-region` | Inhalt: begrenzte Region, die ihren Inhalt auf die Höhe unter der Leiste hält; je Inhalt (Auswahl, Detail) ein eigenes Element, also eine eigene Scrollposition |
+| `tl-adaptive-detail__content` | Inhalt: eine Zelle unter der Leiste, in der die Regionen der Kinder übereinander liegen |
+| `tl-adaptive-detail__pane tl-region` | je Kind (Auswahl, Detail) eine begrenzte Region, die ihr Kind auf die Höhe unter der Leiste hält; je Kind eine eigene Scrollposition |
+| `data-tl-state~="covered"` | an der Region der Auswahl, die kompakt hinter dem Detail stehen bleibt: unsichtbar (`visibility: hidden`, damit weder sicht- noch fokussierbar) mit ihrem Layout, wie ein verdeckter Rahmen des Kachelstapels; zurück aus dem Detail zeigt sie sich unverändert, samt Scrollposition |
 | `tl-drawer--container` | der Detail-Drawer, im Behälter verankert |

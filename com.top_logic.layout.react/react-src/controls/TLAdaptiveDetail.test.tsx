@@ -99,33 +99,52 @@ function mountDetail(state: Record<string, unknown>): void {
   act(() => mount(DETAIL_ID, 'TLAdaptiveDetail', state, 'w', '/ctx'));
 }
 
-function contentArea(): HTMLElement {
-  return document.querySelector<HTMLElement>(`#${DETAIL_ID} > .tl-adaptive-detail__content`)!;
+function panes(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(`#${DETAIL_ID} > .tl-adaptive-detail__content > .tl-adaptive-detail__pane`)];
 }
+
+function paneOf(controlId: string): HTMLElement {
+  return document.getElementById(controlId)!.closest<HTMLElement>('.tl-adaptive-detail__pane')!;
+}
+
+const BREADCRUMB = [{ depth: 0, label: 'Overview' }, { depth: 1, label: LONG_LABEL }];
 
 describe('the content of an adaptive master-detail', () => {
   it('is a bounded region holding its content to the height below the breadcrumb', () => {
-    mountDetail({ content: content('selector'), overlay: null, breadcrumb: null });
+    mountDetail({ content: content('selector'), parked: null, overlay: null, breadcrumb: null });
 
-    const area = contentArea();
-    expect(area.classList).toContain('tl-region');
-    expect(area.querySelector('#selector')).not.toBeNull();
+    expect(panes()).toHaveLength(1);
+    expect(panes()[0].classList).toContain('tl-region');
+    expect(panes()[0].querySelector('#selector')).not.toBeNull();
   });
 
-  it('gives the detail an area of its own, not the scroll position of the selector', () => {
-    mountDetail({ content: content('selector'), overlay: null, breadcrumb: null });
-    const selectorArea = contentArea();
-    selectorArea.scrollTop = 1200;
+  it('gives the detail a region of its own and keeps the selector covered behind it, as the user left it', () => {
+    mountDetail({ content: content('selector'), parked: null, overlay: null, breadcrumb: null });
+    const selectorPane = paneOf('selector');
+    selectorPane.scrollTop = 1200;
 
-    act(() => sse.deliver(DETAIL_ID, {
-      content: content('detail'),
-      breadcrumb: [{ depth: 0, label: 'Overview' }, { depth: 1, label: LONG_LABEL }],
-    }));
+    act(() => sse.deliver(DETAIL_ID, { content: content('detail'), parked: content('selector'), breadcrumb: BREADCRUMB }));
 
-    const detailArea = contentArea();
-    expect(detailArea).not.toBe(selectorArea);
-    expect(detailArea.scrollTop).toBe(0);
-    expect(detailArea.querySelector('#detail')).not.toBeNull();
+    expect(panes()).toEqual([selectorPane, paneOf('detail')]);
+    expect(selectorPane.getAttribute('data-tl-state')).toBe('covered');
+    expect(paneOf('detail').getAttribute('data-tl-state')).toBeNull();
+    expect(paneOf('detail').scrollTop).toBe(0);
+  });
+
+  it('shows the kept selector again in the very element it had, with its scroll position', () => {
+    mountDetail({ content: content('selector'), parked: null, overlay: null, breadcrumb: null });
+    const selectorPane = paneOf('selector');
+    const selectorElement = document.getElementById('selector');
+    selectorPane.scrollTop = 1200;
+    act(() => sse.deliver(DETAIL_ID, { content: content('detail'), parked: content('selector'), breadcrumb: BREADCRUMB }));
+
+    act(() => sse.deliver(DETAIL_ID, { content: content('selector'), parked: null, breadcrumb: null }));
+
+    expect(panes()).toEqual([selectorPane]);
+    expect(document.getElementById('selector')).toBe(selectorElement);
+    expect(selectorPane.getAttribute('data-tl-state')).toBeNull();
+    expect(selectorPane.scrollTop).toBe(1200);
+    expect(document.getElementById('detail')).toBeNull();
   });
 });
 

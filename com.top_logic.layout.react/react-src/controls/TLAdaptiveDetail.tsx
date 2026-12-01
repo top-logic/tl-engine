@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, useFill, FillBarrier } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, useFill, FillBarrier, stateAttr } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { Breadcrumb } from './TLBreadcrumb';
 
@@ -11,9 +11,17 @@ interface Crumb {
   label: string;
 }
 
-/** Identifies the content area by the control it shows, so that another control gets an area of its own. */
-function contentKey(content: unknown): string {
-  return (content as { controlId?: string } | null)?.controlId ?? '';
+/** The region displaying the given child, identified by the child's control, hidden while the child is parked. */
+function region(control: unknown, isParked: boolean): React.ReactElement {
+  return (
+    <div
+      key={(control as { controlId?: string }).controlId ?? ''}
+      className="tl-adaptive-detail__pane tl-region"
+      data-tl-state={stateAttr(isParked && 'covered')}
+    >
+      <FillBarrier><TLChild control={control} /></FillBarrier>
+    </div>
+  );
 }
 
 /**
@@ -27,13 +35,19 @@ function contentKey(content: unknown): string {
  * breadcrumb of the design system; choosing a crumb sends a `navigate` command that clears the
  * selections from that level down.
  *
- * Always fills its container. The content area is a bounded region (tl-region) that ends the fill chain, exactly as a
- * pane of a split panel: it holds its content to the height left below the breadcrumb, so a panel taller than that
- * scrolls its own body. The area is created anew for every content, so the selector and the detail that replaces it
+ * Always fills its container. The content area holds a bounded region (tl-region) per child that ends the fill chain,
+ * exactly as a pane of a split panel: it holds its child to the height left below the breadcrumb, so a panel taller
+ * than that scrolls its own body. Each child has a region of its own, so the selector and the detail that replaces it
  * never share a scroll position.
+ *
+ * While the compact presentation displays the detail, the server keeps the selector as the `parked` child. Its region
+ * stays mounted in the same place, before the one of the detail, and is only hidden (`data-tl-state~="covered"`,
+ * `visibility: hidden`, which keeps its layout and with it every scroll position inside). When the selection is
+ * dropped, the same selector becomes the `content` again and shows as the user left it.
  *
  * State:
  * - content:    ChildDescriptor        - the active presentation control (split, selector, or detail)
+ * - parked:     ChildDescriptor | null - the selector kept hidden while the compact presentation shows the detail
  * - overlay:    ChildDescriptor | null - the part overlaying the content (the detail drawer)
  * - breadcrumb: Crumb[] | null         - the unified breadcrumb (compact, coordinator only)
  */
@@ -44,6 +58,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const fillClass = useFill(true);
 
   const content = state.content as unknown;
+  const parked = state.parked as unknown;
   const overlay = state.overlay as unknown;
   const crumbs = ((state.breadcrumb as Crumb[] | null) ?? []).map((crumb) => ({ id: String(crumb.depth), label: crumb.label }));
 
@@ -59,8 +74,11 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
           />
         </div>
       )}
-      <div key={contentKey(content)} className="tl-adaptive-detail__content tl-region">
-        <FillBarrier>{!!content && <TLChild control={content} />}</FillBarrier>
+      <div className="tl-adaptive-detail__content">
+        {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
+            element in the document would lose its scroll positions. */}
+        {!!parked && region(parked, true)}
+        {!!content && region(content, false)}
       </div>
       {overlay ? <TLChild control={overlay} /> : null}
     </div>

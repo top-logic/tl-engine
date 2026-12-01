@@ -39,7 +39,10 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -92,6 +95,13 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	private static TLObject annasChat;
 
+	/** An agent account, whose responsible person is {@link #cora}. */
+	private static Person robot;
+
+	private static Person cora;
+
+	private static TLObject robotsChat;
+
 	/** The windows of the test, each a conversation the commands are sent from. */
 	private final List<Window> _windows = new ArrayList<>();
 
@@ -117,6 +127,17 @@ public class TestChatPendingInteraction extends BasicTestCase {
 			anna = TestPerson.createPerson("anna-who-approves");
 			ben = TestPerson.createPerson("ben-who-may-not");
 			annasChat = ChatHistoryService.createSession("Annas Chat", anna);
+			robot = TestPerson.createPerson("robot-that-asks");
+			cora = TestPerson.createPerson("cora-who-is-responsible");
+			ThreadContext.inSystemContext(TestChatPendingInteraction.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					robot.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					robot.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, cora);
+					tx.commit();
+				}
+			});
+			robotsChat = ChatHistoryService.createSession("Robots Chat", robot);
+			HistoryUtils.updateSessionRevision();
 		}
 
 		_windowA = newWindow(anna);
@@ -144,6 +165,24 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		}
 		_windows.clear();
 		super.tearDown();
+	}
+
+	/**
+	 * The run of an agent account, for example of a scheduled task, is answered by the responsible
+	 * person of the account, from a window of her own, although she may only read the chat. Another
+	 * account may not answer it.
+	 */
+	public void testTheResponsiblePersonAnswersARunOfAnAgentAccount() throws Exception {
+		PendingInteractionRegistry.unregister(_taskId);
+		_run.setSessionId(robotsChat.tHandle().getObjectName().toExternalForm());
+		// As ChatProcessor registers a run: with the account the run acts as.
+		PendingInteractionRegistry.register(_taskId, robot, _windowA.tracker(), _run);
+
+		assertEquals(ChatControl.STATUS_IGNORED, respond(newWindow(ben), ben, "APPROVED"));
+		assertFalse(_waiting.isDone());
+
+		assertEquals(ChatControl.STATUS_OK, respond(newWindow(cora), cora, "APPROVED"));
+		assertEquals("APPROVED", answer());
 	}
 
 	/** The window that started the run can still answer it - the fix takes nothing away. */

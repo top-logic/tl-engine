@@ -149,6 +149,11 @@ public class TestAgentAccountSessionAccess extends BasicTestCase {
 		assertFalse(rights(successor).canRead(session));
 	}
 
+	/** What a run of the agent account asks is addressed to its responsible person. */
+	public void testTheResponsiblePersonIsAsked() {
+		assertEquals(responsible, question.getResponder());
+	}
+
 	private static void setResponsible(Person person) {
 		ThreadContext.inSystemContext(TestAgentAccountSessionAccess.class, () -> {
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {

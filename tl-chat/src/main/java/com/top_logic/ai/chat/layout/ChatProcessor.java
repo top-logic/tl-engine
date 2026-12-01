@@ -42,6 +42,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentResult;
@@ -243,9 +244,10 @@ public class ChatProcessor {
 		try {
 			// This run belongs to the account, not to the window it was started in: any window of
 			// theirs - a second tab, a reloaded page, a new login - may answer what it asks and may
-			// stop it, and both have to reach this state wherever the run is parked. Registered
-			// inside the scope whose finally drops it again, so a run that dies leaves nothing
-			// behind. See PendingInteractionRegistry.
+			// stop it, and both have to reach this state wherever the run is parked. For an agent
+			// account, which nobody signs in as, the windows of its responsible person answer.
+			// Registered inside the scope whose finally drops it again, so a run that dies leaves
+			// nothing behind. See PendingInteractionRegistry.
 			PendingInteractionRegistry.register(taskId, TLContext.currentUser(), taskTracker, state);
 
 			if (!state.isWake()) {
@@ -1167,7 +1169,8 @@ public class ChatProcessor {
 	 * A conversation can be open in more than one window - of its account, or of an account that may
 	 * read it - and each of them shows the turn while it is being written, not only the window the
 	 * message was sent from (issue #544). An approval the run waits for is shown only in the windows
-	 * of the run's account, which answers it. A window showing another chat is not addressed: with concurrent runs in different sessions, a
+	 * of the account that answers it: the run's account, or the responsible person of an agent
+	 * account, which nobody signs in as. A window showing another chat is not addressed: with concurrent runs in different sessions, a
 	 * background run's events would otherwise render into the wrong chat. Its progress is recovered
 	 * from the live log when the user switches back.
 	 * </p>
@@ -1191,6 +1194,7 @@ public class ChatProcessor {
 	public static AgentEventListener streamForwarder(TaskProgressTracker startedIn, ChatState chat,
 			Person owner, ConversationLogListener log) {
 		String sessionId = chat.sessionId();
+		Person responder = AgentAccounts.responderOf(owner);
 		return event -> {
 			if (event instanceof AgentEvent.RunCompleted completed) {
 				// Counted here, once, against the chat the run belongs to - not by each window that
@@ -1207,7 +1211,7 @@ public class ChatProcessor {
 			// What the run asks goes only to the account that answers it; everything else to whoever
 			// watches the conversation.
 			List<ChatEventHandler> targets = asksTheUser(event)
-				? ChatEventHandlerRegistry.findAnswerTargets(startedIn, owner, sessionId)
+				? ChatEventHandlerRegistry.findAnswerTargets(startedIn, responder, sessionId)
 				: ChatEventHandlerRegistry.findStreamTargets(startedIn, sessionId);
 			for (ChatEventHandler handler : targets) {
 				if (event instanceof AgentEvent.TextDelta delta) {

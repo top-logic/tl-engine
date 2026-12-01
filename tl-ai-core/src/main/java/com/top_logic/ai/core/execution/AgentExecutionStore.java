@@ -49,6 +49,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
@@ -1613,12 +1614,13 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			request.setPrompt(prompt);
 			request.setPayload(payload);
 			// The session owner is the person expected to respond (for chat sessions the
-			// chatting user); a session without an owner leaves the request open to any user.
+			// chatting user), and for an agent account, which nobody signs in as, its responsible
+			// person. A session without an owner leaves the request open to any user.
 			// Resolved here on the writer thread, whose fresh system interaction sees KB HEAD and
 			// thus the just-recorded execution/session — unlike the calling agent thread, whose
 			// view of the database need not include them.
 			AgentSession session = execution.getSession();
-			Person responder = session == null ? null : session.getOwner();
+			Person responder = session == null ? null : AgentAccounts.responderOf(session.getOwner());
 			if (responder != null) {
 				request.setResponder(responder);
 			}

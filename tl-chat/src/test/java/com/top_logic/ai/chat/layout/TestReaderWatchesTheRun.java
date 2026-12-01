@@ -225,6 +225,33 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	}
 
 	/**
+	 * What a run of an agent account asks goes to the windows of the responsible person of the
+	 * account, who reads its chat: nobody signs in as an agent account.
+	 */
+	public void testTheResponsiblePersonIsAskedWhatARunOfAnAgentAccountAsks() throws Exception {
+		TaskProgressTracker robotsWindow = new TaskProgressTracker();
+		assertTrue(robotsWindow.setActiveSessionId(robotsChat, robot));
+		TaskProgressTracker corasWindow = new TaskProgressTracker();
+		assertTrue("The responsible person opens the chat of the agent account.",
+			corasWindow.setActiveSessionId(robotsChat, cora));
+
+		Recorder coras = new Recorder(corasWindow, cora);
+		ChatEventHandlerRegistry.register(coras);
+		try {
+			ConversationLogListener log = new ConversationLogListener(new ConversationLog());
+			var forwarder = ChatProcessor.streamForwarder(robotsWindow,
+				robotsWindow.getSessionManager().getChatState(robotsChat), robot, log);
+			String requestId = UUID.randomUUID().toString();
+			forwarder.onEvent(new AgentEvent.ApprovalRequired("run-1", 1, Instant.now(), "call-1", requestId,
+				"object-edit.updateObject", "{}", "Writes an object.", Duration.ofMinutes(5)));
+		} finally {
+			ChatEventHandlerRegistry.unregister(coras);
+		}
+
+		assertEquals(List.of("ApprovalRequired"), coras.seen());
+	}
+
+	/**
 	 * The reader's window is not registered to answer what a subagent of the chat asks, and wakes no
 	 * lead turn: it only watches.
 	 */

@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
@@ -49,8 +50,9 @@ import com.top_logic.ai.core.session.ConversationLogListener;
  *
  * <p>
  * The register is process-wide and keyed by the run's task id, and every entry names the
- * <em>account</em> the run belongs to. That account is the whole access rule: both lookups answer
- * only for that account, so another account naming the same request or the same chat is told
+ * <em>account</em> that answers the run: the account the run belongs to, or the responsible person
+ * of an agent account, which nobody signs in as. That account is the whole access rule: both lookups
+ * answer only for that account, so another account naming the same request or the same chat is told
  * exactly what it is told about one that does not exist - nothing.
  * </p>
  *
@@ -184,25 +186,31 @@ public final class PendingInteractionRegistry {
 	}
 
 	/**
-	 * Announces a run that the given account may answer and stop from any of its windows.
+	 * Announces a run that its responder may answer and stop from any of its windows.
 	 *
 	 * <p>
-	 * A no-op when the responder is unknown: a run nobody is named as the owner of must not become
+	 * The responder is the account the run acts as, or the responsible person of an agent account
+	 * ({@link AgentAccounts#responderOf(Person)}): nobody signs in as an agent account.
+	 * </p>
+	 *
+	 * <p>
+	 * A no-op when the account is unknown: a run nobody is named as the owner of must not become
 	 * answerable and stoppable by everybody. Such a run keeps the behaviour it had before this
 	 * register existed - only the window it runs in reaches it.
 	 * </p>
 	 *
 	 * @param taskId
 	 *        The run's task id; must not be <code>null</code>.
-	 * @param responder
-	 *        The account the run is waiting on; may be <code>null</code>.
+	 * @param account
+	 *        The account the run acts as; may be <code>null</code>.
 	 * @param tracker
 	 *        The tracker of the window the run was started in.
 	 * @param state
 	 *        The run's processing state.
 	 */
-	public static void register(String taskId, Person responder, TaskProgressTracker tracker,
+	public static void register(String taskId, Person account, TaskProgressTracker tracker,
 			AIProcessingState state) {
+		Person responder = AgentAccounts.responderOf(account);
 		if (taskId == null || responder == null || tracker == null || state == null) {
 			if (taskId != null && responder == null) {
 				Logger.info("Run " + taskId + " has no responder; its approvals and questions can be "
@@ -318,22 +326,25 @@ public final class PendingInteractionRegistry {
 
 	/**
 	 * Registers each job of a chat's subagent registry while it works, so that what it asks can be
-	 * shown and answered after the turn that started it has ended.
+	 * shown to and answered by the responder of the account after the turn that started it has
+	 * ended.
 	 *
 	 * <p>
-	 * A listener that does nothing when the responder is unknown, for the reason
-	 * {@link #register} gives.
+	 * A listener that does nothing when the account is unknown, for the reason {@link #register}
+	 * gives.
 	 * </p>
 	 *
-	 * @param responder
-	 *        The account the subagents work for; may be <code>null</code>.
+	 * @param account
+	 *        The account the subagents work for; may be <code>null</code>. Its responder answers, see
+	 *        {@link #register}.
 	 * @param tracker
 	 *        The window whose run starts them.
 	 * @param sessionId
 	 *        The chat the run belongs to.
 	 */
-	public static SubagentJobRegistry.Listener subagentListener(Person responder,
+	public static SubagentJobRegistry.Listener subagentListener(Person account,
 			TaskProgressTracker tracker, String sessionId) {
+		Person responder = AgentAccounts.responderOf(account);
 		if (responder == null || tracker == null) {
 			return SubagentJobRegistry.Listener.NONE;
 		}

@@ -60,7 +60,9 @@ import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -339,7 +341,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/**
 	 * Command that answers an approval or a question a run of the account waits for, whichever of
-	 * the account's windows started the run (#393).
+	 * the account's windows started the run (#393). The run of an agent account is answered by the
+	 * responsible person of the account, who reads its chat.
 	 *
 	 * <p>
 	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link
@@ -1017,7 +1020,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public ChatStatusReply respond(Map<String, Object> args) {
 		Person person = actingPerson();
 		String requestId = stringArg(args, ARG_REQUEST_ID);
-		String refused = writeRefusal(chatOfRequest(person, requestId), person);
+		String refused = answerRefusal(chatOfRequest(person, requestId), person);
 		if (refused != null) {
 			return statusReply(refused);
 		}
@@ -1509,6 +1512,26 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return STATUS_FORBIDDEN;
 		}
 		return STATUS_NOT_FOUND;
+	}
+
+	/**
+	 * What an answer to a request of a run in the given chat answers, <code>null</code> when it may
+	 * go ahead.
+	 *
+	 * <p>
+	 * An answer changes the chat, so it needs what {@link #writeRefusal(String, Person)} asks. The
+	 * exception is the responsible person of an agent account: nobody signs in as an agent account,
+	 * so she answers the runs of the account, and she may read its chat but not write it.
+	 * </p>
+	 */
+	private String answerRefusal(String sessionId, Person person) {
+		TLObject session = sessionId == null ? null : ChatHistoryService.findAnySessionById(sessionId);
+		if (session instanceof AgentSession chat && chat.getOwner() != null && chat.getOwner().isAgentAccount()
+			&& person != null && person.equals(AgentAccounts.responderOf(chat.getOwner()))
+			&& ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.READ)) {
+			return null;
+		}
+		return writeRefusal(sessionId, person);
 	}
 
 	/** Whether the given session, if there is one, may be written in this control. */

@@ -5,8 +5,8 @@
 	(META-INF/tl-docs/**/*.md in their jars), as a tree of chapters and articles. A search input
 	narrows the tree to the articles containing every word typed; the selected entry is displayed
 	beside the tree, titled with the file it comes from (module and class path), by which it is
-	found in the sources; the title of the entry is the heading of its text. A link of an article to
-	another one selects that one.
+	found in the sources; the title of the entry is the heading of its text, its images are files of
+	the documentation. A link of an article to another one selects that one.
 	
 	The selected entry is part of the address of the window, so each change of it is a step in the
 	history of the window: the Back command (or the back button of a browser window) returns to the
@@ -17,17 +17,17 @@
 		<channel name="search"/>
 		<channel name="doc"/>
 		<derived-channel name="docHtml"
-			expr="devDocsHtml($doc)"
+			expr="docsHtml($doc)"
 			inputs="doc"
 		/>
 		<derived-channel name="docSource"
-			expr="devDocsSource($doc)"
+			expr="docsSource($doc)"
 			inputs="doc"
 		/>
 		<derived-channel name="docKey"
-			expr="devDocsRouteKey($doc)"
+			expr="docsRouteKey($doc)"
 			inputs="doc"
-			reverse="devDocsByRouteKey($value)"
+			reverse="docsByRouteKey($value, docsDevRoot())"
 		/>
 	</channels>
 	<param-bindings>
@@ -61,9 +61,9 @@
 					<inputs>
 						<input channel="search"/>
 					</inputs>
-					<root>devDocsRoot()</root>
-					<children>devDocsChildren($node, $search)</children>
-					<parents>devDocsParent($node)</parents>
+					<root>docsDevRoot()</root>
+					<children>docsChildren($node, $search)</children>
+					<parents>docsParent($node)</parents>
 				</tree>
 			</panel>
 		</selector>
@@ -88,9 +88,13 @@
 						<history-back/>
 					</generic-command>
 				</commands>
-				<html input="docHtml">
+				<html
+					input="docHtml"
+					inputs="doc"
+				>
+					<resource>docsResource($doc, $key)</resource>
 					<on-link class="com.top_logic.layout.view.command.GenericViewCommand">
-						<execute-script function="devDocsGet($link)">
+						<execute-script function="docsGet($link, docsDevRoot())">
 							<with-result>
 								<write-channel name="doc"/>
 							</with-result>

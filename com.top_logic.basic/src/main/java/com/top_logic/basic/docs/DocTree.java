@@ -19,7 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -486,7 +485,7 @@ public final class DocTree {
 	/**
 	 * Renders a chapter or an article as HTML without resources.
 	 *
-	 * @see #toHtml(DocNode, String, Function)
+	 * @see #toHtml(DocNode, String, String)
 	 */
 	public String toHtml(DocNode node, String linkAttribute) {
 		return toHtml(node, linkAttribute, null);
@@ -494,7 +493,7 @@ public final class DocTree {
 
 	/**
 	 * Renders a chapter or an article of this tree as HTML: its text as
-	 * {@link #toHtml(String, DocNode, String, Function)} renders it, followed for a chapter by the
+	 * {@link #toHtml(String, DocNode, String, String)} renders it, followed for a chapter by the
 	 * list of its entries, each with its section number, its title linking to it and its
 	 * description. A chapter without text is introduced by its title.
 	 *
@@ -503,15 +502,16 @@ public final class DocTree {
 	 * @param linkAttribute
 	 *        The attribute a link to an article carries the article name and section in, for the
 	 *        display that follows such links.
-	 * @param resourceUrl
-	 *        The URL of a resource of the tree, by its path as {@link #resolve(DocNode, String)}
-	 *        gives it; {@code null} to display links to resources as text and to leave out images
-	 *        of the tree.
+	 * @param resourceAttribute
+	 *        The attribute a link or an image of a resource of the tree carries the path of the
+	 *        resource in, as {@link #resolve(DocNode, String)} gives it, for the display that serves
+	 *        the resource and gives the link or image its URL; {@code null} to display links to
+	 *        resources as text and to leave out images of the tree.
 	 */
-	public String toHtml(DocNode node, String linkAttribute, Function<String, String> resourceUrl) {
+	public String toHtml(DocNode node, String linkAttribute, String resourceAttribute) {
 		StringBuilder html = new StringBuilder();
 		if (node.getText() != null) {
-			html.append(toHtml(node.getText(), node, linkAttribute, resourceUrl));
+			html.append(toHtml(node.getText(), node, linkAttribute, resourceAttribute));
 		} else {
 			html.append("<h1>").append(TagUtil.encodeXML(node.getTitle())).append("</h1>\n");
 		}
@@ -539,8 +539,9 @@ public final class DocTree {
 	 * carries an anchor, so a link to a section of the article ({@code #section}) works. A link to
 	 * an article of this tree ({@code doc:view-layer/basics#spacing-model} or a relative
 	 * {@code basics.md#spacing-model}) carries the article name and section in the given link
-	 * attribute and the section in its target. A relative link to another file of the tree and the
-	 * source of a relative image lead to the URL the given function gives for the resource. A link
+	 * attribute and the section in its target. A relative link to another file of the tree and a
+	 * relative image carry the path of the resource in the given resource attribute and no URL of
+	 * their own; the display serving the resource gives them its URL. A link
 	 * to an article or file the tree does not contain, and a link to a file outside of it, are
 	 * displayed as text, since they lead nowhere in the application; such an image is left without
 	 * source. A link to a page outside the tree opens in a window of its own. An article with
@@ -555,21 +556,21 @@ public final class DocTree {
 	 * @param linkAttribute
 	 *        The attribute a link to an article carries the article name and section in, for the
 	 *        display that follows such links.
-	 * @param resourceUrl
-	 *        The URL of a resource of the tree, by its path as {@link #resolve(DocNode, String)}
-	 *        gives it; {@code null} to display links to resources as text and to leave out images
-	 *        of the tree.
+	 * @param resourceAttribute
+	 *        The attribute a link or an image of a resource of the tree carries the path of the
+	 *        resource in, as {@link #resolve(DocNode, String)} gives it, for the display that serves
+	 *        the resource and gives the link or image its URL; {@code null} to display links to
+	 *        resources as text and to leave out images of the tree.
 	 */
-	public String toHtml(String markdown, DocNode page, String linkAttribute,
-			Function<String, String> resourceUrl) {
+	public String toHtml(String markdown, DocNode page, String linkAttribute, String resourceAttribute) {
 		HtmlRenderer renderer = HtmlRenderer.builder()
 			.extensions(EXTENSIONS)
 			.escapeHtml(true)
 			.attributeProviderFactory(context -> (node, tagName, attributes) -> {
 				if (node instanceof Link link) {
-					linkAttributes(page, link.getDestination(), attributes, linkAttribute, resourceUrl);
+					linkAttributes(page, link.getDestination(), attributes, linkAttribute, resourceAttribute);
 				} else if (node instanceof Image image) {
-					imageAttributes(page, image.getDestination(), attributes, resourceUrl);
+					imageAttributes(page, image.getDestination(), attributes, resourceAttribute);
 				}
 			})
 			.build();
@@ -577,7 +578,7 @@ public final class DocTree {
 	}
 
 	private void linkAttributes(DocNode page, String href, Map<String, String> attributes, String linkAttribute,
-			Function<String, String> resourceUrl) {
+			String resourceAttribute) {
 		String articleTarget = null;
 		if (href.startsWith(LINK_SCHEME)) {
 			if (find(href) != null) {
@@ -593,11 +594,10 @@ public final class DocTree {
 		} else if (href.startsWith(LINK_SCHEME)) {
 			attributes.remove(HREF);
 		} else if (isRelative(href)) {
-			String url = resourceUrl(page, href, resourceUrl);
-			if (url == null) {
-				attributes.remove(HREF);
-			} else {
-				attributes.put(HREF, url);
+			String path = resourcePath(page, href, resourceAttribute);
+			attributes.remove(HREF);
+			if (path != null) {
+				attributes.put(resourceAttribute, path);
 				attributes.put(TARGET, TARGET_NEW_WINDOW);
 				attributes.put(REL, REL_DETACHED);
 			}
@@ -611,25 +611,27 @@ public final class DocTree {
 	}
 
 	private void imageAttributes(DocNode page, String src, Map<String, String> attributes,
-			Function<String, String> resourceUrl) {
+			String resourceAttribute) {
 		if (isRelative(src)) {
-			String url = resourceUrl(page, src, resourceUrl);
-			if (url == null) {
-				attributes.remove(SRC);
-			} else {
-				attributes.put(SRC, url);
+			String path = resourcePath(page, src, resourceAttribute);
+			attributes.remove(SRC);
+			if (path != null) {
+				attributes.put(resourceAttribute, path);
 			}
 		} else if (!isWebUrl(src)) {
 			attributes.remove(SRC);
 		}
 	}
 
-	private String resourceUrl(DocNode page, String target, Function<String, String> resourceUrl) {
-		if (resourceUrl == null) {
+	/**
+	 * The path of the resource the given relative target names, {@code null} if resources are not
+	 * displayed or the tree has no such resource.
+	 */
+	private String resourcePath(DocNode page, String target, String resourceAttribute) {
+		if (resourceAttribute == null) {
 			return null;
 		}
-		String path = resolve(page, target);
-		return path == null ? null : resourceUrl.apply(path);
+		return resolve(page, target);
 	}
 
 	/**

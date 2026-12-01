@@ -86,6 +86,7 @@ Every script of the view layer sees the values of its inputs (the `inputs` or `i
 | `<calendar>` event `start`, `end`, `all-day`, `title`, `tooltip`, `category`, `color`, `movable`, `resizable` | `entry` | `entry-as` on the calendar |
 | `<calendar>` `on-move` / `on-resize` / `on-create` | `entry`, `start`, `end` / `entry`, `end` / `start`, `end`, `allDay`, `title` | `entry-as` on the calendar |
 | `<dynamic-steps>` `label`, `icon`, `auto-advance` | `step` | `step-as` on the dynamic steps |
+| `<html>` `<resource>` | `key` (the key of the requested resource) | — |
 | `<frame>` `<param>` `expr` / `reverse` | the parameter value, named like the parameter (`param` without a `name`) / `value` (the text of the URL) | `name` of the param |
 | chart `<tooltips>` `expr` | `element` (the data point) | `as` on the tooltip |
 | `<flow-diagram>` `createChart` | one variable per entry of `handlers`, named by its key | — |

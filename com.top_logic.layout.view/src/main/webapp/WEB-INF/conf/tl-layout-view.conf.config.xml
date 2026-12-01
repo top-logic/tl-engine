@@ -70,14 +70,14 @@
 			</instance>
 		</config>
 		<!--
-			The entries of the developer documentation, shown in its documentation window, and the
+			The entries of a documentation (the developer documentation, the help), and the
 			permissions offered for a new access token.
 		-->
 		<config service-class="com.top_logic.layout.provider.LabelProviderService">
 			<instance>
 				<label-providers>
 					<provider
-						implementation="com.top_logic.layout.view.docs.DevDocResourceProvider"
+						implementation="com.top_logic.layout.view.docs.DocResourceProvider"
 						kind="CODE"
 						type="com.top_logic.basic.docs.DocNode"
 					/>

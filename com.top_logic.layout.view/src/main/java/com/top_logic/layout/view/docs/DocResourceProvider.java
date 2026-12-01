@@ -14,20 +14,20 @@ import com.top_logic.mig.html.DefaultResourceProvider;
  * Displays a {@link DocNode} by its section number and title, with its description as tooltip and an
  * icon telling a chapter from an article.
  */
-public class DevDocResourceProvider extends DefaultResourceProvider {
+public class DocResourceProvider extends DefaultResourceProvider {
 
-	/** Singleton {@link DevDocResourceProvider} instance. */
+	/** Singleton {@link DocResourceProvider} instance. */
 	@SuppressWarnings("hiding")
-	public static final DevDocResourceProvider INSTANCE = new DevDocResourceProvider();
+	public static final DocResourceProvider INSTANCE = new DocResourceProvider();
 
 	private static final ThemeImage CHAPTER_ICON = ThemeImage.icon("css:bi bi-journal-bookmark");
 
 	private static final ThemeImage ARTICLE_ICON = ThemeImage.icon("css:bi bi-file-earmark-text");
 
 	/**
-	 * Creates a {@link DevDocResourceProvider}.
+	 * Creates a {@link DocResourceProvider}.
 	 */
-	protected DevDocResourceProvider() {
+	protected DocResourceProvider() {
 		super();
 	}
 

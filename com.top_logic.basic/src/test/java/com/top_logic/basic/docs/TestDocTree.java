@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.function.Function;
 
 import junit.framework.TestCase;
 
@@ -34,7 +33,7 @@ public class TestDocTree extends TestCase {
 
 	private static final String DE = HELP + "de/";
 
-	private static final Function<String, String> RESOURCE_URL = path -> "/data?key=" + path;
+	private static final String RESOURCE_ATTRIBUTE = "data-tl-resource";
 
 	private Path _dir;
 
@@ -122,11 +121,11 @@ public class TestDocTree extends TestCase {
 		DocTree tree = DocTree.load(List.of(source(EN)));
 		DocNode tables = tree.find("views/tables");
 
-		String html = tree.toHtml(tables, LINK_ATTRIBUTE, RESOURCE_URL);
-		assertTrue(html, html.contains("<img src=\"/data?key=views/shot.png\" alt=\"Table\" />"));
+		String html = tree.toHtml(tables, LINK_ATTRIBUTE, RESOURCE_ATTRIBUTE);
+		assertTrue(html, html.contains("<img alt=\"Table\" data-tl-resource=\"views/shot.png\" />"));
 		assertTrue(html, html.contains("<img alt=\"None\" />"));
 		assertTrue(html, html.contains("<img src=\"https://top-logic.com/logo.png\" alt=\"Web\" />"));
-		assertTrue(html, html.contains("<a href=\"/data?key=views/files/report one.pdf\" target=\"_blank\" "
+		assertTrue(html, html.contains("<a data-tl-resource=\"views/files/report one.pdf\" target=\"_blank\" "
 			+ "rel=\"noopener noreferrer\">report</a>"));
 		assertTrue(html, html.contains("<a>up</a>"));
 		assertTrue(html, html.contains("<a href=\"#fill\" data-tl-link=\"views/basics#fill\">basics</a>"));

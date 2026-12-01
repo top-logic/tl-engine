@@ -278,10 +278,10 @@ public final class ExecutionRecorder implements AgentEventListener {
 	}
 
 	/**
-	 * Writes the run's environment block onto the execution row.
+	 * Writes the run's instructions by subject type and its environment block onto the execution row.
 	 *
 	 * <p>
-	 * A failure here is logged and dropped: the block is what an administrator reads afterwards, and
+	 * A failure here is logged and dropped: the text is what an administrator reads afterwards, and
 	 * losing it is never a reason to fail the run the user is waiting for.
 	 * </p>
 	 */

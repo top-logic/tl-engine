@@ -81,6 +81,11 @@ public interface UserMemoryBase extends com.top_logic.model.TLObject {
 	String TEXT_ATTR = "text";
 
 	/**
+	 * Name of the table storing {@link #USER_MEMORY_TYPE} objects.
+	 */
+	String TABLE_NAME = "UserMemory";
+
+	/**
 	 * Getter for part {@link #CREATED_AT_ATTR}.
 	 */
 	default java.util.Date getCreatedAt() {

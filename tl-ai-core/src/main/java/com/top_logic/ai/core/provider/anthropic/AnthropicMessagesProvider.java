@@ -81,7 +81,7 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 
 	/** Creates an {@link AnthropicMessagesProvider}. */
 	public AnthropicMessagesProvider(CredentialProvider credentials, String baseUrl, String apiVersion) {
-		this(credentials, baseUrl, apiVersion, defaultHttpClient());
+		this(credentials, baseUrl, apiVersion, defaultHttpClient(credentials));
 	}
 
 	/** Creates an {@link AnthropicMessagesProvider}. */
@@ -102,7 +102,7 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 	public AnthropicMessagesProvider(CredentialProvider credentials, String baseUrl, String apiVersion,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders,
 			String catalogProviderId) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, baseUrl, defaultHttpClient(credentials, connectTimeoutSeconds),
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 		_apiVersion = Objects.requireNonNull(apiVersion, "API version must not be null.");
 		_catalogProviderId = catalogProviderId;

@@ -58,8 +58,9 @@ public class MCPTransportServlet extends HttpServlet {
 	 */
 	static final String SERVICE_DISABLED_MESSAGE =
 		"MCP server not available: MCPServerService is not started. This endpoint is off by default,"
-			+ " because publishing it is a deployment decision; enable the module"
-			+ " com.top_logic.ai.mcp.server.MCPServerService$Module to switch it on, and configure an"
+			+ " because publishing it is a deployment decision; set the environment variable"
+			+ " tl_mcp_server_enabled=true (the module com.top_logic.ai.mcp.server.MCPServerService$Module)"
+			+ " to switch it on, and configure an"
 			+ " authentication for it - it serves no request it cannot attribute to an account. See"
 			+ " the article ai/security/mcp-endpoint in the developer documentation.";
 

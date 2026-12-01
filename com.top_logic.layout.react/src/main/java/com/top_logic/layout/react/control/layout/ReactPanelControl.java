@@ -144,6 +144,12 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 
 	private final ReactToolbarControl _buttonBar;
 
+	/**
+	 * Whether the panel can be {@link ExpansionState#MINIMIZED minimized}, i.e. offers the
+	 * minimize button.
+	 */
+	private final boolean _canMinimize;
+
 	private ExpansionState _expansionState = ExpansionState.NORMALIZED;
 
 	private CollapseContainer _container;
@@ -183,6 +189,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		_child = child;
 		_toolbar = toolbar;
 		_buttonBar = buttonBar;
+		_canMinimize = showMinimize;
 
 		setTitle(title);
 		setExpansionState(_expansionState);
@@ -342,15 +349,25 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	}
 
 	/**
-	 * Sets the container of this panel; a panel the container lays out as collapsed is
-	 * {@link ExpansionState#MINIMIZED minimized} to its header.
+	 * Sets the container of this panel.
+	 *
+	 * <p>
+	 * A panel the container lays out as collapsed is {@link ExpansionState#MINIMIZED minimized} to
+	 * its header. A panel without minimize button cannot be restored from that state, so it stays
+	 * open and reports itself {@link CollapseContainer#expanded() expanded} to the container
+	 * instead.
+	 * </p>
 	 */
 	@Override
 	public void setCollapseContainer(CollapseContainer container) {
 		_container = container;
 		if (container != null && container.isCollapsed()) {
-			setExpansionState(ExpansionState.MINIMIZED);
-			container.collapsed(COLLAPSED_SIZE);
+			if (_canMinimize) {
+				setExpansionState(ExpansionState.MINIMIZED);
+				container.collapsed(COLLAPSED_SIZE);
+			} else {
+				container.expanded();
+			}
 		}
 	}
 
@@ -382,13 +399,17 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	/**
 	 * Handles the toggleMinimize command sent by the React client when the minimize button is
 	 * clicked.
+	 *
+	 * <p>
+	 * A panel without minimize button is not minimized.
+	 * </p>
 	 */
 	@ReactCommandHandler(value = "toggleMinimize", technical = true)
 	void handleToggleMinimize() {
 		boolean wasMinimized = _expansionState == ExpansionState.MINIMIZED;
 		boolean collapsed = !wasMinimized;
 
-		if (collapsed && _container != null && !_container.canCollapse()) {
+		if (collapsed && (!_canMinimize || (_container != null && !_container.canCollapse()))) {
 			return;
 		}
 

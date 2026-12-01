@@ -17,6 +17,7 @@ import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
@@ -238,7 +239,7 @@ public class AskUserTool {
 				e, AskUserTool.class);
 			InteractionRecorder.resolve(interactionId,
 				AgentExecutionStore.InteractionState.CANCELLED, "error: " + e.getMessage());
-			return "error: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+			return "error: " + ExceptionUtil.reason(e);
 		} finally {
 			cancelHook.close();
 		}

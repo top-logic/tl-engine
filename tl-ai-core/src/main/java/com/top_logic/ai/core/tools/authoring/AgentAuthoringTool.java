@@ -21,10 +21,10 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
@@ -667,13 +667,7 @@ public class AgentAuthoringTool {
 
 	/** The translated messages of the given failure and of its causes, outermost first. */
 	private static String sentences(Throwable failure) {
-		List<String> sentences = new ArrayList<>();
-		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-			if (cause instanceof I18NFailure i18n) {
-				sentences.add(Resources.getInstance().getString(i18n.getErrorKey()));
-			}
-		}
-		return String.join(" ", sentences);
+		return Resources.getInstance().getString(ExceptionUtil.reasonsKey(failure));
 	}
 
 	/** Refuses unless the run may change the given record. */

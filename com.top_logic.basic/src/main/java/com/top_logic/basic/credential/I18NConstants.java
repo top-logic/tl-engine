@@ -39,6 +39,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SECRET_FILE_EMPTY__PATH;
 
 	/**
+	 * @en The secret with user name and password for basic authentication contains no ":"
+	 *     separating the user name from the password.
+	 */
+	public static ResKey ERROR_USER_PASSWORD_SECRET_WITHOUT_SEPARATOR;
+
+	/**
 	 * @en No secret has been configured.
 	 */
 	public static ResKey ERROR_SECRET_NOT_CONFIGURED;

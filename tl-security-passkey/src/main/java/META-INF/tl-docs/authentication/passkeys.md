@@ -1,5 +1,5 @@
 ---
-description: Read before letting users of a React application log in with passkeys (WebAuthn) - the module tl-security-passkey, the relying party taken from the public address %HOST% (variable tl_host) and the PasskeyService options usage (login or second-factor, PasskeyUsage) / rp-id / origins / rp-name / user-verification / timeout, passkeys not set up and the origin check of the page, the Signal API calls removing orphaned passkeys from the authenticator, the refusal categories (PasskeyRefusedException) and what is logged, the model type tl.security.passkey:Passkey and the reference tl.accounts:Person#passkeys, the passwordless login button and the passkey as second factor (PasskeySecondFactor, passkey-verify.view.xml, passkey-enroll.view.xml), the view elements <passkey-login>, <passkey-registration> (account, auto-start, complete-login, <on-success>) and <if-passkey-usage>, the passkeys in the settings (passkey-list.view.xml, the section passkey-login-section or the block passkeys) and the account administration, <delete-passkey/> and its last-factor rule, the TL-Script function passkeyMayUse, the interplay with MfaRequirement, and testing with a virtual authenticator.
+description: Read before letting users of a React application log in with passkeys (WebAuthn) - the module tl-security-passkey, the relying party taken from the public address %HOST% (variable tl_host) and the PasskeyService options usage (login or second-factor, PasskeyUsage) / rp-id / origins / rp-name / user-verification / timeout, passkeys not set up and the origin check of the page, the Signal API calls removing orphaned passkeys from the authenticator, the refusal categories (PasskeyRefusedException) and what is logged, the model type tl.security.passkey:Passkey and the reference tl.accounts:Person#passkeys, the passwordless login button and the passkey as second factor (PasskeySecondFactor, passkey-verify.view.xml, passkey-enroll.view.xml), the view elements <passkey-login>, <passkey-registration> (account, auto-start, complete-login, <on-success>) and <if-passkey-usage>, the passkeys in the settings (passkey-list.view.xml, the section passkey-login-section or the block passkeys) and the account administration, confirming the identity with a passkey in <verify-identity> (PasskeyIdentityFactor, PasskeyService.startIdentityConfirmation), <delete-passkey/> and its last-factor rule, the TL-Script function passkeyMayUse, the interplay with MfaRequirement, and testing with a virtual authenticator.
 order: 15
 ---
 
@@ -297,9 +297,10 @@ can address and place it.
   to the channel `account`): an `<object-list>` of the passkeys of the account
   (`passkey-item.view.xml`: name, creation and last use, rename via `passkey-rename.view.xml`,
   delete) and "Add passkey", visible for `passkeyMayUse($account)`. Adding
-  and deleting ask for the password first (`<verify-identity/>`); adding then opens
-  `passkey-add.view.xml`, because the browser asks the authenticator only in answer to a click and
-  the click that opened the dialog was spent on the password. The overlay adds
+  and deleting ask the user to confirm their identity first (`<verify-identity/>`, see
+  [Confirming the identity with a passkey](#confirming-the-identity-with-a-passkey)); adding then
+  opens `passkey-add.view.xml`, because the browser asks the authenticator only in answer to a click
+  and the click that opened the dialog was spent on the confirmation. The overlay adds
   `tl.security.passkey:Passkey` to the `observed-types` of the channel `secondFactors`, so the
   status line of the tab follows added and deleted passkeys.
 - **Account administration**: the overlay of `admin/access-control/accounts.view.xml` adds a panel
@@ -307,6 +308,22 @@ can address and place it.
   of the selected account and a delete command with `<delete-object/>`. An administrator may delete
   every passkey; a `required` account that loses its last second factor sets a new one up at its
   next login.
+
+### Confirming the identity with a passkey
+
+The module contributes the factor `passkey` (`PasskeyIdentityFactor`) to the
+`IdentityFactorsConfig` of `<verify-identity>` (in `autoconf/login.passkey.config.xml`). The dialog
+of `<verify-identity>` offers it as the button "Use passkey" beside the password and the external
+sign-ins, whenever passkeys are set up (`PasskeyService.isAvailable()`) and the session's account has
+a passkey - under both usages. An account without a password (e.g. one that only logs in with
+passkeys) is never asked for one: it confirms with its passkey.
+
+The button opens a dialog whose ceremony the browser starts at once
+(`PasskeyAuthentication.identityConfirmation`, `PasskeyService.startIdentityConfirmation`): only a
+passkey of the session's account is offered and accepted (a passkey of another account is refused
+as `OTHER_ACCOUNT`), and the authenticator must verify its user, whatever `user-verification`
+configures - in a running session, the possession of the authenticator alone proves nothing. A
+refused passkey leaves the dialog open; cancelling it returns to the choice of `<verify-identity>`.
 
 ### The last-factor rule: `<delete-passkey/>`
 

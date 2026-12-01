@@ -29,6 +29,8 @@ public final class ContextMenuContribution {
 
 	private final String _label;
 
+	private final MenuPage _page;
+
 	/**
 	 * Creates a {@link ContextMenuContribution} without a heading.
 	 *
@@ -54,9 +56,29 @@ public final class ContextMenuContribution {
 	 */
 	public ContextMenuContribution(Consumer<Object> setTarget, Collection<? extends CommandModel> commands,
 			String label) {
+		this(setTarget, commands, label, null);
+	}
+
+	/**
+	 * Creates a {@link ContextMenuContribution} shown on a page of the menu.
+	 *
+	 * @param setTarget
+	 *        Sink that publishes the target object for the contributed commands.
+	 * @param commands
+	 *        The commands to contribute. Copied defensively.
+	 * @param label
+	 *        The heading the menu shows above this contribution's entries, or {@code null} for
+	 *        none. Already resolved for the session the menu is built for.
+	 * @param page
+	 *        The page the entries are shown on, or {@code null} for the first level of the menu.
+	 *        Contributions that share a page must follow each other.
+	 */
+	public ContextMenuContribution(Consumer<Object> setTarget, Collection<? extends CommandModel> commands,
+			String label, MenuPage page) {
 		_setTarget = setTarget;
 		_commands = Collections.unmodifiableList(new ArrayList<>(commands));
 		_label = label;
+		_page = page;
 	}
 
 	/**
@@ -76,6 +98,13 @@ public final class ContextMenuContribution {
 	 */
 	public String label() {
 		return _label;
+	}
+
+	/**
+	 * The page the entries are shown on, or {@code null} for the first level of the menu.
+	 */
+	public MenuPage page() {
+		return _page;
 	}
 
 	/**

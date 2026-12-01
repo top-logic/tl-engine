@@ -1,5 +1,5 @@
 ---
-description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of LLM providers, web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, CredentialProvider.create, RequestAuthentication, 401 handling.
+description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of LLM providers, web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, BasicCredentials with user name and password in one secret (user:password, BasicCredentials.userPasswordSecret), an access token of a token provider as secret (SecretSource) e.g. as basic authentication password (x-access-token), CredentialProvider.create, RequestAuthentication, 401 handling (invalidate).
 order: 20
 ---
 
@@ -38,6 +38,18 @@ HTTP basic authentication (RFC 7617) with a user name and a password:
 	<password name="SERVICE_PASSWORD"/>
 </credentials>
 ```
+
+Without `user`, the password secret holds user name and password together in the form `<user>:<password>` of RFC 7617, so that both are kept and rotated as one secret, e.g. the credentials of a service account:
+
+```xml
+<credentials class="com.top_logic.basic.credential.BasicCredentials">
+	<password name="my_service_account"/>
+</credentials>
+```
+
+The secret is separated at its first `:`, so the password may contain `:`, the user name may not. A secret without `:` is reported as error when a request is authenticated; the message does not contain the secret. Code that writes such a secret, e.g. into a [writable secret store](doc:credentials/secret-stores#secrets-written-by-the-application), builds its content with `BasicCredentials.userPasswordSecret(user, password)`, which rejects a user name containing `:`.
+
+The password may also be an access token, see [an access token as secret](#an-access-token-as-secret).
 
 ### NoCredentials
 
@@ -200,6 +212,33 @@ The SDK reads these as environment variables (the AKS variables also as Java sys
 - A refresh token the server rejects is removed and a new device login starts.
 - Neither the device code nor any token appears in a log or exception message.
 
+## An access token as secret
+
+The token providers `ClientCredentialsProvider`, `DeviceLoginProvider` and `ManagedIdentityCredentials` are also [secret sources](doc:credentials/secret-sources), whose secret is the current access token (without scheme), taken from the same cache and renewed in the same way as the token they send themselves. They can stand wherever a secret source is expected - as `password` of `BasicCredentials`, as `secret` of `HeaderCredentials` or as secret of an own service - with the configuration they have as credential provider.
+
+A server that accepts a short-lived token as basic authentication password, e.g. git over HTTPS or a container registry (GitHub expects the user name `x-access-token`):
+
+```xml
+<credentials class="com.top_logic.basic.credential.BasicCredentials" user="x-access-token">
+	<password class="com.top_logic.credential.oauth.ClientCredentialsProvider"
+		token-url="https://auth.example.com/oauth/token"
+		client-id="my-app"
+	>
+		<client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication">
+			<secret name="my_app_client_secret"/>
+		</client-authentication>
+	</password>
+</credentials>
+```
+
+- `invalidate()` of `BasicCredentials` and `HeaderCredentials` is passed on to their secret source (`SecretSource#invalidate()`), so a request rejected with 401 drops the cached token and the repeated request obtains a new one. Static sources (variable, file, literal, named secret) ignore it. A token of the Azure instance metadata service or of an App Service is the exception, as for `ManagedIdentityCredentials` itself: the Azure SDK keeps it in its cache shared by the whole JVM until shortly before it expires (see [Azure managed identity](#azure-managed-identity)).
+- Asking whether the secret is present (`SecretSource#lookup()`) answers only from the cache and never contacts the authorization server or starts a device login.
+- The [secret overview](doc:credentials/secret-stores#checking-the-secrets-of-an-installation) lists the secrets a token provider uses, e.g. its client secret, not the provider itself.
+
+## Client certificate (mutual TLS)
+
+A service that requires a client certificate is reached with `ClientTLSCredentials` of the module `tl-credential-tls`, which takes the CA certificate, the client certificate and its key from secrets and nests the credentials of the requests. The module documents it in its article `credentials/client-tls`.
+
 ## A consumer of an HTTP service
 
 An own consumer declares `credentials` and, if its service takes a static key in a known header, the `api-key` shorthand:
@@ -232,6 +271,14 @@ PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 ```java
 _credentials = CredentialProvider.create(context, "My service", config.getCredentials(), config.getApiKey(),
 	CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+```
+
+The consumer builds its HTTP client once and lets the credentials set it up, e.g. with a client certificate:
+
+```java
+HttpClient.Builder clientBuilder = HttpClient.newBuilder();
+_credentials.configure(clientBuilder);
+_client = clientBuilder.build();
 ```
 
 Each request is authenticated right before it is sent. `RequestAuthentication` adapts the request of the HTTP client: `RequestAuthentication.of(HttpRequest.Builder)` and `RequestAuthentication.of(HttpURLConnection)` for the JDK clients, a method reference such as `request::setHeader` for others. A 401 answer means the credentials were rejected - a cached token may have been revoked before its end - so the consumer invalidates them and repeats the request once:

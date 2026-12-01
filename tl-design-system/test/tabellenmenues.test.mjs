@@ -244,11 +244,18 @@ test('Spalten: der Vertrag nennt Zustand und Kommandos der Spaltenwahl und „Sp
   assert.match(reorder, /Klick auf die Zeile/, 'die Zeile der Spaltenwahl klickt');
 });
 
-// Der Eintrag mit Weg (Wert und Chevron, eine zweite Seite im Popover) ist mit der Seite „Ansicht“ gegangen (#30233): niemand nutzt ihn.
-test('Menü: kein Eintrag mit Weg mehr — weder Regel noch Vertrag noch Specimen', () => {
-  assert.doesNotMatch(menu, /tl-menu__item--nav|tl-menu__value|tl-menu__chevron/);
-  assert.doesNotMatch(readComponent('menu', 'menu.contract.md'), /tl-menu__item--nav|tl-menu__value|tl-menu__chevron/);
-  assert.doesNotMatch(readComponent('menu', 'menu.spec.html'), /tl-menu__item--nav|tl-menu__value|tl-menu__chevron/);
+// Der Eintrag mit Weg (Wert und Chevron) ist im Benutzermenü zurück (U88): Wahlzeile, Rückweg und Seite im Menü selbst.
+test('Menü: Wahlzeile, Rückweg und Seite — Regel, Vertrag und Specimen kennen --nav, __value, __chevron, --back, __page', () => {
+  const md = readComponent('menu', 'menu.contract.md'), html = readComponent('menu', 'menu.spec.html');
+  for (const k of ['tl-menu__item--nav', 'tl-menu__item--back', 'tl-menu__value', 'tl-menu__chevron', 'tl-menu__page']) {
+    assert.match(menu, new RegExp(k), `Regel ${k}`);
+    assert.match(md, new RegExp(k), `Vertrag ${k}`);
+    assert.match(html, new RegExp(k), `Specimen ${k}`);
+  }
+  assert.match(menu, /\.tl-menu__page\[data-tl-state~="backward"\]/);
+  assert.match(menu, /animation:\s*tl-slide-in-forward var\(--tl-duration-slow\) var\(--tl-easing-entrance\)/);
+  assert.doesNotMatch(menu, /@keyframes/, 'das Menü liest die Keyframes von slide');
+  assert.match(readComponent('slide', 'slide.contract.md'), /`tl-menu`/);
 });
 
 // Ein Eintrag, der eine Einstellung an- und abschaltet, ist im Benutzermenü ein Schalter (#30233): dieselbe Zeile wie die

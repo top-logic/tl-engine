@@ -26,6 +26,12 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * <p>
+ * The secret of a source may also be an access token issued by an authorization server, e.g. by a
+ * {@link CredentialProvider} that obtains and renews tokens and acts as {@link SecretSource} at the
+ * same time. Such a source caches the token and drops it on {@link #invalidate()}.
+ * </p>
+ *
+ * <p>
  * A consumer declares a secret as configuration property of type
  * {@link PolymorphicConfiguration} with the {@link SecretSourceFormat}:
  * </p>
@@ -153,6 +159,20 @@ public interface SecretSource {
 			// Present but not readable, reported when the secret is used.
 			return true;
 		}
+	}
+
+	/**
+	 * Informs this source that the secret last delivered was rejected, e.g. by a server answering
+	 * with HTTP status 401.
+	 *
+	 * <p>
+	 * A source that caches its secret, e.g. an issued access token, drops it, so that the next call
+	 * to {@link #getSecret()} fetches a fresh one. Sources reading their secret on each call
+	 * (variable, file, literal, named secret) ignore the call.
+	 * </p>
+	 */
+	default void invalidate() {
+		// No cached secret.
 	}
 
 	/**

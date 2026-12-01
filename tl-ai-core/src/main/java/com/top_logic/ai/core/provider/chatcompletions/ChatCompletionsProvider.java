@@ -79,7 +79,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *        The base URL of the provider API (without trailing slash).
 	 */
 	public ChatCompletionsProvider(CredentialProvider credentials, String baseUrl) {
-		this(credentials, baseUrl, defaultHttpClient());
+		this(credentials, baseUrl, defaultHttpClient(credentials));
 	}
 
 	/**
@@ -166,7 +166,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	public ChatCompletionsProvider(CredentialProvider credentials, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders,
 			String pathTemplate, Map<String, String> queryParams, TokenLimitParam tokenLimitParam) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, baseUrl, defaultHttpClient(credentials, connectTimeoutSeconds),
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 		_pathTemplate = Objects.requireNonNullElse(pathTemplate, DEFAULT_PATH);
 		_queryParams = Map.copyOf(Objects.requireNonNullElse(queryParams, Map.of()));

@@ -17,6 +17,7 @@ import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.AgentAccountsOfScheduledTasks;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
@@ -160,6 +161,15 @@ public class TestAgentAccountsOfScheduledTasks extends BasicTestCase {
 		assertNull(account.tValueByName(Person.RESPONSIBLE_PERSON_ATTR));
 		assertEquals(account.getName(),
 			AgentDefinitionQuery.getInstance().findAgentByName(STORED, ModelSecurity.UNCHECKED).account());
+	}
+
+	/**
+	 * The tasks of an agent that the step gave an agent account start after its commit: the run of
+	 * the account finds its agent, also the stored one, which the account must be allowed to read.
+	 */
+	public void testTheTasksOfTheNewAgentAccountsStart() {
+		assertEquals(Person.byName(PREFIX + STORED), AgentAccounts.require(STORED));
+		assertEquals(Person.byName(NAMED_LOGIN), AgentAccounts.require(NAMED));
 	}
 
 	/** A login that belongs to a person is not changed, and the agent is not linked to it. */

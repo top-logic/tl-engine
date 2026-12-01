@@ -15,6 +15,9 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.gui.JSFileCompiler;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.resource.ModuleScriptConfig;
 import com.top_logic.layout.react.resource.ResourceConfig;
@@ -60,6 +63,22 @@ public class TestClassicHostConfig extends TestCase {
 		ResourceConfig css = byName.get("tl-react-agent-chat-css");
 		assertTrue("chat stylesheet not registered: " + byName.keySet(), css instanceof StyleSheetConfig);
 		assertEquals("/script/tl-chat-ui.css", ((StyleSheetConfig) css).getResource());
+	}
+
+	/**
+	 * The import map entries of the React view layer are contributed to the import map of the
+	 * classic page (workaround E3), since Firefox ignores an import map the bridge adds later
+	 * (#30508).
+	 */
+	public void testReactImportMapContributed() throws Exception {
+		// The service configuration is typed by FileCompiler, the super class of JSFileCompiler.
+		ConfigurationItem item = ApplicationConfig.getInstance().getServiceConfiguration(JSFileCompiler.class);
+		JSFileCompiler.Config config = (JSFileCompiler.Config) item;
+
+		assertTrue("React import map not contributed: " + config.getImportMapContributions(),
+			config.getImportMapContributions().stream()
+				.map(PolymorphicConfiguration::getImplementationClass)
+				.anyMatch(ReactImportMapContribution.class::equals));
 	}
 
 	/** Loads the module's assembled configuration around the test. */

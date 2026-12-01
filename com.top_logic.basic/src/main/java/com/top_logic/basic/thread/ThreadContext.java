@@ -305,6 +305,55 @@ public class ThreadContext extends ThreadSafeSubSessionContext {
 	}
 
 	/**
+	 * Evaluates the given {@link ComputationEx2} in the current interaction, or in a system context
+	 * identified by the given caller class, if the current thread has no interaction.
+	 *
+	 * <p>
+	 * With an {@link ThreadContextManager#getInteraction() interaction}, the computation runs
+	 * directly in it: neither the identity of its {@link SubSessionContext} nor the
+	 * {@link #isSecurityBypassed() state of the security checks} changes. Without one, the
+	 * computation runs {@link #inSystemContext(Class, ComputationEx2) in a system context}.
+	 * </p>
+	 *
+	 * <p>
+	 * This serves code that needs some context (e.g. for accessing the knowledge base) but is
+	 * called in any thread, also in one that its caller has not set up.
+	 * </p>
+	 *
+	 * @param caller
+	 *        Identifier for the system context to create, if there is no interaction.
+	 * @param computation
+	 *        The computation to evaluate.
+	 * @return the {@link ComputationEx2#run() result} of the given {@link ComputationEx2}.
+	 */
+	public static <T, E1 extends Throwable, E2 extends Throwable> T inContextOrSystem(Class<?> caller,
+			ComputationEx2<T, E1, E2> computation) throws E1, E2 {
+		if (ThreadContextManager.getInteraction() != null) {
+			return computation.run();
+		}
+		return inSystemContext(caller, computation);
+	}
+
+	/**
+	 * Executes the given {@link InContext} in the current interaction, or in a system context
+	 * identified by the given caller class, if the current thread has no interaction.
+	 *
+	 * @param caller
+	 *        Identifier for the system context to create, if there is no interaction.
+	 * @param job
+	 *        The job to execute.
+	 *
+	 * @see #inContextOrSystem(Class, ComputationEx2)
+	 */
+	public static void inContextOrSystem(Class<?> caller, InContext job) {
+		if (ThreadContextManager.getInteraction() != null) {
+			job.inContext();
+		} else {
+			inSystemContext(caller, job);
+		}
+	}
+
+	/**
 	 * Executes the given {@link InContext} in a system context identified by the given caller
 	 * class and the name of the caller instance.
 	 *

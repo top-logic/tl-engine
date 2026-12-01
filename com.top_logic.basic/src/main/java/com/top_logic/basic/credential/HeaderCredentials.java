@@ -183,6 +183,16 @@ public class HeaderCredentials extends AbstractConfiguredInstance<HeaderCredenti
 	}
 
 	/**
+	 * Drops a cached secret, e.g. an access token, of the {@link SecretSource}.
+	 *
+	 * @see SecretSource#invalidate()
+	 */
+	@Override
+	public void invalidate() {
+		_secret.invalidate();
+	}
+
+	/**
 	 * Whether the secret is available now.
 	 *
 	 * @see SecretSource#isAvailable()

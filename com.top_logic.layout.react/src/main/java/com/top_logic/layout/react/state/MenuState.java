@@ -28,6 +28,12 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		 */
 		HEADER("header"),
 
+		/**
+		 * A row opening a page of the menu: the label of the {@link Entry} is the title, its value the
+		 * choice in force on the page.
+		 */
+		PAGE("page"),
+
 		;
 
 		private final String _protocolName;
@@ -53,6 +59,7 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 				case "item": return ITEM;
 				case "separator": return SEPARATOR;
 				case "header": return HEADER;
+				case "page": return PAGE;
 			}
 			return ITEM;
 		}
@@ -103,11 +110,20 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		/** @see #isActive() */
 		String ACTIVE__PROP = "active";
 
+		/** @see #isToggle() */
+		String TOGGLE__PROP = "toggle";
+
 		/** @see #getCssClasses() */
 		String CSS_CLASSES__PROP = "cssClasses";
 
 		/** @see #getTone() */
 		String TONE__PROP = "tone";
+
+		/** @see #getPage() */
+		String PAGE__PROP = "page";
+
+		/** @see #getValue() */
+		String VALUE__PROP = "value";
 
 		/**
 		 * The kind of the entry.
@@ -120,7 +136,7 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		com.top_logic.layout.react.state.MenuState.Entry setType(com.top_logic.layout.react.state.MenuState.EntryType value);
 
 		/**
-		 * The ID of an item.
+		 * The ID of an item or a {@link EntryType#PAGE page}.
 		 */
 		String getId();
 
@@ -130,7 +146,7 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		com.top_logic.layout.react.state.MenuState.Entry setId(String value);
 
 		/**
-		 * The label of an item or a header.
+		 * The label of an item, a header or a {@link EntryType#PAGE page}.
 		 */
 		String getLabel();
 
@@ -140,7 +156,7 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		com.top_logic.layout.react.state.MenuState.Entry setLabel(String value);
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a {@link EntryType#PAGE page}, the encoded form of a theme image.
 		 */
 		String getIcon();
 
@@ -182,6 +198,18 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		com.top_logic.layout.react.state.MenuState.Entry setActive(boolean value);
 
 		/**
+		 * Whether the item switches a setting on and off: shown as a switch whose {@link #isActive()} tells
+		 * whether the setting is on. Absent: an ordinary item, {@link #isActive()} marking the choice in
+		 * force.
+		 */
+		boolean isToggle();
+
+		/**
+		 * @see #isToggle()
+		 */
+		com.top_logic.layout.react.state.MenuState.Entry setToggle(boolean value);
+
+		/**
 		 * Additional CSS classes of the item, separated by spaces.
 		 */
 		String getCssClasses();
@@ -201,6 +229,29 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		 * @see #getTone()
 		 */
 		com.top_logic.layout.react.state.MenuState.Entry setTone(com.top_logic.layout.react.state.ButtonState.Tone value);
+
+		/**
+		 * The {@link #getId()} of the {@link EntryType#PAGE page} the entry belongs to, set on the
+		 * headers, separators and items shown on that page. Absent: the entry belongs to the first
+		 * level of the menu.
+		 */
+		String getPage();
+
+		/**
+		 * @see #getPage()
+		 */
+		com.top_logic.layout.react.state.MenuState.Entry setPage(String value);
+
+		/**
+		 * The choice in force on a {@link EntryType#PAGE page}, the label of its chosen
+		 * alternative. Absent where nothing is chosen.
+		 */
+		String getValue();
+
+		/**
+		 * @see #getValue()
+		 */
+		com.top_logic.layout.react.state.MenuState.Entry setValue(String value);
 
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.MenuState.Entry readEntry(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

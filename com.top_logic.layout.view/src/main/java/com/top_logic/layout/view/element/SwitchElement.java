@@ -238,7 +238,7 @@ public class SwitchElement implements UIElement {
 			List<UIElement> content = caseConfig.getContent().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList());
-			_cases.add(new SwitchCase(test, content));
+			_cases.add(new SwitchCase(caseConfig.getId(), test, content));
 		}
 		_default = config.getDefault().stream()
 			.map(context::getInstance)
@@ -269,7 +269,10 @@ public class SwitchElement implements UIElement {
 
 	/**
 	 * A compiled case: its predicate and the content shown when it matches.
+	 *
+	 * @param _id
+	 *        The {@link CaseConfig#getId() id} of the case, {@code null} for an anonymous case.
 	 */
-	record SwitchCase(QueryExecutor _test, List<UIElement> _content) {
+	record SwitchCase(String _id, QueryExecutor _test, List<UIElement> _content) {
 	}
 }

@@ -25,6 +25,7 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.layout.meta.search.quick.AbstractSearchCommand;
 import com.top_logic.element.layout.meta.search.quick.AbstractSearchCommand.SearchConfig;
@@ -272,10 +273,15 @@ public class SelectObjectDialog {
 						@Override
 						public void append(DisplayContext innerContext, Appendable out) throws IOException {
 							String controlId = _editor.getID();
-							String contentId = controlId + "-content";
-							CharSequence insertLink = "services.wysiwyg.StructuredText.insertLink('" + controlId
-								+ "', '" + contentId + "', '" + link + "' );";
-							out.append(insertLink);
+							out.append("services.wysiwyg.StructuredText.insertLink(");
+							TagUtil.writeJsString(out, controlId);
+							out.append(", ");
+							TagUtil.writeJsString(out, controlId + "-content");
+							out.append(", ");
+							// The link contains the label of the object. Each person who can rename the
+							// object sets this text.
+							TagUtil.writeJsString(out, link);
+							out.append(");");
 						}
 					}));
 				} else {

@@ -12,6 +12,7 @@ import com.top_logic.base.accesscontrol.IdentityVerificationHandler;
 import com.top_logic.base.accesscontrol.IdentityVerifications;
 import com.top_logic.base.accesscontrol.VerificationResult;
 import com.top_logic.base.accesscontrol.VerifiedIdentity;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.util.ResKey;
@@ -127,7 +128,7 @@ public class ChainAwaitingIdentity implements IdentityVerificationHandler {
 		try {
 			result = _decision.handle(expected, identity);
 		} catch (RuntimeException ex) {
-			I18NFailure i18nFailure = CommandErrors.findI18NFailure(ex);
+			I18NFailure i18nFailure = ExceptionUtil.findI18NFailure(ex);
 			VerificationResult refusal = VerificationResult.refused(
 				i18nFailure != null ? i18nFailure.getErrorKey() : I18NConstants.ERROR_IDENTIFICATION_FAILED);
 			boolean delivered = inWindow(() -> {

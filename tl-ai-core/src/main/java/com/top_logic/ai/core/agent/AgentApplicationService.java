@@ -22,12 +22,15 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.environment.EnvironmentConfig;
+import com.top_logic.ai.core.agent.environment.SubjectTypeConfig;
+import com.top_logic.ai.core.agent.environment.SubjectTypes;
 import com.top_logic.ai.core.tools.model.ObjectIdConfig;
 
 /**
  * What an agent knows about this application: what it is called, how the environment block is
- * worded, which identifiers its users speak, and the standing instructions every run is given - the
- * application context of {@code TL_init} among them.
+ * worded, which identifiers its users speak, the standing instructions every run is given - the
+ * application context of {@code TL_init} among them - and what a run about an object is told about
+ * that object.
  *
  * <p>
  * Development material: it belongs in the application's source and is written by the developers who
@@ -49,6 +52,7 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 	 */
 	@DisplayOrder({
 		Config.PROMPT_CONTRIBUTORS,
+		Config.SUBJECT_TYPES,
 		Config.ENVIRONMENT,
 		Config.OBJECT_IDS,
 	})
@@ -56,6 +60,9 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 
 		/** Configuration property name for {@link #getPromptContributors()}. */
 		String PROMPT_CONTRIBUTORS = "prompt-contributors";
+
+		/** Configuration property name for {@link #getSubjectTypes()}. */
+		String SUBJECT_TYPES = "subject-types";
 
 		/** Configuration property name for {@link #getEnvironment()}. */
 		String ENVIRONMENT = "environment";
@@ -82,6 +89,23 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 		List<PolymorphicConfiguration<? extends SystemPromptContributor>> getPromptContributors();
 
 		/**
+		 * What each run about an object of a model type is told about that object.
+		 *
+		 * <p>
+		 * One entry for each type the application wants its agents to know about. Every run whose
+		 * subject is an object of that type or of a subtype gets the entry: from the chat, a script, a
+		 * scheduled task and A2A, also with an agent created in the running application. The
+		 * functions run with the rights of the account of the run. A change takes effect when this
+		 * service is restarted.
+		 * </p>
+		 *
+		 * @see #SUBJECT_TYPES
+		 */
+		@Name(SUBJECT_TYPES)
+		@EntryTag(SubjectTypeConfig.TAG_NAME)
+		List<SubjectTypeConfig> getSubjectTypes();
+
+		/**
 		 * What every agent run is told about the situation it runs in: the wording of the
 		 * environment block and the application name the model is given.
 		 *
@@ -105,6 +129,8 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 	private final InstantiationContext _context;
 
 	private List<SystemPromptContributor> _promptContributors = List.of();
+
+	private SubjectTypes _subjectTypes = SubjectTypes.NONE;
 
 	/**
 	 * Creates a new {@link AgentApplicationService} from configuration.
@@ -147,6 +173,7 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 			}
 		}
 		_promptContributors = List.copyOf(instances);
+		_subjectTypes = new SubjectTypes(getConfig().getSubjectTypes());
 		_instance = this;
 	}
 
@@ -201,6 +228,15 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 	public static List<SystemPromptContributor> promptContributors() {
 		AgentApplicationService service = _instance;
 		return service == null ? List.of() : service.getPromptContributors();
+	}
+
+	/**
+	 * What the application states about the subject of a run, also answered when this service is
+	 * down: then nothing.
+	 */
+	public static SubjectTypes subjectTypes() {
+		AgentApplicationService service = _instance;
+		return service == null ? SubjectTypes.NONE : service._subjectTypes;
 	}
 
 	/**

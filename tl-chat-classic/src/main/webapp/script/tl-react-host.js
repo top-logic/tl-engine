@@ -15,8 +15,10 @@
  *
  * What it does, once per page:
  *
- * 1. Installs the import map and imports the module scripts the server rendered into the page's
- *    head markup (ClientResources), in their order, then mounts the React controls present.
+ * 1. Imports the module scripts the server rendered into the page's head markup (ClientResources),
+ *    in their order, then mounts the React controls present. Their import map entries already
+ *    stand in the classic page's own import map (ReactImportMapContribution): Firefox ignores an
+ *    import map added by script to a page that has one or has loaded a module script (#30508).
  * 2. Loads every stylesheet of that markup as a constructable sheet wrapped in
  *    "@layer tl-react { @scope (host, portal) { ... } }", so that no React rule reaches a classic
  *    element. A sheet the React page imports into a cascade layer ("@import url(...) layer(tl)")
@@ -263,34 +265,96 @@
 		});
 	}
 
+	/** The entries of the import maps of the given script elements: specifier to absolute URL. */
+	function importsOf(nodes) {
+		var result = {};
+		nodes.forEach(function(node) {
+			if (node.getAttribute('type') !== 'importmap') {
+				return;
+			}
+			var imports;
+			try {
+				imports = JSON.parse(node.textContent).imports || {};
+			} catch (error) {
+				console.error('[TLReactHost] Invalid import map.', error);
+				return;
+			}
+			Object.keys(imports).forEach(function(specifier) {
+				result[specifier] = new URL(imports[specifier], document.baseURI).href;
+			});
+		});
+		return result;
+	}
+
 	/**
-	 * Installs the import map and imports the module scripts as one module graph, in their order.
+	 * Installs the import map of the head markup, unless the page's own import map has all its
+	 * specifiers already.
+	 *
+	 * <p>
+	 * The page's import map has them when ReactImportMapContribution is configured. Only then do the
+	 * modules load in Firefox: it ignores an import map added to a page that has one already or has
+	 * loaded a module script (#30508). Chromium merges a late import map, so the installation is
+	 * kept as a fallback for a page whose head was not written by the JSFileCompiler.
+	 * </p>
+	 */
+	function installImportMap(nodes, imports) {
+		var present = importsOf(Array.prototype.slice.call(
+			document.querySelectorAll('script[type="importmap"]')));
+		var missing = Object.keys(imports).filter(function(specifier) {
+			return !(specifier in present);
+		});
+		if (missing.length === 0) {
+			return;
+		}
+		console.warn('[TLReactHost] The import map of the page lacks ' + missing.join(', ')
+			+ '; adding an import map, which only Chromium-based browsers accept.');
+		nodes.forEach(function(node) {
+			if (node.getAttribute('type') === 'importmap') {
+				var map = document.createElement('script');
+				map.type = 'importmap';
+				map.textContent = node.textContent;
+				document.head.appendChild(map);
+			}
+		});
+	}
+
+	/**
+	 * Imports the module scripts as one module graph, in their order.
 	 *
 	 * <p>
 	 * One graph, because the bridge starts watching the page for React controls when it is
 	 * evaluated, and the controls bundle registers the components only when it is evaluated: in one
 	 * graph both happen in the same task, so the bridge never sees a control it has no component for.
 	 * </p>
+	 *
+	 * <p>
+	 * A module that has a specifier is imported by its specifier, not by its URL. The page's import
+	 * map was written when the page was rendered, the head markup when the component was: should the
+	 * content version in the URL of a module have changed in between, importing it by URL would load
+	 * a second instance beside the one the other modules import by specifier.
+	 * </p>
 	 */
 	function loadScripts(nodes) {
+		var imports = importsOf(nodes);
+		var specifierOf = {};
+		Object.keys(imports).forEach(function(specifier) {
+			specifierOf[imports[specifier]] = specifier;
+		});
+		installImportMap(nodes, imports);
+
 		var modules = [];
 		var classic = [];
 		nodes.forEach(function(node) {
 			var type = node.getAttribute('type');
 			if (node.getAttribute('src') && (!type || type === 'text/javascript')) {
 				classic.push(new URL(node.getAttribute('src'), document.baseURI).href);
-			}
-			if (node.getAttribute('type') === 'importmap') {
-				var map = document.createElement('script');
-				map.type = 'importmap';
-				map.textContent = node.textContent;
-				document.head.appendChild(map);
-			} else if (node.getAttribute('type') === 'module' && node.getAttribute('src')) {
-				modules.push(new URL(node.getAttribute('src'), document.baseURI).href);
+			} else if (type === 'module' && node.getAttribute('src')) {
+				var src = new URL(node.getAttribute('src'), document.baseURI).href;
+				modules.push(specifierOf[src] || src);
 			}
 		});
-		var graph = modules.map(function(src) {
-			return 'import ' + JSON.stringify(src) + ';';
+		var graph = modules.map(function(module) {
+			return 'import ' + JSON.stringify(module) + ';';
 		}).join('\n');
 		// Classic scripts first, as on a React page, where they come before the import map: a classic
 		// script may have to be in place before the bridge opens its stream.

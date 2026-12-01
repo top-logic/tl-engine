@@ -340,11 +340,18 @@
 					navigate="true"
 					type="orgStructure:OrgUnit"
 				/>
+				<!-- The account that creates the event manages it, unless the creator names another one. -->
 				<reference name="manager"
 					kind="forwards"
 					navigate="true"
 					type="tl.accounts:Person"
-				/>
+				>
+					<annotations>
+						<default-value>
+							<default-by-expression value="context -> currentUser()"/>
+						</default-value>
+					</annotations>
+				</reference>
 				<property name="registrationCount"
 					type="tl.core:Integer"
 				>

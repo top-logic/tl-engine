@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.admin.system;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -15,7 +16,6 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.ViewContext;
@@ -137,7 +137,7 @@ public class ServiceLifecycleAction implements ViewAction {
 		} catch (ModuleException | RuntimeException ex) {
 			ViewMessages.error(context,
 				I18NConstants.ERROR_SERVICE_LIFECYCLE__NAME.fill(ModuleUtil.INSTANCE.getModuleName(module)),
-				ResKey.text(ex.getMessage()));
+				ExceptionUtil.reasonKey(ex));
 		}
 	}
 

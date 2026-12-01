@@ -136,9 +136,10 @@ configures the account and its role, and a startup hook creates it.
 
 It is configured `enabled="false"`, because every run of it costs a real model call and this
 application is started for a minute at a time. To see it work, either set `enabled="true"` and wait
-for 18:00, or - the quicker way - open **Administration → Scheduler**, select `DailyEventBriefing`
-and press "Start task". Then open **Administration → Agent activity**: the run is there, with the
-transcript of what the agent did. With the security test bed on, the persona `anna` is the responsible
+for 18:00, or - the quicker way - open **Administration → System → Steuerprogramm** in the React
+view, select `DailyEventBriefing` and press *Jetzt ausführen*. Then open the classic UI (see above),
+**Administration → Monitor → KI-Agenten**: the run is there, with the transcript of what the agent
+did. With the security test bed on, the persona `anna` is the responsible
 person of the agent account: her **Chat** lists the sitting, titled *Tagesbericht Veranstaltungen*.
 
 A scheduled run has no window, so it cannot ask anything: `askUser` in it answers "no user is present

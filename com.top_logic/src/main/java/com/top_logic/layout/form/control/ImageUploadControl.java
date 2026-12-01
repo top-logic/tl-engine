@@ -18,6 +18,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 
 import com.top_logic.base.services.simpleajax.JSSnipplet;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.IDBuilder;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -626,7 +627,7 @@ public class ImageUploadControl extends AbstractFormFieldControl implements Cont
 			try {
 				getDataField().checkFileName(fileName);
 			} catch (CheckException ex) {
-				return ResKey.text(ex.getMessage());
+				return ExceptionUtil.reasonKey(ex);
 			}
 			return null;
 		};

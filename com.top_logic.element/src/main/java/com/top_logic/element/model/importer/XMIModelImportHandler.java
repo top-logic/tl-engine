@@ -26,6 +26,7 @@ import javax.xml.transform.stream.StreamSource;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.config.ConfigurationException;
@@ -153,7 +154,7 @@ public class XMIModelImportHandler extends AbstractCommandHandler {
 				} catch (TransformerException ex) {
 					throw new TopLogicException(I18NConstants.ERROR_INVALID_MODEL_DEFINITION, ex)
 						.initSeverity(ErrorSeverity.WARNING)
-						.initDetails(ResKey.text(ex.getMessage()));
+						.initDetails(ExceptionUtil.reasonKey(ex));
 				}
 			} else if (TL_MODEL_NS.equals(ns)) {
 				return importTlModel(modelDefinition, isPartialImport);
@@ -170,7 +171,7 @@ public class XMIModelImportHandler extends AbstractCommandHandler {
 		} catch (IOException | XMLStreamException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_CANNOT_PARSE_MODEL, ex)
 				.initSeverity(ErrorSeverity.WARNING)
-				.initDetails(ResKey.text(ex.getMessage()));
+				.initDetails(ExceptionUtil.reasonKey(ex));
 		}
 	}
 

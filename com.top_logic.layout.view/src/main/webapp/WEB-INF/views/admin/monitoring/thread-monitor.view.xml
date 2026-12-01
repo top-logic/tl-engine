@@ -1,43 +1,40 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Thread monitor: a snapshot of the live JVM threads on the left; selecting one shows its current
-	stack trace on the right. Both tables are app-specific admin widgets referenced by class=; the
-	selected thread is carried between them on the selectedThread channel. Each pane is a <full-page>
-	so its table fills the pane and scrolls internally.
+	Thread monitor: a snapshot of the live JVM threads; selecting one shows its current stack trace
+	beside it (on a narrow screen instead of it, with a breadcrumb back). Both tables are app-specific
+	admin widgets referenced by class=; the selected thread is carried between them on the
+	selectedThread channel. Each side is a <full-page> so its table fills it and scrolls internally.
 -->
 <view>
 	<channels>
 		<channel name="selectedThread"/>
 	</channels>
-	<split-panel id="main"
-		orientation="horizontal"
-		resizable="true"
+	<adaptive-detail id="main"
+		selection="selectedThread"
 	>
-		<panes>
-			<pane id="threads"
-				min-size="200"
-				size="55"
-				unit="%"
-			>
-				<full-page>
-					<child id="threads-table"
-						class="com.top_logic.layout.view.admin.monitor.ThreadTable"
-						selection="selectedThread"
-					/>
-				</full-page>
-			</pane>
-			<pane id="stack"
-				size="45"
-				unit="%"
-			>
-				<full-page>
-					<child id="stack-table"
-						class="com.top_logic.layout.view.admin.monitor.ThreadStackTable"
-						input="selectedThread"
-					/>
-				</full-page>
-			</pane>
-		</panes>
-	</split-panel>
+		<home-label>
+			<en>Threads</en>
+			<de>Threads</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="55"
+		>
+			<full-page>
+				<child id="threads-table"
+					class="com.top_logic.layout.view.admin.monitor.ThreadTable"
+					selection="selectedThread"
+				/>
+			</full-page>
+		</selector>
+		<detail size="45">
+			<full-page>
+				<child id="stack-table"
+					class="com.top_logic.layout.view.admin.monitor.ThreadStackTable"
+					input="selectedThread"
+				/>
+			</full-page>
+		</detail>
+	</adaptive-detail>
 </view>

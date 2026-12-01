@@ -1342,7 +1342,13 @@ export namespace MenuStateJson {
 		 * A row opening a page of the menu: the label of the {@link MenuStateJson.Entry} is the title, its value the
 		 * choice in force on the page.
 		 */
-		| 'page';
+		| 'page'
+		/**
+		 * The head of the menu: who is logged in. The label of the {@link MenuStateJson.Entry} is the name, its value
+		 * the login name; it can neither be chosen nor focused, has no ID and stands on the first level
+		 * only, before every other entry.
+		 */
+		| 'identity';
 
 	/**
 	 * An entry of the menu.
@@ -1359,7 +1365,8 @@ export namespace MenuStateJson {
 		id: string;
 
 		/**
-		 * The label of an item, a header or a page.
+		 * The label of an item, a header or a page; the name in an
+		 * identity.
 		 */
 		label: string;
 
@@ -1412,9 +1419,22 @@ export namespace MenuStateJson {
 
 		/**
 		 * The choice in force on a page, the label of its chosen
-		 * alternative. Absent where nothing is chosen.
+		 * alternative; the login name of an identity. Absent where
+		 * nothing is chosen, or where the login name equals the name.
 		 */
 		value: string;
+
+		/**
+		 * A second line under the label of an item, in secondary text; it belongs to the item's name
+		 * as its description. Absent: no second line.
+		 */
+		description: string;
+
+		/**
+		 * The second line shown instead of {@link MenuStateJson.Entry.description} while the operating system prefers a
+		 * dark appearance. Absent: {@link MenuStateJson.Entry.description} in both appearances.
+		 */
+		descriptionDark: string;
 	}
 }
 

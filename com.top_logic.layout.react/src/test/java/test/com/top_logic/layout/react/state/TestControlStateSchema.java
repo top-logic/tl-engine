@@ -651,6 +651,54 @@ public class TestControlStateSchema extends TestCase {
 	}
 
 	/**
+	 * The head of a menu sends name and login name; the login name is left out where it is the
+	 * name, and an identity has no ID.
+	 */
+	public void testMenuEntryIdentity() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.identity("Giulia Ferrante", "gferrante"),
+			MenuEntry.identity("root", "root"),
+			MenuEntry.identity("anna", null)),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		assertEachDeclared(items, MenuState.Entry.class);
+		Map<?, ?> named = (Map<?, ?>) items.get(0);
+		assertEquals("identity", named.get(MenuState.Entry.TYPE__PROP));
+		assertEquals("Giulia Ferrante", named.get(MenuState.Entry.LABEL__PROP));
+		assertEquals("gferrante", named.get(MenuState.Entry.VALUE__PROP));
+		assertFalse(named.containsKey(MenuState.Entry.ID__PROP));
+		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.VALUE__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.VALUE__PROP));
+	}
+
+	/**
+	 * An entry with a description sends it; the dark one only where it differs, an entry without
+	 * one sends none.
+	 */
+	public void testMenuEntryDescription() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.item("a", "System").withDescription("Follows the system - Light", "Follows the system - Dark"),
+			MenuEntry.item("b", "Same").withDescription("Same", "Same"),
+			MenuEntry.item("c", "Edit")),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		assertEachDeclared(items, MenuState.Entry.class);
+		Map<?, ?> system = (Map<?, ?>) items.get(0);
+		assertEquals("Follows the system - Light", system.get(MenuState.Entry.DESCRIPTION__PROP));
+		assertEquals("Follows the system - Dark", system.get(MenuState.Entry.DESCRIPTION_DARK__PROP));
+		Map<?, ?> same = (Map<?, ?>) items.get(1);
+		assertEquals("Same", same.get(MenuState.Entry.DESCRIPTION__PROP));
+		assertFalse(same.containsKey(MenuState.Entry.DESCRIPTION_DARK__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.DESCRIPTION__PROP));
+	}
+
+	/**
 	 * A destructive entry says so; an ordinary one sends no tone, since an absent tone means the
 	 * default.
 	 */

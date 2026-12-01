@@ -380,7 +380,7 @@ public class ContextMenuOpener {
 			if (!first && !clique.equals(currentClique)) {
 				out.add(onPage(MenuEntry.separator(), pageId));
 			}
-			out.add(onPage(MenuEntry.item(
+			MenuEntry entry = MenuEntry.item(
 				contributionIndex + ":" + j,
 				cmd.getLabel(),
 				ReactImages.encode(context, cmd.getImage()),
@@ -389,7 +389,11 @@ public class ContextMenuOpener {
 				cmd.isActive(),
 				cmd.isToggle(),
 				cmd.getTone(),
-				cmd.getTooltip()), pageId));
+				cmd.getTooltip());
+			if (cmd.getDescription() != null) {
+				entry = entry.withDescription(cmd.getDescription(), cmd.getDescriptionDark());
+			}
+			out.add(onPage(entry, pageId));
 			currentClique = clique;
 			first = false;
 		}

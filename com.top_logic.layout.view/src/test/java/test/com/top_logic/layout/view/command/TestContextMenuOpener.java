@@ -195,6 +195,21 @@ public class TestContextMenuOpener extends TestCase {
 		assertNull("A command without tooltip makes an entry without one.", renderer.lastItems.get(1).tooltip());
 	}
 
+	/** An entry carries the description of its command, also on a page; one without gets none. */
+	public void testTheEntryCarriesTheDescriptionOfItsCommand() {
+		SimpleCommandModel described = SimpleCommandModel.create("system", "System", ctx -> {
+			// Not run.
+		}).setDescription("Light", "Dark");
+		CommandModel plain = FakeCommandModels.contextMenu("edit", "Edit", true, true);
+
+		List<MenuEntry> items = open(
+			contribution(new MenuPage("Theme"), "Theme", described, plain));
+
+		assertEquals("Light", items.get(1).description());
+		assertEquals("Dark", items.get(1).descriptionDark());
+		assertNull(items.get(2).description());
+	}
+
 	/**
 	 * The failure of a selected command is the failure of the selection - it is not dropped on the
 	 * way.

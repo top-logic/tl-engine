@@ -34,6 +34,13 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		 */
 		PAGE("page"),
 
+		/**
+		 * The head of the menu: who is logged in. The label of the {@link Entry} is the name, its value
+		 * the login name; it can neither be chosen nor focused, has no ID and stands on the first level
+		 * only, before every other entry.
+		 */
+		IDENTITY("identity"),
+
 		;
 
 		private final String _protocolName;
@@ -60,6 +67,7 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 				case "separator": return SEPARATOR;
 				case "header": return HEADER;
 				case "page": return PAGE;
+				case "identity": return IDENTITY;
 			}
 			return ITEM;
 		}
@@ -125,6 +133,12 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		/** @see #getValue() */
 		String VALUE__PROP = "value";
 
+		/** @see #getDescription() */
+		String DESCRIPTION__PROP = "description";
+
+		/** @see #getDescriptionDark() */
+		String DESCRIPTION_DARK__PROP = "descriptionDark";
+
 		/**
 		 * The kind of the entry.
 		 */
@@ -146,7 +160,8 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		com.top_logic.layout.react.state.MenuState.Entry setId(String value);
 
 		/**
-		 * The label of an item, a header or a {@link EntryType#PAGE page}.
+		 * The label of an item, a header or a {@link EntryType#PAGE page}; the name in an
+		 * {@link EntryType#IDENTITY identity}.
 		 */
 		String getLabel();
 
@@ -244,7 +259,8 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 
 		/**
 		 * The choice in force on a {@link EntryType#PAGE page}, the label of its chosen
-		 * alternative. Absent where nothing is chosen.
+		 * alternative; the login name of an {@link EntryType#IDENTITY identity}. Absent where
+		 * nothing is chosen, or where the login name equals the name.
 		 */
 		String getValue();
 
@@ -252,6 +268,28 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		 * @see #getValue()
 		 */
 		com.top_logic.layout.react.state.MenuState.Entry setValue(String value);
+
+		/**
+		 * A second line under the label of an item, in secondary text; it belongs to the item's name
+		 * as its description. Absent: no second line.
+		 */
+		String getDescription();
+
+		/**
+		 * @see #getDescription()
+		 */
+		com.top_logic.layout.react.state.MenuState.Entry setDescription(String value);
+
+		/**
+		 * The second line shown instead of {@link #getDescription()} while the operating system prefers a
+		 * dark appearance. Absent: {@link #getDescription()} in both appearances.
+		 */
+		String getDescriptionDark();
+
+		/**
+		 * @see #getDescriptionDark()
+		 */
+		com.top_logic.layout.react.state.MenuState.Entry setDescriptionDark(String value);
 
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.MenuState.Entry readEntry(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

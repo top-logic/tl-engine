@@ -1314,6 +1314,14 @@ message MenuState extends ControlState {
 		 */
 		@Name("page")
 		PAGE;
+
+		/**
+		 * The head of the menu: who is logged in. The label of the {@link Entry} is the name, its value
+		 * the login name; it can neither be chosen nor focused, has no ID and stands on the first level
+		 * only, before every other entry.
+		 */
+		@Name("identity")
+		IDENTITY;
 	}
 
 	/**
@@ -1331,7 +1339,8 @@ message MenuState extends ControlState {
 		string id;
 
 		/**
-		 * The label of an item, a header or a {@link EntryType#PAGE page}.
+		 * The label of an item, a header or a {@link EntryType#PAGE page}; the name in an
+		 * {@link EntryType#IDENTITY identity}.
 		 */
 		string label;
 
@@ -1384,9 +1393,22 @@ message MenuState extends ControlState {
 
 		/**
 		 * The choice in force on a {@link EntryType#PAGE page}, the label of its chosen
-		 * alternative. Absent where nothing is chosen.
+		 * alternative; the login name of an {@link EntryType#IDENTITY identity}. Absent where
+		 * nothing is chosen, or where the login name equals the name.
 		 */
 		string value;
+
+		/**
+		 * A second line under the label of an item, in secondary text; it belongs to the item's name
+		 * as its description. Absent: no second line.
+		 */
+		string description;
+
+		/**
+		 * The second line shown instead of {@link #description} while the operating system prefers a
+		 * dark appearance. Absent: {@link #description} in both appearances.
+		 */
+		string descriptionDark;
 	}
 
 	/**

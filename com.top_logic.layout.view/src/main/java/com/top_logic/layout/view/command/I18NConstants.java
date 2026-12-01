@@ -118,6 +118,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey THEME_FOLLOW_SYSTEM;
 
 	/**
+	 * @en Follows the operating system · {0}
+	 */
+	public static ResKey1 THEME_FOLLOW_SYSTEM_DESCRIPTION__THEME;
+
+	/**
 	 * @en No command configured for this button.
 	 */
 	public static ResKey ERROR_NO_COMMAND_CONFIGURED;

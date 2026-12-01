@@ -212,7 +212,7 @@ starts all the same and the index searches words only.
 Start the demo with the environment variable `tl_mcp_server_enabled=true` (or
 `-Dtl_mcp_server_enabled=true`) and it serves the MCP endpoint `/mcp`; without it, `/mcp` answers 503.
 claude.ai and Claude Code sign in with OAuth against the demo's own accounts, a script with a personal
-access token (*Einstellungen - Zugriffstokens* in the user menu):
+access token (*Einstellungen - Verbundene Anwendungen - Neues Token* in the user menu):
 
 ```bash
 claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
@@ -221,9 +221,11 @@ claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 `WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml` configures the
 authentications, the instructions and the published tools: the model outline and search, the model
 browser, `query`, the TL-Script function reference and `change_data`. `WEB-INF/conf/tl-ai-demo.conf.config.xml`
-grants every account reading, changing data and TL-Script (`<baseline>`), and opens the same to
-unattended runs (`<background-allowlist>`), which an MCP call is: every account that signs in reads and
-changes data over MCP within its own access rights (developer article `ai/security/mcp-endpoint`).
+grants every account reading, changing data and TL-Script (`<baseline>`): every account that signs in
+reads and changes data over MCP within its own access rights and within the tool groups the person chose
+for the client - on the consent page or when creating the token (developer article
+`ai/security/mcp-endpoint`). The `<background-allowlist>` there admits only reading; it bounds the
+unattended runs the demo starts itself, not an MCP call.
 
 ## Layout of the module
 

@@ -164,7 +164,7 @@
 			The background allowlist bounds the unattended runs the demo starts itself - a scheduled task,
 			a detached subagent, a script - to reading; the aspects in metaConf.txt add their own grants
 			to it. A call over MCP or A2A is not bounded by it: there the tool groups the person chose for
-			the client bound it (Settings - Access tokens, or the consent page of the OAuth sign-in). The
+			the client bound it (Settings - Connected applications - New token, or the consent page of the OAuth sign-in). The
 			security test bed (secdemo.config.xml) replaces both the baseline and the allowlist by its own.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">

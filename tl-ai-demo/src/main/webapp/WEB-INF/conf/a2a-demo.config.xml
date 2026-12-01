@@ -5,7 +5,7 @@
 	Enable it in metaConf.txt. See tl-ai-a2a/README.md.
 
 	A caller authenticates with a personal access token of an account of this application (My
-	settings -> Access tokens, choosing the tool groups the caller may use), sent as
+	settings -> Connected applications -> New token, choosing the tool groups the caller may use), sent as
 	"Authorization: Bearer tlpat_...". Its runs act as that account, within the tool groups chosen for
 	the token; Albert calls other agents with a2a.askAgent only if they include "Send data out"
 	(egress), and changes nothing, because allow-writes is off.

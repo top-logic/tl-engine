@@ -94,10 +94,10 @@ public class I18NConstants extends I18NConstantsBase {
 	 * {@link EndpointCredential#obtain() Where} a person creates a personal access token.
 	 *
 	 * @en Every person creates their own personal access token in the application at {0}: Settings
-	 *     → Access tokens → New token, choosing under "Agent interfaces (MCP/A2A)" the tool groups the
+	 *     → Connected applications → New token, choosing under "Agent interfaces (MCP/A2A)" the tool groups the
 	 *     client may use. The token is shown only once.
 	 * @de Jede Person erstellt ihr eigenes persönliches Zugriffstoken in der Anwendung unter {0}:
-	 *     Einstellungen → Zugriffstokens → Neues Token und wählt unter
+	 *     Einstellungen → Verbundene Anwendungen → Neues Token und wählt unter
 	 *     "Agenten-Schnittstellen (MCP/A2A)" die Tool-Gruppen, die der Client nutzen darf. Das Token
 	 *     wird nur einmal angezeigt.
 	 */

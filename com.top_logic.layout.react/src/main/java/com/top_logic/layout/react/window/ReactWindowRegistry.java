@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.react.window;
 
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -72,8 +71,6 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 */
 	private static final ConcurrentHashMap<String, ReactWindowRegistry> REGISTRIES_BY_SESSION_ID =
 		new ConcurrentHashMap<>();
-
-	private static final SecureRandom RANDOM = new SecureRandom();
 
 	/**
 	 * Listener on the requests of a session, which are what keeps the session from timing out.
@@ -1323,12 +1320,6 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	private String generateWindowId() {
-		byte[] bytes = new byte[8];
-		RANDOM.nextBytes(bytes);
-		StringBuilder sb = new StringBuilder("v");
-		for (byte b : bytes) {
-			sb.append(String.format("%02x", b & 0xff));
-		}
-		return sb.toString();
+		return WindowName.create();
 	}
 }

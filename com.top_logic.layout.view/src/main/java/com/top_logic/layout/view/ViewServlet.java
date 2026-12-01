@@ -6,15 +6,12 @@
 package com.top_logic.layout.view;
 
 import java.io.IOException;
-import java.security.SecureRandom;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,6 +56,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
+import com.top_logic.layout.react.window.WindowName;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.Resources;
@@ -209,31 +207,6 @@ public class ViewServlet extends TopLogicServlet {
 	public static final String WINDOW_PARAM = "tl-window";
 
 	/**
-	 * The first character of every window name.
-	 */
-	private static final char WINDOW_NAME_PREFIX = 'v';
-
-	/**
-	 * The number of random bytes of a window name, as many as the bootstrap page draws for one.
-	 */
-	private static final int WINDOW_NAME_BYTES = 8;
-
-	/**
-	 * The form of a window name: {@link #WINDOW_NAME_PREFIX} followed by the
-	 * {@link #WINDOW_NAME_BYTES} random bytes as lower-case hex digits.
-	 *
-	 * <p>
-	 * The expression uses only syntax Java and JavaScript read alike, because the bootstrap page
-	 * checks {@code window.name} against it.
-	 * </p>
-	 */
-	private static final Pattern WINDOW_NAME_PATTERN = Pattern.compile(
-		WINDOW_NAME_PREFIX + "[0-9a-f]{" + (2 * WINDOW_NAME_BYTES) + "}");
-
-	/** The source of the window names the server assigns. */
-	private static final SecureRandom WINDOW_NAME_RANDOM = new SecureRandom();
-
-	/**
 	 * The view a request was forwarded to by
 	 * {@link ViewServlet#forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map)}.
 	 *
@@ -322,15 +295,6 @@ public class ViewServlet extends TopLogicServlet {
 		return (ForwardedView) request.getAttribute(FORWARDED_VIEW_ATTRIBUTE);
 	}
 
-	/**
-	 * A fresh window name, in the form the bootstrap page creates one.
-	 */
-	private static String newWindowName() {
-		byte[] random = new byte[WINDOW_NAME_BYTES];
-		WINDOW_NAME_RANDOM.nextBytes(random);
-		return WINDOW_NAME_PREFIX + HexFormat.of().formatHex(random);
-	}
-
 	@Override
 	protected boolean isCookieCheckRequired(HttpServletRequest request) {
 		// A forwarded request is answered with the page itself: the check's redirect would replace it.
@@ -351,7 +315,7 @@ public class ViewServlet extends TopLogicServlet {
 		if (forwarded != null) {
 			// The page is answered right away under the URL of the forwarding servlet, which cannot
 			// carry a window name: the page gets a window of its own.
-			windowName = newWindowName();
+			windowName = WindowName.create();
 		} else {
 			windowName = windowName(request.getParameter(WINDOW_PARAM));
 			if (windowName == null) {
@@ -769,8 +733,7 @@ public class ViewServlet extends TopLogicServlet {
 	 * The window name the given value of the query parameter {@link #WINDOW_PARAM} names.
 	 *
 	 * <p>
-	 * Only a name of the form the window names are created in is one: {@link #WINDOW_NAME_PREFIX}
-	 * followed by {@link #WINDOW_NAME_BYTES} bytes as lower-case hex digits.
+	 * Only a name of the form the window names are created in is one, see {@link WindowName}.
 	 * </p>
 	 *
 	 * @param parameter
@@ -778,7 +741,7 @@ public class ViewServlet extends TopLogicServlet {
 	 * @return The window name, or {@code null} where the value is no window name.
 	 */
 	public static String windowName(String parameter) {
-		if (parameter == null || !WINDOW_NAME_PATTERN.matcher(parameter).matches()) {
+		if (!WindowName.isValid(parameter)) {
 			return null;
 		}
 		return parameter;
@@ -1239,7 +1202,7 @@ public class ViewServlet extends TopLogicServlet {
 	 * {@code window.name} persists across page reloads (F5) within the same tab, but is empty in
 	 * newly opened or duplicated tabs. This ensures that each tab gets a unique window name, while
 	 * reloads reuse the existing one. A {@code window.name} another page of the tab left behind is
-	 * taken over only where it has the {@link #WINDOW_NAME_PATTERN form of a window name}.
+	 * taken over only where it has the {@link WindowName form of a window name}.
 	 * </p>
 	 *
 	 * <p>
@@ -1271,12 +1234,12 @@ public class ViewServlet extends TopLogicServlet {
 		out.writeScript("(function() {");
 		out.writeScript("var wn = window.name;");
 		out.writeScript("if (!new RegExp(");
-		out.writeJsString("^(?:" + WINDOW_NAME_PATTERN.pattern() + ")$");
+		out.writeJsString("^(?:" + WindowName.PATTERN.pattern() + ")$");
 		out.writeScript(").test(wn)) {");
-		out.writeScript("var arr = new Uint8Array(" + WINDOW_NAME_BYTES + ");");
+		out.writeScript("var arr = new Uint8Array(" + WindowName.BYTES + ");");
 		out.writeScript("crypto.getRandomValues(arr);");
 		out.writeScript("wn = ");
-		out.writeJsString(String.valueOf(WINDOW_NAME_PREFIX));
+		out.writeJsString(String.valueOf(WindowName.PREFIX));
 		out.writeScript(";");
 		out.writeScript("for (var i = 0; i < arr.length; i++) {");
 		out.writeScript("wn += arr[i].toString(16).padStart(2, '0');");

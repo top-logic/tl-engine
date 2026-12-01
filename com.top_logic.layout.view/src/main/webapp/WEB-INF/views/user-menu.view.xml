@@ -158,28 +158,6 @@
 								</with-result>
 							</execute-script>
 						</generic-command>
-
-						<!--
-							Where the user begins. One entry for both directions: invoked on the page
-							that is already the start page it clears the choice.
-						-->
-						<generic-command image="css:bi bi-pin-angle">
-							<label>
-								<en>Start on this page</en>
-								<de>Auf dieser Seite beginnen</de>
-							</label>
-							<remember-start-page/>
-						</generic-command>
-
-						<!-- Puts the presentation back the way it looks to somebody who has never used the application. -->
-						<generic-command image="css:bi bi-arrow-counterclockwise">
-							<label>
-								<en>Reset personal settings</en>
-								<de>Persönliche Einstellungen zurücksetzen</de>
-							</label>
-							<confirm expr="#('Discard the theme, column widths and everything else you have adjusted?'@en, 'Das Theme, die Spaltenbreiten und alles weitere Angepasste verwerfen?'@de)"/>
-							<reset-personal-configuration/>
-						</generic-command>
 					</group>
 				</groups>
 
@@ -210,6 +188,13 @@
 						<density-commands/>
 						<table-view-commands/>
 					</page>
+					<!--
+						Where the user begins, a switch that is on while this page is the one they start
+						on: running it remembers the page or forgets it again. Outside a <page> and
+						without a heading, it stands in the first level between the preferences and
+						the entries of the account.
+					-->
+					<start-page-commands/>
 				</command-sources>
 			</menu>
 		</default>

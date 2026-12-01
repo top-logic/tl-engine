@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -326,6 +327,9 @@ public class SSEUpdateQueue {
 	private final Set<ReactControl> _outsidePageRoots = ConcurrentHashMap.newKeySet();
 
 	private final ScriptRecorder _recorder = new ScriptRecorder();
+
+	/** See {@link #addDisplayListener(Runnable)}. */
+	private final List<Runnable> _displayListeners = new CopyOnWriteArrayList<>();
 
 	/**
 	 * Retrieves or creates the {@link SSEUpdateQueue} for the given session.
@@ -1175,8 +1179,44 @@ public class SSEUpdateQueue {
 		DeliveryScope scope = DeliveryScope.current();
 		if (scope == null) {
 			flush();
-		} else {
-			scope.collect(this);
+		} else if (scope.collect(this) && !_displayListeners.isEmpty()) {
+			// The first update of this window within the interaction: the display of the window
+			// changes, and its listeners look at it once it has settled.
+			DeliveryScope.afterInteraction(this::notifyDisplayListeners);
+		}
+	}
+
+	/**
+	 * Registers a listener told whenever an interaction has changed what this window displays.
+	 *
+	 * <p>
+	 * The listener runs once the interaction has completed and before what it produced is delivered,
+	 * see {@link DeliveryScope#afterInteraction(Runnable)}: it sees the display as it has settled -
+	 * the tab selected, the frame pushed, the content replaced -, and what it changes in turn is
+	 * delivered with the interaction. An interaction changes the display of a window exactly where
+	 * it sends the window an update.
+	 * </p>
+	 *
+	 * @param listener
+	 *        The listener, see {@link #removeDisplayListener(Runnable)}.
+	 */
+	public void addDisplayListener(Runnable listener) {
+		_displayListeners.add(listener);
+	}
+
+	/**
+	 * Drops a listener registered by {@link #addDisplayListener(Runnable)}.
+	 *
+	 * @param listener
+	 *        The listener to drop.
+	 */
+	public void removeDisplayListener(Runnable listener) {
+		_displayListeners.remove(listener);
+	}
+
+	private void notifyDisplayListeners() {
+		for (Runnable listener : _displayListeners) {
+			listener.run();
 		}
 	}
 

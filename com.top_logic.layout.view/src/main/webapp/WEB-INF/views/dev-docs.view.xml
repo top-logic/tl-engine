@@ -10,19 +10,29 @@
 	
 	The selected entry is part of the address of the window, so each change of it is a step in the
 	history of the window: the Back command (or the back button of a browser window) returns to the
-	entry shown before, and a reload shows the same entry again.
+	entry shown before, and a reload shows the same entry again. The browser tab names the entry in
+	front of the title of the window. While no entry is selected, the root of the documentation is
+	shown, the list of its chapters.
 -->
 <view>
 	<channels>
 		<channel name="search"/>
 		<channel name="doc"/>
-		<derived-channel name="docHtml"
-			expr="docsHtml($doc)"
+		<derived-channel name="page"
+			expr="$doc == null ? docsDevRoot() : $doc"
 			inputs="doc"
 		/>
+		<derived-channel name="docHtml"
+			expr="docsHtml($page)"
+			inputs="page"
+		/>
 		<derived-channel name="docSource"
-			expr="docsSource($doc)"
-			inputs="doc"
+			expr="docsSource($page)"
+			inputs="page"
+		/>
+		<derived-channel name="docTitle"
+			expr="docsTitle($page)"
+			inputs="page"
 		/>
 		<derived-channel name="docKey"
 			expr="docsRouteKey($doc)"
@@ -35,7 +45,12 @@
 			channel="docKey"
 			prefix="doc"
 			route-param="doc"
-		/>
+		>
+			<label class="com.top_logic.layout.view.tiles.ScriptedTileLabel"
+				expr="$title"
+				inputs="docTitle as title"
+			/>
+		</bind>
 	</param-bindings>
 	<adaptive-detail selection="doc">
 		<selector>
@@ -90,9 +105,9 @@
 				</commands>
 				<html
 					input="docHtml"
-					inputs="doc"
+					inputs="page"
 				>
-					<resource>docsResource($doc, $key)</resource>
+					<resource>docsResource($page, $key)</resource>
 					<on-link class="com.top_logic.layout.view.command.GenericViewCommand">
 						<execute-script function="docsGet($link, docsDevRoot())">
 							<with-result>

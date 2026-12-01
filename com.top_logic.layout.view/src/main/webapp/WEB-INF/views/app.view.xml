@@ -141,45 +141,12 @@
 				<trailing>
 					<!--
 						The help of the application, opened in a window of its own on the page that
-						describes what the user sees: the page named by the attribute help of the
-						most deeply nested displayed view, or of an open dialog; the start page of
-						the help where no displayed view names one. A help window open already moves
-						to that page. Shown to a logged-in user of an application that ships a help
-						(WEB-INF/help/<language>/).
+						describes what the user sees. Its view is shown in the title bar of a dialog
+						naming a help page as well, see the dialog-title-views of the ViewConfig.
 					-->
-					<button id="help">
-						<action class="com.top_logic.layout.view.command.OpenViewWindowCommand"
-							display="icon-only"
-							height="800"
-							image="css:bi bi-question-circle"
-							singleton-key="app-help"
-							view="app-help.view.xml"
-							width="1100"
-						>
-							<title>
-								<en>Help</en>
-								<de>Hilfe</de>
-							</title>
-							<label>
-								<en>Help</en>
-								<de>Hilfe</de>
-							</label>
-							<tooltip>
-								<en>Open the help on the page describing what is displayed.</en>
-								<de>Öffnet die Hilfe auf der Seite, die das Angezeigte beschreibt.</de>
-							</tooltip>
-							<executability>
-								<authenticated-only/>
-								<visible-if expr="docsHasHelp()"/>
-							</executability>
-							<channel-values>
-								<channel-value
-									channel="doc"
-									value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"
-								/>
-							</channel-values>
-						</action>
-					</button>
+					<view-ref id="help"
+						view="help-button.view.xml"
+					/>
 
 					<!--
 						The development tools - designer, UI inspector, script recorder and whatever

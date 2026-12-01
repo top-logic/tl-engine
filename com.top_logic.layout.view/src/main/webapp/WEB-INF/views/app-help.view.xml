@@ -15,7 +15,8 @@
 	
 	The selected page is part of the address of the window, so each change of it is a step in the
 	history of the window: the Back command (or the back button of a browser window) returns to the
-	page shown before, and a reload shows the same page again.
+	page shown before, and a reload shows the same page again. The browser tab names the page in
+	front of the title of the window.
 -->
 <view>
 	<channels>
@@ -44,7 +45,12 @@
 			channel="docKey"
 			prefix="doc"
 			route-param="doc"
-		/>
+		>
+			<label class="com.top_logic.layout.view.tiles.ScriptedTileLabel"
+				expr="$title"
+				inputs="pageTitle as title"
+			/>
+		</bind>
 	</param-bindings>
 	<adaptive-detail selection="doc">
 		<selector>

@@ -56,11 +56,8 @@ public class TestAppShellOverlay extends TestCase {
 	/** The application shell as tl-layout-view ships it, read from this module's web application. */
 	private static final String APP_VIEW = "src/main/webapp/WEB-INF/views/app.view.xml";
 
-	/**
-	 * The help button, which opens the trailing area of the app bar of the shell, as
-	 * {@link #trailing(List)} describes it.
-	 */
-	private static final String HELP_BUTTON = "#help";
+	/** The help button, which opens the trailing area of the app bar of the shell. */
+	private static final String HELP_BUTTON = "help-button.view.xml";
 
 	/** The development menu, which the shell places in the trailing area of its app bar. */
 	private static final String DEV_MENU = "dev-menu.view.xml";

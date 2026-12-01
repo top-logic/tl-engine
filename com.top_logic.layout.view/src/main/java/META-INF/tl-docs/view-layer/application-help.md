@@ -1,5 +1,5 @@
 ---
-description: Read before writing or translating the end-user help of a React application - the Markdown pages under WEB-INF/help/<lang>/ (index.md start page and chapters, front matter order and description, doc: links with sections, relative links, images and tables), attaching a page to a view with <view help>, which displayed view or dialog decides the page, the help button of the app bar and moving or removing it with an overlay of app.view.xml, the per-file fallback to the default language, overriding a page of a module, the build goal translate-help (DeepL, the translated-from marker, taking a page over by hand, its properties), the test TestHelpPages, and checking the help in the running application.
+description: Read before writing or translating the end-user help of a React application - the Markdown pages under WEB-INF/help/<lang>/ (index.md start page and chapters, front matter order and description, doc: links with sections, relative links, images and tables), attaching a page to a view with <view help>, which displayed view or dialog decides the page, the help button of the app bar (help-button.view.xml) and moving or removing it with an overlay of app.view.xml, the help button in the title bar of a dialog naming a page (the dialog-title-views of the ViewConfig, dialog-title-view view requires), the per-file fallback to the default language, overriding a page of a module, the build goal translate-help (DeepL, the translated-from marker, taking a page over by hand, its properties), the test TestHelpPages, and checking the help in the running application.
 order: 82
 ---
 
@@ -93,20 +93,29 @@ only where it needs more than the page of the view around it.
 
 ## The help button
 
-The help button (`<button id="help">`, a question mark) stands in the trailing area of the app bar
-of the shell (`app.view.xml`), before the development menu and the account area. It is shown to a
-logged-in user only, and only while the application has a help in the user's language or the
-default language (`docsHasHelp()`). Pressed while the help window is open, it moves that window to the page of what
-is displayed then.
+The help button (a question mark) is the view `help-button.view.xml`. The shell (`app.view.xml`)
+places it in the trailing area of its app bar, `<view-ref id="help" view="help-button.view.xml"/>`,
+before the development menu and the account area. It is shown to a logged-in user only, and only
+while the application has a help in the user's language or the default language (`docsHasHelp()`).
+Pressed while the help window is open, it moves that window to the page of what is displayed then.
 
-An application moves the button with a same-path overlay of `app.view.xml`, written directly in
-its `<view>`:
+A modal dialog covers the app bar. A dialog therefore shows the same button in the title bar of its
+window while its displayed content names a page - the view of the dialog or a view displayed in it,
+such as the selected tab -, and the button opens the help on the page of the dialog. The button
+appears and disappears as the user moves through the dialog (`AnchoredValueVisibility`). Which views a dialog shows in its title bar is the list
+`dialog-title-views` of the `ViewConfig` (`com.top_logic.layout.view.ViewConfig`): each entry names
+a view and the key of a value the content of the dialog must anchor for it, here
+`<dialog-title-view view="help-button.view.xml" requires="help"/>`. An application adds a view of
+its own to every dialog with an entry of its own in its configuration.
+
+An application moves the button of the app bar with a same-path overlay of `app.view.xml`, written
+directly in its `<view>`:
 
 ```xml
-<button config:ref="help" config:position="after" config:reference="dev-menu"/>
+<view-ref config:ref="help" config:position="after" config:reference="dev-menu"/>
 ```
 
-and removes it with `<button config:ref="help" config:operation="remove"/>`, see
+and removes it with `<view-ref config:ref="help" config:operation="remove"/>`, see
 [overlays](doc:view-layer/overlays). An element the application adds to the trailing area is placed
 against the button with `config:reference="help"`.
 

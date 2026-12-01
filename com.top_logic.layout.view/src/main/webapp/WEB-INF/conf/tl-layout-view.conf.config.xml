@@ -329,6 +329,16 @@
 					view="unknown-account.view.xml"
 				/>
 			</entry-points>
+			<dialog-title-views>
+				<!--
+					A dialog covers the help button of the app bar, so a dialog whose content names a
+					help page offers the button in its own title bar.
+				-->
+				<dialog-title-view
+					requires="help"
+					view="help-button.view.xml"
+				/>
+			</dialog-title-views>
 		</config>
 	</configs>
 </application>

@@ -43,6 +43,13 @@
 						</skills>
 					</agent>
 					<!--
+						The agent account of the entry-point agent, for the scheduled task without an agent
+						of TestScheduledAgentRun. The test creates the account.
+					-->
+					<agent name="TL_SingleAgent"
+						account="test-entry-point-account"
+					/>
+					<!--
 						Assigned the model of a provider without its key. For TestChatRunAccess.
 					-->
 					<agent name="TestGatedAgent"

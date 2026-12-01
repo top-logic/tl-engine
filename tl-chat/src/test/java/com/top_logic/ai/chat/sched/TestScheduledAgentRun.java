@@ -80,6 +80,12 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	/** An agent of the test application that has no agent account. */
 	private static final String AGENT_WITHOUT_ACCOUNT = "TestAgentWithoutSummary";
 
+	/**
+	 * The login name of the agent account that the test application links to the entry-point agent.
+	 * Only {@link #testATaskWithoutAgentRunsAsTheAgentAccountOfTheEntryPoint()} creates the account.
+	 */
+	private static final String ENTRY_POINT_ACCOUNT = "test-entry-point-account";
+
 	private static Person account;
 
 	private static Person agentAccount;
@@ -107,14 +113,26 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	}
 
 	/**
-	 * A task without an agent runs as the agent account of the entry point. The entry point of the
-	 * test application has none, so the task does not start, and its result names the entry point.
+	 * A task without an agent runs as the agent account of the entry-point agent. While the linked
+	 * account does not exist, the task does not start, and its result names the entry point. When the
+	 * account exists, the sitting is recorded against it.
 	 */
-	public void testATaskWithoutAgentTakesTheAccountOfTheEntryPoint() throws Exception {
+	public void testATaskWithoutAgentRunsAsTheAgentAccountOfTheEntryPoint() throws Exception {
+		assertNull("The test creates the agent account of the entry point.", Person.byName(ENTRY_POINT_ACCOUNT));
+		ProbeTask refused = task("<task %s name='EntryPoint'><prompt>Summarise today.</prompt></task>");
+		refused.drive();
+
+		assertNotStarted(refused, AgentRuntimeService.chatEntryPoint());
+
+		Person entryPointAccount = TestPerson.createPerson(ENTRY_POINT_ACCOUNT);
+		change(() -> entryPointAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true));
 		ProbeTask task = task("<task %s name='EntryPoint'><prompt>Summarise today.</prompt></task>");
 		task.drive();
 
-		assertNotStarted(task, AgentRuntimeService.chatEntryPoint());
+		List<TLObject> sessions = ChatHistoryService.getSessionsForUser(entryPointAccount);
+		assertEquals("The run gets a session of its own.", 1, sessions.size());
+		assertEquals("The sitting is recorded against the agent account of the entry point.",
+			entryPointAccount, sessions.get(0).tValueByName("owner"));
 	}
 
 	/** A task that still names an account to run as does not start: it must not borrow an account. */
@@ -140,24 +158,6 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		assertNotStarted(task, AGENT);
 	}
 
-	/** A locked agent account does not run. */
-	public void testALockedAgentAccountDoesNotRun() throws Exception {
-		change(() -> agentAccount.setLocked(true));
-		try {
-			ProbeTask task = task("<task %s name='Locked' agent='" + AGENT + "'><prompt>Summarise today.</prompt></task>");
-			task.drive();
-
-			assertNotStarted(task, AGENT);
-		} finally {
-			change(() -> agentAccount.setLocked(false));
-		}
-	}
-
-	/** The task did not start, and its result is an error that names the given agent. */
-	private static void assertNotStarted(ProbeTask task, String agent) {
-		assertEquals(ResultType.ERROR, resultType(task));
-		assertNull("Nothing may be started without the agent account of " + agent + ".", task.tracker());
-		ResKey message = task.getLog().getLastResult().getMessage();
 	/**
 	 * Manual approval needs a responsible person who can answer: a locked responsible person signs in
 	 * no more, so the task does not start, and its result names the agent.
@@ -181,6 +181,24 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		}
 	}
 
+	/** A locked agent account does not run. */
+	public void testALockedAgentAccountDoesNotRun() throws Exception {
+		change(() -> agentAccount.setLocked(true));
+		try {
+			ProbeTask task = task("<task %s name='Locked' agent='" + AGENT + "'><prompt>Summarise today.</prompt></task>");
+			task.drive();
+
+			assertNotStarted(task, AGENT);
+		} finally {
+			change(() -> agentAccount.setLocked(false));
+		}
+	}
+
+	/** The task did not start, and its result is an error that names the given agent. */
+	private static void assertNotStarted(ProbeTask task, String agent) {
+		assertEquals(ResultType.ERROR, resultType(task));
+		assertNull("Nothing may be started without the agent account of " + agent + ".", task.tracker());
+		ResKey message = task.getLog().getLastResult().getMessage();
 		assertTrue("The result must name the agent " + agent + ": " + message, mentions(message, agent));
 	}
 

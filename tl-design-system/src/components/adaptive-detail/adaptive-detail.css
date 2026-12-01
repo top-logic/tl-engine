@@ -1,7 +1,13 @@
 /* Responsives Master-Detail — Spec 2026-10-16 Welle 4c §7 (Q18). Den Wechsel zwischen Split, Auswahl mit Drawer und
    Auswahl/Detail entscheidet der Server (DisplayClass der AppShell). Kompakt steht über dem Inhalt die Breadcrumb des
    Pakets (tl-breadcrumb) in einer Leiste. Der Behälter ist der Anker des Detail-Drawers (tl-drawer--container) und
-   beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht scrollen, auch nicht durch Fokus. */
+   beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht scrollen, auch nicht durch Fokus. Der Inhalt
+   ist eine begrenzte Region (tl-region): kompakt ist ein füllendes Detail so hoch wie der Platz unter der Leiste und
+   scrollt in sich, wie in der Split-Fläche breit. Er beendet die Füllkette nicht: ein füllender Inhalt meldet sein
+   Füllen an den Behälter von <adaptive-detail>. Ein Detail, das nicht füllt, lässt <adaptive-detail> nicht füllen;
+   in einem Panel, das seinem Inhalt folgt, wird alles so hoch wie das Detail, und die begrenzte Region um die Ansicht
+   scrollt (in der Demo der Inhalt der Sidebar). overflow: auto statt hidden: wo der Behälter <adaptive-detail> eine
+   feste Höhe gibt, scrollt ein höherer Inhalt hier, statt abgeschnitten zu werden. */
 
 .tl-adaptive-detail {
   position: relative;
@@ -26,5 +32,5 @@
 .tl-adaptive-detail__content {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
 }

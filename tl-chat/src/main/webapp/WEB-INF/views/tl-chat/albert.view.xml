@@ -355,7 +355,8 @@
 										.filter(s -> {
 											owner = $s.get(`tl.ai.execution:AgentSession#owner`);
 											$owner == currentUser()
-												|| !isEmpty($owner) && $owner.get(`tl.accounts:Person#responsiblePerson`) == currentUser();
+												|| !isEmpty($owner) && $owner.get(`tl.accounts:Person#agentAccount`)
+													&& $owner.get(`tl.accounts:Person#responsiblePerson`) == currentUser();
 										})
 										.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`);
 									about = ifElse(isEmpty($object), list(),

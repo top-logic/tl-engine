@@ -31,7 +31,9 @@
 	     own "responsiblePerson". The security configuration grants it Read only: the responsible person
 	     reads the runs of the agent account in the chat history, with the name of the account, and
 	     answers what they ask (the chat lets the addressed account answer with Read). Sending into such
-	     a session, renaming it and deleting it stay with Write, which this role does not have.
+	     a session, renaming it and deleting it stay with Write, which this role does not have. A role
+	     rule cannot ask whether the owner is an agent account. The model checks of the account do:
+	     only an agent account has a responsible person, so these rules reach no session of a person.
 
 	The chat decides access to a session through these rights alone. An application that wants
 	further accounts to read or write a conversation grants Read or Write on

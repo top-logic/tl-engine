@@ -11,6 +11,7 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.EnumSet;
@@ -75,6 +76,10 @@ import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
+import com.top_logic.layout.view.connection.ConnectionFunctions;
+import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -1019,6 +1024,55 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			requestWith(oauthAuthenticator(), token, () -> {
 				// Must not be reached.
 			}).chainInvoked);
+	}
+
+	/**
+	 * The list of the connected applications of a person holds their access tokens and the clients
+	 * they allowed by signing in, and nothing of another person. Revoking a sign-in ends its tokens;
+	 * another person cannot revoke it.
+	 */
+	public void testConnectionsListTokensAndGrantsOfTheirOwner() {
+		AccessToken annasToken = AccessTokens.create(account(ANNA), "Anna's token", null, AGENT_ENDPOINTS, null).token();
+		AccessToken bensToken = AccessTokens.create(account(BEN), "Ben's token", null, AGENT_ENDPOINTS, null).token();
+		String annasAccess = oauthAccessToken(account(ANNA), MCPServerService.MCP_ENDPOINT);
+		OAuthGrant annasGrant = grantOf(annasAccess);
+
+		actAs(ANNA);
+		Collection<?> listed = (Collection<?>) eval(CONNECTIONS_OF_THE_USER);
+		assertTrue("Anna's token is listed.", listed.contains(annasToken));
+		assertTrue("Anna's sign-in is listed.", listed.contains(annasGrant));
+		assertFalse("Ben's token is not.", listed.contains(bensToken));
+		assertNotNull("A sign-in names its kind.", annasGrant.getConnectionKind());
+		assertEquals(account(ANNA), annasGrant.getConnectionOwner());
+
+		actAs(BEN);
+		try {
+			ConnectionFunctions.revoke(annasGrant);
+			fail("Ben must not revoke Anna's sign-in.");
+		} catch (TopLogicException expected) {
+			// The only acceptable outcome.
+		}
+		assertTrue(annasGrant.tValid());
+
+		actAs(ANNA);
+		assertTrue(ConnectionFunctions.revoke(annasGrant));
+		assertFalse("The sign-in is ended.", annasGrant.tValid());
+		assertFalse("Its tokens are refused.", requestWith(oauthAuthenticator(), annasAccess, () -> {
+			// Must not be reached.
+		}).chainInvoked);
+	}
+
+	/** The rows of the list of the connected applications, as <code>connections.view.xml</code> computes them. */
+	private static final String CONNECTIONS_OF_THE_USER = "all(`tl.accounts:Connection`)"
+		+ ".filter(c -> $c.get(`tl.accounts:Connection#connectionOwner`) == currentUser())";
+
+	private static Object eval(String script) {
+		try {
+			QueryExecutor executor = QueryExecutor.compile(ExprFormat.INSTANCE.getValue("script", script));
+			return executor.executeWith(executor.context(true, null, null), Args.none());
+		} catch (ConfigurationException ex) {
+			throw new RuntimeException("Failed to parse TL-Script expression: " + script, ex);
+		}
 	}
 
 	/** Lists the seeded projects through the filter, with the given token, and answers the tool's text. */

@@ -56,6 +56,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_PERMISSION_NOT_AVAILABLE__NAME;
 
+	/**
+	 * The kind of connection of an access token, see {@link AccessToken}.
+	 *
+	 * @en Access token
+	 * @de Zugriffstoken
+	 */
+	public static ResKey CONNECTION_KIND_ACCESS_TOKEN;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

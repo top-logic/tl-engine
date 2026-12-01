@@ -1462,10 +1462,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * </p>
 	 */
 	public void revoke(OAuthGrant grant) {
-		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_REVOKE)) {
-			grant.tDelete();
-			tx.commit();
-		}
+		grant.revoke();
 	}
 
 	// ---------------------------------------------------------------------------------------------

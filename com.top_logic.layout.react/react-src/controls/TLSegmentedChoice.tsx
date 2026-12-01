@@ -32,7 +32,8 @@ function selectedSegment(bar: HTMLElement): Element | null {
  * A touch-only device shows no tooltip before a tap, and a tap chooses the segment. There the
  * segments keep their full labels and the bar scrolls sideways in its frame instead (choice.css).
  * The bar is a scroll strip as the tab strip is (useScrollStrip): it keeps the selected segment in
- * view, and each segment that gets the focus. Where the bar does not scroll, this changes nothing.
+ * view, and each segment that gets the focus or a tap (iOS Safari gives a tapped button no
+ * focus). Where the bar does not scroll, this changes nothing.
  * The bar sits in the content of a form and leaves the mouse wheel to it.
  *
  * The server hands this control the complete option list as soon as it is displayed - there is no
@@ -156,7 +157,11 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
             className="tl-segmented__segment tl-type-label"
             data-tl-role={optionRoleAttr(option)}
             disabled={disabled}
-            onClick={() => choose(option)}
+            onClick={(e) => {
+              // iOS Safari gives a tapped button no focus, so the focus reveal does not apply there.
+              strip.reveal(e.currentTarget, true);
+              choose(option);
+            }}
             {...optionTooltipProps(option)}
           >
             <OptionContent option={option} labelClassName="tl-segmented__label" />

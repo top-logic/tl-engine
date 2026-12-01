@@ -333,3 +333,21 @@ test('das Kästchen liest radius-mark auf eigener Stufe bevel-1, das Radio bleib
     for (const [sel, d] of rulesOf(text)) if (d.includes('--tl-radius-mark')) leser.push(`${name}: ${sel}`);
   assert.deepEqual(leser, ['choice/choice.css: .tl-checkbox']);
 });
+
+test('#30590: auf reinen Finger-Geräten schrumpfen die Segmente nicht, die Leiste scrollt waagerecht ohne Balken', () => {
+  // Dieselbe Geräte-Regel wie die 16-px-Felder (#30477): mit Maus oder Trackpad bleibt die Leiste, wie sie war.
+  const ohne = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const m = /@media \(hover: none\) and \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(ohne);
+  assert.ok(m, 'Finger-Regel fehlt in choice.css');
+  const leiste = declarationsOf(m[1], '.tl-segmented') ?? '';
+  for (const r of [/max-width:\s*100%/, /overflow-x:\s*auto/, /overflow-y:\s*hidden/, /scrollbar-width:\s*none/,
+    /overscroll-behavior-x:\s*contain/]) assert.match(leiste, r);
+  assert.match(declarationsOf(m[1], '.tl-segmented__segment') ?? '', /flex-shrink:\s*0/);
+  // Die Leiste schneidet: der Fokusring liegt innen.
+  assert.match(declarationsOf(m[1], '.tl-segmented__segment:focus-visible') ?? '',
+    /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
+  // Außerhalb der Regel scrollt die Leiste nicht, und die Segmente schrumpfen.
+  const sonst = ohne.replace(m[0], '');
+  assert.doesNotMatch(declarationsOf(sonst, '.tl-segmented') ?? '', /overflow/);
+  assert.match(declarationsOf(sonst, '.tl-segmented__segment') ?? '', /flex:\s*1 1 auto/);
+});

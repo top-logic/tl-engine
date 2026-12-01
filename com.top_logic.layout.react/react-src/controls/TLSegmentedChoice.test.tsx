@@ -205,6 +205,16 @@ describe('a segmented choice wider than its bar', () => {
     expect(scrolledTo()).toEqual([300]);
   });
 
+  it('shows a tapped segment that gets no focus, as in iOS Safari', () => {
+    mountSegmented({ value: [], multiSelect: true });
+
+    // iOS Safari gives a tapped button no focus: only the click is there.
+    act(() => segment(4).click());
+
+    expect(document.activeElement).not.toBe(segment(4));
+    expect(scrolledTo()).toEqual([300]);
+  });
+
   it('of several values shows the first selected one when it appears, and stays where a change is made', () => {
     mountSegmented({ value: [OPTIONS[2]], multiSelect: true });
     expect(scrolledTo()).toEqual([100]);

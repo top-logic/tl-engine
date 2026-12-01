@@ -53,8 +53,8 @@ function pressedSegment(group: HTMLElement): Element | null {
  * segments keep their full labels on one line, and the group scrolls sideways in its frame. It is
  * a scroll strip as the tab strip is (useScrollStrip): it keeps the chosen segment of a field
  * choosing one in view, the first chosen one when it appears, and each segment that gets the
- * focus. Where the group does not scroll, this changes nothing. The group sits in the content of a
- * form and leaves the mouse wheel to it.</p>
+ * focus or a tap (iOS Safari gives a tapped button no focus). Where the group does not scroll,
+ * this changes nothing. The group sits in the content of a form and leaves the mouse wheel to it.</p>
  *
  * <p>Not reproduced: the radio keyboard pattern of a field choosing one (TLSegmentedChoice is one
  * tab stop whose arrow keys move the choice); the MUI group has no such mode. Not used: label,
@@ -97,7 +97,12 @@ const MuiSegmentedChoiceAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       onFocus={(e) => strip.reveal(e.target, true)}
     >
       {options.map(option => (
-        <ToggleButton key={option.value} value={option.value} onClick={() => press(option)}
+        <ToggleButton key={option.value} value={option.value}
+          onClick={(e) => {
+            // iOS Safari gives a tapped button no focus, so the focus reveal does not apply there.
+            strip.reveal(e.currentTarget, true);
+            press(option);
+          }}
           {...optionTooltipProps(option)}>
           <OptionContent option={option} />
         </ToggleButton>

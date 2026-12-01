@@ -221,6 +221,16 @@ describe('TLSegmentedChoice as MUI ToggleButtonGroup wider than its frame', () =
     expect(scrolledTo()).toEqual([300]);
   });
 
+  it('shows a tapped segment that gets no focus, as in iOS Safari', () => {
+    mountAdapter(MuiSegmentedChoiceAdapter, { options: MANY, display: 'segmented', value: [], multiSelect: true });
+
+    // iOS Safari gives a tapped button no focus: only the click is there.
+    act(() => segment('Option e').click());
+
+    expect(document.activeElement).not.toBe(segment('Option e'));
+    expect(scrolledTo()).toEqual([300]);
+  });
+
   it('of several values stays where a change is made', () => {
     mountAdapter(MuiSegmentedChoiceAdapter,
       { options: MANY, display: 'segmented', value: [MANY[2]], multiSelect: true });

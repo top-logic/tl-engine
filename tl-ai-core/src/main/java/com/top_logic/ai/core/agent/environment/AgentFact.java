@@ -106,8 +106,11 @@ public final class AgentFact {
 			}
 			value = label(executor.execute(arguments));
 		} catch (RuntimeException ex) {
-			Logger.warn("Fact '" + _name + "' could not be evaluated and is left out of the"
-				+ " environment: " + ex.getMessage(), ex, AgentFact.class);
+			// Only the class of the exception goes into the warning: the function may have read the
+			// subject of the run, and the message can quote its data.
+			Logger.warn("Fact '" + _name + "' could not be evaluated and is left out of the environment ("
+				+ ex.getClass().getName() + ").", AgentFact.class);
+			Logger.debug("Fact '" + _name + "' could not be evaluated.", ex, AgentFact.class);
 			return null;
 		}
 		if (value == null || value.isBlank()) {

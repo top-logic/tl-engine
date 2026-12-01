@@ -9,6 +9,7 @@ import com.top_logic.basic.i18n.I18NConstantsBase;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 
 /**
  * What an {@link AgentTask} run reports in the scheduler's task table.
@@ -54,6 +55,20 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     Automatisch genehmigen.
 	 */
 	public static ResKey2 NO_RESPONSIBLE_PERSON__AGENT_ACCOUNT;
+
+	/**
+	 * The task waits for approvals, and its responsible person cannot sign in to answer them.
+	 *
+	 * @en The approval mode Manual needs a responsible person of the agent account "{1}" of the agent
+	 *     "{0}" who answers the approvals of its runs. The responsible person "{2}" is locked. An
+	 *     administrator names another responsible person, or the task uses the approval mode Auto
+	 *     approve.
+	 * @de Der Genehmigungsmodus Manuell braucht eine verantwortliche Person des Agentenkontos "{1}"
+	 *     des Agenten "{0}", die die Freigaben seiner Läufe beantwortet. Die verantwortliche Person
+	 *     "{2}" ist gesperrt. Ein Administrator nennt eine andere verantwortliche Person, oder die
+	 *     Aufgabe nutzt den Genehmigungsmodus Automatisch genehmigen.
+	 */
+	public static ResKey3 RESPONSIBLE_PERSON_LOCKED__AGENT_ACCOUNT_PERSON;
 
 	/**
 	 * The prompt to send could not be computed.

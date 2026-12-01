@@ -109,7 +109,7 @@ At each start the task resolves the agent account of its agent, or of the entry-
 - the agent has no agent account, the linked account does not exist, is no agent account or is locked;
 - the run of the agent account would not find an agent that links it, for example because the account may not read its stored agent;
 - the task still sets `run-as`. The attribute is removed: remove it. It stays readable for one release, so that the migration can read which account the task ran as;
-- `approval-mode="MANUAL"` and the agent account has no responsible person (`tl.accounts:Person#responsiblePerson`).
+- `approval-mode="MANUAL"` and the agent account has no responsible person (`tl.accounts:Person#responsiblePerson`), or its responsible person is locked.
 
 An agent account can name a **responsible person**. She reads the sessions of the agent account in her chat history, with the name of the account, through the role `AiAgentAccountResponsible` ([administration](doc:ai/security/administration#the-shipped-access-policy-for-conversations)), and she answers what its runs ask. She cannot send into such a session, rename it or delete it.
 

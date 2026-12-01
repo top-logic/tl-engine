@@ -158,6 +158,29 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		assertEquals(ResultType.ERROR, resultType(task));
 		assertNull("Nothing may be started without the agent account of " + agent + ".", task.tracker());
 		ResKey message = task.getLog().getLastResult().getMessage();
+	/**
+	 * Manual approval needs a responsible person who can answer: a locked responsible person signs in
+	 * no more, so the task does not start, and its result names the agent.
+	 */
+	public void testManualApprovalNeedsAnUnlockedResponsiblePerson() throws Exception {
+		change(() -> {
+			agentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, account);
+			account.setLocked(true);
+		});
+		try {
+			ProbeTask task = task("<task %s name='AttendedByLocked' agent='" + AGENT + "' approval-mode='MANUAL'>"
+				+ "<prompt>Summarise today.</prompt></task>");
+			task.drive();
+
+			assertNotStarted(task, AGENT);
+		} finally {
+			change(() -> {
+				account.setLocked(false);
+				agentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, null);
+			});
+		}
+	}
+
 		assertTrue("The result must name the agent " + agent + ": " + message, mentions(message, agent));
 	}
 

@@ -209,8 +209,8 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 * {@code <background-allowlist>} instead. {@link ApprovalMode#MANUAL} declares that a person
 		 * will answer: the responsible person of the agent account, from any of her windows. Every
 		 * approval-needing call then waits for that answer, up to the interaction timeout of 30
-		 * minutes. A task with this mode whose agent account has no responsible person does not
-		 * start.
+		 * minutes. A task with this mode whose agent account has no responsible person, or a locked
+		 * one, does not start.
 		 * </p>
 		 */
 		@Name(APPROVAL_MODE)
@@ -566,14 +566,26 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			getLog().taskEnded(ResultType.ERROR, ex.getErrorKey());
 			return null;
 		}
-		if (getConfig().getApprovalMode() == ApprovalMode.MANUAL
-			&& account.tValueByName(Person.RESPONSIBLE_PERSON_ATTR) == null) {
-			Logger.error("Task '" + getName() + "' does not start: it waits for approvals, and the agent account '"
-				+ account.getName() + "' of agent '" + agent + "' has no responsible person to answer them.",
-				AgentTask.class);
-			getLog().taskEnded(ResultType.ERROR,
-				I18NConstants.NO_RESPONSIBLE_PERSON__AGENT_ACCOUNT.fill(agent, account.getName()));
-			return null;
+		if (getConfig().getApprovalMode() == ApprovalMode.MANUAL) {
+			Object responsible = account.tValueByName(Person.RESPONSIBLE_PERSON_ATTR);
+			if (!(responsible instanceof Person person)) {
+				Logger.error("Task '" + getName() + "' does not start: it waits for approvals, and the agent account '"
+					+ account.getName() + "' of agent '" + agent + "' has no responsible person to answer them.",
+					AgentTask.class);
+				getLog().taskEnded(ResultType.ERROR,
+					I18NConstants.NO_RESPONSIBLE_PERSON__AGENT_ACCOUNT.fill(agent, account.getName()));
+				return null;
+			}
+			// A locked person signs in no more, so nobody would answer, and the run would wait for
+			// the interaction timeout at each request.
+			if (person.isLocked()) {
+				Logger.error("Task '" + getName() + "' does not start: it waits for approvals, and the responsible"
+					+ " person '" + person.getName() + "' of the agent account '" + account.getName() + "' of agent '"
+					+ agent + "' is locked.", AgentTask.class);
+				getLog().taskEnded(ResultType.ERROR, I18NConstants.RESPONSIBLE_PERSON_LOCKED__AGENT_ACCOUNT_PERSON
+					.fill(agent, account.getName(), person.getName()));
+				return null;
+			}
 		}
 		return account;
 	}

@@ -135,10 +135,6 @@ public final class BraveSearchEngine implements WebSearchEngine {
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-		.connectTimeout(TIMEOUT)
-		.build();
-
 	private final CredentialProvider _credentials;
 
 	private final String _baseUrl;
@@ -161,7 +157,9 @@ public final class BraveSearchEngine implements WebSearchEngine {
 		_credentials = CredentialProvider.create(context, LABEL, config.getCredentials(), config.getApiKey(),
 			API_KEY_HEADER, null);
 		_baseUrl = config.getBaseUrl();
-		_http = new SearchHttp(LABEL, HTTP_CLIENT, _credentials, sleeper, Clock.systemUTC());
+		HttpClient.Builder clientBuilder = HttpClient.newBuilder().connectTimeout(TIMEOUT);
+		_credentials.configure(clientBuilder);
+		_http = new SearchHttp(LABEL, clientBuilder.build(), _credentials, sleeper, Clock.systemUTC());
 	}
 
 	@Override

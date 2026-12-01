@@ -40,7 +40,7 @@ public class MistralProvider extends ChatCompletionsProvider {
 
 	/** Creates a {@link MistralProvider}. */
 	public MistralProvider(CredentialProvider credentials, String baseUrl) {
-		this(credentials, baseUrl, defaultHttpClient());
+		this(credentials, baseUrl, defaultHttpClient(credentials));
 	}
 
 	/** Creates a {@link MistralProvider}. */

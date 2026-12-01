@@ -166,7 +166,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			String tid = event.tId().asString();
 
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of(tid), ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(tid), null, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Result should contain tid", result.contains("\"" + ReadFilter.TID + "\""));
@@ -193,7 +193,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			String tid = event.tId().asString();
 
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of(tid), ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(tid), null, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			// Event1 has name="Herbstkonferenz"
@@ -212,7 +212,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			String tid = event.tId().asString();
 
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of(tid), ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(tid), null, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Should contain metadata", result.contains("\"metadata\""));
@@ -249,7 +249,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 			String first = objects.getEvent(0).tId().asString();
 			String second = objects.getEvent(1).tId().asString();
 
-			String result = tool.getInstance(List.of(first, second, "Event:99999"), ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(first, second, "Event:99999"), null, ToolContext.EMPTY);
 
 			assertTrue(result, result.contains("\"" + ReadFilter.TID + "\":\"" + first + "\""));
 			assertTrue(result, result.contains("\"" + ReadFilter.TID + "\":\"" + second + "\""));
@@ -437,7 +437,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 	public void testGetInstanceNullTid() throws Exception {
 		withTestObjects(objects -> {
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(null, ToolContext.EMPTY);
+			String result = tool.getInstance(null, null, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Result should contain error", result.contains("\"error\""));
@@ -452,7 +452,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 	public void testGetInstanceEmptyTid() throws Exception {
 		withTestObjects(objects -> {
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of(""), ToolContext.EMPTY);
+			String result = tool.getInstance(List.of(""), null, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Result should contain error", result.contains("\"error\""));
@@ -467,7 +467,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 	public void testGetInstanceInvalidTidFormat() throws Exception {
 		withTestObjects(objects -> {
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of("InvalidTid"), ToolContext.EMPTY);
+			String result = tool.getInstance(List.of("InvalidTid"), null, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Result should contain errors", result.contains("\"errors\""));
@@ -482,7 +482,7 @@ public class InstanceBrowserToolTest extends BasicTestCase {
 	public void testGetInstanceTidNotFound() throws Exception {
 		withTestObjects(objects -> {
 			InstanceBrowserTool tool = new InstanceBrowserTool();
-			String result = tool.getInstance(List.of("Event:99999"), ToolContext.EMPTY);
+			String result = tool.getInstance(List.of("Event:99999"), null, ToolContext.EMPTY);
 
 			assertNotNull("Result should not be null", result);
 			assertTrue("Result should contain errors", result.contains("\"errors\":[\"Event:99999: "));

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition needs, role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in a user interface needs (a remove in TL-Script keeps the part), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -723,28 +723,31 @@ the building blocks, `null` where they are not known statically.
 
 ### Removing a part from a composition
 
-A part taken out of a composition is lost to its container. Therefore a remove of a part needs the
-`Delete` right on the part, as `delete()` does, in addition to the `Write` right on the composition.
-Each operation with a security check asks it for each part that it takes out, before it changes
-anything: the TL-Script functions `set` and `remove` in a secured script, the save of a form, of a
+To take a part out of a composition does not delete the part. The part stays without container,
+and it can be added to another composition, also of another object: a move is a remove followed by
+an add. This needs only the `Write` right on the composition. The TL-Script functions `set` and
+`remove` and `<persist-transient>` into a single-valued composition take a part out in this way.
+
+The user interfaces delete the part that the user removes from a composition. This delete needs
+the `Delete` right on the part, as `delete()` does, in addition to the `Write` right on the
+composition. The check runs before the save changes anything: the save of a form, of a
 `<composition-table>` and of a row-editing `<table>` or `<tree-table>` with `on-remove="DELETE"`
 (also for the parts removed in the dialogs that edit the compositions of the rows, at any depth),
-`<persist-transient>` into a single-valued composition, where the new part replaces the part the
-composition holds, and the save of a form of the classic layout UI (the composition field and the
-detail dialog of its rows). A refusal has the message of `delete()`, and nothing changes. For a
-part the user may not discover (a secured script and a dialog see only the parts the user may
-discover), the refusal names only the container and the composition, not the part. A row-editing
-`<table>` or `<tree-table>` with `on-remove="DELETE"` deletes each removed row, so it asks the
-`Delete` right also for a row that is no part of a composition.
+and the save of a form of the classic layout UI (the composition field and the detail dialog of
+its rows). A refusal has the message of `delete()`, and nothing changes. For a part the user may
+not discover (a dialog sees only the parts the user may discover), the refusal names only the
+container and the composition, not the part. A row-editing `<table>` or `<tree-table>` with
+`on-remove="DELETE"` deletes each removed row, so it asks the `Delete` right also for a row that is
+no part of a composition.
 
 - A part with an access parent (the default for a composition part) needs `Write` on its parent
   for `Delete`, see above. A user who writes the container and the composition removes its parts.
 - A part type that decides for itself (`<self/>`, or a role rule of its own) needs a `Delete`
-  grant for each role that removes such parts. The rule "a member adds, only an owner removes" is
-  configuration: grant `Create` to the member and the owner, and `Delete` to the owner only.
+  grant for each role that removes such parts in a user interface. The rule "a member adds, only
+  an owner removes" is configuration: grant `Create` to the member and the owner, and `Delete` to
+  the owner only.
 - A part that is deleted with another removed part is not checked on its own, as a delete checks
   only the deleted object.
-- TL-Script without security and Java code that calls `tUpdate` do not check the right.
 
 The user interfaces do not offer the remove of a row the user may not delete: a table of the view
 layer shows no delete button for it and does not execute *Delete selected* while it is selected

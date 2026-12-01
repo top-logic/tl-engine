@@ -15,6 +15,7 @@ import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.overlay.MenuSelectItemArguments;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
@@ -94,6 +95,58 @@ public class TestReactMenuControl extends TestCase {
 
 		assertEquals(List.of(ENTRY), _selected);
 		assertNull(result);
+	}
+
+	/** A page is opened by the client: the server refuses to select it, and the menu stays open. */
+	public void testAPageIsNotSelected() {
+		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null,
+			List.of(MenuEntry.page("page:0", "Theme", null, "Dark"), MenuEntry.item(ENTRY, "Dark").onPage("page:0")),
+			itemId -> _selected.add(itemId), () -> {
+				// Not observed.
+			});
+		menu.open();
+
+		TopLogicException result = select(menu, "page:0");
+
+		assertNotNull(result);
+		assertEquals("A page is not selected.", List.of(), _selected);
+		assertTrue("The menu stays open.", menu.isOpen());
+	}
+
+	/** An entry of the first level closes the menu, a switch leaves it open. */
+	public void testASwitchLeavesTheMenuOpen() {
+		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null, List.of(
+			MenuEntry.item("a", "Dark"),
+			MenuEntry.item("t", "Striped", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT)),
+			itemId -> _selected.add(itemId), () -> {
+				// Not observed.
+			});
+		menu.open();
+
+		assertNull(select(menu, "t"));
+		assertTrue("A switch leaves the menu open.", menu.isOpen());
+
+		assertNull(select(menu, "a"));
+		assertFalse("An entry of the first level closes the menu.", menu.isOpen());
+		assertEquals(List.of("t", "a"), _selected);
+	}
+
+	/** An alternative on a page leaves the menu open, as a switch does; an entry of the first level closes it. */
+	public void testAnAlternativeOnAPageLeavesTheMenuOpen() {
+		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null,
+			List.of(MenuEntry.item("out", "Log out"), MenuEntry.page("page:0", "Theme", null, "Dark"),
+				MenuEntry.item("dark", "Dark").onPage("page:0"), MenuEntry.item("light", "Light").onPage("page:0")),
+			itemId -> _selected.add(itemId), () -> {
+				// Not observed.
+			});
+		menu.open();
+
+		assertNull(select(menu, "light"));
+		assertTrue("An alternative on a page leaves the menu open.", menu.isOpen());
+
+		assertNull(select(menu, "out"));
+		assertFalse("An entry of the first level closes the menu.", menu.isOpen());
+		assertEquals(List.of("light", "out"), _selected);
 	}
 
 }

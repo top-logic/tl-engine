@@ -30,6 +30,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.overlay.MenuPage;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -39,6 +40,7 @@ import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.MenuRegionControl;
 import com.top_logic.layout.view.command.MenuTrigger;
+import com.top_logic.layout.view.command.PageCommandSource;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommandSource;
@@ -181,7 +183,8 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 *
 		 * <p>
 		 * Their entries follow the ones declared in {@link #getCommands()}, each source's in the
-		 * order it supplies them.
+		 * order it supplies them. A {@link PageCommandSource page} shows the entries of its sources
+		 * behind one row of the menu instead.
 		 * </p>
 		 */
 		@Name(COMMAND_SOURCES)
@@ -267,7 +270,8 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 
 		// One contribution per group of entries, because the opener draws a separator between
 		// contributions and heads each labelled one: the commands written in the view are one
-		// group, each configured group is another, and so is each source. A group that currently
+		// group, each configured group is another, and so is each source; the sources of a page
+		// are contributions of one page. A group that currently
 		// offers nothing is skipped along with its separator and heading. Headings are resolved
 		// here, per rendering, in the language of the session being served.
 		List<ContextMenuContribution> contributions =
@@ -282,8 +286,17 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		}
 
 		for (ViewCommandSource source : _commandSources) {
-			contributions.add(
-				new ContextMenuContribution(setter, source.getCommands(context), heading(source.getLabel())));
+			if (source instanceof PageCommandSource pageSource) {
+				// The sources of a page share one page, so the menu shows them behind one row.
+				MenuPage page = new MenuPage(heading(pageSource.getLabel()), pageSource.getImage());
+				for (ViewCommandSource inner : pageSource.getSources()) {
+					contributions.add(new ContextMenuContribution(setter, inner.getCommands(context),
+						heading(inner.getLabel()), page));
+				}
+			} else {
+				contributions.add(
+					new ContextMenuContribution(setter, source.getCommands(context), heading(source.getLabel())));
+			}
 		}
 
 		MenuRegionControl region = new MenuRegionControl(context, content, contributions, targetSupplier,

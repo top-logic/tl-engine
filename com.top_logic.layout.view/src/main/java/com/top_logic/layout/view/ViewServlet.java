@@ -679,6 +679,11 @@ public class ViewServlet extends TopLogicServlet {
 			public void hide() {
 				menu.close();
 			}
+
+			@Override
+			public void update(List<ReactMenuControl.MenuEntry> items) {
+				menu.updateItems(items);
+			}
 		});
 	}
 

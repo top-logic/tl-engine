@@ -37,7 +37,7 @@
 								<en>New</en>
 								<de>Neu</de>
 							</label>
-							<execute-script function="new(`demo.events:Invoice`, transient: true)">
+							<create-transient type="demo.events:Invoice">
 								<with-result>
 									<open-dialog close-on-backdrop="false"
 										bind-input-to="model"
@@ -48,7 +48,7 @@
 										/>
 									</open-dialog>
 								</with-result>
-							</execute-script>
+							</create-transient>
 						</generic-command>
 						<generic-command
 							image="css:bi bi-chat-left-text"
@@ -101,15 +101,11 @@
 									"de": "Rechnung " + $invoice.get(`demo.events:Invoice#invoiceNumber`) + " löschen?"
 								}.internationalize()]]></expr>
 							</confirm>
-							<with-transaction>
-								<execute-script function="$invoice.delete()"/>
-								<with-result>
-									<write-channel
-										clear="true"
-										name="selectedInvoice"
-									/>
-								</with-result>
-							</with-transaction>
+							<delete-object/>
+							<write-channel
+								clear="true"
+								name="selectedInvoice"
+							/>
 						</generic-command>
 					</commands>
 					<table

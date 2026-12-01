@@ -34,6 +34,7 @@ import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.mig.util.net.URLUtilities;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.DiscoverRight;
+import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.ObjectNotFound;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkFactory;
@@ -94,8 +95,10 @@ public class TLObjectLinkUtil {
 	 * The object that the given link destination names, if the current user may discover it.
 	 *
 	 * <p>
-	 * Serves the controls of the engine that display formatted text: they show and follow an object
-	 * link only if this method finds its object, see {@link #maskLinks(String, Function)}.
+	 * Serves the controls of the engine that display formatted text: they show an object link in
+	 * place of a placeholder only if this method finds its object, see
+	 * {@link #maskLinks(String, Function)}. A link to follow needs the Read right, see
+	 * {@link #getReadableObject(String)}.
 	 * </p>
 	 *
 	 * @param href
@@ -109,6 +112,32 @@ public class TLObjectLinkUtil {
 	public static Wrapper getDiscoverableObject(String href) {
 		Wrapper target = linkedObject(href);
 		return target == null || DiscoverRight.isMasked(target) ? null : target;
+	}
+
+	/**
+	 * The object that the given link destination names, if the current user may read it.
+	 *
+	 * <p>
+	 * Serves the controls of the engine that offer an object link to follow: a link is offered and
+	 * followed only for an object that the user may read, see {@link #unlinkUnreadable(Document)}.
+	 * The Read right implies the Discover right, so such an object is discoverable as well.
+	 * </p>
+	 *
+	 * @param href
+	 *        The destination of an object link, as {@link #getLinkDestination(TLObject, String)}
+	 *        wrote it. May be <code>null</code>.
+	 * @return The object, or <code>null</code> if the destination names no object that exists or
+	 *         names an object that the current user may not read. All these cases give the same
+	 *         answer.
+	 */
+	@FrameworkInternal
+	public static Wrapper getReadableObject(String href) {
+		Wrapper target = linkedObject(href);
+		return target == null || !isReadable(target) ? null : target;
+	}
+
+	private static boolean isReadable(TLObject object) {
+		return ModelAccessRights.getInstance().isReadAllowed(object);
 	}
 
 	/**
@@ -301,6 +330,59 @@ public class TLObjectLinkUtil {
 			}
 			child.remove();
 		}
+	}
+
+	/**
+	 * The given HTML for a display that offers object links to follow.
+	 *
+	 * <p>
+	 * Each link to an object that the current user may not discover is masked without a token, see
+	 * {@link #maskLinks(String, Function)}, and each link to an object that the user may discover,
+	 * but not read, is replaced by its content, see {@link #unlinkUnreadable(Document)}.
+	 * </p>
+	 *
+	 * @param html
+	 *        The HTML source of a formatted text. May be <code>null</code>.
+	 * @return The HTML for the display; the given HTML itself if it contains no link to change.
+	 */
+	@FrameworkInternal
+	public static String maskLinksForDisplay(String html) {
+		if (html == null || !mayContainLink(html)) {
+			return html;
+		}
+		Document document = parseFragment(html);
+		boolean masked = maskLinks(document, DiscoverRight::isDiscoverable, null);
+		boolean unlinked = unlinkUnreadable(document);
+		return masked || unlinked ? document.body().html() : html;
+	}
+
+	/**
+	 * Replaces each object link of the given document to an object that the current user may
+	 * discover, but not read, by the content of the link.
+	 *
+	 * <p>
+	 * A display offers a link only to a user who may read its object, see
+	 * {@link #getReadableObject(String)}. The label of the link stays as text: the user may see
+	 * the label of a discoverable object. A link to an object that the user may not discover, or
+	 * to no object, is not changed here: {@link #maskLinks(Document, Function)} masks it, and runs
+	 * first. An editor keeps each link, so that saving the text keeps it.
+	 * </p>
+	 *
+	 * @param document
+	 *        The parsed formatted text, changed in place.
+	 * @return Whether a link was replaced.
+	 */
+	@FrameworkInternal
+	public static boolean unlinkUnreadable(Document document) {
+		boolean unlinked = false;
+		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
+			Wrapper target = linkedObject(link.attr(HREF_ATTR));
+			if (target != null && DiscoverRight.isDiscoverable(target) && !isReadable(target)) {
+				link.unwrap();
+				unlinked = true;
+			}
+		}
+		return unlinked;
 	}
 
 	/**

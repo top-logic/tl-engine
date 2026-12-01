@@ -350,12 +350,11 @@ public class ReloadableManager {
 	}
 
 	private static ResKey reason(Exception ex) {
-		if (ex instanceof I18NFailure failure) {
+		I18NFailure failure = ExceptionUtil.findI18NFailure(ex);
+		if (failure != null) {
 			return failure.getErrorKey();
 		}
-		String message = ex.getMessage();
-		return I18NConstants.ERROR_RELOAD_FAILED__MESSAGE
-			.fill(StringServices.isEmpty(message) ? ex.getClass().getName() : message);
+		return I18NConstants.ERROR_RELOAD_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex));
 	}
 
 	/**

@@ -319,7 +319,10 @@ public class OAuthServerServlet extends HttpServlet {
 		if (clientId == null) {
 			refuse(server, req, resp, AuthorizationRefusal.MALFORMED_REQUEST, null);
 		} else if (OAuth2Error.INVALID_CLIENT.getCode().equals(ex.getError().getCode())) {
-			refuse(server, req, resp, AuthorizationRefusal.UNKNOWN_CLIENT, clientId.getValue());
+			String id = clientId.getValue();
+			refuse(server, req, resp, OAuthAuthorizationServer.isMetadataDocumentClientId(id)
+				? AuthorizationRefusal.REJECTED_CLIENT
+				: AuthorizationRefusal.UNKNOWN_CLIENT, id);
 		} else if (redirectUri == null) {
 			refuse(server, req, resp, AuthorizationRefusal.MALFORMED_REQUEST, null);
 		} else {

@@ -318,8 +318,8 @@ public class TestRemoteAgentOrigin extends TestCase {
 
 	/**
 	 * Creates the remote agents while the given TLS context is the default, because the HTTP client
-	 * of {@link A2AClient} takes the default when it is created. So it trusts the certificate of the
-	 * test.
+	 * of {@link A2AClient} for requests without credentials, which reads the cards, takes the
+	 * default when the {@link A2AClient} is created. So it trusts the certificate of the test.
 	 *
 	 * <p>
 	 * This is safe for the other tests of the JVM: the default changes only while

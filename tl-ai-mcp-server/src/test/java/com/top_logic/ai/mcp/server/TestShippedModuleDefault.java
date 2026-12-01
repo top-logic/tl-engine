@@ -26,10 +26,12 @@ import junit.framework.TestCase;
  * </p>
  *
  * <p>
- * The value is one character in a configuration file, so nothing else in the build notices when it
- * flips back. This test does, by reading the shipped file rather than the booted configuration: the
- * question is what an application inherits when it configures nothing, and a booted
- * {@code ModuleSystem} has already merged every override on the classpath.
+ * The switch is the alias {@value #ALIAS}, set by the operator through the environment variable
+ * {@value #VARIABLE}. Its default is one word in a configuration file, so nothing else in the build
+ * notices when it flips. This test does, by reading the shipped files rather than the booted
+ * configuration: the question is what an application inherits when it configures nothing, and a
+ * booted {@code ModuleSystem} has already merged every override on the classpath and resolved the
+ * alias against the environment of the build.
  * </p>
  */
 public class TestShippedModuleDefault extends TestCase {
@@ -41,25 +43,43 @@ public class TestShippedModuleDefault extends TestCase {
 	private static final String CONFIG_PATH =
 		"src/main/webapp/WEB-INF/conf/tl-ai-mcp-server.conf.config.xml";
 
-	/** Matches the module entry and captures its value, whatever the attribute order. */
+	/** Path of the shipped alias definitions, relative to this module's base directory. */
+	private static final String ALIAS_PATH = "src/main/webapp/WEB-INF/conf/tl-ai-mcp-server.conf.xml";
+
+	/** The alias the module switch is set with. */
+	private static final String ALIAS = "%MCP_SERVER_ENABLED%";
+
+	/** The environment variable the operator sets the alias with. */
+	private static final String VARIABLE = "tl_mcp_server_enabled";
+
+	/** Matches the module entry and captures its value. */
 	private static final Pattern MODULE_ENTRY = Pattern.compile(
 		"<module\\s+key=\"com\\.top_logic\\.ai\\.mcp\\.server\\.MCPServerService\\$Module\"\\s+value=\"([^\"]*)\"");
 
+	/** Matches the alias entry and captures its value. */
+	private static final Pattern ALIAS_ENTRY =
+		Pattern.compile("<entry\\s+name=\"" + Pattern.quote(ALIAS) + "\"\\s+value=\"([^\"]*)\"");
+
 	/**
-	 * The MCP server module is off in the configuration this module ships.
+	 * The MCP server module is switched by the operator's variable, and off when it is not set.
 	 */
 	public void testTheMcpServerModuleIsOffByDefault() throws IOException {
-		File config = shippedConfig();
-		String contents = Files.readString(config.toPath(), StandardCharsets.UTF_8);
-
-		Matcher entry = MODULE_ENTRY.matcher(contents);
+		File config = shippedFile(CONFIG_PATH);
+		Matcher entry = MODULE_ENTRY.matcher(read(config));
 		assertTrue("No entry for MCPServerService$Module in " + config
-			+ " - the switch must stay declared, and declared as false.", entry.find());
+			+ " - the switch must stay declared.", entry.find());
+		assertEquals("The module must be switched by the operator setting " + ALIAS + ".",
+			ALIAS, entry.group(1));
+
+		File aliases = shippedFile(ALIAS_PATH);
+		Matcher alias = ALIAS_ENTRY.matcher(read(aliases));
+		assertTrue("No alias " + ALIAS + " in " + aliases + ".", alias.find());
 		assertEquals("Serving /mcp/* publishes this application's model and business data over HTTP,"
-			+ " which is a deployment decision, so this module must ship switched off. Do not flip it"
-			+ " here: an application that wants the endpoint overrides the module in its own"
-			+ " configuration - see the developer article ai/security/mcp-endpoint.",
-			"false", entry.group(1));
+			+ " which is a deployment decision, so this module must ship switched off unless the"
+			+ " operator sets " + VARIABLE + ". Do not flip the default here: an application that"
+			+ " always wants the endpoint overrides the module in its own configuration - see the"
+			+ " developer article ai/security/mcp-endpoint.",
+			"${env:" + VARIABLE + ":false}", alias.group(1));
 	}
 
 	/**
@@ -73,6 +93,8 @@ public class TestShippedModuleDefault extends TestCase {
 	public void testTheOffStateNamesItsSwitch() {
 		String message = MCPTransportServlet.SERVICE_DISABLED_MESSAGE;
 
+		assertTrue("The answer must name the variable an operator has to set.",
+			message.contains(VARIABLE + "=true"));
 		assertTrue("The answer must name the module an administrator has to enable.",
 			message.contains("com.top_logic.ai.mcp.server.MCPServerService$Module"));
 		assertTrue("The answer must say that off is the default, not an accident.",
@@ -83,28 +105,34 @@ public class TestShippedModuleDefault extends TestCase {
 			message.contains("ai/security/mcp-endpoint"));
 	}
 
+	private static String read(File file) throws IOException {
+		return Files.readString(file.toPath(), StandardCharsets.UTF_8);
+	}
+
 	/**
-	 * The shipped configuration file, located from the working directory.
+	 * A shipped file of this module, located from the working directory.
 	 *
+	 * @param path
+	 *        The path relative to this module's base directory.
 	 * @return An existing file, never <code>null</code>.
 	 */
-	private static File shippedConfig() {
+	private static File shippedFile(String path) {
 		File base = new File("").getAbsoluteFile();
 		while (base != null) {
-			File inModule = new File(base, CONFIG_PATH);
+			File inModule = new File(base, path);
 			if (inModule.isFile()) {
 				return inModule;
 			}
 
 			// Tolerate a working directory above the module, as a reactor build may have.
-			File belowReactorRoot = new File(new File(base, MODULE_NAME), CONFIG_PATH);
+			File belowReactorRoot = new File(new File(base, MODULE_NAME), path);
 			if (belowReactorRoot.isFile()) {
 				return belowReactorRoot;
 			}
 
 			base = base.getParentFile();
 		}
-		throw new AssertionError("Cannot locate " + CONFIG_PATH + " from "
+		throw new AssertionError("Cannot locate " + path + " from "
 			+ new File("").getAbsolutePath() + ".");
 	}
 }

@@ -85,6 +85,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey VERIFY_PASSWORD_FIELD_LABEL;
 
 	/**
+	 * @en Please confirm your identity with one of the ways offered. A sign-in opens in a new
+	 *     window, and this dialog closes by itself once you are confirmed.
+	 */
+	public static ResKey VERIFY_IDENTITY_MESSAGE;
+
+	/**
 	 * @en Confirm with your authenticator app
 	 */
 	public static ResKey VERIFY_SECOND_FACTOR_TITLE;

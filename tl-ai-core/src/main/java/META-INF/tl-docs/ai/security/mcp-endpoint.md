@@ -9,14 +9,17 @@ order: 91
 
 ## The state as shipped
 
-`tl-ai-mcp-server` ships with its own service module switched **off**:
+`tl-ai-mcp-server` ships with its own service module switched **off**. The switch is the alias `%MCP_SERVER_ENABLED%`, which reads the environment variable `tl_mcp_server_enabled` and defaults to `false`:
 
 ```xml
+<!-- tl-ai-mcp-server/src/main/webapp/WEB-INF/conf/tl-ai-mcp-server.conf.xml -->
+<entry name="%MCP_SERVER_ENABLED%" value="${env:tl_mcp_server_enabled:false}"/>
+
 <!-- tl-ai-mcp-server/src/main/webapp/WEB-INF/conf/tl-ai-mcp-server.conf.config.xml -->
 <config service-class="com.top_logic.basic.module.ModuleSystem">
     <instance>
         <modules>
-            <module key="com.top_logic.ai.mcp.server.MCPServerService$Module" value="false"/>
+            <module key="com.top_logic.ai.mcp.server.MCPServerService$Module" value="%MCP_SERVER_ENABLED%"/>
         </modules>
     </instance>
 </config>
@@ -26,10 +29,10 @@ The servlet mapping is static - `MCPTransportServlet` is bound to `/mcp/*` by th
 
 ```
 HTTP ERROR 503 MCP server not available: MCPServerService is not started. This endpoint is off
-by default, because publishing it is a deployment decision; enable the module
-com.top_logic.ai.mcp.server.MCPServerService$Module to switch it on, and configure an
-authentication for it - it serves no request it cannot attribute to an account. See the
-article ai/security/mcp-endpoint in the developer documentation.
+by default, because publishing it is a deployment decision; set the environment variable
+tl_mcp_server_enabled=true (the module com.top_logic.ai.mcp.server.MCPServerService$Module) to
+switch it on, and configure an authentication for it - it serves no request it cannot attribute
+to an account. See the article ai/security/mcp-endpoint in the developer documentation.
 ```
 
 Off, and *legible*: an administrator who did not mean to disable the endpoint is told what to enable rather than left with a bare 503.
@@ -162,7 +165,7 @@ A personal access token lets a person connect an MCP client - Claude Code, Curso
 </config>
 ```
 
-**Creating one.** *Settings → Access tokens → New token* (the settings dialog of `tl-layout-view`): a name, typically the client it is for, optionally how many days it stays valid, and the permissions - *Agent interfaces (MCP/A2A)* for an MCP or A2A client. The token is shown **once**, in the dialog that follows; nothing can show it again, so a lost token is revoked and replaced. For a token with *Agent interfaces (MCP/A2A)* the dialog also shows the address of the MCP endpoint and the `claude mcp add` command with the token, each ready to copy, while the MCP server runs and accepts access tokens (overlay `access-token-created.view.xml` of `tl-ai-mcp-server`, TL-Script functions `mcpAcceptsAccessToken`, `mcpEndpointUrl`, `mcpClaudeCommand`). The same tab lists the person's tokens - name, the first characters, permissions, expiry - and revokes one. An application without the settings dialog places `access-tokens.view.xml` wherever its own settings are, as `tl-ai-demo` does on *My settings*. The tokens, their permissions and the views are shared by every endpoint that accepts access tokens, see `com.top_logic.element.accesstoken.AccessTokens` in `tl-element`; the agent access to the user interface (`tl-layout-view-agent`) uses the same tokens with permissions of its own.
+**Creating one.** *Settings → Access tokens → New token* (the settings dialog of `tl-layout-view`): a name, typically the client it is for, optionally how many days it stays valid, and the permissions - *Agent interfaces (MCP/A2A)* for an MCP or A2A client. The token is shown **once**, in the dialog that follows; nothing can show it again, so a lost token is revoked and replaced. For a token with *Agent interfaces (MCP/A2A)* the dialog also shows the address of the MCP endpoint and the `claude mcp add` command with the token, each ready to copy, while the MCP server runs and accepts access tokens (overlay `access-token-created.view.xml` of `tl-ai-mcp-server`, TL-Script functions `mcpAcceptsAccessToken`, `mcpEndpointUrl`, `mcpClaudeCommand`). The same tab lists the person's tokens - name, the first characters, permissions, expiry - and revokes one. An application without the settings dialog places `access-tokens.view.xml` wherever its own settings are. The tokens, their permissions and the views are shared by every endpoint that accepts access tokens, see `com.top_logic.element.accesstoken.AccessTokens` in `tl-element`; the agent access to the user interface (`tl-layout-view-agent`) uses the same tokens with permissions of its own.
 
 **Administering them.** *Administration → Access control → Access tokens* lists the tokens of every account and revokes any of them - what to do when a token leaked or an account must lose MCP access at once. Deleting an account deletes its tokens. A person reads only their own tokens: model access is deny-by-default, so the owner holds the technical role `AccessTokenOwner` on each of their tokens through a role rule on `owner` (configured in `tl-element`), and that role is granted Read.
 
@@ -263,7 +266,9 @@ The agent framework's own MCP client ignores all of it: the hints are a server's
 
 ## Switching it on
 
-Add the module override to any application configuration file - an aspect, or `WEB-INF/conf/<app>.config.xml`:
+Publishing the endpoint is a decision of the operator of an installation, so it is a setting of the deployment: start the application with the environment variable `tl_mcp_server_enabled=true`. A JVM system property of the same name (`-Dtl_mcp_server_enabled=true`) does the same.
+
+An application that always serves the endpoint switches the module on in its configuration instead - an aspect, or `WEB-INF/conf/<app>.config.xml`:
 
 ```xml
 <config service-class="com.top_logic.basic.module.ModuleSystem">
@@ -279,7 +284,7 @@ Configure at least one authentication and its secret as above, and restart. The 
 
 **Still restrict who can reach the path**, at the network or reverse-proxy level, on any deployment where that is cheap. Authentication makes the endpoint safe to expose; it does not make an exposed port a good idea.
 
-The service's own settings (`server-name`, `server-version`, `card-name`, `description`, `keep-alive-interval`, `<instructions>`, `<exposed-tools>`, `allowed-origins`, `allowed-hosts`, `<dynamic-resources>`) are documented on `com.top_logic.ai.mcp.server.MCPServerService.Config`. `tl-ai-demo` has an aspect for a local demo, `mcp-demo.config.xml`: uncommented in `metaConf.txt`, it switches the endpoint on with HTTP basic login and opens `model.read` to background runs, so that the three model-reading tools the demo publishes answer. It is for a local demo only; the file says how to connect Claude Code.
+The service's own settings (`server-name`, `server-version`, `card-name`, `description`, `keep-alive-interval`, `<instructions>`, `<exposed-tools>`, `allowed-origins`, `allowed-hosts`, `<dynamic-resources>`) are documented on `com.top_logic.ai.mcp.server.MCPServerService.Config`. `tl-ai-demo` is an example: started with `tl_mcp_server_enabled=true`, it serves the endpoint with the OAuth sign-in and personal access tokens (`WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml`, which also says how to connect Claude Code), publishes the model outline and search, `query`, the TL-Script function reference and `change_data`, and grants every account and every unattended run reading and changing data and TL-Script through its `<baseline>` and `<background-allowlist>` (`WEB-INF/conf/tl-ai-demo.conf.config.xml`), so a signed-in caller changes data within its own access rights.
 
 ## Where this is tested
 

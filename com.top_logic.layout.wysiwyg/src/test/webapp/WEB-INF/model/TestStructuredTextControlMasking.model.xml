@@ -19,6 +19,9 @@
 						<reference name="reader"
 							type="tl.accounts:Person"
 						/>
+						<reference name="finder"
+							type="tl.accounts:Person"
+						/>
 					</attributes>
 				</class>
 			</types>

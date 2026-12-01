@@ -31,7 +31,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.StopWatch;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.URLPathBuilder;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.DeferredBootUtil;
@@ -293,8 +292,7 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 		LoginCredentials credentials = retrieveLoginCredentials(request, response);
 		checkLoginCredentials(credentials, request, response);
 		if (reuseSession) {
-			HttpSession existingSession = SessionService.getInstance().getSession(request);
-			if (existingSession != null && isAuthenticatedSession(existingSession)) {
+			if (SessionService.getInstance().getLoggedInUser(request) != null) {
 				String message = "Reusing an existing session for user '" + credentials.getUsername() + "'.";
 				Logger.debug(message, ExternalAuthenticationServlet.class);
 				redirectToStartPage(request, response);
@@ -400,8 +398,7 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	 */
 	protected void completeIdentityVerification(String token, HttpServletRequest request,
 			HttpServletResponse response) throws IOException, LoginDeniedException {
-		HttpSession existingSession = SessionService.getInstance().getSession(request);
-		if (existingSession == null || !isAuthenticatedSession(existingSession)) {
+		if (SessionService.getInstance().getLoggedInUser(request) == null) {
 			throw new LoginDeniedException("Identity confirmation without an authenticated session.");
 		}
 		VerifiedIdentity identity = retrieveVerifiedIdentity(request, response);
@@ -482,18 +479,6 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 		}
 		out.endTag(HTMLConstants.HTML);
 		out.flush();
-	}
-
-	/**
-	 * Whether the given session belongs to an authenticated (non-anonymous) user.
-	 */
-	private static boolean isAuthenticatedSession(HttpSession session) {
-		TLSessionContext context = SessionService.getInstance().getSession(session);
-		if (context == null) {
-			return false;
-		}
-		Person user = context.getOriginalUser();
-		return user != null && !PersonManager.getManager().isAnonymous(user);
 	}
 
 	/** Whether external authentication is enabled. */

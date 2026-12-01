@@ -202,10 +202,12 @@ public class OpenAiCompatibleEmbedder extends AbstractEmbedder<OpenAiCompatibleE
 	@CalledByReflection
 	public OpenAiCompatibleEmbedder(InstantiationContext context, Config<?> config) {
 		super(context, config);
-		_client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
 		_endpoint = URI.create(ModelDiscoveryHelper.normalizeBaseUrl(config.getBaseUrl()) + "/v1/embeddings");
 		_credentials = CredentialProvider.create(context, _endpoint.toString(), config.getCredentials(),
 			config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		HttpClient.Builder clientBuilder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30));
+		_credentials.configure(clientBuilder);
+		_client = clientBuilder.build();
 	}
 
 	@Override

@@ -16,6 +16,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.AbstractDisplayValue;
 import com.top_logic.layout.Control;
@@ -38,9 +39,10 @@ import com.top_logic.util.error.TopLogicException;
  * Handler to open a top-logic object link in a Popup Dialog.
  *
  * <p>
- * A link to an object that the user may not discover gets the answer of a link to an object that
- * does not exist, see {@link TLObjectLinkUtil#getDiscoverableObject(String)}. So a link written by
- * hand does not tell whether such an object exists or where it is displayed.
+ * A link is followed only to an object that the user may read. A link to another object gets the
+ * answer of a link to an object that does not exist, see
+ * {@link TLObjectLinkUtil#getReadableObject(String)}. When the open command refuses the object, the
+ * user gets its message.
  * </p>
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
@@ -83,11 +85,15 @@ public class OpenTLObjectLink extends ControlCommand {
 	@Override
 	protected HandlerResult execute(DisplayContext commandContext, Control control, Map<String, Object> arguments) {
 		String objectArgument = (String) arguments.get(OBJECT_ARGUMENT);
-		Wrapper object = TLObjectLinkUtil.getDiscoverableObject(objectArgument);
+		Wrapper object = TLObjectLinkUtil.getReadableObject(objectArgument);
 		if (object == null) {
 			throw new TopLogicException(I18NConstants.ERROR_LINKED_OBJECT_NOT_FOUND);
 		}
-		goToObject(commandContext, control, object);
+		HandlerResult opened = goToObject(commandContext, control, object);
+		if (!opened.isSuccess()) {
+			// The view did not open the object: there is no section to jump to.
+			return opened;
+		}
 
 		String gotoSectionArgument = (String) arguments.get(SECTION_ARGUMENT);
 		if (gotoSectionArgument != null) {
@@ -96,9 +102,11 @@ public class OpenTLObjectLink extends ControlCommand {
 
 				@Override
 				public void append(DisplayContext context, Appendable out) throws IOException {
-					out.append("services.wysiwyg.StructuredText.goto('");
-					out.append(gotoSectionArgument);
-					out.append("');");
+					out.append("services.wysiwyg.StructuredText.goto(");
+					// The section comes from the stored text, that is from its writer: it must
+					// not end the string literal in the browser of the reader.
+					TagUtil.writeJsString(out, gotoSectionArgument);
+					out.append(");");
 				}
 			}));
 		}
@@ -106,10 +114,10 @@ public class OpenTLObjectLink extends ControlCommand {
 		return HandlerResult.DEFAULT_RESULT;
 	}
 
-	private void goToObject(DisplayContext commandContext, Control control, Wrapper object) {
+	private HandlerResult goToObject(DisplayContext commandContext, Control control, Wrapper object) {
 		LayoutComponent departureComponent = getComponent(commandContext, control);
 		CommandHandler command = getCommand(departureComponent, control, object.tType());
-		command.handleCommand(commandContext, departureComponent, object, emptyMap());
+		return command.handleCommand(commandContext, departureComponent, object, emptyMap());
 	}
 
 	/**

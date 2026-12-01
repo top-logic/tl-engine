@@ -182,7 +182,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_drawerSize = drawerSize;
 		_selectorConstraint = selectorConstraint;
 		_detailConstraint = detailConstraint;
-		_displayModel = DisplayClassModel.forCurrentSubSession();
+		_displayModel = context.getDisplayClassModel();
 
 		_displayListener = (sender, oldValue, newValue) -> renderPresentation();
 		_displayModel.addListener(DisplayClassModel.DISPLAY_CLASS, _displayListener);

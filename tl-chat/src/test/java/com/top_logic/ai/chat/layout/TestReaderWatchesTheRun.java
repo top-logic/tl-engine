@@ -43,6 +43,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -82,6 +83,15 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 	private static String chat;
 
+	/** An agent account, whose responsible person is {@link #cora}. */
+	private static Person robot;
+
+	private static Person cora;
+
+	private static TLObject robotsSession;
+
+	private static String robotsChat;
+
 	private Person _previousPerson;
 
 	@Override
@@ -97,6 +107,19 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 				tx.commit();
 			}
 			chat = session.tHandle().getObjectName().toExternalForm();
+
+			robot = TestPerson.createPerson("robot-runs-on-a-schedule");
+			cora = TestPerson.createPerson("cora-is-responsible");
+			ThreadContext.inSystemContext(TestReaderWatchesTheRun.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					robot.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					robot.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, cora);
+					tx.commit();
+				}
+			});
+			robotsSession = ChatHistoryService.createSession("Lauf des Agentenkontos", robot);
+			HistoryUtils.updateSessionRevision();
+			robotsChat = robotsSession.tHandle().getObjectName().toExternalForm();
 		}
 		TLSubSessionContext subSession = TLContextManager.getSubSession();
 		_previousPerson = subSession.getPerson();
@@ -190,6 +213,15 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		assertEquals(List.of("ApprovalRequired", "DelegatedEvent", "TurnStarted"), annas.seen());
 		assertEquals("The reader is not asked.", List.of("TurnStarted"), bens.seen());
+	}
+
+	/**
+	 * The chat history of the responsible person of an agent account lists the runs of the agent
+	 * account; the history of another account does not.
+	 */
+	public void testTheHistoryOfTheResponsiblePersonListsTheRunsOfTheAgentAccount() {
+		assertTrue(ChatHistoryService.getSessionsForUser(cora).contains(robotsSession));
+		assertFalse(ChatHistoryService.getSessionsForUser(ben).contains(robotsSession));
 	}
 
 	/**

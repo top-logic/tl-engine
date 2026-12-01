@@ -25,6 +25,14 @@
 	     AgentExecutionStore, which writes in a system context after these functions and the chat
 	     checked Write, so no Create or Delete grant is written here.
 
+	  4. The technical role "AiAgentAccountResponsible" means "this session belongs to an agent account
+	     you are responsible for", or "this is such an agent account". Role rules of type "reference"
+	     derive it from the session's owner and its "responsiblePerson", and from the agent account's
+	     own "responsiblePerson". The security configuration grants it Read only: the responsible person
+	     reads the runs of the agent account in the chat history, with the name of the account, and
+	     answers what they ask (the chat lets the addressed account answer with Read). Sending into such
+	     a session, renaming it and deleting it stay with Write, which this role does not have.
+
 	The chat decides access to a session through these rights alone. An application that wants
 	further accounts to read or write a conversation grants Read or Write on
 	tl.ai.execution:AgentSession to a role of its own and brings that role to the session with its
@@ -51,6 +59,8 @@
 				<roles>
 					<!-- Described by "role.description.AiChatOwner" in this module's application bundle. -->
 					<role name="AiChatOwner"/>
+					<!-- Described by "role.description.AiAgentAccountResponsible" in this module's application bundle. -->
+					<role name="AiAgentAccountResponsible"/>
 				</roles>
 			</instance>
 		</config>
@@ -71,6 +81,27 @@
 						>
 							<path>
 								<step attribute="tl.ai.execution:AgentSession#owner"/>
+							</path>
+						</rule>
+						<rule id="tl.ai.execution.session.owner.responsiblePerson"
+							inherit="true"
+							meta-element="tl.ai.execution:AgentSession"
+							role="AiAgentAccountResponsible"
+							type="reference"
+						>
+							<path>
+								<step attribute="tl.ai.execution:AgentSession#owner"/>
+								<step attribute="tl.accounts:Person#responsiblePerson"/>
+							</path>
+						</rule>
+						<rule id="tl.accounts.person.responsiblePerson"
+							inherit="true"
+							meta-element="tl.accounts:Person"
+							role="AiAgentAccountResponsible"
+							type="reference"
+						>
+							<path>
+								<step attribute="tl.accounts:Person#responsiblePerson"/>
 							</path>
 						</rule>
 						<rule id="tl.ai.execution.memory.owner"
@@ -95,12 +126,19 @@
 						<grant
 							inherit="true"
 							operation="Read"
-							roles="AiChatOwner"
+							roles="AiChatOwner, AiAgentAccountResponsible"
 						/>
 						<grant
 							inherit="true"
 							operation="Write"
 							roles="AiChatOwner"
+						/>
+					</class>
+					<class name="tl.accounts:Person">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="AiAgentAccountResponsible"
 						/>
 					</class>
 					<class name="tl.ai.execution:UserMemory">

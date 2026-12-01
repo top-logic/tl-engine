@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.history;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -73,15 +75,31 @@ public class ChatHistoryService {
 	}
 
 	/**
-	 * Returns all chat sessions owned by the given person, sorted by <code>lastUpdated</code>
-	 * descending.
+	 * Returns the chat history of the given person, sorted by <code>lastUpdated</code> descending:
+	 * the chat sessions the person owns, and those of each agent account whose responsible person
+	 * the person is.
+	 *
+	 * <p>
+	 * Nobody signs in as an agent account. Its runs are read by its responsible person, who has the
+	 * right to read them through the shipped access policy for conversations.
+	 * </p>
 	 */
 	public static List<TLObject> getSessionsForUser(Person person) {
 		if (person == null) {
 			return Collections.emptyList();
 		}
 		try {
-			return new ArrayList<>(store().sessionsForOwner(person, SessionKind.CHAT));
+			List<AgentSession> sessions = new ArrayList<>(store().sessionsForOwner(person, SessionKind.CHAT));
+			if (person.tType().getPart(Person.RESPONSIBLE_PERSON_ATTR) instanceof TLReference responsible) {
+				for (TLObject referer : person.tReferers(responsible)) {
+					if (referer instanceof Person agentAccount && agentAccount.isAgentAccount()) {
+						sessions.addAll(store().sessionsForOwner(agentAccount, SessionKind.CHAT));
+					}
+				}
+			}
+			sessions.sort(Comparator.comparing(AgentSession::getLastUpdated,
+				Comparator.nullsLast(Comparator.reverseOrder())));
+			return new ArrayList<>(sessions);
 		} catch (RuntimeException ex) {
 			Logger.error("Failed to get sessions: " + ex.getMessage(), ex, ChatHistoryService.class);
 			return Collections.emptyList();

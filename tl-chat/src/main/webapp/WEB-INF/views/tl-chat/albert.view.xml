@@ -233,6 +233,13 @@
 											}
 										}]]></value>
 									</line>
+									<!-- A run of an agent account that the user is responsible for names the agent account. -->
+									<line emphasis="secondary">
+										<value><![CDATA[s -> {
+											owner = $s.get(`tl.ai.execution:AgentSession#owner`);
+											ifElse($owner == currentUser() || isEmpty($owner), null, $owner.label());
+										}]]></value>
+									</line>
 								</lines>
 								<row-css-class><![CDATA[s -> {
 									activity = chatActivity($s);
@@ -257,6 +264,12 @@
 											<en>Rename</en>
 											<de>Umbenennen</de>
 										</label>
+										<!-- A run of an agent account is read by its responsible person, not renamed. -->
+										<executability>
+											<visible-if>
+												<expr><![CDATA[isEmpty($session) || canWrite($session)]]></expr>
+											</visible-if>
+										</executability>
 										<open-dialog close-on-backdrop="false"
 											bind-input-to="model"
 											dialog-view="tl-chat/rename-chat.view.xml"
@@ -271,14 +284,18 @@
 											<en>Delete</en>
 											<de>Löschen</de>
 										</label>
-										<!-- A chat that is still being answered is not one anyone means to throw away. -->
+										<!--
+											A chat that is still being answered is not one anyone means to throw away. A run of an
+											agent account is read by its responsible person, not deleted.
+										-->
 										<executability>
 											<visible-if>
 												<expr><![CDATA[isEmpty($session)
-													|| $session.referers(`tl.ai.execution:AgentExecution#session`)
-														.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`)
-															== `tl.ai.execution:ExecutionStatus#RUNNING`)
-														.isEmpty()]]></expr>
+													|| canWrite($session)
+														&& $session.referers(`tl.ai.execution:AgentExecution#session`)
+															.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`)
+																== `tl.ai.execution:ExecutionStatus#RUNNING`)
+															.isEmpty()]]></expr>
 											</visible-if>
 										</executability>
 										<confirm>
@@ -335,7 +352,11 @@
 								</inputs>
 								<rows><![CDATA[object -> open -> {
 									chats = all(`tl.ai.execution:AgentSession`)
-										.filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == currentUser())
+										.filter(s -> {
+											owner = $s.get(`tl.ai.execution:AgentSession#owner`);
+											$owner == currentUser()
+												|| !isEmpty($owner) && $owner.get(`tl.accounts:Person#responsiblePerson`) == currentUser();
+										})
 										.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`);
 									about = ifElse(isEmpty($object), list(),
 										$chats.filter(s -> $s.get(`tl.ai.execution:AgentSession#subject`) == $object));

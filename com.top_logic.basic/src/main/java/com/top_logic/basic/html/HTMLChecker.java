@@ -5,7 +5,6 @@
  */
 package com.top_logic.basic.html;
 
-import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.exception.I18NException;
 
 /**
@@ -20,15 +19,16 @@ public interface HTMLChecker {
 	 * 
 	 * <p>
 	 * HTML content is safe, if it cannot be used to generate a cross-site-scripting attack when
-	 * injected into the UI of an arbitrary user. Save content must be a well-formed XML fragment
-	 * (XML without necessarily having a single root tag) consisting only of tags, text and
-	 * comments. Only certain tag and attribute names are allow in safe content.
+	 * injected into the UI of an arbitrary user. The check reads the content as the HTML parser of
+	 * a browser reads it. Safe content gives only allowed elements and attributes to the browser,
+	 * and it ends in the state in which it starts, so that it does not change how the browser reads
+	 * the next content of the page. Safe content need not be well-formed XML.
 	 * </p>
 	 * 
 	 * <p>
-	 * The browser reads the content with its HTML parser, which can build other elements from it
-	 * than an XML parser. Therefore, safe content contains only allowed elements and attributes
-	 * also as the HTML parser of a browser reads it.
+	 * The check is valid only for the exact text that it reads. Code that changes a checked text
+	 * before it writes the text into a page, for example code that reads the text as XML and writes
+	 * it again, must check the text that it writes.
 	 * </p>
 	 * 
 	 * @param html
@@ -37,27 +37,6 @@ public interface HTMLChecker {
 	 *         If the given HTML contains content that is not guaranteed to be safe.
 	 */
 	void check(String html) throws I18NException;
-
-	/**
-	 * Checks the given HTML before it is written into a page as it is, for example the stored text
-	 * of a display.
-	 * 
-	 * <p>
-	 * Other than {@link #check(String)}, this check does not refuse a text only because it is no
-	 * well-formed XML. A text passes if the HTML parser of a browser builds only allowed elements
-	 * and attributes from it, and if the XML reading finds no element or attribute that is not
-	 * allowed up to the first error of the XML syntax.
-	 * </p>
-	 * 
-	 * @param html
-	 *        The HTML string that is written into a page.
-	 * @throws I18NException
-	 *         If the given HTML contains content that is not guaranteed to be safe.
-	 */
-	@FrameworkInternal
-	default void checkDisplay(String html) throws I18NException {
-		check(html);
-	}
 
 	/**
 	 * Checks the given tag name.

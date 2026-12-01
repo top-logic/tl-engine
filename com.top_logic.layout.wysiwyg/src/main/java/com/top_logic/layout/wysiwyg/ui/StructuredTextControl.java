@@ -466,21 +466,21 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * <p>
 	 * A stored text can come from another source than this editor, or from a time with an older
 	 * HTML safety check ({@link SafeHTML}). Therefore, the text is checked again before it goes
-	 * into the page, see {@link com.top_logic.basic.html.HTMLChecker#checkDisplay(String)}. A text
-	 * that the check refuses is shown as plain text: the reader sees its characters, and the
-	 * browser builds no element from it. A link to an object that the reader may not discover is
-	 * masked also in the plain text.
+	 * into the page. A text that the check refuses is shown as plain text: the reader sees its
+	 * characters, and the browser builds no element from it. A link to an object that the reader
+	 * may not discover is masked also in the plain text.
 	 * </p>
 	 *
 	 * <p>
-	 * The check reads the text in the form that {@link #resolveSourceCode(DisplayContext, String)}
-	 * writes it, before the download URLs of the images and the icons of the links are added: the
-	 * XML parser of this form can build other elements from a text than the readings of the check.
+	 * The display reads the stored text as XML and writes it again, see
+	 * {@link #resolveSourceCode(DisplayContext, String)}. The XML parser can build other elements
+	 * from a text than the browser. Therefore, the check reads the text in the form that the display
+	 * writes, before the download URLs of the images and the icons of the links are added.
 	 * </p>
 	 */
 	private String displayedSourceCode(DisplayContext context, String sourceCode) {
 		try {
-			SafeHTML.getInstance().checkDisplay(formatDocument(parseDocument(sourceCode)));
+			SafeHTML.getInstance().check(formatDocument(parseDocument(sourceCode)));
 		} catch (I18NException ex) {
 			reportRefusal();
 			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(sourceCode, null));
@@ -827,8 +827,8 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 
 			StructuredText structuredText =
 				getUpdatedStructuredText(formFieldControl, newGUIValue, fieldModel);
-			// The XML parser of the stored form can build other elements from a text than the
-			// readings of the check, so the text is checked also as it is stored.
+			// The text is stored in the form that the XML parser builds, which can have other
+			// elements than the browser reads from the client text. So the stored form is checked.
 			checkHtml(structuredText.getSourceCode());
 			Object clientValue;
 			if (((StructuredTextControl) formFieldControl).containsTextOnly()) {

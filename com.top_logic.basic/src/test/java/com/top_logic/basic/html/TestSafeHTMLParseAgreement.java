@@ -14,12 +14,12 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.exception.I18NException;
 
 /**
- * Tests that {@link SafeHTML} reads a text also as the HTML parser of a browser does.
+ * Tests that {@link SafeHTML} reads a text as the HTML parser of a browser does.
  *
  * <p>
  * Each refused text of these tests is text without elements for an XML parser. The HTML parser of
  * a browser builds an element with an event attribute from it. The check must refuse such a text.
- * Ordinary texts of the editor pass both readings.
+ * Ordinary texts of the editor pass.
  * </p>
  */
 public class TestSafeHTMLParseAgreement extends BasicTestCase {
@@ -75,7 +75,7 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
-	 * Ordinary texts of the editor pass both readings.
+	 * Ordinary texts of the editor pass.
 	 */
 	public void testOrdinaryTexts() throws I18NException {
 		HTMLChecker check = SafeHTML.getInstance();
@@ -116,18 +116,18 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	public void testOpenEnd() {
 		assertRefused("<p><![CDATA[><!--]]></p>");
 		assertRefused("<p>a</p><!-- b");
-		assertDisplayRefused("<p>a</p><!-- b");
-		assertDisplayRefused("<p>a</p><p title=\"b");
-		assertDisplayRefused("<p>a</p><?x a='><!--'?>");
+		assertRefused("<p>a</p><p title=\"b");
+		assertRefused("<p>a</p><?x a='><!--'?>");
 	}
 
 	/**
-	 * The check of a displayed text reads element and attribute names without case, as the
-	 * browser does.
+	 * The check reads element and attribute names without case, as the browser does.
 	 */
-	public void testDisplayOfUpperCaseNames() throws I18NException {
-		SafeHTML.getInstance().checkDisplay("<P STYLE=\"color: red\">x<BR/></P>");
-		assertDisplayRefused("<P ONCLICK=\"window.tlProbe=1\">x</P>");
+	public void testUpperCaseNames() throws I18NException {
+		HTMLChecker check = SafeHTML.getInstance();
+		check.check("<P STYLE=\"color: red\">x<BR/></P>");
+		check.check("<p><script TYPE=\"text/tlscript\">$x</script></p>");
+		assertRefused("<P ONCLICK=\"window.tlProbe=1\">x</P>");
 	}
 
 	/**
@@ -149,8 +149,8 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
-	 * Texts with namespace forms pass both readings: a declaration of a namespace, an attribute and
-	 * an element with a declared prefix.
+	 * Texts with namespace forms pass: a declaration of a namespace, an attribute and an element
+	 * with a declared prefix.
 	 */
 	public void testNamespaceForms() throws I18NException {
 		HTMLChecker check = SafeHTML.getInstance();
@@ -179,32 +179,19 @@ public class TestSafeHTMLParseAgreement extends BasicTestCase {
 	}
 
 	/**
-	 * The check of a displayed text does not refuse a text only because it is no well-formed XML.
+	 * The check does not refuse a text only because it is no well-formed XML.
 	 */
-	public void testDisplayOfTextThatIsNoXML() throws I18NException {
-		String html = "<p>a & b<br>c</p><p>d<o:p></o:p>";
-		SafeHTML.getInstance().checkDisplay(html);
-		assertRefused(html);
+	public void testTextThatIsNoXML() throws I18NException {
+		SafeHTML.getInstance().check("<p>a & b<br>c</p><p>d<o:p></o:p>");
 	}
 
 	/**
-	 * The check of a displayed text refuses what one of the readings refuses for an element or an
-	 * attribute.
+	 * A text that is no well-formed XML is refused for an element or an attribute that the browser
+	 * builds from it.
 	 */
-	public void testDisplayRefusesElementsAndAttributes() {
-		assertDisplayRefused("<p><!--><img src=\"x\" " + HANDLER + ">--></p>");
-		assertDisplayRefused("<p><style><img src=\"x\" " + HANDLER + " /></style></p>");
-		assertDisplayRefused("<p>a & b<br><a href=\"&#x01;javascript:window.tlProbe=1\">x</a></p>");
-		assertDisplayRefused("<p>a & b</p><style>p { color: red; }");
-	}
-
-	private static void assertDisplayRefused(String html) {
-		try {
-			SafeHTML.getInstance().checkDisplay(html);
-		} catch (I18NException ex) {
-			return;
-		}
-		fail("Accepted for display: " + html);
+	public void testTextThatIsNoXMLRefusesElementsAndAttributes() {
+		assertRefused("<p>a & b<br><a href=\"&#x01;javascript:window.tlProbe=1\">x</a></p>");
+		assertRefused("<p>a & b</p><style>p { color: red; }");
 	}
 
 	private static void assertRefused(String html) {

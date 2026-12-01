@@ -63,6 +63,9 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 
 	private static final String PROCESSING_INSTRUCTION = "<p><?x > <img src=\"x\" " + HANDLER + "> ?></p>";
 
+	/** A text with markup in a style element, which the browser reads as the text of the style. */
+	private static final String MARKUP_IN_STYLE = "<p><style><img src=\"x\" " + HANDLER + " /></style></p>";
+
 	private static final String PLAIN_TEXT = "<p>text</p>";
 
 	/** A text with an element that the HTML check refuses, from a writer that the editor trusts. */
@@ -171,6 +174,17 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 		Element body = Jsoup.parseBodyFragment(display("<p>a & b<br>c</p><p>d")).body();
 		assertEquals(2, body.select("p").size());
 		assertEquals(1, body.select("br").size());
+		assertEquals(0, _warnings.size());
+	}
+
+	/**
+	 * A stored text with markup in a style element is displayed as HTML, and the browser builds no
+	 * element from the markup.
+	 */
+	public void testDisplayMarkupInStyle() {
+		String displayed = display(MARKUP_IN_STYLE);
+		assertNoEventHandler("Displayed", displayed);
+		assertEquals(1, Jsoup.parseBodyFragment(displayed).select("p > style").size());
 		assertEquals(0, _warnings.size());
 	}
 

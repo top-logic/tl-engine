@@ -95,6 +95,12 @@ public class TestStructuredTextParseAgreement extends TestControl {
 	/** A text with an element of an undeclared namespace prefix, which is no well-formed XML. */
 	private static final String UNDECLARED_PREFIX = "<p>Text<o:p></o:p></p>";
 
+	/**
+	 * A text with markup in a style element: the browser reads it as the text of the style, the XML
+	 * parser of the classic form as elements.
+	 */
+	private static final String MARKUP_IN_STYLE = "<p><style><img src=\"x\" " + HANDLER + " /></style></p>";
+
 	private static final String PLAIN_TEXT = "<p>text</p>";
 
 	/**
@@ -291,6 +297,25 @@ public class TestStructuredTextParseAgreement extends TestControl {
 		Element frame = Jsoup.parse(display(UNDECLARED_PREFIX)).selectFirst(".immutableSourceCodeFrame");
 		assertEquals(1, frame.select("p").size());
 		assertEquals(0, _warnings.size());
+	}
+
+	/**
+	 * A stored text with markup in a style element is displayed as HTML, and the browser builds no
+	 * element from the markup, although the display reads the text as XML and writes it again.
+	 */
+	public void testDisplayMarkupInStyle() {
+		String displayed = display(MARKUP_IN_STYLE);
+		assertNoEventHandler("Displayed", displayed);
+		Element frame = Jsoup.parse(displayed).selectFirst(".immutableSourceCodeFrame");
+		assertEquals(1, frame.select("p > style").size());
+		assertEquals(0, _warnings.size());
+	}
+
+	/** Saves a text with markup in a style element. */
+	public void testSaveMarkupInStyle() {
+		String stored = save(MARKUP_IN_STYLE);
+		assertNotNull(stored);
+		assertNoEventHandler("Stored", stored);
 	}
 
 	/**

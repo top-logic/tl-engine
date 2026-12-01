@@ -873,11 +873,9 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * The client puts the value into the page as HTML. A stored text can come from another source
 	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
 	 * Therefore, the HTML that the client receives is checked again, unless the editor applies no
-	 * check, see {@link #setCheckHtml(boolean)} and
-	 * {@link com.top_logic.basic.html.HTMLChecker#checkDisplay(String)}. A text that the check
-	 * refuses is sent as plain text: the reader sees its characters, and the browser builds no
-	 * element from it. A link to an object that the reader may not discover is masked also in the
-	 * plain text.
+	 * check, see {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain
+	 * text: the reader sees its characters, and the browser builds no element from it. A link to an
+	 * object that the reader may not discover is masked also in the plain text.
 	 * </p>
 	 *
 	 * @see #toClientHtml(String)
@@ -888,7 +886,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			return clientHtml;
 		}
 		try {
-			SafeHTML.getInstance().checkDisplay(clientHtml);
+			SafeHTML.getInstance().check(clientHtml);
 			return clientHtml;
 		} catch (I18NException ex) {
 			reportRefusal();

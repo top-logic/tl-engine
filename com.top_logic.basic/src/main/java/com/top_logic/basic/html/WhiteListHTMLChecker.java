@@ -5,19 +5,11 @@
  */
 package com.top_logic.basic.html;
 
-import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamReader;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
@@ -29,7 +21,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.html.SafeHTML.Config;
-import com.top_logic.basic.xml.XMLStreamUtil;
 
 class WhiteListHTMLChecker implements HTMLChecker {
 
@@ -45,20 +36,9 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	private static final String XMLNS = "xmlns";
 
 	/**
-	 * Name of the element that the browser reading appends to the text, see
-	 * {@link #checkBrowserReading(String)}.
+	 * Name of the element that the check appends to the text, see {@link #check(String)}.
 	 */
 	private static final String END_PROBE = "tl-end-probe";
-
-	private static final Pattern ENTITY_PATTERN = Pattern.compile("&([a-zA-Z]+);");
-
-	/**
-	 * Start tag of an HTML void element, which has no end tag in HTML, but must be closed in XML.
-	 * Group 1 is the tag up to its end, group 2 the closing slash, if it is closed already.
-	 */
-	private static final Pattern VOID_ELEMENT_PATTERN = Pattern.compile(
-		"(<(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*?)\\s*(/?)>",
-		Pattern.CASE_INSENSITIVE);
 
 	/**
 	 * Creates a {@link WhiteListHTMLChecker}.
@@ -83,97 +63,6 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	}
 
 	/**
-	 * Checks the given text as XML and as the HTML parser of a browser reads it.
-	 *
-	 * <p>
-	 * The browser reads a stored text with its HTML parser, and that reading can build other
-	 * elements from a text than an XML parser. But the browser does not always get the stored text
-	 * as it is: the engine also reads a stored text as XML, changes the document and writes it
-	 * again, for example the classic display of a formatted text (image addresses, type icons,
-	 * masked object links). After this rewrite, an element that only the XML reading finds is an
-	 * element for the browser too. Therefore, a text passes only if both readings contain only
-	 * allowed elements and attributes.
-	 * </p>
-	 */
-	@Override
-	public void check(String html) throws I18NException {
-		checkXML(html, true);
-		checkBrowserReading(html);
-	}
-
-	/**
-	 * Checks the given text as the HTML parser of a browser reads it, and the elements and
-	 * attributes that the XML reading finds up to an error of the XML syntax.
-	 */
-	@Override
-	public void checkDisplay(String html) throws I18NException {
-		checkBrowserReading(html);
-		checkXML(html, false);
-	}
-
-	/**
-	 * Checks the given text as XML.
-	 *
-	 * @param save
-	 *        Whether the text is read for a save. For a display, a text that is no well-formed XML
-	 *        is not refused for this alone: the check ends at the first error of the XML syntax.
-	 *        And the names are read without case, as the browser reads them.
-	 */
-	private void checkXML(String html, boolean save) throws I18NException {
-		try {
-			XMLStreamReader in =
-				XMLStreamUtil.getDefaultInputFactory().createXMLStreamReader(new StringReader(xml(html)));
-			try {
-				while (in.hasNext()) {
-					int event = in.next();
-					switch (event) {
-						case XMLStreamConstants.START_ELEMENT:
-							checkTag(in, save);
-							break;
-						case XMLStreamConstants.START_DOCUMENT:
-						case XMLStreamConstants.END_DOCUMENT:
-						case XMLStreamConstants.END_ELEMENT:
-						case XMLStreamConstants.COMMENT:
-						case XMLStreamConstants.CHARACTERS:
-						case XMLStreamConstants.CDATA:
-						case XMLStreamConstants.SPACE:
-							// Considered safe.
-							break;
-						default:
-							throw new UnsafeHTMLException(I18NConstants.UNEXPECTED_STRUCTURE.fill(event));
-					}
-				}
-			} finally {
-				in.close();
-			}
-		} catch (XMLStreamException ex) {
-			if (save) {
-				throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ex.getMessage()));
-			}
-		}
-	}
-
-	/**
-	 * Checks the current tag that the given reader has started to read.
-	 *
-	 * @param withCase
-	 *        Whether names are compared with their case.
-	 */
-	private void checkTag(XMLStreamReader in, boolean withCase) throws I18NException {
-		String localName = name(in.getLocalName(), withCase);
-		checkElementName(localName, in.getAttributeValue(null, SafeHTML.TYPE_ATTR));
-		for (int n = 0, cnt = in.getAttributeCount(); n < cnt; n++) {
-			String attributeName = name(in.getAttributeLocalName(n), withCase);
-			String attributeValue = in.getAttributeValue(n);
-			checkAttribute(localName, attributeName, attributeValue);
-		}
-	}
-
-	private static String name(String name, boolean withCase) {
-		return withCase ? name : name.toLowerCase(Locale.ROOT);
-	}
-
-	/**
 	 * Checks the elements that the HTML parser of a browser builds from the given text.
 	 *
 	 * <p>
@@ -192,10 +81,10 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * </p>
 	 *
 	 * <p>
-	 * The names are checked as the XML reading checks them: a namespace declaration is no
-	 * attribute, and a name with a prefix, such as <code>xml:lang</code>, is checked by its local
-	 * part. For the browser, a name with a prefix names no element and no attribute that has a
-	 * function in the page. The attributes of such an element are checked as all others.
+	 * A namespace declaration is no attribute, and a name with a prefix, such as
+	 * <code>xml:lang</code>, is checked by its local part, so that texts with namespace forms pass.
+	 * For the browser, a name with a prefix names no element and no attribute that has a function
+	 * in the page. The attributes of such an element are checked as all others.
 	 * </p>
 	 *
 	 * <p>
@@ -204,7 +93,8 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * must build as an element: the text must not end inside a tag, a comment or raw text.
 	 * </p>
 	 */
-	private void checkBrowserReading(String html) throws I18NException {
+	@Override
+	public void check(String html) throws I18NException {
 		Document document =
 			Jsoup.parse(html + "<" + END_PROBE + ">", Parser.htmlParser().setTrackPosition(true));
 		boolean endProbeBuilt = false;
@@ -246,7 +136,7 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	}
 
 	/**
-	 * Whether the attribute with the given name declares a namespace for the XML reading.
+	 * Whether the attribute with the given name declares a namespace.
 	 */
 	private static boolean isNamespaceDeclaration(String attribute) {
 		return attribute.equals(XMLNS) || attribute.startsWith(XMLNS + ":");
@@ -320,45 +210,6 @@ class WhiteListHTMLChecker implements HTMLChecker {
 		if (!isAllowedAttributeName(attribute)) {
 			throw new UnsafeHTMLException(I18NConstants.INVALID_ATTRIBUTE_NAME.fill(attribute, tag));
 		}
-	}
-
-	/**
-	 * Add a root tag, close void elements, and replace named entities not defined by XML
-	 * 
-	 * @param html
-	 *        the HTML string to convert.
-	 * @return The converted XML string.
-	 */
-	private static String xml(String html) {
-		html = closeVoidElements(html);
-		Matcher matcher = ENTITY_PATTERN.matcher(html);
-
-		StringBuilder buffer = new StringBuilder();
-		buffer.append("<div>");
-		int pos = 0;
-		while (matcher.find(pos)) {
-			buffer.append(html, pos, matcher.start());
-			buffer.append(HTMLEntities.CHAR_BY_BY_NAME.get(matcher.group(1)));
-			pos = matcher.end();
-		}
-		buffer.append(html, pos, html.length());
-		buffer.append("</div>");
-
-		return buffer.toString();
-	}
-
-	/**
-	 * Closes each start tag of an HTML void element, e.g. <code>&lt;br&gt;</code>, so that the
-	 * HTML can be read as XML.
-	 */
-	private static String closeVoidElements(String html) {
-		Matcher matcher = VOID_ELEMENT_PATTERN.matcher(html);
-		StringBuilder buffer = new StringBuilder();
-		while (matcher.find()) {
-			matcher.appendReplacement(buffer, Matcher.quoteReplacement(matcher.group(1) + "/>"));
-		}
-		matcher.appendTail(buffer);
-		return buffer.toString();
 	}
 
 	@Override

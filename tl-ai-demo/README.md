@@ -153,9 +153,10 @@ and the rule stands in its system prompt in front of the environment block (deve
 `ai/environment`, section "Facts and instructions by subject type"). It holds for each run whose
 subject is an event, whichever way the run starts:
 
-- **A chat about an event:** in the classic UI, tab "Chat starten", select an event and press
-  "Chat starten". The tab "Albert" opens the new conversation about the event.
-- **A script:** in the classic UI, **Administration → Development → Script Konsole**, run
+- **A chat about an event:** in the classic UI, tab "Start chat" ("Chat starten"), select an event
+  and press "Start chat". The tab "Albert" opens the new conversation about the event.
+- **A script:** in the classic UI, **Administration → Development → Script console** ("Script
+  Konsole"), run
 
   ```
   aiAgentChatAsync("TL_SingleAgent", "Wie viele Plätze sind noch frei?", all(`demo.events:Event`).firstElement())
@@ -164,11 +165,12 @@ subject is an event, whichever way the run starts:
   `aiAgentChat` takes the same arguments in a script outside the console; the console needs the
   asynchronous call (see the documentation of `aiAgentChat`).
 - **The scheduled task:** `NextEventBriefing`, the second task of the scheduler file above, whose
-  run is about the next event: in the React UI, **Administration → System → Steuerprogramm**,
-  select it and press "Jetzt ausführen".
+  run is about the next event: open **Administration → Scheduler** (German UI: *System →
+  Steuerprogramm*), select `NextEventBriefing` and press "Start task" ("Jetzt ausführen").
 
-Each run shows the fact and the rule in the classic UI, **Administration → Monitor → KI-Agenten →
-Läufe**: select the run and open the group *Umgebung* of its detail.
+Each run shows the fact and the rule in the classic UI, **Administration → Monitor → AI agents →
+Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *Environment*
+(*Umgebung*) of its detail.
 
 ## Web research
 

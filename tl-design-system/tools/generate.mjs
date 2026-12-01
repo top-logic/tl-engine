@@ -148,6 +148,28 @@ ${block(T.density.compact)}
 `;
 }
 
+// Reine Finger-Geräte: kein Zeigen, grober Zeiger. Desktop und Laptop, auch mit Touchscreen, haben ein Trackpad oder
+// eine Maus als Hauptgerät und fallen nicht darunter.
+const TOUCH_MEDIA = '@media (hover: none) and (pointer: coarse)';
+
+/**
+ * Die Regeln der Trefffläche für Finger an `sel`, eingerückt für den Rumpf von TOUCH_MEDIA. Das Pseudo-Element
+ * `pseudo` liegt über dem Element und wächst je Achse um die Hälfte dessen, was dem Element zu size-touch-target
+ * fehlt; ein größeres Element behält seine Fläche (min(0px, …)). Ein Treffer auf dem Pseudo-Element trifft das
+ * Element. Die Lage setzt die Regel ohne Spezifität: ein Element, das schon positioniert ist, bleibt es und trägt
+ * die Fläche ebenso.
+ */
+export function touchTarget(sel, pseudo = '::after') {
+  return `  :where(${sel}) {
+    position: relative;
+  }
+  ${sel}${pseudo} {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - var(--tl-size-touch-target)) / 2));
+  }`;
+}
+
 function baseCss(T) {
   // Fließtext vom Server (tl-prose, Spec 5b §5) bekommt seine Schrift aus den Typo-Klassen: die Prose-Selektoren
   // stehen vor der Klasse in derselben Regel, je auf eigener Zeile. Vorangestellt, nicht angehängt — die Regel
@@ -201,10 +223,18 @@ ${type}
    Trackpad oder eine Maus als Hauptgerät und behalten die Größe ihrer Typo-Klasse. :is() nimmt
    die Spezifität seines stärksten Arguments (.tl-field), so schlägt die Regel die Typo-Klasse am Feld, die vor ihr
    steht. Den Zoom per Viewport zu sperren sperrte auch das Zoomen mit zwei Fingern. */
-@media (hover: none) and (pointer: coarse) {
+${TOUCH_MEDIA} {
   :is(input, textarea, select, [contenteditable]:not([contenteditable="false"]), .tl-field) {
     font-size: var(--tl-font-size-field-touch);
   }
+}
+
+/* Trefffläche für Finger (Ticket 30630): auf reinen Finger-Geräten (dieselbe Regel wie oben) trägt ein kleines
+   Bedienelement eine unsichtbare Fläche von mindestens size-touch-target je Achse um seine Mitte (WCAG 2.5.5).
+   Sichtbares und Layout bleiben, mit Maus und Trackpad gilt die Regel nicht. Ein Element bekommt die Fläche über die
+   Klasse tl-touch-target. */
+${TOUCH_MEDIA} {
+${touchTarget('.tl-touch-target')}
 }
 
 /* Zahlen in Spalten fluchten nur mit tabellarischen Ziffern. Pflicht, nicht Option. */

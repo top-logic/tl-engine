@@ -180,3 +180,23 @@ test('#30477: auf dem Handy haben Felder 16 px Schrift, sonst zoomt iOS-Safari b
   assert.match(m[1], /:is\(input, textarea, select, \[contenteditable\]:not\(\[contenteditable="false"\]\), \.tl-field\) \{\s*font-size: var\(--tl-font-size-field-touch\);\s*\}/);
   assert.ok(base.indexOf(m[0]) > base.indexOf('.tl-type-body {'), 'Handy-Regel muss nach den Typo-Klassen stehen');
 });
+
+test('#30630: auf reinen Finger-Geräten trägt tl-touch-target eine Trefffläche von mindestens 44 px', () => {
+  // 44 px nach WCAG 2.5.5, 24 px nach WCAG 2.5.8 als untere Grenze; beide aus Primitiven.
+  assert.equal(T.measure['size-touch-target'], '{height-6}');
+  assert.equal(parseFloat(P.measure['height-6']) * 16, 44);
+  assert.equal(T.measure['size-touch-target-min'], '{height-1}');
+  assert.equal(parseFloat(P.measure['height-1']) * 16, 24);
+  assert.match(tok, /--tl-size-touch-target: var\(--tl-height-6\);/);
+  assert.match(tok, /--tl-size-touch-target-min: var\(--tl-height-1\);/);
+  // Nur reine Finger-Geräte, wie #30477: die Klasse steht in der Handy-Regel und nirgends außerhalb.
+  const touch = [...base.matchAll(/@media \(hover: none\) and \(pointer: coarse\) \{\n([\s\S]*?)\n\}/g)].map((m) => m[0]);
+  const regel = touch.find((t) => t.includes('.tl-touch-target'));
+  assert.ok(regel, 'Trefffläche fehlt in der Handy-Regel von base.css');
+  const aussen = touch.reduce((css, t) => css.replace(t, ''), base).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!aussen.includes('.tl-touch-target'), 'tl-touch-target steht außerhalb der Handy-Regel');
+  // Die Lage ohne Spezifität: ein schon positioniertes Element bleibt es.
+  assert.match(regel, /:where\(\.tl-touch-target\) \{\s*position: relative;\s*\}/);
+  // Unsichtbar, über dem Element, je Achse um die fehlende Hälfte gewachsen; ein größeres Element wächst nicht.
+  assert.match(regel, /\.tl-touch-target::after \{\s*content: "";\s*position: absolute;\s*inset: min\(0px, calc\(\(100% - var\(--tl-size-touch-target\)\) \/ 2\)\);\s*\}/);
+});

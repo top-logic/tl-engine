@@ -36,9 +36,11 @@ import com.top_logic.ai.core.agent.AgentFilter;
  * <p>
  * Every entry whose type is the type of the subject or one of its generalizations applies, in the
  * order of the configuration: knowledge adds up. When two entries state a fact of the same name, the
- * entry of the more specific type wins, and of two entries of the same type the first one. Only the
- * winner is evaluated: when it fails or has no value, the run gets no line of that name, not the
- * fact of the more general type.
+ * entry of the more specific type wins: the one whose type specializes the type of the other. Of two
+ * types where neither specializes the other, the one that comes first in the depth-first order of
+ * the generalizations of the subject's type wins, and of two entries of the same type the first one.
+ * Only the winner is evaluated: when it fails or has no value, the run gets no line of that name, not
+ * the fact of the more general type.
  * </p>
  *
  * <p>
@@ -97,7 +99,7 @@ public final class SubjectTypes {
 		for (Match match : matches) {
 			for (AgentFact fact : match.entry().facts()) {
 				Match current = winners.get(fact.name());
-				if (current == null || match.distance() < current.distance()) {
+				if (current == null || match.beats(current)) {
 					winners.put(fact.name(), match);
 				}
 			}
@@ -162,9 +164,9 @@ public final class SubjectTypes {
 		if (subject == null || _entries.isEmpty() || !(subject.tType() instanceof TLClass type)) {
 			return List.of();
 		}
-		// Depth-first from the type itself, the order in which the search index finds the nearest
-		// configured type of an object.
-		List<TLClass> nearestFirst = List.copyOf(TLModelUtil.getReflexiveTransitiveGeneralizations(type));
+		// Depth-first from the type itself: the tie-break between two types where neither
+		// specializes the other, see Match#beats.
+		List<TLClass> depthFirst = List.copyOf(TLModelUtil.getReflexiveTransitiveGeneralizations(type));
 		List<Match> result = new ArrayList<>();
 		for (Entry entry : _entries) {
 			if (!AgentFilter.appliesTo(entry.agents(), agentName)) {
@@ -174,9 +176,9 @@ public final class SubjectTypes {
 			if (entryType == null) {
 				continue;
 			}
-			int distance = nearestFirst.indexOf(entryType);
+			int distance = depthFirst.indexOf(entryType);
 			if (distance >= 0) {
-				result.add(new Match(entry, distance));
+				result.add(new Match(entry, entryType, distance));
 			}
 		}
 		return result;
@@ -197,12 +199,35 @@ public final class SubjectTypes {
 	/**
 	 * An entry that applies to a subject.
 	 *
+	 * @param type
+	 *        The type of the entry.
 	 * @param distance
-	 *        How far the type of the entry is from the type of the subject; {@code 0} for the type
-	 *        itself.
+	 *        The position of the type of the entry in the depth-first order of the generalizations of
+	 *        the subject's type; {@code 0} for the type itself.
 	 */
-	private record Match(Entry entry, int distance) {
-		// Purely a carrier.
+	private record Match(Entry entry, TLClass type, int distance) {
+
+		/**
+		 * Whether this entry wins a fact name against the given one.
+		 *
+		 * <p>
+		 * The depth-first order alone is not enough: with several generalizations, a general type can
+		 * come before one of its own specializations, for example {@code tl.model:TLObject} before a
+		 * second generalization that specializes it.
+		 * </p>
+		 */
+		boolean beats(Match other) {
+			if (type.equals(other.type())) {
+				return false;
+			}
+			if (TLModelUtil.isGeneralization(other.type(), type)) {
+				return true;
+			}
+			if (TLModelUtil.isGeneralization(type, other.type())) {
+				return false;
+			}
+			return distance < other.distance();
+		}
 	}
 
 	/**

@@ -77,6 +77,33 @@ public class TestSubjectTypes extends BasicTestCase {
 		assertEquals(expected, types(specific, general).knowledgeFor(AGENT, subject()).facts());
 	}
 
+	/**
+	 * A specialization wins a fact name against its generalization also when the depth-first order of
+	 * the generalizations names the generalization first: for a person, that order is Person, Author,
+	 * TLObject, GroupMember, and GroupMember specializes TLObject.
+	 */
+	public void testASpecializationWinsInADiamond() throws ConfigurationException {
+		String general = entry("tl.model:TLObject", "", fact("Kind", "p -> 'object'"));
+		String specific = entry("tl.accounts:GroupMember", "", fact("Kind", "p -> 'member'"));
+		List<EnvironmentFact> expected = List.of(new EnvironmentFact("Kind", "member", true));
+
+		assertEquals(expected, types(general, specific).knowledgeFor(AGENT, subject()).facts());
+		assertEquals(expected, types(specific, general).knowledgeFor(AGENT, subject()).facts());
+	}
+
+	/**
+	 * Of two types where neither specializes the other, the one that comes first in the depth-first
+	 * order of the generalizations wins, wherever its entry stands.
+	 */
+	public void testOfTwoUnrelatedTypesTheFirstInDepthFirstOrderWins() throws ConfigurationException {
+		String author = entry(AUTHOR, "", fact("Kind", "p -> 'author'"));
+		String member = entry("tl.accounts:GroupMember", "", fact("Kind", "p -> 'member'"));
+		List<EnvironmentFact> expected = List.of(new EnvironmentFact("Kind", "author", true));
+
+		assertEquals(expected, types(author, member).knowledgeFor(AGENT, subject()).facts());
+		assertEquals(expected, types(member, author).knowledgeFor(AGENT, subject()).facts());
+	}
+
 	/** Of two entries of the same type that state the same fact, the first one wins. */
 	public void testOfTwoEntriesOfOneTypeTheFirstWins() throws ConfigurationException {
 		SubjectTypes types = types(

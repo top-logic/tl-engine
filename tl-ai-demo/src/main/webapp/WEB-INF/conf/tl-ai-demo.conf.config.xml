@@ -152,6 +152,40 @@
 				</resources>
 			</instance>
 		</config>
+		<!-- The parts of an event, decided by the object holding them. -->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="demo.events:Address">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Attachment">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Invoice">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:InvoiceLine">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Registration">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Room">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Session">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:SpeakerAssignment">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Sponsorship">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

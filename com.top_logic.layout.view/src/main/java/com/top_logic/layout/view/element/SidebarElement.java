@@ -891,6 +891,11 @@ public class SidebarElement implements UIElement {
 	 * item, so that stateful elements in the contents of two items keep apart personalizations.
 	 * </p>
 	 *
+	 * <p>
+	 * The content is the {@link MaximizeArea area} a maximizable panel inside covers when it is
+	 * maximized, so that the sidebar stays in view.
+	 * </p>
+	 *
 	 * @param itemId
 	 *        The {@link SidebarItemConfig#getId() id} of the item.
 	 * @param guards
@@ -912,7 +917,7 @@ public class SidebarElement implements UIElement {
 	private static ReactControl guarded(List<UIElement> elements, ViewContext context, List<UnitAccess> guards,
 			ChannelCondition visible, int index) {
 		if (index == guards.size()) {
-			return ContentControls.toControl(elements, context);
+			return MaximizeArea.create(context, areaContext -> ContentControls.toControl(elements, areaContext));
 		}
 		UnitAccess access = guards.get(index);
 		return AccessChecks.guard(access, visible, AccessChecks.contentContext(access, context),

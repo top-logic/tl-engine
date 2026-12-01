@@ -13,8 +13,14 @@ import com.top_logic.layout.react.control.ReactControl;
  *
  * <p>
  * Wraps a single child (the normal content tree). When a descendant {@link ReactPanelControl}
- * requests maximize, this root sets a CSS class so that the maximized panel stretches to fill this
- * container via absolute positioning.
+ * requests maximize, the panel covers the area of this root, above the normal content. The panel
+ * stays where it is in the control tree and in the page, so that its content keeps its state - a
+ * selection, a scroll position, a loaded document.
+ * </p>
+ *
+ * <p>
+ * At most one panel is maximized in a root: maximizing another one restores the one maximized
+ * before.
  * </p>
  *
  * <p>
@@ -29,36 +35,68 @@ public class ReactMaximizeRootControl extends ReactControl {
 
 	private static final String REACT_MODULE = "TLMaximizeRoot";
 
+	/** State of the content child control. */
 	private static final String CHILD = "child";
 
+	/** State whether a descendant panel is currently maximized. */
 	private static final String MAXIMIZED = "maximized";
 
-	private final ReactControl _child;
-
 	private ReactPanelControl _maximizedPanel;
+
+	/**
+	 * Creates a new {@link ReactMaximizeRootControl} whose content is {@link #setChild(ReactControl)
+	 * set} later.
+	 *
+	 * <p>
+	 * The root exists before its content, so that the elements building the content can find it
+	 * and the panels among them maximize into it.
+	 * </p>
+	 */
+	public ReactMaximizeRootControl(ReactContext context) {
+		this(context, null);
+	}
 
 	/**
 	 * Creates a new {@link ReactMaximizeRootControl}.
 	 *
 	 * @param child
-	 *        The content child control.
+	 *        The content child control, {@code null} to {@link #setChild(ReactControl) set} it
+	 *        later.
 	 */
 	public ReactMaximizeRootControl(ReactContext context, ReactControl child) {
 		super(context, null, REACT_MODULE);
-		_child = child;
 
-		putState(CHILD, child);
+		setChild(child);
 		putState(MAXIMIZED, Boolean.FALSE);
+	}
+
+	/**
+	 * Sets the content child control.
+	 *
+	 * @param child
+	 *        The normal content of the root. A control that replaces a previously set one is
+	 *        disposed by the caller that built it.
+	 */
+	public void setChild(ReactControl child) {
+		putState(CHILD, child);
 	}
 
 	/**
 	 * Called by a descendant {@link ReactPanelControl} to maximize it.
 	 *
+	 * <p>
+	 * A panel maximized before is restored.
+	 * </p>
+	 *
 	 * @param panel
 	 *        The panel to maximize.
 	 */
 	public void maximize(ReactPanelControl panel) {
+		ReactPanelControl before = _maximizedPanel;
 		_maximizedPanel = panel;
+		if (before != null && before != panel) {
+			before.setExpansionState(ReactPanelControl.ExpansionState.NORMALIZED);
+		}
 		putState(MAXIMIZED, Boolean.TRUE);
 	}
 

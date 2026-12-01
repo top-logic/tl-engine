@@ -1,5 +1,5 @@
 ---
-description: Read before arranging content in a .view.xml with <stack>, <grid>, <divider> (a horizontal or vertical line, with a text in the line or inset), <columns>, <split-panel> (pane sizes, stacking when too narrow), <object-list> (with <link-access> / <remove-access>, opening an element with <on-activate> and activation-button), <kanban-board>, <visible-if>, <accordion> or <popover> (content on a non-modal surface opened from a button, closed by <close-popover>), sizing a dialog with <window width height>, or displaying content of a view in an enclosing region with <slot> / <slot-content> (SlotRegistry routing by tree distance, the <empty> fallback of a slot, the app bar slots appbar-content and appbar-leading).
+description: Read before arranging content in a .view.xml with <stack>, <grid>, <divider> (a horizontal or vertical line, with a text in the line or inset), <columns>, <split-panel> (pane sizes, stacking when too narrow), minimizing and maximizing a <panel> (minimizable, maximizable, the maximize area of <app-shell> and <sidebar>), <object-list> (with <link-access> / <remove-access>, opening an element with <on-activate> and activation-button), <kanban-board>, <visible-if>, <accordion> or <popover> (content on a non-modal surface opened from a button, closed by <close-popover>), sizing a dialog with <window width height>, or displaying content of a view in an enclosing region with <slot> / <slot-content> (SlotRegistry routing by tree distance, the <empty> fallback of a slot, the app bar slots appbar-content and appbar-leading).
 order: 20
 ---
 
@@ -185,6 +185,25 @@ The client classes are `.tl-split`, `.tl-split--horizontal` / `.tl-split--vertic
 `<side-rail>` is a column of sections beside another element that collapses to a strip and, where
 the area is narrow, opens as a modal drawer; in a split panel its pane shrinks to the strip. See
 [the side rail](doc:view-layer/side-rail).
+
+## Minimizing and maximizing a `<panel>`: `minimizable`, `maximizable`
+
+A `<panel>` offers to be minimized or maximized only where it is switched on, each for itself: `minimizable="true"` shows "Minimize" in its title bar, `maximizable="true"` "Maximize". Both are off by default. Like a window, a double click on the head maximizes and restores, Escape restores a maximized panel, and a click on the head of a minimized panel opens it.
+
+```xml
+<split-panel orientation="horizontal">
+  <panes>
+    <pane size="40"><panel minimizable="true" maximizable="true">…list…</panel></pane>
+    <pane size="60"><panel maximizable="true">…preview…</panel></pane>
+  </panes>
+</split-panel>
+```
+
+- **Minimized**, the panel collapses to its title bar. In a pane of a `<split-panel>` the pane shrinks with it and the other panes get the room (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)); restoring gives the pane its former size back.
+- **Maximized**, the panel covers the content area of the application: the area next to the sidebar, below the app bar. Sidebar and app bar stay. "Restore" puts it back into an arrangement that did not change in the meantime — the sizes of the split panels included — and its content keeps its state (a selection, a scroll position, a loaded document), since the panel never leaves its place in the page.
+- **Where a panel maximizes to.** An element that offers an area for maximized panels puts a `ReactMaximizeRootControl` into the scope of its content (`ViewContext.withScope`, built with `MaximizeArea`): the `<app-shell>` around its content, a `<sidebar>` around the content of each of its items. A panel maximizes into the nearest such area, so in the standard shell a maximized panel leaves the sidebar in view. A panel outside every such area — in a dialog, in a view shown without shell — does not offer "Maximize", even with `maximizable="true"`. At most one panel is maximized in an area; maximizing another one restores the first.
+- **Small screens.** In the compact display class (a phone) "Maximize" is not offered: the panel fills the screen there anyway.
+- **What is remembered.** A maximized panel is never stored; a newly built view (new tab, new login) starts with all panels in place, while reloading the same browser tab shows the window as it was. A minimized panel is not remembered by the panel itself, only by a `<split-panel>` that remembers its collapsed panes per user: a panel minimized in a pane starts minimized the next time, a panel minimized elsewhere starts open.
 
 ## Repeating a template over a computed list: `<object-list>`
 

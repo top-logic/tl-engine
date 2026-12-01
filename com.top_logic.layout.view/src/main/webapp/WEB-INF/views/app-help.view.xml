@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Help side-window: the help of the application for its users, written as Markdown pages under
+	WEB-INF/help/<language>/ of the application and its modules, in the language of the user (a page
+	missing in that language is taken from the default language). A search input narrows the tree
+	of chapters and pages to the pages containing every word typed; the selected page is displayed
+	beside the tree, titled with its heading, its images are files of the help. A link of a page to
+	another one selects that one. While no page is selected, the start page of the help (the
+	index.md of its root) is shown.
+	
+	The Help command of the application shell opens this window on the page describing what the
+	user sees (the attribute help of the displayed views) by writing it into the channel doc; a
+	window opened already is moved to that page.
+	
+	The selected page is part of the address of the window, so each change of it is a step in the
+	history of the window: the Back command (or the back button of a browser window) returns to the
+	page shown before, and a reload shows the same page again.
+-->
+<view>
+	<channels>
+		<channel name="search"/>
+		<channel name="doc"/>
+		<derived-channel name="page"
+			expr="$doc == null ? docsHelpRoot() : $doc"
+			inputs="doc"
+		/>
+		<derived-channel name="pageHtml"
+			expr="docsHtml($page)"
+			inputs="page"
+		/>
+		<derived-channel name="pageTitle"
+			expr="docsTitle($page)"
+			inputs="page"
+		/>
+		<derived-channel name="docKey"
+			expr="docsRouteKey($doc)"
+			inputs="doc"
+			reverse="docsByRouteKey($value, docsHelpRoot())"
+		/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="docKey"
+			prefix="doc"
+			route-param="doc"
+		/>
+	</param-bindings>
+	<adaptive-detail selection="doc">
+		<selector>
+			<panel>
+				<title-content>
+					<value-input
+						clearable="true"
+						icon="css:bi bi-search"
+						label-position="hide-label"
+						value="search"
+					>
+						<label>
+							<en>Search</en>
+							<de>Suche</de>
+						</label>
+						<placeholder>
+							<en>Search</en>
+							<de>Suche</de>
+						</placeholder>
+					</value-input>
+				</title-content>
+				<tree selection="doc">
+					<inputs>
+						<input channel="search"/>
+					</inputs>
+					<root>docsHelpRoot()</root>
+					<children>docsChildren($node, $search)</children>
+					<parents>docsParent($node)</parents>
+				</tree>
+			</panel>
+		</selector>
+		<detail>
+			<panel with-inset="true">
+				<title-content>
+					<text input="pageTitle"/>
+				</title-content>
+				<commands>
+					<generic-command
+						image="css:bi bi-arrow-left"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Back</en>
+							<de>Zurück</de>
+						</label>
+						<tooltip>
+							<en>Show the page shown before.</en>
+							<de>Zeigt die zuvor angezeigte Seite.</de>
+						</tooltip>
+						<history-back/>
+					</generic-command>
+				</commands>
+				<html
+					input="pageHtml"
+					inputs="page"
+				>
+					<resource>docsResource($page, $key)</resource>
+					<on-link class="com.top_logic.layout.view.command.GenericViewCommand">
+						<execute-script function="docsGet($link, docsHelpRoot())">
+							<with-result>
+								<write-channel name="doc"/>
+							</with-result>
+						</execute-script>
+					</on-link>
+				</html>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

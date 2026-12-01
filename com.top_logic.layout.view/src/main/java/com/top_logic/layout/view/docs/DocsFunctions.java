@@ -136,6 +136,19 @@ public class DocsFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * The title of a chapter or an article of a documentation: the heading of its text.
+	 *
+	 * @param node
+	 *        A chapter or an article.
+	 * @return The title, {@code null} for no entry.
+	 */
+	@Label("Title of a documentation entry")
+	@SideEffectFree
+	public static String title(Object node) {
+		return node instanceof DocNode doc ? doc.getTitle() : null;
+	}
+
+	/**
 	 * Where the file of a chapter or an article of a documentation comes from, e.g. to find it in
 	 * the sources.
 	 *

@@ -48,6 +48,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.VisibleTree;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
 import com.top_logic.layout.react.protocol.DownloadEvent;
@@ -434,18 +435,9 @@ public class SSEUpdateQueue {
 		return collectParticipants(true);
 	}
 
-	private List<RoutingParticipant> collectParticipants(boolean titling) {
-		List<RoutingParticipant> result = new ArrayList<>();
-		ReactControl root = _rootControl;
-		if (root != null) {
-			collectParticipants(root, titling, result);
-		}
-		return result;
-	}
-
 	/**
-	 * Collects the participants of the given control and, where they let it, of the content it
-	 * displays.
+	 * Collects the participants of the {@link VisibleTree visible tree} and, where they let it, of
+	 * the content they display.
 	 *
 	 * <p>
 	 * The participants of a control - the control itself and those
@@ -460,22 +452,40 @@ public class SSEUpdateQueue {
 	 *        Whether to stop as well at a participant that keeps its content out of the title of the
 	 *        page.
 	 */
-	private static void collectParticipants(ReactControl control, boolean titling, List<RoutingParticipant> result) {
-		boolean descend = true;
-		if (control instanceof RoutingParticipant participant) {
-			result.add(participant);
-			descend = includesContent(participant, titling);
+	private List<RoutingParticipant> collectParticipants(boolean titling) {
+		List<RoutingParticipant> result = new ArrayList<>();
+		ReactControl root = _rootControl;
+		if (root != null) {
+			VisibleTree.walk(root, control -> {
+				boolean descend = true;
+				if (control instanceof RoutingParticipant participant) {
+					result.add(participant);
+					descend = includesContent(participant, titling);
+				}
+				for (RoutingParticipant participant : control.routeParticipants()) {
+					result.add(participant);
+					descend &= includesContent(participant, titling);
+				}
+				return descend && !control.isContentOutsidePage();
+			});
 		}
-		for (RoutingParticipant participant : control.routeParticipants()) {
-			result.add(participant);
-			descend &= includesContent(participant, titling);
-		}
-		if (!descend || control.isContentOutsidePage()) {
-			return;
-		}
-		for (ReactControl child : control.visibleChildren()) {
-			collectParticipants(child, titling, result);
-		}
+		return result;
+	}
+
+	/**
+	 * The value {@link ReactControl#anchorValue(String, Object) anchored} under the given key that
+	 * describes what this window displays, e.g. the help page of the view the user sees.
+	 *
+	 * @param key
+	 *        The key the value is anchored under.
+	 * @return The value, {@code null} if no displayed control anchors one under the key or the
+	 *         window displays no tree.
+	 *
+	 * @see VisibleTree#lookup(ReactControl, String)
+	 */
+	public Object displayedValue(String key) {
+		ReactControl root = _rootControl;
+		return root == null ? null : VisibleTree.lookup(root, key);
 	}
 
 	/**

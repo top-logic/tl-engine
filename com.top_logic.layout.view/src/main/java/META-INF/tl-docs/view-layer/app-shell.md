@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), and the state marks for transitions.
 order: 80
 ---
 
@@ -193,6 +193,36 @@ The `<menu id="account-menu">` of `user-menu.view.xml` lists the commands of its
 - **A source outside a `<page>`** keeps its heading and entries in the first level, as before. A [same-path overlay](doc:view-layer/overlays) of a module can contribute a source either way, e.g. a `<page>` of its own next to the three above.
 
 Choosing an entry on a page - an alternative (language, theme, density) or a switch (the *Tables* group: striped rows, column lines) - applies it at once and **leaves the menu open** on its page, showing the choice in force; a choice that reloads the window (the language) ends the menu with the reload. A switch leaves the menu open in every menu. A page carries only choices; a command that opens something belongs on the first level, where choosing it closes the menu. Opening a page puts the focus on the alternative in force. A choice row shows the `image` of its `<page>` like any entry; the value and the chevron set it apart. A row without one keeps an empty icon space where the first level has icons, so that the titles align. The menu opens on the first level each time, keeps its width while it is open, and goes back with *Escape*, the left arrow or a click on the way back; *Escape* on the first level closes it. Which page is shown is the client's alone: the server never learns of it.
+
+## The application help: `help` and the help window
+
+The app bar of the shell carries a help button (`<button id="help">`, icon `bi-question-circle`) that opens the help of the application in a window of its own (`app-help.view.xml`): a tree of the chapters and pages beside the selected page, a search narrowing the tree to the pages containing every word typed, and a Back command. The help is written as Markdown pages under `WEB-INF/help/<language>/` of the application and its modules, in the language of the user, a page missing in it taken from the default language (`HelpDocs`, the TL-Script functions `docsHelpRoot()`, `docsHasHelp()` and the other `docs…` functions). The button is shown to a logged-in user of an application that ships a help only (`<authenticated-only/>`, `<visible-if expr="docsHasHelp()"/>`).
+
+The help opens on the page describing what the user sees. A view names that page with its attribute `help` - the name of the page as a `doc:` link of the help names it, relative to the root of the help:
+
+```xml
+<view help="orders/editing">
+	...
+</view>
+```
+
+The page of a display is the one of the most deeply nested *displayed* view naming a page: a view shown inside a view naming a page of its own describes the display more closely, content that is not shown - a tab not selected, a frame a tile stack covers - does not count, and an open dialog naming a page wins over the page it is shown on (the topmost one, if several are open). Where no displayed view names a page, the start page of the help is shown, the `index.md` of its root. Pressed while the help window is open, the button moves that window to the page of the current display; the page the window shows is part of its address, so the user goes back from there with the Back command or the back button of the browser.
+
+How it is wired, for an application that offers the same for something else:
+
+- The view **anchors** the name of the page at its control (`ReactControl.anchorValue(key, value)`, the key `ViewElement.HELP_KEY`). Any element may anchor a value under a key of its own this way.
+- The window **looks up** the anchored value of its display: `SSEUpdateQueue.displayedValue(key)` walks the visible tree (`VisibleTree.lookup`) - the same walk that composes the URL of the window from its routing participants - and picks the most deeply nested value, the topmost dialog with a value first. A script asks the window it works for with `windowDisplayedValue("help")`.
+- The button is an `<open-window>` whose `<channel-values>` compute the page in the window the button is pressed in, and write it into the channel `doc` of the help window, see [the values of a window](doc:view-layer/channels):
+
+```xml
+<open-window view="app-help.view.xml" singleton-key="app-help">
+	<channel-values>
+		<channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/>
+	</channel-values>
+</open-window>
+```
+
+An application moves the button with a same-path overlay of `app.view.xml`, e.g. `<button config:ref="help" config:position="after" config:reference="dev-menu"/>`, or removes it with `<button config:ref="help" config:operation="remove"/>`, both written directly in the `<view>` (see [overlays](doc:view-layer/overlays)).
 
 ## Login, anonymous sessions and the login view
 

@@ -16,6 +16,7 @@ import java.util.Map;
 
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.base.locking.token.Token.Kind;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.TLID;
@@ -270,7 +271,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 				// to date data. See Ticket #1093.
 				PersistencyLayer.getKnowledgeBase().refetch();
 			} catch (RefetchTimeout ex) {
-				throw new TopLogicException(I18NConstants.ERROR_REFETCH__PROBLEM.fill(ex.getMessage()));
+				throw new TopLogicException(I18NConstants.ERROR_REFETCH__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
 			}
 
 			// Success.
@@ -278,7 +279,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 		}
 
 		throw new TopLogicException(
-			I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(problem != null ? problem.getMessage() : ""));
+			I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(problem != null ? ExceptionUtil.reasonKey(problem) : ""));
 	}
 
 	private String getOperation(DisplayContext context) {
@@ -518,7 +519,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 		try {
 			return tryGetAllLocks(connection);
 		} catch (SQLException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(ex.getMessage()));
+			throw new TopLogicException(I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
 		} finally {
 			pool.releaseReadConnection(connection);
 		}

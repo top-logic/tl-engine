@@ -16,6 +16,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.xml.DOMUtil;
@@ -83,7 +84,7 @@ public abstract class TemplateApplyCommand extends AbstractCommandHandler {
 			document = DOMUtil.parse(content);
 		} catch (IllegalArgumentException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_TEMPLATE_INVALID__ERROR.fill(ex.getMessage()));
+				I18NConstants.ERROR_TEMPLATE_INVALID__ERROR.fill(ExceptionUtil.reasonKey(ex)));
 		}
 
 		Set<String> names = new HashSet<>();

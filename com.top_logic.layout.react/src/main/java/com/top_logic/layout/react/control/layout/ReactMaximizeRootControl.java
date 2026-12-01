@@ -115,4 +115,13 @@ public class ReactMaximizeRootControl extends ReactControl {
 		return _maximizedPanel;
 	}
 
+	/**
+	 * Structural: the root only provides the area a panel maximizes into and is elided from the
+	 * headless projection. Whether a panel is maximized is the state of that panel.
+	 */
+	@Override
+	public boolean scriptingTransparent() {
+		return true;
+	}
+
 }

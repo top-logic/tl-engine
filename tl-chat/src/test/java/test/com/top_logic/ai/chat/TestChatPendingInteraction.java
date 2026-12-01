@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -185,6 +186,26 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		assertEquals("APPROVED", answer());
 	}
 
+	/**
+	 * An approval for the whole chat approves the tool the run asked about, whatever tool the answer
+	 * names: the account that answers may only read the chat, so it must not approve another tool for
+	 * its later runs.
+	 */
+	public void testSessionApprovalTakesTheToolOfTheRequest() throws Exception {
+		HistoryUtils.updateSessionRevision();
+		assertTrue(_windowA.tracker().setActiveSessionId(chatId(), anna));
+		_run.setChatState(_windowA.tracker().activeChat());
+		Map<String, Object> arguments = answering(_requestId, "APPROVED_FOR_SESSION");
+		// A client may name a tool of its own choice in the answer.
+		arguments.put("toolName", "deleteObject");
+
+		assertEquals(ChatControl.STATUS_OK, status(newWindow(anna).command(anna, ChatControl.CMD_RESPOND, arguments)));
+
+		Set<String> approved = _windowA.tracker().activeChat().approvedTools();
+		assertTrue("The tool of the request is approved for the chat.", approved.contains("createObject"));
+		assertFalse("The tool that the answer names is not approved.", approved.contains("deleteObject"));
+	}
+
 	/** The window that started the run can still answer it - the fix takes nothing away. */
 	public void testTheRunsOwnWindowAnswers() throws Exception {
 		assertEquals(ChatControl.STATUS_OK, respond(_windowA, anna, "APPROVED"));
@@ -281,7 +302,6 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		_run.setChatState(_windowA.tracker().activeChat());
 		Window windowB = newWindow(anna);
 		Map<String, Object> arguments = answering(_requestId, "APPROVED_FOR_SESSION");
-		arguments.put(ChatControl.ARG_TOOL_NAME, "createObject");
 
 		assertEquals(ChatControl.STATUS_OK, status(windowB.command(anna, ChatControl.CMD_RESPOND, arguments)));
 

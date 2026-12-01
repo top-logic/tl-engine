@@ -1509,7 +1509,6 @@ export class ChatStore {
           void respond(this.command, {
             requestId: data.approvalRequestId,
             response: 'APPROVED',
-            toolName: data.toolName,
           }).catch(() => undefined)
           return
         }
@@ -1621,7 +1620,6 @@ export class ChatStore {
               void respond(this.command, {
                 requestId: data.approvalRequestId,
                 response: 'APPROVED',
-                toolName: data.toolName,
               }).catch(() => undefined)
               break
             }
@@ -2425,7 +2423,6 @@ export class ChatStore {
           void respond(this.command, {
             requestId: message.approvalRequestId,
             response: 'APPROVED',
-            toolName: message.toolName,
           }).catch(() => undefined)
           this.dispatch({
             type: 'RESOLVE_APPROVAL',

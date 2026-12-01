@@ -15,6 +15,7 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentInbox;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
@@ -72,9 +73,8 @@ public final class AccountRuns {
 	 *        The id of the approval or question.
 	 * @param response
 	 *        {@link #APPROVED}, {@link #APPROVED_FOR_SESSION}, {@link #REJECTED}, or the answer to a
-	 *        question.
-	 * @param toolName
-	 *        The tool an {@link #APPROVED_FOR_SESSION} approves for the run's chat.
+	 *        question. An {@link #APPROVED_FOR_SESSION} approves the tool of the request for the
+	 *        run's chat.
 	 * @param comment
 	 *        Why a {@link #REJECTED} call was denied; may be <code>null</code>.
 	 * @param ownWords
@@ -84,8 +84,8 @@ public final class AccountRuns {
 	 *         request of another account alike: the user must not see a failure for answering a
 	 *         question the system already tore down, and the two must not be told apart.
 	 */
-	public static boolean respond(Person responder, String requestId, String response, String toolName,
-			String comment, String ownWords) {
+	public static boolean respond(Person responder, String requestId, String response, String comment,
+			String ownWords) {
 		if (requestId == null || response == null) {
 			return false;
 		}
@@ -116,10 +116,11 @@ public final class AccountRuns {
 
 		// Into the run's own chat, not the answering window's nor the one its own window shows by
 		// now: that chat's next runs are given the set. A subagent whose window has ended has no such
-		// set any more.
-		if (APPROVED_FOR_SESSION.equals(response) && toolName != null && !toolName.isEmpty()
-			&& run.chat() != null) {
-			run.chat().addApprovedTool(toolName);
+		// set any more. The tool is the one the run asked about, not one a client names: the account
+		// that answers may only read the chat, so it must not approve another tool for it.
+		PendingApproval approval = store.pendingApproval(requestId);
+		if (APPROVED_FOR_SESSION.equals(response) && approval != null && run.chat() != null) {
+			run.chat().addApprovedTool(approval.request().toolName());
 		}
 
 		store.resolve(requestId, resolvedResponse, ownWords);

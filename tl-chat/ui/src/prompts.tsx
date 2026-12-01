@@ -312,7 +312,7 @@ function ApprovalCard({
   dispatch: React.Dispatch<ChatAction>
 }) {
   const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
-    await onRespond({ requestId: item.approvalRequestId, response, toolName: item.toolName })
+    await onRespond({ requestId: item.approvalRequestId, response })
     dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
   }
   return (

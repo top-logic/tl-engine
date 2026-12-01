@@ -10,6 +10,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
@@ -35,12 +38,12 @@ import com.top_logic.ai.core.agent.AgentFilter;
  *
  * <p>
  * Every entry whose type is the type of the subject or one of its generalizations applies, in the
- * order of the configuration: knowledge adds up. When two entries state a fact of the same name, the
- * entry of the more specific type wins: the one whose type specializes the type of the other. Of two
- * types where neither specializes the other, the one that comes first in the depth-first order of
- * the generalizations of the subject's type wins, and of two entries of the same type the first one.
- * Only the winner is evaluated: when it fails or has no value, the run gets no line of that name, not
- * the fact of the more general type.
+ * order of the configuration: knowledge adds up. When several entries state a fact of the same name,
+ * one of them wins, in two steps: first each entry is left out whose type is a generalization of the
+ * type of another of these entries. Of the rest, the entry whose type comes first in the depth-first
+ * order of the generalizations of the subject's type wins, and of entries of the same type the first
+ * one. Only the winner is evaluated: when it fails or has no value, the run gets no line of that
+ * name, not the fact of the more general type.
  * </p>
  *
  * <p>
@@ -95,15 +98,15 @@ public final class SubjectTypes {
 	}
 
 	private static List<EnvironmentFact> facts(List<Match> matches, TLObject subject) {
-		Map<String, Match> winners = new HashMap<>();
+		Map<String, List<Match>> candidates = new HashMap<>();
 		for (Match match : matches) {
 			for (AgentFact fact : match.entry().facts()) {
-				Match current = winners.get(fact.name());
-				if (current == null || match.beats(current)) {
-					winners.put(fact.name(), match);
-				}
+				candidates.computeIfAbsent(fact.name(), name -> new ArrayList<>()).add(match);
 			}
 		}
+		Map<String, Match> winners = new HashMap<>();
+		candidates.forEach((name, list) -> winners.put(name,
+			winner(list, Match::type, Match::distance, TLModelUtil::isGeneralization)));
 		List<EnvironmentFact> result = new ArrayList<>();
 		for (Match match : matches) {
 			for (AgentFact fact : match.entry().facts()) {
@@ -164,8 +167,7 @@ public final class SubjectTypes {
 		if (subject == null || _entries.isEmpty() || !(subject.tType() instanceof TLClass type)) {
 			return List.of();
 		}
-		// Depth-first from the type itself: the tie-break between two types where neither
-		// specializes the other, see Match#beats.
+		// Depth-first from the type itself: the second step of the choice of a fact, see winner.
 		List<TLClass> depthFirst = List.copyOf(TLModelUtil.getReflexiveTransitiveGeneralizations(type));
 		List<Match> result = new ArrayList<>();
 		for (Entry entry : _entries) {
@@ -182,6 +184,53 @@ public final class SubjectTypes {
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Of the candidates for one fact name, the one whose fact the run gets.
+	 *
+	 * <p>
+	 * Two steps, so that the choice does not depend on the order of the configuration: first each
+	 * candidate is dropped whose type is a generalization of the type of another candidate. Of the
+	 * rest, the candidate whose type comes first in the depth-first order of the generalizations of
+	 * the subject's type wins, and of candidates of the same type the first one. The depth-first order
+	 * alone is not enough: with several generalizations, a general type can come before one of its own
+	 * specializations.
+	 * </p>
+	 *
+	 * @param candidates
+	 *        The candidates in the order of the configuration; not empty.
+	 * @param typeOf
+	 *        The type of a candidate.
+	 * @param position
+	 *        The position of the type of a candidate in the depth-first order.
+	 * @param generalizes
+	 *        Whether the first type is a generalization of the second.
+	 */
+	static <C, T> C winner(List<C> candidates, Function<C, T> typeOf, ToIntFunction<C> position,
+			BiPredicate<T, T> generalizes) {
+		C result = null;
+		for (C candidate : candidates) {
+			if (generalizesAnother(candidate, candidates, typeOf, generalizes)) {
+				continue;
+			}
+			if (result == null || position.applyAsInt(candidate) < position.applyAsInt(result)) {
+				result = candidate;
+			}
+		}
+		return result;
+	}
+
+	private static <C, T> boolean generalizesAnother(C candidate, List<C> candidates, Function<C, T> typeOf,
+			BiPredicate<T, T> generalizes) {
+		T type = typeOf.apply(candidate);
+		for (C other : candidates) {
+			T otherType = typeOf.apply(other);
+			if (!type.equals(otherType) && generalizes.test(type, otherType)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -206,28 +255,7 @@ public final class SubjectTypes {
 	 *        the subject's type; {@code 0} for the type itself.
 	 */
 	private record Match(Entry entry, TLClass type, int distance) {
-
-		/**
-		 * Whether this entry wins a fact name against the given one.
-		 *
-		 * <p>
-		 * The depth-first order alone is not enough: with several generalizations, a general type can
-		 * come before one of its own specializations, for example {@code tl.model:TLObject} before a
-		 * second generalization that specializes it.
-		 * </p>
-		 */
-		boolean beats(Match other) {
-			if (type.equals(other.type())) {
-				return false;
-			}
-			if (TLModelUtil.isGeneralization(other.type(), type)) {
-				return true;
-			}
-			if (TLModelUtil.isGeneralization(type, other.type())) {
-				return false;
-			}
-			return distance < other.distance();
-		}
+		// Purely a carrier.
 	}
 
 	/**

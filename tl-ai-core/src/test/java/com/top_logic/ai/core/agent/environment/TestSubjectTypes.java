@@ -6,6 +6,9 @@
 package com.top_logic.ai.core.agent.environment;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -102,6 +105,67 @@ public class TestSubjectTypes extends BasicTestCase {
 
 		assertEquals(expected, types(author, member).knowledgeFor(AGENT, subject()).facts());
 		assertEquals(expected, types(member, author).knowledgeFor(AGENT, subject()).facts());
+	}
+
+	/**
+	 * The choice does not depend on the order of the configuration, also where comparing two entries
+	 * at a time would.
+	 *
+	 * <p>
+	 * The type T has the generalizations A, Q and P, in this order. A and P extend R, and Q extends
+	 * only O. The depth-first order of the generalizations of T is T, A, R, O, Q, P. R is left out,
+	 * because P specializes it. Of P and Q, which do not specialize each other, Q comes first in the
+	 * depth-first order.
+	 * </p>
+	 */
+	public void testTheChoiceIsTheSameInEveryConfigurationOrder() {
+		assertEquals("Q", winner("P", "Q", "R"));
+		assertEquals("Q", winner("R", "Q", "P"));
+		assertEquals("Q", winner("Q", "R", "P"));
+	}
+
+	/** A type wins against its generalization, wherever the generalization stands. */
+	public void testASpecializationWinsAgainstItsGeneralization() {
+		assertEquals("P", winner("P", "R"));
+		assertEquals("P", winner("R", "P"));
+		assertEquals("A", winner("O", "R", "A"));
+	}
+
+	/** Of candidates of the same type, the first in the configuration wins. */
+	public void testOfOneTypeTheFirstCandidateWins() {
+		Candidate first = new Candidate("P");
+		Candidate second = new Candidate("P");
+
+		assertSame(first, SubjectTypes.winner(List.of(first, second), Candidate::type,
+			candidate -> DEPTH_FIRST.indexOf(candidate.type()), TestSubjectTypes::generalizes));
+	}
+
+	/** The depth-first order of the generalizations of T, see the test of the configuration order. */
+	private static final List<String> DEPTH_FIRST = List.of("T", "A", "R", "O", "Q", "P");
+
+	/** The generalizations of each type of the hierarchy of T, without the type itself. */
+	private static final Map<String, Set<String>> GENERALIZATIONS = Map.of(
+		"T", Set.of("A", "Q", "P", "R", "O"),
+		"A", Set.of("R", "O"),
+		"P", Set.of("R", "O"),
+		"Q", Set.of("O"),
+		"R", Set.of("O"),
+		"O", Set.of());
+
+	private static boolean generalizes(String general, String specific) {
+		return general.equals(specific) || GENERALIZATIONS.get(specific).contains(general);
+	}
+
+	/** One candidate for a fact name, of the given type. */
+	private record Candidate(String type) {
+		// Purely a carrier: two candidates of the same type are two entries.
+	}
+
+	/** The type of the winner of candidates of the given types, in this configuration order. */
+	private static String winner(String... types) {
+		List<Candidate> candidates = Stream.of(types).map(Candidate::new).toList();
+		return SubjectTypes.winner(candidates, Candidate::type, candidate -> DEPTH_FIRST.indexOf(candidate.type()),
+			TestSubjectTypes::generalizes).type();
 	}
 
 	/** Of two entries of the same type that state the same fact, the first one wins. */

@@ -24,8 +24,9 @@ type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.
  * the first level, and an update of {@code items} while a page shows (a switch was turned) leaves it there. The
  * menu never gets narrower while open, so that it does not jump from level to level. A page carries only choices:
  * choosing one leaves the menu open on the page and the server sends the items again with the choice in force, which
- * takes the focus when the page opens (the first entry that can be chosen if none is in force). Where an entry of the
- * first level has an icon, a row opening a page keeps the space of an icon, so that the titles align.</p>
+ * takes the focus when the page opens (the first entry that can be chosen if none is in force). A row opening a page
+ * shows its icon; one without, where an entry of the first level has an icon, keeps the space of an icon, so that the
+ * titles align.</p>
  *
  * <p>An entry is chosen through {@link useGuardedCommand}: choosing an entry again while the choice
  * of an earlier one still awaits its answer is ignored.</p>
@@ -112,9 +113,9 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
   const entries = items.filter(item => (item.page ?? null) === pageId).map((item, i) => item.type === 'separator' ? <MenuSeparator key={i} />
     : item.type === 'header' ? <MenuHeader key={i} label={item.label} />
     : item.type === 'page'
-      ? <MenuItem key={item.id} id={rowId(item)} label={item.label} className="tl-menu__item--nav" onSelect={() => openPage(item.id)}
+      ? <MenuItem key={item.id} id={rowId(item)} icon={item.icon} label={item.label} className="tl-menu__item--nav" onSelect={() => openPage(item.id)}
           // The space between label and value gives the name "Theme System".
-          leading={iconSpace ? <span className="tl-menu__icon tl-icon-sm" aria-hidden="true" /> : undefined}
+          leading={iconSpace && !item.icon ? <span className="tl-menu__icon tl-icon-sm" aria-hidden="true" /> : undefined}
           trailing={<>
             {item.value && <>{' '}<span className="tl-menu__value tl-type-body">{item.value}</span></>}
             <ThemeIcon encoded={ICON_NEXT} className="tl-menu__chevron tl-icon-sm" />

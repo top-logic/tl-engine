@@ -295,7 +295,9 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           if (item.type === 'page') {
             return (
               <MenuItem key={item.id} id={rowId(item)} tabIndex={item.id === firstItemId ? 0 : -1} onClick={() => openPage(item.id)}>
-                {iconSpace && <ListItemIcon />}
+                {item.icon
+                  ? <ListItemIcon><ThemeIcon encoded={item.icon} className={ICON_CLASS} /></ListItemIcon>
+                  : iconSpace && <ListItemIcon />}
                 <ListItemText>{item.label}</ListItemText>
                 {item.value && <Typography variant="body2" color="text.secondary">{' '}{item.value}</Typography>}
                 <ThemeIcon encoded={ICON_NEXT} className={ICON_CLASS} />

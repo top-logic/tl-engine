@@ -183,6 +183,15 @@ describe('the space of an icon', () => {
     expect(row('Theme').querySelector('.tl-menu__icon')).toBeNull();
   });
 
+  it('gives way to the icon of a choice row, which stands where the icon of an entry does', async () => {
+    await mountMenu();
+    patch({ items: items({ '0:logout': { icon: 'fa-solid fa-right-from-bracket' }, 'page:0': { icon: 'fa-solid fa-palette' } }) });
+    const icons = row('Theme').querySelectorAll('.tl-menu__icon');
+    expect(icons.length).toBe(1);
+    expect(icons[0].tagName).toBe('I');
+    expect(row('Appearance').firstElementChild!.outerHTML).toBe('<span class="tl-menu__icon tl-icon-sm" aria-hidden="true"></span>');
+  });
+
   it('is not kept for an icon on a page, which is no entry of the first level', async () => {
     await mountMenu();
     patch({ items: items({ '1:light': { icon: 'fa-solid fa-sun' } }) });

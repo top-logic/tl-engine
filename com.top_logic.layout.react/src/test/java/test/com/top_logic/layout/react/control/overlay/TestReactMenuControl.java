@@ -100,7 +100,7 @@ public class TestReactMenuControl extends TestCase {
 	/** A page is opened by the client: the server refuses to select it, and the menu stays open. */
 	public void testAPageIsNotSelected() {
 		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null,
-			List.of(MenuEntry.page("page:0", "Theme", "Dark"), MenuEntry.item(ENTRY, "Dark").onPage("page:0")),
+			List.of(MenuEntry.page("page:0", "Theme", null, "Dark"), MenuEntry.item(ENTRY, "Dark").onPage("page:0")),
 			itemId -> _selected.add(itemId), () -> {
 				// Not observed.
 			});
@@ -134,7 +134,7 @@ public class TestReactMenuControl extends TestCase {
 	/** An alternative on a page leaves the menu open, as a switch does; an entry of the first level closes it. */
 	public void testAnAlternativeOnAPageLeavesTheMenuOpen() {
 		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null,
-			List.of(MenuEntry.item("out", "Log out"), MenuEntry.page("page:0", "Theme", "Dark"),
+			List.of(MenuEntry.item("out", "Log out"), MenuEntry.page("page:0", "Theme", null, "Dark"),
 				MenuEntry.item("dark", "Dark").onPage("page:0"), MenuEntry.item("light", "Light").onPage("page:0")),
 			itemId -> _selected.add(itemId), () -> {
 				// Not observed.

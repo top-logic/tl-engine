@@ -15,10 +15,12 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.button.CommandModel;
@@ -30,7 +32,7 @@ import com.top_logic.layout.view.ViewContext;
  * menu that names the choice in force, instead of in the first level.
  *
  * <p>
- * The row carries the {@link #getLabel() title} of the page. Opening the row shows the entries of
+ * The row carries the {@link #getLabel() title} and the {@link #getImage() icon} of the page. Opening the row shows the entries of
  * the sources, each headed by its own label unless the page has a single source - the title names
  * it already. A page whose sources offer nothing is left out with its row.
  * </p>
@@ -67,6 +69,9 @@ public class PageCommandSource implements ViewCommandSource {
 		/** Configuration name for {@link #getSources()}. */
 		String SOURCES = "sources";
 
+		/** Configuration name for {@link #getImage()}. */
+		String IMAGE = "image";
+
 		@Override
 		@ClassDefault(PageCommandSource.class)
 		Class<? extends PageCommandSource> getImplementationClass();
@@ -83,6 +88,13 @@ public class PageCommandSource implements ViewCommandSource {
 		ResKey getLabel();
 
 		/**
+		 * The icon of the row that opens the page, as a command of the menu has one.
+		 */
+		@Name(IMAGE)
+		@Nullable
+		ThemeImage getImage();
+
+		/**
 		 * The sources whose commands the page shows, in this order. A page does not contain
 		 * another page.
 		 */
@@ -95,6 +107,8 @@ public class PageCommandSource implements ViewCommandSource {
 	}
 
 	private final ResKey _label;
+
+	private final ThemeImage _image;
 
 	private final List<ViewCommandSource> _sources = new ArrayList<>();
 
@@ -121,11 +135,19 @@ public class PageCommandSource implements ViewCommandSource {
 				+ config.location() + ".");
 		}
 		_label = label;
+		_image = config.getImage();
 	}
 
 	@Override
 	public ResKey getLabel() {
 		return _label;
+	}
+
+	/**
+	 * The icon of the row that opens the page, or {@code null} for none.
+	 */
+	public ThemeImage getImage() {
+		return _image;
 	}
 
 	/**

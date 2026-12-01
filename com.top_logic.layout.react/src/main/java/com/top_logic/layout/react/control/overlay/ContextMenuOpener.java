@@ -298,7 +298,7 @@ public class ContextMenuOpener {
 					}
 					currentId = "page:" + pageRows.size();
 					pageRows.put(page, items.size());
-					items.add(MenuEntry.page(currentId, page.label(), null));
+					items.add(MenuEntry.page(currentId, page.label(), ReactImages.encode(context, page.image()), null));
 				}
 				current = page;
 			}
@@ -318,7 +318,8 @@ public class ContextMenuOpener {
 			String id = items.get(row.getValue()).id();
 			String value = valueOf(items, id);
 			if (value != null) {
-				items.set(row.getValue(), MenuEntry.page(id, row.getKey().label(), value));
+				MenuEntry entry = items.get(row.getValue());
+				items.set(row.getValue(), MenuEntry.page(id, entry.label(), entry.icon(), value));
 			}
 		}
 		return new Assembly(items, perContributionCommands);

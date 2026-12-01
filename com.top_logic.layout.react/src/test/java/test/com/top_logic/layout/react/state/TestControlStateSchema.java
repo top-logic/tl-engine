@@ -630,7 +630,7 @@ public class TestControlStateSchema extends TestCase {
 	 */
 	public void testMenuPages() {
 		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
-			MenuEntry.page("page:0", "Theme", "Dark"),
+			MenuEntry.page("page:0", "Theme", null, "Dark"),
 			MenuEntry.item("0:0", "Dark").onPage("page:0"),
 			MenuEntry.item("1:0", "About")),
 			id -> {}, () -> {

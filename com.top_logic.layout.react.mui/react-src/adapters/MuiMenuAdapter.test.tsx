@@ -370,6 +370,13 @@ describe('TLMenu pages as MUI Menu', () => {
     }
   });
 
+  it('shows the icon of a row opening a page', () => {
+    mountMenu({ items: PAGE_ITEMS.map(item => item.id === 'page:0' ? { ...item, icon: IMAGE_COPY } : item) as MenuStateJson.Entry[] });
+
+    expect(screen.getByRole('menuitem', { name: /^Theme/ }).querySelector('.MuiListItemIcon-root i, .MuiListItemIcon-root img, .MuiListItemIcon-root svg')).not.toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Darstellung' }).querySelector('.MuiListItemIcon-root')).toBeNull();
+  });
+
   it('keeps no space of an icon in front of a row opening a page when no item of the first level has one', () => {
     mountPages();
 

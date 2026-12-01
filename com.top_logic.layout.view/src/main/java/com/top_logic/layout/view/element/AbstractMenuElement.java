@@ -288,7 +288,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		for (ViewCommandSource source : _commandSources) {
 			if (source instanceof PageCommandSource pageSource) {
 				// The sources of a page share one page, so the menu shows them behind one row.
-				MenuPage page = new MenuPage(heading(pageSource.getLabel()));
+				MenuPage page = new MenuPage(heading(pageSource.getLabel()), pageSource.getImage());
 				for (ViewCommandSource inner : pageSource.getSources()) {
 					contributions.add(new ContextMenuContribution(setter, inner.getCommands(context),
 						heading(inner.getLabel()), page));

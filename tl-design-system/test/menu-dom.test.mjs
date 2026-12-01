@@ -1,7 +1,7 @@
 // Wahlzeile und Seite des Benutzermenüs (U88), gemessen im Browser: Wert und Chevron stehen auf einer Linie mit der
 // Beschriftung, die lange Beschriftung gibt nach (Ellipse), Wert und Chevron behalten ihre Breite, die Seite schiebt
-// keine Scrollleiste herein; der leere Icon-Platz einer Wahlzeile lässt ihre Beschriftung bündig mit der eines Eintrags mit
-// Icon beginnen.
+// keine Scrollleiste herein; eine Wahlzeile trägt ihr Icon, ihre Beschriftung beginnt bündig mit der eines Eintrags mit
+// Icon.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { specimenServer } from '../tools/serve.mjs';
@@ -69,18 +69,18 @@ test('Seite: Rückweg mit Chevron vor dem Titel auf einer Linie, keine waagrecht
   assert.equal(r.gleitetVerdeckt, true, 'während des Gleitens keine Scrollleiste');
 });
 
-test('Wahlzeile: die Beschriftung beginnt bündig mit der eines Eintrags mit Icon (leerer Icon-Platz)', async () => {
+test('Wahlzeile: trägt ihr Icon, die Beschriftung beginnt bündig mit der eines Eintrags mit Icon', async () => {
   await browser.goto(origin + '/src/components/menu/menu.spec.html');
   const r = await browser.evaluate(`(() => {
     const links = (zeile) => zeile.querySelector('.tl-menu__label').getBoundingClientRect().left;
     const menue = document.querySelector('#on-layer .tl-menu__item--nav').parentElement;
     const mitIcon = [...menue.querySelectorAll('.tl-menu__item:not(.tl-menu__item--nav)')].filter((z) => z.querySelector('i.tl-menu__icon'));
     const wahl = [...menue.querySelectorAll('.tl-menu__item--nav')];
-    return { icon: mitIcon.map(links), wahl: wahl.map(links), platz: wahl.map((z) => z.querySelector('.tl-menu__icon').getBoundingClientRect().width) };
+    return { icon: mitIcon.map(links), wahl: wahl.map(links), platz: wahl.map((z) => z.querySelector('i.tl-menu__icon')?.getBoundingClientRect().width ?? 0) };
   })()`);
   assert.ok(r.icon.length >= 2 && r.wahl.length >= 3, 'das Specimen zeigt Einträge mit Icon und Wahlzeilen');
   for (const x of [...r.icon, ...r.wahl]) {
     assert.ok(Math.abs(x - r.icon[0]) <= 0.5, `Beschriftung bei ${x}, erwartet ${r.icon[0]}`);
   }
-  assert.ok(r.platz.every((w) => w > 0), 'der leere Icon-Platz hat Breite');
+  assert.ok(r.platz.every((w) => w > 0), 'jede Wahlzeile zeigt ihr Icon');
 });

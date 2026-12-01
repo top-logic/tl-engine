@@ -188,13 +188,13 @@
 					its heading and entries in the first level.
 				-->
 				<command-sources>
-					<page>
+					<page image="css:bi bi-translate">
 						<language-commands/>
 					</page>
-					<page>
+					<page image="css:bi bi-palette">
 						<theme-commands/>
 					</page>
-					<page>
+					<page image="css:bi bi-display">
 						<label>
 							<en>Appearance</en>
 							<de>Darstellung</de>

@@ -48,7 +48,7 @@ Einträge, Kopfzeilen und Trenner werden übersprungen.
 
 - Eine Seite ersetzt die erste Ebene im selben Menü an derselben Stelle. Das Menü wird beim Blättern nie schmaler, nur breiter. Die Höhe folgt dem Inhalt.
 - Eine Wahl auf einer Seite lässt das Menü offen: ein Schalter (Konvention für `menuitemcheckbox`) und eine Alternative, deren Wert die Wahlzeile dann zeigt. Ein Befehl der ersten Ebene schließt es.
-- Trägt ein Eintrag der ersten Ebene ein Icon, behält jede Wahlzeile vorn einen leeren Icon-Platz (`tl-menu__icon tl-icon-sm`, `aria-hidden`), damit ihr Titel mit den anderen fluchtet.
+- Eine Wahlzeile trägt ihr Icon (`tl-menu__icon tl-icon-sm`) wie jeder Eintrag; abgehoben ist sie rechts durch Wert und Chevron. Hat sie keins und trägt ein Eintrag der ersten Ebene eins, behält sie vorn einen leeren Icon-Platz (`aria-hidden`), damit ihr Titel mit den anderen fluchtet.
 
 ## Tokens
 

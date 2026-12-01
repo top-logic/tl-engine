@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.react.control.overlay;
 
+import com.top_logic.layout.basic.ThemeImage;
+
 /**
  * A page of a menu, shown in place of the first level of the menu when the user opens it.
  *
@@ -18,14 +20,29 @@ public final class MenuPage {
 
 	private final String _label;
 
+	private final ThemeImage _image;
+
 	/**
-	 * Creates a {@link MenuPage}.
+	 * Creates a {@link MenuPage} without icon.
 	 *
 	 * @param label
 	 *        The title of the page, already resolved for the session the menu is built for.
 	 */
 	public MenuPage(String label) {
+		this(label, null);
+	}
+
+	/**
+	 * Creates a {@link MenuPage}.
+	 *
+	 * @param label
+	 *        The title of the page, already resolved for the session the menu is built for.
+	 * @param image
+	 *        The icon of the row that opens the page, or {@code null} for none.
+	 */
+	public MenuPage(String label, ThemeImage image) {
 		_label = label;
+		_image = image;
 	}
 
 	/**
@@ -33,6 +50,13 @@ public final class MenuPage {
 	 */
 	public String label() {
 		return _label;
+	}
+
+	/**
+	 * The icon of the row that opens the page, or {@code null} for none.
+	 */
+	public ThemeImage image() {
+		return _image;
 	}
 
 }

@@ -327,11 +327,13 @@ public class ReactMenuControl extends ReactControl {
 		 *        The ID the entries of the page name in their {@link #page()}.
 		 * @param label
 		 *        The title of the page.
+		 * @param icon
+		 *        The encoded icon of the row, or {@code null} for none.
 		 * @param value
 		 *        The choice in force on the page, or {@code null} for none.
 		 */
-		public static MenuEntry page(String id, String label, String value) {
-			return new MenuEntry(EntryType.PAGE, id, label, null, ExecutableState.EXECUTABLE, null, false, false,
+		public static MenuEntry page(String id, String label, String icon, String value) {
+			return new MenuEntry(EntryType.PAGE, id, label, icon, ExecutableState.EXECUTABLE, null, false, false,
 				ButtonTone.DEFAULT, null, null, value);
 		}
 

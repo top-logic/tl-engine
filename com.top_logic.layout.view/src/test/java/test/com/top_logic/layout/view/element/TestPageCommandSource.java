@@ -86,6 +86,19 @@ public class TestPageCommandSource extends TestCase {
 			"Plain-cmd"), shape(items));
 	}
 
+	/** The row that opens a page carries the icon of the page; a page without one has none. */
+	public void testTheRowOfAPageCarriesItsIcon() throws Exception {
+		List<MenuEntry> items = open("""
+				<command-sources>
+					<page image="css:bi bi-translate">%s</page>
+					<page>%s</page>
+				</command-sources>
+				""".formatted(SOURCE.formatted("Language"), SOURCE.formatted("Theme")));
+
+		assertEquals("css:bi bi-translate", items.get(0).icon());
+		assertNull(items.get(2).icon());
+	}
+
 	/** A page of several sources needs a title. */
 	public void testAPageOfSeveralSourcesNeedsATitle() throws Exception {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestPageCommandSource.class);

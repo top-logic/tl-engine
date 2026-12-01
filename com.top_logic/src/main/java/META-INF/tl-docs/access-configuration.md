@@ -967,8 +967,10 @@ granted, dead or unchecked grants),
   it from access control. Every edit is written to the
   `autoconf` files; "Apply configuration" reads the files again and restarts the access services,
   and only then does the table show the change. An access parent the underlying configuration
-  sets is dropped - by a mark, or by removing it in the dialog - by storing `<self/>`, written with
-  `config:override="true"`, since an access parent left out would leave that one in effect.
+  sets is dropped - by a mark, or by removing it in the dialog - by storing `<self/>`, since an
+  access parent left out would leave that one in effect. The stored `<access-parent>` replaces the
+  one of the underlying configuration; the rest of the `<class>` entry, e.g. the grants a module declares for the type,
+  is merged as usual.
 - The grants of a type are edited as a matrix in Administration → Access control → Grants: a row
   per role a user can hold on the type (`SecurityCoverageAnalysis.getHoldableRoles`) or holding a
   grant that takes effect (`SecurityCoverageAnalysis.isLiveGrant`, e.g. a `Create` grant to a role

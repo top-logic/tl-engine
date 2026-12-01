@@ -354,7 +354,7 @@ The difference between the two cases shows in `tl-ai-demo` with a language model
 
 1. Write a personal provider in `tl-ai-demo` like the example above, but let `authenticate` send the key of the model for each person, after the call of `ActingPerson.require()`. Configure it as the `<credentials>` of the model provider in place of its `<api-key>`.
 2. As `root`, send a message in the chat. The model answers: the chat run acts for `root`, and the provider adds the key.
-3. As `root`, start the task `DailyEventBriefing` with *Run now* in the scheduler of the administration. The task names `run-as="root"`, but no person started it. The conversation of the task shows `No credentials available: This call needs the own account of a person, but no person started it, or the account of that person is locked or deleted.` No request goes to the model.
+3. As `root`, start the task `DailyEventBriefing` with *Run now* in the scheduler of the administration. The task acts as the agent account `agent-TL_SingleAgent`, and no person started it. The conversation of the task shows `No credentials available: This call needs the own account of a person, but no person started it, or the account of that person is locked or deleted.` No request goes to the model.
 
 ## A consumer of an HTTP service
 

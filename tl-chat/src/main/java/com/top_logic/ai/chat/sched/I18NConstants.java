@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.sched;
 import com.top_logic.basic.i18n.I18NConstantsBase;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
 
 /**
  * What an {@link AgentTask} run reports in the scheduler's task table.
@@ -32,12 +33,27 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RUN_SKIPPED_SESSION_BUSY;
 
 	/**
-	 * The configured {@code run-as} account does not exist.
+	 * The task still names an account in {@code run-as}, which is removed.
 	 *
-	 * @en There is no account named "{0}" to run this task as.
-	 * @de Es gibt kein Konto mit dem Namen "{0}", unter dem diese Aufgabe laufen könnte.
+	 * @en This task names the account "{0}" in run-as. run-as is removed: the task runs as the agent
+	 *     account of its agent. Remove run-as from the configuration of the task.
+	 * @de Diese Aufgabe nennt in run-as das Konto "{0}". run-as entfällt: Die Aufgabe läuft als das
+	 *     Agentenkonto ihres Agenten. Entfernen Sie run-as aus der Konfiguration der Aufgabe.
 	 */
-	public static ResKey1 NO_SUCH_ACCOUNT__LOGIN;
+	public static ResKey1 RUN_AS_REMOVED__LOGIN;
+
+	/**
+	 * The task waits for approvals, and nobody answers them.
+	 *
+	 * @en The approval mode Manual needs a responsible person of the agent account "{1}" of the agent
+	 *     "{0}": nobody else answers the approvals of its runs. An administrator names a responsible
+	 *     person, or the task uses the approval mode Auto approve.
+	 * @de Der Genehmigungsmodus Manuell braucht eine verantwortliche Person des Agentenkontos "{1}"
+	 *     des Agenten "{0}": Niemand sonst beantwortet die Freigaben seiner Läufe. Ein Administrator
+	 *     nennt eine verantwortliche Person, oder die Aufgabe nutzt den Genehmigungsmodus
+	 *     Automatisch genehmigen.
+	 */
+	public static ResKey2 NO_RESPONSIBLE_PERSON__AGENT_ACCOUNT;
 
 	/**
 	 * The prompt to send could not be computed.

@@ -28,9 +28,9 @@ public class TestAgentTaskConfig extends TestCase {
 	 * What a task that says nothing beyond its prompt runs as.
 	 *
 	 * <p>
-	 * These four defaults are the ticket's own: the entry-point agent, the {@code root} account,
-	 * auto-approval and a recorded session. Each of them is what an application would otherwise
-	 * have had to write out, so each is worth pinning.
+	 * These defaults are the ticket's own: the entry-point agent, which the run acts as the agent
+	 * account of, auto-approval and a recorded session. Each of them is what an application would
+	 * otherwise have had to write out, so each is worth pinning.
 	 * </p>
 	 */
 	public void testDefaults() {
@@ -38,7 +38,7 @@ public class TestAgentTaskConfig extends TestCase {
 
 		assertNull("No agent named: the application's entry point answers, as in the chat.",
 			config.getAgent());
-		assertNull("No account named: the run acts as root.", config.getRunAs());
+		assertNull("No account named: the run acts as the agent account of its agent.", config.getRunAs());
 		assertEquals("A scheduled run has nobody to confirm its tool calls.",
 			ApprovalMode.AUTO_APPROVE, config.getApprovalMode());
 		assertTrue("The transcript is the point of going through the chat.", config.isRecordSession());
@@ -50,14 +50,13 @@ public class TestAgentTaskConfig extends TestCase {
 	/** The ticket's own example, as an application writes it. */
 	public void testTicketExampleParses() throws Exception {
 		Config config = parse("<task %s name='HourlyHunt'"
-			+ " agent='Ida' run-as='root' approval-mode='AUTO_APPROVE' record-session='true'>"
+			+ " agent='Ida' approval-mode='AUTO_APPROVE' record-session='true'>"
 			+ "<prompt>Scheduled hunt. Load hunt-lead. Hunt exactly one new person.</prompt>"
 			+ "<schedules><periodically interval='1h' start-time='00:15'/></schedules>"
 			+ "</task>");
 
 		assertEquals("HourlyHunt", config.getName());
 		assertEquals("Ida", config.getAgent());
-		assertEquals("root", config.getRunAs());
 		assertEquals(ApprovalMode.AUTO_APPROVE, config.getApprovalMode());
 		assertTrue(config.isRecordSession());
 		assertEquals("Scheduled hunt. Load hunt-lead. Hunt exactly one new person.", config.getPrompt());

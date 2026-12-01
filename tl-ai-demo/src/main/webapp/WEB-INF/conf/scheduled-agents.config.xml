@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The account of the scheduled agent tasks of the demo (WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml).
+
+	No person starts a scheduled run, so it acts as the agent account of its agent. The tasks of the demo
+	name no agent, so the entry-point agent TL_SingleAgent answers, and its agent account is
+	"agent-TL_SingleAgent". The account cannot sign in and is no administrator: what its runs may read and
+	which tools they may use come from the role "eventReporter", which it holds through the group
+	"eventReporters".
+
+	  * The role reads the event data that the tasks summarise: events, their sessions, rooms, venues,
+	    registrations, speakers, sponsorships and invoices, and the contacts that these name. Each type
+	    gets the role from the group through a type rule, because a role on the security root reaches
+	    no object.
+	  * The same role on the security root gives the tools that the tasks use: model.read and data.read.
+	    The default demo grants them to every account anyway; the security test bed grants nothing to
+	    everyone, so the role names them.
+
+	The startup hook seeds the account. It has no responsible person here: the tasks approve their own
+	calls (approval-mode AUTO_APPROVE). The security test bed (secdemo.config.xml) names the persona anna,
+	who then reads the runs in her chat list.
+-->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="eventReporter"/>
+				</roles>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.base.services.InitialGroupManager">
+			<instance>
+				<groups>
+					<group name="eventReporters"/>
+				</groups>
+			</instance>
+		</config>
+
+		<!-- The agent account of the entry-point agent, for its runs that no person starts. -->
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance>
+				<agents>
+					<agent name="TL_SingleAgent"
+						account="agent-TL_SingleAgent"
+					/>
+				</agents>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rules>
+					<rules>
+						<singleton-rule id="demo.tier-eventReporter"
+							role="eventReporter"
+							target="SecurityStructure#ROOT"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</singleton-rule>
+						<rule id="demo.type-eventReporter-Event"
+							meta-element="demo.events:Event"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-Session"
+							meta-element="demo.events:Session"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-Room"
+							meta-element="demo.events:Room"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-Venue"
+							meta-element="demo.events:Venue"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-Registration"
+							meta-element="demo.events:Registration"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-SpeakerAssignment"
+							meta-element="demo.events:SpeakerAssignment"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-Sponsorship"
+							meta-element="demo.events:Sponsorship"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-Invoice"
+							meta-element="demo.events:Invoice"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-InvoiceLine"
+							meta-element="demo.events:InvoiceLine"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-PersonContact"
+							meta-element="Contacts:PersonContact"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+						<rule id="demo.type-eventReporter-CompanyContact"
+							meta-element="Contacts:CompanyContact"
+							role="eventReporter"
+							type="reference"
+						>
+							<path>
+								<group-with-name name="eventReporters"/>
+							</path>
+						</rule>
+					</rules>
+				</role-rules>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="demo.events:Event">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:Session">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:Room">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:Venue">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:Registration">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:SpeakerAssignment">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:Sponsorship">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:Invoice">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="demo.events:InvoiceLine">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="Contacts:PersonContact">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+					<class name="Contacts:CompanyContact">
+						<grant
+							operation="Read"
+							roles="eventReporter"
+						/>
+					</class>
+				</security-config>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<tool-access>
+					<role name="eventReporter">
+						<grants>
+							<grant group="model.read"/>
+							<grant group="data.read"/>
+						</grants>
+					</role>
+				</tool-access>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.util.StartupHooks">
+			<instance>
+				<hooks>
+					<!-- Seeds the agent account of the scheduled tasks and its group. -->
+					<hook id="scheduled-agents"
+						on-error="fail"
+					>
+						<action class="com.top_logic.ai.demo.data.AgentAccountSetup"
+							groups="eventReporters"
+							login="agent-TL_SingleAgent"
+						/>
+					</hook>
+				</hooks>
+			</instance>
+		</config>
+	</services>
+</application>

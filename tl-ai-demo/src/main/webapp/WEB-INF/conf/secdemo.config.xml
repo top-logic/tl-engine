@@ -697,6 +697,21 @@
 							</component-access>
 						</action>
 					</hook>
+					<!--
+						The persona anna becomes the responsible person of the agent account of the scheduled
+						agent tasks (scheduled-agents.config.xml): she reads their runs in her chat list and
+						answers what they ask. After the hook that creates her.
+					-->
+					<hook id="secdemo-agent-account"
+						config:position="after"
+						config:reference="secdemo"
+						on-error="fail"
+					>
+						<action class="com.top_logic.ai.demo.data.AgentAccountSetup"
+							login="agent-TL_SingleAgent"
+							responsible-person="anna"
+						/>
+					</hook>
 				</hooks>
 			</instance>
 		</config>

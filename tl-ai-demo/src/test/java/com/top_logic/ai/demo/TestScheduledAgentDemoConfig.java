@@ -14,6 +14,7 @@ import com.top_logic.ai.chat.sched.AgentTask;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.Scheduler.SchedulerConfig;
@@ -46,13 +47,20 @@ public class TestScheduledAgentDemoConfig extends TestCase {
 		}
 	}
 
-	/** What the example says: an entry-point agent, root, auto-approval, a recorded session. */
+	/**
+	 * What the example says: an entry-point agent, which runs as its agent account, auto-approval, a
+	 * recorded session.
+	 */
 	public void testTheDemoTaskIsTheWorkedExample() throws Exception {
 		AgentTask.Config config = demoTask(TASK_NAME);
 
 		assertNull("The example runs whichever agent the application makes its entry point.",
 			config.getAgent());
-		assertEquals("root", config.getRunAs());
+		for (String name : new String[] { TASK_NAME, SUBJECT_TASK_NAME }) {
+			assertNull("A task of the demo borrows no account: " + name, demoTask(name).getRunAs());
+		}
+		assertEquals("The entry point of the demo runs as its agent account.", "agent-TL_SingleAgent",
+			configuredAgent("TL_SingleAgent").getAccount());
 		assertEquals(ApprovalMode.AUTO_APPROVE, config.getApprovalMode());
 		assertTrue("The transcript is what the README tells the reader to go and look at.",
 			config.isRecordSession());
@@ -69,6 +77,15 @@ public class TestScheduledAgentDemoConfig extends TestCase {
 		assertEquals(String.join(" | ", log.getErrors()), 0, log.getErrors().size());
 		assertTrue("Expected an AgentTask, got: " + task, task instanceof AgentTask);
 		assertEquals(TASK_NAME, task.getName());
+	}
+
+	/** A configured agent of the demo, read from the assembled application configuration. */
+	private static TopLogicAgentDefinitions.AgentConfig configuredAgent(String name) throws Exception {
+		TopLogicAgentDefinitions.Config<?> agents = (TopLogicAgentDefinitions.Config<?>) ApplicationConfig.getInstance()
+			.getServiceConfiguration(TopLogicAgentDefinitions.class);
+		TopLogicAgentDefinitions.AgentConfig agent = agents.getAgents().get(name);
+		assertNotNull("The demo configures no agent '" + name + "'.", agent);
+		return agent;
 	}
 
 	/** A scheduled agent of the demo, read from the assembled application configuration. */

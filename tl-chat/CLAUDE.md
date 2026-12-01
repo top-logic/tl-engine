@@ -166,14 +166,15 @@ skipped when the run's window has moved on to another chat.
 ### Running an agent on a schedule (#384)
 
 `com.top_logic.ai.chat.sched.AgentTask` is a configured `Task` of the engine's `Scheduler` that puts
-one prompt to a named agent and records the run as a chat session of the `run-as` account. The prompt
+one prompt to a named agent and records the run as a chat session of the agent account of that agent
+(no person starts the run, so it acts as an account that cannot sign in; `run-as` is removed). The prompt
 is plain text or a TL-Script expression evaluated at the start of every run; the rest of the frame -
 `name`, `enabled`, `schedules` - is the engine's own.
 
 It goes through `ChatProcessor.sendMessage`, not through `AgentRunner`, and that is the whole point:
 what an operator wants from a nightly agent is a **sitting** they can open in their chat history, not
 an execution row. The task therefore does what a browser window would - a `TaskProgressTracker`, a
-session created by `ChatHistoryService.createSession`, the `run-as` account bound to its sub-session -
+session created by `ChatHistoryService.createSession`, the agent account bound to its sub-session -
 and then waits for the run, skipping a start while the previous one is still working and cancelling
 the run's token when the scheduler stops it. It is not node-local: one cluster node runs it, because
 an agent run writes and costs money.

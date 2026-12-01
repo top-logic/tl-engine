@@ -6,6 +6,10 @@ tl-ai-demo.conf.xml
 # tl_ai_index_model_dir); without them the index searches words only. See the file.
 ai-index.config.xml
 
+# The agent account of the scheduled agent tasks (agent-TL_SingleAgent), its role that reads the event
+# data, and the startup hook that seeds it. See the file.
+scheduled-agents.config.xml
+
 # Web research: Brave search (key in tl_brave_api_key) and the background allowlist that lets a
 # spawned research worker reach webSearch and webFetch. Comment it out when secdemo.config.xml is on.
 research.config.xml

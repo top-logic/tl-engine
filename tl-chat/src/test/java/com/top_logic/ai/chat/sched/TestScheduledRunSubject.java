@@ -36,7 +36,10 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -46,7 +49,7 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 
 /**
  * The {@code subject-expression} of an {@link AgentTask}: the run is about the object it computes,
- * if the {@code run-as} account may read it. The recorded session never gets the subject.
+ * if the agent account of the run may read it. The recorded session never gets the subject.
  *
  * <p>
  * The run goes the whole way through the chat to a scripted model, which records the system prompt
@@ -59,6 +62,9 @@ public class TestScheduledRunSubject extends BasicTestCase {
 	/** The agent of the test application that runs on the scripted model. */
 	private static final String AGENT = "TestChatPlanner";
 
+	/** The login name of the agent account that the test application links to {@link #AGENT}. */
+	private static final String AGENT_ACCOUNT = "test-chat-planner-account";
+
 	private static Person account;
 
 	private static Person other;
@@ -70,7 +76,16 @@ public class TestScheduledRunSubject extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		if (account == null) {
-			account = TestPerson.createPerson("subject-task-account");
+			account = Person.byName(AGENT_ACCOUNT);
+			if (account == null) {
+				account = TestPerson.createPerson(AGENT_ACCOUNT);
+			}
+			ThreadContext.inSystemContext(TestScheduledRunSubject.class, () -> {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					account.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+					tx.commit();
+				}
+			});
 			other = TestPerson.createPerson("subject-task-other");
 		}
 		ScriptedModel.install((request, turn) -> {
@@ -82,7 +97,7 @@ public class TestScheduledRunSubject extends BasicTestCase {
 	/**
 	 * The run is about the object the expression computes: the model reads it. The recorded session
 	 * stays without a subject: a role rule over the subject of a session would otherwise show the
-	 * transcript of the run, which acts as the {@code run-as} account, to each reader of the object.
+	 * transcript of the run, which acts as the agent account, to each reader of the object.
 	 */
 	public void testReadableSubjectReachesTheRunButNotTheSession() throws Exception {
 		AgentSession subject = conversation(account, "readable-task-subject");
@@ -97,7 +112,7 @@ public class TestScheduledRunSubject extends BasicTestCase {
 			recordedSession().getSubject());
 	}
 
-	/** A subject the run-as account may not read reaches neither the model nor the session. */
+	/** A subject the agent account may not read reaches neither the model nor the session. */
 	public void testUnreadableSubjectIsNamedNowhere() throws Exception {
 		conversation(other, "unreadable-task-subject");
 
@@ -129,11 +144,14 @@ public class TestScheduledRunSubject extends BasicTestCase {
 		return session;
 	}
 
-	/** A task of {@link #AGENT}, run as {@link #account}, about the conversations with the given title. */
+	/**
+	 * A task of {@link #AGENT}, which runs as its agent account {@link #account}, about the
+	 * conversations with the given title.
+	 */
 	private static ProbeTask task(String subjectTitle) throws Exception {
 		String xml = "<task xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + AgentTask.Config.class.getName() + "'"
-			+ " name='AboutOne' agent='" + AGENT + "' run-as='" + account.getName() + "'>"
+			+ " name='AboutOne' agent='" + AGENT + "'>"
 			+ "<prompt>Summarise this.</prompt>"
 			+ "<subject-expression>all(`tl.ai.execution:AgentSession`)"
 			+ ".filter(s -> $s.get(`tl.ai.execution:AgentSession#title`) == '" + subjectTitle + "')"

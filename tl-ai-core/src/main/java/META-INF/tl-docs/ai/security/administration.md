@@ -169,7 +169,7 @@ The factory is told a `RunPrincipal`: the account the run acts as, how the run w
 
 Everything that names the subject later takes it from the context, not from the session: the environment block, the answer of the A2A server, and the A2A client. An application that resolves an A2A subject therefore does not check Read in its resolver.
 
-The subject of a run does not go onto the session of the run. Only the chat gives a session a subject (`AgentSession#subject`), when it creates the conversation of a page about an object. The session of a script, a scheduled task or an A2A call has none, so a role rule over the subject ([letting further accounts read a conversation](#the-shipped-access-policy-for-conversations)) never opens the transcript of such a run. Such a run can act as an account that the readers of the object are not, for example a scheduled task with `run-as="root"`.
+The subject of a run does not go onto the session of the run. Only the chat gives a session a subject (`AgentSession#subject`), when it creates the conversation of a page about an object. The session of a script, a scheduled task or an A2A call has none, so a role rule over the subject ([letting further accounts read a conversation](#the-shipped-access-policy-for-conversations)) never opens the transcript of such a run. Such a run can act as an account that the readers of the object are not, for example a scheduled task that acts as the agent account of its agent.
 
 ## The shipped read policy for perceivable binaries
 

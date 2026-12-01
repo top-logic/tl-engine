@@ -30,9 +30,11 @@
 					</agent>
 					<!--
 						Loads a skill and writes a plan, on the scripted model: what a chat run keeps
-						for its chat beyond the transcript. For TestRunStaysInItsChat.
+						for its chat beyond the transcript. For TestRunStaysInItsChat. Its agent account
+						is the account of its scheduled runs; the tests create it.
 					-->
 					<agent name="TestChatPlanner"
+						account="test-chat-planner-account"
 						description="Delegate here to test which chat a run keeps its skills and its plan in."
 					>
 						<system-prompt>You are a test agent.</system-prompt>

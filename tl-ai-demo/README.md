@@ -129,14 +129,17 @@ conversation, progress and sources), a conversation of its own beside the React 
 `WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml` declares one
 `com.top_logic.ai.chat.sched.AgentTask`, **DailyEventBriefing**, so that the path exists in a
 running application and can be tried by hand. It asks the entry-point agent for the state of the
-events - what takes place in the next 30 days, free seats, balance, overdue invoices - and writes the sitting into `root`'s chat history, where it can be opened and
-continued like any other conversation.
+events - what takes place in the next 30 days, free seats, balance, overdue invoices. No person starts
+the run, so it acts as the agent account of the agent, `agent-TL_SingleAgent`: an account that cannot
+sign in and reads the event data through the role `eventReporter`. `WEB-INF/conf/scheduled-agents.config.xml`
+configures the account and its role, and a startup hook creates it.
 
 It is configured `enabled="false"`, because every run of it costs a real model call and this
 application is started for a minute at a time. To see it work, either set `enabled="true"` and wait
 for 18:00, or - the quicker way - open **Administration → Scheduler**, select `DailyEventBriefing`
-and press "Start task". Then open **Chat**: the sitting is in the session list, titled
-*Tagesbericht Veranstaltungen*, with the transcript of what the agent did.
+and press "Start task". Then open **Administration → Agent activity**: the run is there, with the
+transcript of what the agent did. With the security test bed on, the persona `anna` is the responsible
+person of the agent account: her **Chat** lists the sitting, titled *Tagesbericht Veranstaltungen*.
 
 A scheduled run has no window, so it cannot ask anything: `askUser` in it answers "no user is present
 in this run" instead of waiting, and what its tools may do is bounded by the tool-access policy's

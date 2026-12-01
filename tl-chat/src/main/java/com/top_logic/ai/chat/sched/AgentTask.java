@@ -23,6 +23,7 @@ import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
@@ -30,12 +31,14 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.ai.core.agent.AgentAccounts;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.task.impl.StateHandlingTask;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 
@@ -44,8 +47,8 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  *
  * <p>
  * The point of running the agent <em>through the chat</em> rather than headlessly is the transcript:
- * a scheduled run appears in the chat history of the account it ran as, next to that account's own
- * conversations, and can be opened, read and continued there. {@code AgentRunner} would execute the
+ * a scheduled run appears in the chat history of the account it ran as and of the responsible person
+ * of that account, and can be opened and read there. {@code AgentRunner} would execute the
  * same agent with less plumbing, but what it leaves behind is an execution row, not a sitting the
  * user can open. Everything else this task does - the tracker, the approval mode, the sub-session -
  * follows from taking that route.
@@ -59,7 +62,6 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  * &lt;task class="com.top_logic.ai.chat.sched.AgentTask"
  *     name="DailyInvoiceSummary"
  *     agent="Albert"
- *     run-as="root"
  * &gt;
  *     &lt;prompt&gt;Summarise the invoices recorded today.&lt;/prompt&gt;
  *     &lt;schedules&gt;
@@ -67,6 +69,14 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  *     &lt;/schedules&gt;
  * &lt;/task&gt;
  * </pre>
+ *
+ * <p>
+ * <b>The account of the run.</b> No person starts the run, so it acts as the agent account of its
+ * agent, which an administrator links to the agent. The roles of that account decide which tools
+ * and agents the run may use, and its model rights decide which objects the tools may touch. The
+ * recorded session belongs to the agent account. A task whose agent has no usable agent account
+ * does not start, and its result names the agent.
+ * </p>
  *
  * <p>
  * <b>Nobody is there.</b> A scheduled run has no browser window, so it cannot be asked anything. In
@@ -119,8 +129,8 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 *
 		 * <p>
 		 * Leave empty to run the application's entry-point agent, which is what a chat message
-		 * without an explicit choice runs. The account this task runs as must be allowed to run the
-		 * named agent, exactly as in the chat.
+		 * without an explicit choice runs. The run acts as the agent account of this agent, and this
+		 * account must be allowed to run the agent, exactly as in the chat.
 		 * </p>
 		 */
 		@Name(AGENT)
@@ -163,7 +173,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 * <p>
 		 * For a task about one object - "summarise the week of this project". The agent reads the
 		 * object in the environment block of its run, as the line {@code - Subject:} with the
-		 * identity of the object. The object reaches the run only if the {@code run-as} account may
+		 * identity of the object. The object reaches the run only if the agent account of the run may
 		 * read it. The recorded chat session gets no subject.
 		 * </p>
 		 *
@@ -177,17 +187,17 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		Expr getSubjectExpression();
 
 		/**
-		 * Login name of the account the run acts as.
+		 * Removed: the run acts as the agent account of its agent.
 		 *
 		 * <p>
-		 * The run's principal: its roles decide which tools the agent may use and which agents it
-		 * may run, and its access rights decide which objects those tools may touch. The recorded
-		 * chat session belongs to this account and appears in its chat history. Defaults to the
-		 * {@code root} account.
+		 * A task that still sets this value does not start, and its result says to remove it. The
+		 * value stays readable for one release, so that the migration of the agent accounts can read
+		 * which account the task ran as.
 		 * </p>
 		 */
 		@Name(RUN_AS)
 		@Nullable
+		@Hidden
 		String getRunAs();
 
 		/**
@@ -197,8 +207,10 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 * {@link ApprovalMode#AUTO_APPROVE}, the default, is the only mode that runs unattended: the
 		 * agent confirms its own calls and is bounded by the tool-access policy's
 		 * {@code <background-allowlist>} instead. {@link ApprovalMode#MANUAL} declares that a person
-		 * will answer - any window of the {@code run-as} account can - and makes every
-		 * approval-needing call wait for that answer, up to the interaction timeout of 30 minutes.
+		 * will answer: the responsible person of the agent account, from any of her windows. Every
+		 * approval-needing call then waits for that answer, up to the interaction timeout of 30
+		 * minutes. A task with this mode whose agent account has no responsible person does not
+		 * start.
 		 * </p>
 		 */
 		@Name(APPROVAL_MODE)
@@ -206,13 +218,13 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		ApprovalMode getApprovalMode();
 
 		/**
-		 * Whether the run is recorded as a chat session of the {@code run-as} account.
+		 * Whether the run is recorded as a chat session of the agent account of the run.
 		 *
 		 * <p>
 		 * On by default, and the reason this task goes through the chat at all: the sitting appears
-		 * in that account's chat history with the transcript of what the agent did. Switch it off
-		 * for a task that is only wanted for its effects; the run then leaves no transcript behind,
-		 * only what its tools wrote and what the log says.
+		 * in the chat history of the responsible person of the agent account with the transcript of
+		 * what the agent did. Switch it off for a task that is only wanted for its effects; the run
+		 * then leaves no transcript behind, only what its tools wrote and what the log says.
 		 * </p>
 		 */
 		@Name(RECORD_SESSION)
@@ -290,7 +302,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		_subjectExpression = subjectExpression == null ? null : QueryExecutor.compile(subjectExpression);
 		if (_subjectExpression != null) {
 			// Like the prompt, the subject is named by the task itself. Whether the run may read it
-			// is decided where the run's security context is built, with the run-as account's rights.
+			// is decided where the run's security context is built, with the rights of the agent account.
 			_subjectExpression.disableSecurity();
 		}
 	}
@@ -400,9 +412,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 
 		// The subject travels with the message and never goes onto the session: a task that records no
 		// session has its subject too, and a role rule over the subject of a session would open the
-		// transcript of a run that acts as the run-as account to each reader of the object.
+		// transcript of a run that acts as the agent account to each reader of the object.
 		SendResult sent = ChatProcessor.sendMessage(tracker, subSession, account.getName(), prompt, null,
-			new ChatRunOptions(getConfig().getAgent(), null, false, List.of(), null, subject));
+			new ChatRunOptions(agentName(), null, false, List.of(), null, subject));
 		if (sent.isBusy()) {
 			Logger.info("Task '" + getName() + "' skipped: its chat session is already processing.",
 				AgentTask.class);
@@ -425,8 +437,8 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		TaskProgressTracker tracker = new TaskProgressTracker();
 		tracker.claim(account);
 		tracker.setApprovalMode(getConfig().getApprovalMode());
-		// Only AUTO_APPROVE is truly unattended. MANUAL says the operator expects to answer, and
-		// since #393 any window of this account can: the run is then an ordinary attended one that
+		// Only AUTO_APPROVE is truly unattended. MANUAL says that the responsible person of the agent
+		// account answers, from any of her windows: the run is then an ordinary attended one that
 		// happens to have been started by a clock.
 		tracker.setUnattended(getConfig().getApprovalMode() == ApprovalMode.AUTO_APPROVE);
 		return tracker;
@@ -532,21 +544,52 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	}
 
 	/**
-	 * The account the run acts as, or <code>null</code> if it cannot be resolved - in which case the
-	 * task's result has been set already.
+	 * The agent account the run acts as, or <code>null</code> if the task may not run. In that case
+	 * the task's result has been set already, and it names the agent.
 	 */
 	private Person account() {
-		String login = getConfig().getRunAs();
-		if (isEmpty(login)) {
-			return PersonManager.getManager().getRoot();
+		String runAs = getConfig().getRunAs();
+		if (!isEmpty(runAs)) {
+			Logger.error("Task '" + getName() + "' does not start: it names the account '" + runAs
+				+ "' in " + Config.RUN_AS + ", which is removed. Remove it: the task runs as the agent account"
+				+ " of its agent.", AgentTask.class);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.RUN_AS_REMOVED__LOGIN.fill(runAs));
+			return null;
 		}
-		Person account = Person.byName(login.trim());
-		if (account == null) {
-			Logger.error("Task '" + getName() + "': there is no account '" + login + "' to run as.",
+		String agent = agentName();
+		Person account;
+		try {
+			account = AgentAccounts.require(agent);
+		} catch (TopLogicException ex) {
+			Logger.error("Task '" + getName() + "' does not start: agent '" + agent + "' has no usable agent"
+				+ " account: " + ex.getMessage(), AgentTask.class);
+			getLog().taskEnded(ResultType.ERROR, ex.getErrorKey());
+			return null;
+		}
+		if (getConfig().getApprovalMode() == ApprovalMode.MANUAL
+			&& account.tValueByName(Person.RESPONSIBLE_PERSON_ATTR) == null) {
+			Logger.error("Task '" + getName() + "' does not start: it waits for approvals, and the agent account '"
+				+ account.getName() + "' of agent '" + agent + "' has no responsible person to answer them.",
 				AgentTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.NO_SUCH_ACCOUNT__LOGIN.fill(login));
+			getLog().taskEnded(ResultType.ERROR,
+				I18NConstants.NO_RESPONSIBLE_PERSON__AGENT_ACCOUNT.fill(agent, account.getName()));
+			return null;
 		}
 		return account;
+	}
+
+	/**
+	 * The agent of the run: the configured one, or else the entry point of the application.
+	 *
+	 * <p>
+	 * The run is told this name explicitly. Without a name, the chat would take the first agent that
+	 * the account may run when it may not run the entry point, and that agent need not be the one
+	 * whose agent account the run acts as.
+	 * </p>
+	 */
+	private String agentName() {
+		String configured = getConfig().getAgent();
+		return isEmpty(configured) ? AgentRuntimeService.chatEntryPoint() : configured.trim();
 	}
 
 	/**

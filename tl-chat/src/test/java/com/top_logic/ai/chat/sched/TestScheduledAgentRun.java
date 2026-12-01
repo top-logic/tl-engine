@@ -30,7 +30,10 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentApplicationService;
@@ -38,8 +41,11 @@ import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.log.TransientTaskLog;
@@ -51,8 +57,8 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  * (issue #384).
  *
  * <p>
- * What the task contributes is everything <em>around</em> the model call: it resolves the account to
- * act as, binds it to the thread, creates and titles the chat session the sitting is recorded in,
+ * What the task contributes is everything <em>around</em> the model call: it resolves the agent
+ * account to act as, binds it to the thread, creates and titles the chat session the sitting is recorded in,
  * declares the run unattended, sends the prompt and waits for the run to end. Each of those is
  * asserted here. What the model answers is not - that is the agent loop's business, and this test
  * has neither a key nor an agent definition to make it interesting.
@@ -65,43 +71,149 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  */
 public class TestScheduledAgentRun extends BasicTestCase {
 
+	/** The agent of the test application whose agent account is {@link #AGENT_ACCOUNT}. */
+	private static final String AGENT = "TestChatPlanner";
+
+	/** The login name of the agent account that the test application links to {@link #AGENT}. */
+	private static final String AGENT_ACCOUNT = "test-chat-planner-account";
+
+	/** An agent of the test application that has no agent account. */
+	private static final String AGENT_WITHOUT_ACCOUNT = "TestAgentWithoutSummary";
+
 	private static Person account;
+
+	private static Person agentAccount;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		if (account == null) {
 			account = TestPerson.createPerson("scheduler-account");
+			agentAccount = Person.byName(AGENT_ACCOUNT);
+			if (agentAccount == null) {
+				agentAccount = TestPerson.createPerson(AGENT_ACCOUNT);
+			}
+			change(() -> agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true));
 		}
 	}
 
-	/** The sitting is a chat session of the {@code run-as} account, titled after the task. */
-	public void testSittingIsRecordedAsATitledSession() throws Exception {
-		int before = ChatHistoryService.getSessionsForUser(account).size();
-
-		ProbeTask task = task("<task %s name='NightlySummary' run-as='" + account.getName() + "'>"
+	/** A task whose agent has no agent account does not start, and its result names the agent. */
+	public void testAnAgentWithoutAgentAccountDoesNotStart() throws Exception {
+		ProbeTask task = task("<task %s name='NoAgentAccount' agent='" + AGENT_WITHOUT_ACCOUNT + "'>"
 			+ "<prompt>Summarise today.</prompt></task>");
 		task.drive();
 
-		List<TLObject> sessions = ChatHistoryService.getSessionsForUser(account);
+		assertNotStarted(task, AGENT_WITHOUT_ACCOUNT);
+	}
+
+	/**
+	 * A task without an agent runs as the agent account of the entry point. The entry point of the
+	 * test application has none, so the task does not start, and its result names the entry point.
+	 */
+	public void testATaskWithoutAgentTakesTheAccountOfTheEntryPoint() throws Exception {
+		ProbeTask task = task("<task %s name='EntryPoint'><prompt>Summarise today.</prompt></task>");
+		task.drive();
+
+		assertNotStarted(task, AgentRuntimeService.chatEntryPoint());
+	}
+
+	/** A task that still names an account to run as does not start: it must not borrow an account. */
+	public void testATaskWithRunAsDoesNotStart() throws Exception {
+		ProbeTask task = task("<task %s name='OldRunAs' agent='" + AGENT + "' run-as='" + account.getName() + "'>"
+			+ "<prompt>Summarise today.</prompt></task>");
+		task.drive();
+
+		assertEquals(ResultType.ERROR, resultType(task));
+		assertNull("Nothing may be started for a task that names an account to run as.", task.tracker());
+	}
+
+	/**
+	 * Manual approval needs a responsible person of the agent account, who answers: without one, the
+	 * task does not start, and its result names the agent.
+	 */
+	public void testManualApprovalNeedsAResponsiblePerson() throws Exception {
+		change(() -> agentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, null));
+		ProbeTask task = task("<task %s name='Attended' agent='" + AGENT + "' approval-mode='MANUAL'>"
+			+ "<prompt>Summarise today.</prompt></task>");
+		task.drive();
+
+		assertNotStarted(task, AGENT);
+	}
+
+	/** A locked agent account does not run. */
+	public void testALockedAgentAccountDoesNotRun() throws Exception {
+		change(() -> agentAccount.setLocked(true));
+		try {
+			ProbeTask task = task("<task %s name='Locked' agent='" + AGENT + "'><prompt>Summarise today.</prompt></task>");
+			task.drive();
+
+			assertNotStarted(task, AGENT);
+		} finally {
+			change(() -> agentAccount.setLocked(false));
+		}
+	}
+
+	/** The task did not start, and its result is an error that names the given agent. */
+	private static void assertNotStarted(ProbeTask task, String agent) {
+		assertEquals(ResultType.ERROR, resultType(task));
+		assertNull("Nothing may be started without the agent account of " + agent + ".", task.tracker());
+		ResKey message = task.getLog().getLastResult().getMessage();
+		assertTrue("The result must name the agent " + agent + ": " + message, mentions(message, agent));
+	}
+
+	/** Whether the given message or a message in its arguments has the given value as argument. */
+	private static boolean mentions(ResKey key, String value) {
+		if (key == null) {
+			return false;
+		}
+		for (Object argument : key.arguments()) {
+			if (value.equals(argument) || argument instanceof ResKey nested && mentions(nested, value)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Commits the given change in a system context. */
+	private static void change(Runnable change) {
+		ThreadContext.inSystemContext(TestScheduledAgentRun.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				change.run();
+				tx.commit();
+			}
+		});
+	}
+
+	/**
+	 * The sitting is a chat session of the agent account of the task's agent, titled after the task:
+	 * the run acts as that account and borrows no other.
+	 */
+	public void testSittingIsRecordedAsATitledSession() throws Exception {
+		int before = ChatHistoryService.getSessionsForUser(agentAccount).size();
+
+		ProbeTask task = task("<task %s name='NightlySummary' agent='" + AGENT + "'>"
+			+ "<prompt>Summarise today.</prompt></task>");
+		task.drive();
+
+		List<TLObject> sessions = ChatHistoryService.getSessionsForUser(agentAccount);
 		assertEquals("The run gets a session of its own.", before + 1, sessions.size());
 		assertEquals("NightlySummary", title(sessions.get(0)));
-		assertEquals("The sitting is recorded against the account it ran as.",
-			account, sessions.get(0).tValueByName("owner"));
+		assertEquals("The sitting is recorded against the agent account it ran as.",
+			agentAccount, sessions.get(0).tValueByName("owner"));
 	}
 
 	/** A task that names its own title uses it instead of the task name. */
 	public void testConfiguredSessionTitleWins() throws Exception {
-		ProbeTask task = task("<task %s name='NightlySummary' run-as='" + account.getName() + "'"
+		ProbeTask task = task("<task %s name='NightlySummary' agent='" + AGENT + "'"
 			+ " session-title='Tageszusammenfassung'><prompt>Summarise today.</prompt></task>");
 		task.drive();
 
-		assertEquals("Tageszusammenfassung", title(ChatHistoryService.getSessionsForUser(account).get(0)));
+		assertEquals("Tageszusammenfassung", title(ChatHistoryService.getSessionsForUser(agentAccount).get(0)));
 	}
 
 	/** The prompt reaches the conversation as the user message of the turn. */
 	public void testThePromptIsWhatIsSent() throws Exception {
-		ProbeTask task = task("<task %s name='Nightly' run-as='" + account.getName() + "'>"
+		ProbeTask task = task("<task %s name='Nightly' agent='" + AGENT + "'>"
 			+ "<prompt>Summarise the invoices recorded today.</prompt></task>");
 		task.drive();
 
@@ -146,7 +258,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		CountDownLatch started = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 		BlockingTask task = new BlockingTask(instantiationContext(),
-			config("<task %s name='Nightly' run-as='" + account.getName() + "'>"
+			config("<task %s name='Nightly' agent='" + AGENT + "'>"
 				+ "<prompt>Summarise today.</prompt></task>"),
 			started, release);
 
@@ -173,7 +285,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 
 	/** In the default approval mode the run declares that it has nobody to ask. */
 	public void testAutoApproveRunIsUnattended() throws Exception {
-		ProbeTask task = task("<task %s name='Nightly' run-as='" + account.getName() + "'>"
+		ProbeTask task = task("<task %s name='Nightly' agent='" + AGENT + "'>"
 			+ "<prompt>Summarise today.</prompt></task>");
 		task.drive();
 
@@ -187,19 +299,24 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	 * A task configured for manual approval is an attended run.
 	 *
 	 * <p>
-	 * It declares that a person will answer, and since #393 any window of the {@code run-as}
-	 * account can. Such a run keeps the approval prompt as its bound and is therefore not given the
-	 * background ceiling, and {@code askUser} still works in it.
+	 * It declares that a person will answer: the responsible person of the agent account, from any
+	 * of her windows. Such a run keeps the approval prompt as its bound and is therefore not given
+	 * the background ceiling, and {@code askUser} still works in it.
 	 * </p>
 	 */
 	public void testManualApprovalRunIsAttended() throws Exception {
-		ProbeTask task = task("<task %s name='Nightly' run-as='" + account.getName()
-			+ "' approval-mode='MANUAL'><prompt>Summarise today.</prompt></task>");
-		task.drive();
+		change(() -> agentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, account));
+		try {
+			ProbeTask task = task("<task %s name='Nightly' agent='" + AGENT
+				+ "' approval-mode='MANUAL'><prompt>Summarise today.</prompt></task>");
+			task.drive();
 
-		TaskProgressTracker tracker = tracker(task);
-		assertEquals(ApprovalMode.MANUAL, tracker.getApprovalMode());
-		assertFalse(tracker.isUnattended());
+			TaskProgressTracker tracker = tracker(task);
+			assertEquals(ApprovalMode.MANUAL, tracker.getApprovalMode());
+			assertFalse(tracker.isUnattended());
+		} finally {
+			change(() -> agentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, null));
+		}
 	}
 
 	/**
@@ -213,25 +330,15 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	 * </p>
 	 */
 	public void testUnrecordedRunCreatesNoSession() throws Exception {
-		int before = ChatHistoryService.getSessionsForUser(account).size();
+		int before = ChatHistoryService.getSessionsForUser(agentAccount).size();
 
-		ProbeTask task = task("<task %s name='Nightly' run-as='" + account.getName()
+		ProbeTask task = task("<task %s name='Nightly' agent='" + AGENT
 			+ "' record-session='false'><prompt>Summarise today.</prompt></task>");
 		task.drive();
 
-		assertEquals(before, ChatHistoryService.getSessionsForUser(account).size());
+		assertEquals(before, ChatHistoryService.getSessionsForUser(agentAccount).size());
 		assertNull("Nothing is recorded, so the tracker has no session either.",
 			tracker(task).getActiveSessionId());
-	}
-
-	/** A task naming an account that does not exist fails, and names it. */
-	public void testUnknownAccountFails() throws Exception {
-		ProbeTask task = task("<task %s name='Nightly' run-as='nobody-by-that-name'>"
-			+ "<prompt>Summarise today.</prompt></task>");
-		task.drive();
-
-		assertEquals(ResultType.ERROR, resultType(task));
-		assertNull("Nothing may be started for an account that does not exist.", task.tracker());
 	}
 
 	/**
@@ -340,10 +447,10 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		}
 
 		@Override
-		protected void runSitting(Person runAs, TLSubSessionContext subSession,
+		protected void runSitting(Person account, TLSubSessionContext subSession,
 				TaskProgressTracker tracker) {
 			_tracker = tracker;
-			super.runSitting(runAs, subSession, tracker);
+			super.runSitting(account, subSession, tracker);
 		}
 
 		/** The chat state of the last sitting, or <code>null</code> if none ran. */
@@ -397,7 +504,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		}
 
 		@Override
-		protected void runSitting(Person runAs, TLSubSessionContext subSession,
+		protected void runSitting(Person account, TLSubSessionContext subSession,
 				TaskProgressTracker tracker) {
 			_sittings++;
 			_started.countDown();
@@ -420,6 +527,9 @@ public class TestScheduledAgentRun extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestScheduledAgentRun.class),
 				ModelService.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
+				TopLogicAgentDefinitions.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,

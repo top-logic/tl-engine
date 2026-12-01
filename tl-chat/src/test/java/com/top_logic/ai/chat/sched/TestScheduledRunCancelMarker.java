@@ -29,6 +29,8 @@ import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.ai.core.agent.AgentApplicationService;
@@ -81,6 +83,17 @@ public class TestScheduledRunCancelMarker extends BasicTestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		// The task runs as the agent account that the test application links to TestChatPlanner.
+		ThreadContext.inSystemContext(TestScheduledRunCancelMarker.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				Person agentAccount = Person.byName("test-chat-planner-account");
+				if (agentAccount == null) {
+					agentAccount = Person.create(PersistencyLayer.getKnowledgeBase(), "test-chat-planner-account", null);
+				}
+				agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+				tx.commit();
+			}
+		});
 		_owner = PersonManager.getManager().getRoot();
 		TLSubSessionContext subSession = TLContextManager.getSubSession();
 		_previousPerson = subSession.getPerson();

@@ -147,12 +147,11 @@ aiAgentChat("my-agent", "Which tickets are still open here?", $project)
 aiAgentChatAsync("my-agent", "Summarize the week of this project.", $project)
 ```
 
-**A scheduled task.** Give `com.top_logic.ai.chat.sched.AgentTask` a `<subject-expression>`: TL-Script that the task evaluates at each run start ([agents on a schedule](doc:ai/script-and-scheduled-runs#agents-on-a-schedule)). The `run-as` account must be allowed to read the object:
+**A scheduled task.** Give `com.top_logic.ai.chat.sched.AgentTask` a `<subject-expression>`: TL-Script that the task evaluates at each run start ([agents on a schedule](doc:ai/script-and-scheduled-runs#agents-on-a-schedule)). The agent account of the task's agent must be allowed to read the object:
 
 ```xml
 <task class="com.top_logic.ai.chat.sched.AgentTask"
 	name="WeeklyProjectSummary"
-	run-as="root"
 >
 	<prompt>Summarize the week of this project.</prompt>
 	<subject-expression>all(`my.module:Project`).filter(p -> $p.get(`my.module:Project#name`) == "Website relaunch").firstElement()</subject-expression>
@@ -197,7 +196,7 @@ The check uses the model access rights of the run. In an application without a m
 
 A delegate and a subagent get the security context of their parent, and with it the same checked subject. The entry point gives the subject to the run as a value: the chat reads the subject of the session on the thread of the send, because the thread of the run can see an older state of a session that was created just before the send.
 
-**Not on the session.** A run does not write its subject onto its session (`AgentSession#subject`). Only the chat gives a session a subject: the subject of `<chat-conversation subject>` or of `chatStart`, when it creates the conversation. The session of a script, of a scheduled task and of an A2A conversation has no subject, and it is not in the list of the conversations about the object. The reason: a role rule over `AgentSession#subject` can let further accounts read a session ([the shipped access policy for conversations](doc:ai/security/administration#the-shipped-access-policy-for-conversations)). These runs can act as an account other than the readers of the object, for example a scheduled task with `run-as="root"`. With a subject on its session, the transcript of such a run would be open to each account that may read the object.
+**Not on the session.** A run does not write its subject onto its session (`AgentSession#subject`). Only the chat gives a session a subject: the subject of `<chat-conversation subject>` or of `chatStart`, when it creates the conversation. The session of a script, of a scheduled task and of an A2A conversation has no subject, and it is not in the list of the conversations about the object. The reason: a role rule over `AgentSession#subject` can let further accounts read a session ([the shipped access policy for conversations](doc:ai/security/administration#the-shipped-access-policy-for-conversations)). These runs can act as an account other than the readers of the object, for example a scheduled task that acts as the agent account of its agent. With a subject on its session, the transcript of such a run would be open to each account that may read the object.
 
 **A2A.** The engine checks the subject, not the `A2ASubjectResolver`. The header of an A2A message names the calling agent but not the subject. A subject that the calling account may not read is named nowhere: not to the agent, not in the answer to the other application (the task metadata `subject`), and not to an `A2AArtifactContributor`. The A2A client sends the checked subject of the run as `metadata.tlAi.subject`, and never the subject of the session.
 

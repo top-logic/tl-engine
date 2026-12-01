@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, and the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with what an unattended run has and lacks.
+description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, and the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, approval-mode, record-session, session-title, the agent account it runs as, its responsible person, the removed run-as) with what an unattended run has and lacks.
 order: 69
 ---
 
@@ -68,7 +68,7 @@ Read a handle in a later request than the one that started the run: the run's se
 
 ## Agents on a schedule
 
-`com.top_logic.ai.chat.sched.AgentTask` (module `tl-chat`) is a scheduler task that puts one prompt to a named agent and records the run as a chat session of the account it runs as - "every hour, have agent X do Y, and let me read afterwards what it did" as configuration. In `WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml`:
+`com.top_logic.ai.chat.sched.AgentTask` (module `tl-chat`) is a scheduler task that puts one prompt to a named agent and records the run as a chat session of the account it runs as - "every hour, have agent X do Y, and let me read afterwards what it did" as configuration. No person starts the run, so it acts as the **agent account** of its agent: an account that an administrator marks with `tl.accounts:Person#agentAccount`, that cannot sign in, and that an administrator links to the agent (the attribute `account` of a configured agent, the reference `tl.ai.core:Agent#account` of a stored one). In `WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml`:
 
 ```xml
 <config service-class="com.top_logic.util.sched.Scheduler">
@@ -77,7 +77,6 @@ Read a handle in a later request than the one that started the run: the run's se
 			<task class="com.top_logic.ai.chat.sched.AgentTask"
 				name="DailyInvoiceSummary"
 				agent="Albert"
-				run-as="sales-robot"
 			>
 				<prompt>Summarise the invoices recorded today.</prompt>
 				<schedules>
@@ -93,16 +92,26 @@ Read a handle in a later request than the one that started the run: the run's se
 
 | Property | Default | |
 |--|--|--|
-| `agent` | the entry-point agent | which agent answers; the `run-as` account must be allowed to run it, as in the chat |
+| `agent` | the entry-point agent | which agent answers; the run acts as the agent account of this agent, which must be allowed to run it, as in the chat |
 | `prompt` | - | the message as plain text, written as an element |
 | `prompt-expression` | - | TL-Script computing the message, evaluated at the start of every run; configure exactly one of `prompt` and `prompt-expression`, or the task refuses at boot |
-| `subject-expression` | - | TL-Script computing the object the run is about, evaluated at the start of every run beside the prompt; the agent reads it as [the subject of the run](doc:ai/environment#the-subject-of-a-run) if the `run-as` account may read it; the recorded session gets no subject. The result is one object, or nothing for a run without a subject; any other result, and an expression that fails, end the run with an error |
-| `run-as` | `root` | the account the run acts as: its roles decide the tools and agents, its access rights the objects, and the recorded session belongs to it |
+| `subject-expression` | - | TL-Script computing the object the run is about, evaluated at the start of every run beside the prompt; the agent reads it as [the subject of the run](doc:ai/environment#the-subject-of-a-run) if the agent account may read it; the recorded session gets no subject. The result is one object, or nothing for a run without a subject; any other result, and an expression that fails, end the run with an error |
 | `approval-mode` | `AUTO_APPROVE` | see below |
-| `record-session` | `true` | whether the sitting is kept as a chat session of that account |
+| `record-session` | `true` | whether the sitting is kept as a chat session of the agent account |
 | `session-title` | the task's `name` | the title of that session |
 
-The task goes through the chat, not through `AgentRunner`, because what it leaves behind is a **sitting** - a conversation in the account's chat history a person can open, read and continue. A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state); `ChatHistoryService.createSession` creates the session first and the thread's read revision is advanced past it (`HistoryUtils.updateSessionRevision`); the task's sub-session is the one the agent's tools act in, with the `run-as` account bound to it; and `ChatProcessor.sendMessage` is the entry point, so the busy check, the conversation memory and the recording of a chat run apply to a scheduled one as well.
+The task goes through the chat, not through `AgentRunner`, because what it leaves behind is a **sitting** - a conversation that the responsible person of the agent account finds in her chat history and can open and read. A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state); `ChatHistoryService.createSession` creates the session first and the thread's read revision is advanced past it (`HistoryUtils.updateSessionRevision`); the task's sub-session is the one the agent's tools act in, with the agent account bound to it; and `ChatProcessor.sendMessage` is the entry point, so the busy check, the conversation memory and the recording of a chat run apply to a scheduled one as well.
+
+### The agent account
+
+At each start the task resolves the agent account of its agent, or of the entry-point agent for a task without `agent`. The roles of the agent account decide the tools and the agents of the run, its model rights the objects, and the session belongs to it. The run knows no stored skill and, of the stored agents, only those that link its own agent account ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)). The task does not start, and its result in the scheduler names the agent, when:
+
+- the agent has no agent account, the linked account does not exist, is no agent account or is locked;
+- the run of the agent account would not find an agent that links it, for example because the account may not read its stored agent;
+- the task still sets `run-as`. The attribute is removed: remove it. It stays readable for one release, so that the migration can read which account the task ran as;
+- `approval-mode="MANUAL"` and the agent account has no responsible person (`tl.accounts:Person#responsiblePerson`).
+
+An agent account can name a **responsible person**. She reads the sessions of the agent account in her chat history, with the name of the account, through the role `AiAgentAccountResponsible` ([administration](doc:ai/security/administration#the-shipped-access-policy-for-conversations)), and she answers what its runs ask. She cannot send into such a session, rename it or delete it.
 
 ### Nobody is there
 
@@ -113,7 +122,7 @@ With `approval-mode="AUTO_APPROVE"` the task marks its tracker unattended (`Task
 
 Approval itself does not block: the run's `ChatApprovalCallback` reads the chat's mode at every call and answers "approved" on the calling thread.
 
-`approval-mode="MANUAL"` declares that a person will answer: any window of the `run-as` account sees the request in the `run_state` frame of its chat and answers it with the chat's `respond` command. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
+`approval-mode="MANUAL"` declares that a person will answer: the responsible person of the agent account. Any window of hers that shows the chat sees the request (live, and in the `run_state` frame of the chat) and answers it with the chat's `respond` command, although she may only read the chat. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
 
 ### Overlap, stopping, cluster
 
@@ -123,7 +132,7 @@ Approval itself does not block: the run's `ChatApprovalCallback` reads the chat'
 
 | A scheduled run | |
 |--|--|
-| has | a principal (`run-as`) with its roles and rights, the tools that account reaches within the background allowlist, the [environment block](doc:ai/environment) with that account's language, time zone and preferences, and a recorded transcript |
+| has | a principal (the agent account of its agent) with its roles and rights, the tools that account reaches within the background allowlist, the [environment block](doc:ai/environment) with that account's language, time zone and preferences and the statement that no person is present, and a recorded transcript |
 | lacks | a person: it cannot ask, cannot show an approval prompt (in the default mode), and has no page - `present` has no window to reach, and the tools that need one say so |
 
 A prompt for such a run should end in a decision, not in a question. If the agent calls `askUser` anyway, the transcript shows where - which is how a scheduled prompt gets fixed. `tl-ai-demo` ships a disabled `AgentTask` in its `Scheduler` configuration (`TestScheduledAgentDemoConfig`).

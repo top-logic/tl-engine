@@ -19,7 +19,7 @@ order: 10
 | `aiCallTool` | the calling account; the function applies the tool permission check itself, since it dispatches a tool directly and never passes the agent loop's gate |
 | Delegated child, detached subagent | the parent's principal, inherited unchanged |
 | `/mcp/*`, `/a2a/*` | the account the request's credential names. The authentication filter rejects a request it cannot attribute to one - and rejects a credential mapped to *no* account, which the engine would otherwise read as "run this in system context". The run is classified **background**, because a remote caller has nobody to answer an approval prompt ([the MCP endpoint](doc:ai/security/mcp-endpoint)) |
-| The scheduler task `AgentTask` | its configured `run-as` account - a real account holding real roles, administered like any other. It binds that account to its sub-session, so the run acts, and is recorded, as that account, bounded by the `<background-allowlist>` |
+| The scheduler task `AgentTask` | the agent account of its agent: an account that cannot sign in, holds real roles, is administered like any other, and is linked to the agent by an administrator. It binds that account to its sub-session, so the run acts, and is recorded, as that account, bounded by the `<background-allowlist>`. A task whose agent has no usable agent account does not start ([agents on a schedule](doc:ai/script-and-scheduled-runs#the-agent-account)) |
 
 The resolved `Person` is captured on the `SecurityContext` at construction and is **not** re-read from `TLContext` per check: a concurrent tool batch runs on worker threads that re-establish the sub-session, and a design that re-reads thread state per check is one thread-local bug away from checking the wrong user.
 

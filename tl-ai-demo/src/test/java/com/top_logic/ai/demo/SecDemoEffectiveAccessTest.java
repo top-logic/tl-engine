@@ -245,8 +245,8 @@ public class SecDemoEffectiveAccessTest extends SecDemoPersonaTest {
 		RoleToolAccess policy = service.getAccess();
 
 		ToolIdentity readTool = identify(LIST_TOOL);
-		assertEquals("Both roles hold data.read.", Set.of("projectPartner", "ticketReader"),
-			service.rolesReaching(readTool));
+		assertEquals("Both persona roles and the role of the agent account of the scheduled tasks hold data.read.",
+			Set.of("projectPartner", "ticketReader", "eventReporter"), service.rolesReaching(readTool));
 		assertFalse("The fixture declares an empty baseline, so nothing reaches everyone.",
 			service.baselineReaches(readTool));
 		assertEquals(RoleToolAccess.GroupSource.DECLARED, policy.groupSourceOf(readTool));

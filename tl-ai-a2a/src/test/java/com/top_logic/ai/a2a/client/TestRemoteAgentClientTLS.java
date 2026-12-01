@@ -132,7 +132,7 @@ public class TestRemoteAgentClientTLS extends TestCase {
 		Map<String, Object> card = agent.card(client);
 		assertEquals("Other", Json.str(card, "name"));
 
-		client.call(base() + ENDPOINT_PATH, agent.tls(), agent.credentials(), "GetTask", Json.map("id", "t1"),
+		client.call(base() + ENDPOINT_PATH, agent.httpClient(), agent.credentials(), "GetTask", Json.map("id", "t1"),
 			Duration.ofSeconds(10));
 
 		assertEquals(List.of(
@@ -144,7 +144,6 @@ public class TestRemoteAgentClientTLS extends TestCase {
 	/** Without the TLS material, the card cannot be read, and no request reaches the server. */
 	public void testCardWithoutMaterial() throws Exception {
 		RemoteAgent agent = agent();
-		assertFalse(agent.tls().isAvailable());
 		try {
 			agent.card(new A2AClient());
 			fail("Reading the card without client certificate must fail.");

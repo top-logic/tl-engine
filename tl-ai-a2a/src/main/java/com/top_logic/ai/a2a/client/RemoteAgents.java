@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -35,9 +36,9 @@ import com.top_logic.ai.core.tools.web.UrlSafety;
  * The remote A2A agents this application may call, with their agent cards cached.
  *
  * <p>
- * The client reads the card of a remote agent with the {@link RemoteAgent#tls() client TLS} of the
- * agent, so that a server demanding a client certificate already for the card is reachable, but
- * without the headers of its credentials. Redirects are not followed, so the client certificate
+ * The client reads the card of a remote agent with the {@link RemoteAgent#httpClient() HTTP client}
+ * of the agent, which presents the client TLS of the agent, so that a server demanding a client
+ * certificate already for the card is reachable, but without the headers of its credentials. Redirects are not followed, so the client certificate
  * presented for the card goes only to the host of the configured card URL. Who can change the card
  * can name any address in it. The calls carry the client TLS and the credentials of the agent and
  * the messages of the caller, so they go only to an allowed origin of the agent: the origin of its
@@ -69,7 +70,11 @@ public final class RemoteAgents {
 		/** The {@link RemoteAgents#origin(String) origins} that may get the calls to this agent. */
 		private final Set<String> _allowedOrigins = new HashSet<>();
 
-		private final ClientTLS _tls;
+		/**
+		 * The client of the requests to this agent, with its client TLS; it lives as long as this
+		 * agent.
+		 */
+		private final HttpClient _httpClient;
 
 		private final CredentialProvider _credentials;
 
@@ -93,7 +98,7 @@ public final class RemoteAgents {
 				CredentialProvider credentials) {
 			_name = name;
 			_cardUrl = cardUrl;
-			_tls = tls;
+			_httpClient = A2AClient.newClient(tls);
 			_credentials = credentials;
 			_cardOrigin = origin(cardUrl);
 			_allowedOrigins.add(_cardOrigin);
@@ -110,11 +115,11 @@ public final class RemoteAgents {
 		}
 
 		/**
-		 * The client TLS of the connections to this agent, for reading its card and for the calls,
-		 * <code>null</code> for the default TLS settings of the JVM.
+		 * The client of the requests to this agent: reading its card and the calls. It presents the
+		 * client TLS of this agent and does not follow redirects.
 		 */
-		public ClientTLS tls() {
-			return _tls;
+		public HttpClient httpClient() {
+			return _httpClient;
 		}
 
 		/**
@@ -136,7 +141,7 @@ public final class RemoteAgents {
 
 		synchronized Map<String, Object> card(A2AClient client) throws IOException, InterruptedException {
 			if (_card == null || System.currentTimeMillis() - _cardTime > CARD_TTL_MILLIS) {
-				Map<String, Object> card = Json.asObject(client.getJson(_cardUrl, _tls, A2AClient.NO_CREDENTIALS, false));
+				Map<String, Object> card = Json.asObject(client.getJson(_cardUrl, _httpClient, A2AClient.NO_CREDENTIALS, false));
 				if (card == null) {
 					throw new A2AError(A2AError.INVALID_AGENT_RESPONSE, "The agent card of '" + _name + "' is no object.");
 				}
@@ -374,7 +379,7 @@ public final class RemoteAgents {
 				String query = url + "?ref=" + URLEncoder.encode(ref.toString(), StandardCharsets.UTF_8)
 					+ (section == null || section.isBlank() ? ""
 						: "&section=" + URLEncoder.encode(section.trim(), StandardCharsets.UTF_8));
-				Map<String, Object> answer = Json.asObject(_client.getJson(query, agent.tls(), agent.credentials(), true));
+				Map<String, Object> answer = Json.asObject(_client.getJson(query, agent.httpClient(), agent.credentials(), true));
 				if (answer == null) {
 					throw new A2AError(A2AError.INVALID_AGENT_RESPONSE, "The artifact endpoint of '" + agent.name()
 						+ "' answered no JSON object.");

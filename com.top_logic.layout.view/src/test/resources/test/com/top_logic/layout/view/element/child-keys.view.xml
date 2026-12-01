@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<stack>
+		<sidebar active-item="a">
+			<nav-item id="a"
+				label="A"
+			>
+				<test-key-probe name="item-a"/>
+			</nav-item>
+			<nav-item id="b"
+				label="B"
+			>
+				<test-key-probe name="item-b"/>
+			</nav-item>
+		</sidebar>
+		<tab-bar active-tab="t1">
+			<tab id="t1">
+				<test-key-probe name="tab-1"/>
+			</tab>
+			<tab id="t2">
+				<test-key-probe name="tab-2"/>
+			</tab>
+		</tab-bar>
+		<stack>
+			<test-key-probe name="anonymous"/>
+			<test-key-probe id="named"
+				name="named"
+			/>
+		</stack>
+	</stack>
+</view>

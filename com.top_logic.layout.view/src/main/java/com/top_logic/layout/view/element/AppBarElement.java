@@ -256,7 +256,8 @@ public class AppBarElement implements UIElement {
 		// Build inline children (e.g. a <slot> for content projected by descendant views).
 		List<ReactControl> childControls = new ArrayList<>(_children.size());
 		for (int i = 0; i < _children.size(); i++) {
-			ViewContext childContext = derivedContext.withChildSlotPath(Integer.toString(i));
+			String segment = Integer.toString(i);
+			ViewContext childContext = derivedContext.childContext(segment).withChildSlotPath(segment);
 			childControls.add((ReactControl) _children.get(i).createControl(childContext));
 		}
 
@@ -318,7 +319,8 @@ public class AppBarElement implements UIElement {
 		}
 		List<ReactControl> controls = new ArrayList<>(elements.size());
 		for (int i = 0; i < elements.size(); i++) {
-			ViewContext elementContext = context.withChildSlotPath(slot + "-" + i);
+			String segment = slot + "-" + i;
+			ViewContext elementContext = context.childContext(segment).withChildSlotPath(segment);
 			controls.add((ReactControl) elements.get(i).createControl(elementContext));
 		}
 		return controls.size() == 1

@@ -60,8 +60,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  * <p>
  * A module whose permissions follow from its own configuration contributes them through a
  * {@link PermissionContributor} instead, listed under {@link Config#getContributors()}. A contributed
- * permission can be offered to some accounts only, see
- * {@link PermissionContributor#isAvailable(PermissionConfig, Person)}.
+ * permission can be offered to some accounts only.
  * </p>
  *
  * <p>
@@ -71,6 +70,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  *
  * @see AccessTokens#create(com.top_logic.knowledge.wrap.person.Person, String, Integer, Collection,
  *      String)
+ * @see PermissionContributor#isAvailable(PermissionConfig, Person)
  */
 @Label("Access token permissions")
 @ServiceCategory.Of(RuntimeCategory.class)

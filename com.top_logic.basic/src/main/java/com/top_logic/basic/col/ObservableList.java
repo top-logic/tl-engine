@@ -17,6 +17,11 @@ import java.util.List;
  * {@link #afterAdd(Object)} after it is inserted. A removed element is reported to
  * {@link #afterRemove(Object)} after it has been removed.
  * </p>
+ *
+ * <p>
+ * Replacing an element with {@link #set(int, Object)} is reported as removal of the replaced
+ * element followed by an add of the new element.
+ * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -65,6 +70,31 @@ public class ObservableList<T> extends ArrayList<T> {
 		for (T element : added) {
 			afterAdd(element);
 		}
+	}
+
+	/**
+	 * Replaces the element at the given index.
+	 *
+	 * <p>
+	 * The replaced element is reported to {@link #afterRemove(Object)}, then the new element to
+	 * {@link #beforeAdd(Object)}. If {@link #beforeAdd(Object)} rejects the new element, the
+	 * replaced element is reported to {@link #beforeAdd(Object)} again, and the list stays
+	 * unchanged. After the replacement, the new element is reported to {@link #afterAdd(Object)}.
+	 * </p>
+	 */
+	@Override
+	public T set(int index, T element) {
+		T oldElement = get(index);
+		afterRemove(oldElement);
+		try {
+			beforeAdd(element);
+		} catch (RuntimeException ex) {
+			beforeAdd(oldElement);
+			throw ex;
+		}
+		super.set(index, element);
+		afterAdd(element);
+		return oldElement;
 	}
 
 	@Override

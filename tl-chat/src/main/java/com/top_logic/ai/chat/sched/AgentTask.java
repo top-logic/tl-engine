@@ -19,6 +19,7 @@ import com.top_logic.ai.chat.view.ChatViewBinding;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -367,7 +368,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			Logger.error("Task '" + getName() + "': computing the prompt failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
-				I18NConstants.PROMPT_FAILED__MESSAGE.fill(message(ex)), ex);
+				I18NConstants.PROMPT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
 			return;
 		}
 		if (isEmpty(prompt)) {
@@ -382,7 +383,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			Logger.error("Task '" + getName() + "': computing the subject failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
-				I18NConstants.SUBJECT_FAILED__MESSAGE.fill(message(ex)), ex);
+				I18NConstants.SUBJECT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
 			return;
 		}
 		TLObject subject = ChatViewBinding.singleObject(computedSubject);
@@ -517,7 +518,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		if (error != null) {
 			Logger.error("Task '" + getName() + "': the agent run failed: " + error.getMessage(), error,
 				AgentTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.RUN_FAILED__MESSAGE.fill(message(error)), error);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.RUN_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(error)), error);
 			return;
 		}
 		// The run ended by itself, but because it was told to: aiAgentRunCancel or the stop command of
@@ -581,11 +582,6 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	private String sessionTitle() {
 		String configured = getConfig().getSessionTitle();
 		return isEmpty(configured) ? getName() : configured;
-	}
-
-	private static String message(Throwable ex) {
-		String message = ex.getMessage();
-		return message == null || message.isEmpty() ? ex.getClass().getSimpleName() : message;
 	}
 
 	private static boolean isEmpty(String value) {

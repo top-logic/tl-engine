@@ -221,6 +221,69 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
         }
     }
 
+	/**
+	 * The user logged in with the session of the given request, or <code>null</code> when nobody
+	 * is logged in.
+	 *
+	 * <p>
+	 * Decides on the user of a request that belongs to no window of the application, e.g. a request
+	 * for content of a page opened in its own browser tab. Within a window, the acting user is the
+	 * one of its sub-session ({@link TLContext}), which need not be the user of the HTTP session.
+	 * </p>
+	 *
+	 * <p>
+	 * The session of the request is the one {@link #getSession(HttpServletRequest)} accepts; its
+	 * user is determined by {@link #getLoggedInUser(HttpSession)}.
+	 * </p>
+	 *
+	 * @param request
+	 *        The request to find the logged-in user of.
+	 * @return The {@link TLSessionContext#getOriginalUser() user} of the request's session;
+	 *         <code>null</code> if the request has no valid session, or if its user is the
+	 *         {@link PersonManager#isAnonymous(Person) anonymous user}.
+	 */
+	public Person getLoggedInUser(HttpServletRequest request) {
+		HttpSession session = getSession(request);
+		if (session == null) {
+			return null;
+		}
+		return getLoggedInUser(session);
+	}
+
+	/**
+	 * The user logged in with the given session, or <code>null</code> when nobody is logged in.
+	 *
+	 * <p>
+	 * Decides on the user of a request that belongs to no window of the application, see
+	 * {@link #getLoggedInUser(HttpServletRequest)}. Within a window, the acting user is the one of
+	 * its sub-session ({@link TLContext}), which need not be the user of the HTTP session.
+	 * </p>
+	 *
+	 * @param session
+	 *        The HTTP session to find the logged-in user of.
+	 * @return The {@link TLSessionContext#getOriginalUser() user} of the session;
+	 *         <code>null</code> if the session has been invalidated, carries no
+	 *         {@link TLSessionContext}, or its user is the
+	 *         {@link PersonManager#isAnonymous(Person) anonymous user}.
+	 */
+	public Person getLoggedInUser(HttpSession session) {
+		TLSessionContext context;
+		try {
+			context = getSession(session);
+		} catch (IllegalStateException ex) {
+			// The session has been invalidated.
+			return null;
+		}
+		if (context == null) {
+			return null;
+		}
+		Person user = context.getOriginalUser();
+		if (user == null || PersonManager.getManager().isAnonymous(user)) {
+			return null;
+		}
+		return user;
+	}
+
     /**
      * Invalidates the given session and removes it
      * from the session map
@@ -462,14 +525,19 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		return null;
 	}
 
-    /**
-     * Returns the User object associated to the given session
-     *
-     *
-     * @param  sessionid    a Session ID
-     *
-     * @return the user which is associated with the given session id
-     */
+	/**
+	 * Returns the User object associated to the given session
+	 *
+	 * <p>
+	 * The result is the anonymous user for a session of a visitor who has not logged in. For the
+	 * user actually logged in with a request, see {@link #getLoggedInUser(HttpServletRequest)}.
+	 * </p>
+	 *
+	 * @param sessionid
+	 *        a Session ID
+	 *
+	 * @return the user which is associated with the given session id
+	 */
 	public Person getUser(String sessionid) {
 		SessionInfo sessioninfo = info(sessionid);
 

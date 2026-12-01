@@ -5,12 +5,16 @@
  */
 package test.com.top_logic.credential.azure;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import junit.framework.Test;
 
+import com.top_logic.basic.credential.BasicCredentials;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.credential.azure.I18NConstants;
@@ -114,6 +118,66 @@ public class TestManagedIdentityCredentials extends AbstractAzureMockTest {
 		// The token of the instance metadata service stays valid until it is about to expire.
 		assertEquals("Bearer imds-token-1", authenticate(provider));
 		assertEquals(1, requests(IMDS_PATH).size());
+	}
+
+	public void testSecretIsAccessToken() throws Exception {
+		SecretSource source = imdsSecret();
+
+		assertEquals("imds-token-1", source.getSecret());
+		assertEquals("Token must be cached.", "imds-token-1", source.getSecret());
+		assertEquals("The credentials use the same token.", "Bearer imds-token-1",
+			authenticate((CredentialProvider) source));
+		assertEquals(1, requests(IMDS_PATH).size());
+
+		source.invalidate();
+		// The token of the instance metadata service stays valid until it is about to expire.
+		assertEquals("imds-token-1", source.getSecret());
+		assertEquals(1, requests(IMDS_PATH).size());
+	}
+
+	public void testSecretRenewed() throws Exception {
+		// Within the renewal margin of the Azure Identity library (5 minutes).
+		respond(IMDS_PATH, (count, request) -> new Object[] { 200, imdsToken("imds-token-" + count, 60) });
+		SecretSource source = imdsSecret();
+
+		assertEquals("imds-token-1", source.getSecret());
+		assertEquals("imds-token-2", source.getSecret());
+		assertEquals(2, requests(IMDS_PATH).size());
+	}
+
+	public void testLookupWithoutRequest() throws Exception {
+		SecretSource source = imdsSecret();
+
+		assertNull(source.lookup());
+		assertTrue(source.isAvailable());
+		assertEquals(0, requests(IMDS_PATH).size());
+
+		assertEquals("imds-token-1", source.getSecret());
+		assertEquals("imds-token-1", source.lookup());
+		assertEquals(1, requests(IMDS_PATH).size());
+
+		source.invalidate();
+		assertNull(source.lookup());
+		assertEquals(1, requests(IMDS_PATH).size());
+	}
+
+	public void testTokenAsBasicPassword() throws Exception {
+		CredentialProvider provider = credentials("<credentials class='" + BasicCredentials.class.getName()
+			+ "' user='x-access-token'>"
+			+ "<password class='" + ManagedIdentityCredentials.class.getName() + "' resource='" + _resource
+			+ "' retry-delay='10ms'/>"
+			+ "</credentials>");
+
+		String expected = "Basic " + Base64.getEncoder()
+			.encodeToString("x-access-token:imds-token-1".getBytes(StandardCharsets.UTF_8));
+		assertEquals(expected, authenticate(provider));
+		assertEquals(expected, authenticate(provider));
+		assertEquals(1, requests(IMDS_PATH).size());
+	}
+
+	private SecretSource imdsSecret() throws Exception {
+		return secret("<secret class='" + ManagedIdentityCredentials.class.getName() + "' resource='" + _resource
+			+ "' retry-delay='10ms'/>");
 	}
 
 	public void testRetryOnServerError() throws Exception {

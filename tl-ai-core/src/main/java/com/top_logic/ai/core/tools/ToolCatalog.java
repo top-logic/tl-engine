@@ -23,6 +23,7 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.json.JsonTree;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -268,7 +269,7 @@ public class ToolCatalog implements ToolRegistry {
 		} catch (Exception e) {
 			// Never reached the tool body — synthetic, must not trigger a rollback.
 			return failedResult(toolCall, start,
-				"Invalid JSON arguments for tool '" + toolCall.name() + "': " + sanitizeError(e), true);
+				"Invalid JSON arguments for tool '" + toolCall.name() + "': " + ExceptionUtil.reason(e), true);
 		}
 
 		try {
@@ -290,25 +291,17 @@ public class ToolCatalog implements ToolRegistry {
 		} catch (ToolArgumentCoercionException e) {
 			// Thrown while coercing arguments, strictly before the tool method is invoked —
 			// synthetic, must not trigger a rollback.
-			return failedResult(toolCall, start, sanitizeError(e), true);
+			return failedResult(toolCall, start, ExceptionUtil.reason(e), true);
 		} catch (IllegalArgumentException e) {
 			// May have been thrown by the tool's own body after producing side effects —
 			// a genuine failure, must still trigger a rollback.
-			return failedResult(toolCall, start, sanitizeError(e));
+			return failedResult(toolCall, start, ExceptionUtil.reason(e));
 		} catch (CancellationException e) {
 			return failedResult(toolCall, start, "Tool execution cancelled.");
 		} catch (Exception e) {
 			return failedResult(toolCall, start,
-				"Tool '" + toolCall.name() + "' failed: " + sanitizeError(e));
+				"Tool '" + toolCall.name() + "' failed: " + ExceptionUtil.reason(e));
 		}
-	}
-
-	static String sanitizeError(Exception e) {
-		String message = e.getMessage();
-		if (message == null || message.isEmpty()) {
-			return e.getClass().getSimpleName();
-		}
-		return message;
 	}
 
 	static ToolResultMessage failedResult(ToolCall toolCall, Instant start, String error) {

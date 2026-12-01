@@ -33,5 +33,5 @@ Den Fokusring liefert `base.css` über `:focus-visible`; am Link zurück liegt e
 | `tl-adaptive-detail` | Wurzel, Behälter und Anker des Drawers |
 | `tl-adaptive-detail__bar` | Leiste um den Link zurück; nur da, wenn etwas gewählt ist |
 | `tl-adaptive-detail__back` | der Link zurück, ein `<button type="button">` mit `tl-button tl-button--link tl-type-body`: Chevron (`aria-hidden`) und Name der vorigen Ebene in `tl-button__label`, auf eine Zeile gekürzt; `aria-label` aus `js.adaptiveDetail.back` mit dem Namen |
-| `tl-adaptive-detail__content` | Inhalt |
+| `tl-adaptive-detail__content` | Inhalt, eine begrenzte Region (`tl-region`); beendet die Füllkette nicht: ein füllender Inhalt meldet sein Füllen an den Behälter von `<adaptive-detail>` |
 | `tl-drawer--container` | der Detail-Drawer, im Behälter verankert |

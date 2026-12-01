@@ -31,6 +31,9 @@ public interface ChildRevealer {
 	 *         {@link ChannelVetoException#getContinuation() the veto's continuation}.
 	 * @throws IllegalArgumentException
 	 *         If the container addresses no child by that key.
+	 * @throws com.top_logic.util.error.TopLogicException
+	 *         If the container does not offer the child to the current user now, e.g. a navigation
+	 *         item whose entry is not drawn; the message tells the user. Nothing is displayed then.
 	 */
 	void revealChild(String key) throws ChannelVetoException;
 }

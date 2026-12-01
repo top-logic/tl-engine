@@ -39,8 +39,6 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey ITEM_SELECTION_POPUP_EMPTY_ENTRY;
 
-	public static ResKey2 JOIN__A_B;
-
 	public static ResKey MAP_KEY_LABEL;
 
 	public static ResKey1 KEY_NOT_UNIQUE__KEY;

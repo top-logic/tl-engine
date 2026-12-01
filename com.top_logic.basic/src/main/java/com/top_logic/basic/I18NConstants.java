@@ -8,6 +8,7 @@ package com.top_logic.basic;
 import com.top_logic.basic.i18n.I18NConstantsBase;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
 
 /**
  * Internationalization constants for this package.
@@ -44,6 +45,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Storing the values of configuration variables in the file "{0}" failed.
 	 */
 	public static ResKey1 ERROR_STORING_VARIABLES_FAILED__FILE;
+
+	/**
+	 * @en {0} {1}
+	 */
+	public static ResKey2 JOIN__A_B;
 
 	static {
 		initConstants(I18NConstants.class);

@@ -41,6 +41,34 @@ The ceilings an administrator may put on what this installation carries and what
 
 The settings are read through `RunLimitSettings` from the running services, so a changed ceiling takes effect when `AgentRuntimeService` is restarted and a changed budget when `AgentPolicyService` is; with the service not up, every accessor answers the shipped default. The pools (`BoundedWorkerPool`) read their size and queue on every use and build a new pool when they changed; the tasks the previous pool accepted end there.
 
+### Turn them on
+
+Nothing is limited until a figure is set. An application that sets none gets the runs of before: no run is refused for a limit, and no budget is read. An application turns a limit on in its own configuration of the service, for example in `WEB-INF/conf/<app>.conf.config.xml`:
+
+```xml
+<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
+		<capacity concurrent-runs-per-account="3"/>
+	</instance>
+</config>
+<config service-class="com.top_logic.ai.core.agent.AgentPolicyService">
+	<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+		<budget token-budget="500000"/>
+	</instance>
+</config>
+```
+
+Then the cap and the budget apply to each run of an account: each agent run (the chat, `aiAgentChat`, `aiAgentChatAsync`, a scheduled task, A2A) and each call of `aiChat`. A refused call of `aiAgentChat` or `aiChat` fails in the script with `RunLimitExceededException`. Its message is the line of the log: it names the account, the spent tokens and the budget.
+
+### See them
+
+With a budget that one call spends, the second call is refused. For example in `tl-ai-demo`, with a language model:
+
+1. Add `<budget token-budget="10"/>` to `AgentPolicyService` in the configuration of the application and start it.
+2. As `root`, execute `aiChat("Answer only with the word hello.")` in *Administration > Development > Script console*. The model answers: an admitted call always gets its first turn, and this turn spends more than 10 tokens.
+3. Execute the same call again. The script fails with `Permission to run denied: account 'root' spent 341 tokens in the last 24h, which is its budget of 10.` (the figure of the spent tokens depends on the model). The model is not called. `aiAgentChat` with any agent is refused with the same text.
+4. The log `top-logic.tl-ai.log` has one INFO line of `RunLimits` for each refusal.
+
 ### The chat pool
 
 `ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds:
@@ -64,7 +92,7 @@ A model may ask for several reading tool calls in one answer. `AgentLoop` runs s
 
 ### The per-account cap and the budgets
 
-`RunLimits.admit` in `AgentFactory.runAgent`, the choke point every entry point passes, enforces the per-account cap and both budgets. The run holds a `RunLimits.Admission` and frees its slot when the loop returns. These **refuse** rather than queue: the account is already being served. The chat pre-checks the cap and the budget the same way it pre-checks the pool (`RunLimits.budgetRefusal` from `ChatProcessor.noRoomReason`), so the ordinary case is a 429 with a sentence rather than a run that writes no answer; the pre-check and the run start share one reading of the spend (`RunLimits.SpendReading`, `RunLimits.reuse`).
+`RunLimits.admit` in `AgentFactory.runAgent`, the choke point every agent run passes, enforces the per-account cap and both budgets. The TL-Script function `aiChat` builds its own loop without an agent and is admitted the same way: it is a run of the account, also when a script calls it inside another run, and it is refused at the limit before the model is called. The run holds a `RunLimits.Admission` and frees its slot when the loop returns. These **refuse** rather than queue: the account is already being served. The chat pre-checks the cap and the budget the same way it pre-checks the pool (`RunLimits.budgetRefusal` from `ChatProcessor.noRoomReason`), so the ordinary case is a 429 with a sentence rather than a run that writes no answer; the pre-check and the run start share one reading of the spend (`RunLimits.SpendReading`, `RunLimits.reuse`).
 
 Not counted are a run without a principal (a test context, a boot step) and a **delegated** run: it is part of the run that delegated it. A delegate spends its parent's budget because its `ToolContext` carries the parent's `BudgetAllowance` (`ToolContext.forDelegation`, `forDetachedSubagent`), which keeps delegation from multiplying the budget. The count is in memory, per node, keyed by the account.
 

@@ -7,6 +7,7 @@ package com.top_logic.layout.view.command;
 
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
@@ -132,7 +133,7 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 			// The summary names the file that could not be uploaded, the reason the chain gave is
 			// listed below it as detail.
 			CommandErrors.show(context.getErrorSink(),
-				CommandErrors.error(I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()), List.of(CommandErrors.message(ex))));
+				CommandErrors.error(I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()), List.of(ExceptionUtil.reasonKey(ex))));
 
 			processFile(context, files, index + 1);
 		}

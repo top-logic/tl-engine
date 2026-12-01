@@ -55,6 +55,10 @@ order: 70
   ```
 
   To see it in a desktop browser, switch on the device mode of Chrome DevTools with a phone (for example "iPhone 12 Pro", 390 px wide). The page changes to the drill-in at once; a window wider than 768 px shows the split or the drawer again.
+- **The compact drill-in gives a filling detail the height of the screen.** There is nothing to configure: for each `<adaptive-detail>`, the content area below the bar with the back link is a bounded region (see [the fill contract](doc:view-layer/basics#filling-the-available-height-the-fill-contract)). The same rules apply to the selector, which stands in the same area.
+  - A filling detail (a table, a panel around a table) is exactly as high as the area below the bar and ends at the bottom of the screen. It scrolls its rows inside itself. The bar and the title bar and toolbar of the panel stay in view, and the last row and the footer of the table come into view.
+  - A detail that does not fill (a form) is as high as its content. It does not make the `<adaptive-detail>` fill, so the panel around the `<adaptive-detail>` also follows the content. When the detail is taller than the screen, the bounded region that holds the view scrolls (in the demo, the content area of the sidebar). The bar and the panel title scroll out of view with the detail, and the bottom of the detail comes into view. To keep a title and a toolbar in view, give the detail a filling content, for example a `<panel>` around a `<table>`.
+  - To see it, make the browser window 768 px wide or less, or use the device mode of the browser's developer tools (for example 390 x 844), and open `demo/responsive-md-demo.view.xml`. Select a project scope with more milestones than fit on the screen: the panel "Milestones" ends at the bottom of the screen and its table scrolls.
 - Both demos live in `com.top_logic.demo.react`: `demo/responsive-md-demo.view.xml` (the split presentation, nested scopes → milestones) and `demo/detail-drawer-demo.view.xml` (the drawer presentation over a full-width ticket table).
 
 ## Drill-down navigation with `<tile-stack>`

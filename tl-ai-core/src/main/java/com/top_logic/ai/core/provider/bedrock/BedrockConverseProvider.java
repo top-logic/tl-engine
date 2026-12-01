@@ -62,7 +62,7 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 	 *        Mandatory — no default.
 	 */
 	public BedrockConverseProvider(CredentialProvider credentials, String baseUrl) {
-		this(credentials, baseUrl, defaultHttpClient());
+		this(credentials, baseUrl, defaultHttpClient(credentials));
 	}
 
 	/**
@@ -96,7 +96,7 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 	public BedrockConverseProvider(CredentialProvider credentials, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds,
 			Map<String, String> customHeaders) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, baseUrl, defaultHttpClient(credentials, connectTimeoutSeconds),
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 	}
 

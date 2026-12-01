@@ -263,8 +263,10 @@ public abstract class RoleRule implements RoleProvider {
 			return BaseObjects.all();
 		}
 
-		theCollector.removeIf(Predicate.not(this::matches));
-		return BaseObjects.of((Set) theCollector);
+		Set<BoundObject> result = new HashSet<>();
+		ElementAccessHelper.addCurrentObjects(theCollector, result);
+		result.removeIf(Predicate.not(this::matches));
+		return BaseObjects.of(result);
     }
 
 	private Set<TLObject> getContents(TLObject aNode) {

@@ -609,6 +609,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
 			MenuEntry.header("Header"),
 			MenuEntry.item("a", "A", "css:fas fa-home", ExecutableState.NOT_EXEC_DISABLED, "css", true, ButtonTone.DANGER),
+			MenuEntry.item("t", "T", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
 			MenuEntry.separator()),
 			id -> {}, () -> {
 				// Never closed.
@@ -618,9 +619,35 @@ public class TestControlStateSchema extends TestCase {
 		Map<?, ?> state = state(control);
 		assertDeclared(state, MenuState.class);
 		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
-		assertEquals(List.of("header", "item", "separator"),
+		assertEquals(List.of("header", "item", "item", "separator"),
 			((List<?>) state.get(MenuState.ITEMS__PROP)).stream()
 				.map(entry -> ((Map<?, ?>) entry).get(MenuState.Entry.TYPE__PROP)).toList());
+	}
+
+	/**
+	 * A page row sends its title, icon and value, the entries on the page name it; an entry of the first
+	 * level sends no {@code page}.
+	 */
+	public void testMenuPages() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.page("page:0", "Theme", "css:bi bi-palette", "Dark"),
+			MenuEntry.item("0:0", "Dark").onPage("page:0"),
+			MenuEntry.item("1:0", "About")),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		Map<?, ?> state = state(control);
+		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
+		List<?> items = (List<?>) state.get(MenuState.ITEMS__PROP);
+		Map<?, ?> page = (Map<?, ?>) items.get(0);
+		assertEquals("page", page.get(MenuState.Entry.TYPE__PROP));
+		assertEquals("Theme", page.get(MenuState.Entry.LABEL__PROP));
+		assertEquals("css:bi bi-palette", page.get(MenuState.Entry.ICON__PROP));
+		assertEquals("Dark", page.get(MenuState.Entry.VALUE__PROP));
+		assertFalse(page.containsKey(MenuState.Entry.PAGE__PROP));
+		assertEquals("page:0", ((Map<?, ?>) items.get(1)).get(MenuState.Entry.PAGE__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.PAGE__PROP));
 	}
 
 	/**
@@ -638,6 +665,25 @@ public class TestControlStateSchema extends TestCase {
 		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
 		assertEquals(ButtonTone.DANGER.getExternalName(), ((Map<?, ?>) items.get(0)).get(MenuState.Entry.TONE__PROP));
 		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.TONE__PROP));
+	}
+
+	/**
+	 * A toggle entry sends {@code toggle} together with its position; an ordinary one sends no
+	 * {@code toggle}, since an absent flag means an ordinary item.
+	 */
+	public void testMenuEntryToggle() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.item("a", "Striped", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
+			MenuEntry.item("b", "Edit", null, ExecutableState.EXECUTABLE, null, true)),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		Map<?, ?> toggle = (Map<?, ?>) items.get(0);
+		assertEquals(Boolean.TRUE, toggle.get(MenuState.Entry.TOGGLE__PROP));
+		assertEquals(Boolean.TRUE, toggle.get(MenuState.Entry.ACTIVE__PROP));
+		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.TOGGLE__PROP));
 	}
 
 	/**
@@ -665,7 +711,7 @@ public class TestControlStateSchema extends TestCase {
 	public void testMenuEntryRequiresTone() {
 		try {
 			new MenuEntry(MenuState.EntryType.ITEM, "a", "Delete", null, ExecutableState.EXECUTABLE, null, false,
-				null);
+				false, null);
 			fail("A null tone must be rejected.");
 		} catch (NullPointerException ex) {
 			// Expected.

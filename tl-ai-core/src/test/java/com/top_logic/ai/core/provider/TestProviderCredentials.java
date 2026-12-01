@@ -349,7 +349,7 @@ public class TestProviderCredentials extends TestCase {
 	private final class OpenAIProviderStub extends AbstractStreamingProvider {
 
 		OpenAIProviderStub(CredentialProvider credentials) {
-			super(credentials, baseUrl(), defaultHttpClient());
+			super(credentials, baseUrl(), defaultHttpClient(credentials));
 		}
 
 		@Override

@@ -13,6 +13,7 @@ import java.util.Set;
 
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
+import com.top_logic.layout.tree.model.TreeUIModel;
 
 /**
  * Operations on the nodes of a {@link DefaultTreeUINodeModel} that address a node by the business
@@ -249,6 +250,28 @@ public class TreeNodes {
 		for (DefaultTreeUINode parent = node.getParent(); parent != null; parent = parent.getParent()) {
 			parent.setExpanded(true);
 		}
+	}
+
+	/**
+	 * Whether the given node is displayed: the nodes above it are open.
+	 *
+	 * <p>
+	 * A root the tree does not display is no part of it: its children form the top level, which is
+	 * displayed whether the root is open or not.
+	 * </p>
+	 *
+	 * @param node
+	 *        The node to check.
+	 * @see #revealNode(DefaultTreeUINode)
+	 */
+	public static boolean isRevealed(DefaultTreeUINode node) {
+		for (DefaultTreeUINode parent = node.getParent(); parent != null; parent = parent.getParent()) {
+			boolean hiddenRoot = parent.getParent() == null && !((TreeUIModel<?>) parent.getModel()).isRootVisible();
+			if (!hiddenRoot && !parent.isExpanded()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 }

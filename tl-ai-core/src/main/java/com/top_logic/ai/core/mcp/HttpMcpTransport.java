@@ -179,6 +179,8 @@ public class HttpMcpTransport implements McpTransportConfig {
 			// Without an endpoint, the library resolves its default endpoint "/mcp" against the
 			// URL, which replaces the path and the query of the URL.
 			.endpoint(_url)
+			// The credentials may set up the connection, e.g. with a client certificate.
+			.customizeClient(_credentials::configure)
 			.addHttpRequestCustomizer((request, method, uri, body, context) -> {
 				if (_headers != null) {
 					for (NamedValueConfig entry : _headers.values()) {

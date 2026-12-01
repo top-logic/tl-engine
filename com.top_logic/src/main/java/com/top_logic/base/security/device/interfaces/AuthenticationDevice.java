@@ -87,6 +87,24 @@ public interface AuthenticationDevice extends SecurityDevice {
 	}
 
 	/**
+	 * Whether the given account can confirm its identity with a password at this device.
+	 *
+	 * <p>
+	 * A device that stores the passwords itself must {@link #hasPassword(Person) hold one for the
+	 * account}. A device that checks the password elsewhere (e.g. in an LDAP directory) and therefore
+	 * does not {@link #allowPwdChange() let the password be changed} counts as a password, since this
+	 * application cannot tell whether the directory knows the account.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to test.
+	 * @return Whether a password entered for the account can be checked by this device.
+	 */
+	default boolean hasPasswordLogin(Person account) {
+		return hasPassword(account) || !allowPwdChange();
+	}
+
+	/**
 	 * {@link MfaRequirement} for accounts with this {@link AuthenticationDevice}.
 	 */
 	MfaRequirement getMFARequirement();

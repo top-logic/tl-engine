@@ -21,7 +21,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.json.JsonReader;
@@ -55,12 +57,15 @@ public final class ModelDiscoveryHelper {
 	 *
 	 * @param credentials
 	 *        Authentication of the request.
+	 * @param tls
+	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param baseUrl
 	 *        The provider base URL (without trailing slash or {@code /v1}).
 	 * @return List of discovered model IDs, or empty list on failure.
 	 */
-	public static List<String> fetchModels(CredentialProvider credentials, String baseUrl) {
-		return fetchModels(credentials, baseUrl, Map.of());
+	public static List<String> fetchModels(CredentialProvider credentials, ClientTLS tls, String baseUrl) {
+		return fetchModels(credentials, tls, baseUrl, Map.of());
 	}
 
 	/**
@@ -69,13 +74,16 @@ public final class ModelDiscoveryHelper {
 	 *
 	 * @param credentials
 	 *        Authentication of the request.
+	 * @param tls
+	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param baseUrl
 	 *        The provider base URL (without trailing slash or {@code /v1}).
 	 * @param headers
 	 *        Additional HTTP headers the provider requires (e.g. its API version).
 	 * @return List of discovered model IDs, or empty list on failure.
 	 */
-	public static List<String> fetchModels(CredentialProvider credentials, String baseUrl,
+	public static List<String> fetchModels(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			Map<String, String> headers) {
 		try {
 			Map<String, String> requestHeaders = requestHeaders(credentials, headers);
@@ -87,14 +95,14 @@ public final class ModelDiscoveryHelper {
 				return cached._models;
 			}
 
-			HttpResponse<String> response = send(credentials, baseUrl, requestHeaders);
+			HttpResponse<String> response = send(tls, baseUrl, requestHeaders);
 			if (response.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED) {
 				// Cached credentials (an access token) may have expired or been revoked: one more
 				// attempt with fresh ones.
 				credentials.invalidate();
 				requestHeaders = requestHeaders(credentials, headers);
 				cacheKey = cacheKey(baseUrl, requestHeaders);
-				response = send(credentials, baseUrl, requestHeaders);
+				response = send(tls, baseUrl, requestHeaders);
 			}
 
 			if (response.statusCode() != 200) {
@@ -129,7 +137,7 @@ public final class ModelDiscoveryHelper {
 		return baseUrl + "|" + requestHeaders.hashCode();
 	}
 
-	private static HttpResponse<String> send(CredentialProvider credentials, String baseUrl,
+	private static HttpResponse<String> send(ClientTLS tls, String baseUrl,
 			Map<String, String> requestHeaders)
 			throws IOException, InterruptedException {
 		HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
@@ -140,10 +148,9 @@ public final class ModelDiscoveryHelper {
 			requestBuilder.header(header.getKey(), header.getValue());
 		}
 
-		HttpClient.Builder clientBuilder = HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(10));
-		credentials.configure(clientBuilder);
-		HttpClient client = clientBuilder.build();
+		HttpClient client = HttpClients.newBuilder(tls)
+			.connectTimeout(Duration.ofSeconds(10))
+			.build();
 		return client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 	}
 

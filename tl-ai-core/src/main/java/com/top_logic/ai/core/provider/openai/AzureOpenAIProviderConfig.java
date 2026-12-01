@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -142,16 +143,24 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public AzureOpenAIProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), config.getAuthScheme().getHeader(), config.getAuthScheme().getScheme());
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
 	public CredentialProvider getCredentials() {
 		return _credentials;
+	}
+
+	@Override
+	public ClientTLS getClientTLS() {
+		return _tls;
 	}
 
 	@Override
@@ -163,7 +172,7 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		String apiVersion = _config.getApiVersion();
 
 		return new ChatCompletionsProvider(
-			_credentials, baseUrl, connectTimeout, requestTimeout, customHeaders,
+			_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders,
 			"/openai/deployments/{model}/chat/completions",
 			Map.of("api-version", apiVersion),
 			TokenLimitParam.MAX_COMPLETION_TOKENS);

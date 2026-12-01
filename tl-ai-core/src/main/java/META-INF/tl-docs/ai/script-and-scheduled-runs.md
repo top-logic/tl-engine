@@ -49,6 +49,8 @@ aiAgentChat("my-agent", "Which tickets are still open here?", $project)
 
 The agent reads the object in the environment block of its run, as the line `- Subject:`, if the calling account may read it. The session of the run gets no subject. See [the subject of a run](doc:ai/environment#the-subject-of-a-run).
 
+In a script that a run executes, for example the script of a tool, the nested run keeps every limit of that run ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)). Without a subject argument it has the subject of that run. A subject argument counts only if that run may read the object ([the read check](doc:ai/environment#the-read-check)).
+
 ### Asynchronous runs
 
 `aiAgentChatAsync(agent, message)` starts a run on a background thread and returns a handle at once. The run re-enters the caller's sub-session, so it acts as the calling account, marked as a background run: nobody answers an approval prompt for it, and the `<background-allowlist>` bounds its tools ([tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs)). It refuses to start from a system context.
@@ -145,6 +147,8 @@ With `approval-mode="AUTO_APPROVE"` the run's tracker is unattended (`TaskProgre
 Approval itself does not block: the run's `ChatApprovalCallback` reads the chat's mode at every call and answers "approved" on the calling thread.
 
 `approval-mode="MANUAL"` declares that a person will answer: any window of the `run-as` account sees the request in the `run_state` frame of its chat and answers it with the chat's `respond` command. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
+
+In both modes nobody watches the `prompt-expression` and the `subject-expression`: the task computes them before the run, as a background run of the `run-as` account. A run that an expression starts with `aiCallTool`, `aiAgentChat` or `aiChat` with tools therefore gets only the tools of the `<background-allowlist>`, and `chatStart` refuses ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)).
 
 ### Result, overlap, stopping, cluster
 

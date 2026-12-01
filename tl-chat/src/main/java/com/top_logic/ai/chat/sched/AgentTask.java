@@ -33,6 +33,11 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.task.impl.StateHandlingTask;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
@@ -78,7 +83,9 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  * {@link TaskProgressTracker#isUnattended() unattended}: it is bounded by the policy's
  * {@code <background-allowlist>} instead of by an approval prompt, and {@code askUser} answers the
  * model at once rather than parking the run until the interaction timeout. See the developer
- * article {@code ai/script-and-scheduled-runs}.
+ * article {@code ai/script-and-scheduled-runs}. The {@code prompt-expression} and the
+ * {@code subject-expression} have nobody either, in every approval mode: a run that they start with
+ * {@code aiCallTool}, {@code aiAgentChat} or {@code aiChat} is bounded by the allowlist, too.
  * </p>
  *
  * <p>
@@ -351,7 +358,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 */
 	protected void runSitting(Person account) {
 		String prompt;
-		try {
+		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			prompt = prompt();
 		} catch (RuntimeException ex) {
 			Logger.error("Task '" + getName() + "': computing the prompt failed: " + ex.getMessage(), ex,
@@ -366,7 +373,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			return;
 		}
 		Object computedSubject;
-		try {
+		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			computedSubject = computedSubject();
 		} catch (RuntimeException ex) {
 			Logger.error("Task '" + getName() + "': computing the subject failed: " + ex.getMessage(), ex,
@@ -481,6 +488,20 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		}
 		Object computed = _promptExpression.execute();
 		return computed == null ? null : computed.toString();
+	}
+
+	/**
+	 * Binds the security context under which the task computes its prompt and its subject.
+	 *
+	 * <p>
+	 * The scheduler computes both, and nobody approves what an expression does, whatever the approval
+	 * mode of the run: a run that an expression starts has the limits of a background run of the
+	 * account.
+	 * </p>
+	 */
+	private static RunSecurityBinding.Binding bindExpressionRun(Person account) {
+		return RunSecurityBinding.bind(
+			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCHEDULED, true)));
 	}
 
 	/**

@@ -275,3 +275,27 @@ test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () 
   assert.match(b, /min-height:\s*var\(--tl-size-bar\)/);
   assert.match(b, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
 });
+
+// Ticket #30644: kompakt rollt ein Panel höher als der Bildschirm in seinem Rumpf; der Pfad bleibt in der Breite.
+test('AdaptiveDetail: der Inhalt darf unter seinen Inhalt schrumpfen, die Breadcrumb unter ihre Breite', () => {
+  const c = decl('adaptive-detail', '.tl-adaptive-detail__content');
+  assert.match(c, /min-height:\s*0/);
+  assert.match(c, /flex:\s*1/);
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar'), /min-width:\s*0/);
+  // Die Auswahl bleibt kompakt hinter dem Detail stehen: unsichtbar, aber mit Layout, sonst verlöre sie ihre
+  // Scrollposition; auf die Box des Inhalts gelegt, damit sie dessen Höhe nicht mitbestimmt. Beide Regionen liegen in
+  // derselben Zelle.
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__pane'), /grid-area:\s*1 \/ 1/);
+  const parked = decl('adaptive-detail', '.tl-adaptive-detail__pane[data-tl-state~="covered"]');
+  assert.match(parked, /visibility:\s*hidden/);
+  assert.match(parked, /position:\s*absolute/);
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__content'), /position:\s*relative/);
+  assert.doesNotMatch(parked, /display:\s*none/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb'), /min-width:\s*0/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__list'), /min-width:\s*0/);
+  assert.doesNotMatch(decl('breadcrumb', '.tl-breadcrumb__list'), /flex-wrap:\s*wrap/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__entry'), /min-width:\s*0/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__entry > .tl-button'), /min-width:\s*0/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__separator'), /flex:\s*none/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__current'), /text-overflow:\s*ellipsis/);
+});

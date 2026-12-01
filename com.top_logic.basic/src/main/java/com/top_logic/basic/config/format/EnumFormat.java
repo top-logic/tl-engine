@@ -5,6 +5,7 @@
  */
 package com.top_logic.basic.config.format;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueProvider;
@@ -63,7 +64,7 @@ public final class EnumFormat extends AbstractConfigurationValueProvider<Enum<?>
 			return literal;
 		} catch (ClassNotFoundException ex) {
 			throw new ConfigurationException(
-				I18NConstants.ERROR_CANNOT_RESOLVE_ENUM_CONSTANT__VALUE_DETAIL.fill(value, ex.getMessage()),
+				I18NConstants.ERROR_CANNOT_RESOLVE_ENUM_CONSTANT__VALUE_DETAIL.fill(value, ExceptionUtil.reasonKey(ex)),
 				propertyName, propertyValue, ex);
 		}
 	}

@@ -7,6 +7,7 @@ package com.top_logic.layout.form.constraints;
 
 import java.util.Collection;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.layout.form.CheckException;
 import com.top_logic.layout.form.Constraint;
 import com.top_logic.layout.form.FormField;
@@ -60,7 +61,8 @@ public class ListConstraint implements Constraint {
 			}
 		} catch (CheckException ex) {
 			throw new CheckException(
-				Resources.getInstance().getString(I18NConstants.LIST_ELEMENT_INVALID__MESSAGE_INDEX.fill(ex.getMessage(), Integer.valueOf(checkedIndex))));
+				Resources.getInstance().getString(I18NConstants.LIST_ELEMENT_INVALID__MESSAGE_INDEX
+					.fill(ExceptionUtil.reasonKey(ex), Integer.valueOf(checkedIndex))));
 		}
 
 		return true;

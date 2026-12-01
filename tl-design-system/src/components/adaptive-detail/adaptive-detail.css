@@ -8,7 +8,12 @@
    <adaptive-detail> nicht füllen; in einem Panel, das seinem Inhalt folgt, wird alles so hoch wie das Detail, und
    die begrenzte Region um die Ansicht scrollt (in der Demo der Inhalt der Sidebar). overflow: auto statt hidden: wo
    der Behälter <adaptive-detail> eine feste Höhe gibt, scrollt ein höherer Inhalt hier, statt abgeschnitten zu
-   werden. */
+   werden.
+   In der Zelle des Inhalts hat jedes Kind seine eigene Region (tl-adaptive-detail__pane), so teilen Auswahl und
+   Detail nie eine Scrollposition. Kompakt bleibt die Auswahl hinter dem Detail stehen (data-tl-state~="covered"), wie
+   ein verdeckter Rahmen des Kachelstapels: unsichtbar und nicht fokussierbar, auf die Box des Inhalts gelegt, damit
+   sie dessen Höhe nicht mitbestimmt; ihr Steuerbaum und jede Scrollposition darin bleiben erhalten. Ihr Füllen meldet
+   sie dann nicht (FillGate). */
 
 .tl-adaptive-detail {
   position: relative;
@@ -24,6 +29,7 @@
 .tl-adaptive-detail__bar {
   display: flex;
   flex: none;
+  min-width: 0;
   align-items: center;
   min-height: var(--tl-size-bar);
   padding-inline: var(--tl-space-md);
@@ -46,7 +52,20 @@
 }
 
 .tl-adaptive-detail__content {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+.tl-adaptive-detail__pane {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tl-adaptive-detail__pane[data-tl-state~="covered"] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
 }

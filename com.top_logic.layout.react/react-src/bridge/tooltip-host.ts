@@ -53,8 +53,10 @@
  * hovering would show there, at once and in the same popover. A tap on an element that acts (see
  * {@link actsOnTap}) does what it does and shows no tooltip. The tooltip of a tap closes after
  * {@link TAP_SHOW_MS}, on the next press anywhere (a second tap on the same element only closes it)
- * and when the page scrolls. The decision is made per pointer, by its type, not per device: the
- * touch screen of a notebook with a mouse has no hover either.</p>
+ * and when the page scrolls. An interactive tooltip of a tap that the user touches or moves the
+ * focus into does not close by time any more: it stays while the user works in it, and closes on
+ * the next press outside it and when the page scrolls. The decision is made per pointer, by its
+ * type, not per device: the touch screen of a notebook with a mouse has no hover either.</p>
  */
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -245,6 +247,7 @@ export function initTooltipHost(): void {
   document.addEventListener('pointerdown', onPointerDown, true);
   document.addEventListener('pointerup', onPointerUp, true);
   document.addEventListener('pointercancel', onPointerCancel, true);
+  document.addEventListener('focusin', onFocusIn, true);
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
 }
 
@@ -255,7 +258,10 @@ function isTouch(e: PointerEvent): boolean {
 
 function onPointerDown(e: PointerEvent): void {
   const target = e.target as Element | null;
-  if (target && _hostDiv && _hostDiv.contains(target)) return;
+  if (target && _hostDiv && _hostDiv.contains(target)) {
+    holdTapTooltip();
+    return;
+  }
 
   const closed = _active?.anchor ?? null;
   cancelOpen();
@@ -286,6 +292,22 @@ function onPointerUp(e: PointerEvent): void {
   const found = spec ? tooltipOf(spec, touch.target) : null;
   if (!found || found.anchor === touch.closed) return;
   scheduleOpen(found, true);
+}
+
+/** A focus moving into the tooltip (a link in it, reached by a tap or by the keyboard) holds it. */
+function onFocusIn(e: FocusEvent): void {
+  const target = e.target as Node | null;
+  if (target && _hostDiv && _hostDiv.contains(target)) holdTapTooltip();
+}
+
+/**
+ * Stops the timed close of an interactive tooltip of a tap: the user works in it, and a close in the
+ * middle of a tap on one of its links would lose that tap. It then closes on the next press outside
+ * it and when the page scrolls. A passive tooltip gets no press and no focus (the pointer goes
+ * through it).
+ */
+function holdTapTooltip(): void {
+  if (_active?.tapped && _active.data.interactive) cancelClose();
 }
 
 /** The browser took the touch over, for scrolling or zooming: lifting it is no tap. */

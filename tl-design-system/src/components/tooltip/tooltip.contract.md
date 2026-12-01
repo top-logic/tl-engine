@@ -30,7 +30,9 @@ Aussehen; wer ins Bild passen will, liest die Tokens.
   Element ohne eigene Aktion zeigt sofort den Tooltip, den das Zeigen dort zeigt. Ein Tipp auf ein Element, das handelt
   (Bedienelement, Feldlabel, Reiter, Baumeintrag, ein Element mit `aria-selected`, ein Element mit der Hand
   `cursor: pointer`), handelt nur und zeigt keinen Tooltip. Der Tooltip des Tipps schließt nach 5 s, beim nächsten
-  Tipp und wenn ein Scrollen sein Element bewegt. Maus und Stift zeigen ihn weiter beim Zeigen.
+  Tipp und wenn ein Scrollen sein Element bewegt. Ein interaktiver Tooltip, in den der Finger tippt oder der Fokus
+  geht, schließt nicht mehr nach der Zeit, sondern erst beim nächsten Tipp außerhalb oder beim Scrollen. Maus und Stift
+  zeigen ihn weiter beim Zeigen.
 - Er klappt um, wenn der Platz fehlt, und bleibt im Viewport; der Pfeil zeigt auf den Anker.
 - Er blendet in `--tl-duration-fast` ein (`@keyframes tl-tooltip-in`); unter reduzierter Bewegung sofort (`base.css`).
 

@@ -233,7 +233,7 @@ A finger does not rest on an element, so a touch screen has no hover. In the Rea
 
 - **On by default, for each touch.** The rule applies to each touch (`pointerType` "touch"), not to a device: on a notebook with a touch screen and a mouse, a tap of the finger shows the tooltip and the mouse shows it on hover. There is no switch. Hover with a mouse or a pen does not change.
 - **Which tap shows a tooltip.** A short tap (the finger does not move and lifts before a long press) on an element without an action of its own shows the tooltip that hover shows there, at once: an icon, a status pill, the full text of a cut-off text, a disabled button with the reason. A tap on an element that acts only does its action and shows no tooltip: a button, a link, a field, a field label, a tab, an entry of a tree, a row or an entry that a tap selects (also each cell of a table), and each element with the hand cursor (`cursor: pointer`).
-- **When it closes.** After 5 seconds, on the next tap (a second tap on the same element only closes it), and when a scroll moves its element.
+- **When it closes.** After 5 seconds, on the next tap (a second tap on the same element only closes it), and when a scroll moves its element. An interactive tooltip (one with links) that the user touches or moves the focus into stays open while the user works in it, and closes on the next tap outside it or when a scroll moves its element.
 
 **An application that does nothing** gets this for each tooltip that it declares already: the `tooltip` of a `<text>`, the label of an icon button, the reason of a disabled command, the `data-tooltip` of a React component of its own, and the full text of a cut-off text. There is no new attribute.
 

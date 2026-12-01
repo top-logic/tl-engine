@@ -341,6 +341,17 @@ async function tap(element: Element, holdMs: number = 0) {
   await settle();
 }
 
+/** A finger touches the given part of a shown tooltip and is lifted again. */
+async function touchInside(element: Element) {
+  const id = nextPointerId++;
+  await act(async () => {
+    element.dispatchEvent(pointer('pointerover', 'touch', id));
+    element.dispatchEvent(pointer('pointerdown', 'touch', id));
+    element.dispatchEvent(pointer('pointerup', 'touch', id));
+    element.dispatchEvent(pointer('pointerout', 'touch', id));
+  });
+}
+
 /** A mouse clicks the given element: it presses and releases the button on it. */
 async function click(element: Element) {
   const id = nextPointerId++;
@@ -606,26 +617,45 @@ describe('a tooltip shown by a tap', () => {
     expect(shownTooltip()).toBeNull();
   });
 
-  it('keeps its close rules when the finger touches it, also an interactive one', async () => {
-    answers.set('help.tooltip', { text: DESCRIPTION, interactive: true });
-    await tap(label(LABEL, 'key:help.tooltip', false));
-    const shown = tooltip();
-    const id = nextPointerId++;
-    await act(async () => {
-      shown.dispatchEvent(pointer('pointerover', 'touch', id));
-      shown.dispatchEvent(pointer('pointerdown', 'touch', id));
-      shown.dispatchEvent(pointer('pointerup', 'touch', id));
-      shown.dispatchEvent(pointer('pointerout', 'touch', id));
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    expect(body()).toBe(DESCRIPTION);
+  it('keeps its close rules when the finger touches a passive one', async () => {
+    await tap(label(LABEL, 'text:' + DESCRIPTION, false));
+    await touchInside(tooltip());
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(TAP_SHOW_MS);
     });
     expect(shownTooltip()).toBeNull();
+  });
+
+  it('stays open while the finger works in an interactive one, and closes on the next tap outside', async () => {
+    answers.set('help.tooltip', { text: DESCRIPTION, interactive: true });
+    await tap(label(LABEL, 'key:help.tooltip', false));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAP_SHOW_MS - 1000);
+    });
+
+    // A touch is no pointer resting on it: lifting the finger off it does not close it either.
+    await touchInside(tooltip());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * TAP_SHOW_MS);
+    });
+    expect(body()).toBe(DESCRIPTION);
+
+    await tap(document.body);
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('stays open while the focus is in an interactive one', async () => {
+    answers.set('links.tooltip', { html: '<a href="#more">More</a>', interactive: true });
+    await tap(label(LABEL, 'key:links.tooltip', false));
+
+    await act(async () => {
+      tooltip().querySelector<HTMLElement>('a')!.focus();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * TAP_SHOW_MS);
+    });
+    expect(shownTooltip()).not.toBeNull();
   });
 
   it('closes when the document scrolls', async () => {

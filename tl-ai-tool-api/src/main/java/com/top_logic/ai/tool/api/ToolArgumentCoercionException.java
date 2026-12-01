@@ -5,6 +5,11 @@
  */
 package com.top_logic.ai.tool.api;
 
+import com.top_logic.basic.exception.I18NFailure;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKeyUtil;
+import com.top_logic.basic.util.ResourcesModule;
+
 /**
  * Thrown when an LLM-supplied argument cannot be coerced to a tool method's parameter type.
  *
@@ -15,16 +20,44 @@ package com.top_logic.ai.tool.api;
  *
  * @see AnnotatedTools#coerceArg(Object, Class, java.lang.reflect.Type, String, ToolExecutionContext)
  */
-public class ToolArgumentCoercionException extends IllegalArgumentException {
+public class ToolArgumentCoercionException extends IllegalArgumentException implements I18NFailure {
 
-	/** @param message LLM-facing description of the coercion failure */
-	public ToolArgumentCoercionException(String message) {
-		super(message);
+	private final ResKey _errorKey;
+
+	/**
+	 * Creates a {@link ToolArgumentCoercionException}.
+	 *
+	 * @param errorKey
+	 *        Description of the coercion failure, see {@link #getErrorKey()}.
+	 */
+	public ToolArgumentCoercionException(ResKey errorKey) {
+		this(errorKey, null);
 	}
 
-	/** @param message LLM-facing description of the coercion failure
-	 *  @param cause the underlying coercion error */
-	public ToolArgumentCoercionException(String message, Throwable cause) {
-		super(message, cause);
+	/**
+	 * Creates a {@link ToolArgumentCoercionException}.
+	 *
+	 * @param errorKey
+	 *        Description of the coercion failure, see {@link #getErrorKey()}.
+	 * @param cause
+	 *        The underlying coercion error.
+	 */
+	public ToolArgumentCoercionException(ResKey errorKey, Throwable cause) {
+		super(cause);
+		_errorKey = errorKey;
+	}
+
+	@Override
+	public ResKey getErrorKey() {
+		return _errorKey;
+	}
+
+	/**
+	 * The {@link #getErrorKey() description} in the {@link ResourcesModule#getLogLocale() log
+	 * locale}.
+	 */
+	@Override
+	public String getMessage() {
+		return ResKeyUtil.getTranslation(_errorKey, ResourcesModule.getLogLocale());
 	}
 }

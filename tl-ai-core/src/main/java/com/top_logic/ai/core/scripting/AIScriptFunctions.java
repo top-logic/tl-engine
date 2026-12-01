@@ -27,6 +27,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.StreamUtilities;
@@ -929,9 +930,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			AgentExecution execution =
 				store.beginExecution(session, UUID.randomUUID().toString(), agentName, null, null, null);
-			String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getName();
 			store.finishExecution(execution, AgentExecutionStore.ExecutionStatus.ERROR,
-				StopReason.ERROR, message, null, null);
+				StopReason.ERROR, ExceptionUtil.reason(ex), null, null);
 		} catch (RuntimeException recordEx) {
 			Logger.error("Failed to record early failure of async agent run '" + agentName + "': "
 				+ recordEx.getMessage(), recordEx, AIScriptFunctions.class);

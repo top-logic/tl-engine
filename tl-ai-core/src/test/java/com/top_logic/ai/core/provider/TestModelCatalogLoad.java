@@ -271,7 +271,7 @@ public class TestModelCatalogLoad extends TestCase {
 		application.getServices().put(LLMProviderService.class,
 			InAppServiceConfigStore.newServiceEntry(LLMProviderService.class, _service.getConfig()));
 		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, application,
-			InAppServiceConfigStore.overrideTypes(false));
+			InAppServiceConfigStore.LAYER_ONTO_BASE);
 
 		assertTrue(written, written.contains(LLMProviderService.class.getName()));
 		assertFalse(written, written.contains("<model "));

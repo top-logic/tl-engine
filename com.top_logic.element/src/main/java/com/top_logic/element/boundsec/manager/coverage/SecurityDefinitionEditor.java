@@ -28,23 +28,17 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
-import com.top_logic.basic.AliasManager;
-import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.ConfigurationSchemaConstants;
-import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.BinaryContent;
-import com.top_logic.basic.io.binary.FileBasedBinaryData;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
 import com.top_logic.basic.module.TypedRuntimeModule.ModuleConfiguration;
@@ -616,7 +610,7 @@ public class SecurityDefinitionEditor {
 	 *         When the configuration cannot be parsed.
 	 */
 	public Map<String, List<AccessRule>> baseRules() throws ConfigurationException {
-		ModuleConfiguration entry = baseApplicationConfig(_grantsFile).getServices().get(SecurityConfigurationService.class);
+		ModuleConfiguration entry = InAppServiceConfigStore.readBase(_grantsFile).getServices().get(SecurityConfigurationService.class);
 		Map<String, List<AccessRule>> result = new HashMap<>();
 		if (entry != null && entry.getInstance() instanceof SecurityConfigurationService.Config base) {
 			for (ModelAccessRights rights : base.getSecurityConfig().values()) {
@@ -1103,47 +1097,13 @@ public class SecurityDefinitionEditor {
 	 * the application without {@link #getAccessManagerFile()}.
 	 */
 	private ElementAccessManager.Config baseConfig() throws ConfigurationException {
-		ApplicationConfig.Config config = baseApplicationConfig(_accessManagerFile);
+		ApplicationConfig.Config config = InAppServiceConfigStore.readBase(_accessManagerFile);
 		ModuleConfiguration entry = config.getServices().get(AccessManager.class);
 		if (entry == null || !(entry.getInstance() instanceof ElementAccessManager.Config base)) {
 			// The underlying layers define no rules.
 			return TypedConfiguration.newConfigItem(ElementAccessManager.Config.class);
 		}
 		return base;
-	}
-
-	/**
-	 * The application configuration of the configuration layers without the given stored file.
-	 */
-	private static ApplicationConfig.Config baseApplicationConfig(File storedFile) throws ConfigurationException {
-		List<BinaryContent> layers = new ArrayList<>();
-		for (BinaryContent layer : XMLProperties.Module.INSTANCE.config().getTypedConfigs()) {
-			if (!isFile(layer, storedFile)) {
-				layers.add(layer);
-			}
-		}
-		Map<String, ConfigurationDescriptor> descriptors = Collections.singletonMap(
-			InAppServiceConfigStore.APPLICATION_TAG,
-			TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class));
-		ConfigurationReader reader =
-			new ConfigurationReader(new DefaultInstantiationContext(new BufferingProtocol()), descriptors);
-		return (ApplicationConfig.Config) reader.setSources(layers)
-			.setVariableExpander(AliasManager.getInstance().getExpander())
-			.read();
-	}
-
-	/**
-	 * Whether the given configuration layer is the given file.
-	 */
-	private static boolean isFile(BinaryContent layer, File storedFile) {
-		if (!(layer instanceof FileBasedBinaryData file)) {
-			return false;
-		}
-		try {
-			return file.getFile().getCanonicalFile().equals(storedFile.getCanonicalFile());
-		} catch (IOException ex) {
-			return file.getFile().getAbsoluteFile().equals(storedFile.getAbsoluteFile());
-		}
 	}
 
 	/**

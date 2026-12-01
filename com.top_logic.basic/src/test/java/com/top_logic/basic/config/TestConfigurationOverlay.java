@@ -8,6 +8,7 @@ package com.top_logic.basic.config;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -369,6 +370,29 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		edited.getHandlers().get(1).setX("x2-edited");
 
 		String xml = overlayXml(base, edited);
+		assertElement(xml, "handler", OPERATION, "update", Handler1.Config.NAME, "h2", CLASS, HANDLER_1,
+			Handler1.Config.X, "x2-edited");
+		assertRoundTrip(base, edited, xml);
+	}
+
+	public void testReplacedTypes() throws Exception {
+		Root base = read(BASE);
+		Root edited = ConfigCopier.copy(base);
+		entry(edited.getEntries(), "e2").setB("b2-edited");
+		edited.getHandlers().get(1).setX("x2-edited");
+
+		Collection<Class<?>> replacedTypes = Collections.singleton(Entry.class);
+		ConfigurationOverlay overlay = ConfigurationOverlay.create(base, edited, replacedTypes);
+		StringWriter buffer = new StringWriter();
+		try (ConfigurationOverlayWriter writer = new ConfigurationOverlayWriter(buffer)) {
+			writer.setReplacedTypes(replacedTypes).writeOverlay(ROOT_TAG, overlay);
+		}
+		String xml = buffer.toString();
+
+		// An entry of a replaced type is written completely.
+		assertElement(xml, "entry", OPERATION, "update", OVERRIDE, "true", Entry.NAME, "e2", Entry.A, "a2",
+			Entry.B, "b2-edited");
+		// An entry of another type is updated with its changed properties.
 		assertElement(xml, "handler", OPERATION, "update", Handler1.Config.NAME, "h2", CLASS, HANDLER_1,
 			Handler1.Config.X, "x2-edited");
 		assertRoundTrip(base, edited, xml);

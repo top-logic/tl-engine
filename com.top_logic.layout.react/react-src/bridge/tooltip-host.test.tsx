@@ -235,6 +235,14 @@ describe('tooltip of a cut-off element', () => {
     expect(body()).toBe(LABEL);
   });
 
+  it('a tooltip naming the full text within its text shows it once', async () => {
+    hover(label(LABEL, 'text:' + LABEL + ' - ' + DESCRIPTION, true));
+    await rest();
+
+    expect(fullTextLine()).toBeNull();
+    expect(body()).toBe(LABEL + ' - ' + DESCRIPTION);
+  });
+
   it('a tooltip whose caption is the full text shows it once', async () => {
     hover(dynamicLabel(true, { inline: { caption: LABEL, text: DESCRIPTION } }));
     await rest();

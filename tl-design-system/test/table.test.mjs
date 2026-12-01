@@ -304,6 +304,15 @@ test('Tiefe: „+ n weitere“ ist ein Element der Filterleiste, das nur sein La
   assert.match(declarationsOf(css, '.tl-table__more') ?? '', /flex:\s*none/);
 });
 
+test('#30643: ein benannter Filter ist höchstens size-filter-preset-max breit, das Entfernen schrumpft nicht', () => {
+  assert.match(declarationsOf(css, '.tl-table__preset') ?? '', /max-width:\s*var\(--tl-size-filter-preset-max\)/);
+  assert.match(declarationsOf(css, '.tl-table__preset > .tl-menu__item') ?? '', /min-width:\s*0/);
+  assert.match(declarationsOf(css, '.tl-table__preset > .tl-button') ?? '', /flex-shrink:\s*0/);
+  assert.deepEqual(missingInContract(readComponent('table', 'table.contract.md'),
+    ['tl-table__preset', '--tl-size-filter-preset-max']), []);
+  assert.ok(readComponent('table', 'table.spec.html').includes('tl-table__preset'), 'Specimen zeigt tl-table__preset');
+});
+
 test('Tiefe: Vertrag und Specimen nennen die neuen Attribute und Klassen', () => {
   const md = readComponent('table', 'table.contract.md');
   assert.deepEqual(missingInContract(md, ['data-tl-striped', 'data-tl-column-lines', 'data-tl-align="end"',

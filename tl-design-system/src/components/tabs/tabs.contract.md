@@ -32,14 +32,14 @@ und fokussieren in einem Schritt.
 Sind die Reiter breiter als ihr Behälter, scrollt die Reiterreihe (`tl-tabs__list`) waagerecht in sich, ohne
 sichtbaren Balken; kein Vorfahr scrollt mit. Behälter und Leiste schrumpfen auf ihren Platz (`min-width: 0`).
 
-Die Leiste (`tl-tabs__strip`) trägt die Reiterreihe zwischen zwei Scrollknöpfen. Die Knöpfe stehen außerhalb der
-Reiterreihe und bleiben stehen, während sie scrollt. Ob es sie gibt, hängt nur am Überlauf: passen die Reiter in die
-Leiste (mit dem Platz der Knöpfe), tragen beide `hidden` und nehmen keinen Platz; laufen sie über, sind beide da und
-nehmen ihren Platz. Ein Knopf ohne Verdecktes in seiner Richtung ist `disabled` und unsichtbar, behält aber seinen
-Platz — sichtbar ist ein Knopf also nur, solange in seiner Richtung etwas verdeckt ist. So ändert Scrollen die Breite
-der Reiterreihe nie; sie ändert sich nur, wenn der Überlauf beginnt oder endet oder der Behälter seine Breite ändert.
-Das Umschalten pendelt nicht: die Knöpfe erscheinen erst, wenn die Reiter auch ohne sie nicht passen, und gehen erst,
-wenn sie ohne sie passen. Ein Druck scrollt um etwa eine sichtbare Breite der Reiterreihe.
+Die Leiste (`tl-tabs__strip`) trägt die Reiterreihe auf ihrer ganzen Breite; es gibt keine Scrollknöpfe, auf keinem
+Gerät. Die Reiterreihe lässt sich wischen und mit Mausrad und Trackpad seitlich scrollen (unten), und der gewählte
+Reiter wird ohnehin eingeblendet. Dass weitere Reiter folgen, zeigt ein weicher Ausblendverlauf an dem Rand, an dem es
+weitergeht: die Reiterreihe trägt `data-tl-more-start`, solange vor dem sichtbaren Teil etwas verdeckt ist, und
+`data-tl-more-end`, solange dahinter etwas verdeckt ist — am Anfang nur `-end`, in der Mitte beide, am Ende nur
+`-start`, ohne Überlauf keines. An jedem so markierten Rand blendet eine Maske (`mask-image`) die Reiter über
+`--tl-space-lg` aus. Die Maske nimmt nur Deckkraft, liegt so auf jedem Grund richtig und lässt Wischen und Tippen zu den
+Reitern darunter durch. Scrollen ändert die Breite der Reiterreihe nie.
 
 Solange die Reiter überlaufen, scrollt eine senkrechte Drehung des Mausrads über der Reiterreihe diese seitlich, direkt
 um die Weite der Drehung und ohne eigene Animation; Zeilen- und Seitenschritte (`deltaMode`) werden in Pixel
@@ -48,17 +48,19 @@ Drehung an (`preventDefault`), auch an ihrem Ende, sodass der Bereich darunter n
 bleiben: Strg+Mausrad (Zoom), waagerecht überwiegende Bewegungen (Wischen auf dem Touchpad, Kippen des Rads) und jedes
 Mausrad, solange die Reiter passen. Das Mausrad wählt nie einen Reiter.
 
-Die Knöpfe sind eine Hilfe für den Zeiger: `tabindex="-1"`, kein Tab-Halt. Die Tastatur bleibt bei den Pfeilen,
-`Home` und `End` (oben); der Fokus wandert ohne Scrollen der Vorfahren (`preventScroll`).
+Die Tastatur bleibt bei den Pfeilen, `Home` und `End` (oben); der Fokus wandert ohne Scrollen der Vorfahren
+(`preventScroll`).
 
-Der gewählte Reiter wird sichtbar gehalten, sobald die Wahl wechselt (Zeiger, Tastatur, Server), beim Erscheinen
+Der gewählte Reiter wird sichtbar gehalten, sobald die Wahl wechselt (Zeiger, Tastatur, Server), beim Erscheinen,
 wenn der Überlauf beginnt oder endet und wenn sich der Platz der Leiste oder ihr Inhalt ändert (Behälter schmaler
-oder breiter, aus `hidden` gezeigt, Reiter hinzu, weg, umbenannt). Ein Scrollen mit den Knöpfen macht nichts davon
-rückgängig. Gescrollt wird dafür nur die Reiterreihe (`scrollLeft`), nie über
+oder breiter, aus `hidden` gezeigt, Reiter hinzu, weg, umbenannt). Gescrollt wird dafür nur die Reiterreihe
+(`scrollLeft`), nie über
 `scrollIntoView`, das jeden Vorfahren mitscrollte. Ein schon sichtbarer Reiter bewegt nichts.
 
 Die Engine bündelt das in `useScrollStrip` (das Mausrad in `useWheelScroll`) und der Leiste `TabStrip`; alle
-Reiterleisten nutzen beide, der Reiter-Adapter einer Material-UI-Oberfläche nutzt `useWheelScroll`.
+Reiterleisten nutzen beide. Der Reiter-Adapter einer Material-UI-Oberfläche nutzt `useWheelScroll` und behält die
+Scrollknöpfe der Material-UI-`Tabs` (`scrollButtons="auto"`, auf Touch-Geräten verborgen): er folgt dem Bild des
+Material-UI-Themes.
 
 ## Tokens
 
@@ -66,8 +68,8 @@ Reiterleisten nutzen beide, der Reiter-Adapter einer Material-UI-Oberfläche nut
 |---|---|
 | Reiterreihe, Abstand der Reiter | `--tl-space-xs` |
 | Leiste, Innenabstand seitlich | `--tl-space-sm` |
-| Leiste, Linie darunter (läuft unter den Scrollknöpfen durch) | `--tl-border-width-sm`, `--tl-border-separator` |
-| Scrollknopf | `tl-button--icon --sm --ghost`; Icon Chevron links, rechts |
+| Leiste, Linie darunter (steht, während die Reiter scrollen) | `--tl-border-width-sm`, `--tl-border-separator` |
+| Ausblendverlauf am Rand mit verdeckten Reitern | Breite `--tl-space-lg` |
 | Reiter, Höhe | `--tl-size-bar` (so hoch wie die Toolbar) |
 | Reiter, Abstände | `--tl-space-md` seitlich, `--tl-space-xs` zwischen Icon und Label |
 | Reiter, Text | `--tl-text-secondary`; der gewählte `--tl-text-primary` |
@@ -83,9 +85,10 @@ nichts springt beim Wechsel; alle Reiter tragen `tl-type-body`.
 | Attribut | Wann |
 |---|---|
 | `tl-tabs` | am Behälter aus Leiste und Panels |
-| `tl-tabs__strip` | an der Leiste aus den Scrollknöpfen und der Reiterreihe |
+| `tl-tabs__strip` | an der Leiste um die Reiterreihe |
 | `tl-tabs__list` | an der Reiterreihe, mit `role="tablist"`; einziges scrollendes Element |
-| `tl-tabs__scroll` + `data-tl-edge` | an jedem Scrollknopf, `start` vor, `end` hinter der Reiterreihe; ein `<button type="button">` mit `tl-button tl-button--icon tl-button--sm tl-button--ghost`, `tabindex="-1"` und `aria-label` (`js.tabs.scrollStart`, `js.tabs.scrollEnd`); `hidden` ohne Überlauf, `disabled` (unsichtbar, Platz bleibt) bei Überlauf, solange in seiner Richtung nichts verdeckt ist |
+| `data-tl-more-start` | an der Reiterreihe, solange vor ihrem sichtbaren Teil Reiter verdeckt sind (Ausblendverlauf am Anfang) |
+| `data-tl-more-end` | an der Reiterreihe, solange hinter ihrem sichtbaren Teil Reiter verdeckt sind (Ausblendverlauf am Ende) |
 | `tl-tabs__tab` | an jedem Reiter; ein `<button type="button">` mit `role="tab"` und `tl-type-body` |
 | `aria-selected="true"` | am gewählten Reiter; die anderen tragen `aria-selected="false"` |
 | `aria-controls` | am Reiter, mit der Id seines Panels; das Panel trägt `aria-labelledby` mit der Id des Reiters |
@@ -96,8 +99,8 @@ nichts springt beim Wechsel; alle Reiter tragen `tl-type-body`.
 
 Tabs bestehen den Vertrag, wenn die Reiterreihe `role="tablist"` trägt, jeder Reiter ein `<button>` mit
 `role="tab"`, `aria-selected` und `aria-controls` ist, genau einer `aria-selected="true"` trägt, jedes
-Panel `role="tabpanel"` mit `aria-labelledby` hat, die Reiterreihe bei Überlauf allein scrollt und die Scrollknöpfe nur
-in verdeckter Richtung zeigt, ohne dass Scrollen ihre Breite ändert, das Mausrad sie bei Überlauf seitlich scrollt,
+Panel `role="tabpanel"` mit `aria-labelledby` hat, die Reiterreihe bei Überlauf allein scrollt und nur an einem Rand
+mit verdeckten Reitern ausblendet, ohne dass Scrollen ihre Breite ändert, das Mausrad sie bei Überlauf seitlich scrollt,
 die Tastatur oben vollständig wirkt und im
 Klassen-Gate keine Klasse ohne `tl-`-Präfix hinterlässt.
 

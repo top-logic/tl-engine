@@ -424,9 +424,9 @@ test('Toolbar, Tabs, Breadcrumb lesen nur Tokens und kennen keine Zustandsklasse
   assert.match(declarationsOf(tabs, '.tl-tabs__panel[hidden]'), /display:\s*none/);
 });
 
-// Ticket #29983: Reiter breiter als ihr Behälter scrollen in der Reiterreihe, nicht im Vorfahren; die Linie und die
-// Scrollknöpfe gehören der Leiste, damit beides beim Scrollen stehen bleibt.
-test('Tabs: die Reiterreihe scrollt in sich, die Leiste trägt Linie und Knöpfe', () => {
+// Ticket #29983: Reiter breiter als ihr Behälter scrollen in der Reiterreihe, nicht im Vorfahren; die Linie gehört der
+// Leiste, damit sie beim Scrollen stehen bleibt. Ticket #30630: keine Scrollknöpfe, ein Ausblendverlauf am Rand.
+test('Tabs: die Reiterreihe scrollt in sich, die Leiste trägt die Linie', () => {
   const tabs = readGenerated('tabs', 'tabs.css');
   const list = declarationsOf(tabs, '.tl-tabs__list');
   assert.match(list, /overflow-x:\s*auto/);
@@ -437,13 +437,22 @@ test('Tabs: die Reiterreihe scrollt in sich, die Leiste trägt Linie und Knöpfe
   const strip = declarationsOf(tabs, '.tl-tabs__strip') ?? '';
   assert.match(strip, /min-width:\s*0/);
   assert.match(strip, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
-  assert.match(declarationsOf(tabs, '.tl-tabs__scroll') ?? '', /flex-shrink:\s*0/);
-  // Am Ende ohne Weiteres unsichtbar, aber mit Platz: Scrollen ändert die Breite der Reiterreihe nie.
-  const amEnde = declarationsOf(tabs, '.tl-tabs__scroll:disabled') ?? '';
-  assert.match(amEnde, /visibility:\s*hidden/);
-  assert.doesNotMatch(amEnde, /display/);
+  assert.ok(!tabs.includes('tl-tabs__scroll'), 'keine Scrollknöpfe');
   // Die Reiterreihe schneidet: ein Ring außen wäre abgeschnitten.
   assert.match(declarationsOf(tabs, '.tl-tabs__tab:focus-visible') ?? '', /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
+});
+
+// Ticket #30630: dass weitere Reiter folgen, zeigt ein weicher Ausblendverlauf an dem Rand, an dem es weitergeht.
+test('Tabs: verdeckte Reiter blenden am Rand aus, an dem es weitergeht', () => {
+  const tabs = readGenerated('tabs', 'tabs.css');
+  const regel = (sel) => (declarationsOf(tabs, sel) ?? '').replace(/\s+/g, ' ').trim();
+  const verlauf = (rand) => `linear-gradient(to ${rand}, transparent, currentColor var(--tl-space-lg))`;
+  assert.equal(regel('.tl-tabs__list[data-tl-more-start]'), `mask-image: ${verlauf('right')};`);
+  assert.equal(regel('.tl-tabs__list[data-tl-more-end]'), `mask-image: ${verlauf('left')};`);
+  assert.equal(regel('.tl-tabs__list[data-tl-more-start][data-tl-more-end]'), 'mask-image: linear-gradient(to right, '
+    + 'transparent, currentColor var(--tl-space-lg), currentColor calc(100% - var(--tl-space-lg)), transparent);');
+  // Ohne Überlauf keine Maske.
+  assert.doesNotMatch(declarationsOf(tabs, '.tl-tabs__list') ?? '', /mask/);
 });
 
 // Entscheidung 07.10. (Hendrik): Zeigen und Drücken des Auf-/Zuklappers sind der durchscheinende Schleier,

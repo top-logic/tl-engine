@@ -3,8 +3,8 @@
    unten und text-primary, kein Fettdruck — nichts springt beim Wechsel. Den Fokusring liefert base.css.
    Ein Reiter ist size-bar hoch, so hoch wie die Toolbar (docs/skalen.md „Leisten und Hilfe“).
    Das Panel ist eine Flex-Spalte, damit füllende Kinder (die virtualisierte Tabelle) ihre Höhe bekommen.
-   Überlauf: die Reiterreihe scrollt in sich, nie ein Vorfahr; die Knöpfe an ihren Enden stehen außerhalb und
-   bleiben stehen (Vertrag „Überlauf“). */
+   Überlauf: die Reiterreihe scrollt in sich, nie ein Vorfahr; ein weicher Ausblendverlauf an dem Rand, an dem es
+   weitergeht, zeigt die verdeckten Reiter an (Vertrag „Überlauf“). */
 
 .tl-tabs {
   display: flex;
@@ -14,7 +14,7 @@
 }
 .tl-tabs[hidden] { display: none; }
 
-/* Die Leiste: Knopf, Reiterreihe, Knopf. Sie trägt die Linie, damit sie unter den Knöpfen durchläuft. */
+/* Die Leiste um die Reiterreihe. Sie trägt die Linie, damit die Linie stehen bleibt, während die Reiter scrollen. */
 .tl-tabs__strip {
   display: flex;
   align-items: center;
@@ -25,7 +25,7 @@
 }
 .tl-tabs__strip[hidden] { display: none; }
 
-/* Schrumpft auf die Leiste und scrollt waagerecht ohne eigenen Balken — Mausrad, Trackpad, die Knöpfe. */
+/* Schrumpft auf die Leiste und scrollt waagerecht ohne eigenen Balken — Wischen, Mausrad, Trackpad. */
 .tl-tabs__list {
   display: flex;
   flex: 1 1 auto;
@@ -38,15 +38,21 @@
 }
 .tl-tabs__list[hidden] { display: none; }
 
-/* Die Knöpfe an den Enden der Reiterreihe: beide da, solange die Reiter überlaufen, sonst hidden (das setzt
-   tl-button). Am Ende ohne Weiteres in seiner Richtung ist ein Knopf disabled und unsichtbar, behält aber
-   seinen Platz: Scrollen ändert die Breite der Reiterreihe nie, ein Sprung zum Reiter bleibt, wo er ist. */
-.tl-tabs__scroll {
-  flex-shrink: 0;
+/* Verdeckte Reiter: an dem Rand, an dem es weitergeht (data-tl-more-start, data-tl-more-end; das TSX setzt sie aus
+   der Scrollposition), blendet die Reiterreihe über space-lg weich aus. Eine Maske, keine Fläche darüber: sie nimmt
+   nur die Deckkraft und liegt so auf jedem Grund richtig. Die deckende Farbe der Maske ist currentColor — für die
+   Maske zählt nur ihre Deckkraft. Sie wirkt nur auf das Gezeichnete: Wischen und Tippen treffen die Reiter darunter. */
+.tl-tabs__list[data-tl-more-start] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--tl-space-lg));
 }
 
-.tl-tabs__scroll:disabled {
-  visibility: hidden;
+.tl-tabs__list[data-tl-more-end] {
+  mask-image: linear-gradient(to left, transparent, currentColor var(--tl-space-lg));
+}
+
+.tl-tabs__list[data-tl-more-start][data-tl-more-end] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--tl-space-lg),
+    currentColor calc(100% - var(--tl-space-lg)), transparent);
 }
 
 /* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */

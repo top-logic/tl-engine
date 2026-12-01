@@ -1,20 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-/** An end of a scroll strip: `start` is the left end, `end` the right one. */
-export type StripEdge = 'start' | 'end';
-
-/** The left end of a scroll strip, see {@link StripEdge}. */
-export const EDGE_START: StripEdge = 'start';
-
-/** The right end of a scroll strip, see {@link StripEdge}. */
-export const EDGE_END: StripEdge = 'end';
-
-/**
- * The share of the visible width one {@link ScrollStrip.scrollPage} moves: about one strip width,
- * keeping a part of the previous view for orientation.
- */
-export const PAGE_FRACTION = 0.8;
-
 /**
  * The width (px) of one line a mouse wheel reports its turn in ({@link WheelEvent.DOM_DELTA_LINE},
  * e.g. in Firefox), see {@link wheelScrollDelta}.
@@ -34,12 +19,6 @@ export interface StripGeometry {
 
   /** The width of the whole content of the strip. */
   scrollWidth: number;
-
-  /**
-   * The width the strip gets back when its content fits: the space the elements beside it (its
-   * scroll buttons) take while they are shown, 0 while they are not.
-   */
-  spare?: number;
 }
 
 /** The horizontal extent of an element inside the scrolled content of a strip. */
@@ -53,11 +32,7 @@ export interface StripExtent {
 
 /** Whether and in which directions content of a strip is hidden. */
 export interface StripOverflow {
-  /**
-   * The content does not fit the strip, even with the space of the scroll buttons: the buttons are
-   * shown. Showing them narrows the strip, which keeps it overflowing; hiding them widens it, which
-   * keeps the content fitting - the state does not oscillate, and scrolling never changes it.
-   */
+  /** The content does not fit the strip; scrolling never changes this. */
   overflows: boolean;
 
   /** Content is hidden before the visible part. */
@@ -80,7 +55,7 @@ function clamp(g: StripGeometry, scrollLeft: number): number {
 /** Whether and in which directions the content of a strip with the given geometry is hidden. */
 export function stripOverflow(g: StripGeometry): StripOverflow {
   return {
-    overflows: g.scrollWidth > g.clientWidth + (g.spare ?? 0) + EPSILON,
+    overflows: g.scrollWidth > g.clientWidth + EPSILON,
     canScrollStart: g.scrollLeft > EPSILON,
     canScrollEnd: g.scrollLeft < maxScroll(g) - EPSILON,
   };
@@ -102,12 +77,6 @@ export function revealScrollLeft(g: StripGeometry, extent: StripExtent): number 
   return g.scrollLeft;
 }
 
-/** The scroll offset one page towards the given edge, see {@link PAGE_FRACTION}. */
-export function pageScrollLeft(g: StripGeometry, edge: StripEdge): number {
-  const step = g.clientWidth * PAGE_FRACTION;
-  return clamp(g, g.scrollLeft + (edge === EDGE_START ? -step : step));
-}
-
 /** What {@link wheelScrollDelta} reads from a wheel event. */
 export type WheelInput = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey'>;
 
@@ -127,8 +96,7 @@ export function wheelScrollDelta(event: WheelInput, g: StripGeometry): number | 
   if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
     return null;
   }
-  // Whatever the scroll buttons beside the strip take: only content to scroll counts.
-  if (!stripOverflow({ ...g, spare: 0 }).overflows) {
+  if (!stripOverflow(g).overflows) {
     return null;
   }
   switch (event.deltaMode) {
@@ -173,20 +141,9 @@ export function useWheelScroll(element: HTMLElement | null): void {
   }, [element]);
 }
 
-/** The width the elements beside the given strip element take: its scroll buttons, see {@link StripGeometry.spare}. */
-function spareOf(list: HTMLElement): number {
-  let spare = 0;
-  for (const sibling of Array.from(list.parentElement?.children ?? [])) {
-    if (sibling !== list) {
-      spare += sibling.getBoundingClientRect().width;
-    }
-  }
-  return spare;
-}
-
 /** The geometry of the given strip element. */
 function geometryOf(list: HTMLElement): StripGeometry {
-  return { scrollLeft: list.scrollLeft, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth, spare: spareOf(list) };
+  return { scrollLeft: list.scrollLeft, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth };
 }
 
 /** The extent of the given element in the scrolled content of the given strip element. */
@@ -230,9 +187,6 @@ export interface ScrollStrip extends StripOverflow {
   /** The ref to put on the horizontally scrolling element. */
   listRef: (element: HTMLElement | null) => void;
 
-  /** Scrolls the strip by one page towards the given edge (animated). */
-  scrollPage: (edge: StripEdge) => void;
-
   /** Scrolls the strip, and only the strip, so that the given element in it is fully visible. */
   reveal: (element: Element, smooth?: boolean) => void;
 }
@@ -240,20 +194,16 @@ export interface ScrollStrip extends StripOverflow {
 const NO_OVERFLOW: StripOverflow = { overflows: false, canScrollStart: false, canScrollEnd: false };
 
 /**
- * A horizontally scrolling strip with buttons at its ends, as the tab strip uses it.
+ * A horizontally scrolling strip, as the tab strip uses it.
  *
  * <p>Tracks whether and in which directions content is hidden ({@link StripOverflow}), through the
- * scroll events of the scrolling element and a resize observer on it and its children. The buttons
- * beside the scrolling element (its siblings) are there while the content overflows and take their
- * space for that whole time; at an edge with nothing more in its direction a button is disabled,
- * not removed. So scrolling never changes the width of the strip, and a reveal or a page scroll is
- * never undone by a button coming or going.</p>
+ * scroll events of the scrolling element and a resize observer on it and its children; the tab
+ * strip marks the edges with hidden content from it.</p>
  *
  * <p>Keeps the element given by {@link ScrollStripOptions.target} in view: on mount, whenever
- * {@link ScrollStripOptions.revealKey} changes, whenever the overflow starts or ends (the buttons
- * take or return their space), and whenever the space or the content of the strip changes - the
- * scrolling element resizes (the container resized, a hidden host shown) or its children do
- * (added, removed, relabelled).</p>
+ * {@link ScrollStripOptions.revealKey} changes, and whenever the space or the content of the strip
+ * changes - the scrolling element resizes (the container resized, a hidden host shown) or its
+ * children do (added, removed, relabelled).</p>
  *
  * <p>Revealing sets the scroll offset of the strip itself, never through
  * {@link Element.scrollIntoView}, which would scroll every scrolling ancestor as well.</p>
@@ -304,8 +254,8 @@ export function useScrollStrip({ revealKey, target }: ScrollStripOptions = {}): 
     if (typeof ResizeObserver === 'undefined') {
       return () => list.removeEventListener('scroll', onScroll);
     }
-    // The width of the scrolling element changes only with the space of the strip or when the
-    // overflow starts or ends, never by scrolling: each change is one to reveal the target for.
+    // The width of the scrolling element changes only with the space of the strip, never by
+    // scrolling: each change is one to reveal the target for.
     const resize = new ResizeObserver(() => revealTarget(false));
     const observeAll = () => {
       resize.disconnect();
@@ -336,18 +286,5 @@ export function useScrollStrip({ revealKey, target }: ScrollStripOptions = {}): 
     revealed.current = true;
   }, [list, revealKey, revealTarget]);
 
-  // The buttons taking or returning their space change the visible part: reveal again in the same
-  // frame, measured with the buttons as they are now.
-  const overflows = overflow.overflows;
-  useLayoutEffect(() => {
-    revealTarget(false);
-  }, [overflows, revealTarget]);
-
-  const scrollPage = useCallback((edge: StripEdge) => {
-    if (list) {
-      scrollStripTo(list, pageScrollLeft(geometryOf(list), edge), true);
-    }
-  }, [list]);
-
-  return { ...overflow, listRef: setList, scrollPage, reveal };
+  return { ...overflow, listRef: setList, reveal };
 }

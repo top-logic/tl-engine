@@ -29,6 +29,7 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.AgentRuntimeService.AgentOverride;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests that a model exposed by two providers stays routable (issue #105).
@@ -152,8 +153,7 @@ public class TestProviderRouting extends TestCase {
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		assertContains(message, "The default model");
-		assertContains(message, MODEL);
-		assertContains(message, "a1, a2");
+		assertContains(message, "a1/" + MODEL + ", a2/" + MODEL);
 		assertFalse("The agent that does name a provider is not a problem: " + message,
 			message.contains("analyst"));
 	}
@@ -164,19 +164,20 @@ public class TestProviderRouting extends TestCase {
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, MODEL));
 
 		assertContains(message, "analyst");
-		assertContains(message, MODEL);
-		assertContains(message, "a1, a2");
+		assertContains(message, "a1/" + MODEL + ", a2/" + MODEL);
 	}
 
-	/** A provider name nobody configured refuses the start, naming agent, model and provider. */
+	/**
+	 * A provider name nobody configured is part of the model name, which no provider offers: the
+	 * start is refused, naming agent, the whole reference and the references that would work.
+	 */
 	public void testUnknownProviderRefusesStartUp() {
 		String message = refuseStart(MODEL, null, overrides(override("analyst", MODEL, "a3")),
 			provider("a1", A1_URL, MODEL));
 
 		assertContains(message, "Agent 'analyst'");
-		assertContains(message, MODEL);
-		assertContains(message, "a3");
-		assertContains(message, "not configured");
+		assertContains(message, "a3/" + MODEL);
+		assertContains(message, "a1/" + MODEL);
 	}
 
 	/** A provider that exists but does not expose the model refuses the start as well. */
@@ -185,8 +186,8 @@ public class TestProviderRouting extends TestCase {
 			provider("a1", A1_URL, MODEL), provider("a2", A2_URL, OTHER_MODEL));
 
 		assertContains(message, "Agent 'analyst'");
-		assertContains(message, "does not expose");
-		assertContains(message, OTHER_MODEL);
+		assertContains(message, "a2");
+		assertContains(message, "a1/" + MODEL);
 	}
 
 	/**
@@ -210,8 +211,9 @@ public class TestProviderRouting extends TestCase {
 		try {
 			_service.buildProvider(MODEL);
 			fail("Expected the ambiguity to be reported.");
-		} catch (IllegalStateException ex) {
-			assertContains(ex.getMessage(), "a1, a2");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_MODEL_REF_AMBIGUOUS__MODEL_REFS.fill(MODEL,
+				"a1/" + MODEL + ", a2/" + MODEL), ex.getErrorKey());
 		}
 	}
 
@@ -240,7 +242,7 @@ public class TestProviderRouting extends TestCase {
 		assertContains(message, OTHER_MODEL);
 		assertContains(message, "Agent 'analyst'");
 		assertContains(message, "no-such-model");
-		assertContains(message, "no provider exposes");
+		assertContains(message, "a1/" + MODEL);
 	}
 
 	/** A model no configuration names is an error of the run that asks for it. */
@@ -250,8 +252,9 @@ public class TestProviderRouting extends TestCase {
 		try {
 			_service.buildProvider("no-such-model");
 			fail("Expected the unknown model to be reported.");
-		} catch (IllegalStateException ex) {
-			assertContains(ex.getMessage(), "no-such-model");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_MODEL_REF_UNKNOWN__MODEL_REFS.fill("no-such-model", "a1/" + MODEL),
+				ex.getErrorKey());
 		}
 	}
 

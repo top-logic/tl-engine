@@ -145,6 +145,41 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey4 ERROR_VERTEX_UNSUPPORTED_PUBLISHER__PROVIDER_MODEL_PUBLISHER_SUPPORTED;
 
+	/**
+	 * Error of a model reference whose model several providers offer, so that the reference must
+	 * name the provider.
+	 *
+	 * @en The model {0} is offered by several providers. Reference it together with one of them: {1}.
+	 * @de Das Modell {0} wird von mehreren Anbietern angeboten. Geben Sie es zusammen mit einem davon
+	 *     an: {1}.
+	 */
+	public static ResKey2 ERROR_MODEL_REF_AMBIGUOUS__MODEL_REFS;
+
+	/**
+	 * Error of a model reference whose model no configured provider offers.
+	 *
+	 * @en No configured provider offers the model {0}. Configured models: {1}.
+	 * @de Kein konfigurierter Anbieter bietet das Modell {0} an. Konfigurierte Modelle: {1}.
+	 */
+	public static ResKey2 ERROR_MODEL_REF_UNKNOWN__MODEL_REFS;
+
+	/**
+	 * Error of a model reference while no configured provider offers any model.
+	 *
+	 * @en The model {0} cannot be used: No configured provider offers a model.
+	 * @de Das Modell {0} kann nicht verwendet werden: Kein konfigurierter Anbieter bietet ein Modell
+	 *     an.
+	 */
+	public static ResKey1 ERROR_MODEL_REF_NO_MODELS__MODEL;
+
+	/**
+	 * Error of a model reference naming a provider that does not offer the model.
+	 *
+	 * @en The provider {0} does not offer the model {1}. Possible references: {2}.
+	 * @de Der Anbieter {0} bietet das Modell {1} nicht an. Mögliche Angaben: {2}.
+	 */
+	public static ResKey3 ERROR_MODEL_REF_NOT_OFFERED__PROVIDER_MODEL_REFS;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

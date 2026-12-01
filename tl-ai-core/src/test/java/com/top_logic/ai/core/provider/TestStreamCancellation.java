@@ -98,7 +98,7 @@ public class TestStreamCancellation extends TestCase {
 		server.start();
 		try {
 			String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-			BlockingReadProvider provider = new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient(FixedCredentials.NONE));
+			BlockingReadProvider provider = new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient());
 
 			CancellationToken token = new CancellationToken();
 			StreamHandler handler = new StreamHandler() {
@@ -164,7 +164,7 @@ public class TestStreamCancellation extends TestCase {
 		server.start();
 		try {
 			String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-			BlockingReadProvider provider = new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient(FixedCredentials.NONE));
+			BlockingReadProvider provider = new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient());
 			ProviderRequest request = new ProviderRequest("test-model", null, List.of(), List.of(), 100);
 			// Default handler cancellation() is UNCANCELLABLE; the call must return normally.
 			provider.stream(request, event -> { /* ignore */ });

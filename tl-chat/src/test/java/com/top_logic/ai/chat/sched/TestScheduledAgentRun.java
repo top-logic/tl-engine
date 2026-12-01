@@ -154,7 +154,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 			+ "</prompt-expression></task>");
 		task.drive();
 
-		String prompt = sentMessage(task);
+		String prompt = request(task).message();
 		assertTrue("The nested call must be refused: " + prompt,
 			prompt.contains("Error invoking tool '" + AGENT_META_TOOL + "'"));
 		assertTrue("The refusal must name the allowlist: " + prompt, prompt.contains("background allowlist"));
@@ -178,9 +178,9 @@ public class TestScheduledAgentRun extends BasicTestCase {
 			+ "</subject-expression></task>");
 		task.drive();
 
-		assertFalse("The nested call of the subject expression must be refused by the allowlist, result: "
-			+ resultType(task), tracker(task).getChat().getMessages().isEmpty());
-		assertEquals("Summarise today.", sentMessage(task));
+		assertNotNull("The nested call of the subject expression must be refused by the allowlist, result: "
+			+ resultType(task), task.request());
+		assertEquals("Summarise today.", request(task).message());
 	}
 
 	/**

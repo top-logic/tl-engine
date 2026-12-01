@@ -92,14 +92,15 @@ public sealed interface AgentEvent {
 	 *
 	 * <p>
 	 * Emitted immediately after {@link RunStarted}, and only when the run composed a block at all.
-	 * It is the one place an administrator can see the filled environment: the block is part of the
-	 * system prompt, which is not recorded anywhere else.
+	 * It is the one place an administrator can see the filled environment and the instructions by
+	 * subject type: both are part of the system prompt, which is not recorded anywhere else.
 	 * </p>
 	 *
 	 * @param runId agent run identifier
 	 * @param turnNumber 1-based loop iteration; {@code 0}, like {@link RunStarted}
 	 * @param timestamp when the event occurred
-	 * @param environment the composed {@code <environment>} block, as sent
+	 * @param environment the instructions by subject type, if any, and the composed
+	 *        {@code <environment>} block, as sent
 	 */
 	record EnvironmentComposed(String runId, int turnNumber, Instant timestamp, String environment)
 			implements AgentEvent {}

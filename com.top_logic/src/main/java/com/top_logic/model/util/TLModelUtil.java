@@ -998,8 +998,8 @@ public class TLModelUtil {
 	 * storing and loading it from a persistent object (e.g. an {@link Integer} for a long
 	 * attribute becomes a {@link Long}). For a {@link TLStructuredTypePart#isMultiple() multiple}
 	 * part, each element of the given collection is checked and converted; the result is a
-	 * modifiable list for an {@link TLStructuredTypePart#isOrdered() ordered} part and a
-	 * modifiable set otherwise. A <code>null</code> value of a multiple part is returned
+	 * modifiable list for an {@link TLStructuredTypePart#isOrdered() ordered} part and for a
+	 * {@link TLStructuredTypePart#isBag() bag}, and a modifiable set otherwise. A <code>null</code> value of a multiple part is returned
 	 * unchanged.
 	 * </p>
 	 *
@@ -1025,7 +1025,7 @@ public class TLModelUtil {
 			if (value == null) {
 				return null;
 			}
-			Collection<Object> result = part.isOrdered() ? new ArrayList<>() : new HashSet<>();
+			Collection<Object> result = part.isOrdered() || part.isBag() ? new ArrayList<>() : new HashSet<>();
 			for (Object element : (Collection<?>) value) {
 				result.add(normalizeSingleValue(part, mapping, element));
 			}

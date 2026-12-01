@@ -23,15 +23,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RUN_SKIPPED_STILL_RUNNING;
 
 	/**
-	 * The run was not started, because the chat session it would have used is busy.
-	 *
-	 * @en The chat session of this task is already processing a message; this run was skipped.
-	 * @de Die Chat-Sitzung dieser Aufgabe verarbeitet bereits eine Nachricht; dieser Lauf wurde
-	 *     übersprungen.
-	 */
-	public static ResKey RUN_SKIPPED_SESSION_BUSY;
-
-	/**
 	 * The configured {@code run-as} account does not exist.
 	 *
 	 * @en There is no account named "{0}" to run this task as.
@@ -57,12 +48,22 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey PROMPT_EMPTY;
 
 	/**
-	 * The chat session the run would have been recorded in could not be created.
+	 * The object the run is about could not be computed.
 	 *
-	 * @en The chat session for this run could not be created.
-	 * @de Die Chat-Sitzung für diesen Lauf konnte nicht angelegt werden.
+	 * @en The subject of this task could not be computed: {0}
+	 * @de Das Bezugsobjekt dieser Aufgabe konnte nicht berechnet werden: {0}
 	 */
-	public static ResKey SESSION_NOT_CREATED;
+	public static ResKey1 SUBJECT_FAILED__MESSAGE;
+
+	/**
+	 * The subject expression computed something that is not one object.
+	 *
+	 * @en The subject expression of this task computed no single object; a run is about one object or
+	 *     about none.
+	 * @de Der Ausdruck für das Bezugsobjekt dieser Aufgabe hat kein einzelnes Objekt berechnet; ein
+	 *     Lauf betrifft ein Objekt oder keines.
+	 */
+	public static ResKey SUBJECT_NOT_ONE_OBJECT;
 
 	/**
 	 * The agent run ended in an error.
@@ -73,10 +74,21 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 RUN_FAILED__MESSAGE;
 
 	/**
-	 * The run was stopped before the agent had finished.
+	 * The agent run ended in order, but without a complete answer.
 	 *
-	 * @en The task was stopped; the agent run was interrupted.
-	 * @de Die Aufgabe wurde angehalten; der Agentenlauf wurde abgebrochen.
+	 * @en The agent run ended without a complete answer: {0}
+	 * @de Der Agentenlauf endete ohne vollständige Antwort: {0}
+	 */
+	public static ResKey1 RUN_INCOMPLETE__STOP_REASON;
+
+	/**
+	 * The run was stopped before the agent had finished: the task was stopped, or the run was
+	 * cancelled from outside the task, for example by its cancel marker.
+	 *
+	 * @en The agent run was stopped before it had finished, by stopping the task or for example with
+	 *     aiAgentRunCancel.
+	 * @de Der Agentenlauf wurde angehalten, bevor er fertig war, durch Anhalten der Aufgabe oder zum
+	 *     Beispiel mit aiAgentRunCancel.
 	 */
 	public static ResKey RUN_STOPPED;
 

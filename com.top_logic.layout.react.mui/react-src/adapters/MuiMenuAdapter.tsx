@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useGuardedCommand, useCloseOnOutsidePress, useFocusTrap, usePopover, createPortal,
-  rootClassName, ThemeIcon, anchoredOverlayProps, useEscapeClose,
+  rootClassName, ThemeIcon, anchoredOverlayProps, useEscapeClose, ICON_NEXT, ICON_PREVIOUS,
 } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson, PopoverAnchor } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -10,9 +10,10 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import ListSubheader from '@mui/material/ListSubheader';
 import Divider from '@mui/material/Divider';
+import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-const { useCallback, useEffect, useMemo, useRef } = React;
+const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 
 /** Command a menu sends when an item is chosen. */
 const CMD_SELECT_ITEM = 'selectItem';
@@ -43,6 +44,12 @@ const FOCUSED_ITEM = '[role="menuitem"]:focus';
 
 /** The item the focus moves to when the menu opens: the only one in the tab order. */
 const FIRST_ITEM = '[role="menuitem"][tabindex="0"]';
+
+/** The alternative in force on a page, which takes the focus when the page opens. */
+const IN_FORCE = '[role="menuitem"][aria-current="true"]:not([aria-disabled="true"])';
+
+/** The item that takes the focus when a page opens: the first entry of the page, not the way back. */
+const FIRST_ENTRY = '[role^="menuitem"]:not([disabled]):not([aria-disabled="true"]):not([data-back])';
 
 /**
  * The space a menu keeps free towards the edge of the browser window: the gap to its anchor and the
@@ -116,12 +123,13 @@ function availableHeight(anchor: PopoverAnchor): number {
  *     not in the page is not shown;</li>
  * <li>items → an entry per item: an item → `MenuItem` with the label, the icon in a
  *     `ListItemIcon` rendered by the bridge's {@link ThemeIcon}, disabled → `disabled`, active →
- *     `selected`, `aria-current` and a strong label, tone `danger` → the error color, cssClasses →
+ *     `selected`, `aria-current` and a strong label (a toggle: role `menuitemcheckbox` and `aria-checked`, no
+ *     `selected`), tone `danger` → the error color, cssClasses →
  *     className; a separator → `Divider`; a header → `ListSubheader` on the background of the menu
  *     surface, which can neither be chosen nor focused;</li>
  * <li>choosing an item → the command `selectItem` with the argument `itemId`, sent through
  *     `useGuardedCommand`, so that choosing again while the choice awaits its answer is ignored; the
- *     server closes the menu;</li>
+ *     server closes the menu (not for a toggle, nor for an item on a page);</li>
  * <li>closing without a choice (Escape, a press outside) → the command `close`;</li>
  * <li>hidden → the menu is not shown; the configured CSS class → className of the `MenuList`,
  *     which carries the control ID.</li>
@@ -130,8 +138,16 @@ function availableHeight(anchor: PopoverAnchor): number {
  * <p>The menu is portaled to the document body; its root carries {@link anchoredOverlayProps}, so
  * that the focus trap of a window around its trigger lets the focus into the menu.</p>
  *
- * <p>The contract has no submenus and no checkable items besides the active mark; the adapter
- * offers none.</p>
+ * <p>The menu has levels, as the contract describes: the first one, and a page behind each item of type `page` (a
+ * row with the label, the value in force and a chevron). The items of a page carry its ID in `page`; the page shows
+ * a way back with its title first, then a divider, then its items. Opening and leaving a page is the adapter's alone
+ * and never sent. The right arrow on a page row opens it, the left arrow and Escape on a page leave it (the focus on
+ * the row it came from), Escape on the first level closes the menu. The focus on opening a page goes to the
+ * alternative in force (also the one item in the tab order), else to the first item of the page, not to the way
+ * back. Where an item of the first level has an icon, a row opening a page keeps the space of one (an empty
+ * `ListItemIcon`), so that the titles align. A menu opens on the first level and never gets narrower while open.
+ * Choosing an item of a page - a toggle or an alternative - does not close the menu: the server sends the items
+ * again with the choice in force, and the adapter stays on the page.</p>
  */
 const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<MenuStateJson>>();
@@ -152,7 +168,16 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const anchor = state.anchorId ? document.getElementById(state.anchorId) : point;
   const open = state.open === true && state.hidden !== true && anchor !== null;
 
-  const { setFloating, style } = usePopover({ open, anchor });
+  // The levels: the ID of the page that shows (`null`: the first level), the width the menu holds, and what takes
+  // the focus when the level changed (FIRST_ENTRY, or the DOM ID of the row of the page that was left).
+  const [shownPage, setShownPage] = useState<string | null>(null);
+  const [minWidth, setMinWidth] = useState<number | undefined>(undefined);
+  const focusAfter = useRef<string | null>(null);
+  const items = (state.items ?? []) as MenuEntry[];
+  const page = items.find(item => item.type === 'page' && item.id === shownPage) ?? null;
+  const pageId = page?.id ?? null;
+
+  const { setFloating, style } = usePopover({ open, anchor, layoutKey: pageId });
   const setSurfaceRef = useCallback((element: HTMLDivElement | null) => {
     surfaceRef.current = element;
     setFloating(element);
@@ -162,7 +187,60 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   // focus back to where it was.
   const anchorElement = anchor instanceof HTMLElement ? anchor : null;
   const trigger = useCallback(() => anchorElement, [anchorElement]);
-  const { onKeyDown: handleKeyDown, restoreTo } = useEscapeClose(open, close, trigger);
+  const { onKeyDown: handleCloseKey, restoreTo } = useEscapeClose(open, close, trigger);
+
+  const rowId = (item: MenuEntry) => controlId + '-' + item.id;
+  const openPage = (id: string) => {
+    focusAfter.current = FIRST_ENTRY;
+    setShownPage(id);
+  };
+  const goBack = () => {
+    focusAfter.current = rowId(page!);
+    setShownPage(null);
+  };
+  // A page handles its keys before the key that closes the menu: Escape leaves the page.
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (page !== null && (e.key === 'ArrowLeft' || e.key === 'Escape')) {
+      e.preventDefault();
+      goBack();
+      return;
+    }
+    if (page === null && e.key === 'ArrowRight') {
+      const row = items.find(item => item.type === 'page' && rowId(item) === (e.target as HTMLElement).id);
+      if (row) {
+        e.preventDefault();
+        openPage(row.id);
+        return;
+      }
+    }
+    handleCloseKey(e);
+  };
+
+  // A menu closed opens on the first level again, at its own width.
+  useEffect(() => {
+    if (!open) {
+      setShownPage(null);
+      setMinWidth(undefined);
+    }
+  }, [open]);
+
+  useLayoutEffect(() => {
+    const surface = surfaceRef.current;
+    if (!open || surface === null) {
+      return;
+    }
+    const width = surface.getBoundingClientRect().width;
+    setMinWidth(before => before === undefined || width > before ? width : before);
+    const target = focusAfter.current;
+    focusAfter.current = null;
+    const entry = target === null ? null
+      : target === FIRST_ENTRY ? surface.querySelector<HTMLElement>(IN_FORCE) ?? surface.querySelector<HTMLElement>(FIRST_ENTRY)
+      : document.getElementById(target);
+    if (entry) {
+      entry.setAttribute('tabindex', '0');
+      entry.focus();
+    }
+  }, [open, pageId]);
   useFocusTrap(open, surfaceRef, 'first', { restoreTo });
 
   // The focus trap moves the focus to the first item only if the item is laid out when the menu
@@ -182,11 +260,15 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     return () => cancelAnimationFrame(frame);
   }, [open]);
 
-  const items = (state.items ?? []) as MenuEntry[];
-
-  // The item the focus moves to when the menu opens: the first that can be chosen, the only one
-  // in the tab order (the list moves the focus between the items with the arrow keys).
-  const firstItemId = items.find(item => item.type === 'item' && item.disabled !== true)?.id;
+  // The entries of the level shown, and the item the focus moves to when the menu opens: the first that can be chosen,
+  // the only one in the tab order (the list moves the focus between the items with the arrow keys).
+  const level = items.filter(item => (item.page ?? null) === pageId);
+  const chosen = (item: MenuEntry) => (item.type === 'item' || item.type === 'page') && item.disabled !== true;
+  // On a page the alternative in force is the one in the tab order, as it is the one that takes the focus.
+  const firstItemId = (pageId !== null ? level.find(item => item.type === 'item' && item.active === true && item.toggle !== true && chosen(item)) : undefined)?.id
+    ?? level.find(chosen)?.id;
+  // Where an item of the first level has an icon, a row opening a page keeps the space of one, so that the titles align.
+  const iconSpace = items.some(item => !item.page && item.type === 'item' && item.icon && item.icon !== 'none');
 
   if (!open) {
     return null;
@@ -196,20 +278,41 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     <Paper
       ref={setSurfaceRef}
       elevation={MENU_ELEVATION}
-      style={{ ...style, maxHeight: availableHeight(anchor!) }}
+      style={{ ...style, maxHeight: availableHeight(anchor!), minWidth }}
       sx={PAPER_SX}
       onKeyDown={handleKeyDown}
       {...anchoredOverlayProps}
     >
       <MenuList id={controlId} className={rootClassName(state)} variant="menu">
-        {items.map((item, index) => {
+        {page && [
+          <MenuItem key="back" id={rowId(page)} data-back="" tabIndex={firstItemId === undefined ? 0 : -1} onClick={goBack}>
+            <ListItemIcon><ThemeIcon encoded={ICON_PREVIOUS} className={ICON_CLASS} /></ListItemIcon>
+            <ListItemText slotProps={{ primary: ACTIVE_LABEL_PROPS }}>{page.label}</ListItemText>
+          </MenuItem>,
+          <Divider key="back-divider" />,
+        ]}
+        {level.map((item, index) => {
+          if (item.type === 'page') {
+            return (
+              <MenuItem key={item.id} id={rowId(item)} tabIndex={item.id === firstItemId ? 0 : -1} onClick={() => openPage(item.id)}>
+                {item.icon
+                  ? <ListItemIcon><ThemeIcon encoded={item.icon} className={ICON_CLASS} /></ListItemIcon>
+                  : iconSpace && <ListItemIcon />}
+                <ListItemText>{item.label}</ListItemText>
+                {item.value && <Typography variant="body2" color="text.secondary">{' '}{item.value}</Typography>}
+                <ThemeIcon encoded={ICON_NEXT} className={ICON_CLASS} />
+              </MenuItem>
+            );
+          }
           if (item.type === 'separator') {
             return <Divider key={index} />;
           }
           if (item.type === 'header') {
             return <ListSubheader key={index} sx={HEADER_SX}>{item.label}</ListSubheader>;
           }
-          const active = item.active === true;
+          // A toggle's `active` is the position of its switch, not a choice among alternatives.
+          const toggle = item.toggle === true;
+          const active = !toggle && item.active === true;
           return (
             <MenuItem
               key={item.id}
@@ -217,6 +320,8 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
               selected={active}
               tabIndex={item.id === firstItemId ? 0 : -1}
               aria-current={active ? 'true' : undefined}
+              role={toggle ? 'menuitemcheckbox' : undefined}
+              aria-checked={toggle ? item.active === true : undefined}
               className={item.cssClasses}
               sx={item.tone === 'danger' ? DANGER_SX : undefined}
               onClick={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id })}

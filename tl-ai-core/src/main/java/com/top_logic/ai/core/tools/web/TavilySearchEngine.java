@@ -181,10 +181,6 @@ public final class TavilySearchEngine implements WebSearchEngine {
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-		.connectTimeout(TIMEOUT)
-		.build();
-
 	private final CredentialProvider _credentials;
 
 	private final String _baseUrl;
@@ -216,7 +212,9 @@ public final class TavilySearchEngine implements WebSearchEngine {
 		_searchDepth = config.getSearchDepth();
 		_includeAnswer = config.getIncludeAnswer();
 		_includeRawContent = config.getIncludeRawContent();
-		_http = new SearchHttp(LABEL, HTTP_CLIENT, _credentials, sleeper, Clock.systemUTC());
+		HttpClient.Builder clientBuilder = HttpClient.newBuilder().connectTimeout(TIMEOUT);
+		_credentials.configure(clientBuilder);
+		_http = new SearchHttp(LABEL, clientBuilder.build(), _credentials, sleeper, Clock.systemUTC());
 	}
 
 	@Override

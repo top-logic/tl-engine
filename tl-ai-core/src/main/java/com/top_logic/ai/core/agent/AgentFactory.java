@@ -19,13 +19,16 @@ import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.Logger;
+import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
+import com.top_logic.ai.core.agent.environment.SubjectTypes;
 import com.top_logic.ai.core.agent.environment.TurnContext;
 import com.top_logic.ai.core.agent.environment.UserMemorySettings;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.agent.skills.Skill;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
@@ -43,8 +46,11 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
+import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.ToolSecurityException;
 import com.top_logic.ai.core.tools.DynamicToolCatalog;
 import com.top_logic.ai.core.tools.ToolCatalog;
@@ -92,6 +98,16 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * this marker. Otherwise, the catalog is appended at the end.
 	 */
 	static final String SKILLS_PLACEHOLDER = "<<AVAILABLE_SKILLS>>";
+
+	/**
+	 * The name of the fact that states the subject of a run in the environment block.
+	 *
+	 * <p>
+	 * Not translated: it is the same word as the {@code subject} of the configuration and of
+	 * {@code tl.ai.execution:AgentSession#subject}, and the model reads it in every language.
+	 * </p>
+	 */
+	public static final String SUBJECT_FACT = "Subject";
 
 	/** Singleton accessor. */
 	public static AgentFactory getInstance() {
@@ -193,7 +209,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// What this installation carries and what this account may spend, decided before anything of
 		// the run is built. The same choke point as authorizeRun below, and for the same reason: the
 		// chat, AgentRunner, the scheduler and TL-Script all arrive here, so a ceiling put here is a
-		// ceiling on every run rather than on one surface. Released when the loop returns.
+		// ceiling on every run rather than on one surface. Released when the loop returns. aiChat builds
+		// its own loop without an agent and does not arrive here, so it admits itself.
 		try (RunLimits.Admission admission = RunLimits.admit(context)) {
 			return runAdmitted(name, conversation, conversationMemory,
 				context.withBudgetAllowance(admission.allowance()), listener, sessionRegistry, overrides);
@@ -219,7 +236,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	private RunResult runAdmitted(String name, Conversation conversation,
 			ConversationMemory conversationMemory, ToolContext context,
 			AgentEventListener listener, ToolRegistry sessionRegistry, RunOverrides overrides) {
-		AgentDefinition agentDef = AgentDefinitionQuery.getInstance().findAgentByName(name);
+		// The run's own model rights: a stored agent the account may not read is unknown to it, and
+		// the answer is the same as for a name that nothing has.
+		AgentDefinition agentDef =
+			AgentDefinitionQuery.getInstance().findAgentByName(name, context.security().modelSecurity());
 		if (agentDef == null) {
 			throw new RuntimeException(
 				"No agent found with name '" + name + "'.");
@@ -246,7 +266,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(context.security());
 
-		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities);
+		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, context.security().principal());
 		LLMProvider provider = buildProvider(coreConfig.model(), assignment.provider());
 
 		// Tell the run's tools which agent they are serving, as plain data. The name is resolved
@@ -391,16 +411,19 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *
 	 * @param authorization
 	 *        What the acting principal may run.
+	 * @param reader
+	 *        The model rights of the acting principal. A stored agent it may not read is never the
+	 *        answer.
 	 * @return The agent name, or <code>null</code> if the principal may run none at all - which is a
 	 *         refusal of its own and a different sentence from "you may not run this one".
 	 */
-	public static String defaultAgentFor(RunAuthorization authorization) {
+	public static String defaultAgentFor(RunAuthorization authorization, ModelSecurity reader) {
 		String configured = AgentRuntimeService.chatEntryPoint();
-		if (canRun(authorization, configured)) {
+		if (canRun(authorization, reader, configured)) {
 			return configured;
 		}
-		for (AgentDefinition agent : agents()) {
-			if (canRun(authorization, agent.name())) {
+		for (AgentDefinition agent : agents(reader)) {
+			if (canRun(authorization, reader, agent.name())) {
 				return agent.name();
 			}
 		}
@@ -416,21 +439,27 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * a refusal it can do nothing about. An {@link AgentDefinition#infrastructure()} agent fails the
 	 * same question, because a run the user did not ask for may not be one.
 	 * </p>
+	 *
+	 * <p>
+	 * A name the account knows no agent of fails it too: a stored agent the account may not read is
+	 * unknown to it, and a run of it would answer "no agent found". The default goes on to the next
+	 * agent the account knows instead.
+	 * </p>
 	 */
-	private static boolean canRun(RunAuthorization authorization, String agentName) {
+	private static boolean canRun(RunAuthorization authorization, ModelSecurity reader, String agentName) {
 		if (agentName == null || agentName.isBlank()) {
 			return false;
 		}
 		AgentDefinition agentDef;
 		try {
-			agentDef = AgentDefinitionQuery.getInstance().findAgentByName(agentName);
+			agentDef = AgentDefinitionQuery.getInstance().findAgentByName(agentName, reader);
 		} catch (RuntimeException ex) {
 			// Cannot look it up, so cannot rule it out - the run itself decides, as it always does.
 			Logger.debug("Cannot read '" + agentName + "' to check what it uses.", AgentFactory.class);
 			return authorization.allowsAgent(agentName, false);
 		}
 		if (agentDef == null) {
-			return authorization.allowsAgent(agentName, false);
+			return false;
 		}
 		return authorization.allowsAgent(agentDef.name(), agentDef.infrastructure())
 			&& authorization.allowsAgentsOwn(assignedModelOf(agentDef.name()), agentDef.mcpServers());
@@ -479,10 +508,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		}
 	}
 
-	/** The agents of this application, in the order a client lists them; empty when none can answer. */
-	private static Collection<AgentDefinition> agents() {
+	/**
+	 * The agents of this application the given reader knows, in the order a client lists them; empty
+	 * when none can answer.
+	 */
+	private static Collection<AgentDefinition> agents(ModelSecurity reader) {
 		try {
-			return AgentDefinitionQuery.getInstance().getAllAgents();
+			return AgentDefinitionQuery.getInstance().getAllAgents(reader);
 		} catch (RuntimeException ex) {
 			Logger.warn("Listing the agents of this application failed; no default agent can be"
 				+ " resolved.", ex, AgentFactory.class);
@@ -504,6 +536,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * @param authorization
 	 *        What the acting principal may run, from
 	 *        {@code AiToolAccessService.effectiveRunAccessFor(Person)}.
+	 * @param reader
+	 *        The model rights of the acting principal. A stored agent it may not read is treated as a
+	 *        name no agent has.
 	 * @param agentName
 	 *        The agent the request names, or the entry point it would fall back to.
 	 * @param overrides
@@ -511,9 +546,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * @return The refusal, or <code>null</code> if the run is permitted. A name no agent has is not
 	 *         refused here - that is not a denial, and it fails where it always did.
 	 */
-	public static Decision.Denied runRefusal(RunAuthorization authorization, String agentName,
-			RunOverrides overrides) {
-		AgentDefinition agentDef = AgentDefinitionQuery.getInstance().findAgentByName(agentName);
+	public static Decision.Denied runRefusal(RunAuthorization authorization, ModelSecurity reader,
+			String agentName, RunOverrides overrides) {
+		AgentDefinition agentDef = AgentDefinitionQuery.getInstance().findAgentByName(agentName, reader);
 		if (agentDef == null) {
 			return authorization.agentRefusal(agentName, false);
 		}
@@ -667,7 +702,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 */
 	@Override
 	public AgentLoop buildAgentLoop(String name, SecurityContext security) {
-		AgentDefinition agentDef = AgentDefinitionQuery.getInstance().findAgentByName(name);
+		// A delegate the account may not read is unknown, exactly like a name that nothing has.
+		AgentDefinition agentDef =
+			AgentDefinitionQuery.getInstance().findAgentByName(name, security.modelSecurity());
 		if (agentDef == null) {
 			throw new IllegalArgumentException("No agent found with name: " + name);
 		}
@@ -686,7 +723,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities);
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
 		LLMProvider provider = buildProvider(config.model(), assignment.provider());
 		ToolRegistry registry = buildToolCatalog(agentDef, capabilities);
 
@@ -713,7 +750,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 */
 	@Override
 	public AgentLoop buildSubagentLoop(String name, SecurityContext security) {
-		AgentDefinition agentDef = AgentDefinitionQuery.getInstance().findAgentByName(name);
+		AgentDefinition agentDef =
+			AgentDefinitionQuery.getInstance().findAgentByName(name, security.modelSecurity());
 		if (agentDef == null) {
 			throw new IllegalArgumentException("No agent found with name: " + name);
 		}
@@ -724,7 +762,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
 		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities);
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
 		LLMProvider provider = buildProvider(config.model(), assignment.provider());
 		// Full parity with the parent agent's toolset, minus the ability to spawn subagents.
 		ToolRegistry registry = agentDef.skills().isEmpty()
@@ -762,9 +800,17 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * {@code <untrusted_*>} content is <em>not</em> among them: it is appended by {@link AgentLoop},
 	 * which is the one point every run passes through, including the runs that never come through here.
 	 * </p>
+	 *
+	 * @param run
+	 *        The principal of the run's security context, or <code>null</code> for a context that
+	 *        describes no run. It is read from the context, because
+	 *        {@link com.top_logic.ai.core.security.RunSecurity} removes a subject the run may not read
+	 *        there. A delegate or a subagent carries the context of its parent, so it gets the same
+	 *        subject.
 	 */
 	AgentParams buildConfig(AgentDefinition agent, AgentModelAssignment assignment,
-			AgentCapabilities capabilities) {
+			AgentCapabilities capabilities, RunPrincipal run) {
+		TLObject subject = run == null ? null : run.subject();
 		LLMProviderService llmRegistry = LLMProviderService.getInstance();
 		String model = assignment.model();
 
@@ -779,16 +825,21 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		String systemPrompt = agent.systemPrompt();
 		systemPrompt = injectSkills(agent, systemPrompt, capabilities);
 		systemPrompt = injectDelegateDescriptions(agent, systemPrompt, capabilities);
-		systemPrompt = appendContributions(agent, assignment, systemPrompt,
+		systemPrompt = appendContributions(agent, assignment, run, systemPrompt,
 			AgentApplicationService.promptContributors());
 
 		// The environment block is composed last, so that a placeholder written into a skill or a
 		// delegate description is filled too, and so that the block is the last thing the model reads
 		// when the prompt does not say where it goes.
-		List<EnvironmentFact> facts = runFacts(agent);
+		SubjectTypes.Knowledge knowledge = subjectKnowledge(agent, subject);
+		List<EnvironmentFact> facts = runFacts(agent, subject, knowledge.facts());
 		RunEnvironment environment =
 			RunEnvironment.compose(agent.displayName(), agent.name(), model, facts);
-		systemPrompt = environment.apply(systemPrompt);
+		systemPrompt = environment.apply(systemPrompt, knowledge.instructions());
+		// The run record shows all that the system prompt says about the situation of the run: the
+		// instructions by subject type and the environment block.
+		String situation = knowledge.instructions().isEmpty() ? environment.block()
+			: knowledge.instructions() + "\n\n" + environment.block();
 
 		// The same facts, split by the one question the host answered on each: what holds for the
 		// conversation went into the prompt above, what changes with the next click goes into the
@@ -825,7 +876,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		return new AgentParams(model, systemPrompt, maxTurns,
 			maxOutputTokens, modelOptions, contextWindowTokens,
-			maxRetries, timeoutSeconds, toolChoice, msg -> true, environment.block(), turnContext);
+			maxRetries, timeoutSeconds, toolChoice, msg -> true, situation, turnContext);
 	}
 
 	/**
@@ -845,12 +896,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	static String appendContributions(AgentDefinition agent, AgentModelAssignment assignment,
-			String systemPrompt, List<SystemPromptContributor> contributors) {
+			RunPrincipal run, String systemPrompt, List<SystemPromptContributor> contributors) {
 		String result = systemPrompt == null ? "" : systemPrompt;
 		for (SystemPromptContributor contributor : contributors) {
 			String text;
 			try {
-				text = contributor.contribute(agent, assignment);
+				text = contributor.contribute(agent, assignment, run);
 			} catch (RuntimeException ex) {
 				Logger.error("System prompt contributor " + contributor.getClass().getName()
 					+ " failed for agent '" + agent.name() + "': " + ex.getMessage(), ex,
@@ -867,17 +918,61 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Everything the host stated about this run: what the agent definition itself says, plus what the
-	 * entry point bound for the run - the chat's {@code <context>}, evaluated where the page was.
+	 * What the application states about the subject of the run, for the type of the subject: facts
+	 * and instructions.
 	 *
 	 * <p>
-	 * The agent's own facts come first because they hold for every run of that agent, whereas the
-	 * page's facts hold for this conversation only. A fact that cannot be evaluated is dropped with a
-	 * log line; see {@link AgentFact#evaluate()}.
+	 * Evaluated here, where the configuration of the run is built, and nowhere else: here the
+	 * functions run as the account of the run, as the facts of an agent do, and a delegate or a
+	 * subagent evaluates them again for its own agent.
 	 * </p>
+	 *
+	 * @param subject
+	 *        The checked subject of the run, or <code>null</code> for none.
 	 */
-	static List<EnvironmentFact> runFacts(AgentDefinition agent) {
+	static SubjectTypes.Knowledge subjectKnowledge(AgentDefinition agent, TLObject subject) {
+		if (subject == null) {
+			return SubjectTypes.Knowledge.NONE;
+		}
+		// What these functions read is no read of a tool either: see runFacts.
+		try (ReadingListBinding.Binding none = ReadingListBinding.bind(null)) {
+			return AgentApplicationService.subjectTypes().knowledgeFor(agent.name(), subject);
+		}
+	}
+
+	/**
+	 * Everything the host stated about this run: the subject of the run, what the application states
+	 * about it, what the agent definition itself says, plus what the entry point bound for the run -
+	 * the chat's {@code <context>}, evaluated where the page was.
+	 *
+	 * <p>
+	 * The subject comes first, as the fact {@value #SUBJECT_FACT} with the identity of the object as
+	 * JSON: it names the object that words such as "here" or "this" in the user's message point to,
+	 * and every agent gets it without a change to its definition. It is stable, because a run keeps
+	 * its subject for the whole conversation. The facts about the subject follow it, so that they are
+	 * read with it. The agent's own facts come next because they hold for every run of that agent,
+	 * whereas the page's facts hold for this conversation only. A fact that cannot be evaluated or has
+	 * no value gives no line; see {@link AgentFact#evaluate(Object...)}.
+	 * </p>
+	 *
+	 * @param subject
+	 *        The checked subject of the run, or <code>null</code> for none. The identity of the
+	 *        object is only written for an object the run may read.
+	 * @param subjectFacts
+	 *        The facts that the application states about the subject, see
+	 *        {@link #subjectKnowledge(AgentDefinition, TLObject)}.
+	 */
+	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject,
+			List<EnvironmentFact> subjectFacts) {
 		List<EnvironmentFact> facts = new ArrayList<>();
+		if (subject != null) {
+			// Naming the subject is not a read of a tool: the configuration of a delegate is built
+			// inside the tool call of its parent, whose reading list must not get the subject from it.
+			try (ReadingListBinding.Binding none = ReadingListBinding.bind(null)) {
+				facts.add(new EnvironmentFact(SUBJECT_FACT, ReadFilter.identityJson(subject), true));
+			}
+		}
+		facts.addAll(subjectFacts);
 		for (AgentFact declared : agent.facts()) {
 			EnvironmentFact fact = declared.evaluate();
 			if (fact != null) {
@@ -1086,7 +1181,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// Last, so that it sees every tool the agent ended up with - delegation tools included.
 		// No loadSkill tool: this catalog is built exactly for an agent that declares no skills.
-		registry.register(listToolsTool(agent, registry.tools(), null));
+		registry.register(listToolsTool(agent, registry.tools(), null, capabilities));
 
 		return registry.freeze();
 	}
@@ -1170,7 +1265,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// Its own overlay rather than the base, because it has to be built after the SkillTool whose
 		// state it reports, and the base is frozen by then.
 		ToolCatalog selfInspection = new ToolCatalog();
-		selfInspection.register(listToolsTool(agent, ownTools, skillTool));
+		selfInspection.register(listToolsTool(agent, ownTools, skillTool, capabilities));
 		dynamicCatalog.addOverlay(selfInspection.freeze());
 
 		return dynamicCatalog;
@@ -1192,12 +1287,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *        {@code loadSkill}.
 	 * @param skillTool
 	 *        The agent's {@code loadSkill} tool, or <code>null</code> if it has none.
+	 * @param capabilities
+	 *        The capability view of the run, whose graph knows the skills the run may read.
 	 */
-	private static Tool listToolsTool(AgentDefinition agent, List<Tool> ownTools, SkillTool skillTool) {
+	private static Tool listToolsTool(AgentDefinition agent, List<Tool> ownTools, SkillTool skillTool,
+			AgentCapabilities capabilities) {
 		List<SkillDefinition> skills = new ArrayList<>();
-		Function<String, SkillDefinition> lookup = skillLookup();
 		for (String skillName : agent.skills()) {
-			SkillDefinition skill = lookup.apply(skillName);
+			SkillDefinition skill = capabilities.graph().skill(skillName);
 			if (skill != null) {
 				skills.add(skill);
 			}
@@ -1212,7 +1309,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			return null;
 		}
 
-		Map<String, Skill> skillMap = buildSkillMap(skillNames, skillLookup(), capabilities);
+		Map<String, Skill> skillMap = buildSkillMap(skillNames, capabilities.graph()::skill, capabilities);
 		if (skillMap.isEmpty()) {
 			return null;
 		}
@@ -1235,12 +1332,6 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			AgentCapabilities capabilities) {
 		List<String> declared = agent.skills();
 		return skillId -> capabilities.skillAbsenceReason(skillId, declared);
-	}
-
-	/** Resolves a skill name against the merged config and knowledge-base definitions. */
-	private static Function<String, SkillDefinition> skillLookup() {
-		AgentDefinitionQuery query = AgentDefinitionQuery.getInstance();
-		return query::findSkillByName;
 	}
 
 	/**
@@ -1288,7 +1379,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 */
 	private String injectSkills(AgentDefinition agent, String systemPrompt, AgentCapabilities capabilities) {
 		String base = systemPrompt != null ? systemPrompt : "";
-		String catalog = skillCatalog(agent.name(), agent.skills(), agent.tools(), skillLookup(), capabilities);
+		String catalog =
+			skillCatalog(agent.name(), agent.skills(), agent.tools(), capabilities.graph()::skill, capabilities);
 		return replacePlaceholderOrAppend(base, SKILLS_PLACEHOLDER, catalog);
 	}
 

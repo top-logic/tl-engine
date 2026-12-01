@@ -15,7 +15,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -39,7 +41,9 @@ import com.top_logic.ai.core.provider.SSEReader;
  * <p>
  * Each request is authenticated by the given {@link CredentialProvider} at the moment it is sent. An
  * answer {@code 401 Unauthorized} invalidates the credentials - a cached access token may have
- * expired or been revoked - and the request is sent once more with fresh ones.
+ * expired or been revoked - and the request is sent once more with fresh ones. The connection is
+ * set up by the provider as well (see {@link CredentialProvider#configure(HttpClient.Builder)}),
+ * e.g. with a client certificate, so requests with different credentials use different clients.
  * </p>
  */
 public final class A2AClient {
@@ -74,11 +78,43 @@ public final class A2AClient {
 
 	private static final AtomicLong IDS = new AtomicLong();
 
-	private final HttpClient _http = HttpClient.newBuilder()
-		.connectTimeout(Duration.ofSeconds(10))
-		.followRedirects(HttpClient.Redirect.NEVER)
-		.version(HttpClient.Version.HTTP_1_1)
-		.build();
+	/**
+	 * The {@link HttpClient} of each {@link CredentialProvider} requests were sent with, set up by
+	 * that provider.
+	 *
+	 * <p>
+	 * A provider may set up the connection itself, e.g. with a client certificate, so requests with
+	 * different credentials do not share a client. The providers are compared by identity and held
+	 * weakly.
+	 * </p>
+	 */
+	private final Map<CredentialProvider, HttpClient> _clients = Collections.synchronizedMap(new WeakHashMap<>());
+
+	/**
+	 * Creates an {@link A2AClient}.
+	 *
+	 * <p>
+	 * The client of the requests without credentials, which read the agent cards, is created here,
+	 * the clients of other credentials with their first request.
+	 * </p>
+	 */
+	public A2AClient() {
+		client(NO_CREDENTIALS);
+	}
+
+	/**
+	 * The {@link HttpClient} for requests with the given credentials.
+	 */
+	private HttpClient client(CredentialProvider credentials) {
+		return _clients.computeIfAbsent(credentials, provider -> {
+			HttpClient.Builder builder = HttpClient.newBuilder()
+				.connectTimeout(Duration.ofSeconds(10))
+				.followRedirects(HttpClient.Redirect.NEVER)
+				.version(HttpClient.Version.HTTP_1_1);
+			provider.configure(builder);
+			return builder.build();
+		});
+	}
 
 	/**
 	 * Fetches a JSON document.
@@ -189,12 +225,13 @@ public final class A2AClient {
 	 */
 	private <T> HttpResponse<T> send(HttpRequest.Builder request, CredentialProvider credentials,
 			HttpResponse.BodyHandler<T> handler) throws IOException, InterruptedException {
+		HttpClient client = client(credentials);
 		boolean renewed = false;
 		while (true) {
 			HttpRequest.Builder attempt = request.copy();
 			credentials.authenticate(RequestAuthentication.of(attempt));
 			HttpRequest built = attempt.build();
-			HttpResponse<T> response = RunCancellationBinding.whileBlocked(() -> _http.send(built, handler));
+			HttpResponse<T> response = RunCancellationBinding.whileBlocked(() -> client.send(built, handler));
 			if (response.statusCode() != HttpURLConnection.HTTP_UNAUTHORIZED) {
 				return response;
 			}

@@ -112,7 +112,7 @@ public class TestPresentedObjectsPane extends TestCase {
 	}
 
 	/** The chat page, folded from the shipped view and this demo's overlay. */
-	private static ViewElement.Config view() throws Exception {
+	static ViewElement.Config view() throws Exception {
 		return ViewLoader.loadConfig(VIEW);
 	}
 
@@ -126,7 +126,7 @@ public class TestPresentedObjectsPane extends TestCase {
 	 * {@link PropertyKind#DERIVED derived} value is computed rather than written.
 	 * </p>
 	 */
-	private static <T extends ConfigurationItem> T search(ConfigurationItem root, Class<T> type) {
+	static <T extends ConfigurationItem> T search(ConfigurationItem root, Class<T> type) {
 		return search(root, type, item -> true);
 	}
 

@@ -107,6 +107,8 @@ public class TestFormEditPermission extends TestCase {
 			obj -> obj == denied ? ExecutableState.NO_EXEC_PERMISSION : ExecutableState.EXECUTABLE);
 		ViewChannel input = newInput(form, first);
 		form.setAutoEditMode(true);
+		// A form edits only while it is displayed.
+		form.attach();
 
 		input.set(denied);
 		assertSame("The form displays the object its input channel delivered.", denied, form.getCurrentObject());

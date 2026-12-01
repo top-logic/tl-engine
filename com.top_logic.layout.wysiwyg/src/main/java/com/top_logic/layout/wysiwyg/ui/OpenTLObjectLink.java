@@ -16,6 +16,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.AbstractDisplayValue;
 import com.top_logic.layout.Control;
@@ -96,9 +97,11 @@ public class OpenTLObjectLink extends ControlCommand {
 
 				@Override
 				public void append(DisplayContext context, Appendable out) throws IOException {
-					out.append("services.wysiwyg.StructuredText.goto('");
-					out.append(gotoSectionArgument);
-					out.append("');");
+					out.append("services.wysiwyg.StructuredText.goto(");
+					// The section comes from the stored text, that is from its writer: it must
+					// not end the string literal in the browser of the reader.
+					TagUtil.writeJsString(out, gotoSectionArgument);
+					out.append(");");
 				}
 			}));
 		}

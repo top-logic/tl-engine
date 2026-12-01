@@ -5,7 +5,7 @@
 	(settings-tabs.view.xml of this module): its name and when it was created and last used, with
 	the buttons renaming and deleting it.
 	
-	Deleting changes how the account logs in, so it asks for the password first
+	Deleting changes how the account logs in, so it asks the user to confirm their identity first
 	(<verify-identity/>); <delete-passkey/> refuses the last second factor of an account required
 	to use one, and its button tells why it is disabled.
 -->
@@ -77,8 +77,8 @@
 					<confirm expr="#('Delete the passkey &quot;{0}&quot;? You can no longer log in with it.'@en, 'Den Passkey „{0}“ löschen? Sie können sich damit nicht mehr anmelden.'@de).fill($passkey.get(`tl.security.passkey:Passkey#label`))"/>
 					<verify-identity>
 						<message>
-							<en>Enter your password to delete the passkey.</en>
-							<de>Geben Sie Ihr Passwort ein, um den Passkey zu löschen.</de>
+							<en>Confirm your identity to delete the passkey.</en>
+							<de>Bestätigen Sie Ihre Identität, um den Passkey zu löschen.</de>
 						</message>
 					</verify-identity>
 					<delete-passkey/>

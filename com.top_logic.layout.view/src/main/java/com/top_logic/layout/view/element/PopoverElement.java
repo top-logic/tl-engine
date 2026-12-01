@@ -286,10 +286,12 @@ public class PopoverElement implements UIElement {
 		if (_trigger.isEmpty()) {
 			return null;
 		}
-		ViewContext triggerContext = context.withChildSlotPath(TRIGGER_SEGMENT);
+		ViewContext triggerContext = context.childContext(TRIGGER_SEGMENT).withChildSlotPath(TRIGGER_SEGMENT);
 		List<ReactControl> controls = new ArrayList<>(_trigger.size());
 		for (int i = 0; i < _trigger.size(); i++) {
-			controls.add((ReactControl) _trigger.get(i).createControl(triggerContext.withChildSlotPath(Integer.toString(i))));
+			String segment = Integer.toString(i);
+			controls.add((ReactControl) _trigger.get(i)
+				.createControl(triggerContext.childContext(segment).withChildSlotPath(segment)));
 		}
 		if (controls.size() == 1) {
 			return controls.get(0);

@@ -87,14 +87,14 @@ public final class ModelDiscoveryHelper {
 				return cached._models;
 			}
 
-			HttpResponse<String> response = send(baseUrl, requestHeaders);
+			HttpResponse<String> response = send(credentials, baseUrl, requestHeaders);
 			if (response.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED) {
 				// Cached credentials (an access token) may have expired or been revoked: one more
 				// attempt with fresh ones.
 				credentials.invalidate();
 				requestHeaders = requestHeaders(credentials, headers);
 				cacheKey = cacheKey(baseUrl, requestHeaders);
-				response = send(baseUrl, requestHeaders);
+				response = send(credentials, baseUrl, requestHeaders);
 			}
 
 			if (response.statusCode() != 200) {
@@ -129,7 +129,8 @@ public final class ModelDiscoveryHelper {
 		return baseUrl + "|" + requestHeaders.hashCode();
 	}
 
-	private static HttpResponse<String> send(String baseUrl, Map<String, String> requestHeaders)
+	private static HttpResponse<String> send(CredentialProvider credentials, String baseUrl,
+			Map<String, String> requestHeaders)
 			throws IOException, InterruptedException {
 		HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
 			.uri(URI.create(baseUrl + "/v1/models"))
@@ -139,9 +140,10 @@ public final class ModelDiscoveryHelper {
 			requestBuilder.header(header.getKey(), header.getValue());
 		}
 
-		HttpClient client = HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(10))
-			.build();
+		HttpClient.Builder clientBuilder = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(10));
+		credentials.configure(clientBuilder);
+		HttpClient client = clientBuilder.build();
 		return client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 	}
 

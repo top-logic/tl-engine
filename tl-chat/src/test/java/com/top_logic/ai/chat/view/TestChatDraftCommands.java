@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.view;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -21,6 +22,8 @@ import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
@@ -184,6 +187,37 @@ public class TestChatDraftCommands extends BasicTestCase {
 			+ "<fact name='Application' stable='true'><value>\"Demo\"</value></fact>"
 			+ "</context>");
 		try {
+			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.binding().facts());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/**
+	 * A selection that cannot be stated is no fact of the run either: the rule "no value, no line" of
+	 * the facts holds for it too.
+	 */
+	public void testASelectionThatFailsIsLeftOut() throws Exception {
+		AtomicBoolean broken = new AtomicBoolean();
+		ViewChannel picked = new DefaultViewChannel("picked") {
+			@Override
+			public Object get() {
+				if (broken.get()) {
+					throw new IllegalStateException("The selection cannot be read.");
+				}
+				return super.get();
+			}
+		};
+		_driver.registerChannel("picked", picked);
+		ChatCommandDriver.Conversation conversation = _driver.conversation(anna,
+			"<selection channel='picked' name='Picked'/>"
+				+ "<context><fact name='Application' stable='true'><value>\"Demo\"</value></fact></context>");
+		try {
+			assertEquals("Precondition: the selection is a fact while it can be read.", 2,
+				conversation.binding().facts().size());
+
+			broken.set(true);
+
 			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.binding().facts());
 		} finally {
 			conversation.cleanupTree();

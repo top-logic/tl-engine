@@ -65,7 +65,7 @@ import com.top_logic.ai.core.tools.script.TLScriptExecutor;
  *
  * <ul>
  * <li><b>Rights.</b> A query's objects are reduced to the ones the acting user may read
- * ({@link ReadFilter}), the way {@code filterSecurity} would. Ids are resolved with the same rights
+ * ({@link ReadFilter}). Ids are resolved with the same rights
  * ({@link TidResolver}) and all or nothing: one unreadable or unknown id refuses the call, since a
  * page showing three of four objects the model named would quietly lie about what the user sees.</li>
  * <li><b>No writes.</b> The query and the chart functions are refused when they would change anything

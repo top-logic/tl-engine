@@ -529,21 +529,9 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 	 * changed later on.
 	 */
 	public void testStoreInApplicationModule() throws Exception {
-		ListService.Module module = ListService.Module.INSTANCE;
-		FileManager formerFileManager = FileManager.getInstance();
-		File webapp = BasicTestCase.createNamedTestFile("webapp");
-		FileUtilities.deleteR(webapp);
-		File webappAutoconf = new File(webapp, ModuleLayoutConstants.AUTOCONF_PATH);
-		FileUtilities.enforceDirectory(webappAutoconf);
-		List<Path> paths = new ArrayList<>();
-		paths.add(webapp.toPath());
-		paths.addAll(formerFileManager.getPaths());
-		FileManager.setInstance(MultiFileManager.createMultiFileManager(paths, webapp.toPath()));
-		System.clearProperty(XMLProperties.Setting.AUTO_CONF);
-		try {
+		inApplicationModule(webappAutoconf -> {
+			ListService.Module module = ListService.Module.INSTANCE;
 			writeBase(webappAutoconf, baseEntry("a", "a1"));
-			assertEquals(webappAutoconf.getAbsoluteFile(),
-				XMLProperties.Setting.resolveAutoconfFolder().getAbsoluteFile());
 
 			ListService.Config<?> config = listConfig(module);
 			ListService.Entry added = TypedConfiguration.newConfigItem(ListService.Entry.class);
@@ -562,12 +550,90 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 				Pattern.compile("name=\"d\"\\s+config:operation=\"add\"").matcher(stored).find());
 			assertEquals(Arrays.asList("a", "d"), names(listConfig(module)));
 			assertEquals("d2", entry(listConfig(module).getEntries(), "d").getValue());
+		});
+	}
+
+	/**
+	 * A file of the external autoconf folder that is deleted after the configuration layers have
+	 * been determined contributes nothing to the base configuration, storing still works.
+	 */
+	public void testStoreWithDeletedLayerFile() throws Exception {
+		ListService.Module module = ListService.Module.INSTANCE;
+		writeBase(baseEntry("a", "a1"));
+		assertStoreWithDeletedLayer(module, _autoconf);
+	}
+
+	/**
+	 * A configuration resource of the autoconf folder of the application module that is deleted
+	 * after the configuration layers have been determined contributes nothing to the base
+	 * configuration, storing still works.
+	 */
+	public void testStoreWithDeletedLayerResource() throws Exception {
+		inApplicationModule(webappAutoconf -> {
+			ListService.Module module = ListService.Module.INSTANCE;
+			writeBase(webappAutoconf, baseEntry("a", "a1"));
+			assertStoreWithDeletedLayer(module, webappAutoconf);
+		});
+	}
+
+	private static void assertStoreWithDeletedLayer(ListService.Module module, File autoconf) throws IOException {
+		File vanished = new File(autoconf, "1-vanished" + InAppServiceConfigStore.FILE_SUFFIX);
+		FileUtilities.writeStringToFile(
+			"<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<application/>\n", vanished, StringServices.UTF8);
+		TLServiceUtils.reloadConfigurations();
+		assertTrue(vanished.delete());
+
+		ListService.Config<?> config = listConfig(module);
+		entry(config.getEntries(), "a").setValue("a2");
+		TLServiceUtils.storeServiceConfiguration(module, config);
+
+		String stored = FileUtilities.readFileToString(storedFile(module));
+		assertTrue(stored, stored.contains("value=\"a2\""));
+		assertFalse("The base entry is changed, not added: " + stored, stored.contains("operation=\"add\""));
+		assertEquals("a2", entry(listConfig(module).getEntries(), "a").getValue());
+	}
+
+	/**
+	 * Runs the given test with an application module whose web application folder has an autoconf
+	 * folder and no external autoconf folder.
+	 */
+	private void inApplicationModule(AutoconfTest test) throws Exception {
+		FileManager formerFileManager = FileManager.getInstance();
+		File webapp = BasicTestCase.createNamedTestFile("webapp");
+		FileUtilities.deleteR(webapp);
+		File webappAutoconf = new File(webapp, ModuleLayoutConstants.AUTOCONF_PATH);
+		FileUtilities.enforceDirectory(webappAutoconf);
+		List<Path> paths = new ArrayList<>();
+		paths.add(webapp.toPath());
+		paths.addAll(formerFileManager.getPaths());
+		FileManager.setInstance(MultiFileManager.createMultiFileManager(paths, webapp.toPath()));
+		System.clearProperty(XMLProperties.Setting.AUTO_CONF);
+		try {
+			TLServiceUtils.reloadConfigurations();
+			assertEquals(webappAutoconf.getAbsoluteFile(),
+				XMLProperties.Setting.resolveAutoconfFolder().getAbsoluteFile());
+			test.run(webappAutoconf);
 		} finally {
 			System.setProperty(XMLProperties.Setting.AUTO_CONF, _autoconf.getAbsolutePath());
 			FileManager.setInstance(formerFileManager);
 			FileUtilities.deleteR(webapp);
 			TLServiceUtils.reloadConfigurations();
 		}
+	}
+
+	/**
+	 * A test operating on an autoconf folder.
+	 */
+	private interface AutoconfTest {
+
+		/**
+		 * Runs the test.
+		 *
+		 * @param autoconf
+		 *        The autoconf folder of the application module.
+		 */
+		void run(File autoconf) throws Exception;
+
 	}
 
 	private void writeBase(String entries) throws IOException {

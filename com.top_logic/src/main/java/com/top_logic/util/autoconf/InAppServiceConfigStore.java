@@ -241,7 +241,8 @@ public final class InAppServiceConfigStore {
 	 * The application configuration of the configuration layers without the given stored file.
 	 *
 	 * <p>
-	 * This is the base configuration the stored file is layered onto.
+	 * This is the base configuration the stored file is layered onto. A layer whose resource no
+	 * longer exists, e.g. a file of the autoconf folder deleted after startup, contributes nothing.
 	 * </p>
 	 *
 	 * @param storedFile
@@ -253,7 +254,7 @@ public final class InAppServiceConfigStore {
 	public static ApplicationConfig.Config readBase(File storedFile) throws ConfigurationException {
 		List<BinaryContent> layers = new ArrayList<>();
 		for (BinaryContent layer : XMLProperties.Module.INSTANCE.config().getTypedConfigs()) {
-			if (!isFile(layer, storedFile)) {
+			if (exists(layer) && !isFile(layer, storedFile)) {
 				layers.add(layer);
 			}
 		}
@@ -296,6 +297,26 @@ public final class InAppServiceConfigStore {
 	}
 
 	/**
+	 * Whether the resource of the given configuration layer exists.
+	 *
+	 * <p>
+	 * The configuration layers are determined at startup. A file of the autoconf folder may be
+	 * deleted afterwards, but stays in the list of layers. A layer that is neither a file nor a
+	 * {@link FileManager} resource is assumed to exist.
+	 * </p>
+	 */
+	private static boolean exists(BinaryContent layer) {
+		if (layer instanceof FileBasedBinaryData data) {
+			return data.getFile().exists();
+		}
+		String name = layer.getName();
+		if (isResourceName(name)) {
+			return FileManager.getInstance().exists(name);
+		}
+		return true;
+	}
+
+	/**
 	 * Whether the given configuration layer is the given file.
 	 *
 	 * <p>
@@ -330,10 +351,17 @@ public final class InAppServiceConfigStore {
 	 * <code>null</code> when the name is no web application resource.
 	 */
 	private static File topLevelFile(String resourceName) {
-		if (resourceName == null || !resourceName.startsWith("/")) {
+		if (!isResourceName(resourceName)) {
 			return null;
 		}
 		return FileManager.getInstance().getTopLevelWebapp().resolve(resourceName.substring(1)).toFile();
+	}
+
+	/**
+	 * Whether the given name of a configuration layer is the name of a web application resource.
+	 */
+	private static boolean isResourceName(String name) {
+		return name != null && name.startsWith("/");
 	}
 
 	private static Map<String, ConfigurationDescriptor> descriptors() {

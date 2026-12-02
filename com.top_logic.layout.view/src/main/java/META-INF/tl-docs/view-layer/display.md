@@ -1,5 +1,5 @@
 ---
-description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, colored values and progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
+description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, the PDF viewer <pdf> and its annotation tools (editable), colored values and progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
 order: 30
 ---
 
@@ -188,6 +188,18 @@ The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/html-demo.view.xml`
 ```
 
 **PDF, server-side.** The print dialog is the reader's way to a PDF. An application that produces the file itself — to store it, mail it, attach it — converts the HTML in TL-Script instead: `pdfFile($html, name: "expose.pdf")` yields a `BinaryData` that `<pdf input="ch"/>` displays and a download hands out. That conversion is Flying Saucer rather than a browser, so it takes well-formed XHTML and CSS 2.1 and renders a document written for it, not any page a browser shows.
+
+## PDF documents: `<pdf>`
+
+`<pdf input="ch"/>` (`PdfElement`, client `TLPdfViewer`) shows the PDF document of a channel — a `BinaryData`, e.g. the binary attribute of a model object, an upload or the result of `pdfFile(...)` — in the bundled PDF.js viewer, in a frame filling the space the element is given. The control serves the bytes through its data endpoint (`ReactPdfViewerControl` is the `DataProvider`), with a `dataRevision` in the URL, so a replaced document is fetched anew. Without a value, or with a value that is no `BinaryData`, the element shows a hint that no document is available.
+
+The viewer only **displays** the document: paging, zoom, search, the sidebar, printing and downloading the original are there, the annotation tools of PDF.js (highlight, text, drawing, image) are not. `editable="true"` adds them. What a user annotates with them lives in the browser only — it is not stored with the document — but printing and downloading from the viewer include it, so switch the tools on only where annotating a copy is the purpose:
+
+```xml
+<pdf input="data" editable="true"/>
+```
+
+The client switches the tools off through PDF.js's public start hook: the viewer dispatches `webviewerloaded` on the embedding page before it reads its options, and `TLPdfViewer` sets the option `annotationEditorMode` of the viewer in its own frame to `-1` (disabled). The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/pdf-demo.view.xml`.
 
 ## Colored values
 

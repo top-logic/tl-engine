@@ -6,13 +6,13 @@
 package com.top_logic.layout.view.admin.system;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewMessages;
@@ -182,7 +182,7 @@ public class SchedulerTaskAction implements ViewAction {
 				ex.getErrorKey());
 		} catch (RuntimeException ex) {
 			ViewMessages.error(context, I18NConstants.ERROR_SCHEDULER_TASK__NAME.fill(label(task)),
-				ResKey.text(ex.getMessage()));
+				ExceptionUtil.reasonKey(ex));
 		}
 	}
 

@@ -10,15 +10,17 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * A node of the developer documentation ({@link DevDocs}): an article, a chapter grouping
- * articles, or the root of the documentation.
+ * A node of a Markdown document tree ({@link DocTree}): an article (a page), a chapter grouping
+ * articles, or the root of the tree.
  *
  * <p>
  * Two nodes are equal if they have the same {@link #getName() name}, so a node found in a newly
  * loaded documentation stands for the node of the same name found before.
  * </p>
  */
-public final class DevDoc {
+public final class DocNode {
+
+	private final DocTree _tree;
 
 	private final String _name;
 
@@ -38,22 +40,44 @@ public final class DevDoc {
 
 	private String _number = "";
 
-	private DevDoc _parent;
+	private DocNode _parent;
 
-	private final List<DevDoc> _children = new ArrayList<>();
+	private final List<DocNode> _children = new ArrayList<>();
 
-	DevDoc(String name, boolean chapter) {
+	DocNode(DocTree tree, String name, boolean chapter) {
+		_tree = tree;
 		_name = name;
 		_chapter = chapter;
 		_title = lastSegment(name);
 	}
 
 	/**
-	 * The name of the node: the path of the article file relative to {@link DevDocs#DOCS_DIR}
-	 * without {@code .md}, the path of the folder for a chapter, and the empty string for the root.
+	 * The tree this node belongs to.
+	 */
+	public DocTree getTree() {
+		return _tree;
+	}
+
+	/**
+	 * The name of the node: the path of the article file relative to the root of the tree without
+	 * {@value DocTree#DOC_SUFFIX}, the path of the folder for a chapter, and the empty string for
+	 * the root.
 	 */
 	public String getName() {
 		return _name;
+	}
+
+	/**
+	 * The folder relative links and images of the text of this node are resolved against: the
+	 * folder of the article file, for a chapter the folder of the chapter itself. Empty for the
+	 * root folder.
+	 */
+	public String getFolder() {
+		if (_chapter) {
+			return _name;
+		}
+		int separator = _name.lastIndexOf('/');
+		return separator < 0 ? "" : _name.substring(0, separator);
 	}
 
 	/**
@@ -65,31 +89,33 @@ public final class DevDoc {
 
 	/**
 	 * The title: the text of the first top-level heading of the article (for a chapter: of its
-	 * {@code index.md}), the last segment of the name if there is none.
+	 * {@value DocTree#CHAPTER_FILE}), the last segment of the name if there is none.
 	 */
 	public String getTitle() {
 		return _title;
 	}
 
 	/**
-	 * When to read the article, from its front matter; empty if it gives none.
+	 * What the article is about or when to read it, from its front matter; empty if it gives none.
 	 */
 	public String getDescription() {
 		return _description;
 	}
 
 	/**
-	 * The Markdown text without front matter; for a chapter the text of its {@code index.md},
-	 * {@code null} if it has none.
+	 * The Markdown text without front matter; for a chapter the text of its
+	 * {@value DocTree#CHAPTER_FILE}, {@code null} if it has none.
 	 */
 	public String getText() {
 		return _text;
 	}
 
 	/**
-	 * Where the file of this node comes from: the module, if it can be told, and the path of the
-	 * file on the class path, e.g. {@code tl-layout-view: META-INF/tl-docs/view-layer/tables.md}.
-	 * {@code null} for a chapter without {@value DevDocs#CHAPTER_FILE}.
+	 * Where the file of this node comes from: the module, if it can be told, and the location of the
+	 * file in its {@link DocSource}, e.g. {@code tl-layout-view: META-INF/tl-docs/view-layer/tables.md}.
+	 * {@code null} for a chapter without {@value DocTree#CHAPTER_FILE}.
+	 *
+	 * @see DocFile#location()
 	 */
 	public String getSource() {
 		if (_path == null) {
@@ -99,9 +125,10 @@ public final class DevDoc {
 	}
 
 	/**
-	 * The module the file of this node comes from: the artifact of its jar, or the folder of the
-	 * module whose class output directory holds it. {@code null} if it cannot be told, and for a
-	 * chapter without {@value DevDocs#CHAPTER_FILE}.
+	 * The module the file of this node comes from, {@code null} if it cannot be told, and for a
+	 * chapter without {@value DocTree#CHAPTER_FILE}.
+	 *
+	 * @see DocFile#module()
 	 */
 	public String getModule() {
 		return _module;
@@ -118,7 +145,7 @@ public final class DevDoc {
 	/**
 	 * The chapter this node belongs to, {@code null} for the root.
 	 */
-	public DevDoc getParent() {
+	public DocNode getParent() {
 		return _parent;
 	}
 
@@ -126,7 +153,7 @@ public final class DevDoc {
 	 * The chapters and articles of this chapter, ordered by their front matter {@code order}, then
 	 * by title. Empty for an article.
 	 */
-	public List<DevDoc> getChildren() {
+	public List<DocNode> getChildren() {
 		return Collections.unmodifiableList(_children);
 	}
 
@@ -151,7 +178,7 @@ public final class DevDoc {
 		_path = path;
 	}
 
-	void addChild(DevDoc child) {
+	void addChild(DocNode child) {
 		child._parent = this;
 		_children.add(child);
 	}
@@ -189,7 +216,7 @@ public final class DevDoc {
 
 	@Override
 	public boolean equals(Object obj) {
-		return obj instanceof DevDoc other && other._name.equals(_name);
+		return obj instanceof DocNode other && other._name.equals(_name);
 	}
 
 	@Override

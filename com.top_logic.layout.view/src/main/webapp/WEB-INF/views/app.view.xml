@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The shell of an application built from views: the app bar with the development menu and the
-	account area, the system notices, and the sidebar whose items lead to the pages. The view
+	The shell of an application built from views: the app bar with the help, the development menu
+	and the account area, the system notices, and the sidebar whose items lead to the pages. The view
 	servlet displays it unless the ViewConfig of the application names another default-view.
 	
 	An application does not copy this shell but extends it with a same-path overlay - a
@@ -24,9 +24,11 @@
 	while none of its items is shown. An item written directly into the items of the sidebar comes
 	after the system section.
 	
-	The two areas closing the app bar carry the ids dev-menu and user-menu, so that an element the
-	application adds to the trailing area of the bar is placed against them, e.g.
-	config:position="before" config:reference="user-menu".
+	The elements of the trailing area of the app bar carry the ids help, dev-menu and user-menu, so
+	that an element the application adds to it is placed against them, e.g.
+	config:position="before" config:reference="user-menu". The help button opens the help the
+	application ships under WEB-INF/help/<language>/ on the page the displayed views name with their
+	attribute help; it is shown only where there is a help.
 	
 	An application that defines its whole shell itself marks the content of its copy as a
 	replacement: <app-shell config:override="true">. Its copy then takes the place of this shell as a
@@ -137,6 +139,15 @@
 					/>
 				</children>
 				<trailing>
+					<!--
+						The help of the application, opened in a window of its own on the page that
+						describes what the user sees. Its view is shown in the title bar of a dialog
+						naming a help page as well, see the dialog-title-views of the ViewConfig.
+					-->
+					<view-ref id="help"
+						view="help-button.view.xml"
+					/>
+
 					<!--
 						The development tools - designer, UI inspector, script recorder and whatever
 						a deployed module contributes - in one menu. Each entry decides on its own

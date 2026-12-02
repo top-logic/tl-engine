@@ -25,6 +25,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.Logger;
@@ -349,7 +350,8 @@ public class InitialProcessSetup implements StartupAction {
 		try {
 			collaboration = importBPML(kb, bpml);
 		} catch (XMLStreamException | IOException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_IMPORT_FAILED__DETAILS.fill(ex.getMessage()), ex)
+			throw new TopLogicException(I18NConstants.ERROR_IMPORT_FAILED__DETAILS
+				.fill(ExceptionUtil.reasonKey(ex)), ex)
 				.initSeverity(ErrorSeverity.WARNING);
 		}
 		if (StringServices.isEmpty(collaboration.getName())) {

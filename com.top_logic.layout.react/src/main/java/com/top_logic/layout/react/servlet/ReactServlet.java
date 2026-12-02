@@ -290,8 +290,8 @@ public class ReactServlet extends TopLogicServlet {
 
 	private void handleDataDownload(HttpServletRequest request, HttpServletResponse response, HttpSession session)
 			throws IOException {
-		String controlId = request.getParameter("controlId");
-		String windowName = request.getParameter("windowName");
+		String controlId = request.getParameter(DataProvider.CONTROL_ID_PARAM);
+		String windowName = request.getParameter(DataProvider.WINDOW_NAME_PARAM);
 		if (controlId == null) {
 			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing controlId parameter.");
 			return;
@@ -309,7 +309,7 @@ public class ReactServlet extends TopLogicServlet {
 				return;
 			}
 
-			String key = request.getParameter("key");
+			String key = request.getParameter(DataProvider.KEY_PARAM);
 			BinaryData data = ((DataProvider) control).getDownloadData(key);
 			if (data == null) {
 				response.setStatus(HttpServletResponse.SC_NOT_FOUND);

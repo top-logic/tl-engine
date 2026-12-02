@@ -51,6 +51,8 @@ import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.TableDropConfig;
 import com.top_logic.layout.view.table.RowClassConfig;
 import com.top_logic.layout.view.table.RowFunction;
+import com.top_logic.layout.view.table.RowKeyConfig;
+import com.top_logic.layout.view.table.RowKeys;
 import com.top_logic.layout.view.table.RowRoleConfig;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -91,7 +93,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 * Configuration for {@link TableElement}.
 	 */
 	@TagName("table")
-	public interface Config extends AbstractTableElement.Config, RowClassConfig, RowRoleConfig {
+	public interface Config extends AbstractTableElement.Config, RowClassConfig, RowRoleConfig, RowKeyConfig {
 
 		/** Access to the default methods of this interface for the configuration proxy. */
 		Lookup LOOKUP = MethodHandles.lookup();
@@ -280,6 +282,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	/** The compiled {@link Config#getRowRole() row role function}. */
 	private final RowFunction<ValueColor> _rowRole;
 
+	/** The compiled {@link Config#getRowKey() row key function}. */
+	private final RowFunction<Object> _rowKey;
+
 	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
 	private final List<DeclaredDrop> _drops;
 
@@ -297,6 +302,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		}
 		_rowClass = RowFunction.rowClass(config);
 		_rowRole = RowFunction.rowRole(config);
+		_rowKey = RowFunction.rowKey(config);
 		_drops = compileDrops(context, config.getDrops(), dropConfig -> dropConfig.getTarget().signature());
 		checkRowEdit(context, _drops);
 	}
@@ -327,8 +333,14 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 
 		// Refresh the rows when observed objects change or an input channel changes.
 		QueryExecutor rowsExecutor = _rowsExecutor;
+		Function<Object, Object> rowKey = _rowKey.bind(inputChannels);
+		ViewChannel selection =
+			rowKey != null && _config.getSelection() != null ? context.resolveChannel(_config.getSelection()) : null;
 		Runnable refresh = () -> {
 			refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels));
+			if (selection != null) {
+				RowKeys.follow(selection, table.source().elements(), rowKey);
+			}
 			control.refreshData();
 			if (table.selectionBinding() != null) {
 				table.selectionBinding().rowsRefreshed();

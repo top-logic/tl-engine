@@ -1197,6 +1197,31 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	/**
+	 * The {@link SSEUpdateQueue} of the browser window that displays the given sub-session.
+	 *
+	 * <p>
+	 * The way to the display of the window a request or a script works for, e.g. to ask what the
+	 * window shows (see {@link SSEUpdateQueue#displayedValue(String)}): a command of a window is
+	 * executed in the sub-session of that window.
+	 * </p>
+	 *
+	 * @param subSession
+	 *        The sub-session of the current work, a window's sub-session itself or one derived from
+	 *        it, see {@link #windowSubSession(TLSubSessionContext)}. May be {@code null}.
+	 * @return The queue, {@code null} if no window displays the sub-session.
+	 *
+	 * @see #registryDisplaying(TLSubSessionContext)
+	 */
+	public static SSEUpdateQueue queueDisplaying(TLSubSessionContext subSession) {
+		ReactWindowRegistry registry = registryDisplaying(subSession);
+		if (registry == null) {
+			return null;
+		}
+		String windowName = registry.windowDisplaying(subSession);
+		return windowName == null ? null : registry.getQueue(windowName);
+	}
+
+	/**
 	 * The name of the window of this registry that displays the given sub-session, or {@code null}
 	 * if none does.
 	 *

@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+/** An end of a scroll strip: `start` is the left end, `end` the right one. */
+export type StripEdge = 'start' | 'end';
+
+/** The left end of a scroll strip, see {@link StripEdge}. */
+export const EDGE_START: StripEdge = 'start';
+
+/** The right end of a scroll strip, see {@link StripEdge}. */
+export const EDGE_END: StripEdge = 'end';
+
+/**
+ * The share of the visible width one {@link ScrollStrip.scrollPage} moves: about one strip width,
+ * keeping a part of the previous view for orientation.
+ */
+export const PAGE_FRACTION = 0.8;
+
 /**
  * The width (px) of one line a mouse wheel reports its turn in ({@link WheelEvent.DOM_DELTA_LINE},
  * e.g. in Firefox), see {@link wheelScrollDelta}.
@@ -29,6 +44,21 @@ export interface StripExtent {
   /** Right edge, measured from the start of the content. */
   end: number;
 }
+
+/**
+ * The widths (px) at the ends of the visible part of a strip that elements laid over the strip
+ * cover, e.g. its scroll buttons; 0 at an end without such an element.
+ */
+export interface StripInsets {
+  /** The covered width at the left end. */
+  start: number;
+
+  /** The covered width at the right end. */
+  end: number;
+}
+
+/** No end of the strip is covered. */
+export const NO_INSETS: StripInsets = { start: 0, end: 0 };
 
 /** Whether and in which directions content of a strip is hidden. */
 export interface StripOverflow {
@@ -65,16 +95,27 @@ export function stripOverflow(g: StripGeometry): StripOverflow {
  * The scroll offset showing the element with the given extent completely, moving as little as
  * possible: the current offset for an element already in view, otherwise the offset putting the
  * element at the edge it was hidden behind. An element wider than the strip is shown from its start.
+ *
+ * <p>The part of the strip the given insets cover does not count as visible: an element under an
+ * overlay at an end is moved out from under it. At an end of the scroll range the element goes as
+ * far as the range allows; an overlay showing that more content follows is gone there.</p>
  */
-export function revealScrollLeft(g: StripGeometry, extent: StripExtent): number {
-  const visibleEnd = g.scrollLeft + g.clientWidth;
-  if (extent.start < g.scrollLeft - EPSILON || extent.end - extent.start > g.clientWidth) {
-    return clamp(g, extent.start);
+export function revealScrollLeft(g: StripGeometry, extent: StripExtent, insets: StripInsets = NO_INSETS): number {
+  const visibleStart = g.scrollLeft + insets.start;
+  const visibleEnd = g.scrollLeft + g.clientWidth - insets.end;
+  if (extent.start < visibleStart - EPSILON || extent.end - extent.start > visibleEnd - visibleStart) {
+    return clamp(g, extent.start - insets.start);
   }
   if (extent.end > visibleEnd + EPSILON) {
-    return clamp(g, extent.end - g.clientWidth);
+    return clamp(g, extent.end - g.clientWidth + insets.end);
   }
   return g.scrollLeft;
+}
+
+/** The scroll offset one page towards the given edge, see {@link PAGE_FRACTION}. */
+export function pageScrollLeft(g: StripGeometry, edge: StripEdge): number {
+  const step = g.clientWidth * PAGE_FRACTION;
+  return clamp(g, g.scrollLeft + (edge === EDGE_START ? -step : step));
 }
 
 /** What {@link wheelScrollDelta} reads from a wheel event. */
@@ -180,6 +221,12 @@ export interface ScrollStripOptions {
 
   /** Finds the element to keep in view inside the strip element, or none. */
   target?: (list: HTMLElement) => Element | null;
+
+  /**
+   * The widths the elements laid over the ends of the strip element currently cover (its scroll
+   * buttons); a reveal keeps the element clear of them. None by default.
+   */
+  insets?: (list: HTMLElement) => StripInsets;
 }
 
 /** The result of {@link useScrollStrip}. */
@@ -187,7 +234,13 @@ export interface ScrollStrip extends StripOverflow {
   /** The ref to put on the horizontally scrolling element. */
   listRef: (element: HTMLElement | null) => void;
 
-  /** Scrolls the strip, and only the strip, so that the given element in it is fully visible. */
+  /** Scrolls the strip by one page towards the given edge (animated). */
+  scrollPage: (edge: StripEdge) => void;
+
+  /**
+   * Scrolls the strip, and only the strip, so that the given element in it is fully visible and not
+   * covered by an overlay at an end ({@link ScrollStripOptions.insets}).
+   */
   reveal: (element: Element, smooth?: boolean) => void;
 }
 
@@ -198,7 +251,8 @@ const NO_OVERFLOW: StripOverflow = { overflows: false, canScrollStart: false, ca
  *
  * <p>Tracks whether and in which directions content is hidden ({@link StripOverflow}), through the
  * scroll events of the scrolling element and a resize observer on it and its children; the tab
- * strip marks the edges with hidden content from it.</p>
+ * strip shows a scroll button over each end with hidden content from it, and
+ * {@link ScrollStrip.scrollPage} scrolls by one page.</p>
  *
  * <p>Keeps the element given by {@link ScrollStripOptions.target} in view: on mount, whenever
  * {@link ScrollStripOptions.revealKey} changes, and whenever the space or the content of the strip
@@ -211,11 +265,13 @@ const NO_OVERFLOW: StripOverflow = { overflows: false, canScrollStart: false, ca
  * <p>The mouse wheel scrolls the strip sideways while its content overflows
  * ({@link useWheelScroll}).</p>
  */
-export function useScrollStrip({ revealKey, target }: ScrollStripOptions = {}): ScrollStrip {
+export function useScrollStrip({ revealKey, target, insets }: ScrollStripOptions = {}): ScrollStrip {
   const [list, setList] = useState<HTMLElement | null>(null);
   const [overflow, setOverflow] = useState<StripOverflow>(NO_OVERFLOW);
   const targetRef = useRef(target);
   targetRef.current = target;
+  const insetsRef = useRef(insets);
+  insetsRef.current = insets;
   useWheelScroll(list);
 
   const update = useCallback((element: HTMLElement) => {
@@ -229,7 +285,8 @@ export function useScrollStrip({ revealKey, target }: ScrollStripOptions = {}): 
     if (!list || !list.contains(element)) {
       return;
     }
-    scrollStripTo(list, revealScrollLeft(geometryOf(list), extentOf(list, element)), smooth);
+    const covered = insetsRef.current?.(list) ?? NO_INSETS;
+    scrollStripTo(list, revealScrollLeft(geometryOf(list), extentOf(list, element), covered), smooth);
     update(list);
   }, [list, update]);
 
@@ -286,5 +343,11 @@ export function useScrollStrip({ revealKey, target }: ScrollStripOptions = {}): 
     revealed.current = true;
   }, [list, revealKey, revealTarget]);
 
-  return { ...overflow, listRef: setList, reveal };
+  const scrollPage = useCallback((edge: StripEdge) => {
+    if (list) {
+      scrollStripTo(list, pageScrollLeft(geometryOf(list), edge), true);
+    }
+  }, [list]);
+
+  return { ...overflow, listRef: setList, scrollPage, reveal };
 }

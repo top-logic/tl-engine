@@ -3,8 +3,8 @@
    unten und text-primary, kein Fettdruck — nichts springt beim Wechsel. Den Fokusring liefert base.css.
    Ein Reiter ist size-bar hoch, so hoch wie die Toolbar (docs/skalen.md „Leisten und Hilfe“).
    Das Panel ist eine Flex-Spalte, damit füllende Kinder (die virtualisierte Tabelle) ihre Höhe bekommen.
-   Überlauf: die Reiterreihe scrollt in sich, nie ein Vorfahr; ein weicher Ausblendverlauf an dem Rand, an dem es
-   weitergeht, zeigt die verdeckten Reiter an (Vertrag „Überlauf“). */
+   Überlauf: die Reiterreihe scrollt in sich, nie ein Vorfahr; ein Scrollknopf über dem Rand, an dem es weitergeht,
+   zeigt die verdeckten Reiter an (Vertrag „Überlauf“). */
 
 .tl-tabs {
   display: flex;
@@ -14,8 +14,10 @@
 }
 .tl-tabs[hidden] { display: none; }
 
-/* Die Leiste um die Reiterreihe. Sie trägt die Linie, damit die Linie stehen bleibt, während die Reiter scrollen. */
+/* Die Leiste um die Reiterreihe. Sie trägt die Linie, damit die Linie stehen bleibt, während die Reiter scrollen, und
+   ist der Bezug der Scrollknöpfe über ihren Enden. */
 .tl-tabs__strip {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -38,22 +40,21 @@
 }
 .tl-tabs__list[hidden] { display: none; }
 
-/* Verdeckte Reiter: an dem Rand, an dem es weitergeht (data-tl-more-start, data-tl-more-end; das TSX setzt sie aus
-   der Scrollposition), blendet die Reiterreihe über space-lg weich aus. Eine Maske, keine Fläche darüber: sie nimmt
-   nur die Deckkraft und liegt so auf jedem Grund richtig. Die deckende Farbe der Maske ist currentColor — für die
-   Maske zählt nur ihre Deckkraft. Sie wirkt nur auf das Gezeichnete: Wischen und Tippen treffen die Reiter darunter. */
-.tl-tabs__list[data-tl-more-start] {
-  mask-image: linear-gradient(to right, transparent, currentColor var(--tl-space-lg));
+/* Die Scrollknöpfe liegen über den Enden der Reiterreihe und nehmen keinen Platz; ein Knopf darf einen
+   herausgescrollten Reiter teilweise verdecken. Da ist ein Knopf nur, solange in seiner Richtung Reiter verdeckt sind
+   (sonst hidden, das TSX setzt es aus der Scrollposition): am Anschlag gibt er den ersten bzw. letzten Reiter frei.
+   Die Fläche ist der Knopf über einer Fläche (tl-overlay__action, Vertrag Overlay), damit er über den Reitern als
+   eigenes Element erkennbar ist; hier nur die Lage: senkrecht in der Mitte der Leiste, waagerecht mit dem Außenabstand
+   von tl-overlay__action am Rand. */
+.tl-tabs__strip > .tl-tabs__scroll {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  height: fit-content;
+  margin-block: auto;
 }
-
-.tl-tabs__list[data-tl-more-end] {
-  mask-image: linear-gradient(to left, transparent, currentColor var(--tl-space-lg));
-}
-
-.tl-tabs__list[data-tl-more-start][data-tl-more-end] {
-  mask-image: linear-gradient(to right, transparent, currentColor var(--tl-space-lg),
-    currentColor calc(100% - var(--tl-space-lg)), transparent);
-}
+.tl-tabs__scroll[data-tl-edge="start"] { left: 0; }
+.tl-tabs__scroll[data-tl-edge="end"] { right: 0; }
 
 /* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */
 :where(.tl-tabs__tab) { font: inherit; }

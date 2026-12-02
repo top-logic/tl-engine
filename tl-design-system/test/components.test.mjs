@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ratio, AA_TEXT, AA_NON_TEXT } from '../tools/lib/contrast.mjs';
 import { resolve } from '../tools/resolve.mjs';
-import { readGenerated, componentCssFiles, declarationsOf } from './lib/component.mjs';
+import { readGenerated, componentCssFiles, declarationsOf, missingInContract } from './lib/component.mjs';
 import { declarations } from '../tools/lib/css.mjs';
 
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
@@ -425,7 +425,7 @@ test('Toolbar, Tabs, Breadcrumb lesen nur Tokens und kennen keine Zustandsklasse
 });
 
 // Ticket #29983: Reiter breiter als ihr Behälter scrollen in der Reiterreihe, nicht im Vorfahren; die Linie gehört der
-// Leiste, damit sie beim Scrollen stehen bleibt. Ticket #30630: keine Scrollknöpfe, ein Ausblendverlauf am Rand.
+// Leiste, damit sie beim Scrollen stehen bleibt.
 test('Tabs: die Reiterreihe scrollt in sich, die Leiste trägt die Linie', () => {
   const tabs = readGenerated('tabs', 'tabs.css');
   const list = declarationsOf(tabs, '.tl-tabs__list');
@@ -437,22 +437,25 @@ test('Tabs: die Reiterreihe scrollt in sich, die Leiste trägt die Linie', () =>
   const strip = declarationsOf(tabs, '.tl-tabs__strip') ?? '';
   assert.match(strip, /min-width:\s*0/);
   assert.match(strip, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
-  assert.ok(!tabs.includes('tl-tabs__scroll'), 'keine Scrollknöpfe');
   // Die Reiterreihe schneidet: ein Ring außen wäre abgeschnitten.
   assert.match(declarationsOf(tabs, '.tl-tabs__tab:focus-visible') ?? '', /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
 });
 
-// Ticket #30630: dass weitere Reiter folgen, zeigt ein weicher Ausblendverlauf an dem Rand, an dem es weitergeht.
-test('Tabs: verdeckte Reiter blenden am Rand aus, an dem es weitergeht', () => {
+// Ticket #30630: dass weitere Reiter folgen, zeigt ein Scrollknopf über dem Rand, an dem es weitergeht; er nimmt keinen
+// Platz und verschwindet am Anschlag (hidden).
+test('Tabs: die Scrollknöpfe liegen über den Enden der Reiterreihe', () => {
   const tabs = readGenerated('tabs', 'tabs.css');
-  const regel = (sel) => (declarationsOf(tabs, sel) ?? '').replace(/\s+/g, ' ').trim();
-  const verlauf = (rand) => `linear-gradient(to ${rand}, transparent, currentColor var(--tl-space-lg))`;
-  assert.equal(regel('.tl-tabs__list[data-tl-more-start]'), `mask-image: ${verlauf('right')};`);
-  assert.equal(regel('.tl-tabs__list[data-tl-more-end]'), `mask-image: ${verlauf('left')};`);
-  assert.equal(regel('.tl-tabs__list[data-tl-more-start][data-tl-more-end]'), 'mask-image: linear-gradient(to right, '
-    + 'transparent, currentColor var(--tl-space-lg), currentColor calc(100% - var(--tl-space-lg)), transparent);');
-  // Ohne Überlauf keine Maske.
-  assert.doesNotMatch(declarationsOf(tabs, '.tl-tabs__list') ?? '', /mask/);
+  assert.match(declarationsOf(tabs, '.tl-tabs__strip') ?? '', /position:\s*relative/);
+  const knopf = declarationsOf(tabs, '.tl-tabs__strip > .tl-tabs__scroll') ?? '';
+  assert.match(knopf, /position:\s*absolute/);
+  assert.match(knopf, /margin-block:\s*auto/);
+  assert.doesNotMatch(knopf, /flex-shrink/);
+  assert.match(declarationsOf(tabs, '.tl-tabs__scroll[data-tl-edge="start"]') ?? '', /left:\s*0/);
+  assert.match(declarationsOf(tabs, '.tl-tabs__scroll[data-tl-edge="end"]') ?? '', /right:\s*0/);
+  // Die Fläche ist der Knopf über einer Fläche des Overlays; die Leiste malt keine eigene und blendet nichts aus.
+  assert.doesNotMatch(tabs, /mask|--tl-surface-overlay|--tl-shadow/);
+  const md = readFileSync(new URL('../src/components/tabs/tabs.contract.md', import.meta.url), 'utf8');
+  assert.deepEqual(missingInContract(md, ['tl-overlay__action tl-tabs__scroll']), []);
 });
 
 // Entscheidung 07.10. (Hendrik): Zeigen und Drücken des Auf-/Zuklappers sind der durchscheinende Schleier,

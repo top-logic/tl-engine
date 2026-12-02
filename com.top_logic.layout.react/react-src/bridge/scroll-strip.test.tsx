@@ -1,9 +1,14 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { WHEEL_LINE_WIDTH, revealScrollLeft, stripOverflow, wheelScrollDelta } from './scroll-strip';
-import { MORE_END_ATTR, MORE_START_ATTR, TabStrip } from './TabStrip';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  EDGE_END, EDGE_START, PAGE_FRACTION, WHEEL_LINE_WIDTH, pageScrollLeft, revealScrollLeft, stripOverflow, wheelScrollDelta,
+} from './scroll-strip';
+import { TabStrip } from './TabStrip';
+
+// The labels as given: no server to translate them.
+vi.mock('./i18n', () => ({ useI18N: (keys: Record<string, string>) => keys }));
 
 declare global {
   // eslint-disable-next-line no-var
@@ -60,6 +65,46 @@ describe('revealScrollLeft', () => {
     expect(revealScrollLeft(g, { start: 900, end: 1000 })).toBe(700);
     expect(revealScrollLeft({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 }, { start: 0, end: 100 })).toBe(0);
   });
+
+  describe('with ends covered by overlays', () => {
+    const insets = { start: 30, end: 20 };
+
+    it('keeps an element clear of the overlays in view', () => {
+      expect(revealScrollLeft(g, { start: 230, end: 330 }, insets)).toBe(200);
+      expect(revealScrollLeft(g, { start: 380, end: 480 }, insets)).toBe(200);
+    });
+
+    it('moves an element out from under an overlay', () => {
+      // Under the start overlay (200..230).
+      expect(revealScrollLeft(g, { start: 210, end: 310 }, insets)).toBe(180);
+      // Under the end overlay (480..500).
+      expect(revealScrollLeft(g, { start: 400, end: 490 }, insets)).toBe(210);
+    });
+
+    it('moves a hidden element next to the overlay of the edge it was hidden behind', () => {
+      expect(revealScrollLeft(g, { start: 50, end: 150 }, insets)).toBe(20);
+      expect(revealScrollLeft(g, { start: 600, end: 700 }, insets)).toBe(420);
+    });
+
+    it('goes no further than the scroll range at an end', () => {
+      expect(revealScrollLeft(g, { start: 0, end: 100 }, insets)).toBe(0);
+      expect(revealScrollLeft(g, { start: 900, end: 1000 }, insets)).toBe(700);
+    });
+  });
+});
+
+describe('pageScrollLeft', () => {
+  const g = { scrollLeft: 500, clientWidth: 400, scrollWidth: 1500 };
+
+  it('moves by a share of the visible width', () => {
+    expect(pageScrollLeft(g, EDGE_END)).toBe(500 + 400 * PAGE_FRACTION);
+    expect(pageScrollLeft(g, EDGE_START)).toBe(500 - 400 * PAGE_FRACTION);
+  });
+
+  it('stops at the ends', () => {
+    expect(pageScrollLeft({ ...g, scrollLeft: 50 }, EDGE_START)).toBe(0);
+    expect(pageScrollLeft({ ...g, scrollLeft: 1000 }, EDGE_END)).toBe(1100);
+  });
 });
 
 describe('wheelScrollDelta', () => {
@@ -93,10 +138,17 @@ describe('wheelScrollDelta', () => {
 
 /**
  * A layout for jsdom, which has none: the tab list is as wide as the strip, {@link stripWidth}. Each
- * tab is {@link TAB_WIDTH} wide, side by side from the start of the list.
+ * tab is {@link TAB_WIDTH} wide, side by side from the start of the list. A scroll button not hidden
+ * lies over its end of the list, {@link BUTTON_GAP} from the edge and {@link BUTTON_WIDTH} wide; it
+ * takes no width of the list.
  */
 const STRIP_WIDTH = 250;
 const TAB_WIDTH = 100;
+const BUTTON_GAP = 4;
+const BUTTON_WIDTH = 24;
+
+/** The width a shown scroll button covers at its end of the list. */
+const COVERED = BUTTON_GAP + BUTTON_WIDTH;
 
 /** The current width of the strip; a test changes it to imitate a resize of the container. */
 let stripWidth = STRIP_WIDTH;
@@ -138,6 +190,7 @@ function resized(element: Element): void {
 
 const scrollOffsets = new WeakMap<Element, number>();
 const isList = (e: Element) => e.getAttribute('role') === 'tablist';
+const edgeOf = (e: Element) => e.getAttribute('data-tl-edge');
 const tabsOf = (list: Element) => list.querySelectorAll('[role="tab"]').length;
 
 /** The width of a tab list: the whole strip. */
@@ -174,6 +227,9 @@ beforeAll(() => {
       let width = 0;
       if (isList(this)) {
         width = listWidthOf();
+      } else if (edgeOf(this) && !(this as HTMLElement).hidden) {
+        left = edgeOf(this) === EDGE_START ? BUTTON_GAP : listWidthOf() - COVERED;
+        width = BUTTON_WIDTH;
       } else if (this.getAttribute('role') === 'tab') {
         const list = this.parentElement!;
         left = Array.from(list.children).indexOf(this) * TAB_WIDTH - list.scrollLeft;
@@ -218,14 +274,19 @@ describe('TabStrip', () => {
   }
 
   const list = () => container.querySelector<HTMLElement>('[role="tablist"]')!;
-  /** The edges the tab list marks as fading out, because tabs are hidden behind them. */
-  const more = () => [MORE_START_ATTR, MORE_END_ATTR].filter(attr => list().hasAttribute(attr));
+  const scrollButton = (edge: string) => container.querySelector<HTMLElement>(`[data-tl-edge="${edge}"]`)!;
+  /** The edges with a scroll button shown over them, because tabs are hidden behind them. */
+  const shown = () => [EDGE_START, EDGE_END].filter(edge => !scrollButton(edge).hidden);
+  /** Presses the scroll button of the given edge. */
+  const press = (edge: string) => act(() => scrollButton(edge).querySelector('button')!.click());
 
-  /** Whether the selected tab lies completely inside the visible part of the list. */
+  /** Whether the selected tab lies completely inside the visible part of the list, clear of the scroll buttons. */
   function selectedFullyVisible(): boolean {
     const tab = list().querySelector('[aria-selected="true"]')!.getBoundingClientRect();
     const box = list().getBoundingClientRect();
-    return tab.left >= box.left && tab.right <= box.right;
+    const start = scrollButton(EDGE_START).hidden ? box.left : scrollButton(EDGE_START).getBoundingClientRect().right;
+    const end = scrollButton(EDGE_END).hidden ? box.right : scrollButton(EDGE_END).getBoundingClientRect().left;
+    return tab.left >= start && tab.right <= end;
   }
 
   afterEach(() => {
@@ -235,44 +296,72 @@ describe('TabStrip', () => {
     stripWidth = STRIP_WIDTH;
   });
 
-  it('has no scroll buttons and marks no edge while the tabs fit', () => {
+  it('shows no scroll button while the tabs fit', () => {
     mount();
     render(2, 't1');
-    expect(container.querySelectorAll('button:not([role="tab"])')).toHaveLength(0);
-    expect(more()).toEqual([]);
+    expect(shown()).toEqual([]);
     expect(list().clientWidth).toBe(STRIP_WIDTH);
     expect(list().scrollLeft).toBe(0);
   });
 
-  it('marks the edges with hidden tabs as the list scrolls, without scroll buttons', () => {
+  it('shows a button only over an end with hidden tabs, without narrowing the list', () => {
     mount();
     render(6, 't0');
     const max = 600 - STRIP_WIDTH;
-    expect(container.querySelectorAll('button:not([role="tab"])')).toHaveLength(0);
+    // At the start only the end button: the first tab is free.
+    expect(shown()).toEqual([EDGE_END]);
     expect(list().clientWidth).toBe(STRIP_WIDTH);
-    // At the start only the end fades out.
-    expect(more()).toEqual([MORE_END_ATTR]);
 
-    // In the middle both edges.
+    // In the middle both.
     act(() => { list().scrollLeft = 150; });
-    expect(more()).toEqual([MORE_START_ATTR, MORE_END_ATTR]);
+    expect(shown()).toEqual([EDGE_START, EDGE_END]);
+    expect(list().clientWidth).toBe(STRIP_WIDTH);
 
-    // At the end only the start.
+    // At the end only the start button: the last tab is free.
     act(() => { list().scrollLeft = max; });
-    expect(more()).toEqual([MORE_START_ATTR]);
+    expect(shown()).toEqual([EDGE_START]);
 
-    // Back at the start.
     act(() => { list().scrollLeft = 0; });
-    expect(more()).toEqual([MORE_END_ATTR]);
+    expect(shown()).toEqual([EDGE_END]);
   });
 
-  it('marks no edge any more when the tabs fit again', () => {
+  it('labels the buttons and keeps them out of the tab order', () => {
     mount();
     render(6, 't0');
-    expect(more()).toEqual([MORE_END_ATTR]);
+    const button = scrollButton(EDGE_END).querySelector('button')!;
+    expect(button.getAttribute('aria-label')).toBe('Show next tabs');
+    expect(button.tabIndex).toBe(-1);
+    expect(scrollButton(EDGE_START).querySelector('button')!.getAttribute('aria-label')).toBe('Show previous tabs');
+  });
+
+  it('pages to both ends, the button of a reached end disappearing', () => {
+    mount();
+    render(6, 't0');
+    const max = 600 - STRIP_WIDTH;
+
+    press(EDGE_END);
+    expect(list().scrollLeft).toBeCloseTo(STRIP_WIDTH * PAGE_FRACTION);
+    expect(shown()).toEqual([EDGE_START, EDGE_END]);
+    press(EDGE_END);
+    expect(list().scrollLeft).toBe(max);
+    expect(shown()).toEqual([EDGE_START]);
+    expect(list().clientWidth).toBe(STRIP_WIDTH);
+
+    press(EDGE_START);
+    expect(list().scrollLeft).toBeCloseTo(max - STRIP_WIDTH * PAGE_FRACTION);
+    expect(shown()).toEqual([EDGE_START, EDGE_END]);
+    press(EDGE_START);
+    expect(list().scrollLeft).toBe(0);
+    expect(shown()).toEqual([EDGE_END]);
+  });
+
+  it('hides the buttons when the tabs fit again', () => {
+    mount();
+    render(6, 't0');
+    expect(shown()).toEqual([EDGE_END]);
     stripWidth = 600;
     resized(list());
-    expect(more()).toEqual([]);
+    expect(shown()).toEqual([]);
   });
 
   it('reveals the last tab completely when the overflow starts with it selected', () => {
@@ -280,28 +369,29 @@ describe('TabStrip', () => {
     render(6, 't5');
     expect(selectedFullyVisible()).toBe(true);
     expect(list().scrollLeft).toBe(600 - STRIP_WIDTH);
-    expect(more()).toEqual([MORE_START_ATTR]);
+    expect(shown()).toEqual([EDGE_START]);
   });
 
-  it('keeps the selected tab in view by scrolling the list only', () => {
+  it('keeps the selected tab in view and clear of the buttons by scrolling the list only', () => {
     mount();
     render(6, 't0');
     expect(list().scrollLeft).toBe(0);
 
-    // Tab 4 (400..500) is hidden behind the end: it moves to the end edge.
+    // Tab 4 (400..500) is hidden behind the end: it moves next to the end button.
     render(6, 't4');
-    expect(list().scrollLeft).toBe(500 - STRIP_WIDTH);
+    expect(list().scrollLeft).toBe(500 - STRIP_WIDTH + COVERED);
     expect(selectedFullyVisible()).toBe(true);
-    expect(more()).toEqual([MORE_START_ATTR, MORE_END_ATTR]);
+    expect(shown()).toEqual([EDGE_START, EDGE_END]);
 
-    // Tab 3 (300..400) is in view: nothing moves.
+    // Tab 3 (300..400) lies partly under the start button: it moves next to it.
     render(6, 't3');
-    expect(list().scrollLeft).toBe(500 - STRIP_WIDTH);
+    expect(list().scrollLeft).toBe(300 - COVERED);
+    expect(selectedFullyVisible()).toBe(true);
 
     render(6, 't5');
     expect(list().scrollLeft).toBe(600 - STRIP_WIDTH);
     expect(selectedFullyVisible()).toBe(true);
-    expect(more()).toEqual([MORE_START_ATTR]);
+    expect(shown()).toEqual([EDGE_START]);
   });
 
   /** Turns the mouse wheel over the tab list; whether the list took the event (cancelled it). */
@@ -316,14 +406,14 @@ describe('TabStrip', () => {
     render(6, 't0');
     expect(wheel({ deltaY: 50 })).toBe(true);
     expect(list().scrollLeft).toBe(50);
-    expect(more()).toEqual([MORE_START_ATTR, MORE_END_ATTR]);
+    expect(shown()).toEqual([EDGE_START, EDGE_END]);
 
     expect(wheel({ deltaY: 2, deltaMode: WheelEvent.DOM_DELTA_LINE })).toBe(true);
     expect(list().scrollLeft).toBe(50 + 2 * WHEEL_LINE_WIDTH);
 
     expect(wheel({ deltaY: -1, deltaMode: WheelEvent.DOM_DELTA_PAGE })).toBe(true);
     expect(list().scrollLeft).toBe(0);
-    expect(more()).toEqual([MORE_END_ATTR]);
+    expect(shown()).toEqual([EDGE_END]);
   });
 
   it('takes the wheel at the ends of overflowing tabs, without scrolling past them', () => {
@@ -337,7 +427,7 @@ describe('TabStrip', () => {
     expect(list().scrollLeft).toBe(max);
     expect(wheel({ deltaY: 40 })).toBe(true);
     expect(list().scrollLeft).toBe(max);
-    expect(more()).toEqual([MORE_START_ATTR]);
+    expect(shown()).toEqual([EDGE_START]);
   });
 
   it('leaves the wheel to the browser while the tabs fit', () => {
@@ -362,7 +452,7 @@ describe('TabStrip', () => {
     stripWidth = 230;
     resized(list());
     expect(list().scrollLeft).toBe(0);
-    expect(more()).toEqual([MORE_END_ATTR]);
+    expect(shown()).toEqual([EDGE_END]);
   });
 
   it('reveals the selected tab again when a tab changes its size', () => {
@@ -370,6 +460,8 @@ describe('TabStrip', () => {
     render(6, 't1');
     act(() => { list().scrollLeft = 300; });
     resized(list().children[3]);
-    expect(list().scrollLeft).toBe(TAB_WIDTH);
+    // Clear of the start button, which stays: tabs remain hidden before.
+    expect(list().scrollLeft).toBe(TAB_WIDTH - COVERED);
+    expect(shown()).toEqual([EDGE_START, EDGE_END]);
   });
 });

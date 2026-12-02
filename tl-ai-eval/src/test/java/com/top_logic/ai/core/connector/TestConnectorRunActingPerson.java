@@ -27,11 +27,11 @@ import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
+import com.top_logic.ai.core.execution.WaitingRun;
 import com.top_logic.ai.core.interaction.Answer;
 import com.top_logic.ai.core.interaction.Interactions;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
-import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
@@ -82,33 +82,55 @@ public class TestConnectorRunActingPerson extends BasicTestCase {
 		assertEquals(Set.of(Optional.of(root)), Set.copyOf(ACTING));
 	}
 
-	/** Once the account of the person is locked, the run acts for nobody. */
+	/**
+	 * Once the account of the person is locked, the run acts for nobody, and her answer to a request
+	 * of the run is refused.
+	 *
+	 * <p>
+	 * The model locks the account in its second call, after the person answered the first question,
+	 * and asks a second question. The lock is made on the thread of the run, so that it is in place
+	 * before the run reads the acting person again.
+	 * </p>
+	 */
 	public void testALockedPersonIsNoActingPersonAnyMore() throws Exception {
 		Person person = TestPerson.createPerson("connector-acting-" + UUID.randomUUID());
 		ScriptedProvider.install((request, turn) -> {
+			if (turn == 1) {
+				setLocked(person, true);
+			}
 			ACTING.add(Optional.ofNullable(ActingPerson.handOver()));
-			if (last(request) instanceof ToolResultMessage) {
+			if (turn >= 2) {
 				return Reply.text("Thanks.");
 			}
 			return Reply.of(new ToolCall("call-ask-" + UUID.randomUUID(), "askUser",
 				"{\"question\": \"Which project?\", \"header\": \"Clarify\", \"type\": \"text\"}"));
 		});
 		RecordingListener listener = new RecordingListener();
-		ConnectorRun.start(new ConnectorRun.Request("test-chat", person, "Eval_Connector", null,
+		ConnectorRun run = ConnectorRun.start(new ConnectorRun.Request("test-chat", person, "Eval_Connector", null,
 			"locked-" + UUID.randomUUID(), "Open the project."), listener);
-		ConnectorRun.WaitingRequest asked = listener.nextWaiting();
+		try {
+			ConnectorRun.WaitingRequest first = listener.nextWaiting();
+			assertTrue(Interactions.answer(first.requestId(), person, new Answer.Reply("Alpha", null)));
 
+			ConnectorRun.WaitingRequest second = listener.nextWaiting();
+			assertFalse("A locked account answers nothing.",
+				Interactions.answer(second.requestId(), person, new Answer.Reply("Beta", null)));
+			assertTrue("The request still waits.", WaitingRun.isPendingFor(person, second.requestId()));
+			assertEquals("Before the lock the run acts for the person, after it for nobody.",
+				List.of(Optional.of(person), Optional.empty()), List.copyOf(ACTING));
+		} finally {
+			assertTrue(run.stop(PersonManager.getManager().getRoot()));
+			assertEquals(ExecutionStatus.CANCELLED, listener.outcome().status());
+		}
+	}
+
+	private static void setLocked(Person account, boolean locked) {
 		ThreadContext.inSystemContext(TestConnectorRunActingPerson.class, () -> {
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				person.setLocked(true);
+				account.setLocked(locked);
 				tx.commit();
 			}
 		});
-		assertTrue(Interactions.answer(asked.requestId(), person, new Answer.Reply("Alpha", null)));
-
-		assertEquals(ExecutionStatus.COMPLETE, listener.outcome().status());
-		assertEquals("Before the lock the run acts for the person, after it for nobody.",
-			List.of(Optional.of(person), Optional.empty()), List.copyOf(ACTING));
 	}
 
 	/** The lead spawns, waits, and reports; the subagent answers its task at once. */
@@ -126,10 +148,6 @@ public class TestConnectorRunActingPerson extends BasicTestCase {
 			default:
 				return Reply.of(new TextContent("The subagent reported back."));
 		}
-	}
-
-	private static Object last(ProviderRequest request) {
-		return request.messages().get(request.messages().size() - 1);
 	}
 
 	/** The suite, on the services a run passes through and the model-based security of the runs. */

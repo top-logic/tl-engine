@@ -539,9 +539,12 @@
 				>
 					<annotations>
 						<delete-protected/>
-						<!-- Changed only by an administrator: the write grant in tl.accounts.config.xml. -->
+						<!--
+							Changed only by an administrator: the write grant in tl.accounts.config.xml.
+							The field shows on an agent account and on an account that has a value.
+						-->
 						<dynamic-visibility>
-							<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.AdministrativeAttributeModeSelector"/>
+							<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.ResponsiblePersonModeSelector"/>
 						</dynamic-visibility>
 						<constraints>
 							<constraint class="com.top_logic.knowledge.wrap.person.ResponsiblePersonConstraint"/>

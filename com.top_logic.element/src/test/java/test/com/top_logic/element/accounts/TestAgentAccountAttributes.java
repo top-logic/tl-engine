@@ -18,23 +18,31 @@ import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.meta.form.AttributeFormContext;
+import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.I18NConstants;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ResPrefix;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DynamicVisibility;
+import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.util.TLContextManager;
 
 /**
  * Test of the mark {@link Person#isAgentAccount()} and the responsible person of an account: only
  * an administrator writes them, an agent account is no administrator, only an agent account has a
- * responsible person, and the responsible person is no agent account.
+ * responsible person, the responsible person is no agent account, and a form shows the field of the
+ * responsible person where the account can have one.
  */
 public class TestAgentAccountAttributes extends BasicTestCase {
 
@@ -178,6 +186,53 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 			tx.commit();
 		}
 		assertFalse(_agent.isAgentAccount());
+	}
+
+	/**
+	 * The field of the responsible person shows on an agent account and is hidden on another
+	 * account, so that a form does not offer a value that the model check refuses. Only an
+	 * administrator changes it.
+	 */
+	public void testTheResponsiblePersonShowsOnAnAgentAccount() {
+		TLContextManager.inPersonContext(_administrator, () -> {
+			assertEquals(FormVisibility.HIDDEN, responsibleMode(_member, false));
+			assertEquals(FormVisibility.HIDDEN, responsibleMode(_member, true));
+			assertEquals(FormVisibility.DEFAULT, responsibleMode(_agent, false));
+			assertEquals(FormVisibility.DEFAULT, responsibleMode(_agent, true));
+		});
+		TLContextManager.inPersonContext(_member, () -> {
+			assertEquals(FormVisibility.DEFAULT, responsibleMode(_agent, false));
+			assertEquals(FormVisibility.DISABLED, responsibleMode(_agent, true));
+		});
+	}
+
+	/**
+	 * In a form, the field follows the values of the edit: it shows when the mark is set, and it
+	 * stays while the account has a responsible person, so that an administrator who removes the
+	 * mark sees the value that he must remove with it.
+	 */
+	public void testTheResponsiblePersonFollowsTheEdit() {
+		try (Transaction tx = kb().beginTransaction()) {
+			_agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), _member);
+			tx.commit();
+		}
+		TLContextManager.inPersonContext(_administrator, () -> {
+			AttributeFormContext form = new AttributeFormContext(ResPrefix.forTest("TestAgentAccountAttributes"));
+
+			TLFormObject member = form.editObject(_member);
+			member.tUpdate(part(Person.AGENT_ACCOUNT_ATTR), Boolean.TRUE);
+			assertEquals(FormVisibility.DEFAULT, responsibleMode(member, true));
+
+			TLFormObject agent = form.editObject(_agent);
+			agent.tUpdate(part(Person.AGENT_ACCOUNT_ATTR), Boolean.FALSE);
+			assertEquals(FormVisibility.DEFAULT, responsibleMode(agent, true));
+			agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), null);
+			assertEquals(FormVisibility.HIDDEN, responsibleMode(agent, true));
+		});
+	}
+
+	private static FormVisibility responsibleMode(TLObject account, boolean editMode) {
+		return DynamicVisibility.mode(account, part(Person.RESPONSIBLE_PERSON_ATTR), editMode);
 	}
 
 	/**

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The field of the responsible person of an account (tl.accounts:Person#responsiblePerson) shows only
+	on an agent account and on an account that has a value. The new annotation replaces the one of
+	Ticket_30608_agent_accounts.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30608_responsible_person_mode"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30608_agent_accounts"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.accounts:Person#responsiblePerson">
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.element.layout.formeditor.implementation.additional.ResponsiblePersonModeSelector"/>
+				</dynamic-visibility>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors/>
+</migration>

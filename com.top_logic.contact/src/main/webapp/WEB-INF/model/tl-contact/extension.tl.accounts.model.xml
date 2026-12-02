@@ -80,25 +80,9 @@ obj -> all(`tl.accounts:Person`)
 					An agent account never signs in, so it cannot answer the requests of the runs of
 					an agent account: ResponsiblePersonConstraint refuses it, and the account itself.
 					The options leave out what the constraint refuses.
-
-					Only an agent account has a responsible person, so the field shows only while the
-					account is marked as an agent account, also while the mark is entered in the same
-					edit. Otherwise the rule of AdministrativeAttributeModeSelector, which this
-					annotation replaces: only an administrator changes the field. An agent account is
-					never the current user, so the rule about one's own account does not apply here.
 				-->
 				<reference name="responsiblePerson">
 					<annotations>
-						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression">
-								<function><![CDATA[account -> editMode -> switch {
-    !$account.get(`tl.accounts:Person#agentAccount`): "hidden";
-    !$editMode: "default";
-    currentUser().get(`tl.accounts:Person#admin`): "default";
-    default: "disabled";
-}]]></function>
-							</mode-selector>
-						</dynamic-visibility>
 						<options>
 							<options-by-expression>
 								<function><![CDATA[// All accounts except the anonymous one, the agent accounts and the edited account

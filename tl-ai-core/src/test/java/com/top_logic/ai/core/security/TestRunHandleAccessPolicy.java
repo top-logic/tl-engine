@@ -81,6 +81,15 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 	/** An owner that may only read. */
 	private static Person restrictedOwner;
 
+	/** An agent account, whose runs no person starts. */
+	private static Person agentAccount;
+
+	/** The responsible person of {@link #agentAccount}. */
+	private static Person responsible;
+
+	/** Another agent account, with another responsible person. */
+	private static Person otherAgentAccount;
+
 	private static Run completeRun;
 
 	private static Run failedRun;
@@ -98,9 +107,17 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 		stranger = TestPerson.createPerson("run-handle-stranger");
 		administrator = TestPerson.createPerson("run-handle-admin");
 		restrictedOwner = TestPerson.createPerson("run-handle-restricted");
+		agentAccount = TestPerson.createPerson("run-handle-agent-account");
+		responsible = TestPerson.createPerson("run-handle-responsible");
+		otherAgentAccount = TestPerson.createPerson("run-handle-other-agent-account");
+		Person otherResponsible = TestPerson.createPerson("run-handle-other-responsible");
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			administrator.setAdmin(true);
 			restrictedOwner.setRestrictedUser(Boolean.TRUE);
+			agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			agentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, responsible);
+			otherAgentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			otherAgentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, otherResponsible);
 			tx.commit();
 		}
 
@@ -218,6 +235,37 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 		assertEquals(ExecutionStatus.RUNNING.name(), evalAs(restrictedOwner, true, STATUS, handle));
 		assertEquals(Boolean.FALSE, evalAs(restrictedOwner, true, CANCEL, handle));
 		assertFalse(AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
+	}
+
+	/**
+	 * The responsible person of an agent account stops the runs of that account, for each form of
+	 * the handle, although she may not write its sessions: nobody signs in as an agent account, so
+	 * she is the person who answers for its runs.
+	 */
+	public void testResponsiblePersonStopsTheRunsOfHerAgentAccount() {
+		for (String form : Run.FORMS) {
+			Run run = startRun(agentAccount);
+			HistoryUtils.updateSessionRevision();
+			assertEquals(form, Boolean.TRUE, evalAs(responsible, true, CANCEL, run.handles().get(form)));
+			assertTrue(form, AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
+		}
+	}
+
+	/** The responsible person stops no run of another agent account and no run of a person. */
+	public void testResponsiblePersonStopsNoOtherRun() {
+		List<String> stops = new ArrayList<>();
+		for (Person account : List.of(otherAgentAccount, owner)) {
+			for (String form : Run.FORMS) {
+				Run run = startRun(account);
+				HistoryUtils.updateSessionRevision();
+				Object answer = evalAs(responsible, true, CANCEL, run.handles().get(form));
+				boolean marked = AgentExecutionStore.getInstance().isCancelRequested(run.execution());
+				if (!Boolean.FALSE.equals(answer) || marked) {
+					stops.add(account.getName() + ", " + form + ": answer " + answer + ", cancel marker " + marked);
+				}
+			}
+		}
+		assertEquals(List.of(), stops);
 	}
 
 	private static void assertReadsAndStops(Person account, boolean withSecurity) {

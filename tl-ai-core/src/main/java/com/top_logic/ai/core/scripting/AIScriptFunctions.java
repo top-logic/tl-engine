@@ -71,6 +71,7 @@ import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.RunStops;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -1264,11 +1265,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * <b>Who stops a run.</b> A script that applies the access rights of the current account stops
 	 * only a run on whose attribute {@code cancelRequested} this account has the right
-	 * {@code Write}. With the shipped access policy, these are the runs of the account itself, and
-	 * every run for an administrator. A restricted account, which may only read, cannot stop even
-	 * its own run. For another run, the result is {@code false}, as for an unknown handle, and the
-	 * run continues. A script without access checks, such as a scheduler task, stops every run. The
-	 * application log names the account that stopped a run.
+	 * {@code Write}, or a run of an agent account whose responsible person this account is. With the
+	 * shipped access policy, these are the runs of the account
+	 * itself, the runs of the agent accounts it is responsible for, and every run for an
+	 * administrator. A restricted account, which may only read, cannot stop even its own run. For
+	 * another run, the result is {@code false}, as for an unknown handle, and the run continues. A
+	 * script without access checks, such as a scheduler task, stops every run. The application log
+	 * names the account that stopped a run.
 	 * </p>
 	 *
 	 * @param handle
@@ -1281,10 +1284,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *         was already terminal.
 	 */
 	public static boolean agentRunCancel(Object handle, @UsesSecurity boolean usesSecurity) {
-		AgentExecution execution =
-			resolveExecution(handle, usesSecurity, SimpleBoundCommandGroup.WRITE, RUN_CANCEL_FUNCTION,
-				TlAiExecutionFactory.getCancelRequestedAgentExecutionAttr());
-		if (execution == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (!(findRun(handle) instanceof AgentExecution execution) || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return false;
+		}
+		if (usesSecurity && !(execution.tValid() && RunStops.mayStop(TLContext.currentUser(), execution))) {
+			// DEBUG, as for the other handle functions: a denial is a normal result of the rights.
+			Logger.debug(() -> "Run handle denied: function=" + RUN_CANCEL_FUNCTION + " run=" + runName(execution)
+				+ " user=" + actorName(), AIScriptFunctions.class);
 			return false;
 		}
 		return AgentExecutionStore.getInstance().requestCancel(execution);

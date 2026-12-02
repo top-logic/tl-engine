@@ -382,9 +382,9 @@ public final class ConnectorRun {
 	 * Stops the run, if the given account may stop it.
 	 *
 	 * <p>
-	 * The account may when it has the right {@code Write} on the attribute {@code cancelRequested}
-	 * of the run (with the shipped access policy: the person of the run, and an administrator). The
-	 * stop sets the cancel marker of the run, which ends its waits: the run ends as
+	 * The account may by the rule of every recorded run ({@link RunStops#mayStop}): with the shipped
+	 * access policy, the person of the run and an administrator. The stop sets the cancel marker of
+	 * the run, as {@code aiAgentRunCancel} does, which ends its waits: the run ends as
 	 * {@link ExecutionStatus#CANCELLED}, and its waiting requests end as
 	 * {@link InteractionState#CANCELLED}. Before the run has recorded its execution, the right
 	 * {@code Write} on its session decides, and the run is stopped before it starts.

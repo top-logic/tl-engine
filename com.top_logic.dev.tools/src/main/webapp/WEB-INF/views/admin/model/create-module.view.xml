@@ -2,7 +2,8 @@
 
 <!--
 	Dialog to create a model module. The form edits a transient NewModule model (bound to the model
-	channel by the opening command): the module name. The primary command stores the form state, runs
+	channel by the opening command): the module name and its label, filled with the label derived from
+	the name until another one is entered. The primary command stores the form state, runs
 	the ModelEditAction in CREATE_MODULE mode inside a transaction, writes the new module to the
 	selection channel bound to the parent view, and closes the dialog.
 -->
@@ -26,6 +27,7 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
+			<field attribute="label"/>
 			<commands>
 				<generic-command
 					image="css:bi bi-check-lg"

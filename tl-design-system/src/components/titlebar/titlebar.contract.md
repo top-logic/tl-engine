@@ -13,6 +13,7 @@ rechts, eine Linie darunter. Kein Control für sich — die Fläche rendert ihn.
 | Titel | `tl-type-heading-sm`, Ellipse |
 | Platz für das Überlaufmenü | Mindestbreite der Aktionen `--tl-size-control` |
 | Hilfeknopf der Erklärung | `--tl-icon-secondary`, unter dem Zeiger `--tl-icon-primary` |
+| Trefffläche der Kopfknöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Höhe des Kopfs `--tl-size-bar` begrenzt; zwischen Nachbarn (Maximieren, Schließen) wächst sie nicht |
 
 ## Attribute
 

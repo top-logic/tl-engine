@@ -1,9 +1,9 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, FillGate, stateAttr } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import { Breadcrumb } from './TLBreadcrumb';
+import { buttonClassName } from './button/buttonClassName';
 
 const I18N_KEYS = {
-  'js.breadcrumb.label': 'Breadcrumb',
+  'js.adaptiveDetail.back': 'Back to {0}',
 };
 
 interface Crumb {
@@ -34,11 +34,12 @@ function region(control: unknown, isParked: boolean): React.ReactElement {
  * wide viewports, or the selector/detail toggle for narrow ones) and pushes it as the `content`
  * child. A presentation that overlays the content rather than dividing it pushes the overlaying part
  * as the `overlay` child, positioned inside this element's own area. In compact mode the outermost
- * (coordinator) control also pushes a `breadcrumb` spanning all nested levels, drawn as the
- * breadcrumb of the design system; choosing a crumb sends a `navigate` command that clears the
- * selections from that level down.
+ * (coordinator) control also pushes the `breadcrumb` of all nested levels. The bar above the detail
+ * shows only a link back to the previous level: on a phone the full path wraps over several lines,
+ * and the shown level names itself. The link sends a `navigate` command that clears the selections
+ * from that level down.
  *
- * The content area below the breadcrumb is a bounded region (tl-region) that holds a region of its own per child, both
+ * The content area below the bar is a bounded region (tl-region) that holds a region of its own per child, both
  * in its one cell: it gives the child its height, so that a filling detail ends at the bottom of the screen and scrolls
  * inside itself. It does not end the fill chain: the fill request of the displayed child reaches the container of the
  * element. Each child has a region of its own, so the selector and the detail that replaces it never share a scroll
@@ -54,7 +55,7 @@ function region(control: unknown, isParked: boolean): React.ReactElement {
  * - content:    ChildDescriptor        - the active presentation control (split, selector, or detail)
  * - parked:     ChildDescriptor | null - the selector kept hidden while the compact presentation shows the detail
  * - overlay:    ChildDescriptor | null - the part overlaying the content (the detail drawer)
- * - breadcrumb: Crumb[] | null         - the unified breadcrumb (compact, coordinator only)
+ * - breadcrumb: Crumb[] | null         - the levels from the first one to the shown one (compact, coordinator only)
  */
 const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -64,18 +65,23 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const content = state.content as unknown;
   const parked = state.parked as unknown;
   const overlay = state.overlay as unknown;
-  const crumbs = ((state.breadcrumb as Crumb[] | null) ?? []).map((crumb) => ({ id: String(crumb.depth), label: crumb.label }));
+  const crumbs = (state.breadcrumb as Crumb[] | null) ?? [];
+  // The last crumb is the shown level itself.
+  const previous = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
 
   return (
     <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail')}>
-      {crumbs.length > 0 && (
+      {previous && (
         <div className="tl-adaptive-detail__bar">
-          <Breadcrumb
-            className="tl-breadcrumb"
-            label={i18n['js.breadcrumb.label']}
-            items={crumbs}
-            onNavigate={(id) => sendCommand('navigate', { depth: Number(id) })}
-          />
+          <button
+            type="button"
+            className={buttonClassName({ appearance: 'link', extra: 'tl-adaptive-detail__back' })}
+            aria-label={i18n['js.adaptiveDetail.back'].replace('{0}', () => previous.label)}
+            onClick={() => sendCommand('navigate', { depth: previous.depth })}
+          >
+            <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
+            <span className="tl-button__label">{previous.label}</span>
+          </button>
         </div>
       )}
       <div className="tl-adaptive-detail__content tl-region">

@@ -124,15 +124,15 @@ Both produce the same merged view (`TestViewOverlayKeyedLists` pins that, with t
 
 ## The engine's examples
 
-`tl-layout-view` ships the account area of the app bar as `WEB-INF/views/user-menu.view.xml`: a `<switch id="session">` that offers a Login button in its case `anonymous` and the `<menu id="account-menu">` in its `<default>`. The `<groups>` of a menu are keyed by `id` (see [commands](doc:view-layer/commands)); the menu ships the group `account`. The overlay of `com.top_logic.demo.react` (`WEB-INF/views/user-menu.view.xml` of that module) contributes a group `demo` with an "About this demo" entry:
+`tl-layout-view` ships the account area of the app bar as `WEB-INF/views/user-menu.view.xml`: a `<switch id="session">` that offers a Login button in its case `anonymous` and the `<menu id="account-menu">` in its `<default>`. The `<groups>` of a menu are keyed by `id` (see [commands](doc:view-layer/commands)); the menu ships the group `account`. An overlay of a module (`WEB-INF/views/user-menu.view.xml` of that module) contributes a group of its own right after it:
 
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
     <menu config:ref="account-menu">
         <groups>
-            <group id="demo" config:position="after" config:reference="account">
-                <generic-command image="css:bi bi-info-circle">
-                    <label><en>About this demo</en><de>Über diese Demo</de></label>
+            <group id="my-module" config:position="after" config:reference="account">
+                <generic-command image="css:bi bi-journal">
+                    <label><en>My entry</en><de>Mein Eintrag</de></label>
                     <notify display="dialog" expr="x -> #('...'@en, '...'@de)"/>
                 </generic-command>
             </group>
@@ -141,7 +141,7 @@ Both produce the same merged view (`TestViewOverlayKeyedLists` pins that, with t
 </view>
 ```
 
-The same overlay redefines the channel `accountName` of the base: its `<derived-channel name="accountName">` matches the base's channel by name and replaces its expression. A `<group config:ref="account">` would add its commands to the base's group instead. The commands inside a group are keyed by their `name` like the `<commands>` of an element: a command with a new or no name is appended, a command with the name of an entry of the group updates, moves or removes that entry. The development menu names its entries, so a fragment reaches, e.g., the script recorder through its group:
+The overlay of `com.top_logic.demo.react` redefines the channel `accountName` of the base: its `<derived-channel name="accountName">` matches the base's channel by name and replaces its expression. A `<group config:ref="account">` would add its commands to the base's group instead. The commands inside a group are keyed by their `name` like the `<commands>` of an element: a command with a new or no name is appended, a command with the name of an entry of the group updates, moves or removes that entry. The development menu names its entries, so a fragment reaches, e.g., the script recorder through its group:
 
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">

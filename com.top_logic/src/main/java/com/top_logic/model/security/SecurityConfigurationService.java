@@ -50,8 +50,10 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.AccessControlCategory;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -2004,7 +2006,9 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			Set<BoundedRole> requiredPartRoles, CyclicDecisions<ObjectOperation> initial,
 			CyclicDecisions<ObjectOperation> holds) {
 		if (isCommitted(current)) {
-			return holdsRole(person, current, operation, requiredPartRoles, false, holds);
+			// From the first committed object on, the access parents are followed in the committed
+			// state, as for a check of a committed object.
+			return inCommittedState(() -> holdsRole(person, current, operation, requiredPartRoles, false, holds));
 		}
 		AccessParentFunction parent = accessParentOf(current);
 		if (AccessParentFunction.decidesItself(parent, operation)) {
@@ -2094,6 +2098,23 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
+	 * Runs the given part of an access check in the committed state of the knowledge base.
+	 *
+	 * <p>
+	 * The roles a person holds are computed when a transaction commits, so a check reads the access
+	 * parents and role parents of committed objects in the committed state as well: a check in a
+	 * transaction with uncommitted changes decides as if the changes were not made yet. Whether an
+	 * object is deleted or created in the running transaction is settled before, in the state of
+	 * the transaction.
+	 * </p>
+	 *
+	 * @see KBUtils#inCommittedState(KnowledgeBase, ComputationEx2)
+	 */
+	private <T> T inCommittedState(ComputationEx2<T, RuntimeException, RuntimeException> job) {
+		return KBUtils.inCommittedState(_applicationModel.tKnowledgeBase(), job);
+	}
+
+	/**
 	 * Decides whether the given person may perform the given operation on the given committed
 	 * object, the bypasses being settled already.
 	 * <p>
@@ -2111,6 +2132,10 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * allows the operation, since the decision may still allow the operation through another access
 	 * parent, see {@link CyclicDecisions}.
 	 * </p>
+	 * <p>
+	 * The decision is computed in the committed state of the knowledge base, see
+	 * {@link #inCommittedState(ComputationEx2)}.
+	 * </p>
 	 */
 	private boolean decide(AccessDecisionCache cache, Person person, TLObject instance,
 			BoundCommandGroup commandGroup) {
@@ -2127,7 +2152,7 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			}
 		}
 		return cache.decide(AccessDecisionCache.key(person, instance, commandGroup),
-			key -> compute(cache, person, instance, commandGroup),
+			key -> inCommittedState(() -> compute(cache, person, instance, commandGroup)),
 			() -> {
 				if (cache.reportOnce(instance)) {
 					logCycle(instance);
@@ -2290,7 +2315,10 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	@Override
 	public Set<TLObject> getRoleHolders(TLObject object, BoundCommandGroup operation) {
 		Set<TLObject> result = new LinkedHashSet<>();
-		collectRoleHolders(object, operation, new HashSet<>(), result);
+		inCommittedState(() -> {
+			collectRoleHolders(object, operation, new HashSet<>(), result);
+			return null;
+		});
 		return result;
 	}
 
@@ -2337,7 +2365,10 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	@Override
 	public Map<TLObject, Set<BoundedRole>> getAdmittingRolesByHolder(TLObject object, BoundCommandGroup operation) {
 		Map<TLObject, Set<BoundedRole>> result = new LinkedHashMap<>();
-		collectAdmittingRoles(object, operation, new HashSet<>(), result);
+		inCommittedState(() -> {
+			collectAdmittingRoles(object, operation, new HashSet<>(), result);
+			return null;
+		});
 		return result;
 	}
 
@@ -2537,8 +2568,8 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		}
 		// An object delegating the operation to an access parent holds no roles for it: the roles
 		// the person holds on the objects deciding the operation for it are checked instead.
-		return holdsRole(person, instance, commandGroup, requiredPartRoles, modificationOfVersion,
-			new CyclicDecisions<>());
+		return inCommittedState(() -> holdsRole(person, instance, commandGroup, requiredPartRoles,
+			modificationOfVersion, new CyclicDecisions<>()));
 	}
 
 	@Override

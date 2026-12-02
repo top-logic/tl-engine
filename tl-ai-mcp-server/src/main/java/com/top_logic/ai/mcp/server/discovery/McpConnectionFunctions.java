@@ -15,7 +15,7 @@ import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.ai.core.access.AccessTokenAuthentication;
-import com.top_logic.ai.core.access.AccessTokenAuthenticator;
+import com.top_logic.ai.core.access.AgentEndpointPermissions;
 
 /**
  * TL-Script functions telling a person how to connect an MCP client to this application, e.g. in
@@ -31,8 +31,8 @@ public class McpConnectionFunctions extends TLScriptFunctions {
 
 	/**
 	 * Whether an MCP client connects to this application with the given access token: the MCP server
-	 * runs, its authentications accept access tokens, and the token has the permission
-	 * {@value AccessTokenAuthenticator#AGENT_ENDPOINTS_PERMISSION}.
+	 * runs, its authentications accept access tokens, and the token grants at least one tool group of
+	 * the agent endpoints, see {@link AgentEndpointPermissions}.
 	 *
 	 * <p>
 	 * Example: <code>mcpAcceptsAccessToken($token)</code>
@@ -49,7 +49,7 @@ public class McpConnectionFunctions extends TLScriptFunctions {
 			return false;
 		}
 		AccessToken stored = AccessTokens.find(token);
-		return stored != null && AccessTokens.hasPermission(stored, AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION);
+		return stored != null && AgentEndpointPermissions.admits(stored);
 	}
 
 	/**

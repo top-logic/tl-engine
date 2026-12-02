@@ -23,6 +23,7 @@ Das Control ist `TLBottomBar` (`ReactBottomBarControl`).
 | Teil | Token |
 |---|---|
 | Höhe | `--tl-size-shell-bar` |
+| Sicherer Bereich | Die Fläche reicht bis an den Rand. Unten kommt `safe-area-inset-bottom` zur Höhe und zum Innenabstand dazu; seitlich ist der Innenabstand `safe-area-inset-left` / `-right`. |
 | Fläche, Linie | `--tl-surface-layer`, Linie oben `--tl-border-width-sm` in `--tl-border-separator` |
 | Aktuelle Seite | `--tl-surface-selected` hinter dem Icon (die Kapsel, ohne Kante), Label `tl-type-label-strong` |
 | Icon, Label | `tl-icon-md`, `tl-type-label` |

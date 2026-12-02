@@ -109,11 +109,11 @@ public class ModelCapabilityModeSelector implements ModeSelector {
 			// provider-specific fields.
 			return FormVisibility.HIDDEN;
 		}
-		String model = assignment.model();
+		String model = assignment.model().model();
 
 		// API family check
 		if (!_providers.isEmpty()) {
-			String family = registry.getApiFamily(model, assignment.provider());
+			String family = registry.getApiFamily(assignment.model());
 			if (family == null || !_providers.contains(family)) {
 				return FormVisibility.HIDDEN;
 			}

@@ -6,11 +6,25 @@ const FIXED_URL_ATTR = 'data-fixed-url';
 /** The URL of a servlet that forwarded its request to a view. */
 const SERVLET_URL = '/ctx/servlet/ticket-link?nr=abc';
 
-/** The URL a page of the view application is loaded under, with the window name. */
-const VIEW_URL = '/ctx/view/v0123456789abcdef/tickets?q=x';
+/** The parameter naming the window; spelled out to check the wire name. */
+const WINDOW_PARAM = 'tl-window';
+
+/**
+ * The URL a page of the view application is loaded under, with the window name; its route starts
+ * with the letter the window names start with.
+ */
+const VIEW_URL = `/ctx/view/vbeef?x=1&${WINDOW_PARAM}=v0123456789abcdef#h`;
 
 /** The same URL as the address bar shows it, without the window name. */
-const VISIBLE_VIEW_URL = '/ctx/view/tickets?q=x';
+const VISIBLE_VIEW_URL = '/ctx/view/vbeef?x=1#h';
+
+/** A URL of the view application that carries no window name. */
+const PLAIN_VIEW_URL = '/ctx/view/vbeef/42?x=a%20b#h';
+
+/** The URL the address bar shows. */
+function currentUrl(): string {
+  return window.location.pathname + window.location.search + window.location.hash;
+}
 
 /** Loads the module afresh, for a page loaded under the given URL. */
 async function loadPage(url: string, fixedUrl: boolean): Promise<typeof import('./route-sync')> {
@@ -61,6 +75,14 @@ describe('route-sync', () => {
 
     routeSync.initRouteSync();
 
-    expect(window.location.pathname + window.location.search).toBe(VISIBLE_VIEW_URL);
+    expect(currentUrl()).toBe(VISIBLE_VIEW_URL);
+  });
+
+  it('keeps the URL of a page that carries no window name', async () => {
+    const routeSync = await loadPage(PLAIN_VIEW_URL, false);
+
+    routeSync.initRouteSync();
+
+    expect(currentUrl()).toBe(PLAIN_VIEW_URL);
   });
 });

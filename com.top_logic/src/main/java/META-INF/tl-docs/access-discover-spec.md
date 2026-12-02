@@ -308,11 +308,22 @@ An object link follows the rules for a masked element (R11):
   CDATA section, which the classic UI writes as text), in a comment, in the content of a script or
   a style, in the value of an attribute, and in the plain text that shows a stored text that the
   HTML check refuses. In these characters, the markup of a link to an object that the user may not
-  discover is replaced by the placeholder, from its start tag to its end tag or to the end of the
-  characters. In the display, the tags of a link that the open command cannot open are removed,
-  and its label stays; the characters of a wrapper with the icon of its type stay as well, as the
-  type of a discoverable object is no secret. Saving the text in an editor stores the characters,
-  so it deletes such a link.
+  discover is replaced by the placeholder, from its start tag (or the start tag of a wrapper with
+  the icon of its type around it) to its end tag or to the end of the characters. In the display,
+  the tags of a link that the open command cannot open are removed, and its label stays; the
+  characters of a wrapper around it stay as well, as the type of a discoverable object is no
+  secret. Only a text and an attribute value change in part, as the output escapes them. The
+  browser reads the characters of a comment, a CDATA section and the content of a script, a style
+  and another raw text element (`textarea`, `title`) as markup, so a change of a part could end
+  them at another place and build an element that no check has seen: such character data is
+  replaced as a whole by the placeholder when it holds the markup of a link to change, also of a
+  link whose label could stay. A start tag of a hidden link without its end tag in its character
+  data, for example where the HTML parser reads a CDATA section as a comment up to the first `>`,
+  masks the character data that follows in the source up to the next end tag `</a` as well, so
+  that the label does not stay. Saving the text in an editor stores the characters, so it deletes
+  such a link. The classic UI checks the HTML that its display and its editor write again
+  (`SafeHTML`), after the masking, the links of the images and the icons, and shows plain text
+  when the check refuses it.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the
@@ -347,10 +358,7 @@ object link in it (`FirstLineLabelProvider` with `HTMLTextExtractor`, or `I18NHT
 for an `I18NHtml` value); only the tooltip of the cell masks. `htmlSource()` and the JSON form of
 a formatted text (`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored
 source. When a view, for example with the view element `<html>`, or a REST service gives this
-source to a reader, its configuration is responsible for the links in it. Markup that the HTML
-parser divides, for example a CDATA section in a text that the React UI reads as HTML (a comment
-up to the first `>`), is masked in the part with the start tag, which holds the identity; the
-label after it can stay as text.
+source to a reader, its configuration is responsible for the links in it.
 
 Not yet covered: an object link that a save brings into a text, both a link that a client writes
 by hand into the text of an editor (#30518) and a link that a save without an editor brings in,

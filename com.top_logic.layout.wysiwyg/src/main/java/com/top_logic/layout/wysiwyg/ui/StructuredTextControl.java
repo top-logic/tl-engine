@@ -93,9 +93,9 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * An {@link TLObjectLinkUtil#TL_OBJECT object link} whose object the current user may not discover
  * reaches the client as a placeholder without label, link, identity and type icon, see
- * {@link TLObjectLinkUtil#maskLinks(Document, java.util.function.Function)}. The placeholder holds a
- * token of this editor. A text received from the client gets back the link of each token it holds,
- * so that saving keeps each hidden link that the user did not delete. The read-only display offers
+ * {@link TLObjectLinkUtil#maskLinks(Document, String, java.util.function.Function)}. The
+ * placeholder holds a token of this editor. A text received from the client gets back the link of
+ * each token it holds, so that saving keeps each hidden link that the user did not delete. The read-only display offers
  * a link only if a click can open its object, see {@link OpenTLObjectLink#opener(DisplayContext,
  * com.top_logic.layout.Control)}.
  * </p>
@@ -608,8 +608,9 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		if (sourceCode.isEmpty()) {
 			return sourceCode;
 		}
-		Document document = parseDocument(sourceCode);
-		_maskedLinks.mask(document);
+		// The source positions find the label of a link whose start tag stands in characters.
+		Document document = Jsoup.parse(sourceCode, "", Parser.xmlParser().setTrackPosition(true));
+		_maskedLinks.mask(document, sourceCode);
 		resolveImageSources(context, document);
 		if (getFieldModel().isImmutable()) {
 			Predicate<TLObject> linked = linked(context);

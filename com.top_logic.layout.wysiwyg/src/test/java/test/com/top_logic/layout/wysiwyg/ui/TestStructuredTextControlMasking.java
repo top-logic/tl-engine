@@ -340,6 +340,26 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * A start tag of a link in a comment without its end tag, whose label follows the comment as
+	 * text up to the end tag: the label is masked as well.
+	 */
+	public void testLabelAfterStartTagInCommentIsMasked() {
+		String startTag = "<a class=\"" + TLObjectLinkUtil.TL_OBJECT + "\" href=\"" + href(_hidden).replace("&", "&amp;") + "\"";
+		assertMaskedInDisplayAndEditor("<p>See <!--" + startTag + "-->" + HIDDEN_LABEL + "</a> for details.</p>");
+	}
+
+	/**
+	 * The characters of a wrapper around the markup of a hidden link, with the icon of its type, are
+	 * masked together with the link.
+	 */
+	public void testWrapperCharactersOfHiddenLinkAreMasked() {
+		String wrapper = "<span class=\"" + TLObjectLinkUtil.TL_OBJECT_WRAPPER + "\"><span><i class=\"fas " + TYPE_ICON
+			+ "\"></i></span>&nbsp;" + link(_hidden, HIDDEN_LABEL) + "</span>";
+		String escaped = wrapper.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		assertMaskedInDisplayAndEditor("<p>See " + escaped + " for details.</p>");
+	}
+
+	/**
 	 * The markup of a link in a comment reaches the client in the comment: it is masked as well,
 	 * in the display and in the editor.
 	 */

@@ -64,10 +64,14 @@ public class MaskedLinkTokens {
 	 * Replaces each link of the given parsed text to an object that the current user may not
 	 * discover by a placeholder with a token.
 	 *
-	 * @see TLObjectLinkUtil#maskLinks(Document, Function)
+	 * @param source
+	 *        The text from which the document was parsed with tracked source positions,
+	 *        <code>null</code> if there is none.
+	 *
+	 * @see TLObjectLinkUtil#maskLinks(Document, String, Function)
 	 */
-	public void mask(Document document) {
-		TLObjectLinkUtil.maskLinks(document, occurrenceTokens());
+	public void mask(Document document, String source) {
+		TLObjectLinkUtil.maskLinks(document, source, occurrenceTokens());
 	}
 
 	/**

@@ -232,6 +232,21 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * The HTML parser reads a CDATA section as a comment up to the first closing angle bracket, so
+	 * the start tag of a link in it lands in a comment and its label in the following text. The
+	 * label is masked as well, up to the end tag of the link.
+	 */
+	public void testLabelOfLinkDividedByCdataSectionIsMasked() {
+		becomeUser(_reader);
+		String text = "<p><![CDATA[x" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertMasked(value, _hidden, HIDDEN_LABEL);
+		assertTrue(value, value.contains("for details."));
+	}
+
+	/**
 	 * A text that the HTML check refuses is sent as plain text: its characters, with the markup of
 	 * a link in a CDATA section, are masked as well.
 	 */

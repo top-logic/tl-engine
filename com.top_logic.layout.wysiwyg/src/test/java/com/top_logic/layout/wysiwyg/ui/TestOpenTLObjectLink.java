@@ -27,6 +27,8 @@ import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
 import com.top_logic.tool.boundsec.commandhandlers.SetComponentModelCommand;
 
@@ -101,6 +103,16 @@ public class TestOpenTLObjectLink extends TestControl {
 	 */
 	public void testPlainSection() throws Exception {
 		assertEquals(GOTO + "('chapter-1');", followLink("chapter-1"));
+	}
+
+	/**
+	 * A command that the field gives for the type needs the component that shows the link. Without
+	 * a component, the click cannot open the object, and the decision does not fail.
+	 */
+	public void testMappedCommandWithoutComponentCannotOpen() {
+		CommandHandler command = CommandHandlerFactory.getInstance().getHandler(SetComponentModelCommand.Config.ID);
+		assertNotNull(command);
+		assertFalse(OpenTLObjectLink.canOpen(command, null, TLModelUtil.findModule("tl.core")));
 	}
 
 	private void assertGotoSection(String section) throws Exception {

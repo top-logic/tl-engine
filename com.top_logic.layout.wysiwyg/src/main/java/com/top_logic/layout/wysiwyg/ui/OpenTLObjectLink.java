@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 
 import com.top_logic.base.services.simpleajax.JSSnipplet;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.util.ResKey;
@@ -155,6 +156,7 @@ public class OpenTLObjectLink extends ControlCommand {
 	 * returned function is used, so that a display asks once for each linked object.
 	 * </p>
 	 */
+	@FrameworkInternal
 	public static Predicate<TLObject> opener(DisplayContext context, Control control) {
 		LayoutComponent departure = getDepartureComponent(context, control);
 		Map<TLObject, Boolean> decisions = new HashMap<>();
@@ -162,12 +164,21 @@ public class OpenTLObjectLink extends ControlCommand {
 			linked -> canOpen(getCommand(departure, control, linked.tType()), departure, linked));
 	}
 
-	private static boolean canOpen(CommandHandler command, LayoutComponent departure, TLObject object) {
+	/**
+	 * Whether the given open command can open the given object from the given component.
+	 *
+	 * @see #opener(DisplayContext, Control)
+	 */
+	static boolean canOpen(CommandHandler command, LayoutComponent departure, TLObject object) {
 		if (command == null) {
 			return false;
 		}
 		if (command instanceof OpenViewForModelCommand) {
 			return GotoHandler.canShow(object, gotoTarget(departure, object));
+		}
+		if (departure == null) {
+			// A command of a component needs its component, also for its executability.
+			return false;
 		}
 		if (!command.isExecutable(departure, object, CommandHandler.NO_ARGS).isExecutable()) {
 			return false;

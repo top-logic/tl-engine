@@ -40,9 +40,9 @@ import com.top_logic.ai.core.agent.SecurityContext;
  *
  * <p>
  * <b>Asked often.</b> The MCP endpoint has no run that lasts longer than a request. It asks the
- * factory once for each request it serves: for each tool call, for each list of tools, and for each
- * resource read, without a provider request. So a factory must be cheap, and its answer must depend
- * on the {@link RunPrincipal} only, not on the call.
+ * factory for each request it serves, without a provider request: once for each tool call, once for
+ * each tool of a list of tools, and once for each resource read. So a factory must be cheap, and its
+ * answer must depend on the {@link RunPrincipal} only, not on the call.
  * </p>
  *
  * @see RunPrincipal

@@ -16,12 +16,16 @@
 <view>
 	<channels>
 		<channel name="message"/>
-		<!-- The conversation of the signed-in person with the test connector; one for each person. -->
+		<!--
+			The conversation of the signed-in person with the test connector; one for each person. The
+			demo's shortcut: it finds the conversation by the title that ConnectorRun gives a new
+			conversation of the connector, among the background sessions of the person.
+		-->
 		<derived-channel name="conversation"
 			observed-types="tl.ai.execution:AgentSession"
 		>
-			<expr><![CDATA[all(`tl.ai.execution:AgentSession`)
-	.filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == currentUser()
+			<expr><![CDATA[currentUser().referers(`tl.ai.execution:AgentSession#owner`)
+	.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#BACKGROUND`
 		&& stringStartsWith($s.get(`tl.ai.execution:AgentSession#title`), "Connector demo-test-connector:"))
 	.firstElement()]]></expr>
 		</derived-channel>

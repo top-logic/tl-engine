@@ -206,6 +206,21 @@ describe('the bar of the compact drill-in', () => {
     expect(await sentCommand('navigate')).toEqual({ depth: 1 });
   });
 
+  it('holds a long name in one element with its full text, which the ellipsis cuts off as a whole', async () => {
+    const root = await mountLevels([
+      { depth: 0, label: 'Overview' },
+      { depth: 1, label: LONG_LABEL },
+      { depth: 2, label: 'Milestone 1' },
+    ]);
+
+    // The tooltip of cut-off text shows the full name only if one element holds all the text of the link.
+    const link = barButtons(root)[0];
+    const name = link.querySelector<HTMLElement>('.tl-button__label')!;
+    expect(name.textContent).toBe(LONG_LABEL);
+    expect(name.children).toHaveLength(0);
+    expect(link.textContent).toBe(LONG_LABEL);
+  });
+
   it('is read by a screen reader as the way back to the previous level', async () => {
     const root = await mountLevels([
       { depth: 0, label: 'Overview' },

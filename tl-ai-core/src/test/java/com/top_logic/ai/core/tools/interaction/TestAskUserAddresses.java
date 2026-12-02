@@ -10,7 +10,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import junit.framework.TestCase;
+import junit.framework.Test;
+
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -18,13 +21,26 @@ import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
+import com.top_logic.ai.core.interaction.Answer;
+import com.top_logic.ai.core.interaction.Interactions;
+import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * An address the user writes in answer to {@code askUser} is an address the run was given, as one in
  * the user's message is; an option the model offered and the user picked is not, because the model
  * wrote it.
  */
-public class TestAskUserAddresses extends TestCase {
+public class TestAskUserAddresses extends BasicTestCase {
+
+	private static Person anna;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		if (anna == null) {
+			anna = TestPerson.createPerson("anna-addresses");
+		}
+	}
 
 	private static final String MANUAL = "https://docs.example/manual";
 
@@ -59,12 +75,13 @@ public class TestAskUserAddresses extends TestCase {
 			throws Exception {
 		ReadingList list = new ReadingList();
 		UserInteractionStore store = new UserInteractionStore();
+		ToolContext context = RecordedAsking.contextOf(anna);
 		CompletableFuture<String> asking = new CompletableFuture<>();
 		Thread agent = new Thread(() -> {
 			try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store);
 					ReadingListBinding.Binding reading = ReadingListBinding.bind(list)) {
 				asking.complete(_tool.askUser("Which source should I read?", "Source", type, options,
-					Boolean.FALSE, ToolContext.unrestricted()));
+					Boolean.FALSE, context));
 			} catch (RuntimeException ex) {
 				asking.completeExceptionally(ex);
 			}
@@ -73,7 +90,7 @@ public class TestAskUserAddresses extends TestCase {
 		agent.start();
 		try {
 			UserInteractionRequest pending = awaitPending(store);
-			store.resolve(pending.getId(), response, ownWords);
+			assertTrue(Interactions.answer(pending.getId(), anna, new Answer.Reply(response, ownWords)));
 			asking.get(10, TimeUnit.SECONDS);
 			return list;
 		} finally {
@@ -91,5 +108,10 @@ public class TestAskUserAddresses extends TestCase {
 			Thread.sleep(20);
 		}
 		throw new TimeoutException("No question was registered within 10 s.");
+	}
+
+	/** The suite, on a knowledge base with persons and the execution store. */
+	public static Test suite() {
+		return RecordedAsking.suite(TestAskUserAddresses.class);
 	}
 }

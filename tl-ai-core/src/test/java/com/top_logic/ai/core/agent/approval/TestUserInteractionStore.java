@@ -97,7 +97,7 @@ public class TestUserInteractionStore extends TestCase {
 	/** A question must behave exactly as before: same accessor, same resolution, unaffected by approvals. */
 	public void testQuestionIsUnaffected() throws Exception {
 		UserInteractionRequest question =
-			_store.createRequest("Which one?", "Choose", "text", null, false);
+			_store.createRequest("q-1", "Which one?", "Choose", "text", null, false);
 
 		assertTrue(_store.hasPending());
 		assertEquals(List.of(question), _store.getPendingRequests());

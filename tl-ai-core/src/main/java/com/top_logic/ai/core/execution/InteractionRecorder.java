@@ -7,19 +7,20 @@ package com.top_logic.ai.core.execution;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
-import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 
 /**
- * Best-effort persistence of human-in-the-loop requests as {@link InteractionRequest} rows.
+ * Persistence of human-in-the-loop requests as {@link InteractionRequest} rows.
  *
  * <p>
- * Used by the agent loop (tool approvals) and the ask-user tool (questions/choices). A pending
- * row is created when the interaction is presented and resolved with the user's decision or
- * answer. Rows are only written when the current run is recorded (an {@link AgentExecution}
- * exists) and the {@link AgentExecutionStore} is active; persistence failures are logged and
- * never disturb the interaction itself.
+ * Used by the agent loop (tool approvals) and the ask-user tool (questions/choices). A run waits
+ * only on a request that is stored and addressed: the row is stored before anybody is told of the
+ * request, because a channel answers through the row, and a run that cannot store it has nobody to
+ * ask and must not wait. Rows are only written when the current run is recorded (an
+ * {@link AgentExecution} exists) and the {@link AgentExecutionStore} is active. The end of a wait is
+ * recorded best-effort: a failure is logged and never disturbs the interaction itself.
  * </p>
  */
 public final class InteractionRecorder {
@@ -29,8 +30,8 @@ public final class InteractionRecorder {
 	}
 
 	/**
-	 * Records a pending interaction of the run behind {@code handle}, after writing down what the
-	 * run has recorded so far (#598).
+	 * Stores a pending interaction of the run behind {@code handle}, after writing down what the run
+	 * has recorded so far (#598).
 	 *
 	 * <p>
 	 * The run is about to park its thread on a person, and a restart during that wait must not take
@@ -38,20 +39,20 @@ public final class InteractionRecorder {
 	 * store's writer before the interaction row, so it is written by the time the wait begins.
 	 * </p>
 	 *
-	 * @see #begin(AgentExecution, InteractionType, String, String, String, String)
+	 * @see #begin(AgentExecution, NewInteraction)
 	 */
-	public static String begin(ExecutionHandle handle, InteractionType type,
-			String requestId, String header, String prompt, String payload) {
+	public static String begin(ExecutionHandle handle, NewInteraction interaction) {
 		if (handle == null) {
 			return null;
 		}
 		handle.checkpoint();
-		return begin(handle.get(), type, requestId, header, prompt, payload);
+		return begin(handle.get(), interaction);
 	}
 
 	/**
-	 * Records a pending interaction and returns its {@code requestId} handle, or <code>null</code>
-	 * when recording is off (or the row could not be persisted).
+	 * Stores a pending interaction and returns its {@code requestId} handle, or <code>null</code>
+	 * when it is not stored: the run is not recorded, nobody can be asked in it, or the row could not
+	 * be written. A run that waits for an answer from outside must not wait then.
 	 *
 	 * <p>
 	 * The returned value is the plain {@code requestId} string, never the persistent
@@ -62,43 +63,38 @@ public final class InteractionRecorder {
 	 * </p>
 	 *
 	 * @param execution
-	 *        The recorded execution waiting for the response; <code>null</code> disables
-	 *        recording.
-	 * @param type
-	 *        The interaction kind.
-	 * @param requestId
-	 *        Correlation id used by the presenting surface.
-	 * @param header
-	 *        Short label, e.g. the tool name for approvals.
-	 * @param prompt
-	 *        The question or approval reason presented to the user.
-	 * @param payload
-	 *        Structured request data — for approvals the tool call's actual argument JSON.
+	 *        The recorded execution waiting for the response; <code>null</code> stores nothing.
+	 * @param interaction
+	 *        What the run asks.
 	 */
-	public static String begin(AgentExecution execution, InteractionType type,
-			String requestId, String header, String prompt, String payload) {
+	public static String begin(AgentExecution execution, NewInteraction interaction) {
 		if (execution == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return null;
 		}
+		String requestId = interaction.requestId();
 		try {
-			// The row (and the responder resolved from execution.getSession()) is created on the
-			// store's writer thread, which sees KB HEAD. We deliberately do not return the
-			// persistent wrapper: dereferencing it on this agent thread, whose KB view predates
-			// the row just recorded, would fail. The stable requestId string is enough to
-			// resolve the row later.
-			AgentExecutionStore.getInstance().createInteraction(execution, type, requestId,
-				header, prompt, payload);
+			InteractionRequest stored = AgentExecutionStore.getInstance().createInteraction(execution, interaction);
+			if (stored == null) {
+				Logger.info("Interaction request " + requestId + " not stored: nobody can be asked in this run.",
+					InteractionRecorder.class);
+				return null;
+			}
 			return requestId;
 		} catch (RuntimeException ex) {
-			Logger.warn("Failed to record interaction request " + requestId + ": " + ex.getMessage(),
+			Logger.warn("Failed to store interaction request " + requestId + ": " + ex.getMessage(),
 				ex, InteractionRecorder.class);
 			return null;
 		}
 	}
 
 	/**
-	 * Resolves a previously recorded interaction, located by the {@code requestId} handle returned
-	 * from {@link #begin}. No-op for a <code>null</code> handle.
+	 * Records the end of the wait for a stored interaction, located by the {@code requestId} handle
+	 * returned from {@link #begin}. No-op for a <code>null</code> handle.
+	 *
+	 * <p>
+	 * Changes only a pending row: an answer that was stored before stays (see
+	 * {@link AgentExecutionStore#resolveInteraction(String, InteractionState, String)}).
+	 * </p>
 	 *
 	 * <p>
 	 * Best-effort: the row is looked up and updated on the store's writer thread and any failure is
@@ -108,7 +104,7 @@ public final class InteractionRecorder {
 	 * </p>
 	 *
 	 * @param requestId
-	 *        The handle returned by {@link #begin}; <code>null</code> when recording was off.
+	 *        The handle returned by {@link #begin}; <code>null</code> when nothing was stored.
 	 * @param state
 	 *        Terminal state (RESOLVED, TIMED_OUT or CANCELLED).
 	 * @param resolution

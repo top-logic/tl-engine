@@ -24,11 +24,7 @@ import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
-import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
-import com.top_logic.ai.core.agent.approval.PendingApproval;
-import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
-import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
@@ -147,12 +143,11 @@ public final class RunStateFrame {
 	 * Adds the approvals and questions of the given chat that wait for the account.
 	 *
 	 * <p>
-	 * A card rebuilt after a reload must offer what the agent asked. The persisted row does not hold
-	 * everything the card is drawn from - an approval's tool mode, and whether a choice takes more
-	 * than one answer - so those are read off the run that is still waiting, through
-	 * {@link PendingInteractionRegistry} (#393, #466). Nothing about the shape is persisted: it
-	 * matters only while a request is pending, and a request nobody is parked on can no longer be
-	 * answered.
+	 * A card rebuilt after a reload, or in a window of another node, must offer what the agent
+	 * asked. The stored request holds all of it - an approval's tool mode, whether a choice takes
+	 * more than one answer, its options, the subagent that asks - so the card is drawn from the row
+	 * alone, wherever the run waits (#393, #466, #30609). A request whose run ended is no longer
+	 * pending and is not offered.
 	 * </p>
 	 */
 	private static void addInteractions(RunStateEvent event, Person account, String sessionId) {
@@ -166,33 +161,22 @@ public final class RunStateFrame {
 				continue;
 			}
 			String type = interactionTypeName(request.getType());
-			// What the still-waiting run holds and the persisted row does not: an approval's tool
-			// mode, and a question's shape.
-			UserInteractionStore waiting = waitingStore(account, request.getRequestId());
-			boolean approval = TYPE_APPROVAL.equals(type);
-			UserInteractionRequest question = approval || waiting == null
-				? null : waiting.pendingRequest(request.getRequestId());
-			// A question nobody is parked on any more - the run ended, or this is the process after a
-			// restart - is not offered: its shape is unknown, and an answer would reach nothing.
-			if (!approval && question == null) {
-				continue;
-			}
 			PendingInteractionDto dto = PendingInteractionDto.create()
 				.setRequestId(request.getRequestId())
 				.setType(type)
 				.setHeader(request.getHeader())
 				.setPrompt(request.getPrompt())
 				.setPayload(request.getPayload())
-				.setToolMode(toolMode(waiting, request.getRequestId()))
+				.setToolMode(Objects.toString(request.getToolMode(), ""))
 				.setSessionId(sessionId)
 				.setSessionTitle(session.getTitle());
-			InteractionAsker asker = waiting == null ? null : waiting.asker();
-			if (asker != null) {
-				dto.setAskedBySubagentId(asker.subagentId()).setAskedByAgent(asker.agentName());
+			String subagent = request.getAskedBySubagent();
+			if (subagent != null) {
+				dto.setAskedBySubagentId(subagent).setAskedByAgent(Objects.toString(request.getAskedByAgent(), ""));
 			}
-			if (question != null) {
-				dto.setMultiSelect(question.isMultiSelect());
-				for (InteractionOptionDto option : DtoMapper.parseInteractionOptions(question.getOptions())) {
+			if (!TYPE_APPROVAL.equals(type)) {
+				dto.setMultiSelect(Boolean.TRUE.equals(request.tValueByName(InteractionRequest.MULTI_SELECT_ATTR)));
+				for (InteractionOptionDto option : DtoMapper.parseInteractionOptions(request.getPayload())) {
 					dto.addOption(option);
 				}
 			}
@@ -279,49 +263,6 @@ public final class RunStateFrame {
 		return TYPE_APPROVAL.equals(type)
 			? InteractionTimeoutService.approvalTimeout()
 			: InteractionTimeoutService.questionTimeout();
-	}
-
-	/**
-	 * The interaction store of the run or the background subagent still parked on the given
-	 * request, or <code>null</code>.
-	 *
-	 * <p>
-	 * Everything a persisted {@link InteractionRequest} row does not record - an approval's tool
-	 * mode, a question's shape, the subagent that asks - lives here, and only for as long as the run
-	 * is waiting, which is also the only time a client may still answer.
-	 * </p>
-	 *
-	 * @param responder
-	 *        The account the request is addressed to.
-	 * @param requestId
-	 *        The correlation id of the approval or question.
-	 */
-	private static UserInteractionStore waitingStore(Person responder, String requestId) {
-		PendingInteractionRegistry.Waiting waiting = PendingInteractionRegistry.findWaiting(responder, requestId);
-		return waiting == null ? null : waiting.store();
-	}
-
-	/**
-	 * The mode of the tool a still-waiting approval is about, or the empty string.
-	 *
-	 * <p>
-	 * The persisted request records the reason the security context wrote, in English; the mode is
-	 * what lets the client phrase the question in the reader's language, exactly as it does for the
-	 * card the live event drew.
-	 * </p>
-	 *
-	 * @param store
-	 *        The store of the run still waiting, as {@link #waitingStore(Person, String)} found it;
-	 *        <code>null</code> when no run is.
-	 * @param requestId
-	 *        The correlation id of the approval.
-	 */
-	private static String toolMode(UserInteractionStore store, String requestId) {
-		PendingApproval approval = store == null ? null : store.pendingApproval(requestId);
-		if (approval == null || approval.request().mode() == null) {
-			return "";
-		}
-		return approval.request().mode().name();
 	}
 
 	/** Lowercased classifier name ("approval"/"question"/"choice") of an interaction type. */

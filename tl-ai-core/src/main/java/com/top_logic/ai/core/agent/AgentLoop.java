@@ -51,6 +51,8 @@ import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.DiagnosticLoggingListener;
@@ -66,6 +68,7 @@ import com.top_logic.ai.core.citation.SeenUrls;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.ai.core.execution.RunFailure;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
@@ -1974,18 +1977,41 @@ public class AgentLoop {
 						InteractionTimeoutService.approvalTimeout());
 					String interactionId;
 					ApprovalResult approvalResult;
-					// The wait is open before the request is announced: whoever hears of it may answer
-					// at once, and an answer that finds no wait registered is lost (#944).
+					// The order is: open the wait, store the request, announce it, wait. Whoever
+					// hears of the request may answer at once, through the stored request, and an
+					// answer that finds no wait registered is lost (#944).
 					try (ApprovalCallback.ApprovalWait wait = context.approval().open(request)) {
+						// The stored request carries the tool call's actual argument JSON (not the
+						// possibly-empty parsed copy above), and all that a channel shows of it.
+						UserInteractionStore asking = UserInteractionStoreBinding.getStore();
+						ExecutionHandle handle = context.executionHandle();
+						interactionId = InteractionRecorder.begin(handle == null ? null : handle.get(),
+							new AgentExecutionStore.NewInteraction(
+								AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
+								tool.name(), needsApproval.displayReason(), toolCall.arguments(), callMode,
+								false,
+								asking == null ? null : asking.responderKind(),
+								asking == null ? null : asking.asker()));
+						if (interactionId == null && UserInteractionStore.isWaiting(approvalRequestId)) {
+							// The wait takes its answer from outside, through the stored request, and
+							// nothing is stored: nobody can approve the call in this run. A callback
+							// that decides on this thread needs no stored request.
+							String feedback = "Nobody can approve tool '" + toolCall.name()
+								+ "' in this run, so it did not run.";
+							emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(),
+								toolCall.name(), feedback));
+							markDenied(toolCall.id());
+							return errorResult(toolCall, feedback);
+						}
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
 							toolCall.arguments(), request.displayReason(), callMode, request.timeout()));
-						// Durable record of the pending approval, carrying the tool call's actual
-						// argument JSON (not the possibly-empty parsed copy shown above).
-						interactionId = InteractionRecorder.begin(
-							context.executionHandle(),
-							AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
-							tool.name(), needsApproval.displayReason(), toolCall.arguments());
+						// The run is about to park its thread on a person, and a restart during that
+						// wait must not take the turn with it (#598). After the announcement, so that
+						// the transcript holds the approval.
+						if (handle != null) {
+							handle.checkpoint();
+						}
 						approvalResult = wait.await();
 					}
 					if (approvalResult instanceof ApprovalResult.Approved) {

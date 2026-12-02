@@ -19,6 +19,7 @@ import com.top_logic.ai.chat.view.ChatViewBinding;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
@@ -221,6 +222,12 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 * minutes. A task with this mode whose agent account has no responsible person, or a locked
 		 * one, does not start.
 		 * </p>
+		 *
+		 * <p>
+		 * {@link ApprovalMode#MANUAL} needs a recorded session ({@link #isRecordSession()}): the
+		 * responsible person answers the stored request of the run, and a run without a session
+		 * stores no request. A task with this mode and without a recorded session is refused at boot.
+		 * </p>
 		 */
 		@Name(APPROVAL_MODE)
 		@FormattedDefault("AUTO_APPROVE")
@@ -233,7 +240,8 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 * On by default, and the reason this task goes through the chat at all: the sitting appears
 		 * in the chat history of the responsible person of the agent account with the transcript of
 		 * what the agent did. Switch it off for a task that is only wanted for its effects; the run
-		 * then leaves no transcript behind, only what its tools wrote and what the log says.
+		 * then leaves no transcript behind, only what its tools wrote and what the log says. A task
+		 * with the approval mode {@link ApprovalMode#MANUAL} needs it.
 		 * </p>
 		 */
 		@Name(RECORD_SESSION)
@@ -279,6 +287,13 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	@CalledByReflection
 	public AgentTask(InstantiationContext context, Config config) {
 		super(context, config);
+
+		if (config.getApprovalMode() == ApprovalMode.MANUAL && !config.isRecordSession()) {
+			// Refused at boot: a run waits only on a stored request, and a run without a session stores
+			// none. Each approval-needing call would be declined at once, and nobody would know why.
+			throw new ConfigurationError(
+				I18NConstants.MANUAL_APPROVAL_NEEDS_RECORDED_SESSION__TASK.fill(config.getName()));
+		}
 
 		boolean hasText = !isEmpty(config.getPrompt());
 		boolean hasExpression = config.getPromptExpression() != null;

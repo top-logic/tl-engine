@@ -32,6 +32,9 @@ import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.execution.AgentEnvironment;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.tools.ToolExecutions;
@@ -103,6 +106,12 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 	public void testAQuestionOfTheRunGoesToTheCallingAgent() throws Exception {
 		Person account = actAs(ANNA);
 		ToolContext run = a2aRun(account, true);
+		// A recorded run, as AgentRunBackend records one: a question is asked only when it can be
+		// stored, addressed to the calling account.
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession session = store.createSession(SessionKind.BACKGROUND, account, "a2a-question");
+		run.executionHandle().set(store.beginExecution(session, "a2a-question-" + System.nanoTime(), "albert",
+			null, null, null));
 		A2ATask task = new A2ATask("question-task", "question-context", "albert", ANNA);
 		assertTrue("Precondition: the task is working.", task.moveTo(TaskState.WORKING, null));
 
@@ -284,9 +293,9 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * Creates the test suite.
+	 * Creates the test suite, with the execution store that records the run of the question test.
 	 */
 	public static Test suite() {
-		return suite(SecDemoA2ARunTest.class);
+		return suite(SecDemoA2ARunTest.class, AgentExecutionStore.Module.INSTANCE);
 	}
 }

@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.tools.interaction;
 
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.concurrent.TimeoutException;
@@ -46,7 +47,9 @@ import com.top_logic.ai.core.tools.memory.MemoryConsentBinding;
  * <p>
  * The tool parks the agent thread until somebody answers, so it needs somebody to be there. In an
  * {@link ToolExecutionContext#attended() unattended} run - a scheduled {@code AgentTask}, a request
- * through the MCP endpoint - it answers {@link #NOBODY_TO_ASK} at once instead.
+ * through the MCP endpoint - it answers {@link #NOBODY_TO_ASK} at once instead. The same holds for a
+ * run that cannot store the question addressed to an account (a run that is not recorded, a
+ * conversation without an owner): a question is answered only through its stored request.
  * </p>
  */
 public class AskUserTool {
@@ -170,16 +173,23 @@ public class AskUserTool {
 			}
 		}
 
-		UserInteractionRequest request = store.createRequest(
-			question, header, type, options, multiSelect != null && multiSelect);
+		// Stored before the question can be seen in the store: a channel answers through the stored
+		// request, also at once. A run that cannot store it has nobody to ask and does not wait.
+		boolean multi = multiSelect != null && multiSelect;
+		String interactionId = InteractionRecorder.begin(currentHandle(context),
+			new AgentExecutionStore.NewInteraction(
+				"choice".equals(type) ? AgentExecutionStore.InteractionType.CHOICE
+					: AgentExecutionStore.InteractionType.QUESTION,
+				"interaction-" + UUID.randomUUID(), header, question, options, null, multi,
+				store.responderKind(), store.asker()));
+		if (interactionId == null) {
+			Logger.info("askUser refused: nobody can be asked in this run (question: " + header + ").",
+				AskUserTool.class);
+			return NOBODY_TO_ASK;
+		}
+		UserInteractionRequest request = store.createRequest(interactionId, question, header, type, options, multi);
 		Logger.info("User interaction requested (id: " + request.getId() + ", type: " + type
 			+ ", header: " + header + ")", AskUserTool.class);
-
-		String interactionId = InteractionRecorder.begin(
-			currentHandle(context),
-			"choice".equals(type) ? AgentExecutionStore.InteractionType.CHOICE
-				: AgentExecutionStore.InteractionType.QUESTION,
-			request.getId(), header, question, options);
 
 		// While parked on the future below this thread cannot observe the cooperative
 		// cancellation flag. Register a listener that resolves the request as "cancelled" when
@@ -188,7 +198,7 @@ public class AskUserTool {
 		// waiting on a question actually stop it.
 		CancellationToken cancellation = context.cancellationToken();
 		CancellationToken.Registration cancelHook =
-			cancellation.onCancel(() -> store.resolve(request.getId(), "cancelled"));
+			cancellation.onCancel(() -> UserInteractionStore.completeWait(request.getId(), "cancelled", null));
 
 		try {
 			String response = request.getFuture().get(
@@ -221,7 +231,7 @@ public class AskUserTool {
 			return answer;
 		} catch (TimeoutException e) {
 			Logger.warn("User interaction timed out (id: " + request.getId() + ")", AskUserTool.class);
-			store.resolve(request.getId(), "timeout");
+			UserInteractionStore.completeWait(request.getId(), "timeout", null);
 			InteractionRecorder.resolve(interactionId,
 				AgentExecutionStore.InteractionState.TIMED_OUT, null);
 			return timedOut(_timeout.get());
@@ -260,7 +270,7 @@ public class AskUserTool {
 	 * @param ownWords
 	 *        What the user wrote in their own words for a choice question, or <code>null</code>.
 	 */
-	static String answer(String picked, String ownWords) {
+	public static String answer(String picked, String ownWords) {
 		if (isBlank(ownWords)) {
 			return picked;
 		}

@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.chat.sched;
 
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
@@ -13,9 +15,11 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.chat.sched.AgentTask.Config;
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 
 /**
@@ -96,6 +100,44 @@ public class TestAgentTaskConfig extends TestCase {
 	/** A task with no prompt at all is refused: there is nothing to ask. */
 	public void testNoPromptRefused() throws Exception {
 		assertRefused(parse("<task %s name='Nightly'/>"), "neither");
+	}
+
+	/**
+	 * A task that waits for manual approvals and records no session is refused at boot, and the
+	 * refusal names the task: its runs store no request, so nobody could answer one, and each
+	 * approval-needing call would be declined at once.
+	 */
+	public void testManualApprovalWithoutRecordedSessionRefused() throws Exception {
+		Config config = parse("<task %s name='Nightly' approval-mode='MANUAL' record-session='false'>"
+			+ "<prompt>a</prompt></task>");
+
+		BufferingProtocol log = new BufferingProtocol();
+		new DefaultInstantiationContext(log).getInstance(config);
+
+		ConfigurationError refusal = configurationError(log.getFirstProblem());
+		assertNotNull("The task must be refused with a configuration error, got: " + log.getError(), refusal);
+		ResKey expected = I18NConstants.MANUAL_APPROVAL_NEEDS_RECORDED_SESSION__TASK.fill("Nightly");
+		assertEquals(expected.getKey(), refusal.getErrorKey().getKey());
+		assertEquals(List.of(expected.arguments()), List.of(refusal.getErrorKey().arguments()));
+	}
+
+	/** A task that waits for manual approvals in a recorded session, the default, starts. */
+	public void testManualApprovalWithRecordedSessionAccepted() throws Exception {
+		Config config = parse("<task %s name='Nightly' approval-mode='MANUAL'><prompt>a</prompt></task>");
+
+		BufferingProtocol log = new BufferingProtocol();
+		assertNotNull(new DefaultInstantiationContext(log).getInstance(config));
+		assertEquals(List.of(), log.getErrors());
+	}
+
+	/** The {@link ConfigurationError} in the causes of the given problem, or <code>null</code>. */
+	private static ConfigurationError configurationError(Throwable problem) {
+		for (Throwable cause = problem; cause != null; cause = cause.getCause()) {
+			if (cause instanceof ConfigurationError error) {
+				return error;
+			}
+		}
+		return null;
 	}
 
 	/**

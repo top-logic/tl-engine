@@ -56,7 +56,7 @@ public class TestProcessingStateLookup extends TestCase {
 		processing.setSessionId(SESSION_ID);
 		processing.startProcessing();
 		UserInteractionStore store = new UserInteractionStore();
-		store.createRequest("Which option?", "Choose", "text", null, false);
+		store.createRequest("q-1", "Which option?", "Choose", "text", null, false);
 		processing.setUserInteractionStore(store);
 		tracker.addProcessingState(PROCESSING_TASK_ID, processing);
 

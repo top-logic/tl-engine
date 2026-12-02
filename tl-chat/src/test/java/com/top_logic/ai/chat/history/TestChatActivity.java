@@ -23,6 +23,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -83,7 +84,8 @@ public class TestChatActivity extends BasicTestCase {
 	/** A subagent's question to the user comes first - and only for the user it is addressed to. */
 	public void testAQuestionForTheUserSaysWaiting() {
 		AgentExecution child = child();
-		store().createInteraction(child, InteractionType.QUESTION, "q-1", "Frage", "Welche Veranstaltung?", "");
+		store().createInteraction(child, new NewInteraction(InteractionType.QUESTION, "q-1", "Frage",
+			"Welche Veranstaltung?", "", null, false, null, null));
 		HistoryUtils.updateSessionRevision();
 
 		assertEquals(ChatScriptFunctions.WAITING, ChatScriptFunctions.activity(_chat));

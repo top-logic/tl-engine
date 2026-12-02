@@ -25,6 +25,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -34,7 +35,9 @@ import de.haumacher.msgbuf.json.JsonReader;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 import com.top_logic.ai.tool.api.AICategory;
+import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -52,6 +55,8 @@ import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.approval.InteractionAsker;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
@@ -216,6 +221,47 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
+	 * Who answers an {@link InteractionRequest}. Mirrors the
+	 * <code>tl.ai.execution:InteractionResponderKind</code> enumeration.
+	 */
+	public enum InteractionResponderKind {
+		/** A person who signs in: the responder of the request. */
+		PERSON,
+		/** The agent that called the run over A2A, never a person through a channel. */
+		A2A_CALLER;
+	}
+
+	/**
+	 * What a run stores of a request it waits on: all that a channel shows of it.
+	 *
+	 * @param type
+	 *        The interaction kind; must not be <code>null</code>.
+	 * @param requestId
+	 *        Correlation id used by the surface presenting the request; must not be
+	 *        <code>null</code>.
+	 * @param header
+	 *        Short label (e.g. the tool name of an approval); may be <code>null</code>.
+	 * @param prompt
+	 *        The question or approval text presented to the responder; may be <code>null</code>.
+	 * @param payload
+	 *        Structured request data: the argument JSON of an approval, the options JSON of a
+	 *        choice; may be <code>null</code>.
+	 * @param toolMode
+	 *        What the call of an approval changes; <code>null</code> for a question.
+	 * @param multiSelect
+	 *        Whether a choice takes several answers.
+	 * @param responderKind
+	 *        Who answers; <code>null</code> is {@link InteractionResponderKind#PERSON}.
+	 * @param asker
+	 *        The background subagent that asks, or <code>null</code> when the run itself asks.
+	 */
+	public record NewInteraction(InteractionType type, String requestId, String header, String prompt,
+			String payload, ToolMode toolMode, boolean multiSelect, InteractionResponderKind responderKind,
+			InteractionAsker asker) {
+		// Plain data.
+	}
+
+	/**
 	 * Configuration interface for {@link AgentExecutionStore}.
 	 */
 	public interface Config<I extends AgentExecutionStore> extends ConfiguredManagedClass.Config<I> {
@@ -268,6 +314,35 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		 */
 		default void onSessionDeleted(Person owner, String sessionId) {
 			// Most listeners only care that something changed; see onAgentDataChanged.
+		}
+
+		/**
+		 * Called after a stored request stopped waiting, so that each channel takes it away.
+		 *
+		 * <p>
+		 * Fires for each change of one request from {@link InteractionState#PENDING} through this
+		 * service: an answer, the end of the wait without an answer (timeout), a cancel of the wait.
+		 * It does not fire for the requests that the end of a run cancels in bulk
+	XX for those that the start of the service cancels because no run survives a
+		 * restart: a channel learns of these through the end of the run or through its next read.
+		 * </p>
+		 *
+		 * <p>
+		 * Called on the thread that asked for the change, once the writer thread committed it. Same
+		 * contract as {@link #onAgentDataChanged(Person)}: return quickly, and do not write through
+		 * this service in turn.
+		 * </p>
+		 *
+		 * @param responder
+		 *        The account the request is addressed to; never <code>null</code>.
+		 * @param requestId
+		 *        The id of the request.
+		 * @param outcome
+		 *        The stored resolution, or the name of the new {@link InteractionState} when the
+		 *        request has no resolution.
+		 */
+		default void onInteractionResolved(Person responder, String requestId, String outcome) {
+			// Most listeners do not show requests.
 		}
 	}
 
@@ -686,6 +761,28 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					AgentExecutionStore.class);
 			}
 		}
+	}
+
+	/**
+	 * Tells the registered listeners that a stored request stopped waiting. Best-effort, like
+	 * {@link #notifyChanged(Person)}.
+	 */
+	private void notifyInteractionResolved(Resolved resolved) {
+		if (resolved == null || resolved.responder() == null) {
+			return;
+		}
+		for (ChangeListener listener : _changeListeners) {
+			try {
+				listener.onInteractionResolved(resolved.responder(), resolved.requestId(), resolved.outcome());
+			} catch (RuntimeException ex) {
+				Logger.warn("Interaction listener failed: " + ex.getMessage(), ex, AgentExecutionStore.class);
+			}
+		}
+	}
+
+	/** A request that stopped waiting, as the writer thread read it for the listeners. */
+	private record Resolved(Person responder, String requestId, String outcome) {
+		// Plain data.
 	}
 
 	/**
@@ -1154,8 +1251,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Queues the read of {@link #isCancelRequested(AgentExecution)} on the writer thread and
-	 * returns at once.
+	 * Queues the read of {@link #isCancelRequested(AgentExecution)} and of the answers stored for the
+	 * requests of the run that wait in this process on the writer thread, and returns at once.
 	 *
 	 * <p>
 	 * Internal to the timer of {@link CancelSignalObserver}, which runs on the few threads that the
@@ -1163,18 +1260,19 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * thread must not wait for the writer, which can be busy with commits for seconds.
 	 * </p>
 	 *
-	 * @return The read. Its value is whether the marker is set; a failed read fails it.
+	 * @return The read; a failed read fails it.
 	 * @throws IllegalStateException
 	 *         When this store is not started.
 	 * @throws RejectedExecutionException
 	 *         When this store is shutting down.
 	 */
-	Future<Boolean> readCancelMarker(AgentExecution execution) {
+	Future<RunSignals> readRunSignals(AgentExecution execution) {
 		ThreadPoolExecutor writer = _writer;
 		if (writer == null) {
 			throw new IllegalStateException("AgentExecutionStore is not started.");
 		}
-		Supplier<Boolean> read = () -> Boolean.valueOf(execution.getCancelRequested());
+		Supplier<RunSignals> read =
+			() -> new RunSignals(execution.getCancelRequested(), answersWaitedFor(execution));
 		return writer.submit(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, read::get));
 	}
 
@@ -1584,55 +1682,71 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	// ---- InteractionRequest ----
 
 	/**
-	 * Records a pending human-in-the-loop request.
+	 * Stores a pending human-in-the-loop request, addressed to the account that answers it.
+	 *
+	 * <p>
+	 * The responder is decided here, once, and every channel reads it from the row: the owner of the
+	 * run's session, and for an agent account, which nobody signs in as, its responsible person. A
+	 * session without an owner, or an agent account without a responsible person, has nobody to
+	 * ask: nothing is stored, and the run must not wait.
+	 * </p>
+	 *
+	 * <p>
+	 * The row is written on the writer thread, whose fresh system interaction sees KB HEAD and thus
+	 * the just-recorded execution and session, unlike the calling agent thread. The call returns
+	 * after the commit.
+	 * </p>
 	 *
 	 * @param execution
 	 *        The execution waiting for the response; must not be <code>null</code>.
-	 * @param type
-	 *        The interaction kind; must not be <code>null</code>.
-	 * @param requestId
-	 *        Correlation id used by the surface presenting the request; must not be
-	 *        <code>null</code>.
-	 * @param header
-	 *        Short label (e.g. "Approval"); may be <code>null</code>.
-	 * @param prompt
-	 *        The question or approval text presented to the responder; may be <code>null</code>.
-	 * @param payload
-	 *        Structured request data, e.g. the tool name and the actual argument JSON of an
-	 *        approval; may be <code>null</code>.
+	 * @param interaction
+	 *        What the run asks; must not be <code>null</code>.
+	 * @return The stored request, or <code>null</code> when nobody can be asked. Do not read the
+	 *         returned row on a thread whose view of the database predates it.
 	 */
-	public InteractionRequest createInteraction(AgentExecution execution, InteractionType type,
-			String requestId, String header, String prompt, String payload) {
+	public InteractionRequest createInteraction(AgentExecution execution, NewInteraction interaction) {
+		String requestId = interaction.requestId();
 		return write(() -> {
-		try (Transaction tx = beginTx("Create interaction request " + requestId)) {
-			InteractionRequest request = TlAiExecutionFactory.getInstance().createInteractionRequest();
-			request.setExecution(execution);
-			request.setType(interactionTypeClassifier(type));
-			request.setState(interactionStateClassifier(InteractionState.PENDING));
-			request.setRequestId(requestId);
-			request.setHeader(header);
-			request.setPrompt(prompt);
-			request.setPayload(payload);
-			// The session owner is the person expected to respond (for chat sessions the
-			// chatting user), and for an agent account, which nobody signs in as, its responsible
-			// person. A session without an owner leaves the request open to any user.
-			// Resolved here on the writer thread, whose fresh system interaction sees KB HEAD and
-			// thus the just-recorded execution/session — unlike the calling agent thread, whose
-			// view of the database need not include them.
 			AgentSession session = execution.getSession();
 			Person responder = session == null ? null : AgentAccounts.responderOf(session.getOwner());
-			if (responder != null) {
-				request.setResponder(responder);
+			if (responder == null) {
+				return null;
 			}
-			request.setCreatedAt(new Date());
-			tx.commit();
-			return request;
-		}
+			try (Transaction tx = beginTx("Create interaction request " + requestId)) {
+				InteractionRequest request = TlAiExecutionFactory.getInstance().createInteractionRequest();
+				request.setExecution(execution);
+				request.setType(interactionTypeClassifier(interaction.type()));
+				request.setState(interactionStateClassifier(InteractionState.PENDING));
+				request.setRequestId(requestId);
+				request.setHeader(interaction.header());
+				request.setPrompt(interaction.prompt());
+				request.setPayload(interaction.payload());
+				if (interaction.toolMode() != null) {
+					request.setToolMode(interaction.toolMode().name());
+				}
+				request.setMultiSelect(interaction.multiSelect());
+				request.setResponder(responder);
+				request.setResponderKind(responderKindClassifier(interaction.responderKind()));
+				InteractionAsker asker = interaction.asker();
+				if (asker != null) {
+					request.setAskedBySubagent(asker.subagentId());
+					request.setAskedByAgent(asker.agentName());
+				}
+				request.setCreatedAt(new Date());
+				tx.commit();
+				return request;
+			}
 		});
 	}
 
 	/**
-	 * Records the outcome of a human-in-the-loop request, located by its {@code requestId}.
+	 * Records the end of the wait for a human-in-the-loop request, located by its
+	 * {@code requestId}.
+	 *
+	 * <p>
+	 * Changes only a {@link InteractionState#PENDING} row: the first end counts. An answer that was
+	 * stored first stays, and a later timeout or cancel of the wait leaves it as it is.
+	 * </p>
 	 *
 	 * <p>
 	 * The row is looked up and updated entirely on the writer thread, whose fresh system
@@ -1640,8 +1754,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * (captured when the request was created) rather than a persistent {@link InteractionRequest}
 	 * wrapper: the calling agent/tool thread's KB view is pinned to a revision that predates the
 	 * row's creation, so dereferencing such a wrapper on that thread throws "created after access
-	 * revision N". A request id that matches no persisted row (best-effort recording never
-	 * committed it, or it was already removed) is a silent no-op.
+	 * revision N". A request id that matches no persisted row is a silent no-op.
 	 * </p>
 	 *
 	 * @param requestId
@@ -1651,25 +1764,151 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param resolution
 	 *        The response data (decision, answer text, selected options); may be
 	 *        <code>null</code>.
+	 * @return Whether the row was pending and is changed now.
+	 * @see ChangeListener#onInteractionResolved(Person, String, String)
 	 */
-	public void resolveInteraction(String requestId, InteractionState state, String resolution) {
+	public boolean resolveInteraction(String requestId, InteractionState state, String resolution) {
 		if (state == InteractionState.PENDING) {
 			throw new IllegalArgumentException("Resolution state must be terminal, not PENDING.");
 		}
-		write(() -> {
+		Resolved resolved = write(() -> {
 			InteractionRequest request = findInteractionByRequestId(requestId);
-			if (request == null) {
-				// Row was never persisted (best-effort) or is already gone: nothing to resolve.
+			if (request == null || !isPending(request)) {
 				return null;
 			}
-			try (Transaction tx = beginTx("Resolve interaction request " + requestId)) {
-				request.setState(interactionStateClassifier(state));
-				request.setResolution(resolution);
-				request.setResolvedAt(new Date());
-				tx.commit();
-			}
-			return null;
+			return endWait(request, state, resolution);
 		});
+		notifyInteractionResolved(resolved);
+		return resolved != null;
+	}
+
+	/**
+	 * Stores the answer of a person to a request, if the request takes it.
+	 *
+	 * <p>
+	 * Internal to the engine: the one way to answer is
+	 * {@link com.top_logic.ai.core.interaction.Interactions}, which completes the wait after this
+	 * call.
+	 * </p>
+	 *
+	 * <p>
+	 * A compare and set on the writer thread: the request takes the answer only if it is pending, is
+	 * addressed to the given person, is answered by a {@link InteractionResponderKind#PERSON}, its
+	 * run is still {@link ExecutionStatus#RUNNING}, and the answer fits the kind of the request. The
+	 * first answer counts. On several nodes, the knowledge base refuses the second of two commits
+	 * that change the same row at the same time.
+	 * </p>
+	 *
+	 * @param requestId
+	 *        The id of the request.
+	 * @param responder
+	 *        The person who answers.
+	 * @param resolutionOf
+	 *        What is stored as the resolution for a request of the given kind; <code>null</code>
+	 *        when the answer does not fit the kind.
+	 * @return Whether the request took the answer. The same <code>false</code> for every refusal,
+	 *         so that an answer tells nobody which requests exist.
+	 */
+	@FrameworkInternal
+	public boolean answerInteraction(String requestId, Person responder,
+			Function<InteractionType, String> resolutionOf) {
+		if (requestId == null || responder == null) {
+			return false;
+		}
+		Resolved resolved = write(() -> {
+			InteractionRequest request = findInteractionByRequestId(requestId);
+			if (request == null || !isPending(request) || !responder.equals(request.getResponder())
+				|| responderKindOf(request) != InteractionResponderKind.PERSON) {
+				return null;
+			}
+			AgentExecution execution = request.getExecution();
+			if (execution == null || isTerminal(execution)) {
+				return null;
+			}
+			String resolution = resolutionOf.apply(interactionTypeOf(request));
+			if (resolution == null) {
+				return null;
+			}
+			return endWait(request, InteractionState.RESOLVED, resolution);
+		});
+		notifyInteractionResolved(resolved);
+		return resolved != null;
+	}
+
+	/**
+	 * The answers that were stored for the requests of the given run that a store of this process
+	 * waits for.
+	 *
+	 * <p>
+	 * Internal to {@link CancelSignalObserver}: an answer given on another node is stored there, and
+	 * the node of the run finds it here. Must run on the writer thread.
+	 * </p>
+	 */
+	private List<StoredAnswer> answersWaitedFor(AgentExecution execution) {
+		if (!UserInteractionStore.hasWaits()) {
+			return List.of();
+		}
+		TLClassifier resolved = interactionStateClassifier(InteractionState.RESOLVED);
+		List<StoredAnswer> result = new ArrayList<>();
+		for (TLObject obj : execution.tReferers(TlAiExecutionFactory.getExecutionInteractionRequestAttr())) {
+			InteractionRequest request = (InteractionRequest) obj;
+			if (resolved.equals(request.getState())
+				&& UserInteractionStore.isWaiting(request.getRequestId())) {
+				result.add(new StoredAnswer(request.getRequestId(), request.getResolution()));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * An answer that was stored for a request a store of this process waits for.
+	 *
+	 * @param requestId
+	 *        The id of the request.
+	 * @param resolution
+	 *        The stored resolution, which the waiting thread receives.
+	 */
+	record StoredAnswer(String requestId, String resolution) {
+		// Plain data.
+	}
+
+	/**
+	 * What {@link CancelSignalObserver} reads at HEAD on each tick of a run.
+	 *
+	 * @param cancelRequested
+	 *        Whether the cancel marker of the run is set.
+	 * @param answers
+	 *        The answers stored for requests of the run that wait in this process.
+	 */
+	record RunSignals(boolean cancelRequested, List<StoredAnswer> answers) {
+		// Plain data.
+	}
+
+	/** Sets a pending row to its end state. Runs on the writer thread. */
+	private Resolved endWait(InteractionRequest request, InteractionState state, String resolution) {
+		try (Transaction tx = beginTx("Resolve interaction request " + request.getRequestId())) {
+			request.setState(interactionStateClassifier(state));
+			request.setResolution(resolution);
+			request.setResolvedAt(new Date());
+			tx.commit();
+		}
+		return new Resolved(request.getResponder(), request.getRequestId(),
+			resolution != null ? resolution : state.name());
+	}
+
+	private static boolean isPending(InteractionRequest request) {
+		return interactionStateClassifier(InteractionState.PENDING).equals(request.getState());
+	}
+
+	/** The responder kind of the given row; an empty value is {@link InteractionResponderKind#PERSON}. */
+	private static InteractionResponderKind responderKindOf(InteractionRequest request) {
+		TLClassifier kind = request.getResponderKind();
+		return kind == null ? InteractionResponderKind.PERSON : InteractionResponderKind.valueOf(kind.getName());
+	}
+
+	private static InteractionType interactionTypeOf(InteractionRequest request) {
+		TLClassifier type = request.getType();
+		return type == null ? null : InteractionType.valueOf(type.getName());
 	}
 
 	/**
@@ -1694,19 +1933,18 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * All pending interaction requests addressed to the given person, oldest first.
 	 *
 	 * <p>
-	 * Includes requests without a dedicated responder (any user may respond to those).
+	 * A request without a responder waits for nobody and is never listed.
 	 * </p>
 	 */
 	public List<InteractionRequest> pendingInteractionsFor(Person responder) {
+		if (responder == null) {
+			return List.of();
+		}
 		TLClassifier pending = interactionStateClassifier(InteractionState.PENDING);
 		List<InteractionRequest> result = new ArrayList<>();
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
+		for (TLObject obj : responder.tReferers(TlAiExecutionFactory.getResponderInteractionRequestAttr())) {
 			InteractionRequest request = (InteractionRequest) obj;
-			if (!pending.equals(request.getState())) {
-				continue;
-			}
-			Person requestResponder = request.getResponder();
-			if (requestResponder == null || requestResponder.equals(responder)) {
+			if (pending.equals(request.getState())) {
 				result.add(request);
 			}
 		}
@@ -2125,6 +2363,19 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getCHOICEInteractionTypeClassifier();
 		}
 		throw new IllegalArgumentException("Unknown interaction type: " + type);
+	}
+
+	private static TLClassifier responderKindClassifier(InteractionResponderKind kind) {
+		if (kind == null) {
+			return TlAiExecutionFactory.getPERSONInteractionResponderKindClassifier();
+		}
+		switch (kind) {
+			case PERSON:
+				return TlAiExecutionFactory.getPERSONInteractionResponderKindClassifier();
+			case A2A_CALLER:
+				return TlAiExecutionFactory.getA2ACALLERInteractionResponderKindClassifier();
+		}
+		throw new IllegalArgumentException("Unknown responder kind: " + kind);
 	}
 
 	private static TLClassifier interactionStateClassifier(InteractionState state) {

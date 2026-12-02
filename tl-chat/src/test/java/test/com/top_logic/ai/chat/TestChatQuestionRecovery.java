@@ -26,12 +26,19 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -41,19 +48,15 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * A reload leaves the run parked on the question but the window that drew the card gone, and the
  * stream re-emits a pending question only into the window whose run it is. What the new window has
- * is the {@code run_state} frame ({@link RunStateFrame}), and the persisted
- * {@code InteractionRequest} row it reads does not record whether a choice takes one answer or
- * several: {@code header}, {@code prompt} and the
- * options JSON are written down, {@code multiSelect} is not. A card rebuilt from the row alone
- * would turn a multi-select question into a radio group - the user would answer a different
- * question from the one the agent asked.
+ * is the {@code run_state} frame ({@link RunStateFrame}). A card rebuilt without the shape would turn
+ * a multi-select question into a radio group - the user would answer a different question from the
+ * one the agent asked.
  * </p>
  *
  * <p>
- * The shape is therefore read off the run that is still waiting, through
- * {@link PendingInteractionRegistry}, exactly as an approval's tool mode has been since #393.
- * Nothing new is persisted, and the one case that leaves uncovered - the run did not survive - is
- * the case where the question cannot be answered either, which is what the last test here pins.
+ * The stored {@code InteractionRequest} holds the whole shape - the options and whether the choice
+ * takes several answers - so the card is drawn from the row alone, also when the run waits on
+ * another node (#30609). A question whose run ended is no longer pending and is not offered.
  * </p>
  *
  * <p>
@@ -176,22 +179,56 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 	}
 
 	/**
-	 * A question nobody is parked on any more is not offered.
-	 *
-	 * <p>
-	 * Its shape is unknown once the run is gone - and so is any use for it: an answer would reach
-	 * nothing. That is the one case reading the shape off the live run does not cover, and it is
-	 * the case where there is nothing to cover.
-	 * </p>
+	 * A question whose run ended is not offered: the end of the run cancelled its stored request, and
+	 * an answer would reach nothing.
 	 */
-	public void testAQuestionNobodyWaitsForIsNotOffered() throws Exception {
+	public void testAQuestionWhoseRunEndedIsNotOffered() throws Exception {
 		String requestId = ask("choice", "[\"Ja\", \"Nein\"]", true);
 		runEnded();
+		AgentExecutionStore.getInstance().resolveInteraction(requestId, InteractionState.CANCELLED, null);
 
 		String body = interactions();
 
 		assertFalse("A card that leads nowhere must not be rebuilt: " + body,
 			body.contains(requestId));
+	}
+
+	/**
+	 * A question whose run waits on another node is offered with its shape: no run of this node holds
+	 * it, so the card is drawn from the stored request alone.
+	 */
+	public void testAQuestionOfARunOnAnotherNodeKeepsItsShape() throws Exception {
+		String requestId = UUID.randomUUID().toString();
+		AgentExecutionStore.getInstance().createInteraction(execution, new NewInteraction(InteractionType.CHOICE,
+			requestId, "Auswahl", "Was soll ich verschicken?", "[\"Rechnung 1\", \"Rechnung 2\"]", null, false, null,
+			null));
+		HistoryUtils.updateSessionRevision();
+		ThreadContext.inSystemContext(TestChatQuestionRecovery.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				storedRow(requestId).tUpdateByName("multiSelect", Boolean.TRUE);
+				tx.commit();
+			}
+		});
+
+		String body = interactions();
+
+		assertTrue("The question must be offered: " + body, body.contains(requestId));
+		assertTrue("The card must offer the several answers the agent asked for: " + body,
+			body.contains("\"multiSelect\":true"));
+		assertTrue("The card must offer the options: " + body, body.contains("\"label\":\"Rechnung 2\""));
+	}
+
+	/** The stored request with the given id, read at the current state of the database. */
+	private static InteractionRequest storedRow(String requestId) {
+		HistoryUtils.updateSessionRevision();
+		for (TLObject obj : MetaElementUtil.getAllInstancesOf(
+				TlAiExecutionFactory.getInteractionRequestType(), TLObject.class)) {
+			InteractionRequest row = (InteractionRequest) obj;
+			if (requestId.equals(row.getRequestId())) {
+				return row;
+			}
+		}
+		throw new AssertionError("No stored request " + requestId + ".");
 	}
 
 	/**
@@ -206,12 +243,12 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 	 * @return The correlation id both halves are keyed by.
 	 */
 	private String ask(String type, String options, boolean multiSelect) {
-		UserInteractionRequest request =
-			_store.createRequest("Was soll ich verschicken?", "Auswahl", type, options, multiSelect);
-		AgentExecutionStore.getInstance().createInteraction(execution,
+		String requestId = UUID.randomUUID().toString();
+		AgentExecutionStore.getInstance().createInteraction(execution, new NewInteraction(
 			"choice".equals(type) ? InteractionType.CHOICE : InteractionType.QUESTION,
-			request.getId(), request.getHeader(), request.getQuestion(), options);
-		return request.getId();
+			requestId, "Auswahl", "Was soll ich verschicken?", options, null, multiSelect, null, null));
+		_store.createRequest(requestId, "Was soll ich verschicken?", "Auswahl", type, options, multiSelect);
+		return requestId;
 	}
 
 	/** Tears the run down the way {@code ChatProcessor} tears a finished one down. */

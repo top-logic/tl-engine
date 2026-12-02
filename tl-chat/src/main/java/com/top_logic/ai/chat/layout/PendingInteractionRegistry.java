@@ -22,7 +22,6 @@ import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
-import com.top_logic.ai.core.session.ConversationLogListener;
 
 /**
  * The chat runs currently in flight, so that any window of the owning account can reach one - not
@@ -30,30 +29,26 @@ import com.top_logic.ai.core.session.ConversationLogListener;
  *
  * <p>
  * A run hangs on the {@link ChatProcessor.AIProcessingState} of one browser window's
- * {@link TaskProgressTracker}, and both things a user does to a running run reach it from there.
- * Without this register they reach it only from that one window:
+ * {@link TaskProgressTracker}. Without this register, the stop button of a second tab, or of the
+ * page after a reload, silently did nothing, and the run went on spending the account's tokens until
+ * it finished by itself (issue #465). {@link #findBySession(Person, String)} finds the run by the
+ * chat the user is watching. The register also serves the approval mode switch
+ * ({@link #chatsOf(Person, String)}) and the questions of the background subagents
+ * ({@link #subagentStores(Person, String)}).
  * </p>
  *
- * <ul>
- * <li><em>Answering</em> what the run asks: a run that asks for an approval, or asks the user a
- * question, parks its thread on a future in the {@link UserInteractionStore} of its state. A second
- * window, a reloaded page whose window is a new one, or the same account signing in again could see
- * the pending request - the {@code run_state} frame reads it from the persisted
- * {@code InteractionRequest} rows of the account - but had no way to answer it, and the run
- * stayed parked until its timeout (issue #393). {@link #find(Person, String)} finds it by the
- * request id.</li>
- * <li><em>Stopping</em> it: the same window barrier made the stop button of a second tab, or of the
- * page after a reload, silently do nothing, and the run went on spending the account's tokens until
- * it finished by itself (issue #465). {@link #findBySession(Person, String)} finds it by the chat
- * the user is watching.</li>
- * </ul>
+ * <p>
+ * An answer to what a run asks does not go through this register: it goes through the stored
+ * request ({@link com.top_logic.ai.core.interaction.Interactions}), which reaches the run on every
+ * node.
+ * </p>
  *
  * <p>
  * The register is process-wide and keyed by the run's task id, and every entry names the
- * <em>account</em> that answers the run: the account the run belongs to, or the responsible person
- * of an agent account, which nobody signs in as. That account is the whole access rule: both lookups
- * answer only for that account, so another account naming the same request or the same chat is told
- * exactly what it is told about one that does not exist - nothing.
+ * <em>account</em> of the run: the account the run belongs to, or the responsible person of an
+ * agent account, which nobody signs in as. The lookups answer only for that account, so another
+ * account naming the same chat is told exactly what it is told about one that does not exist -
+ * nothing.
  * </p>
  *
  * <p>
@@ -69,7 +64,6 @@ import com.top_logic.ai.core.session.ConversationLogListener;
  * approval it raises afterwards waits in the {@link SubagentJob#interactionStore() job's own store}.
  * {@link #subagentListener} registers a job when its work starts, and drops it when it ends - with
  * {@link #forgetEndedOf} also when the window that registered it has stopped listening meanwhile.
- * {@link #findWaiting(Person, String)} finds a request in either kind of store, and
  * {@link #subagentStores(Person, String)} lists the stores of the subagents working for a chat.
  * </p>
  *
@@ -88,14 +82,11 @@ public final class PendingInteractionRegistry {
 	 * @param taskId
 	 *        The run's task id; the key this entry is registered under.
 	 * @param responder
-	 *        The account whose windows may answer this run's requests. Never <code>null</code>.
+	 *        The account whose windows reach this run. Never <code>null</code>.
 	 * @param tracker
 	 *        The tracker of the window the run was started in.
 	 * @param state
-	 *        The run's processing state, holding the {@link UserInteractionStore} the answer
-	 *        completes, the conversation log the decision is recorded in and the run's chat, where
-	 *        "approve for this session" is recorded - not in the chat of whichever window happens
-	 *        to answer.
+	 *        The run's processing state, holding its cancellation token and its chat.
 	 */
 	public record PendingRun(String taskId, Person responder, TaskProgressTracker tracker,
 			AIProcessingState state) {
@@ -108,38 +99,16 @@ public final class PendingInteractionRegistry {
 	 * @param job
 	 *        The subagent's job, holding the store its questions and approvals wait in.
 	 * @param responder
-	 *        The account whose windows may answer it. Never <code>null</code>.
+	 *        The account whose windows reach it. Never <code>null</code>.
 	 * @param tracker
-	 *        The tracker of the window whose run started it, which holds the chat "approve for this
-	 *        session" is recorded in. <code>null</code> once that window has ended: the subagent
-	 *        stays answerable from the account's other windows, but no longer holds the window's
-	 *        state in memory.
+	 *        The tracker of the window whose run started it, which holds the chat of the run.
+	 *        <code>null</code> once that window has ended: the subagent stays reachable from the
+	 *        account's other windows, but no longer holds the window's state in memory.
 	 * @param sessionId
 	 *        The chat the run that started it belongs to; may be <code>null</code>.
 	 */
 	public record PendingSubagent(SubagentJob job, Person responder, TaskProgressTracker tracker,
 			String sessionId) {
-		// Plain data.
-	}
-
-	/**
-	 * Where a request is waiting, found by {@link PendingInteractionRegistry#findWaiting}.
-	 *
-	 * @param responder
-	 *        The account the request is addressed to.
-	 * @param tracker
-	 *        The window the asking run was started in; <code>null</code> when that window has ended.
-	 * @param chat
-	 *        The chat the session-approved tools are recorded in; <code>null</code> when no window
-	 *        holds it any more.
-	 * @param store
-	 *        The store the request waits in; resolving it there unparks the asking thread.
-	 * @param logListener
-	 *        The conversation log the decision is recorded in, or <code>null</code> when no run of
-	 *        the chat is recording - a subagent that asks after its lead's turn has ended.
-	 */
-	public record Waiting(Person responder, TaskProgressTracker tracker, ChatState chat,
-			UserInteractionStore store, ConversationLogListener logListener) {
 		// Plain data.
 	}
 
@@ -186,7 +155,7 @@ public final class PendingInteractionRegistry {
 	}
 
 	/**
-	 * Announces a run that its responder may answer and stop from any of its windows.
+	 * Announces a run that its responder may stop from any of its windows.
 	 *
 	 * <p>
 	 * The responder is the account the run acts as, or the responsible person of an agent account
@@ -195,7 +164,7 @@ public final class PendingInteractionRegistry {
 	 *
 	 * <p>
 	 * A no-op when the account is unknown: a run nobody is named as the owner of must not become
-	 * answerable and stoppable by everybody. Such a run keeps the behaviour it had before this
+	 * stoppable by everybody. Such a run keeps the behaviour it had before this
 	 * register existed - only the window it runs in reaches it.
 	 * </p>
 	 *
@@ -213,8 +182,8 @@ public final class PendingInteractionRegistry {
 		Person responder = AgentAccounts.responderOf(account);
 		if (taskId == null || responder == null || tracker == null || state == null) {
 			if (taskId != null && responder == null) {
-				Logger.info("Run " + taskId + " has no responder; its approvals and questions can be "
-					+ "answered only in the window that started it.", PendingInteractionRegistry.class);
+				Logger.info("Run " + taskId + " has no responder; only the window that started it reaches it.",
+					PendingInteractionRegistry.class);
 			}
 			return;
 		}
@@ -241,72 +210,6 @@ public final class PendingInteractionRegistry {
 	}
 
 	/**
-	 * The run waiting for the given request, if it is waiting for this account.
-	 *
-	 * <p>
-	 * Does not take the request: the caller resolves it through the returned run's
-	 * {@link UserInteractionStore}, after recording what the user decided.
-	 * </p>
-	 *
-	 * @param responder
-	 *        The account that wants to answer; may be <code>null</code>, which finds nothing.
-	 * @param requestId
-	 *        The correlation id of the approval or question; may be <code>null</code>, which finds
-	 *        nothing.
-	 * @return The run parked on that request, or <code>null</code> when no run of this account is
-	 *         waiting for it - including when the request belongs to somebody else.
-	 */
-	public static PendingRun find(Person responder, String requestId) {
-		if (responder == null || requestId == null) {
-			return null;
-		}
-		for (PendingRun run : runsOf(responder)) {
-			UserInteractionStore store = run.state().getUserInteractionStore();
-			if (store != null && store.isPending(requestId)) {
-				return run;
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Where the given request is waiting, if it is waiting for this account: in the store of a run,
-	 * or in the store of a background subagent.
-	 *
-	 * <p>
-	 * Does not take the request, like {@link #find(Person, String)}.
-	 * </p>
-	 *
-	 * @param responder
-	 *        The account that wants to answer; may be <code>null</code>, which finds nothing.
-	 * @param requestId
-	 *        The correlation id of the approval or question; may be <code>null</code>, which finds
-	 *        nothing.
-	 * @return Where the request waits, or <code>null</code> when nothing of this account waits for
-	 *         it - including when the request belongs to somebody else.
-	 */
-	public static Waiting findWaiting(Person responder, String requestId) {
-		PendingRun run = find(responder, requestId);
-		if (run != null) {
-			return new Waiting(run.responder(), run.tracker(), run.state().getChatState(),
-				run.state().getUserInteractionStore(), run.state().getLogListener());
-		}
-		if (responder == null || requestId == null) {
-			return null;
-		}
-		for (PendingSubagent subagent : subagentsOf(responder)) {
-			UserInteractionStore store = subagent.job().interactionStore();
-			if (store.isPending(requestId)) {
-				TaskProgressTracker window = subagent.tracker();
-				ChatState chat =
-					window == null ? null : window.getSessionManager().getChatState(subagent.sessionId());
-				return new Waiting(subagent.responder(), window, chat, store, null);
-			}
-		}
-		return null;
-	}
-
-	/**
 	 * Makes sure that a job of the given registry is dropped from this register when it ends, whoever
 	 * listens to the registry by then.
 	 *
@@ -326,8 +229,7 @@ public final class PendingInteractionRegistry {
 
 	/**
 	 * Registers each job of a chat's subagent registry while it works, so that what it asks can be
-	 * shown to and answered by the responder of the account after the turn that started it has
-	 * ended.
+	 * shown to the responder of the account after the turn that started it has ended.
 	 *
 	 * <p>
 	 * A listener that does nothing when the account is unknown, for the reason {@link #register}

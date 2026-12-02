@@ -92,7 +92,7 @@ public class TestSubagentApprovalStore extends BasicTestCase {
 		assertFalse("The run's store is let go of when its turn ends; nothing may wait there.",
 			runStore.isPending("ap-1"));
 
-		job.interactionStore().resolve("ap-1", "APPROVED");
+		assertTrue(UserInteractionStore.completeWait("ap-1", "APPROVED", null));
 
 		assertTrue(decided.get(5, TimeUnit.SECONDS) instanceof ApprovalResult.Approved);
 	}
@@ -116,7 +116,7 @@ public class TestSubagentApprovalStore extends BasicTestCase {
 		while (!runStore.isPending("ap-2") && System.currentTimeMillis() < deadline) {
 			Thread.sleep(10);
 		}
-		runStore.resolve("ap-2", "REJECTED");
+		assertTrue(UserInteractionStore.completeWait("ap-2", "REJECTED", null));
 
 		assertTrue(decided.get(5, TimeUnit.SECONDS) instanceof ApprovalResult.Rejected);
 	}

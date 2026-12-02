@@ -10,8 +10,8 @@ Real-time agentic chat interface for TopLogic applications. Connects users to th
 
 The browser component reaches the server only through the chat controls of its window - their state, their React commands, their data route and their upload - and receives the frames of its conversation on the window's event stream. The module maps no servlet of its own: a request to `/chat/*` is answered 404.
 
-1. **The run's gestures** are React commands of the chat controls (`ChatControl`), so they travel the window's FIFO command channel like every other command. Every chat control answers them - the store sends through whichever of its elements joined last - and each names its arguments, reply fields and status values with constants (`CMD_*`, `ARG_*`, `FIELD_*`, `STATUS_*`; the browser's copies in `api.ts` say "Must match ..."). What reaches a run of the account rather than of the window lives in `AccountRuns` (see "a pending interaction belongs to the account" below).
-   - **`respond`** (`CMD_RESPOND`): `requestId`, `response` (`APPROVED`, `APPROVED_FOR_SESSION`, `REJECTED` or the answer; `APPROVED_FOR_SESSION` approves the tool of the request), `comment`, `ownWords`; answered `status` `ok`, or `ignored` when no run of the account waits for the request - which a request of another account is answered with too. The approval and question cards (`prompts.tsx`) and the store's auto-approve paths send it.
+1. **The run's gestures** are React commands of the chat controls (`ChatControl`), so they travel the window's FIFO command channel like every other command. Every chat control answers them - the store sends through whichever of its elements joined last - and each names its arguments, reply fields and status values with constants (`CMD_*`, `ARG_*`, `FIELD_*`, `STATUS_*`; the browser's copies in `api.ts` say "Must match ..."). What reaches a run of the account rather than of the window lives in `AccountRuns`; an answer goes through the core instead (see "a pending interaction belongs to the account" below).
+   - **`respond`** (`CMD_RESPOND`): `requestId`, `response` (`APPROVED`, `APPROVED_FOR_SESSION`, `REJECTED` or the answer; `APPROVED_FOR_SESSION` approves the tool of the request), `comment`, `ownWords`; answered `status` `ok`, `forbidden` when the chat's own narrowing refuses the account, or `ignored` when no stored request under this id waits for the account, or the request does not take the answer - which a request of another account is answered with too. It answers through the core (`Interactions.answer`), so it reaches the run on every node. The approval and question cards (`prompts.tsx`) and the store's auto-approve paths send it.
    - **`cancel`** (`CMD_CANCEL`): `sessionId`; answered `cancelled`. Found among the account's runs (#465, below).
    - **`setApprovalMode`** (`CMD_SET_APPROVAL_MODE`): `mode`, `sessionId` (absent for a conversation that has no chat yet); answered `status` `ok`, `forbidden` for a chat the account may read but not change, `notFound` for a chat it may not read, `error` for an unknown mode. The browser puts the switch back on anything else.
    - **`rate`** (`CMD_RATE`): `sessionId`, `turnIndex`, `rating` (`up`, `down`, empty to withdraw), `note`; stored in the rated chat's metadata without switching the conversation to it; answered `status` `ok` / `notFound`. The browser takes an optimistic rating back on anything else.
@@ -121,20 +121,22 @@ A run that needs a tool approval, or that asks a question through `askUser`, par
 on a future in the `UserInteractionStore` of its own `AIProcessingState`. That state hangs on the
 `TaskProgressTracker` of **one** conversation of one browser window, which the chat transport
 addresses one at a time (the chat control's window and `chat-id` → tracker). The request itself, though, is addressed to an
-**account**: `InteractionRecorder` persists it as a `tl.ai.execution:InteractionRequest` with a
-`responder`, and that is the rule this module follows everywhere.
+**account**: the run stores it as a `tl.ai.execution:InteractionRequest` with a `responder` before
+anybody is told of it, and waits only on a stored request (#30609). The row holds all that a card
+shows, and every answer goes through it.
 
 | | |
 |--|--|
-| Listing what is pending | The `run_state` frame (`RunStateFrame`) – `AgentExecutionStore.pendingInteractionsFor(person)`, those of the chat the window shows, whatever window asks. The client replays an approval **and a question** from it after a reload (`applyRunState`). What the persisted row does not record - an approval's `toolMode`, a question's `multiSelect` and its parsed options - is read off the still-waiting run through `PendingInteractionRegistry`, so a rebuilt card asks what the agent asked (#466); nothing about the shape is persisted. A question row whose run is gone is therefore left out of the feed: its shape is unknown and an answer would reach nothing. |
-| Answering | The `respond` command (`ChatControl.CMD_RESPOND`, `AccountRuns.respond`) – the request id is looked up in `PendingInteractionRegistry`, among **this account's** running runs, not in the asking window's tracker. A second tab, a reloaded page and a new login therefore all reach the parked run. |
-| Who may answer | The account named as the run's responder, and nobody else. Another account finds nothing and is told exactly what a caller naming a request that does not exist is told (`status` `ignored`), so the answer says nothing about which ids exist. |
-| Order of effects | The decision is recorded (`ConversationLogListener.resolveApproval`, "approve for this session" onto the **run's own** tracker) *before* the future is completed. Completing it unparks the agent mid-turn, and it may call the next tool before this request has returned. |
-| Telling the other windows | `interaction_resolved`, pushed to the account's other live chat UIs (`ChatEventHandlerRegistry.findOthers`). The run's own window is left out: it hears `approval_resolved` from the run itself. A chat UI says which account it is (`ChatEventHandler.getAccount()`) and takes the frame (`sendInteractionResolved`); both have no-op defaults, so a UI that never lists another window's requests is unaffected. |
+| Listing what is pending | The `run_state` frame (`RunStateFrame`) – `AgentExecutionStore.pendingInteractionsFor(person)`, those of the chat the window shows, whatever window asks. The client replays an approval **and a question** from it after a reload (`applyRunState`). The row holds the shape of the request - an approval's `toolMode`, a question's `multiSelect` and its options, the subagent that asks - so a rebuilt card asks what the agent asked (#466), also for a run that waits on another node. A request whose run ended is cancelled and left out. |
+| Answering | The `respond` command (`ChatControl.CMD_RESPOND`) – it reads the pending row addressed to the acting account, keeps the chat's own narrowing (`forbidden`), and answers through the core (`Interactions.answer`). The core stores the answer in the row and hands it to the wait: at once on this node, through the observer of the run (`CancelSignalObserver`) on another node. A second tab, a reloaded page, a new login and another node therefore all reach the parked run. |
+| Who may answer | The account named as the request's responder, and nobody else; the first answer counts. Another account finds nothing and is told exactly what a caller naming a request that does not exist is told (`status` `ignored`), so the answer says nothing about which ids exist. |
+| Order of effects | "Approve for this conversation" is written into the **run's own** chat by `ChatApprovalCallback`, on the run's thread, before the call runs, so that the chat's next runs are given the set. Nothing of the chat is written on the answering thread. |
+| Telling the windows | `interaction_resolved`, pushed by `ChatWindowService.onInteractionResolved` to every live chat UI of the responder on this node, whichever channel answered (also the run's own window, which also hears `approval_resolved` from the run). A chat UI says which account it is (`ChatEventHandler.getAccount()`) and takes the frame (`sendInteractionResolved`); both have no-op defaults, so a UI that never lists another window's requests is unaffected. |
 | Timeouts | Unchanged, and still the backstop: `InteractionTimeoutService` bounds both waits (30 min by default), and `AgentExecutionStore` cancels every still-pending row at startup, because no run survives a restart. |
 
 `PendingInteractionRegistry` is a process-wide register of the chat runs in flight, keyed by task id
-and named by the account each run belongs to. `ChatProcessor` puts a run in when it creates the
+and named by the account each run belongs to. It no longer answers requests; it serves the stop, the
+approval mode switch and the questions of the background subagents. `ChatProcessor` puts a run in when it creates the
 run's interaction store and takes it out in the same `finally` that unbinds the store, so its
 entries are bounded by the runs in flight. It is **not** what keeps a window alive - the run's own
 background task already holds its tracker while it works. Its name is older than its second use
@@ -191,7 +193,9 @@ carried by `ChatProcessor.buildToolContext`:
 who switches their own chat to `AUTO_APPROVE` has not left the room. Only a caller that knows there is
 no window sets it - today, the task, and it sets it for `AUTO_APPROVE` only. A task configured
 `approval-mode="MANUAL"` declares that a person will answer, which since #393 any window of that
-account can, and is therefore an ordinary attended run started by a clock.
+account can, and is therefore an ordinary attended run started by a clock. The person answers the
+stored request of the run, so the task needs `record-session="true"`; with `"false"` it is refused at
+boot (#30609).
 
 Approval prompts never blocked in `AUTO_APPROVE` - the callback answers on the calling thread - so
 `askUser` was the one thing that could park an unattended run. See the developer article `ai/script-and-scheduled-runs` (agents on a schedule).
@@ -206,9 +210,10 @@ copies the account's running runs and subagents hold (`PendingInteractionRegistr
 the run may have been started in another window. A card already open when the switch goes on is
 answered by the browser, as before.
 
-The callback registers its wait in `ApprovalCallback.open`, which `AgentLoop` calls **before** it
-emits `ApprovalRequired`: an answer can come the moment the card is shown, and an answer that found
-no wait was dropped ("no run of this account is waiting for it") while the run waited 30 minutes.
+The callback registers its wait in `ApprovalCallback.open` (the core `StoredApprovalCallback`), which
+`AgentLoop` calls **before** it stores the request and emits `ApprovalRequired`: an answer can come the
+moment the card is shown, and an answer that found no wait was dropped while the run waited 30
+minutes. A run that cannot store the request (nobody to ask) does not wait: the call is denied.
 `TestChatApprovalDuringTurn` and `TestApprovalModeSwitch` pin both.
 
 ### Key Classes
@@ -224,11 +229,10 @@ no wait was dropped ("no run of this account is waiting for it") while the run w
   `findOthers` is the account-wide direction: every *other* window of one account, for news that is
   the account's rather than one run's
 - **`PendingInteractionRegistry`** – The chat runs in flight, keyed by task id and named by the account
-  they belong to. What lets any window of that account answer a request the window that started the run
-  is parked on, and stop the run itself - see "a pending interaction belongs to the account" and
-  "stopping a run belongs to the account too"
+  they belong to. What lets any window of that account stop the run - see "stopping a run belongs to
+  the account too"
 - **`ChatSSEHandler`** – Push-based SSE implementation of `ChatEventHandler`; started and stopped by `ChatViewBinding` on the commands of `ChatControl`, see "Push" above
-- **`AccountRuns`** – What an account does to its runs while they work, found among the account's runs rather than the window's: answering an approval or a question, stopping a run, writing to a subagent and stopping one
+- **`AccountRuns`** – What an account does to its runs while they work, found among the account's runs rather than the window's: stopping a run, writing to a subagent and stopping one
 - **`RunStateFrame`** – Builds the `run_state` frame of a window's conversation: processing, tasks, the waiting approvals and questions of the chat, the subagents with their budget
 - **`ChatControl`** – Base class of the controls whose browser elements join a conversation's store (`<chat-conversation>`, `<chat-dock>`, `<chat-sources>`): binds the window's conversation, writes the bootstrap and the render state, and answers the stream commands `attachStream`, `detachStream` and `refreshRunState`, the chat commands `selectSession` and `deleteSession`, the sending commands `send`, `editSend`, `regenerate` and `removeAttachment`, the run's gestures `respond`, `cancel`, `setApprovalMode`, `rate`, `improvePrompt`, `cancelPromptImprovement`, `messageSubagent` and `cancelSubagent`, and the upload of attachments. Every one of them answers all of these, because the store sends its commands through whichever element joined last
 - **`Chat`** – Thread-safe in-memory container using `CopyOnWriteArrayList<ChatMessage>` (max 500)

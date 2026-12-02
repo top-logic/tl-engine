@@ -10,12 +10,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import junit.framework.TestCase;
+import junit.framework.Test;
+
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
+import com.top_logic.ai.core.interaction.Answer;
+import com.top_logic.ai.core.interaction.Interactions;
+import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * That {@code askUser} fails at once in a run that has nobody to ask (issue #384).
@@ -33,7 +39,17 @@ import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
  * prompt is relying on the model to enforce its own limits.
  * </p>
  */
-public class TestAskUserUnattended extends TestCase {
+public class TestAskUserUnattended extends BasicTestCase {
+
+	private static Person anna;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		if (anna == null) {
+			anna = TestPerson.createPerson("anna-attended");
+		}
+	}
 
 	private final AskUserTool _tool = new AskUserTool();
 
@@ -77,12 +93,13 @@ public class TestAskUserUnattended extends TestCase {
 	 */
 	public void testAttendedRunStillAsks() throws Exception {
 		UserInteractionStore store = new UserInteractionStore();
+		ToolContext context = RecordedAsking.contextOf(anna);
 		CompletableFuture<String> asking = new CompletableFuture<>();
 		// The store is bound to the asking thread, as AgentEnvironment binds it around a run, so the
 		// question has to be asked on a thread of its own - this one answers it.
 		Thread agent = new Thread(() -> {
 			try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
-				asking.complete(ask(ToolContext.unrestricted()));
+				asking.complete(ask(context));
 			} catch (RuntimeException ex) {
 				asking.completeExceptionally(ex);
 			}
@@ -93,7 +110,7 @@ public class TestAskUserUnattended extends TestCase {
 			UserInteractionRequest pending = awaitPending(store);
 			assertFalse("The tool must still be parked on the answer.", asking.isDone());
 
-			store.resolve(pending.getId(), "the answer");
+			assertTrue(Interactions.answer(pending.getId(), anna, new Answer.Reply("the answer", null)));
 			assertEquals("the answer", asking.get(10, TimeUnit.SECONDS));
 		} finally {
 			agent.interrupt();
@@ -112,7 +129,7 @@ public class TestAskUserUnattended extends TestCase {
 		String answer;
 		try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
 			answer = tool.askUser("Which layout do you want?", "Choose", "text", null, Boolean.FALSE,
-				ToolContext.unrestricted());
+				RecordedAsking.contextOf(anna));
 		}
 
 		assertTrue(answer, answer.startsWith("Nobody answered within 1 minute"));
@@ -141,5 +158,10 @@ public class TestAskUserUnattended extends TestCase {
 			Thread.sleep(20);
 		}
 		throw new TimeoutException("No question was registered within 10 s.");
+	}
+
+	/** The suite, on a knowledge base with persons and the execution store. */
+	public static Test suite() {
+		return RecordedAsking.suite(TestAskUserUnattended.class);
 	}
 }

@@ -20,6 +20,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
 import com.top_logic.ai.core.execution.model.AgentExecution;
@@ -91,8 +92,8 @@ public class TestAgentAccountSessionAccess extends BasicTestCase {
 		session = store.createSession(SessionKind.CHAT, agentAccount, "run of the agent account");
 		execution = store.beginExecution(session, "responsible-run", "agent", null, null, null);
 		store.syncTasks(session, List.of(new TaskState("1", "a step", null, TaskStore.STATUS_PENDING, 1)), null);
-		question = store.createInteraction(execution, InteractionType.QUESTION, "responsible-question",
-			"A question", "Which one?", null);
+		question = store.createInteraction(execution, new NewInteraction(InteractionType.QUESTION,
+			"responsible-question", "A question", "Which one?", null, null, false, null, null));
 		HistoryUtils.updateSessionRevision();
 		task = store.tasksOf(session).get(0);
 	}

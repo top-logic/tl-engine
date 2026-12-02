@@ -39,7 +39,6 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatState;
-import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor.PromptImprovementException;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
@@ -58,11 +57,19 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.interaction.Answer;
+import com.top_logic.ai.core.interaction.Interactions;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -340,19 +347,18 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String STATE_DRAFT_ATTACHMENTS = "draftAttachments";
 
 	/**
-	 * Command that answers an approval or a question a run of the account waits for, whichever of
-	 * the account's windows started the run (#393). The run of an agent account is answered by the
-	 * responsible person of the account, who reads its chat.
+	 * Command that answers an approval or a question addressed to the account, whichever window or
+	 * node runs the run (#393, #30609). The answer goes through the stored request
+	 * ({@link Interactions#answer(String, Person, Answer)}). The run of an agent account is answered
+	 * by the responsible person of the account, who reads its chat.
 	 *
 	 * <p>
 	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link
 	 * #ARG_COMMENT}, for a choice question {@link #ARG_OWN_WORDS}.
 	 * Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK}, or {@link
-	 * #STATUS_IGNORED} when no run of the account waits for the request - which a request of
-	 * another account is answered with too.
+	 * #STATUS_IGNORED} when no request waits for the account under this id - which a request of
+	 * another account is answered with too - or when the request does not take the answer.
 	 * </p>
-	 *
-	 * @see AccountRuns#respond(Person, String, String, String, String)
 	 */
 	public static final String CMD_RESPOND = "respond";
 
@@ -1016,14 +1022,39 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public ChatStatusReply respond(Map<String, Object> args) {
 		Person person = actingPerson();
 		String requestId = stringArg(args, ARG_REQUEST_ID);
-		String refused = answerRefusal(chatOfRequest(person, requestId), person);
+		InteractionRequest request = pendingRequest(person, requestId);
+		String refused = answerRefusal(request == null ? null : chatOf(request), person);
 		if (refused != null) {
 			return statusReply(refused);
 		}
-		boolean answered = person != null && AccountRuns.respond(person, requestId,
-			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_COMMENT),
-			stringArg(args, ARG_OWN_WORDS));
+		Answer answer = request == null ? null : answerOf(request, stringArg(args, ARG_RESPONSE),
+			stringArg(args, ARG_COMMENT), stringArg(args, ARG_OWN_WORDS));
+		boolean answered = answer != null && Interactions.answer(requestId, person, answer);
 		return statusReply(answered ? STATUS_OK : STATUS_IGNORED);
+	}
+
+	/**
+	 * The answer that the arguments of {@link #CMD_RESPOND} give to the given request, or
+	 * <code>null</code> when they give none.
+	 */
+	private static Answer answerOf(InteractionRequest request, String response, String comment, String ownWords) {
+		if (response == null) {
+			return null;
+		}
+		TLClassifier type = request.getType();
+		if (type == null || !InteractionType.APPROVAL.name().equals(type.getName())) {
+			return new Answer.Reply(response, ownWords);
+		}
+		if (ApprovalOutcome.APPROVED.name().equals(response)) {
+			return new Answer.Approve();
+		}
+		if (ApprovalOutcome.APPROVED_FOR_SESSION.name().equals(response)) {
+			return new Answer.ApproveForConversation();
+		}
+		if (ApprovalOutcome.REJECTED.name().equals(response)) {
+			return new Answer.Decline(comment);
+		}
+		return null;
 	}
 
 	/**
@@ -1556,11 +1587,30 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return named != null ? named : _binding.tracker().getActiveSessionId();
 	}
 
-	/** The chat of the run of the given account that waits for the given request, if any. */
-	private static String chatOfRequest(Person person, String requestId) {
-		PendingInteractionRegistry.Waiting waiting = PendingInteractionRegistry.findWaiting(person, requestId);
-		ChatState chat = waiting == null ? null : waiting.chat();
-		return chat == null ? null : chat.sessionId();
+	/**
+	 * The stored request with the given id that waits for the given account, or <code>null</code>.
+	 *
+	 * <p>
+	 * A request of another account is not found, and answered like one that does not exist.
+	 * </p>
+	 */
+	private static InteractionRequest pendingRequest(Person person, String requestId) {
+		if (person == null || requestId == null) {
+			return null;
+		}
+		for (InteractionRequest request : AgentExecutionStore.getInstance().pendingInteractionsFor(person)) {
+			if (requestId.equals(request.getRequestId())) {
+				return request;
+			}
+		}
+		return null;
+	}
+
+	/** The id of the chat of the run that asks the given request, or <code>null</code>. */
+	private static String chatOf(InteractionRequest request) {
+		AgentExecution execution = request.getExecution();
+		AgentSession session = execution == null ? null : execution.getSession();
+		return session == null ? null : session.tHandle().getObjectName().toExternalForm();
 	}
 
 	/** The acting account. */

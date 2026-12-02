@@ -13,6 +13,7 @@ import com.top_logic.ai.a2a.protocol.A2AJson;
 import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
 
 /**
  * The "user" of an A2A run is the remote agent: a question the local agent asks with its
@@ -42,10 +43,17 @@ final class A2AInteractionStore extends UserInteractionStore {
 		_onQuestion = onQuestion;
 	}
 
+	/** The calling agent answers, never a person through a channel. */
 	@Override
-	public UserInteractionRequest createRequest(String question, String header, String type, String options,
-			boolean multiSelect) {
-		UserInteractionRequest request = super.createRequest(question, header, type, options, multiSelect);
+	public InteractionResponderKind responderKind() {
+		return InteractionResponderKind.A2A_CALLER;
+	}
+
+	@Override
+	public UserInteractionRequest createRequest(String requestId, String question, String header, String type,
+			String options, boolean multiSelect) {
+		UserInteractionRequest request =
+			super.createRequest(requestId, question, header, type, options, multiSelect);
 		boolean waiting = _task.requestInput(questionMessage(question, header, type, options, multiSelect),
 			answer -> resolve(request.getId(), answer));
 		if (!waiting) {

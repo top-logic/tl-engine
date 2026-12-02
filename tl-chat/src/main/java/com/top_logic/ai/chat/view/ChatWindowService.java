@@ -7,6 +7,9 @@ package com.top_logic.ai.chat.view;
 
 import java.util.function.Consumer;
 
+import com.top_logic.ai.chat.api.ChatEventHandler;
+import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.AICategory;
@@ -33,7 +36,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
  * An agent tool of a run writes into the browser window the run belongs to, for example to show
  * objects on a channel of the page; such a write waits at most {@link Config#getWriteTimeoutMillis()}
  * for a browser command in progress. A chat that is deleted is dropped out of every open window of
- * its owner.
+ * its owner. A request that stopped waiting is taken away in every chat window of its responder.
  * </p>
  *
  * <p>
@@ -175,6 +178,30 @@ public class ChatWindowService extends ConfiguredManagedClass<ChatWindowService.
 	@Override
 	public void onAgentDataChanged(Person owner) {
 		// The engine delivers the commit to the windows it affects.
+	}
+
+	/**
+	 * Tells every chat UI of the responder on this node that a request it may show has stopped
+	 * waiting ({@code interaction_resolved}), whichever channel answered it.
+	 *
+	 * <p>
+	 * Best effort: the answer has already reached the run, and a window that misses this frame shows
+	 * a stale card until it next lists what is pending.
+	 * </p>
+	 */
+	@Override
+	public void onInteractionResolved(Person responder, String requestId, String outcome) {
+		InteractionResolvedEvent event = InteractionResolvedEvent.create()
+			.setRequestId(requestId)
+			.setOutcome(outcome);
+		for (ChatEventHandler handler : ChatEventHandlerRegistry.findOthers(responder, null)) {
+			try {
+				handler.sendInteractionResolved(event);
+			} catch (RuntimeException ex) {
+				Logger.info("Could not tell a window that interaction " + requestId + " was answered: "
+					+ ex.getMessage(), ChatWindowService.class);
+			}
+		}
 	}
 
 	/**

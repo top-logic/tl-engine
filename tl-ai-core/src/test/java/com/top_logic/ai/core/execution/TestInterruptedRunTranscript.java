@@ -102,7 +102,7 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 		List<String> status = new ArrayList<>();
 		ApprovalCallback restartWhileWaiting = request -> {
 			String runId = runIdOf(session);
-			checkpoints.add(reread(runId).getTranscript());
+			checkpoints.add(checkpointed(runId));
 
 			// What the next boot does. A cut-off in the future: every run of "this process" is old.
 			store.failOrphanedRunningExecutions(new Date(System.currentTimeMillis() + 60_000));
@@ -220,6 +220,34 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 	 * The row of the given run, read at a revision that includes the writer thread's commits - the
 	 * checkpoint is queued there without waiting, and the sweep is queued behind it.
 	 */
+	/**
+	 * The transcript of the run once the checkpoint of its wait holds the approval: the run queues it
+	 * on the writer after it announced the approval, and does not wait for it.
+	 */
+	private static String checkpointed(String runId) {
+		long deadline = System.currentTimeMillis() + 10_000;
+		String transcript = reread(runId).getTranscript();
+		while (!holdsAnApproval(transcript) && System.currentTimeMillis() < deadline) {
+			Thread.yield();
+			transcript = reread(runId).getTranscript();
+		}
+		return transcript;
+	}
+
+	private static boolean holdsAnApproval(String transcript) {
+		if (transcript == null) {
+			return false;
+		}
+		for (Turn turn : ConversationLogSerializer.fromJson(transcript).turns()) {
+			for (Part part : turn.assistantParts()) {
+				if (part instanceof Part.ApprovalPart) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	private static AgentExecution reread(String runId) {
 		HistoryUtils.updateSessionRevision();
 		return AgentExecutionStore.getInstance().findExecutionByRunId(runId);

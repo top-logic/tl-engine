@@ -31,6 +31,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -44,6 +45,7 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentResult;
 import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
@@ -101,7 +103,7 @@ public class ChatProcessor {
 
 	/**
 	 * Per-turn chat UI choices: which agent to run, which model to use, and which MCP servers to
-	 * attach.
+	 * attach - and, for a sender without a chat page, which object the run is about.
 	 *
 	 * @param agent
 	 *        Agent name, or {@code null}/{@code blank} for the configured entry-point.
@@ -114,12 +116,17 @@ public class ChatProcessor {
 	 * @param effort
 	 *        Thinking / reasoning effort chosen for this turn, or {@code null} to leave the model's
 	 *        own setting alone.
+	 * @param subject
+	 *        The object the run is about, or {@code null} for the subject of the chat session. A chat
+	 *        page states its subject on the session when it creates it; a sender that may have no
+	 *        session - a scheduled {@link com.top_logic.ai.chat.sched.AgentTask} that records none -
+	 *        states it here. The run has the subject only if its account may read it.
 	 */
 	public record ChatRunOptions(String agent, String model, boolean mcpOverride, List<String> mcpServers,
-			String effort) {
+			String effort, TLObject subject) {
 
 		/** No UI overrides. */
-		public static final ChatRunOptions DEFAULT = new ChatRunOptions(null, null, false, List.of(), null);
+		public static final ChatRunOptions DEFAULT = new ChatRunOptions(null, null, false, List.of(), null, null);
 
 		/**
 		 * Canonicalizes null lists so callers never have to null-check {@link #mcpServers()}.
@@ -128,9 +135,15 @@ public class ChatProcessor {
 			mcpServers = mcpServers != null ? List.copyOf(mcpServers) : List.of();
 		}
 
+		/** Options about the subject of the chat session, for the chat UI. */
+		public ChatRunOptions(String agent, String model, boolean mcpOverride, List<String> mcpServers,
+				String effort) {
+			this(agent, model, mcpOverride, mcpServers, effort, null);
+		}
+
 		/** Options without an effort level, for callers that do not offer the setting. */
 		public ChatRunOptions(String agent, String model, boolean mcpOverride, List<String> mcpServers) {
-			this(agent, model, mcpOverride, mcpServers, null);
+			this(agent, model, mcpOverride, mcpServers, null, null);
 		}
 	}
 
@@ -146,19 +159,26 @@ public class ChatProcessor {
 	 *        Agent, model and MCP choices.
 	 * @param facts
 	 *        What the page stated.
+	 * @param sessionId
+	 *        The chat the message was sent in.
+	 * @param subject
+	 *        What the run of the message was about, as the send read it; <code>null</code> for
+	 *        nothing.
 	 */
 	record LastSend(WeakReference<TLSubSessionContext> userSession, ChatRunOptions options,
-			List<EnvironmentFact> facts) {
+			List<EnvironmentFact> facts, String sessionId, TLObject subject) {
 		// Plain data.
 	}
 
 	/**
 	 * The agent a request that names none runs as.
 	 *
-	 * @see AgentFactory#defaultAgentFor(com.top_logic.ai.core.security.RunAuthorization)
+	 * @see AgentFactory#defaultAgentFor(com.top_logic.ai.core.security.RunAuthorization,
+	 *      com.top_logic.ai.core.security.ModelSecurity)
 	 */
 	private static String defaultAgent(ToolContext context, AgentFactory agentFactory) {
-		String resolved = AgentFactory.defaultAgentFor(context.security().runAuthorization());
+		String resolved = AgentFactory.defaultAgentFor(context.security().runAuthorization(),
+			context.security().modelSecurity());
 		return resolved != null ? resolved : agentFactory.getEntryPointAgentName();
 	}
 
@@ -254,8 +274,9 @@ public class ChatProcessor {
 			AgentEventListener sseForwarder =
 				streamForwarder(taskTracker, chatState, taskTracker.getSessionOwner(), logListener);
 			AgentEventListener errorWatch = event -> {
-				if (event instanceof AgentEvent.ProviderError) {
+				if (event instanceof AgentEvent.ProviderError providerError) {
 					state.setErrorStreamed();
+					state.setProviderErrorKey(providerError.messageKey());
 				}
 			};
 			AgentEventListener listener =
@@ -381,7 +402,8 @@ public class ChatProcessor {
 			}
 
 			// Build ToolContext with real security, approval, and transaction scope
-			ToolContext toolContext = buildToolContext(interactionStore, taskTracker, chatState, cancellationToken);
+			ToolContext toolContext =
+				buildToolContext(interactionStore, taskTracker, chatState, state.getSubject(), cancellationToken);
 
 			// Run the agent chosen in the chat UI, or - when the request names none - the one this
 			// account may run. Resolved exactly as the chat's capabilities report it and as the pre-check
@@ -431,13 +453,23 @@ public class ChatProcessor {
 					// catalog evicted has to disappear from the session too, or the next run restores
 					// tools that are no longer loaded.
 					chatState.loadLoadedSkills(loadedSkills);
-					return new Answer(withStopNotice(runResult.response(), runResult.result(), toolContext));
+					AgentResult agentResult = runResult.result();
+					state.setStopReason(agentResult == null ? null : agentResult.stopReason());
+					if (agentResult != null && agentResult.stopReason() == StopReason.ERROR) {
+						state.setFailure(
+							RunFailure.userMessageKey(agentResult.errorMessage(), state.getProviderErrorKey()));
+					}
+					return new Answer(withStopNotice(runResult.response(), agentResult, toolContext));
 				} catch (RunLimitExceededException ex) {
 					// A ceiling of this installation, not a failure: the account's budget was already
 					// spent when the run wanted to start, or the last free slot went to another request
 					// between the pre-check and here. Said as the agent's own answer, because that is
 					// where the user is looking - notifyError would report it as a broken application.
 					Logger.info("Chat run not started: " + ex.getMessage(), ChatProcessor.class);
+					// A spent budget is the same limit a run reaches while it works; a ceiling of
+					// concurrent runs is a passing state of the installation and no stop of an agent loop.
+					state.setStopReason(ex.isTemporary() ? null : StopReason.BUDGET_EXHAUSTED);
+					state.setRefusal(ex.reason());
 					return new Answer(Resources.getInstance().getString(ex.reason()));
 				}
 			}
@@ -498,7 +530,7 @@ public class ChatProcessor {
 			if (!state.isProcessing()) {
 				Throwable error = state.getError();
 				if (error != null) {
-					String errorMsg = "Error: " + formatErrorMessage(error);
+					String errorMsg = "Error: " + ExceptionUtil.reason(error);
 					if (error instanceof InterruptedException) {
 						errorMsg = "Processing was cancelled";
 					}
@@ -595,7 +627,7 @@ public class ChatProcessor {
 				return SendResult.busy();
 			}
 
-			String noRoom = noRoomReason(tracker, spendReading);
+			ResKey noRoom = noRoomKey(tracker, spendReading);
 			if (noRoom != null) {
 				return SendResult.rejected(noRoom);
 			}
@@ -623,7 +655,12 @@ public class ChatProcessor {
 			taskId = state.getCurrentTaskId();
 		}
 
-		prepareRun(tracker, state, options != null ? options : ChatRunOptions.DEFAULT, facts, spendReading);
+		ChatRunOptions runOptions = options != null ? options : ChatRunOptions.DEFAULT;
+		// Read here, on the thread of the send, and handed to the run as a value: the run's thread may
+		// see an older state of a session that was created just before the send.
+		TLObject subject = runOptions.subject() != null ? runOptions.subject()
+			: sessionSubject(sessionId, tracker.getSessionOwner());
+		prepareRun(tracker, state, runOptions, facts, subject, spendReading);
 
 		// Create ConversationLog Turn before submitting background task
 		String messageText = userMessage != null ? userMessage.trim() : "";
@@ -651,10 +688,10 @@ public class ChatProcessor {
 			// and the only path on which the user's message is already in the conversation - so it is
 			// said in the conversation, where they will see it under their own message.
 			Logger.info("Chat run refused for '" + userName + "': " + ex.getMessage(), ChatProcessor.class);
-			String reason = Resources.getInstance().getString(I18NConstants.TOO_MANY_RUNS_IN_PROGRESS);
+			ResKey reason = I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
 			state.completeSuccessfully();
 			tracker.removeProcessingState(taskId);
-			chat.chat().addMessage(new ChatMessage("System", reason));
+			chat.chat().addMessage(new ChatMessage("System", Resources.getInstance().getString(reason)));
 			return SendResult.rejected(reason);
 		}
 		state._backgroundTask = future;
@@ -662,7 +699,8 @@ public class ChatProcessor {
 		// worker takes it and finds the token cancelled.
 		state.getCancellationToken().onCancel(() -> ChatRunExecutor.stopWatching(future));
 
-		tracker.setLastSend(new LastSend(new WeakReference<>(window), state.getRunOptions(), state.getFacts()));
+		tracker.setLastSend(new LastSend(new WeakReference<>(window), state.getRunOptions(), state.getFacts(),
+			sessionId, state.getSubject()));
 		SubagentWaker waker = tracker.getSessionManager().getSubagentWaker(sessionId);
 		if (waker != null) {
 			waker.userSent();
@@ -741,7 +779,12 @@ public class ChatProcessor {
 			state = registerRun(tracker, chat, sessionId, true);
 			taskId = state.getCurrentTaskId();
 		}
-		prepareRun(tracker, state, last.options(), last.facts(), spendReading);
+		// The subject the last send read for this chat. Only when the window has sent nothing in this
+		// chat since it showed another one, the session is asked here; it was created long before
+		// the run whose subagents report now, so this thread sees it.
+		TLObject subject = sessionId.equals(last.sessionId()) ? last.subject()
+			: sessionSubject(sessionId, tracker.getSessionOwner());
+		prepareRun(tracker, state, last.options(), last.facts(), subject, spendReading);
 
 		ConversationLog convLog = chat.log();
 		convLog.startTurn().setUserParts(List.of());
@@ -803,15 +846,28 @@ public class ChatProcessor {
 
 	/** Hands a registered run what it is started with. */
 	private static void prepareRun(TaskProgressTracker tracker, AIProcessingState state, ChatRunOptions options,
-			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading) {
+			List<EnvironmentFact> facts, TLObject subject, RunLimits.SpendReading spendReading) {
 		state.setRunOptions(options);
 		state.setFacts(facts);
+		state.setSubject(subject);
 		state.setSpendReading(spendReading);
 		// Read here, on the request thread and in the acting account's context, and only once per
 		// conversation: they go into the environment block, which has to stay byte-identical
 		// across the turns of one conversation. See ChatSessionManager.getMemories.
 		state.setMemories(
 			tracker.getSessionManager().getMemories(state.getSessionId(), tracker.getSessionOwner()));
+	}
+
+	/**
+	 * The subject of the given chat session, or <code>null</code> if the given account may not read
+	 * the session.
+	 */
+	private static TLObject sessionSubject(String sessionId, Person person) {
+		if (sessionId == null) {
+			return null;
+		}
+		return ChatHistoryService.findAccessibleSession(sessionId, person,
+			SimpleBoundCommandGroup.READ) instanceof AgentSession session ? session.getSubject() : null;
 	}
 
 	/** Takes the turn just opened out of the log again, for a run that is not going to fill it. */
@@ -887,9 +943,18 @@ public class ChatProcessor {
 	 *        The send's reading, see {@link RunLimits#spendReading}.
 	 */
 	public static String noRoomReason(TaskProgressTracker tracker, RunLimits.SpendReading spendReading) {
+		ResKey noRoom = noRoomKey(tracker, spendReading);
+		return noRoom == null ? null : Resources.getInstance().getString(noRoom);
+	}
+
+	/**
+	 * {@link #noRoomReason(TaskProgressTracker, RunLimits.SpendReading)} as a key, for a
+	 * {@link SendResult#rejected(ResKey) rejected send}.
+	 */
+	private static ResKey noRoomKey(TaskProgressTracker tracker, RunLimits.SpendReading spendReading) {
 		if (!ChatRunExecutor.hasRoom()) {
 			Logger.info("Chat run refused: " + ChatRunExecutor.noRoomDescription(), ChatProcessor.class);
-			return Resources.getInstance().getString(I18NConstants.TOO_MANY_RUNS_IN_PROGRESS);
+			return I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
 		}
 		ResKey capRefusal = RunLimits.concurrencyRefusal(tracker.getSessionOwner());
 		if (capRefusal == null) {
@@ -897,7 +962,7 @@ public class ChatProcessor {
 			// written under which the chat could show the sentence (#722).
 			capRefusal = RunLimits.budgetRefusal(tracker.getSessionOwner(), spendReading);
 		}
-		return capRefusal == null ? null : Resources.getInstance().getString(capRefusal);
+		return capRefusal;
 	}
 
 	/**
@@ -1004,12 +1069,19 @@ public class ChatProcessor {
 	 * </p>
 	 *
 	 * <p>
+	 * The run is about {@code subject}, if the user may read it.
+	 * </p>
+	 *
+	 * <p>
 	 * Package-visible rather than private so a test can ask what a tracker's runs are given; it has
 	 * one production caller, {@link #runInternal}.
 	 * </p>
+	 *
+	 * @param subject
+	 *        The object the run is about, as the send captured it; <code>null</code> for none.
 	 */
 	static ToolContext buildToolContext(UserInteractionStore interactionStore,
-			TaskProgressTracker taskTracker, ChatState chat, CancellationToken cancellationToken) {
+			TaskProgressTracker taskTracker, ChatState chat, TLObject subject, CancellationToken cancellationToken) {
 		// The run's own chat decides, not the one the window shows by the time the run starts - and
 		// it decides at every call, so the switch reaches the turn that is running (#943).
 		ApprovalCallback approvalCallback = new ChatApprovalCallback(interactionStore, chat);
@@ -1027,20 +1099,11 @@ public class ChatProcessor {
 		boolean unattended = taskTracker.isUnattended();
 		RunEntryPoint entryPoint = unattended ? RunEntryPoint.SCHEDULED : RunEntryPoint.CHAT;
 		SecurityContext security = RunSecurity.contextFor(
-			new RunPrincipal(TLContext.currentUser(), entryPoint, unattended, chat.sessionId()));
+			new RunPrincipal(TLContext.currentUser(), entryPoint, unattended, chat.sessionId(), subject));
 		ToolContext context = new ToolContext(
 			security, approvalCallback, new TransactionScope(cancellationToken),
 			chat.approvedTools(), cancellationToken);
 		return unattended ? context.unattended() : context;
-	}
-
-	/** Returns a human-readable error description, never null. */
-	static String formatErrorMessage(Throwable error) {
-		String msg = error.getMessage();
-		if (msg != null && !msg.isEmpty()) {
-			return msg;
-		}
-		return error.getClass().getSimpleName();
 	}
 
 	/**
@@ -1272,9 +1335,14 @@ public class ChatProcessor {
 				state.completeWithError(ex instanceof Exception ? (Exception) ex : new RuntimeException(ex));
 				notifyError(state, ex instanceof Exception ? (Exception) ex : new RuntimeException(ex));
 			} finally {
-				// News that arrived too late for this turn to read waits for the next one.
+				// News that arrived too late for this turn to read waits for the next one. After a stop,
+				// no turn is started for news until the user's next message, as after the stop button:
+				// a stop by the cancel marker or of a scheduled task reaches only the token of the run.
 				SubagentWaker waker = _taskTracker.getSessionManager().getSubagentWaker(state.getSessionId());
 				if (waker != null) {
+					if (state.getCancellationToken().isCancelled()) {
+						waker.userStopped();
+					}
 					waker.leadRunEnded();
 				}
 			}
@@ -1435,6 +1503,18 @@ public class ChatProcessor {
 		private volatile boolean _completed = false;
 		private volatile Throwable _error = null;
 
+		/** Why the agent loop of the run stopped; see {@link #getStopReason()}. */
+		private volatile StopReason _stopReason = null;
+
+		/** Why the run was not started; see {@link #getRefusal()}. */
+		private volatile ResKey _refusal = null;
+
+		/** The message for the user of the last provider error the run's events reported. */
+		private volatile ResKey _providerErrorKey = null;
+
+		/** Why the run failed in its model provider; see {@link #getFailure()}. */
+		private volatile ResKey _failure = null;
+
 		// Current task ID for progress tracking
 		private volatile String _currentTaskId = null;
 
@@ -1467,6 +1547,8 @@ public class ChatProcessor {
 		private volatile ChatRunOptions _runOptions = ChatRunOptions.DEFAULT;
 
 		private volatile List<EnvironmentFact> _facts = List.of();
+
+		private volatile TLObject _subject;
 
 		/** The send's reading of the account's spend, which the run start takes over. */
 		private volatile RunLimits.SpendReading _spendReading;
@@ -1520,6 +1602,10 @@ public class ChatProcessor {
 				_processing = true;
 				_completed = false;
 				_error = null;
+				_stopReason = null;
+				_refusal = null;
+				_providerErrorKey = null;
+				_failure = null;
 				_pendingMessages.clear();
 			}
 		}
@@ -1574,6 +1660,86 @@ public class ChatProcessor {
 		/** The error if processing failed; null otherwise. */
 		public Throwable getError() {
 			return _error;
+		}
+
+		/**
+		 * Why the agent loop of the run stopped.
+		 *
+		 * <p>
+		 * <code>null</code> while the run is working, and for a run that ended without a result of
+		 * the agent loop: a conversation answered by a {@link ConversationBackend}, or a lead turn
+		 * that found no news. A run that was not started because a limit of the installation was
+		 * reached has a {@link #getRefusal() refusal}; its stop reason is
+		 * {@link StopReason#BUDGET_EXHAUSTED} when the account's budget was spent, and
+		 * <code>null</code> when a ceiling of concurrent runs was reached. For a run that failed, {@link #getError()} is
+		 * what decides its outcome, whatever this says.
+		 * </p>
+		 */
+		public StopReason getStopReason() {
+			return _stopReason;
+		}
+
+		/**
+		 * Records why the agent loop of the run stopped.
+		 *
+		 * @see #getStopReason()
+		 */
+		void setStopReason(StopReason stopReason) {
+			_stopReason = stopReason;
+		}
+
+		/**
+		 * Why the run was not started although its send was accepted: a limit of the installation
+		 * that was reached when the run was about to start - the account's budget was spent, or a
+		 * ceiling of concurrent runs was reached. <code>null</code> for a run that started.
+		 */
+		public ResKey getRefusal() {
+			return _refusal;
+		}
+
+		/**
+		 * Records why the run was not started.
+		 *
+		 * @see #getRefusal()
+		 */
+		void setRefusal(ResKey refusal) {
+			_refusal = refusal;
+		}
+
+		/**
+		 * Why the run failed in its model provider, for a run that ended with
+		 * {@link StopReason#ERROR}: the provider's message for the user, or its own words.
+		 *
+		 * <p>
+		 * Such a run ends without an exception - its windows were told by a provider error event -
+		 * so {@link #getError()} is <code>null</code> for it. <code>null</code> for any other run.
+		 * </p>
+		 */
+		public ResKey getFailure() {
+			return _failure;
+		}
+
+		/**
+		 * Records why the run failed in its model provider.
+		 *
+		 * @see #getFailure()
+		 */
+		void setFailure(ResKey failure) {
+			_failure = failure;
+		}
+
+		/** The message for the user of the last provider error the run's events reported. */
+		ResKey getProviderErrorKey() {
+			return _providerErrorKey;
+		}
+
+		/**
+		 * Records the message for the user of a provider error the run's events reported.
+		 *
+		 * @see #getProviderErrorKey()
+		 */
+		void setProviderErrorKey(ResKey key) {
+			_providerErrorKey = key;
 		}
 
 		/**
@@ -1725,6 +1891,19 @@ public class ChatProcessor {
 		}
 
 		/**
+		 * The object the run is about, captured at send time; <code>null</code> for none. Not yet
+		 * checked: the run's security context drops it if the user may not read it.
+		 */
+		TLObject getSubject() {
+			return _subject;
+		}
+
+		/** @see #getSubject() */
+		void setSubject(TLObject subject) {
+			_subject = subject;
+		}
+
+		/**
 		 * The reading of the account's spend the send's pre-check took; {@code null} when it took
 		 * none. The run start uses it instead of reading again (#835).
 		 */
@@ -1798,9 +1977,9 @@ public class ChatProcessor {
 
 		private final boolean _busy;
 
-		private final String _reason;
+		private final ResKey _reason;
 
-		private SendResult(String taskId, boolean busy, String reason) {
+		private SendResult(String taskId, boolean busy, ResKey reason) {
 			_taskId = taskId;
 			_busy = busy;
 			_reason = reason;
@@ -1830,9 +2009,9 @@ public class ChatProcessor {
 		 * </p>
 		 *
 		 * @param reason
-		 *        The sentence the client shows, in the user's language.
+		 *        Why there is no room, the sentence the client shows.
 		 */
-		public static SendResult rejected(String reason) {
+		public static SendResult rejected(ResKey reason) {
 			return new SendResult(null, false, reason);
 		}
 
@@ -1852,11 +2031,21 @@ public class ChatProcessor {
 		}
 
 		/**
-		 * Why the send was refused, in the user's language, or <code>null</code> if it was not.
+		 * Why the send was refused, in the language of the current thread, or <code>null</code> if
+		 * it was not.
 		 *
-		 * @see #rejected(String)
+		 * @see #getReasonKey()
 		 */
 		public String getReason() {
+			return _reason == null ? null : Resources.getInstance().getString(_reason);
+		}
+
+		/**
+		 * Why the send was refused, or <code>null</code> if it was not.
+		 *
+		 * @see #rejected(ResKey)
+		 */
+		public ResKey getReasonKey() {
 			return _reason;
 		}
 	}

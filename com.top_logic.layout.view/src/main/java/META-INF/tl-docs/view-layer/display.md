@@ -1,5 +1,5 @@
 ---
-description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, colored values, tooltips on a touch screen, progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
+description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, the PDF viewer <pdf> and its annotation tools (editable), colored values, tooltips on a touch screen, progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
 order: 30
 ---
 
@@ -176,7 +176,30 @@ A value of any other type has no HTML representation; the element reports that i
 
 The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/html-demo.view.xml`: an inline agent answer and a refused fragment above, the three exposés as a grid of previews beside the selected one below.
 
+**Links and resources of the content.** Content may name targets and files for the application rather than for the browser. A link carrying `data-tl-link` (`ReactHtmlControl.LINK_ATTRIBUTE`) runs the `<on-link>` command with the value of the attribute as `$link` instead of navigating, e.g. to select another article of a documentation. An element carrying `data-tl-resource="<key>"` (`ReactHtmlControl.RESOURCE_ATTRIBUTE`) - an image, a link to a file - refers to a resource the element serves itself: the control gives it the URL of its data endpoint for that key (`src`, for a link `href`), and the `<resource>` function delivers the content when the browser fetches it, with the key as `$key` and the element's `inputs` as variables. This works in every `display`. Without a `<resource>` function, such elements stay without URL. `docsHtml($doc)` writes both attributes for the links and images of a documentation page, `docsResource($doc, $key)` delivers its images:
+
+```xml
+<html
+	input="docHtml"
+	inputs="doc"
+>
+	<resource>docsResource($doc, $key)</resource>
+</html>
+```
+
 **PDF, server-side.** The print dialog is the reader's way to a PDF. An application that produces the file itself — to store it, mail it, attach it — converts the HTML in TL-Script instead: `pdfFile($html, name: "expose.pdf")` yields a `BinaryData` that `<pdf input="ch"/>` displays and a download hands out. That conversion is Flying Saucer rather than a browser, so it takes well-formed XHTML and CSS 2.1 and renders a document written for it, not any page a browser shows.
+
+## PDF documents: `<pdf>`
+
+`<pdf input="ch"/>` (`PdfElement`, client `TLPdfViewer`) shows the PDF document of a channel — a `BinaryData`, e.g. the binary attribute of a model object, an upload or the result of `pdfFile(...)` — in the bundled PDF.js viewer, in a frame filling the space the element is given. The control serves the bytes through its data endpoint (`ReactPdfViewerControl` is the `DataProvider`), with a `dataRevision` in the URL, so a replaced document is fetched anew. Without a value, or with a value that is no `BinaryData`, the element shows a hint that no document is available.
+
+The viewer only **displays** the document: paging, zoom, search, the sidebar, printing and downloading the original are there, the annotation tools of PDF.js (highlight, text, drawing, image) are not. `editable="true"` adds them. What a user annotates with them lives in the browser only — it is not stored with the document — but printing and downloading from the viewer include it, so switch the tools on only where annotating a copy is the purpose:
+
+```xml
+<pdf input="data" editable="true"/>
+```
+
+The client switches the tools off through PDF.js's public start hook: the viewer dispatches `webviewerloaded` on the embedding page before it reads its options, and `TLPdfViewer` sets the option `annotationEditorMode` of the viewer in its own frame to `-1` (disabled). The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/pdf-demo.view.xml`.
 
 ## Colored values
 

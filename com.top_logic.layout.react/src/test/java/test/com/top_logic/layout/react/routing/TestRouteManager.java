@@ -938,6 +938,34 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
+	 * Tests that a display built for a URL - its participants register for the first time while the
+	 * URL is adopted - keeps the segments it establishes itself where the URL names none, while the
+	 * same display adopting a shorter URL later on is reset.
+	 */
+	public void testDisplayBuiltForUrlIsNotReset() {
+		RouteManager rm = new RouteManager();
+		ResettableParticipant detail = new ResettableParticipant(List.of(
+			RoutePattern.compile("/detail/:id", "id")));
+
+		// A window loading its page for the first time: the URL is adopted before the display is
+		// built, whose view selects a default.
+		rm.adoptUrl("");
+		rm.register(detail);
+		detail.simulateNavigation("id", Map.of("id", "x"));
+		rm.resolvePending();
+		rm.finishAdoption();
+
+		assertFalse("A display built for the URL establishes what the URL leaves open.", detail.wasReset());
+		assertEquals("detail/x", rm.currentUrl());
+
+		// The back button, returning to the address without the detail.
+		rm.navigateToRoute("");
+		rm.finishAdoption();
+		assertTrue("A display that exists already is reset to what the URL names.", detail.wasReset());
+		assertEquals("", rm.currentUrl());
+	}
+
+	/**
 	 * Tests that a participant which always displays something keeps its segment where the URL names
 	 * none, because it has no state without a route to return to.
 	 */

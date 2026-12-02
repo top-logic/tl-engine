@@ -115,9 +115,21 @@ public abstract class AbstractNavigationTest extends BasicTestCase {
 	/** The tab of the {@link #FRAME_VIEW} embedding the {@link #DETAIL_VIEW}. */
 	protected static final String FRAME_TAB_INNER = "inner";
 
+	/**
+	 * A root view of its own: a sidebar whose second item {@link #SIDEBAR_GUARDED} embeds the
+	 * {@link #ITEM_VIEW}.
+	 */
+	protected static final String SIDEBAR_VIEW = "nav-sidebar.view.xml";
+
+	/** The item of the {@link #SIDEBAR_VIEW} that is always drawn, and open at the start. */
+	protected static final String SIDEBAR_OPEN = "open";
+
+	/** The item of the {@link #SIDEBAR_VIEW} embedding the {@link #ITEM_VIEW}. */
+	protected static final String SIDEBAR_GUARDED = "guarded";
+
 	/** The view files of the scenario. */
 	private static final String[] FIXTURES = {
-		ROOT_VIEW, ITEM_VIEW, HOME_VIEW, FRAME_VIEW, DETAIL_VIEW, OTHER_VIEW, ORPHAN_VIEW };
+		ROOT_VIEW, ITEM_VIEW, HOME_VIEW, FRAME_VIEW, DETAIL_VIEW, OTHER_VIEW, ORPHAN_VIEW, SIDEBAR_VIEW };
 
 	private File _webapp;
 

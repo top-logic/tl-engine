@@ -288,6 +288,13 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 *        The content displayed until now, or {@code null} if there was none.
 	 */
 	private void displayTab(String tabId, ReactControl previousContent) {
+		// The tab being left goes first, before the content of the new one is created and displayed:
+		// what the old content holds while it is displayed - the lock of an object its form edits,
+		// above all - is given up before the new content asks for it.
+		if (previousContent != null) {
+			previousContent.detach();
+		}
+
 		ReactControl content = getOrCreateContent(tabId);
 
 		Object tx = beginUpdate();
@@ -295,9 +302,6 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		putState(TabBarState.ACTIVE_CONTENT__PROP, content);
 		commitUpdate(tx);
 
-		if (previousContent != null) {
-			previousContent.detach();
-		}
 		if (isAttached()) {
 			content.attach();
 		}

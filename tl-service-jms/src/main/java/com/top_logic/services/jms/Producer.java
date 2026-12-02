@@ -22,6 +22,7 @@ import jakarta.jms.JMSProducer;
 import jakarta.jms.Message;
 import jakarta.jms.TextMessage;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
@@ -143,7 +144,7 @@ public class Producer extends AbstractConfiguredInstance<Producer.Config<?>> {
 			message.setStringProperty("FileName", data.getName());
 			message.setStringProperty("ContentType", data.getContentType());
 		} catch (JMSException | MimeTypeParseException ex) {
-			InfoService.logError(I18NConstants.ERROR_SENDING_MSG__NAME.fill(_name), ex.getMessage(), ex, this);
+			InfoService.logError(I18NConstants.ERROR_SENDING_MSG__NAME.fill(_name), ExceptionUtil.reason(ex), ex, this);
 		}
 
 		try {
@@ -198,7 +199,7 @@ public class Producer extends AbstractConfiguredInstance<Producer.Config<?>> {
 				Logger.info("Resend successful.", this);
 				InfoService.showInfo(I18NConstants.INFO_RESEND_SUCCESS);
 			} catch (JMSException | NamingException ex) {
-				InfoService.logError(I18NConstants.ERROR_RECONNECT_FAILED, ex.getMessage(), ex, this);
+				InfoService.logError(I18NConstants.ERROR_RECONNECT_FAILED, ExceptionUtil.reason(ex), ex, this);
 			}
 		}
 	}

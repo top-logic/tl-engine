@@ -1167,10 +1167,10 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FILTER_KIND_NOT_AVAILABLE_NOTICE;
 
 	/**
-	 * @en Show all rows again
+	 * @en {0} – show all rows again
 	 */
-	@CustomKey("js.table.clearFilter")
-	public static ResKey JS_TABLE_CLEAR_FILTER;
+	@CustomKey("js.table.clearPreset")
+	public static ResKey JS_TABLE_CLEAR_PRESET;
 
 	/**
 	 * @en Save this filter

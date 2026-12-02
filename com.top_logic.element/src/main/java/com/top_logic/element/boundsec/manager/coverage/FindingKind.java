@@ -20,8 +20,9 @@ public enum FindingKind {
 
 	/**
 	 * Neither a {@link RoleRule} nor a {@link NavigationRule role parent rule} applies to the type,
-	 * and its objects are held in no composition either, so no user can ever hold a role on them and
-	 * no container decides for them.
+	 * and it has no access parent, so no user can ever hold a role on its objects. This holds for a
+	 * type whose objects a composition holds as well: its container decides only when it is
+	 * configured as access parent of the type.
 	 * 
 	 * <p>
 	 * Only rules count as a role source. A role that is assigned on a single object is data, not a
@@ -72,6 +73,19 @@ public enum FindingKind {
 	 * @see CoverageFinding#getRuleIds()
 	 */
 	SHADOWED_RULES,
+
+	/**
+	 * An operation is granted on the type, but its access parent decides the operation alone, so
+	 * that the grant has no effect. The grant may be declared by a module and the access parent by
+	 * an application: the access parent then names the object itself as candidate to let the grant
+	 * decide as well, or the grant is revoked.
+	 *
+	 * @see CoverageFinding#getOperation()
+	 * @see CoverageFinding#getRoles()
+	 * @see com.top_logic.model.security.ModelAccessRights#getIgnoredRoles(com.top_logic.model.TLClass,
+	 *      com.top_logic.tool.boundsec.BoundCommandGroup)
+	 */
+	IGNORED_GRANT,
 
 	/**
 	 * An operation is declared for the type, but no role holds it there: it is granted to no
@@ -156,8 +170,8 @@ public enum FindingKind {
 	ANCHOR_STEP_FROM_CURRENT,
 
 	/**
-	 * All rules of the type grant roles on historic versions only. The rules switch off the default
-	 * for composition parts, but nobody holds a role on a current object of the type.
+	 * All rules of the type grant roles on historic versions only, so nobody holds a role on a
+	 * current object of the type.
 	 */
 	NO_CURRENT_ROLE_SOURCE,
 

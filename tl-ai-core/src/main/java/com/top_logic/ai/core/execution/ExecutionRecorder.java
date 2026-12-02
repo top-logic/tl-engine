@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.RunInfo;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.ai.core.agent.AgentResult;
@@ -277,10 +278,10 @@ public final class ExecutionRecorder implements AgentEventListener {
 	}
 
 	/**
-	 * Writes the run's environment block onto the execution row.
+	 * Writes the run's instructions by subject type and its environment block onto the execution row.
 	 *
 	 * <p>
-	 * A failure here is logged and dropped: the block is what an administrator reads afterwards, and
+	 * A failure here is logged and dropped: the text is what an administrator reads afterwards, and
 	 * losing it is never a reason to fail the run the user is waiting for.
 	 * </p>
 	 */
@@ -410,7 +411,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 
 	private String errorMessage(Throwable failure) {
 		if (failure != null) {
-			return failure.getMessage() != null ? failure.getMessage() : failure.getClass().getName();
+			return ExceptionUtil.reason(failure);
 		}
 		return _lastErrorMessage;
 	}

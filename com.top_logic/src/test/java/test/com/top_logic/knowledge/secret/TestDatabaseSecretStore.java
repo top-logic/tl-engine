@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.crypto.KeyGenerator;
 
@@ -18,6 +20,7 @@ import junit.framework.Test;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.InteractionContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -26,6 +29,9 @@ import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.credential.WritableSecretStore;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.meta.MOStructure;
@@ -246,6 +252,76 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		assertEquals(I18NConstants.ERROR_DATABASE_SECRET_EMPTY__NAME.fill(SECRET),
 			failure(() -> store.store(SECRET, "")).getErrorKey());
 		assertTrue(rows().isEmpty());
+	}
+
+	/**
+	 * Storing, reading and removing a secret succeed in a thread without context.
+	 */
+	public void testInThreadWithoutContext() throws Throwable {
+		DatabaseSecretStore store = newStore();
+		inThreadWithoutContext(() -> {
+			store.store(SECRET, VALUE);
+			assertEquals(VALUE, store.getSecret(SECRET));
+			assertTrue(store.remove(SECRET));
+			assertNull(store.lookup(SECRET));
+		});
+		assertTrue(rows(SECRET).isEmpty());
+	}
+
+	/**
+	 * Without interaction, {@link ThreadContext#inContextOrSystem(Class, ComputationEx2)} runs in a
+	 * system context.
+	 */
+	public void testContextOrSystemWithoutInteraction() throws Throwable {
+		inThreadWithoutContext(() -> {
+			boolean systemContext =
+				ThreadContext.inContextOrSystem(TestDatabaseSecretStore.class, () -> {
+					assertNotNull(ThreadContextManager.getInteraction());
+					return ThreadContext.isSystemContext();
+				});
+			assertTrue(systemContext);
+			assertNull(ThreadContextManager.getInteraction());
+		});
+	}
+
+	/**
+	 * With an interaction, {@link ThreadContext#inContextOrSystem(Class, ComputationEx2)} runs in
+	 * this interaction, without switching to a system context.
+	 */
+	public void testContextOrSystemInInteraction() throws Throwable {
+		inThreadWithoutContext(() -> ThreadContext.inSystemContext(TestDatabaseSecretStore.class,
+			() -> ThreadContext.withSecurityChecks(true, () -> {
+				InteractionContext interaction = ThreadContextManager.getInteraction();
+				String contextId = ThreadContextManager.getSubSession().getContextId();
+				assertFalse(ThreadContext.isSecurityBypassed());
+
+				ThreadContext.inContextOrSystem(DatabaseSecretStore.class, () -> {
+					assertSame(interaction, ThreadContextManager.getInteraction());
+					assertEquals(contextId, ThreadContextManager.getSubSession().getContextId());
+					assertFalse(ThreadContext.isSecurityBypassed());
+				});
+			})));
+	}
+
+	/**
+	 * Runs the given job in a new thread without context and waits for it, rethrowing its failure.
+	 */
+	private static void inThreadWithoutContext(Runnable job) throws Throwable {
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		Thread thread = new Thread(() -> {
+			try {
+				assertNull(ThreadContextManager.getInteraction());
+				job.run();
+			} catch (Throwable ex) {
+				failure.set(ex);
+			}
+		}, TestDatabaseSecretStore.class.getSimpleName());
+		thread.start();
+		thread.join(TimeUnit.MINUTES.toMillis(1));
+		assertFalse("Thread did not finish.", thread.isAlive());
+		if (failure.get() != null) {
+			throw failure.get();
+		}
 	}
 
 	private void assertNotAuthentic(DatabaseSecretStore store, String name) {

@@ -20,14 +20,23 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
 import com.top_logic.layout.react.routing.RoutePattern;
 import com.top_logic.layout.react.routing.RouteSegment;
 import com.top_logic.layout.react.routing.RoutingParticipant;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.ChildGroup;
+import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewElement;
+import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.element.SidebarElement;
 import com.top_logic.layout.view.navigation.Binding;
 import com.top_logic.layout.view.navigation.DisplayTarget;
 import com.top_logic.layout.view.navigation.DisplayTargets;
@@ -415,6 +424,63 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 		public void removeRouteChangeListener(RouteChangeListener listener) {
 			_listeners.remove(listener);
 		}
+	}
+
+	/**
+	 * A view behind a sidebar item whose entry is not drawn is not displayed: the show is refused
+	 * with the message the select command gives, and no channel of the view is written - neither of
+	 * one never displayed nor of one displayed before. Once the entry is drawn, the show works.
+	 *
+	 * <p>
+	 * The entry is withheld through the control, as a visibility condition or an access check of the
+	 * item does.
+	 * </p>
+	 */
+	public void testShowRefusedForWithheldSidebarItem() throws Exception {
+		ViewElement view = ViewLoader.getOrLoadView(ViewLoader.fullPath(SIDEBAR_VIEW));
+		ViewContext root = new DefaultViewContext(new DefaultReactContext("", "test", new SSEUpdateQueue(),
+			new ReactWindowRegistry("test")), SIDEBAR_VIEW);
+		view.createControl(root);
+		SidebarElement sidebarElement =
+			(SidebarElement) ((ChildGroup.Elements) view.getChildGroups().get(0)).children().get(0);
+		ReactSidebarControl sidebar =
+			(ReactSidebarControl) root.getRevealRegistry().getContainer(sidebarElement, RevealPath.ROOT);
+		RevealPath guardedPlace = RevealPath.ROOT.append(sidebarElement, SIDEBAR_GUARDED);
+		ViewMounts mounts = ViewMounts.forRootView(SIDEBAR_VIEW);
+		DisplayTargets targets = new DisplayTargets(List.of(showing(ITEM_VIEW)), () -> mounts);
+
+		sidebar.setItemWithheld(SIDEBAR_GUARDED, true);
+		assertRefused(root, targets, newObject());
+		assertEquals(SIDEBAR_OPEN, sidebar.getActiveItemId());
+		assertNull("The view behind the item was not displayed.",
+			root.getRevealRegistry().getView(ITEM_VIEW, guardedPlace));
+
+		sidebar.setItemWithheld(SIDEBAR_GUARDED, false);
+		TLObject first = newObject();
+		Recorder chain = new Recorder();
+		ObjectNavigation.show(root, targets, first, chain);
+		assertEquals(SIDEBAR_GUARDED, sidebar.getActiveItemId());
+		ViewContext item = root.getRevealRegistry().getView(ITEM_VIEW, guardedPlace);
+		assertSame(first, itemOf(item));
+		assertEquals(List.of(first), chain._resumed);
+
+		sidebar.selectItem(SIDEBAR_OPEN);
+		sidebar.setItemWithheld(SIDEBAR_GUARDED, true);
+		assertRefused(root, targets, newObject());
+		assertEquals(SIDEBAR_OPEN, sidebar.getActiveItemId());
+		assertSame("The view displayed before keeps its value.", first, itemOf(item));
+	}
+
+	private static void assertRefused(ViewContext root, DisplayTargets targets, TLObject object) {
+		Recorder chain = new Recorder();
+		try {
+			ObjectNavigation.show(root, targets, object, chain);
+			fail("The view behind a withheld sidebar item must not be displayed.");
+		} catch (TopLogicException expected) {
+			assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE,
+				expected.getErrorKey());
+		}
+		assertTrue("The chain did not continue.", chain._resumed.isEmpty());
 	}
 
 	private DisplayTargets targets(DisplayTarget... targets) {

@@ -7,6 +7,7 @@ package com.top_logic.layout.scripting.template.gui.selector;
 
 import java.io.File;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.channel.ComponentChannel;
@@ -55,7 +56,8 @@ final class AcceptSelectedScriptListener implements ChannelListener {
 		} catch (Exception ex) {
 			String title = translate(I18NConstants.FAILED_TO_PARSE_SCRIPTED_TEST_TITLE);
 			String message = translate(
-				I18NConstants.FAILED_TO_PARSE_SCRIPTED_TEST__FILE_ERROR.fill(selectedFile.getName(), ex.getMessage()));
+				I18NConstants.FAILED_TO_PARSE_SCRIPTED_TEST__FILE_ERROR
+					.fill(selectedFile.getName(), ExceptionUtil.reasonKey(ex)));
 			CommandModel okButton = MessageBox.button(ButtonType.OK);
 			MessageBox.confirm(selectorComponent.getWindowScope(), MessageType.ERROR, title, message, okButton);
 			selectorComponent.getTableSelectionModel().clear();

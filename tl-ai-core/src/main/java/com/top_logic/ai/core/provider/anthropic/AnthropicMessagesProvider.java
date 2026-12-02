@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
@@ -94,15 +95,18 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 	/**
 	 * Creates an {@link AnthropicMessagesProvider} with configurable timeouts and headers.
 	 *
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param catalogProviderId
 	 *        The {@link com.top_logic.ai.core.provider.LLMProviderConfig#getCatalogProviderId()
 	 *        catalog provider ID} of the configured provider, stamped onto the thinking blocks it
 	 *        produces; <code>null</code> if none is configured.
 	 */
-	public AnthropicMessagesProvider(CredentialProvider credentials, String baseUrl, String apiVersion,
+	public AnthropicMessagesProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl, String apiVersion,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders,
 			String catalogProviderId) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, tls, baseUrl, connectTimeoutSeconds,
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 		_apiVersion = Objects.requireNonNull(apiVersion, "API version must not be null.");
 		_catalogProviderId = catalogProviderId;

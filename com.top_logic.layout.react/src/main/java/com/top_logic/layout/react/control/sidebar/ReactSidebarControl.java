@@ -140,7 +140,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *        The navigation item list.
 	 * @param initialActiveItemId
 	 *        The initially active navigation item ID, or {@code null} to default to the first
-	 *        navigation item.
+	 *        navigation item. See {@link #initialActiveItemId(List, String)} for the choice when
+	 *        the user does not see the given item.
 	 * @param initialCollapsed
 	 *        The initial collapsed state (pre-loaded by the caller).
 	 * @param initialGroupStates
@@ -182,7 +183,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		_groupStates = new HashMap<>(groupStates);
 
 		// Determine initial active item.
-		_activeItemId = initialActiveItemId != null ? initialActiveItemId : findFirstNavItemId(items);
+		_activeItemId = initialActiveItemId(items, initialActiveItemId);
 
 		putState(ITEMS, serializeItems(_items));
 		putState(ACTIVE_ITEM_ID, _activeItemId);
@@ -515,6 +516,102 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		return null;
 	}
 
+	/**
+	 * The ID of the selected navigation item, {@code null} for a sidebar without navigation item.
+	 */
+	public String getActiveItemId() {
+		return _activeItemId;
+	}
+
+	/**
+	 * The navigation item a sidebar opens with.
+	 *
+	 * <p>
+	 * The configured item, as long as the user sees it: it is among the items (an item the user may
+	 * never see is not built at all) and neither it nor a group or section enclosing it is
+	 * {@link SidebarItem#isWithheld() withheld}. Otherwise, and without a configured item, the first
+	 * navigation item the user sees, in the order the items are listed, descending into groups and
+	 * sections; an item {@link NavigationItem#isHidden() hidden} from the sidebar is skipped there.
+	 * Only when the user sees no navigation item at all, the configured item stays, or the first
+	 * navigation item without one.
+	 * </p>
+	 *
+	 * <p>
+	 * This decides the start only. An item that is open when its entry is withheld later stays open,
+	 * see {@link #setItemWithheld(String, boolean)}.
+	 * </p>
+	 *
+	 * @param items
+	 *        The items of the sidebar.
+	 * @param configured
+	 *        The ID of the configured start item, {@code null} for none.
+	 * @return The ID of the item to open, {@code null} for a sidebar without navigation item.
+	 */
+	static String initialActiveItemId(List<SidebarItem> items, String configured) {
+		if (configured != null && findShownNavItem(configured, items) != null) {
+			return configured;
+		}
+		String firstShown = findFirstShownNavItemId(items);
+		if (firstShown != null) {
+			return firstShown;
+		}
+		return configured != null ? configured : findFirstNavItemId(items);
+	}
+
+	/**
+	 * Whether the navigation item with the given ID is not drawn: it or a group or section enclosing
+	 * it is {@link SidebarItem#isWithheld() withheld}.
+	 *
+	 * @return {@code false} for an ID that names no navigation item.
+	 */
+	private boolean isWithheld(String itemId) {
+		return findNavItem(itemId, _items) != null && findShownNavItem(itemId, _items) == null;
+	}
+
+	/**
+	 * The navigation item with the given ID, if neither it nor a container enclosing it is
+	 * {@link SidebarItem#isWithheld() withheld}.
+	 */
+	private static NavigationItem findShownNavItem(String itemId, List<SidebarItem> items) {
+		for (SidebarItem item : items) {
+			if (item.isWithheld()) {
+				continue;
+			}
+			if (item instanceof NavigationItem && item.getId().equals(itemId)) {
+				return (NavigationItem) item;
+			}
+			if (item instanceof ContainerItem) {
+				NavigationItem found = findShownNavItem(itemId, ((ContainerItem) item).getChildren());
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The ID of the first navigation item the user sees: neither {@link NavigationItem#isHidden()
+	 * hidden} nor {@link SidebarItem#isWithheld() withheld}, in no withheld container.
+	 */
+	private static String findFirstShownNavItemId(List<SidebarItem> items) {
+		for (SidebarItem item : items) {
+			if (item.isWithheld()) {
+				continue;
+			}
+			if (item instanceof NavigationItem && !((NavigationItem) item).isHidden()) {
+				return item.getId();
+			}
+			if (item instanceof ContainerItem) {
+				String found = findFirstShownNavItemId(((ContainerItem) item).getChildren());
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
 	private static String findFirstNavItemId(List<SidebarItem> items) {
 		for (SidebarItem item : items) {
 			if (item instanceof NavigationItem) {
@@ -567,6 +664,21 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	@Override
 	public void activateRoute(RouteMatch match) {
 		revealChild(match.itemId());
+	}
+
+	/**
+	 * A route is accepted while its item is not {@link #isWithheld(String) withheld}.
+	 *
+	 * <p>
+	 * The routes of withheld items stay {@link #declaredRoutes() declared}, because the item may be
+	 * shown again later and its route then has to work; whether it opens is decided when the URL is
+	 * taken up. A URL naming a withheld item is treated like one naming nothing: the sidebar keeps the
+	 * item it shows, and the address bar is corrected to it.
+	 * </p>
+	 */
+	@Override
+	public boolean acceptsRoute(RouteMatch match) {
+		return !isWithheld(match.itemId());
 	}
 
 	@Override
@@ -639,9 +751,23 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * sidebar as the item it displays: nothing here is being left, so nothing is asked, and the
 	 * participant the URL does concern keeps its say.
 	 * </p>
+	 *
+	 * <p>
+	 * An item that is {@link #isWithheld(String) withheld} is not opened: the user does not see it,
+	 * so neither the select command nor a display the application asks for (e.g.
+	 * {@code <show-view>}) takes the user there, and the sidebar keeps the item it shows. A URL
+	 * naming such an item does not get here, see {@link #acceptsRoute(RouteMatch)}. An open item
+	 * whose entry is withheld stays open.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} for a withheld item.
 	 */
 	@Override
 	public void revealChild(String key) {
+		if (!key.equals(_activeItemId) && isWithheld(key)) {
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
+		}
 		if (!key.equals(_activeItemId)) {
 			NavigationItem currentItem = findNavItem(_activeItemId, _items);
 			if (currentItem != null) {
@@ -660,8 +786,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *
 	 * <p>
 	 * Only an item the sidebar actually offers can be navigated to: a {@link NavigationItem#isHidden()
-	 * hidden} item is not displayed, so selecting it is refused instead of switching to a view the
-	 * user interface does not present.
+	 * hidden} item and a {@link #isWithheld(String) withheld} one are not displayed, so selecting
+	 * them is refused instead of switching to a view the user interface does not present.
 	 * </p>
 	 */
 	@ReactCommandHandler(SELECT_ITEM_COMMAND)

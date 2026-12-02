@@ -15,9 +15,9 @@
 	    "model.read" and "data.read" let other spawned subagents read the model and the data.
 
 	This also applies to every other unattended run of the demo: a scheduled task and the MCP
-	endpoint get the same ceiling. Turn this aspect off in metaConf.txt when the security test bed
-	(secdemo.config.xml) is on: the test bed keeps egress out of its allowlist on purpose, and this
-	file would add it.
+	endpoint get the same ceiling. With the security test bed (secdemo.config.xml) on, its own
+	allowlist replaces this one - the test bed keeps egress out on purpose - so research workers
+	reach no web tool there.
 -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>

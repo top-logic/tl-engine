@@ -311,7 +311,7 @@ public class ChatProcessor {
 			} else if (backend != null) {
 				BackendTurn turn = new BackendTurn(state.getSessionId(), agentSession,
 					taskTracker.getSessionOwner(), userMessage != null ? userMessage.trim() : "", attachments);
-				result = BackendRun.run(backend, turn, initiatorOf(taskTracker), convLog, logListener, listener,
+				result = BackendRun.run(backend, turn, convLog, logListener, listener,
 					state.getCancellationToken());
 			} else {
 				Answer answer = runInternal(taskTracker, state, chatState, convLog, logListener, interactionStore,
@@ -1188,10 +1188,19 @@ public class ChatProcessor {
 	/**
 	 * Who or what starts the runs of the given tracker: the one it states, or else the user of the
 	 * window, who sends the message.
+	 *
+	 * <p>
+	 * <code>null</code> for a thread without a user, whose run the security context factory refuses
+	 * for lack of an account.
+	 * </p>
 	 */
-	static RunInitiator initiatorOf(TaskProgressTracker taskTracker) {
-		RunInitiator stated = taskTracker.initiator();
-		return stated != null ? stated : RunInitiator.person(TLContext.currentUser());
+	static String initiatorOf(TaskProgressTracker taskTracker) {
+		String stated = taskTracker.initiator();
+		if (stated != null) {
+			return stated;
+		}
+		Person user = TLContext.currentUser();
+		return user == null ? null : RunInitiator.person(user).storedForm();
 	}
 
 	/**

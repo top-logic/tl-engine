@@ -27,7 +27,6 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
@@ -149,7 +148,7 @@ public class TestRunSubject extends BasicTestCase {
 		List<AgentExecution> executions =
 			AgentExecutionStore.getInstance().executionsOf(sessionOf(owner, "ctx-initiator"));
 		assertEquals(1, executions.size());
-		assertEquals(RunInitiator.A2A.storedForm(), executions.get(0).getInitiator());
+		assertEquals("a2a", executions.get(0).getInitiator());
 	}
 
 	/** A task and the backend that ran it. */

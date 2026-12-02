@@ -7,11 +7,17 @@ package com.top_logic.ai.core.security;
 
 import java.util.Objects;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * Who or what started an agent run: a person, or the source of a run that no person started.
+ *
+ * <p>
+ * The engine's entry points build the {@link #storedForm() stored form} with it, which
+ * {@link RunPrincipal#initiator()} carries. Not for applications: they read the string.
+ * </p>
  *
  * <p>
  * Not the account of the run. A scheduled task acts as the agent account of its agent, but the
@@ -32,6 +38,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  * @param name
  *        The name of the person or the source, or <code>null</code> for a kind that has none.
  */
+@FrameworkInternal
 public record RunInitiator(Kind kind, String name) {
 
 	/** A run that an MCP request started, for example through a script tool. */

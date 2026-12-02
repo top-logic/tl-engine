@@ -18,7 +18,6 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.basic.thread.ThreadContext;
@@ -108,11 +107,11 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 	 * the script of another run, it names who or what started that run.
 	 */
 	public void testAResearchNamesWhoStartedIt() {
-		assertEquals(RunInitiator.person(anna), HeadlessResearch.initiatorOf(null, anna));
-		assertEquals(RunInitiator.SCRIPT, HeadlessResearch.initiatorOf(null, null));
-		assertEquals("An agent account is no person.", RunInitiator.SCRIPT, HeadlessResearch.initiatorOf(null, robot));
+		assertEquals("person:" + anna.getName(), HeadlessResearch.initiatorOf(null, anna));
+		assertEquals("script", HeadlessResearch.initiatorOf(null, null));
+		assertEquals("An agent account is no person.", "script", HeadlessResearch.initiatorOf(null, robot));
 
-		RunInitiator task = RunInitiator.task("WeeklyFundingResearch");
+		String task = "task:WeeklyFundingResearch";
 		SecurityContext outer = new SecurityContextProxy(SecurityContext.UNRESTRICTED) {
 			@Override
 			public RunPrincipal principal() {

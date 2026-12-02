@@ -934,8 +934,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		Person caller = TLContext.currentUser();
 		SecurityContext security = outer != null
 			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
-			: RunSecurity.contextFor(new RunPrincipal(caller, RunEntryPoint.SCRIPT, RunInitiator.scriptOf(caller),
-				true, ExecutionRecorder.conversationIdOf(session), subject));
+			: RunSecurity.contextFor(new RunPrincipal(caller, RunEntryPoint.SCRIPT,
+				RunInitiator.scriptOf(caller).storedForm(), true, ExecutionRecorder.conversationIdOf(session),
+				subject));
 		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,
 			new TransactionScope(cancellationToken), cancellationToken);
 
@@ -963,7 +964,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * execution for a background run that failed before the agent loop started (and thus before
 	 * {@link AgentRunner} could record it), so the failure is retrievable via the handle.
 	 */
-	private static void recordEarlyFailure(AgentSession session, String agentName, RunInitiator initiator,
+	private static void recordEarlyFailure(AgentSession session, String agentName, String initiator,
 			Throwable ex) {
 		try {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();

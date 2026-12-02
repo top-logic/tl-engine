@@ -116,7 +116,7 @@ public final class HeadlessResearch {
 		String level = effortOf(effort);
 		Person caller = TLContext.currentUser();
 		Person account = ownerOf(caller, owner);
-		RunInitiator initiator = initiatorOf(RunSecurityBinding.current(), caller);
+		String initiator = initiatorOf(RunSecurityBinding.current(), caller);
 		if (!AgentExecutionStore.Module.INSTANCE.isActive()) {
 			throw new IllegalStateException("aiResearch needs the AgentExecutionStore service, which is not active.");
 		}
@@ -147,9 +147,9 @@ public final class HeadlessResearch {
 	 * @param caller
 	 *        The calling account, {@code null} in a system context.
 	 */
-	static RunInitiator initiatorOf(SecurityContext outer, Person caller) {
+	static String initiatorOf(SecurityContext outer, Person caller) {
 		RunPrincipal run = outer == null ? null : outer.principal();
-		return run != null ? run.initiator() : RunInitiator.scriptOf(caller);
+		return run != null ? run.initiator() : RunInitiator.scriptOf(caller).storedForm();
 	}
 
 	/**
@@ -251,7 +251,7 @@ public final class HeadlessResearch {
 	}
 
 	/** The background body: the lead's run, recorded under {@code session}. */
-	private static void run(Person owner, String text, AgentSession session, RunInitiator initiator) {
+	private static void run(Person owner, String text, AgentSession session, String initiator) {
 		UserMessage request =
 			new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(text)));
 		Conversation conversation = new Conversation();
@@ -298,7 +298,7 @@ public final class HeadlessResearch {
 	 *        frees up again shortly.
 	 */
 	private static void recordRefusal(AgentSession session, ConversationLog log, Turn turn, String reason,
-			StopReason stopReason, RunInitiator initiator) {
+			StopReason stopReason, String initiator) {
 		turn.addAssistantPart(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), reason));
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentExecution execution =
@@ -308,7 +308,7 @@ public final class HeadlessResearch {
 	}
 
 	/** Records a run that failed before the agent loop could record it, so the handle reports it. */
-	private static void recordFailure(AgentSession session, Throwable ex, RunInitiator initiator) {
+	private static void recordFailure(AgentSession session, Throwable ex, String initiator) {
 		try {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			AgentExecution execution =

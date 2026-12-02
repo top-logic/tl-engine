@@ -78,7 +78,6 @@ import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.SecurityContextProxy;
@@ -401,7 +400,7 @@ public class TestInitSkill extends BasicTestCase {
 		Person root = PersonManager.getManager().getRoot();
 		CancellationToken cancellation = new CancellationToken();
 		SecurityContext security = new SecurityContextProxy(
-			RunSecurity.contextFor(new RunPrincipal(root, RunEntryPoint.CHAT, RunInitiator.person(root), false))) {
+			RunSecurity.contextFor(new RunPrincipal(root, RunEntryPoint.CHAT, "person:" + root.getName(), false))) {
 			@Override
 			public ExecutionMode executionMode() {
 				return ExecutionMode.DEVELOPMENT;

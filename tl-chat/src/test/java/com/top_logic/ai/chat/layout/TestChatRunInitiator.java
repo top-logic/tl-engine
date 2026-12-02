@@ -27,7 +27,6 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -80,7 +79,7 @@ public class TestChatRunInitiator extends BasicTestCase {
 	/** A tracker without a window states what starts its runs, whatever account sends. */
 	public void testATrackerNamesWhatItStates() throws Exception {
 		TaskProgressTracker tracker = new TaskProgressTracker();
-		tracker.setInitiator(RunInitiator.task("NightlySummary"));
+		tracker.setInitiator("task:NightlySummary");
 
 		send(tracker);
 

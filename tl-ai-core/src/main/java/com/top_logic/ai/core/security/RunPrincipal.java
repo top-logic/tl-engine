@@ -28,8 +28,11 @@ import com.top_logic.model.TLObject;
  * @param entryPoint
  *        How the run was started. Never <code>null</code>.
  * @param initiator
- *        Who or what started the run: the person, or the source of a run without a person. Never
- *        <code>null</code>. The run records it, and a run that this run starts inherits it.
+ *        Who or what started the run: the person, or the source of a run without a person, as kind
+ *        and name, for example {@code person:anna} or {@code task:DailyEventBriefing} (the value of
+ *        {@code tl.ai.execution:AgentExecution#initiator}). The run records it, and a run that this
+ *        run starts inherits it. <code>null</code> only for a principal that cannot run, for example
+ *        one without an account, which the factory refuses.
  * @param background
  *        Whether nobody approves a tool call of the run. Such a run is additionally bounded by the
  *        tool access policy's {@code <background-allowlist>}. It says nothing about questions:
@@ -46,13 +49,12 @@ import com.top_logic.model.TLObject;
  *        because the model reads it in the environment block of the run.
  * @see SecurityContextFactory
  */
-public record RunPrincipal(Person account, RunEntryPoint entryPoint, RunInitiator initiator,
+public record RunPrincipal(Person account, RunEntryPoint entryPoint, String initiator,
 		boolean background, String conversationId, TLObject subject) {
 
 	/** */
 	public RunPrincipal {
 		Objects.requireNonNull(entryPoint, "The entry point of a run must be stated.");
-		Objects.requireNonNull(initiator, "The initiator of a run must be stated.");
 	}
 
 	/**
@@ -67,7 +69,7 @@ public record RunPrincipal(Person account, RunEntryPoint entryPoint, RunInitiato
 	 * @param background
 	 *        Whether nobody approves a tool call of the run.
 	 */
-	public RunPrincipal(Person account, RunEntryPoint entryPoint, RunInitiator initiator, boolean background) {
+	public RunPrincipal(Person account, RunEntryPoint entryPoint, String initiator, boolean background) {
 		this(account, entryPoint, initiator, background, null, null);
 	}
 
@@ -77,7 +79,7 @@ public record RunPrincipal(Person account, RunEntryPoint entryPoint, RunInitiato
 	 * @param newSubject
 	 *        The object the run is about, or <code>null</code> for none.
 	 */
-	public RunPrincipal withSubject(TLObject newSubject) {
+	RunPrincipal withSubject(TLObject newSubject) {
 		return new RunPrincipal(account, entryPoint, initiator, background, conversationId, newSubject);
 	}
 }

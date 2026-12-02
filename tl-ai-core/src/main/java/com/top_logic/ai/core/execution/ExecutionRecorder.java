@@ -23,7 +23,6 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.LLMProviderService;
-import com.top_logic.ai.core.security.RunInitiator;
 
 /**
  * {@link AgentEventListener} decorator that records an agent run as an {@link AgentExecution}.
@@ -74,7 +73,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 	private final Supplier<String> _transcript;
 
 	/** Who or what started the run; <code>null</code> if its entry point stated none. */
-	private final RunInitiator _initiator;
+	private final String _initiator;
 
 	/**
 	 * Whether a checkpoint is queued and has not yet taken the transcript.
@@ -119,28 +118,39 @@ public final class ExecutionRecorder implements AgentEventListener {
 	 */
 	public ExecutionRecorder(AgentSession session, String agentName, AgentExecution parent,
 			ExecutionHandle handle, AgentEventListener delegate) {
-		this(session, agentName, parent, handle, delegate, null, null);
+		this(session, agentName, parent, handle, delegate, null);
 	}
 
 	/**
-	 * Creates an {@link ExecutionRecorder} that also checkpoints the run's transcript while it runs,
-	 * and records who or what started the run.
+	 * Creates an {@link ExecutionRecorder} that also checkpoints the run's transcript while it runs.
 	 *
 	 * @param transcript
 	 *        The run's transcript as it stands, the same text {@link #complete(String, Throwable)}
 	 *        is given at the end; <code>null</code> for a run without one, which then is written only
 	 *        when it ends. Asked on the store's writer thread, so it must be safe to call while the
 	 *        run goes on.
-	 * @param initiator
-	 *        Who or what started the run, written with the row when the run starts; <code>null</code>
-	 *        if the entry point of the run states none.
 	 *
 	 * @see #ExecutionRecorder(AgentSession, String, AgentExecution, ExecutionHandle,
 	 *      AgentEventListener)
 	 */
 	public ExecutionRecorder(AgentSession session, String agentName, AgentExecution parent,
+			ExecutionHandle handle, AgentEventListener delegate, Supplier<String> transcript) {
+		this(session, agentName, parent, handle, delegate, transcript, null);
+	}
+
+	/**
+	 * Creates an {@link ExecutionRecorder} that also records who or what started the run.
+	 *
+	 * @param initiator
+	 *        Who or what started the run, written with the row when the run starts; <code>null</code>
+	 *        if the entry point of the run states none.
+	 *
+	 * @see #ExecutionRecorder(AgentSession, String, AgentExecution, ExecutionHandle,
+	 *      AgentEventListener, Supplier)
+	 */
+	ExecutionRecorder(AgentSession session, String agentName, AgentExecution parent,
 			ExecutionHandle handle, AgentEventListener delegate, Supplier<String> transcript,
-			RunInitiator initiator) {
+			String initiator) {
 		_session = session;
 		_agentName = agentName;
 		_parent = parent;

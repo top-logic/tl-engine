@@ -22,7 +22,6 @@ import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -147,7 +146,7 @@ public class TestSubjectTypeRun extends BasicTestCase {
 	private static AgentParams configOf(Person account) {
 		return TLContextManager.inPersonContext(account, () -> {
 			SecurityContext security =
-				RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, true, null, subject));
+				RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCRIPT, "script", true, null, subject));
 			return AgentFactory.getInstance().buildConfig(AGENT, ASSIGNMENT, AgentCapabilities.forRun(security),
 				security.principal());
 		});

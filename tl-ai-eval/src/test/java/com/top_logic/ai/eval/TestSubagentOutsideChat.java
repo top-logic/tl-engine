@@ -50,7 +50,6 @@ import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.util.model.ModelService;
@@ -112,7 +111,7 @@ public class TestSubagentOutsideChat extends BasicTestCase {
 	private static Conversation run(Person root, AgentSession session) {
 		CancellationToken cancellation = new CancellationToken();
 		ToolContext context = new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(root, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, false)),
+			RunSecurity.contextFor(new RunPrincipal(root, RunEntryPoint.SCRIPT, "script", false)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellation), cancellation);
 		Conversation conversation = new Conversation();
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {

@@ -13,6 +13,7 @@ import com.top_logic.ai.tool.api.ProgressReporter;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
@@ -131,8 +132,8 @@ public class ToolContext implements ToolExecutionContext {
 		SecurityContext outer = RunSecurityBinding.current();
 		Person caller = TLContext.currentUser();
 		SecurityContext security = outer != null ? RunSecurity.forNestedRun(outer, subject)
-			: RunSecurity.contextFor(new RunPrincipal(caller, RunEntryPoint.SCRIPT, RunInitiator.scriptOf(caller),
-				false, null, subject));
+			: RunSecurity.contextFor(new RunPrincipal(caller, RunEntryPoint.SCRIPT,
+				RunInitiator.scriptOf(caller).storedForm(), false, null, subject));
 		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
 			cancellationToken);
 	}
@@ -161,7 +162,7 @@ public class ToolContext implements ToolExecutionContext {
 	 *
 	 * <p>
 	 * A run that a script of such a call starts names the MCP endpoint as its initiator
-	 * ({@link RunInitiator#MCP}).
+	 * ({@code mcp}).
 	 * </p>
 	 *
 	 * @param principal
@@ -173,7 +174,7 @@ public class ToolContext implements ToolExecutionContext {
 	public static ToolContext forBackgroundRun(Person principal) {
 		CancellationToken cancellationToken = new CancellationToken();
 		return new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(principal, RunEntryPoint.MCP, RunInitiator.MCP, true)),
+			RunSecurity.contextFor(new RunPrincipal(principal, RunEntryPoint.MCP, RunInitiator.MCP.storedForm(), true)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken)
 				.unattended();
 	}
@@ -441,12 +442,14 @@ public class ToolContext implements ToolExecutionContext {
 	}
 
 	/**
-	 * Who or what started this run, as its entry point stated it in the {@link RunPrincipal}.
+	 * Who or what started this run, as its entry point stated it in the
+	 * {@link RunPrincipal#initiator()}.
 	 *
 	 * @return The initiator, or <code>null</code> for a context that describes no run, for example
 	 *         {@link #unrestricted()} of a test.
 	 */
-	public RunInitiator initiator() {
+	@FrameworkInternal
+	public String initiator() {
 		RunPrincipal principal = _security.principal();
 		return principal == null ? null : principal.initiator();
 	}

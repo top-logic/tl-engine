@@ -644,7 +644,8 @@ public final class PromptImprovementProcessor {
 			Person user = TLContext.currentUser();
 			ToolContext context = new ToolContext(
 				RunSecurity.contextFor(
-					new RunPrincipal(user, RunEntryPoint.INTERNAL, RunInitiator.person(user), false))
+					new RunPrincipal(user, RunEntryPoint.INTERNAL,
+						user == null ? null : RunInitiator.person(user).storedForm(), false))
 					.withoutAgentChoice(),
 				ApprovalCallback.AUTO_APPROVE, transaction, cancellationToken);
 			return AgentRunner.run(agentName, conversation, null, context, environment.logListener(),

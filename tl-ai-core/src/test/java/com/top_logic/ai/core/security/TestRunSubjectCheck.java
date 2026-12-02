@@ -69,7 +69,7 @@ public class TestRunSubjectCheck extends BasicTestCase {
 
 	/** An account that may read the subject keeps it, and everything else the entry point stated. */
 	public void testReadableSubjectIsKept() {
-		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, true, "conv-1", subject);
+		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.SCRIPT, "script", true, "conv-1", subject);
 
 		assertEquals(stated, RunSecurity.contextFor(stated).principal());
 	}
@@ -79,15 +79,15 @@ public class TestRunSubjectCheck extends BasicTestCase {
 	 * point stated.
 	 */
 	public void testUnreadableSubjectIsDropped() {
-		RunPrincipal stated = new RunPrincipal(stranger, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, true, "conv-2", subject);
+		RunPrincipal stated = new RunPrincipal(stranger, RunEntryPoint.SCRIPT, "script", true, "conv-2", subject);
 
-		assertEquals(new RunPrincipal(stranger, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, true, "conv-2", null),
+		assertEquals(new RunPrincipal(stranger, RunEntryPoint.SCRIPT, "script", true, "conv-2", null),
 			RunSecurity.contextFor(stated).principal());
 	}
 
 	/** A run that states no subject has none. */
 	public void testRunWithoutSubjectHasNone() {
-		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.CHAT, RunInitiator.person(owner), false);
+		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.CHAT, "person:" + owner.getName(), false);
 
 		assertEquals(stated, RunSecurity.contextFor(stated).principal());
 	}
@@ -97,7 +97,7 @@ public class TestRunSubjectCheck extends BasicTestCase {
 	 * that narrows the model rights drops a subject the account itself may read.
 	 */
 	public void testTheRightsOfTheFactorysContextDecide() {
-		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, false, null, subject);
+		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.SCRIPT, "script", false, null, subject);
 
 		SecurityContext context = RunSecurity.contextFor(stated,
 			run -> withReadAnswer(DefaultSecurityContextFactory.defaultContext(run), () -> Boolean.FALSE));
@@ -108,10 +108,11 @@ public class TestRunSubjectCheck extends BasicTestCase {
 	/** A factory whose context names a principal of its own: the subject of that principal is checked. */
 	public void testTheSubjectOfTheFactorysPrincipalIsChecked() {
 		assertEquals("A subject the account may read is kept.", subject,
-			RunSecurity.contextFor(new RunPrincipal(owner, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, false),
+			RunSecurity.contextFor(new RunPrincipal(owner, RunEntryPoint.SCRIPT, "script", false),
 				namingItsOwnSubject(owner)).principal().subject());
 
-		SecurityContext context = RunSecurity.contextFor(new RunPrincipal(stranger, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, false),
+		SecurityContext context = RunSecurity.contextFor(
+			new RunPrincipal(stranger, RunEntryPoint.SCRIPT, "script", false),
 			namingItsOwnSubject(stranger));
 
 		assertNull("A subject the account may not read is dropped.", context.principal().subject());
@@ -124,7 +125,7 @@ public class TestRunSubjectCheck extends BasicTestCase {
 	 */
 	public void testAFailedCheckLogsNoLabel() {
 		String label = "Label of the subject";
-		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, false, null, subject);
+		RunPrincipal stated = new RunPrincipal(owner, RunEntryPoint.SCRIPT, "script", false, null, subject);
 		CollectingLogListener log = new CollectingLogListener(Set.of(Level.INFO), true);
 		SecurityContext context;
 		try {
@@ -181,7 +182,7 @@ public class TestRunSubjectCheck extends BasicTestCase {
 
 	/** A factory whose context names the account of the run and {@link #subject}, whatever was stated. */
 	private static SecurityContextFactory namingItsOwnSubject(Person account) {
-		RunPrincipal named = new RunPrincipal(account, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, false, null, subject);
+		RunPrincipal named = new RunPrincipal(account, RunEntryPoint.SCRIPT, "script", false, null, subject);
 		return run -> new SecurityContextProxy(DefaultSecurityContextFactory.defaultContext(run)) {
 			@Override
 			public RunPrincipal principal() {

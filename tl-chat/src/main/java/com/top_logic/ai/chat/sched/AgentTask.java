@@ -405,7 +405,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		// session has its subject too, and a role rule over the subject of a session would open the
 		// transcript of a run that acts as the agent account to each reader of the object.
 		SessionRecord session = getConfig().isRecordSession() ? new SessionRecord(sessionTitle(), null) : null;
-		HeadlessChatRequest request = new HeadlessChatRequest(account, initiator(), prompt,
+		HeadlessChatRequest request = new HeadlessChatRequest(account, prompt,
 			new ChatRunOptions(agentName(), null, false, List.of(), null, subject),
 			getConfig().getApprovalMode(), session);
 
@@ -434,10 +434,10 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 *        Cancelled when this task is asked to stop.
 	 * @return How the run ended.
 	 *
-	 * @see HeadlessChatRun#run(HeadlessChatRequest, CancellationToken)
+	 * @see HeadlessChatRun#run(HeadlessChatRequest, String, CancellationToken)
 	 */
 	protected HeadlessChatOutcome runChat(HeadlessChatRequest request, CancellationToken stop) {
-		return HeadlessChatRun.run(request, stop);
+		return HeadlessChatRun.run(request, initiator(), stop);
 	}
 
 	/** Reports how the run ended as this task's result. */
@@ -562,8 +562,8 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 * Who starts the runs of this task: the task, by its name, whatever account the runs act as and
 	 * whether the scheduler or an administrator by hand starts the task.
 	 */
-	private RunInitiator initiator() {
-		return RunInitiator.task(getName());
+	private String initiator() {
+		return RunInitiator.task(getName()).storedForm();
 	}
 
 	/**

@@ -82,10 +82,10 @@ public class TestRunInitiator extends BasicTestCase {
 		ToolContext mcpRun = ToolContext.forBackgroundRun(anna);
 
 		try (RunSecurityBinding.Binding binding = RunSecurityBinding.bind(mcpRun.security())) {
-			assertEquals(RunInitiator.MCP, ToolContext.forCurrentUser().initiator());
-			assertEquals(RunInitiator.MCP, ToolContext.forCurrentUser(anna).initiator());
+			assertEquals("mcp", ToolContext.forCurrentUser().initiator());
+			assertEquals("mcp", ToolContext.forCurrentUser(anna).initiator());
 		}
-		assertEquals("Outside a run, the script names its calling person.", RunInitiator.person(anna),
+		assertEquals("Outside a run, the script names its calling person.", "person:" + anna.getName(),
 			ToolContext.forCurrentUser().initiator());
 	}
 
@@ -102,16 +102,6 @@ public class TestRunInitiator extends BasicTestCase {
 		assertNull(RunInitiator.parse("robot:x"));
 		assertNull(RunInitiator.parse(null));
 		assertEquals("robot:x", RunInitiatorLabelProvider.INSTANCE.getLabel("robot:x"));
-	}
-
-	/** Each run states who or what started it. */
-	public void testTheInitiatorIsMandatory() {
-		try {
-			new RunPrincipal(anna, RunEntryPoint.CHAT, null, false);
-			fail("A run that does not state who started it must be refused.");
-		} catch (NullPointerException expected) {
-			// Expected.
-		}
 	}
 
 	/** The persons, the model rights and the tool access policy that a run context is built with. */

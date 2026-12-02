@@ -35,6 +35,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
 
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -59,7 +60,6 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -932,7 +932,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *        The LLM provider id; may be <code>null</code>.
 	 * @param parent
 	 *        The delegating execution for sub-agent runs; <code>null</code> for top-level runs.
-	 * @see #beginExecution(AgentSession, String, String, String, String, AgentExecution, RunInitiator)
+	 * @see #beginExecution(AgentSession, String, String, String, String, AgentExecution, String)
 	 */
 	public AgentExecution beginExecution(AgentSession session, String runId, String agentName,
 			String model, String provider, AgentExecution parent) {
@@ -944,12 +944,14 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * who or what started it.
 	 *
 	 * @param initiator
-	 *        Who or what started the run, as its entry point stated it; <code>null</code> for a run
-	 *        whose entry point states none, for example in a test.
+	 *        Who or what started the run, as its entry point stated it in the
+	 *        {@link com.top_logic.ai.core.security.RunPrincipal#initiator()}; <code>null</code> for a
+	 *        run whose entry point states none, for example in a test.
 	 * @see #beginExecution(AgentSession, String, String, String, String, AgentExecution)
 	 */
+	@FrameworkInternal
 	public AgentExecution beginExecution(AgentSession session, String runId, String agentName,
-			String model, String provider, AgentExecution parent, RunInitiator initiator) {
+			String model, String provider, AgentExecution parent, String initiator) {
 		return write(() -> {
 		try (Transaction tx = beginTx("Begin agent execution " + runId)) {
 			AgentExecution execution = TlAiExecutionFactory.getInstance().createAgentExecution();
@@ -959,7 +961,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			execution.setModel(model);
 			execution.setProvider(provider);
 			if (initiator != null) {
-				execution.setInitiator(initiator.storedForm());
+				execution.setInitiator(initiator);
 			}
 			execution.setStatus(statusClassifier(ExecutionStatus.RUNNING));
 			execution.setStartedAt(new Date());

@@ -18,6 +18,7 @@ import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.WindowScope;
@@ -25,7 +26,6 @@ import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
 
@@ -76,7 +76,7 @@ public class TaskProgressTracker {
 	 * Who or what starts the runs of this tracker; <code>null</code> for a window, whose runs the
 	 * person who sends the message starts.
 	 */
-	private volatile RunInitiator _initiator;
+	private volatile String _initiator;
 
 	/** What the user's last message in this window was sent with; see {@link #getLastSend()}. */
 	private volatile ChatProcessor.LastSend _lastSend;
@@ -416,16 +416,19 @@ public class TaskProgressTracker {
 	 * into the principal of each run, which records it.
 	 * </p>
 	 */
-	public RunInitiator initiator() {
+	@FrameworkInternal
+	public String initiator() {
 		return _initiator;
 	}
 
 	/**
-	 * States who or what starts the runs of this tracker.
+	 * States who or what starts the runs of this tracker, in the form of
+	 * {@link com.top_logic.ai.core.security.RunPrincipal#initiator()}.
 	 *
 	 * @see #initiator()
 	 */
-	public void setInitiator(RunInitiator initiator) {
+	@FrameworkInternal
+	public void setInitiator(String initiator) {
 		_initiator = initiator;
 	}
 

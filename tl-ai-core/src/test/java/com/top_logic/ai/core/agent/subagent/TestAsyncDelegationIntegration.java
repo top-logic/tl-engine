@@ -39,7 +39,6 @@ import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.tools.ToolCatalog;
@@ -323,7 +322,7 @@ public class TestAsyncDelegationIntegration extends BasicTestCase {
 	 */
 	public void testTheChildRunHasTheInitiatorOfItsParent() throws Exception {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
-		RunInitiator task = RunInitiator.task("NightlySummary");
+		String task = "task:NightlySummary";
 		AgentSession session = store.createSession(SessionKind.CHAT, null, "initiator-delegation-test");
 		AgentExecution parent = store.beginExecution(session, "initiator-parent", "parent", MODEL, null, null, task);
 
@@ -407,7 +406,7 @@ public class TestAsyncDelegationIntegration extends BasicTestCase {
 	}
 
 	/** {@link #unrestrictedContext()} of a run that the given initiator started. */
-	private static ToolContext contextStartedBy(RunInitiator initiator) {
+	private static ToolContext contextStartedBy(String initiator) {
 		CancellationToken cancellationToken = new CancellationToken();
 		RunPrincipal run = new RunPrincipal(null, RunEntryPoint.SCHEDULED, initiator, true);
 		return new ToolContext(new StartedBy(SecurityContext.UNRESTRICTED, run), ApprovalCallback.AUTO_APPROVE,

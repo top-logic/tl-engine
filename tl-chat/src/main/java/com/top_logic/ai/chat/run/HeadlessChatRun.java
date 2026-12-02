@@ -13,9 +13,11 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -81,10 +83,32 @@ public final class HeadlessChatRun {
 	 *         then.
 	 */
 	public static HeadlessChatOutcome run(HeadlessChatRequest request, CancellationToken cancel) {
-		return TLContextManager.inPersonContext(request.account(), () -> runAsAccount(request, cancel));
+		return run(request, RunInitiator.scriptOf(request.account()).storedForm(), cancel);
 	}
 
-	private static HeadlessChatOutcome runAsAccount(HeadlessChatRequest request, CancellationToken cancel) {
+	/**
+	 * {@link #run(HeadlessChatRequest, CancellationToken)} for a run that its caller names as its
+	 * initiator.
+	 *
+	 * <p>
+	 * The run without an initiator of the caller names the account of the request if it is a
+	 * person, else the script.
+	 * </p>
+	 *
+	 * @param initiator
+	 *        Who or what started the run, in the form of
+	 *        {@link com.top_logic.ai.core.security.RunPrincipal#initiator()}, for example the
+	 *        scheduled task.
+	 */
+	@FrameworkInternal
+	public static HeadlessChatOutcome run(HeadlessChatRequest request, String initiator,
+			CancellationToken cancel) {
+		return TLContextManager.inPersonContext(request.account(),
+			() -> runAsAccount(request, initiator, cancel));
+	}
+
+	private static HeadlessChatOutcome runAsAccount(HeadlessChatRequest request, String initiator,
+			CancellationToken cancel) {
 		Person account = request.account();
 		ApprovalMode mode = request.approvalMode();
 		TaskProgressTracker tracker = new TaskProgressTracker();
@@ -95,7 +119,7 @@ public final class HeadlessChatRun {
 			// and any window of this account can: the run is then an ordinary attended one that
 			// happens to have been started without a window.
 			tracker.setUnattended(mode == ApprovalMode.AUTO_APPROVE);
-			tracker.setInitiator(request.initiator());
+			tracker.setInitiator(initiator);
 
 			SessionRecord record = request.session();
 			TLObject session = record == null ? null : openSession(tracker, account, mode, record);

@@ -26,7 +26,6 @@ import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.tools.authoring.AgentAuthoringTool;
@@ -623,7 +622,7 @@ public class TestStoredAgentAccess extends BasicTestCase {
 	 * application wrapped, as {@link SecurityContextProxy} allows.
 	 */
 	private static SecurityContext runWithWrappedRights(Person account) {
-		RunPrincipal principal = new RunPrincipal(account, RunEntryPoint.SCHEDULED, RunInitiator.task("TestTask"), true);
+		RunPrincipal principal = new RunPrincipal(account, RunEntryPoint.SCHEDULED, "task:TestTask", true);
 		ModelSecurity wrapped = new Narrowed(rights(account), false, false, null);
 		return new SecurityContextProxy(SecurityContext.UNRESTRICTED) {
 			@Override

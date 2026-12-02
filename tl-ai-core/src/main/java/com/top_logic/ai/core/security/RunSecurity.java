@@ -113,7 +113,7 @@ public final class RunSecurity {
 			// A context that describes no run, such as SecurityContext.UNRESTRICTED of a test. The
 			// script is executed for the account of the thread.
 			Person caller = TLContext.currentUser();
-			run = new RunPrincipal(caller, RunEntryPoint.SCRIPT, RunInitiator.scriptOf(caller),
+			run = new RunPrincipal(caller, RunEntryPoint.SCRIPT, RunInitiator.scriptOf(caller).storedForm(),
 				outer.isBackgroundRun());
 		}
 		return new Described(outer, withReadableSubject(run.withSubject(subject), outer));

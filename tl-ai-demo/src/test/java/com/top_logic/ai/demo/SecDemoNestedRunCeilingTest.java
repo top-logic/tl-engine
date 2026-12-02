@@ -26,7 +26,6 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 
@@ -145,7 +144,8 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 		actAs(administrator);
 		withDataWriteOnTheAllowlist(() -> {
 			SecurityContext detached =
-				RunSecurity.contextFor(new RunPrincipal(administrator, RunEntryPoint.CHAT, RunInitiator.person(administrator), false))
+				RunSecurity.contextFor(new RunPrincipal(administrator, RunEntryPoint.CHAT,
+					"person:" + administrator.getName(), false))
 					.withBackgroundCeiling();
 			assertFalse("Precondition: the principal of the run is described as attended.",
 				detached.principal().background());

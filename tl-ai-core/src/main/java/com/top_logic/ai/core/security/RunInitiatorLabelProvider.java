@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.util.Resources;
@@ -21,6 +22,7 @@ import com.top_logic.util.Resources;
  * shown as it is.
  * </p>
  */
+@FrameworkInternal
 public final class RunInitiatorLabelProvider implements LabelProvider {
 
 	/** The singleton instance. */

@@ -37,7 +37,6 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.security.AiToolAccessService;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -177,8 +176,8 @@ public class TestHeadlessChatRun extends BasicTestCase {
 	}
 
 	private static HeadlessChatRequest request(String agent, SessionRecord session) {
-		return new HeadlessChatRequest(account, RunInitiator.SCRIPT, "Work on it.",
-			new ChatRunOptions(agent, null, false, List.of()), ApprovalMode.AUTO_APPROVE, session);
+		return new HeadlessChatRequest(account, "Work on it.", new ChatRunOptions(agent, null, false, List.of()),
+			ApprovalMode.AUTO_APPROVE, session);
 	}
 
 	/** The services of a chat run on the scripted model, and of the access policy for conversations. */

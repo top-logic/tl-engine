@@ -27,7 +27,6 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
-import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
@@ -56,7 +55,7 @@ public class TestRunRecording extends BasicTestCase {
 		ConversationLog log = logWithQuestion();
 		List<AgentEvent> forwarded = new ArrayList<>();
 
-		RunRecording recording = RunRecording.open(AGENT, session, null, null, null, log, forwarded::add);
+		RunRecording recording = RunRecording.open(AGENT, session, null, null, log, forwarded::add);
 
 		String runId = "ext-" + System.nanoTime();
 		Instant now = Instant.now();
@@ -123,7 +122,7 @@ public class TestRunRecording extends BasicTestCase {
 	public void testProviderErrorIsRecordedAsFailed() {
 		AgentSession session = newSession("external-error");
 		ConversationLog log = logWithQuestion();
-		RunRecording recording = RunRecording.open(AGENT, session, null, null, null, log, null);
+		RunRecording recording = RunRecording.open(AGENT, session, null, null, log, null);
 
 		String runId = "ext-err-" + System.nanoTime();
 		Instant now = Instant.now();
@@ -152,7 +151,7 @@ public class TestRunRecording extends BasicTestCase {
 	public void testFailedProducerIsRecordedAsFailed() {
 		AgentSession session = newSession("external-died");
 		ConversationLog log = logWithQuestion();
-		RunRecording recording = RunRecording.open(AGENT, session, null, null, null, log, null);
+		RunRecording recording = RunRecording.open(AGENT, session, null, null, log, null);
 
 		String runId = "ext-died-" + System.nanoTime();
 		Instant now = Instant.now();
@@ -178,7 +177,7 @@ public class TestRunRecording extends BasicTestCase {
 		AgentSession session = newSession("external-refused");
 		ConversationLog log = logWithQuestion();
 		List<AgentEvent> forwarded = new ArrayList<>();
-		RunRecording recording = RunRecording.open(AGENT, session, null, null, null, log, forwarded::add);
+		RunRecording recording = RunRecording.open(AGENT, session, null, null, log, forwarded::add);
 
 		recording.fail(new IllegalStateException("Workspace is stopped."));
 
@@ -205,7 +204,7 @@ public class TestRunRecording extends BasicTestCase {
 	public void testReportedFailureIsNotRepeated() {
 		AgentSession session = newSession("external-reported");
 		ConversationLog log = logWithQuestion();
-		RunRecording recording = RunRecording.open(AGENT, session, null, null, null, log, null);
+		RunRecording recording = RunRecording.open(AGENT, session, null, null, log, null);
 		IllegalStateException failure = new IllegalStateException("Container exited with code 137.");
 
 		String runId = "ext-reported-" + System.nanoTime();
@@ -217,7 +216,7 @@ public class TestRunRecording extends BasicTestCase {
 
 		AgentSession completedSession = newSession("external-completed");
 		ConversationLog completedLog = logWithQuestion();
-		RunRecording completed = RunRecording.open(AGENT, completedSession, null, null, null, completedLog, null);
+		RunRecording completed = RunRecording.open(AGENT, completedSession, null, null, completedLog, null);
 		String completedId = "ext-completed-" + System.nanoTime();
 		completed.onEvent(new AgentEvent.RunStarted(completedId, 0, Instant.now(), MODEL));
 		completed.onEvent(new AgentEvent.RunCompleted(completedId, 1, Instant.now(), StopReason.COMPLETE,
@@ -232,9 +231,8 @@ public class TestRunRecording extends BasicTestCase {
 	 * starts, also for a run whose producer died before its start.
 	 */
 	public void testTheRowNamesWhoStartedTheRun() {
-		RunInitiator task = RunInitiator.task("NightlyBuild");
-		RunRecording recording =
-			RunRecording.open(AGENT, newSession("external-started-by"), null, null, task, logWithQuestion(), null);
+		RunRecording recording = RunRecording.open(AGENT, newSession("external-started-by"), null, null,
+			"task:NightlyBuild", logWithQuestion(), null);
 		String runId = "ext-started-by-" + System.nanoTime();
 		recording.onEvent(new AgentEvent.RunStarted(runId, 0, Instant.now(), MODEL));
 
@@ -242,7 +240,7 @@ public class TestRunRecording extends BasicTestCase {
 
 		List<AgentEvent> forwarded = new ArrayList<>();
 		RunRecording refused = RunRecording.open(AGENT, newSession("external-started-by-refused"), null, null,
-			RunInitiator.MCP, logWithQuestion(), forwarded::add);
+			"mcp", logWithQuestion(), forwarded::add);
 		refused.fail(new IllegalStateException("Workspace is stopped."));
 
 		assertEquals("mcp", reread(forwarded.get(0).runId()).getInitiator());
@@ -261,7 +259,7 @@ public class TestRunRecording extends BasicTestCase {
 	public void testWithoutSessionNothingIsRecorded() {
 		ConversationLog log = logWithQuestion();
 		List<AgentEvent> forwarded = new ArrayList<>();
-		RunRecording recording = RunRecording.open(AGENT, null, null, null, null, log, forwarded::add);
+		RunRecording recording = RunRecording.open(AGENT, null, null, null, log, forwarded::add);
 
 		Instant now = Instant.now();
 		recording.onEvent(new AgentEvent.RunStarted("unrecorded", 0, now, MODEL));

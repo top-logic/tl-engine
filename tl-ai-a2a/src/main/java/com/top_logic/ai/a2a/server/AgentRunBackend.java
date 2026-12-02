@@ -307,7 +307,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 * <p>
 	 * The run states the given subject; {@link RunSecurity} keeps it in the principal of the
 	 * context only if the account may read it. It names the A2A endpoint as its initiator
-	 * ({@link RunInitiator#A2A}).
+	 * ({@code a2a}).
 	 * </p>
 	 *
 	 * <p>
@@ -318,7 +318,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	static ToolContext toolContext(Person person, boolean allowWrites, String conversationId,
 			TLObject subject, CancellationToken token) {
 		SecurityContext security = RunSecurity.contextFor(
-			new RunPrincipal(person, RunEntryPoint.A2A, RunInitiator.A2A, true, conversationId, subject));
+			new RunPrincipal(person, RunEntryPoint.A2A, RunInitiator.A2A.storedForm(), true, conversationId, subject));
 		return new ToolContext(allowWrites ? security : new WriteGuard(security),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(token), token);
 	}

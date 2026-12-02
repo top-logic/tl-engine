@@ -79,7 +79,7 @@ public class TestExternalRunHistory extends BasicTestCase {
 		Turn turn = log.startTurn();
 		turn.setUserParts(List.of(new Part.TextPart("user-" + System.nanoTime(), Instant.now(), question)));
 
-		RunRecording recording = RunRecording.open(AGENT, session, null, null, null, log, null);
+		RunRecording recording = RunRecording.open(AGENT, session, null, null, log, null);
 		String runId = "ext-" + System.nanoTime();
 		Instant now = Instant.now();
 		TokenUsage usage = new TokenUsage(100, 20, 0, 0, 0);

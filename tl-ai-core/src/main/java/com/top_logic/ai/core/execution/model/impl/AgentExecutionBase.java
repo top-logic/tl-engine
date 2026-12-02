@@ -54,6 +54,33 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	String CANCEL_REQUESTED_ATTR = "cancelRequested";
 
 	/**
+	 * Part <code>cost</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Double</code> in configuration.
+	 * </p>
+	 */
+	String COST_ATTR = "cost";
+
+	/**
+	 * Part <code>displayCost</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Double</code> in configuration.
+	 * </p>
+	 */
+	String DISPLAY_COST_ATTR = "displayCost";
+
+	/**
+	 * Part <code>displayCurrency</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String DISPLAY_CURRENCY_ATTR = "displayCurrency";
+
+	/**
 	 * Part <code>displayName</code> of <code>AgentExecution</code>
 	 * 
 	 * <p>
@@ -70,6 +97,15 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String ENDED_AT_ATTR = "endedAt";
+
+	/**
+	 * Part <code>environment</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Text</code> in configuration.
+	 * </p>
+	 */
+	String ENVIRONMENT_ATTR = "environment";
 
 	/**
 	 * Part <code>errorMessage</code> of <code>AgentExecution</code>
@@ -189,42 +225,6 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	String THINKING_TOKENS_ATTR = "thinkingTokens";
 
 	/**
-	 * Part <code>cost</code> of <code>AgentExecution</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:Double</code> in configuration.
-	 * </p>
-	 */
-	String COST_ATTR = "cost";
-
-	/**
-	 * Part <code>displayCost</code> of <code>AgentExecution</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:Double</code> in configuration.
-	 * </p>
-	 */
-	String DISPLAY_COST_ATTR = "displayCost";
-
-	/**
-	 * Part <code>displayCurrency</code> of <code>AgentExecution</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
-	 * </p>
-	 */
-	String DISPLAY_CURRENCY_ATTR = "displayCurrency";
-
-	/**
-	 * Part <code>environment</code> of <code>AgentExecution</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:Text</code> in configuration.
-	 * </p>
-	 */
-	String ENVIRONMENT_ATTR = "environment";
-
-	/**
 	 * Part <code>transcript</code> of <code>AgentExecution</code>
 	 * 
 	 * <p>
@@ -232,6 +232,20 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String TRANSCRIPT_ATTR = "transcript";
+
+	/**
+	 * Part <code>transcriptHtml</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.model.search:Macro</code> in configuration.
+	 * </p>
+	 */
+	String TRANSCRIPT_HTML_ATTR = "transcriptHtml";
+
+	/**
+	 * Name of the table storing {@link #AGENT_EXECUTION_TYPE} objects.
+	 */
+	String TABLE_NAME = "AgentExecution";
 
 	/**
 	 * Getter for part {@link #AGENT_NAME_ATTR}.
@@ -290,6 +304,34 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #COST_ATTR}.
+	 */
+	default Double getCost() {
+		return (Double) tValueByName(COST_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #COST_ATTR}.
+	 */
+	default void setCost(Double newValue) {
+		tUpdateByName(COST_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #DISPLAY_COST_ATTR}.
+	 */
+	default Double getDisplayCost() {
+		return (Double) tValueByName(DISPLAY_COST_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #DISPLAY_CURRENCY_ATTR}.
+	 */
+	default String getDisplayCurrency() {
+		return (String) tValueByName(DISPLAY_CURRENCY_ATTR);
+	}
+
+	/**
 	 * Getter for part {@link #DISPLAY_NAME_ATTR}.
 	 */
 	default String getDisplayName() {
@@ -308,6 +350,20 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setEndedAt(java.util.Date newValue) {
 		tUpdateByName(ENDED_AT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #ENVIRONMENT_ATTR}.
+	 */
+	default String getEnvironment() {
+		return (String) tValueByName(ENVIRONMENT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #ENVIRONMENT_ATTR}.
+	 */
+	default void setEnvironment(String newValue) {
+		tUpdateByName(ENVIRONMENT_ATTR, newValue);
 	}
 
 	/**
@@ -493,48 +549,6 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
-	 * Getter for part {@link #COST_ATTR}.
-	 */
-	default Double getCost() {
-		return (Double) tValueByName(COST_ATTR);
-	}
-
-	/**
-	 * Setter for part {@link #COST_ATTR}.
-	 */
-	default void setCost(Double newValue) {
-		tUpdateByName(COST_ATTR, newValue);
-	}
-
-	/**
-	 * Getter for part {@link #DISPLAY_COST_ATTR}.
-	 */
-	default Double getDisplayCost() {
-		return (Double) tValueByName(DISPLAY_COST_ATTR);
-	}
-
-	/**
-	 * Getter for part {@link #DISPLAY_CURRENCY_ATTR}.
-	 */
-	default String getDisplayCurrency() {
-		return (String) tValueByName(DISPLAY_CURRENCY_ATTR);
-	}
-
-	/**
-	 * Getter for part {@link #ENVIRONMENT_ATTR}.
-	 */
-	default String getEnvironment() {
-		return (String) tValueByName(ENVIRONMENT_ATTR);
-	}
-
-	/**
-	 * Setter for part {@link #ENVIRONMENT_ATTR}.
-	 */
-	default void setEnvironment(String newValue) {
-		tUpdateByName(ENVIRONMENT_ATTR, newValue);
-	}
-
-	/**
 	 * Getter for part {@link #TRANSCRIPT_ATTR}.
 	 */
 	default String getTranscript() {
@@ -546,6 +560,13 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setTranscript(String newValue) {
 		tUpdateByName(TRANSCRIPT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #TRANSCRIPT_HTML_ATTR}.
+	 */
+	default com.top_logic.model.search.expr.SearchExpression getTranscriptHtml() {
+		return (com.top_logic.model.search.expr.SearchExpression) tValueByName(TRANSCRIPT_HTML_ATTR);
 	}
 
 }

@@ -11,6 +11,12 @@
 				<permissions>
 					<permission name="test-plain"
 						label="test.accesstoken.permission.plain"
+						preselected="true"
+					/>
+					<permission name="test-categorized"
+						category="test.accesstoken.category"
+						description="test.accesstoken.permission.categorized.description"
+						label="test.accesstoken.permission.categorized"
 					/>
 					<permission name="test-session"
 						label="test.accesstoken.permission.session"

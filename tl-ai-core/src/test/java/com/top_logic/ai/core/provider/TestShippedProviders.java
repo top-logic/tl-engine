@@ -104,8 +104,8 @@ public class TestShippedProviders extends TestCase {
 		}
 		AgentRuntimeService.Config<?> runtime = (AgentRuntimeService.Config<?>) ApplicationConfig.getInstance()
 			.getServiceConfiguration(AgentRuntimeService.class);
-		String model = runtime.getDefaultModel();
-		assertTrue("Default model: '" + model + "'", model == null || model.isBlank());
+		ModelRef model = runtime.getDefaultModel();
+		assertNull("Default model: '" + model + "'", model);
 	}
 
 	/**

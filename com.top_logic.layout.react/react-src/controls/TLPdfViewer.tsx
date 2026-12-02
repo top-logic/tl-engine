@@ -1,6 +1,22 @@
 import { React, useTLState, useTLDataUrl, useI18N, useFill, rootClassName } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
+/** Name of the event PDF.js dispatches on the embedding page before it reads its options. */
+const WEBVIEWERLOADED = 'webviewerloaded';
+
+/** PDF.js option selecting the annotation editor mode the viewer starts with. */
+const ANNOTATION_EDITOR_MODE = 'annotationEditorMode';
+
+/** Value of {@link ANNOTATION_EDITOR_MODE} that disables the annotation editors (PDF.js {@code AnnotationEditorType.DISABLE}). */
+const ANNOTATION_EDITOR_DISABLE = -1;
+
+/** The part of the PDF.js viewer window that is accessed when the viewer has loaded. */
+interface PdfJsWindow {
+  PDFViewerApplicationOptions?: {
+    set(name: string, value: unknown): void;
+  };
+}
+
 const I18N_KEYS = {
   'js.pdfViewer.title': 'PDF document',
   'js.pdfViewer.noDocument': 'No document available',
@@ -21,6 +37,11 @@ const I18N_KEYS = {
  * The viewer's {@code file} parameter points back at the (same-origin, session-authenticated) data
  * endpoint; a {@code rev} parameter carries {@code dataRevision} so a replaced document is re-fetched
  * rather than served from cache.
+ *
+ * Unless the state property {@code editable} is set, the document is only displayed: when PDF.js
+ * announces its start with the event {@code webviewerloaded} on the embedding page, the viewer of this
+ * control's own frame is configured without annotation editors, so that its toolbar offers no tools to
+ * highlight, write, draw or add images. Paging, zoom, search, sidebar, print and download remain.
  */
 const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -28,6 +49,27 @@ const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
 
   const hasPdf = !!state.hasPdf;
   const dataRevision: number = (state.dataRevision as number) ?? 0;
+  const editable = !!state.editable;
+
+  const frameRef = React.useRef<HTMLIFrameElement>(null);
+
+  // PDF.js dispatches 'webviewerloaded' on the document of the embedding page each time the frame
+  // loads a viewer (also after a document change reloads the frame); its options are still open then.
+  React.useEffect(() => {
+    if (editable) {
+      return undefined;
+    }
+    const onViewerLoaded = (event: Event) => {
+      const source = (event as CustomEvent<{ source?: unknown }>).detail?.source;
+      const frame = frameRef.current;
+      if (frame == null || source == null || source !== frame.contentWindow) {
+        return;
+      }
+      (source as PdfJsWindow).PDFViewerApplicationOptions?.set(ANNOTATION_EDITOR_MODE, ANNOTATION_EDITOR_DISABLE);
+    };
+    document.addEventListener(WEBVIEWERLOADED, onViewerLoaded);
+    return () => document.removeEventListener(WEBVIEWERLOADED, onViewerLoaded);
+  }, [editable]);
 
   const t = useI18N(I18N_KEYS);
   const fillClass = useFill(true);
@@ -53,6 +95,7 @@ const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
   return (
     <div id={controlId} className={rootClassName(state, 'tl-media', fillClass)}>
       <iframe
+        ref={frameRef}
         className="tl-media__frame"
         src={viewerUrl}
         title={t['js.pdfViewer.title']}

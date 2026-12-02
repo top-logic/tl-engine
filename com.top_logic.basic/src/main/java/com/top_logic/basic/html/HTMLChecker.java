@@ -19,9 +19,16 @@ public interface HTMLChecker {
 	 * 
 	 * <p>
 	 * HTML content is safe, if it cannot be used to generate a cross-site-scripting attack when
-	 * injected into the UI of an arbitrary user. Save content must be a well-formed XML fragment
-	 * (XML without necessarily having a single root tag) consisting only of tags, text and
-	 * comments. Only certain tag and attribute names are allow in safe content.
+	 * injected into the UI of an arbitrary user. The check reads the content as the HTML parser of
+	 * a browser reads it. Safe content gives only allowed elements and attributes to the browser,
+	 * and it ends in the state in which it starts, so that it does not change how the browser reads
+	 * the next content of the page. Safe content need not be well-formed XML.
+	 * </p>
+	 * 
+	 * <p>
+	 * The check is valid only for the exact text that it reads. Code that changes a checked text
+	 * before it writes the text into a page, for example code that reads the text as XML and writes
+	 * it again, must check the text that it writes.
 	 * </p>
 	 * 
 	 * @param html

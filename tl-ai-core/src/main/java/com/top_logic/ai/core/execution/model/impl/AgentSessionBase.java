@@ -108,6 +108,11 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String TITLE_ATTR = "title";
 
 	/**
+	 * Name of the table storing {@link #AGENT_SESSION_TYPE} objects.
+	 */
+	String TABLE_NAME = "AgentSession";
+
+	/**
 	 * Getter for part {@link #CREATED_AT_ATTR}.
 	 */
 	default java.util.Date getCreatedAt() {

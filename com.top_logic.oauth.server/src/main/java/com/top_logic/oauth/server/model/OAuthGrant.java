@@ -5,6 +5,10 @@
  */
 package com.top_logic.oauth.server.model;
 
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.oauth.server.I18NConstants;
+
 /**
  * Interface for {@link #O_AUTH_GRANT_TYPE} business objects.
  * 
@@ -13,5 +17,16 @@ package com.top_logic.oauth.server.model;
 public interface OAuthGrant extends com.top_logic.oauth.server.model.impl.OAuthGrantBase {
 
 	// Wrapper functionality.
+
+	/**
+	 * Deletes the grant, and with it its tokens: they are refused from then on.
+	 */
+	@Override
+	default void revoke() {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(I18NConstants.TX_REVOKE)) {
+			tDelete();
+			tx.commit();
+		}
+	}
 
 }

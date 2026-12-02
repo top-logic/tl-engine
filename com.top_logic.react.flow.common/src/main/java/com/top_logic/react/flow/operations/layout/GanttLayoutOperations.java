@@ -670,6 +670,7 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 			drawRowLabels(self, rows, out, true);
 			drawRowLabels(self, rows, out, false);
 			drawEdges(self, rows, out);
+			drawDecorationLabels(self, rows, out, true);
 			out.endGroup();
 			return;
 		}
@@ -1049,8 +1050,10 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 	 * in the order of its contents: the row labels, which are drawn together with the collapse
 	 * toggles (see {@link #drawRowLabels(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), the
 	 * item boxes, which are drawn in groups naming their items (see
-	 * {@link #drawItemBoxes(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), and the labels of
-	 * hidden decorations.
+	 * {@link #drawItemBoxes(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), the labels drawn
+	 * above the frozen rows, which are drawn last with a backdrop (see
+	 * {@link #drawDecorationLabels(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), and the
+	 * labels of hidden decorations.
 	 */
 	private static java.util.Set<Box> buildNotInContents(GanttLayout self, GanttRowLayout rows) {
 		java.util.Set<Box> result = new java.util.HashSet<>();
@@ -1066,7 +1069,7 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 		List<GanttDecoration> decos = self.getDecorations();
 		if (decos != null) {
 			for (GanttDecoration deco : decos) {
-				if (isHiddenDecoration(deco, rows)) {
+				if (isHiddenDecoration(deco, rows) || isPinnedLabel(deco, rows)) {
 					addIfPresent(result, deco.getLabel());
 				}
 			}

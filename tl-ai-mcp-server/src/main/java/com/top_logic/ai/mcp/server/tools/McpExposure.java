@@ -32,7 +32,7 @@ import com.top_logic.ai.core.security.AiToolAccessService;
  *
  * <p>
  * Publishing a tool decides nothing about who may call it. Every call is still authorized against the
- * calling account's roles and the background allowlist, exactly as before - see
+ * calling account's roles and the tool groups its credential grants, exactly as before - see
  * {@link McpToolAdapter}.
  * </p>
  *

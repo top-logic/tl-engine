@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), the safe areas of a phone screen (viewport-fit=cover, env(safe-area-inset-*)), and the state marks for transitions.
 order: 80
 ---
 
@@ -37,6 +37,33 @@ order: 80
 `<session-timeout-notice/>` counts down to the end of the session and warns `lead-seconds` (300) before it. Every request that carries the session restarts the container's inactivity timeout, whatever servlet answers it - a React command, a page, a stylesheet, an application's own servlet - and the `SessionActivityFilter` of `tl-layout-react`, mapped to every request, tells the notice about each of them (`ReactWindowRegistry.noteActivity`). A servlet of an application therefore needs nothing of its own for the notice to count from its requests.
 
 An application that defines its whole shell itself writes `<app-shell config:override="true">` in its copy; the copy then takes the place of the shipped shell as a whole (channels of its `<view>` are still added to the shell's, which has none). `com.top_logic.demo.react`'s `app.view.xml` is a complete overlay example; `TestAppShellOverlay` pins the merge behavior.
+
+### The screen of a phone: safe areas
+
+The page fills the whole screen of a phone, also behind the notch and the home indicator: `ViewServlet` writes `viewport-fit=cover` into the viewport meta tag. The browser then gives the areas where text and controls must not be as `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`. The stylesheets of the design system keep text and controls out of these areas, and the backgrounds go to the edge of the screen:
+
+- the app bar at the top and at its sides, the bottom bar at the bottom and at its sides, the notices at their sides;
+- the content of the shell at its sides, and at the bottom when the shell has no footer; the shell at the top when it has no header. A sidebar that is the content of the shell extends its rail into this area, so that the rail goes to the edge and its items do not;
+- a drawer at the edge of the browser window, a maximized window, the margin of a window that is not maximized, a window that the user moves or resizes (it stops at the safe areas; on a desktop it moves up to the edge of the browser window), the snackbar, a floating action button at the browser window, the full-screen image view and the login backdrop.
+
+**On by default.** This is on for each application that shows the React UI through `ViewServlet`. There is no configuration and no switch. Only a browser that reports safe areas gives values that are not 0, for example Safari on an iPhone and Chrome on an Android phone with a camera cutout in the screen. On a desktop and on a device without such areas, all values are 0 and nothing changes. The classic UI keeps its own viewport meta tag and does not change.
+
+**An application that does nothing** gets pages that fill the whole screen, and the shipped elements of the list above keep the safe areas free. The Material UI renderer (`com.top_logic.layout.react.mui`) keeps the areas free in its app bar, its windows (maximized, moved and resized), snackbar and floating action button in the same way.
+
+**An element of the application at an edge of the screen** can be below the notch or the home indicator: a bar of its own with `position: fixed`, or an element in the `header` or `footer` slot of the shell that is not the app bar or the bottom bar. Its stylesheet keeps the area free with `env()`, and its background can go to the edge. There is no design token for the insets. `max()` keeps the usual padding where an inset is 0:
+
+```css
+.my-app-toolbar {
+	position: fixed;
+	inset-inline: 0;
+	bottom: 0;
+	padding-bottom: max(var(--tl-space-sm), env(safe-area-inset-bottom));
+	padding-left: max(var(--tl-space-md), env(safe-area-inset-left));
+	padding-right: max(var(--tl-space-md), env(safe-area-inset-right));
+}
+```
+
+**See it in a desktop browser.** The device mode of Chrome DevTools (for example "iPhone 12 Pro") sets the size of the screen, but no safe areas. Set them with the protocol of DevTools: open the command menu (Ctrl+Shift+P, on macOS Cmd+Shift+P), run "Show Protocol monitor", and send the command `Emulation.setSafeAreaInsetsOverride` with the parameters `{"insets": {"top": 47, "bottom": 34}}` (an iPhone held upright) or `{"insets": {"left": 47, "right": 47, "bottom": 21}}` (held sideways). The app bar then has 47 px more at the top, and its buttons start below that area. The parameters `{"insets": {}}` remove the areas again. On a Mac with Xcode, Safari in the iOS Simulator shows the real areas.
 
 ## The sidebar: item kinds, badges and the rail chrome
 

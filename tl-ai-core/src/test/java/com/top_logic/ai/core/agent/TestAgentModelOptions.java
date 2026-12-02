@@ -19,6 +19,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
@@ -89,7 +90,7 @@ public class TestAgentModelOptions extends TestCase {
 	}
 
 	private static AgentModelAssignment assignment(String provider) {
-		return new AgentModelAssignment(MODEL, provider, null, null, null, null, null, "HIGH", Integer.valueOf(40),
+		return new AgentModelAssignment(new ModelRef(provider, MODEL), null, null, null, null, null, "HIGH", Integer.valueOf(40),
 			"high", null, null, null, null, null);
 	}
 

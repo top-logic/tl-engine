@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<split-panel orientation="horizontal">
+		<panes>
+			<pane size="30">
+				<panel minimizable="true">
+					<text label="Left"/>
+				</panel>
+			</pane>
+			<pane size="70">
+				<text label="Right"/>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

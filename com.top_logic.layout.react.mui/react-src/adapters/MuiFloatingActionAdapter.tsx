@@ -29,16 +29,24 @@ const INSET = 2;
 /** The reason MUI gives for a click on the button of the dial: the only one opening it. */
 const REASON_TOGGLE: OpenReason & CloseReason = 'toggle';
 
-/** The placement of the actions against the corner of the given position. */
+/**
+ * The placement of the actions against the corner of the given position. Over the browser window, the distance counts
+ * from the safe areas of the screen (the page has `viewport-fit=cover`), as floating-action.css of the design system
+ * does: at the side from the larger of the two side areas, because the writing direction decides which side is the
+ * start. Without safe areas env() is 0 and nothing changes.
+ */
 function placement(position: FloatingActionStateJson.Position, viewport: boolean): SxProps<Theme> {
   const [vertical, horizontal] = position.split('-');
+  const distance = (theme: Theme, safeArea: string) =>
+    viewport ? `calc(${theme.spacing(INSET)} + ${safeArea})` : theme.spacing(INSET);
   return {
     position: viewport ? 'fixed' : 'absolute',
     zIndex: 'speedDial',
     // The box of a speed dial spans its closed actions as well; only the buttons take the pointer.
     pointerEvents: 'none',
-    [vertical]: theme => theme.spacing(INSET),
-    [horizontal === 'start' ? 'insetInlineStart' : 'insetInlineEnd']: theme => theme.spacing(INSET),
+    [vertical]: (theme: Theme) => distance(theme, `env(safe-area-inset-${vertical})`),
+    [horizontal === 'start' ? 'insetInlineStart' : 'insetInlineEnd']:
+      (theme: Theme) => distance(theme, 'max(env(safe-area-inset-left), env(safe-area-inset-right))'),
     transition: theme => theme.transitions.create('transform'),
   } as SxProps<Theme>;
 }

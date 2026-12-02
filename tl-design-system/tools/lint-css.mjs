@@ -139,6 +139,7 @@ const MODIFIERS = {
   'tl-icon-badge': new Set([]),
   'tl-button-bar': new Set([]), // Leer verborgen über :has, kein Modifier.
   'tl-panel': new Set(['hover-actions', 'full-line']), // Minimiert, maximiert: data-tl-state.
+  'tl-maximize-root': new Set(), // Maximiert: data-tl-state.
   'tl-card': new Set(['nested', 'overlay']), // Die Stufe folgt der Verschachtelung (Weg B), keine Erscheinung.
   'tl-accordion': new Set([]), // Offen: aria-expanded am Auslöser.
   'tl-stack': new Set(['row', 'column', 'gap-compact', 'gap-default', 'gap-loose', 'align-start', 'align-center',

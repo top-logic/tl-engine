@@ -50,6 +50,9 @@ public class PdfElement implements UIElement {
 		/** Configuration name for {@link #getInput()}. */
 		String INPUT = "input";
 
+		/** Configuration name for {@link #isEditable()}. */
+		String EDITABLE = "editable";
+
 		@Override
 		@ClassDefault(PdfElement.class)
 		Class<? extends UIElement> getImplementationClass();
@@ -61,11 +64,27 @@ public class PdfElement implements UIElement {
 		@Nullable
 		@Format(ChannelRefFormat.class)
 		ChannelRef getInput();
+
+		/**
+		 * Whether the viewer offers its tools to annotate the document: highlight, text, drawing
+		 * and image.
+		 *
+		 * <p>
+		 * By default, the document is only displayed: paging, zoom, search, sidebar, print and
+		 * download of the original are available, the annotation tools are not. Annotations made
+		 * with the tools exist in the browser only; they are not stored with the document, but
+		 * printing and downloading from the viewer include them.
+		 * </p>
+		 */
+		@Name(EDITABLE)
+		boolean isEditable();
 	}
 
 	private final ChannelRef _inputRef;
 
 	private final String _cssClass;
+
+	private final boolean _editable;
 
 	/**
 	 * Creates a new {@link PdfElement} from configuration.
@@ -74,6 +93,7 @@ public class PdfElement implements UIElement {
 	public PdfElement(InstantiationContext context, Config config) {
 		_inputRef = config.getInput();
 		_cssClass = config.getCssClass();
+		_editable = config.isEditable();
 	}
 
 	@Override
@@ -88,6 +108,7 @@ public class PdfElement implements UIElement {
 			control.addCleanupAction(registration::dispose);
 		}
 		control.setCssClass(_cssClass);
+		control.setEditable(_editable);
 		return control;
 	}
 

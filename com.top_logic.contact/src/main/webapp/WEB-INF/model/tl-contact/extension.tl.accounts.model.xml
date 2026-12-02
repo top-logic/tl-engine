@@ -76,6 +76,24 @@ obj -> all(`tl.accounts:Person`)
 						</storage-algorithm>
 					</annotations>
 				</reference>
+				<!--
+					An agent account never signs in, so it cannot answer the requests of the runs of
+					an agent account: ResponsiblePersonConstraint refuses it, and the account itself.
+					The options leave out what the constraint refuses.
+				-->
+				<reference name="responsiblePerson">
+					<annotations>
+						<options>
+							<options-by-expression>
+								<function><![CDATA[// All accounts except the anonymous one, the agent accounts and the edited account
+account -> all(`tl.accounts:Person`)
+    .filter(p -> !$p.accountIsAnonymous())
+    .filter(p -> !$p.get(`tl.accounts:Person#agentAccount`))
+    .filter(p -> $p.get(`tl.accounts:Person#name`) != $account.get(`tl.accounts:Person#name`))]]></function>
+							</options-by-expression>
+						</options>
+					</annotations>
+				</reference>
 				<reference name="contact"
 					config:position="before"
 					config:reference="groups"

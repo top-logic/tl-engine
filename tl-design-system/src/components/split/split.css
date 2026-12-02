@@ -18,12 +18,23 @@
 .tl-split--vertical[data-tl-state~="all-collapsed"] { flex-direction: row; }
 
 /* Zu schmal für die Mindestbreiten der Flächen nebeneinander (TLSplitPanel misst die eigene Breite): die Flächen
-   stehen untereinander, jede in voller Breite und so hoch wie ihr Inhalt, der Split scrollt senkrecht; Griffe gibt es
-   dann keine. */
+   stehen untereinander, jede in voller Breite, der Split scrollt senkrecht von Fläche zu Fläche; Griffe gibt es dann
+   keine. Eine Fläche ist so hoch wie ihr Inhalt. Ein füllender Inhalt (tl-fill) hat keine eigene Höhe: seine Fläche
+   ist genau so hoch wie der sichtbare Bereich des Splits — in der scrollenden Spalte bezieht sich 100 % auf dessen
+   Höhe. Die Füllklasse sitzt am Wurzelelement des Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck, ohne
+   eigene Box) trägt sie, solange das Kind, das es zeigt, füllt. */
 .tl-split--horizontal[data-tl-state~="stacked"] {
   flex-direction: column;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.tl-split--horizontal[data-tl-state~="stacked"] > .tl-split__pane {
+  flex: 0 0 auto;
+}
+
+.tl-split--horizontal[data-tl-state~="stacked"] > .tl-split__pane:has(> .tl-fill) {
+  flex: 0 0 100%;
 }
 
 .tl-split__handle {

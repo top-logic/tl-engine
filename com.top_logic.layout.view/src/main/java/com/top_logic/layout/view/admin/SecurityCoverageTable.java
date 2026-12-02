@@ -1263,9 +1263,7 @@ public class SecurityCoverageTable implements UIElement {
 					: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER_DISCOVER_IMPLIED__CONTAINERS_OPERATIONS)
 						.fill(containers, SecurityGrantFunctions.operationLabels(operations));
 			}
-			return container.configured()
-				? I18NConstants.COVERAGE_DELEGATED_CONTAINER__CONTAINERS.fill(containers)
-				: I18NConstants.COVERAGE_DELEGATED_DEFAULT__CONTAINERS.fill(containers);
+			return I18NConstants.COVERAGE_DELEGATED_CONTAINER__CONTAINERS.fill(containers);
 		}
 		if (operations != null) {
 			return (delegatesDiscover(parent) ? I18NConstants.COVERAGE_DELEGATED_RESTRICTED__PARENT_OPERATIONS

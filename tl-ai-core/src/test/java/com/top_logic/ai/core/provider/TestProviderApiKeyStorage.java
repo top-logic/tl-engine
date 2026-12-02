@@ -158,7 +158,7 @@ public class TestProviderApiKeyStorage extends TestCase {
 		service.startUp();
 		try {
 			assertEquals(List.of(ANTHROPIC), service.getProvidersOf(MODEL));
-			assertNotNull(service.buildProvider(MODEL, ANTHROPIC));
+			assertNotNull(service.buildProvider(new ModelRef(ANTHROPIC, MODEL)));
 		} finally {
 			service.shutDown();
 		}

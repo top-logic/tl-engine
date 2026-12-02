@@ -84,6 +84,41 @@ public class TestOverrideAttributes extends AbstractModelPatchTest {
 		assertFalse(incrementedB.getPartOrFail("a").isAbstract());
 	}
 
+	/**
+	 * A patch that creates an interface with a property and a reference, and lets an existing class
+	 * specialize it, overriding both.
+	 *
+	 * <p>
+	 * The parts of a type a patch creates are created late, after the patch adds parts to existing
+	 * types; the overrides on the existing class must wait for them.
+	 * </p>
+	 */
+	public void testOverridePartsOfANewInterface() {
+		TLModel model;
+		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			model = loadModel("test-new-interface-override-left.model.xml");
+			tx.commit();
+		}
+
+		TLModel newModel = loadModelTransient("test-new-interface-override-right.model.xml");
+		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			applyDiff(model, newModel);
+			tx.commit();
+		}
+
+		TLModule module = model.getModule("m0");
+		TLClass iface = (TLClass) module.getType("Iface");
+		TLClass ext = (TLClass) module.getType("Ext");
+		assertNotNull("The interface is created.", iface);
+		assertTrue("The class specializes the interface.", ext.getGeneralizations().contains(iface));
+		assertSame("The property overrides the one of the interface.", iface.getPartOrFail("a"),
+			ext.getPartOrFail("a").getDefinition());
+		assertSame("The reference overrides the one of the interface.", iface.getPartOrFail("r"),
+			ext.getPartOrFail("r").getDefinition());
+		assertSame(ext, ext.getPartOrFail("a").getOwner());
+		assertSame(ext, ext.getPartOrFail("r").getOwner());
+	}
+
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestOverrideAttributes.class);
 	}

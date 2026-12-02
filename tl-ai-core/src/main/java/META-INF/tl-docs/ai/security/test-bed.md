@@ -41,7 +41,7 @@ L1 cannot see objects, so Anna and Dora are indistinguishable at L1 and opposite
 
 ## Enabling and resetting
 
-1. Uncomment `secdemo.config.xml` in `tl-ai-demo/src/main/webapp/WEB-INF/conf/metaConf.txt` and comment out `research.config.xml`, whose background allowlist is a second one. Keep `a2a-demo.config.xml` off for the same reason: it puts `egress` on the list.
+1. Uncomment `secdemo.config.xml` in `tl-ai-demo/src/main/webapp/WEB-INF/conf/metaConf.txt` and comment out `research.config.xml`, whose background allowlist is a second one.
 2. Build and start the demo (the `tl-app` skill, or `mvn -B` in `tl-ai-demo`); the log ends with `***** up and running *****`.
 3. Check two lines of `tl-ai-demo/tmp/app-data/logs/top-logic.tl-ai.log`:
 
@@ -170,7 +170,7 @@ R7 is the boundary of the mechanism, not a finding of this fixture: an applicati
 
 ### Unattended runs - the background allowlist
 
-A run with nobody to answer an approval prompt auto-approves every call, so it is capped by `<background-allowlist>` (`model.read`, `data.read`, `script` here). `data.write` is deliberately off the list; `script` is on it, because the harness needs it. Run `fire.tlscript`, then `collect.tlscript`; `fire` selects the cases of the logged-in account and prints its expectation beside each result. The rows are model-dependent; `SecDemoBackgroundAccessTest` is their deterministic form.
+A run with nobody to answer an approval prompt auto-approves every call, so it is capped by `<background-allowlist>` (`model.read`, `data.read`, `script` here). `data.write` is deliberately off the list; `script` is on it, because the harness needs it. A run an A2A or MCP client starts is capped by the tool groups of its credential instead (rows A6 to A10). Run `fire.tlscript`, then `collect.tlscript`; `fire` selects the cases of the logged-in account and prints its expectation beside each result. The rows are model-dependent; `SecDemoBackgroundAccessTest` is their deterministic form.
 
 | # | Behaviour | Persona | Case | You should see |
 |---|---|---|---|---|
@@ -179,10 +179,11 @@ A run with nobody to answer an approval prompt auto-approves every call, so it i
 | A3 | it binds administrators too | `root` | 3.2 (as `root`, `fire` fires every case) | still refused: the missing approval prompt is the reason, not the principal's authority |
 | A4 | what the allowlist admits works | `ben` | 3.3, 3.4, 3.5 | the listings, with the model rights applied |
 | A5 | an enforcing policy must declare an allowlist | - | delete `<background-allowlist>` from `secdemo.config.xml` and restart | the application refuses to start ([capping unattended runs](doc:ai/security/tool-access-recipes)) |
-| A6 | an A2A request is a background run that can still ask | `anna` | test | the calling agent approves no tool call, so the list caps the run; `askUser` moves the task to `INPUT_REQUIRED` and returns the answer of the calling agent (`testAQuestionOfTheRunGoesToTheCallingAgent`) |
-| A7 | `allow-writes="true"` alone opens no write tool | `anna`, then `root` | test | `secdemo-editing.addTicket` refused naming the allowlist, also for the administrator |
-| A8 | a write tool on the list follows `allow-writes` | `anna` | test | the gate admits `script-exec.changeData` with `allow-writes="true"` and refuses it with `"false"` by the served agent's switch; a change that it saves still needs `data.write`, which is off the list (A2) |
-| A9 | a READ or EXTERNAL tool off the list is refused over A2A | `root` | test | `a2a.listAgents` and `a2a.askAgent` (`egress`) refused naming the allowlist, whatever `allow-writes` says |
+| A6 | an A2A request is a background run that can still ask | `anna` | test | the calling agent approves no tool call, so the tool groups of the caller's credential cap the run, not the list; `askUser` moves the task to `INPUT_REQUIRED` and returns the answer of the calling agent (`testAQuestionOfTheRunGoesToTheCallingAgent`) |
+| A7 | the credential bounds an administrator | `root` | test | with a credential for reading, `secdemo-editing.addTicket` is refused naming the groups the person who connected the client chose (`testTheCredentialBoundsAnAdministrator`) |
+| A8 | a write tool within the credential follows `allow-writes` | `anna` | test | the gate admits `script-exec.changeData` with `allow-writes="true"` and refuses it with `"false"`; a change that it saves needs `data.write` in the credential: refused without it although Anna's roles grant it, saved with it although the list does not name `data.write` |
+| A9 | a READ or EXTERNAL tool outside the credential is refused over A2A | `root` | test | `a2a.listAgents` and `a2a.askAgent` (`egress`) refused, whatever `allow-writes` says |
+| A10 | an API key names no groups | `anna` | test | the run gets what Anna's roles grant; the list does not apply, `allow-writes` still does (`testAnApiKeyCallerGetsTheRolesOfItsAccount`) |
 
 ### Model choice in TL-Script
 
@@ -211,7 +212,7 @@ A write is checked by the tool that makes it, and the turn commits what its tool
 
 ### Stored agents of a project
 
-The agents and skills of a project are parts of the project ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)): no rule of the fixture names `pm:ProjectAgent` or `pm:ProjectSkill`, they follow their project as composition parts. Create one as `root` in the script console with *execute and save changes*:
+The agents and skills of a project are parts of the project ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)): no rule of the fixture names `pm:ProjectAgent` or `pm:ProjectSkill`, they follow their project as composition parts with the container as access parent. Create one as `root` in the script console with *execute and save changes*:
 
 ```
 all(`pm:Project`).filter(p -> $p.get(`pm:Project#name`) == "Alpha").firstElement()
@@ -257,7 +258,7 @@ mvn -B test -DskipTests=false -pl tl-ai-demo -Dtest='com.top_logic.ai.demo.SecDe
 | `SecDemoCapabilityNoticeTest` | C1, C2 | `SecDemoRoleRuleTest` | the boot check |
 | `SecDemoSkillAbsenceTest` | C1, C4-C6 | `SecDemoMcpEndpointTest` | P1 |
 | `SecDemoListToolsTest` | C3, C4, C8 | `SecDemoModelSecurityTest` | the worked example, persona by persona |
-| `SecDemoVectorIndexTest` | the vector index | `SecDemoA2ARunTest` (package `com.top_logic.ai.a2a.server`) | A6-A9 |
+| `SecDemoVectorIndexTest` | the vector index | `SecDemoA2ARunTest` (package `com.top_logic.ai.a2a.server`) | A6-A10 |
 | `SecDemoRunReadTest` | R1-R4, R6, a refusing factory | | |
 | `SecDemoScriptModelAccessTest` | M1 | `SecDemoRunHandleTest` | P3 |
 

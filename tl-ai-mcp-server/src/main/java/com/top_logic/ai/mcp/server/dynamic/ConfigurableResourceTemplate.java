@@ -142,10 +142,12 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		// Evaluate as the account this request was authenticated as, not in system context: the
 		// expression reaches TopLogic services and whatever they can read. Nobody approves anything
 		// of an MCP request, as for its tool calls: a run that the expression starts has the limits
-		// of a background run of that account. The result is filtered with the model access of the
-		// same context, so the factory of the application is asked once and decides both.
+		// of a tool call of the request - the tool groups of its credential. The result is filtered
+		// with the model access of the same context, so the factory of the application is asked once
+		// and decides both.
 		return McpCallerContext.inCallerContext(() -> {
-			SecurityContext background = ToolContext.forBackgroundRun(McpCallerContext.requireCaller()).security();
+			SecurityContext background = ToolContext.forBackgroundRun(McpCallerContext.requireCaller(),
+				McpCallerContext.credential()).security();
 			try (RunSecurityBinding.Binding run = RunSecurityBinding.bind(background)) {
 				return readResource(request, ReadFilter.forSecurity(background.modelSecurity()));
 			}

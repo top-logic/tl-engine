@@ -44,6 +44,7 @@ import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -70,7 +71,7 @@ import com.top_logic.ai.core.tools.script.QueryLanguage;
  * <p>
  * This is the primary entry point for constructing agents from model-based definitions
  * ({@code tl.ai.core:Agent} instances). It delegates provider creation to
- * {@link LLMProviderService#routeProvider(String, String)} and tool resolution to the service-level
+ * {@link LLMProviderService#routeProvider(ModelRef)} and tool resolution to the service-level
  * {@link ToolRegistryService}.
  * </p>
  *
@@ -254,13 +255,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// Before anything of the request is applied: what a client asked for is not yet what this run
 		// is. The agent's own assignment and its own servers are not a choice and are not checked.
-		authorizeRun(context.security(), agentDef, assignment.model(), overrides);
+		authorizeRun(context.security(), agentDef, assignment.model().model(), overrides);
 
 		if (overrides != null && overrides.mcpServers() != null) {
 			agentDef = agentDef.withMcpServers(overrides.mcpServers());
 		}
 		if (overrides != null && overrides.hasModel()) {
-			assignment = assignment.withModel(overrides.model());
+			assignment = assignment.withModel(chosenModel(assignment.model(), overrides.model()));
 		}
 		if (overrides != null && overrides.hasEffort()) {
 			// The effort travels with the model: it is a property of the model the turn runs on, and a
@@ -271,7 +272,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		AgentCapabilities capabilities = AgentCapabilities.forRun(context.security());
 
 		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, context.security().principal());
-		LLMProvider provider = buildProvider(coreConfig.model(), assignment.provider());
+		LLMProvider provider = buildProvider(assignment.model());
 
 		// Tell the run's tools which agent they are serving, as plain data. The name is resolved
 		// here and nowhere else, and publishing it here (rather than from the execution recorder)
@@ -505,7 +506,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/** The model the given agent is assigned, or <code>null</code> while that cannot be resolved. */
 	static String assignedModelOf(String agentName) {
 		try {
-			return AgentRuntimeService.getInstance().resolveModelAssignment(agentName).model();
+			return AgentRuntimeService.getInstance().resolveModelAssignment(agentName).model().model();
 		} catch (RuntimeException ex) {
 			Logger.debug("No model assignment to check '" + agentName + "' against.", AgentFactory.class);
 			return null;
@@ -612,9 +613,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	private static AgentModelAssignment applyEffort(AgentModelAssignment assignment, String effort) {
-		String model = assignment.model();
+		String model = assignment.model().model();
 		LLMProviderService llm = LLMProviderService.getInstance();
-		String family = llm.getApiFamily(model, assignment.provider());
+		String family = llm.getApiFamily(assignment.model());
 		ModelInfo info = llm.getModel(model);
 		String level = effort.trim().toLowerCase(Locale.ROOT);
 
@@ -724,11 +725,11 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
 		// And what that agent itself uses, for the same reason: a child of an agent whose own model a
 		// role denies must not start either, and the catalog filter in front of this is a filter.
-		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
+		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
 		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
-		LLMProvider provider = buildProvider(config.model(), assignment.provider());
+		LLMProvider provider = buildProvider(assignment.model());
 		ToolRegistry registry = buildToolCatalog(agentDef, capabilities);
 
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
@@ -764,10 +765,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentModelAssignment assignment =
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
-		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
+		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
 		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
-		LLMProvider provider = buildProvider(config.model(), assignment.provider());
+		LLMProvider provider = buildProvider(assignment.model());
 		// Full parity with the parent agent's toolset, minus the ability to spawn subagents.
 		ToolRegistry registry = agentDef.skills().isEmpty()
 			? buildStaticToolCatalog(agentDef, false, capabilities)
@@ -816,7 +817,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			AgentCapabilities capabilities, RunPrincipal run) {
 		TLObject subject = run == null ? null : run.subject();
 		LLMProviderService llmRegistry = LLMProviderService.getInstance();
-		String model = assignment.model();
+		String model = assignment.model().model();
 
 		ModelInfo modelInfo = llmRegistry.getModel(model);
 		if (modelInfo == null) {
@@ -1013,7 +1014,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 	/**
 	 * Builds vendor-specific model options from the model assignment, gated on the model's
-	 * {@link LLMProviderService#getApiFamily(String, String) API family} and capabilities.
+	 * {@link LLMProviderService#getApiFamily(ModelRef) API family} and capabilities.
 	 *
 	 * @param assignment
 	 *        The model and the options assigned to the agent.
@@ -1021,7 +1022,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *        The catalog entry of the model.
 	 */
 	static Map<String, Object> buildModelOptions(AgentModelAssignment assignment, ModelInfo modelInfo) {
-		String family = LLMProviderService.getInstance().getApiFamily(assignment.model(), assignment.provider());
+		String family = LLMProviderService.getInstance().getApiFamily(assignment.model());
 		Map<String, Object> options = new HashMap<>();
 
 		if (modelInfo.capabilities().temperature()) {
@@ -1085,25 +1086,46 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Creates an {@link LLMProvider} for the given model, served by the named provider.
+	 * Creates an {@link LLMProvider} for the given model reference.
 	 *
 	 * <p>
-	 * Delegates to {@link LLMProviderService#routeProvider(String, String)}: whether the provider
+	 * Delegates to {@link LLMProviderService#routeProvider(ModelRef)}: whether the provider
 	 * has its credentials is decided by the {@link AgentLoop} before each request, so that a run
 	 * passes an inactive provider over for another model of its failover chain, and a loop that
 	 * serves several runs uses the provider as soon as its secret is provided.
 	 * </p>
-	 *
-	 * @param providerName
-	 *        The provider the agent's assignment names, or {@code null} to let the model's only
-	 *        provider serve it.
 	 */
-	LLMProvider buildProvider(String modelName, String providerName) {
+	LLMProvider buildProvider(ModelRef model) {
 		LLMProviderService registry = LLMProviderService.getInstance();
 		if (registry == null) {
 			throw new IllegalStateException("LLMProviderService is not available.");
 		}
-		return registry.routeProvider(modelName, providerName);
+		return registry.routeProvider(model);
+	}
+
+	/**
+	 * The model a run uses whose client chose the given model instead of the agent's own.
+	 *
+	 * <p>
+	 * The client names a model, not a provider. The provider of the agent's own model serves it if
+	 * it exposes that model; otherwise the choice is a {@link ModelRef#parse(String) reference} of its
+	 * own, resolved like any other.
+	 * </p>
+	 *
+	 * @param assigned
+	 *        The agent's own model.
+	 * @param chosen
+	 *        The model the client chose.
+	 */
+	static ModelRef chosenModel(ModelRef assigned, String chosen) {
+		LLMProviderService registry = LLMProviderService.getInstance();
+		if (registry != null && assigned.provider() != null
+			&& registry.getProvidersOf(chosen).contains(assigned.provider())) {
+			return new ModelRef(assigned.provider(), chosen);
+		}
+		ModelRef ref = ModelRef.parse(chosen);
+		ModelRef target = registry == null ? null : registry.tryResolve(ref);
+		return target == null ? ref : target;
 	}
 
 	/**

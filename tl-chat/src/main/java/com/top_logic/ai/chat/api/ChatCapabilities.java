@@ -226,8 +226,8 @@ public final class ChatCapabilities {
 			return null;
 		}
 		try {
-			AgentModelAssignment assignment =
-				runtime.resolveModelAssignment(configuredEntryPoint()).withModel(modelId);
+			// The effort is a tuning parameter of the assignment, which a chosen model keeps.
+			AgentModelAssignment assignment = runtime.resolveModelAssignment(configuredEntryPoint());
 			return assignment.effectiveEffort();
 		} catch (RuntimeException ex) {
 			Logger.debug("No assignment to read a default effort from for '" + modelId + "'.",

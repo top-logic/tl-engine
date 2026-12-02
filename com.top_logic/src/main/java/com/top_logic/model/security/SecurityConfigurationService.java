@@ -335,10 +335,9 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		 * then decide the delegated operations as well, together with the access parents.
 		 * </p>
 		 * <p>
-		 * Without a setting the type inherits the setting of its generalizations; without one, a
-		 * composition part without a role rule, without a role parent rule and without marks
-		 * delegates to its container by default. The specializations of the type inherit the
-		 * setting unless they have one of their own.
+		 * Without a setting the type inherits the setting of its generalizations; without one, the
+		 * type decides for itself, even when a composition holds its objects. The specializations
+		 * of the type inherit the setting unless they have one of their own.
 		 * </p>
 		 *
 		 * @see ContainerAccessParent
@@ -1382,8 +1381,7 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * Resolves the configured access parent of the given type and enters it into the given map.
 	 * <p>
 	 * A type {@link SelfAccessParent deciding for itself} is entered as <code>null</code>, which also
-	 * switches off the default of a composition part and an access parent inherited from a
-	 * generalization. A definition restricted to some operations is entered as
+	 * switches off an access parent inherited from a generalization. A definition restricted to some operations is entered as
 	 * {@link RestrictedRelation}. An unusable setting is reported and not entered.
 	 * </p>
 	 *
@@ -1595,22 +1593,13 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
-	 * @implNote The configured access parents are resolved once at startup, the default of a
-	 *           composition part is decided per call: whether a rule delivers a role on the type is
-	 *           answered by the {@link AccessManager}, which is loaded after this service and may be
-	 *           reloaded independently of it.
+	 * @implNote The configured access parents are resolved once at startup. A type without a
+	 *           setting of its own or of its generalizations decides for itself, a composition part
+	 *           as well.
 	 */
 	@Override
 	public AccessParentFunction getAccessParent(TLClass type) {
-		TypeEntry entry = entry(type);
-		if (entry._hasAccessParent) {
-			return entry._accessParent;
-		}
-		if (!entry._containerTypes.isEmpty() && entry._withoutSecurity.isEmpty() && entry._internal.isEmpty()
-			&& !accessManager().hasRoleSource(type)) {
-			return ContainerRelation.DEFAULT;
-		}
-		return null;
+		return entry(type)._accessParent;
 	}
 
 	/**
@@ -1743,8 +1732,10 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 *           keeps only the rights of the other operations, unless the access parent
 	 *           {@link AccessParentFunction#includesSelf() includes} the object itself; the rights
 	 *           it passes on are not restricted. The rights the access parent decides alone are
-	 *           kept as {@link TypeEntry#_ignoredRights}. The access parent of the type must
-	 *           therefore be resolved before.
+	 *           kept as {@link TypeEntry#_ignoredRights}, except those the type has from the entry of
+	 *           a module only: a module grants its rights to all of its types, whether a type
+	 *           delegates the operation or not. The access parent of the type must therefore be
+	 *           resolved before.
 	 */
 	private Map<BoundCommandGroup, Set<BoundedRole>> computeClassRights(TLClass type, TypeEntry entry,
 			Map<TLClass, List<ResolvedRule>> classRules) {
@@ -1755,24 +1746,39 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 
 		Map<BoundCommandGroup, Set<BoundedRole>> effective = new HashMap<>();
 		inheritable = new HashMap<>();
+		// The same rights without the contributions of the module entries.
+		Map<BoundCommandGroup, Set<BoundedRole>> declared = new HashMap<>();
+		Map<BoundCommandGroup, Set<BoundedRole>> declaredInheritable = new HashMap<>();
 		for (TLClass generalization : type.getGeneralizations()) {
+			TypeEntry generalizationEntry = entry(generalization);
 			Map<BoundCommandGroup, Set<BoundedRole>> inherited =
-				computeClassRights(generalization, entry(generalization), classRules);
+				computeClassRights(generalization, generalizationEntry, classRules);
 			addRights(effective, inherited);
 			addRights(inheritable, inherited);
+			addRights(declared, generalizationEntry._passedOnDeclaredRights);
+			addRights(declaredInheritable, generalizationEntry._passedOnDeclaredRights);
 		}
 		applyRules(_moduleRules.getOrDefault(type.getModule(), Collections.emptyList()), effective, inheritable);
 		Map<BoundCommandGroup, Set<BoundedRole>> inherited = new HashMap<>();
 		addRights(inherited, effective);
-		applyRules(classRules.getOrDefault(type, Collections.emptyList()), effective, inheritable);
+		List<ResolvedRule> ownRules = classRules.getOrDefault(type, Collections.emptyList());
+		applyRules(ownRules, effective, inheritable);
+		applyRules(ownRules, declared, declaredInheritable);
+		entry._passedOnDeclaredRights = declaredInheritable;
 
 		AccessParentFunction parent = entry._accessParent;
 		if (parent != null && !parent.includesSelf()) {
-			// The access parent decides the delegated operations alone.
+			// The access parent decides the delegated operations alone. A grant the type has from
+			// a module entry only is no grant of the type that could be ignored.
 			Map<BoundCommandGroup, Set<BoundedRole>> ignored = new HashMap<>();
 			for (Map.Entry<BoundCommandGroup, Set<BoundedRole>> right : effective.entrySet()) {
-				if (parent.delegates(right.getKey()) && !right.getValue().isEmpty()) {
-					ignored.put(right.getKey(), right.getValue());
+				if (!parent.delegates(right.getKey())) {
+					continue;
+				}
+				Set<BoundedRole> roles = new HashSet<>(right.getValue());
+				roles.retainAll(declared.getOrDefault(right.getKey(), Collections.emptySet()));
+				if (!roles.isEmpty()) {
+					ignored.put(right.getKey(), roles);
 				}
 			}
 			entry._ignoredRights = ignored;
@@ -2792,6 +2798,12 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		Map<BoundCommandGroup, Set<BoundedRole>> _passedOnRights;
 
 		/**
+		 * The part of {@link #_passedOnRights} declared for the class or its generalizations
+		 * themselves, without the rights of the entries of their modules.
+		 */
+		Map<BoundCommandGroup, Set<BoundedRole>> _passedOnDeclaredRights = Collections.emptyMap();
+
+		/**
 		 * The rights of the class before the rules of its own entry are applied.
 		 *
 		 * @see SecurityConfigurationService#getInheritedRoles(TLClass, BoundCommandGroup)
@@ -2806,7 +2818,8 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		/**
 		 * The rights of the class for operations its access parent decides alone, which do not take
 		 * effect: the access parent neither restricts them away nor
-		 * {@link AccessParentFunction#includesSelf() includes} the object itself.
+		 * {@link AccessParentFunction#includesSelf() includes} the object itself. Rights the class
+		 * has from the entry of a module only are not contained.
 		 */
 		Map<BoundCommandGroup, Set<BoundedRole>> _ignoredRights = Collections.emptyMap();
 

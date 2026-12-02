@@ -325,6 +325,13 @@
 							roles=""
 						/>
 					</part>
+					<!-- The stored agents and skills of a project follow the project. -->
+					<class name="pm:ProjectAgent">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="pm:ProjectSkill">
+						<access-parent><container/></access-parent>
+					</class>
 				</security-config>
 			</instance>
 		</config>

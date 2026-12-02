@@ -293,6 +293,38 @@ public class TestDeviceLoginProvider extends AbstractTypedConfigurationTestCase 
 		assertNoSecretLogged();
 	}
 
+	public void testSecretIsAccessToken() throws Exception {
+		TestingProvider provider = provider(false);
+
+		assertNull("Lookup must not start a login.", provider.lookup());
+		assertEquals(0, _deviceRequests.size());
+
+		try {
+			provider.getSecret();
+			fail("Login not required.");
+		} catch (I18NRuntimeException ex) {
+			assertEquals(instructionKey(1), ex.getErrorKey());
+			assertNoSecret(ex);
+		}
+		awaitLoginEnd();
+
+		assertEquals(SECRET + "access-1", provider.getSecret());
+		assertEquals(SECRET + "access-1", provider.getSecret());
+		assertEquals(SECRET + "access-1", provider.lookup());
+		assertEquals("Bearer " + SECRET + "access-1", authenticate(provider));
+		assertEquals(1, _deviceRequests.size());
+		assertEquals(0, _refreshRequests.size());
+
+		provider.invalidate();
+		assertNull(provider.lookup());
+		assertEquals(0, _refreshRequests.size());
+		assertEquals(SECRET + "access-r1", provider.getSecret());
+		assertEquals(1, _refreshRequests.size());
+		assertEquals(1, _deviceRequests.size());
+
+		assertNoSecretLogged();
+	}
+
 	public void testPendingLoginRepeatsInstruction() throws Exception {
 		_pollResponder = count -> error("authorization_pending");
 		TestingProvider provider = provider(false);

@@ -21,6 +21,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.listener.Registration;
@@ -349,6 +350,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private ReactToolbarControl _toolbar;
 
 	/**
+	 * The edit of the rows one by one of a table editing its rows without a form, {@code null} for
+	 * a table edited in a form.
+	 */
+	private final RowByRowEdit _rowEdit;
+
+	/**
 	 * Creates a new {@link RowSetTableControl}.
 	 *
 	 * @param context
@@ -368,6 +375,60 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_context = context;
 		_columns = columns;
 		_policy = policy;
+		_rowEdit = null;
+		initState();
+	}
+
+	/**
+	 * Creates a {@link RowSetTableControl} of a table that edits its rows itself, without a form:
+	 * each row is an edit of its own, see {@link RowByRowEdit}.
+	 *
+	 * @param context
+	 *        The view context (channels, model scope, React wiring).
+	 * @param lockHandler
+	 *        Locks the object of the edited row, owned by the table alone.
+	 * @param binding
+	 *        The row-set semantics (row objects, add, remove).
+	 * @param columns
+	 *        The declarations of the data columns to display and edit.
+	 * @param policy
+	 *        Which rows are editable.
+	 */
+	public static RowSetTableControl forTable(ViewContext context, LockHandler lockHandler, RowSetBinding binding,
+			List<ColumnDeclaration> columns, RowEditPolicy policy) {
+		RowByRowEdit rowEdit = new RowByRowEdit(context, lockHandler);
+		RowSetOwner owner = RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged);
+		return new RowSetTableControl(context, owner, rowEdit, binding, columns, policy);
+	}
+
+	private RowSetTableControl(ViewContext context, RowSetOwner owner, RowByRowEdit rowEdit, RowSetBinding binding,
+			List<ColumnDeclaration> columns, RowEditPolicy policy) {
+		super(context, owner, binding, REACT_MODULE);
+		_context = context;
+		_columns = columns;
+		_policy = policy;
+		_rowEdit = rowEdit;
+		rowEdit.setDisplay(new RowByRowEdit.Display() {
+			@Override
+			public RowSetEditSession session() {
+				return RowSetTableControl.this.session();
+			}
+
+			@Override
+			public void rowsChanged(Collection<TLObject> rows) {
+				invalidateRows(rows);
+			}
+
+			@Override
+			public void restart(RowByRowEdit.Focus focus) {
+				restartRows(focus);
+			}
+
+			@Override
+			public String description() {
+				return _fallbackTitle != null ? _fallbackTitle : getID();
+			}
+		});
 		initState();
 	}
 
@@ -393,6 +454,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_context = context;
 		_columns = columns;
 		_policy = policy;
+		_rowEdit = null;
 		initState();
 	}
 
@@ -929,6 +991,125 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
+	 * The command saving the edited row of a table that edits its rows itself, see
+	 * {@link RowByRowEdit#getSaveCommand()}; {@code null} for a table edited in a form.
+	 */
+	public CommandModel getSaveRowCommand() {
+		return _rowEdit == null ? null : _rowEdit.getSaveCommand();
+	}
+
+	/**
+	 * The command discarding the changes of the edited row of a table that edits its rows itself,
+	 * see {@link RowByRowEdit#getDiscardCommand()}; {@code null} for a table edited in a form.
+	 */
+	public CommandModel getDiscardRowCommand() {
+		return _rowEdit == null ? null : _rowEdit.getDiscardCommand();
+	}
+
+	/**
+	 * The edit of the rows one by one of a table that edits its rows itself, {@code null} for a
+	 * table edited in a form.
+	 */
+	public RowByRowEdit getRowEdit() {
+		return _rowEdit;
+	}
+
+	/**
+	 * Removes the given row: in a table edited in a form, from the row set, which applies its
+	 * remove semantics when the form is saved; in a table editing its rows itself, by deleting it at
+	 * once, after asking the user, see {@link RowByRowEdit#delete(Collection)}.
+	 */
+	@Override
+	public void removeRow(TLObject rowObject) {
+		if (_rowEdit != null) {
+			_rowEdit.delete(List.of(rowObject));
+			return;
+		}
+		super.removeRow(rowObject);
+	}
+
+	/**
+	 * Removes the given rows at once, see {@link #removeRow(TLObject)}.
+	 */
+	@Override
+	public void removeRows(Collection<? extends TLObject> rowObjects) {
+		if (_rowEdit != null) {
+			_rowEdit.delete(rowObjects);
+			return;
+		}
+		super.removeRows(rowObjects);
+	}
+
+	/**
+	 * Builds the cells of the given rows again.
+	 */
+	private void invalidateRows(Collection<TLObject> rows) {
+		if (_tableControl == null) {
+			return;
+		}
+		List<Object> keys = new ArrayList<>(rows.size());
+		for (TLObject row : rows) {
+			_cellDependencies.remove(row);
+			_editDecisions.remove(row);
+			keys.add(_arrangement.key(row));
+		}
+		_tableControl.invalidateRowCells(keys);
+	}
+
+	/**
+	 * Reads the rows of a table editing its rows itself anew in a new session, keeping the selected
+	 * rows selected.
+	 *
+	 * @param focus
+	 *        Where the keyboard focus goes afterwards, {@code null} to leave it where it is.
+	 */
+	private void restartRows(RowByRowEdit.Focus focus) {
+		RowSetEditSession before = session();
+		List<TLObject> selectedObjects = new ArrayList<>();
+		for (TLObject row : selectedRows()) {
+			TLObject base = row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
+			if (base != null && base.tTransient() && before != null) {
+				base = before.savedObject(row);
+			}
+			if (base != null && base.tValid()) {
+				selectedObjects.add(base);
+			}
+		}
+		restartSession();
+		RowSetEditSession session = session();
+		if (_tableControl == null || session == null) {
+			return;
+		}
+		List<Object> keys = new ArrayList<>(selectedObjects.size());
+		TLObject firstSelected = null;
+		for (TLObject object : selectedObjects) {
+			TLObject row = session.findRow(object);
+			if (row != null) {
+				keys.add(_arrangement.key(row));
+				if (firstSelected == null) {
+					firstSelected = row;
+				}
+			}
+		}
+		_tableControl.selectRows(keys);
+		if (focus != null) {
+			TLObject target = focus.row() == null ? null : session.findRow(focus.row());
+			focusRow(target != null ? target : firstSelected, focus.column());
+		}
+	}
+
+	/**
+	 * Moves the keyboard focus to the given row: into the editor of the given column, its first
+	 * editor without a column, or onto the row where it shows no editor.
+	 */
+	private void focusRow(TLObject row, String column) {
+		if (row == null || _tableControl == null) {
+			return;
+		}
+		_tableControl.focusRow(row, isEditable() && isRowEditable(row), column);
+	}
+
+	/**
 	 * The command removing all selected rows from the table while it is edited, with the
 	 * {@link RowSetBinding#getRemoveMode() remove semantics} the per-row delete buttons apply.
 	 *
@@ -1032,7 +1213,18 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		// The new row is selected, which leaves the edited row: the row must not be added if it
 		// cannot be selected.
 		checkLeaving(_selectedKeys);
-		return selected(_creation.addRow(session(), type, selectedRows()));
+		if (_rowEdit != null) {
+			// A row left without selecting another one, the focus having moved on, say.
+			_rowEdit.saveEditedRow();
+		}
+		TLObject newRow = _creation.addRow(session(), type, selectedRows());
+		if (newRow != null && _rowEdit != null) {
+			_rowEdit.added(newRow);
+		}
+		selected(newRow);
+		// The user goes on with the new row: typing right away enters its first value.
+		focusRow(newRow, null);
+		return newRow;
 	}
 
 	private TLObject selected(TLObject newRow) {
@@ -1194,6 +1386,24 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_tableControl.setFilterFieldFactory(ColumnFilterFieldFactory.of(setups));
 		// Where all rows are edited, the row of the focused editor is the row the commands act on.
 		_tableControl.setSelectOnEditorFocus(_policy == RowEditPolicy.ALL && editMode);
+		if (_rowEdit != null && editMode) {
+			// Enter saves the row edited, Escape discards its changes.
+			_tableControl.setRowEditHandler(new TableViewControl.RowEditHandler<>() {
+				@Override
+				public void commitRow(TLObject row, String column) {
+					if (row == _rowEdit.editedRow()) {
+						_rowEdit.saveEditedRow(column);
+					}
+				}
+
+				@Override
+				public void discardRow(TLObject row, String column) {
+					if (row == _rowEdit.editedRow()) {
+						_rowEdit.discardEditedRow(column);
+					}
+				}
+			});
+		}
 		_tableControl.setRowCount(_rowCount);
 		_tableControl.setActivationHandler(_activationHandler);
 
@@ -1250,6 +1460,24 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		};
 		if (isEditing()) {
 			_arrangement.followSession(display);
+			if (_rowEdit != null) {
+				// The session of a table editing its rows itself runs while the table is displayed,
+				// so its rows follow the model and the inputs as well.
+				_arrangement.followModel(new RowArrangement.Display() {
+					@Override
+					public void rowsReplaced() {
+						_rowEdit.rowsOutdated();
+					}
+
+					@Override
+					public void inputsChanged() {
+						display.inputsChanged();
+					}
+				});
+				if (isAttached()) {
+					_arrangement.attach(_context.getModelScope());
+				}
+			}
 		} else {
 			_arrangement.observe(display);
 			if (isAttached()) {
@@ -1362,6 +1590,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED}.
 	 */
 	private boolean isRowEditable(TLObject row) {
+		if (_rowEdit != null && _rowEdit.isReadOnly(row)) {
+			return false;
+		}
 		if (_policy == RowEditPolicy.SELECTED) {
 			return _selectedKeys.contains(_arrangement.key(row));
 		}
@@ -1373,6 +1604,16 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			Set<Object> left = new java.util.LinkedHashSet<>(_selectedKeys);
 			left.removeAll(selectedKeys);
 			checkLeaving(left);
+		}
+		if (_rowEdit != null && isEditing()) {
+			for (Object key : selectedKeys) {
+				if (!_selectedKeys.contains(key)) {
+					TLObject row = _arrangement.row(key);
+					if (row != null) {
+						_rowEdit.enter(row);
+					}
+				}
+			}
 		}
 
 		// Rows whose selection state flips change their editability under the SELECTED policy, so
@@ -1413,6 +1654,15 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 *         If a row has errors.
 	 */
 	private void checkLeaving(Collection<Object> leftKeys) {
+		if (_rowEdit != null && isEditing()) {
+			for (Object key : leftKeys) {
+				TLObject row = _arrangement.row(key);
+				if (row != null) {
+					_rowEdit.leave(row);
+				}
+			}
+			return;
+		}
 		if (_policy != RowEditPolicy.SELECTED || !isEditing()) {
 			return;
 		}
@@ -1488,6 +1738,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			}
 			if (offersSelectedRowsRemoval()) {
 				buttons.add(_removeSelectedRowsCommand.createButton(_context));
+			}
+			if (_rowEdit != null) {
+				buttons.add(_rowEdit.getSaveCommand().createButton(_context));
+				buttons.add(_rowEdit.getDiscardCommand().createButton(_context));
 			}
 		}
 		if (buttons.isEmpty()) {
@@ -1603,7 +1857,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * </p>
 	 */
 	private CellContent renderAsEdited(TLObject row, Supplier<CellContent> render) {
-		OverlayLookup overlays = formControl().getValidationModel();
+		OverlayLookup overlays = isEditing() ? session().overlays() : null;
 		if (overlays == null) {
 			return render.get();
 		}
@@ -1653,7 +1907,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * @return The decision taken.
 	 */
 	private boolean decide(TLObject row, String key, BooleanSupplier decision) {
-		OverlayLookup overlays = isEditing() ? formControl().getValidationModel() : null;
+		OverlayLookup overlays = isEditing() ? session().overlays() : null;
 		if (overlays == null) {
 			return decision.getAsBoolean();
 		}
@@ -1758,6 +2012,17 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		scheduleRebuild(scheduled);
 	}
 
+	/**
+	 * A value written into a row of a table editing its rows itself is an input in that row, see
+	 * {@link RowByRowEdit#onRowValueChanged(TLObject)}.
+	 */
+	@Override
+	protected void valueWritten(TLObject buffer, TLStructuredTypePart part) {
+		if (_rowEdit != null && findRowModel(buffer) != null) {
+			_rowEdit.onRowValueChanged(buffer);
+		}
+	}
+
 	private void addDependentRows(TLObject row, TLStructuredTypePart part) {
 		Pointer changed = Pointer.create(editedObject(row), part);
 		for (Map.Entry<TLObject, Set<Pointer>> entry : _cellDependencies.entrySet()) {
@@ -1825,6 +2090,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_cellDependencies.clear();
 		_editDecisions.clear();
 		_staleRows.clear();
+		if (_rowEdit != null) {
+			_rowEdit.dispose();
+		}
 		super.onCleanup();
 	}
 

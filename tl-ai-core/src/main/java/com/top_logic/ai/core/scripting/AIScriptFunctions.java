@@ -27,6 +27,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.StreamUtilities;
@@ -54,6 +55,8 @@ import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.AgentResult;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -64,7 +67,6 @@ import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentRunner;
-import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
@@ -72,7 +74,9 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
+import com.top_logic.ai.core.limits.RunLimitExceededException;
 import com.top_logic.ai.core.limits.RunLimitSettings;
+import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -430,7 +434,14 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *         any request is sent. If the run did not reach an answer - an HTTP error, a stream
 	 *         error, a refusal, a cancellation or an exhausted turn budget - carrying the provider's
 	 *         error kind and message. It never returns the empty string for a failed call: a caller
-	 *         cannot tell that apart from a model that answered nothing.
+	 *         cannot tell that apart from a model that answered nothing. A call with tools whose turn
+	 *         spends the rest of the budget of the account stops after that turn, before the next
+	 *         request, and fails with the reason {@code BUDGET_EXHAUSTED}. An admitted call always
+	 *         gets its first turn.
+	 * @throws RunLimitExceededException
+	 *         If the acting account already has as many runs going as it may, or has spent its
+	 *         budget. A call of this function is a run of the account under these limits, also when
+	 *         it is made inside another run. The model is not called.
 	 */
 	public static String chat(List<Object> messages, String model, Object responseFormat,
 			Collection<String> tools) {
@@ -493,36 +504,42 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
 			// Before the provider is built: a call the account may not make costs no round trip.
 			refuseModel(context.security().runAuthorization(), modelName, defaultModel);
-			LLMProvider provider = registry.buildProvider(modelName, providerName);
+			// This call builds its own loop and does not pass AgentFactory.runAgent, where an agent run is
+			// admitted. Without the admission here, a script could call the model after the account reached
+			// its run limit or spent its budget. Released when the loop returns.
+			try (RunLimits.Admission admission = RunLimits.admit(context)) {
+				ToolContext admitted = context.withBudgetAllowance(admission.allowance());
+				LLMProvider provider = registry.buildProvider(modelName, providerName);
 
-			AgentParams config = new AgentParams(
-				modelName, systemPrompt != null ? systemPrompt : "",
-				// A call without tools is one exchange. A call with tools needs the turns to use them:
-				// the answer comes after the tool results, so a one-turn budget would stop the loop
-				// with the tool calls made and nothing said.
-				toolRegistry.tools().isEmpty() ? 1 : AgentRuntimeService.maxTurns(),
-				AgentParams.DEFAULT_MAX_OUTPUT_TOKENS,
-				Map.of(),
-				toResponseFormat(responseFormat));
+				AgentParams config = new AgentParams(
+					modelName, systemPrompt != null ? systemPrompt : "",
+					// A call without tools is one exchange. A call with tools needs the turns to use them:
+					// the answer comes after the tool results, so a one-turn budget would stop the loop
+					// with the tool calls made and nothing said.
+					toolRegistry.tools().isEmpty() ? 1 : AgentRuntimeService.maxTurns(),
+					AgentParams.DEFAULT_MAX_OUTPUT_TOKENS,
+					Map.of(),
+					toResponseFormat(responseFormat));
 
-			AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
-			int messageCountBefore = conversation.size();
+				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
+				int messageCountBefore = conversation.size();
 
-			AgentSession session = createScriptSession("ai.chat (" + modelName + ")");
-			RunRecording recording = RunRecording.open("ai.chat", session, null, context.executionHandle(),
-				() -> scriptTranscript(env), NO_LISTENER);
-			AgentResult result;
-			try {
-				result = loop.run(conversation, context, recording);
-			} catch (RuntimeException ex) {
-				recording.fail(ex);
-				throw ex;
+				AgentSession session = createScriptSession("ai.chat (" + modelName + ")");
+				RunRecording recording = RunRecording.open("ai.chat", session, null, admitted.executionHandle(),
+					() -> scriptTranscript(env), NO_LISTENER);
+				AgentResult result;
+				try {
+					result = loop.run(conversation, admitted, recording);
+				} catch (RuntimeException ex) {
+					recording.fail(ex);
+					throw ex;
+				}
+				recording.finish(null);
+				// The run is recorded before this throws: a failed run is a row an administrator can
+				// look at, and an exception the script cannot mistake for an empty answer.
+				checkRunSucceeded(result);
+				return AgentFactory.extractResponseText(conversation, messageCountBefore);
 			}
-			recording.finish(null);
-			// The run is recorded before this throws: a failed run is a row an administrator can
-			// look at, and an exception the script cannot mistake for an empty answer.
-			checkRunSucceeded(result);
-			return AgentFactory.extractResponseText(conversation, messageCountBefore);
 		} finally {
 			context.transaction().close();
 		}
@@ -656,7 +673,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * <b>Not usable from the Script console. Use {@link #agentChatAsync(String, Object)} there.</b> A
+	 * <b>Not usable from the Script console. Use {@link #agentChatAsync(String, Object, TLObject)} there.</b> A
 	 * request pins the knowledge-base revision it started at, and an inline run commits past it: the
 	 * run's own {@link AgentSession}/{@link AgentExecution} records are committed out-of-band on the
 	 * {@link AgentExecutionStore} writer thread, and any writing tool the agent calls commits as well.
@@ -671,7 +688,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Reading an async run back needs a <b>second</b> console execution: within the request that
 	 * started it, {@link #agentRunStatus(Object, boolean)} returns {@code null} (not
 	 * {@code RUNNING}) for the same revision-pinning reason, however long the script waits. See
-	 * {@link #agentChatAsync(String, Object)}.
+	 * {@link #agentChatAsync(String, Object, TLObject)}.
 	 * </p>
 	 *
 	 * <p>
@@ -680,7 +697,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * and model access against that account's rights, and the call is refused outright when the
 	 * calling thread has no user. There is no unrestricted mode to fall back to. A script has no
 	 * approval surface, so the tool calls the account is permitted to make are auto-approved rather
-	 * than confirmed by a human.
+	 * than confirmed by a human. Started by a script of an agent run, for example the script of a
+	 * tool, the run keeps every limit of that run.
+	 * </p>
+	 *
+	 * <p>
+	 * A run about an object names it as {@code subject}. The agent reads it in the environment block
+	 * of its run, as {@code - Subject:} with the identity of the object, if the account may read it.
+	 * The session of the run gets no subject. Started by a script of an agent run, the run has the
+	 * subject of that run if the script names none, and the named object only if that run may read
+	 * it.
 	 * </p>
 	 *
 	 * <p>
@@ -689,20 +715,23 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <pre>
 	 * aiAgentChat("my-agent", "Summarize the latest changes.")
+	 * aiAgentChat("my-agent", "Which tickets are still open here?", $project)
 	 * </pre>
 	 *
 	 * @param agentName
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent.
+	 * @param subject
+	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The agent's final text response.
 	 * @throws TopLogicException
 	 *         If the run did not reach an answer, carrying the provider's error kind and message -
 	 *         as {@link #chat(List, String, Object, Collection)} does, and for the same reason.
-	 * @see #agentChatAsync(String, Object)
-	 * @see ToolContext#forCurrentUser()
+	 * @see #agentChatAsync(String, Object, TLObject)
+	 * @see ToolContext#forCurrentUser(TLObject)
 	 */
-	public static String agentChat(String agentName, Object userMessage) {
+	public static String agentChat(String agentName, Object userMessage, TLObject subject) {
 		AgentFactory factory = AgentFactory.getInstance();
 		UserMessage request = createUserMessage(userMessage);
 		Conversation conversation = new Conversation();
@@ -710,7 +739,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 
 		// Acts as the account that executed the script, and refuses if the thread has none: a run that
 		// cannot name its principal cannot be authorized.
-		ToolContext context = ToolContext.forCurrentUser();
+		ToolContext context = ToolContext.forCurrentUser(subject);
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
 			recordUserTurn(env.logListener().log(), request);
@@ -728,7 +757,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Starts a named agent on a background thread and returns immediately with a handle.
 	 *
 	 * <p>
-	 * Unlike {@link #agentChat(String, Object)}, which runs the agent loop synchronously on the
+	 * Unlike {@link #agentChat(String, Object, TLObject)}, which runs the agent loop synchronously on the
 	 * calling thread and blocks until it finishes, this function submits the run to the
 	 * {@link SchedulerService} and returns right away. The return value is the session's persistent
 	 * id as a plain {@link String} handle: poll it with {@link #agentRunStatus(Object, boolean)}
@@ -752,7 +781,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * write/destructive tool action (delete data, call external systems, ...) unattended. Only start
 	 * async runs for agents you trust to act without supervision. An application that has configured
 	 * a tool access policy can bound this: the run is additionally restricted to that policy's
-	 * background allowlist, precisely because approval is the control it has lost.
+	 * background allowlist, precisely because approval is the control it has lost. Started by a
+	 * script of an agent run, for example the script of a tool, the async run also keeps every limit
+	 * of that run, for example allow-writes="false" of an A2A request.
 	 * </p>
 	 *
 	 * <p>
@@ -770,6 +801,14 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Script console this means two executions: one starts the run and keeps the handle, a later one
 	 * reads status and result. Carry the handle over with
 	 * {@code storeInSession}/{@code loadFromSession}, or paste it into the follow-up script.
+	 * </p>
+	 *
+	 * <p>
+	 * A run about an object names it as {@code subject}, as for
+	 * {@link #agentChat(String, Object, TLObject)}. The object is taken here, on the calling thread,
+	 * and is checked when the run starts. Started by a script of an agent run, the async run has the
+	 * subject of that run if the script names none, and the named object only if that run may read
+	 * it.
 	 * </p>
 	 *
 	 * <p>
@@ -799,6 +838,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent.
+	 * @param subject
+	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The session's persistent id as a {@link String} handle to poll for status and result.
 	 * @throws IllegalStateException
 	 *         If the calling thread has no usable sub-session to run as, or the
@@ -807,7 +848,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @see com.top_logic.ai.core.execution.model.AgentExecution
 	 * @see AgentRunner
 	 */
-	public static String agentChatAsync(String agentName, Object userMessage) {
+	public static String agentChatAsync(String agentName, Object userMessage, TLObject subject) {
 		/*
 		 * A String handle (rather than the live AgentSession wrapper) is returned deliberately: the
 		 * session is committed out-of-band on the AgentExecutionStore writer thread at a revision
@@ -842,8 +883,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				"ai.agentChatAsync: " + agentName);
 
 		Object messageContent = userMessage;
+		// Read on the calling thread, as the sub-session is: the run whose script starts this one, if
+		// any. The new run must not be wider than that run.
+		SecurityContext outer = RunSecurityBinding.current();
 		SchedulerService.getInstance().submit(() -> ThreadContextManager.inDerivedContext(callerSession,
-			() -> runAsync(agentName, messageContent, session)));
+			() -> runAsync(agentName, messageContent, subject, session, outer)));
 
 		// Return the session's persistent id as a plain String rather than the live AgentSession
 		// wrapper. The session was committed out-of-band on the store's writer thread at a revision
@@ -855,10 +899,15 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The background body of {@link #agentChatAsync(String, Object)}: runs the agent as the
+	 * The background body of {@link #agentChatAsync(String, Object, TLObject)}: runs the agent as the
 	 * re-established user, in its own transaction, recording the execution against {@code session}.
+	 *
+	 * @param outer
+	 *        The security context of the run whose script started this run, or <code>null</code> for a
+	 *        script outside a run.
 	 */
-	private static void runAsync(String agentName, Object userMessage, AgentSession session) {
+	private static void runAsync(String agentName, Object userMessage, TLObject subject, AgentSession session,
+			SecurityContext outer) {
 		UserMessage request = createUserMessage(userMessage);
 		Conversation conversation = new Conversation();
 		conversation.add(request);
@@ -870,22 +919,19 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		// on this thread - and is marked as a background run, so the policy's background allowlist applies as
 		// an additional ceiling. Auto-approval is exactly the compensating control that allowlist
 		// replaces: a run whose tool calls nobody approves must not reach write tools by default.
-		ToolContext context = new ToolContext(
-			RunSecurity.contextFor(
-				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
-					ExecutionRecorder.conversationIdOf(session))),
-			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken);
-
-		// Cluster-safe cancellation: this node runs the job and holds the token, so a listener on
-		// this thread observes the persisted cancel marker (committed by aiAgentRunCancel from any
-		// node) at each turn and flips the local token. No cross-node in-memory registry is needed -
-		// only the request must cross nodes, which the KB marker carries.
-		CancelSignalObserver cancelObserver =
-			new CancelSignalObserver(context.executionHandle(), cancellationToken);
+		// Started by the script of a run, it keeps every limit of that run, as a detached subagent does:
+		// a context built for the account instead would lose them, for example allow-writes="false" of
+		// an A2A run.
+		SecurityContext security = outer != null
+			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
+			: RunSecurity.contextFor(new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
+				ExecutionRecorder.conversationIdOf(session), subject));
+		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,
+			new TransactionScope(cancellationToken), cancellationToken);
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
 			recordUserTurn(env.logListener().log(), request);
-			AgentRunner.run(agentName, conversation, null, context, cancelObserver, null,
+			AgentRunner.run(agentName, conversation, null, context, NO_LISTENER, null,
 				env.logListener().log(), session, null);
 		} catch (Throwable ex) {
 			// AgentRunner records ERROR itself once the loop has started (the recorder publishes the
@@ -912,9 +958,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			AgentExecution execution =
 				store.beginExecution(session, UUID.randomUUID().toString(), agentName, null, null, null);
-			String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getName();
 			store.finishExecution(execution, AgentExecutionStore.ExecutionStatus.ERROR,
-				StopReason.ERROR, message, null, null);
+				StopReason.ERROR, ExceptionUtil.reason(ex), null, null);
 		} catch (RuntimeException recordEx) {
 			Logger.error("Failed to record early failure of async agent run '" + agentName + "': "
 				+ recordEx.getMessage(), recordEx, AIScriptFunctions.class);
@@ -936,7 +981,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * the start of the question. The chat appears in the owner's chat list, and the owner reads the
 	 * report there, with its footnotes. {@link #agentRunResult(Object, boolean)} returns the same
 	 * report for the handle; {@link #agentRunStatus(Object, boolean)} and
-	 * {@link #agentRunCancel(Object, boolean)} work as for {@link #agentChatAsync(String, Object)}.
+	 * {@link #agentRunCancel(Object, boolean)} work as for {@link #agentChatAsync(String, Object, TLObject)}.
 	 * As there, read the handle in a later request than the one that started the run.
 	 * </p>
 	 *
@@ -985,7 +1030,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 
 	/**
 	 * Returns the status of an async agent run started with
-	 * {@link #agentChatAsync(String, Object)}.
+	 * {@link #agentChatAsync(String, Object, TLObject)}.
 	 *
 	 * <p>
 	 * The status is one of the
@@ -997,7 +1042,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * <b>Not in the request that started the run.</b> Called from the same request as
-	 * {@link #agentChatAsync(String, Object)}, this returns {@code null} rather than {@code RUNNING},
+	 * {@link #agentChatAsync(String, Object, TLObject)}, this returns {@code null} rather than {@code RUNNING},
 	 * however long the script waits in between: the run's session was committed at a revision newer
 	 * than that request's pinned one, so the handle resolves to nothing there and an unresolvable
 	 * handle cannot be reported as running. Poll from a later request, i.e. from a separate Script
@@ -1014,7 +1059,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param handle
-	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object)}, an
+	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object, TLObject)}, an
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
@@ -1040,7 +1085,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * {@link com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus#COMPLETE}.
 	 *
 	 * <p>
-	 * This is symmetric with the synchronous {@link #agentChat(String, Object)}, in both
+	 * This is symmetric with the synchronous {@link #agentChat(String, Object, TLObject)}, in both
 	 * directions: it returns the same final-answer string that {@code agentChat} would have
 	 * returned for the run - the persisted {@link AgentExecution#getResponse() response}, not the
 	 * transcript - and it raises what {@code agentChat} would have raised. A run that ended in
@@ -1070,7 +1115,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param handle
-	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object)}, an
+	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object, TLObject)}, an
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
@@ -1127,7 +1172,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param handle
-	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object)}, an
+	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object, TLObject)}, an
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
@@ -1170,7 +1215,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param handle
-	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object)}, an
+	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object, TLObject)}, an
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
@@ -1188,15 +1233,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Requests cancellation of a running async agent run started with
-	 * {@link #agentChatAsync(String, Object)}.
+	 * Requests cancellation of a running agent run: an async run started with
+	 * {@link #agentChatAsync(String, Object, TLObject)}, a chat run, a scheduled run or any other recorded
+	 * run. The background subagents of the run stop with it.
 	 *
 	 * <p>
 	 * Cluster-safe: the handle is resolved to its top-level execution and the run's persisted
 	 * cancel marker is set and committed - a normal KB write that works from any node, so the node
-	 * receiving the cancel need not be the node running the job. The running node observes the
-	 * marker at its next agent-loop turn and cancels the run, which then finalizes as
-	 * {@code CANCELLED}. Cancellation is therefore asynchronous: poll
+	 * receiving the cancel need not be the node running the job. The running node sees the marker
+	 * within a few seconds, also during a long model call or tool call, and cancels the run, which
+	 * then finalizes as {@code CANCELLED}. Cancellation is therefore asynchronous: poll
 	 * {@link #agentRunStatus(Object, boolean)} to observe the run reach {@code CANCELLED}.
 	 * </p>
 	 *
@@ -1215,7 +1261,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param handle
-	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object)}, an
+	 *        The string session-id handle returned by {@link #agentChatAsync(String, Object, TLObject)}, an
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
@@ -1781,7 +1827,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The object an async-run handle names, without any access check.
 	 *
 	 * <p>
-	 * Accepts the string session-id handle returned by {@link #agentChatAsync(String, Object)} (its
+	 * Accepts the string session-id handle returned by {@link #agentChatAsync(String, Object, TLObject)} (its
 	 * session's top-level execution is returned), an {@link AgentSession} directly, an
 	 * {@link AgentExecution} directly, or a run-id string. A session without a visible top-level
 	 * execution stands for its run that is queued. Returns <code>null</code> when the handle cannot

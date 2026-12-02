@@ -72,7 +72,8 @@ public class LoginCommandsElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		List<ReactControl> children = new ArrayList<>(_commands.size());
 		for (int i = 0; i < _commands.size(); i++) {
-			ViewContext childContext = context.withChildSlotPath(Integer.toString(i));
+			String segment = Integer.toString(i);
+			ViewContext childContext = context.childContext(segment).withChildSlotPath(segment);
 			children.add((ReactControl) _commands.get(i).createControl(childContext));
 		}
 		// A column whose cross-axis end alignment right-aligns the contributed commands (e.g. the

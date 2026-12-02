@@ -16,6 +16,7 @@ import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
 
 import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
@@ -455,7 +456,7 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 					log.info(I18NConstants.IMPORT_COMPLETED);
 					_success = true;
 				} catch (IOException | XMLStreamException ex) {
-					log.log(Level.ERROR, I18NConstants.ERROR_IMPORT_FAILED__MSG.fill(ex.getMessage()), ex);
+					log.log(Level.ERROR, I18NConstants.ERROR_IMPORT_FAILED__MSG.fill(ExceptionUtil.reasonKey(ex)), ex);
 				}
 			}
 

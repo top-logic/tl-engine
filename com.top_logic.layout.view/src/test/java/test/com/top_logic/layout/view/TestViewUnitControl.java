@@ -58,6 +58,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.util.Resources;
 
@@ -332,7 +333,89 @@ public class TestViewUnitControl extends BasicTestCase {
 
 			selection.set(null);
 			writtenState();
-			assertEquals("The selector is shown again.", List.of(SIBLING, BROKEN, SIBLING), BUILT);
+			assertEquals("The selector kept behind the detail is shown again, not built anew.",
+				List.of(SIBLING, BROKEN), BUILT);
+		} finally {
+			display.setDisplayClass(displayBefore);
+		}
+	}
+
+	/**
+	 * Tests that the compact presentation of a master-detail element keeps its selector while the
+	 * detail is displayed, displays the very same selector again when the selection is dropped, and
+	 * disposes of it with the element.
+	 */
+	public void testCompactKeepsSelector() {
+		FAILING.clear();
+		inDisplayClass(DisplayClass.COMPACT, () -> {
+			_root = build(ADAPTIVE_VIEW);
+			render();
+			ReactAdaptiveDetailControl adaptive = find(_root, ReactAdaptiveDetailControl.class);
+			List<ReactControl> shown = adaptive.visibleChildren();
+			assertEquals(1, shown.size());
+			ReactControl selector = shown.get(0);
+
+			ViewChannel selection = _viewContext.resolveChannel(new ChannelRef(SELECTED));
+			selection.set("item");
+			writtenState();
+			assertTrue("The selector stays a child of the element.", adaptive.displayedChildren().contains(selector));
+			assertFalse("The selector is covered by the detail.", adaptive.visibleChildren().contains(selector));
+			assertFalse(selector.isDisposed());
+			assertTrue("The kept selector stays displayed.", selector.isAttached());
+
+			selection.set("other");
+			writtenState();
+			assertTrue(adaptive.displayedChildren().contains(selector));
+
+			selection.set(null);
+			writtenState();
+			assertEquals("The same selector is shown again.", List.of(selector), adaptive.visibleChildren());
+			assertEquals(List.of(selector), adaptive.displayedChildren());
+			assertFalse(selector.isDisposed());
+			assertEquals("The selector is built once.", 1, BUILT.stream().filter(SIBLING::equals).count());
+
+			_root.cleanupTree();
+			_root = null;
+			assertTrue("The selector is disposed of with the element.", selector.isDisposed());
+		});
+	}
+
+	/**
+	 * Tests that a change of the display class builds the presentation of the new class and disposes
+	 * of the controls of the former one, the selector kept by the compact presentation included.
+	 */
+	public void testDisplayClassChangeReplacesSelector() {
+		inDisplayClass(DisplayClass.COMPACT, () -> {
+			_root = build(ADAPTIVE_VIEW);
+			render();
+			ReactAdaptiveDetailControl adaptive = find(_root, ReactAdaptiveDetailControl.class);
+			ReactControl selector = adaptive.visibleChildren().get(0);
+			ViewChannel selection = _viewContext.resolveChannel(new ChannelRef(SELECTED));
+			selection.set("item");
+			writtenState();
+
+			DisplayClassModel.forCurrentSubSession().setDisplayClass(DisplayClass.REGULAR);
+			writtenState();
+			assertTrue("The kept selector goes with the compact presentation.", selector.isDisposed());
+			ReactControl split = adaptive.visibleChildren().get(0);
+			assertFalse(adaptive.displayedChildren().contains(selector));
+
+			DisplayClassModel.forCurrentSubSession().setDisplayClass(DisplayClass.COMPACT);
+			writtenState();
+			assertTrue(split.isDisposed());
+			List<ReactControl> compactAgain = adaptive.displayedChildren();
+			assertEquals("The detail, and the selector behind it.", 2, compactAgain.size());
+			assertFalse("A new compact presentation builds a selector of its own.", compactAgain.contains(selector));
+			assertTrue(compactAgain.stream().noneMatch(ReactControl::isDisposed));
+		});
+	}
+
+	private static void inDisplayClass(DisplayClass displayClass, Runnable test) {
+		DisplayClassModel display = DisplayClassModel.forCurrentSubSession();
+		DisplayClass displayBefore = display.getDisplayClass();
+		display.setDisplayClass(displayClass);
+		try {
+			test.run();
 		} finally {
 			display.setDisplayClass(displayBefore);
 		}

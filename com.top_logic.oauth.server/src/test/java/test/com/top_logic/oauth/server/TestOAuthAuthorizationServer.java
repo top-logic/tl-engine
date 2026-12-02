@@ -9,6 +9,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
@@ -26,11 +27,14 @@ import com.nimbusds.oauth2.sdk.ErrorObject;
 import com.nimbusds.oauth2.sdk.GrantType;
 import com.nimbusds.oauth2.sdk.OAuth2Error;
 import com.nimbusds.oauth2.sdk.RefreshTokenGrant;
+import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
 import com.nimbusds.oauth2.sdk.as.AuthorizationServerMetadata;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
 import com.nimbusds.oauth2.sdk.client.ClientInformation;
+import com.nimbusds.oauth2.sdk.client.ClientInformationResponse;
+import com.nimbusds.oauth2.sdk.client.ClientMetadata;
 import com.nimbusds.oauth2.sdk.client.ClientRegistrationErrorResponse;
 import com.nimbusds.oauth2.sdk.client.RegistrationError;
 import com.nimbusds.oauth2.sdk.id.ClientID;
@@ -39,11 +43,16 @@ import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.token.BearerTokenError;
 import com.nimbusds.oauth2.sdk.token.RefreshToken;
 import com.nimbusds.oauth2.sdk.token.Tokens;
+import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.oauth.server.OAuthAuthorizationServer;
 import com.top_logic.oauth.server.OAuthClientInfo;
 import com.top_logic.oauth.server.OAuthException;
+import com.top_logic.oauth.server.model.OAuthClient;
+import com.top_logic.oauth.server.model.TlOauthServerFactory;
 
 /**
  * Test of the {@link OAuthAuthorizationServer} through its HTTP endpoints: metadata, client
@@ -119,6 +128,49 @@ public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
 		ClientRegistrationErrorResponse error =
 			ClientRegistrationErrorResponse.parse(httpResponse(response));
 		assertEquals(RegistrationError.INVALID_REDIRECT_URI.getCode(), error.getErrorObject().getCode());
+	}
+
+	/**
+	 * A registration listing a grant type the server does not offer is accepted; the client is
+	 * stored, and confirmed, with the supported grant types only.
+	 */
+	public void testRegistrationDropsUnsupportedGrantType() throws Exception {
+		ClientMetadata metadata = clientMetadata(REDIRECT_URI);
+		metadata.setGrantTypes(Set.of(GrantType.AUTHORIZATION_CODE, GrantType.REFRESH_TOKEN, GrantType.JWT_BEARER));
+
+		ClientInformation registered = assertRegistered(metadata);
+
+		Set<GrantType> supported = Set.of(GrantType.AUTHORIZATION_CODE, GrantType.REFRESH_TOKEN);
+		assertEquals(supported, registered.getMetadata().getGrantTypes());
+		assertEquals(supported, storedMetadata(registered.getID().getValue()).getGrantTypes());
+	}
+
+	/**
+	 * A registration listing a response type the server does not offer is accepted; the client is
+	 * stored, and confirmed, with the response type <code>code</code> only.
+	 */
+	public void testRegistrationDropsUnsupportedResponseType() throws Exception {
+		ClientMetadata metadata = clientMetadata(REDIRECT_URI);
+		metadata.setResponseTypes(Set.of(ResponseType.CODE, ResponseType.TOKEN));
+
+		ClientInformation registered = assertRegistered(metadata);
+
+		assertEquals(Set.of(ResponseType.CODE), registered.getMetadata().getResponseTypes());
+		assertEquals(Set.of(ResponseType.CODE), storedMetadata(registered.getID().getValue()).getResponseTypes());
+	}
+
+	/**
+	 * A registration whose grant types lack <code>authorization_code</code> is refused.
+	 */
+	public void testRegistrationWithoutAuthorizationCode() throws Exception {
+		ClientMetadata metadata = clientMetadata(REDIRECT_URI);
+		metadata.setGrantTypes(Set.of(GrantType.REFRESH_TOKEN, GrantType.JWT_BEARER));
+
+		WebResponse response = postRegistration(metadata);
+
+		assertEquals(response.getText(), 400, response.getResponseCode());
+		ClientRegistrationErrorResponse error = ClientRegistrationErrorResponse.parse(httpResponse(response));
+		assertEquals(RegistrationError.INVALID_CLIENT_METADATA.getCode(), error.getErrorObject().getCode());
 	}
 
 	/**
@@ -447,6 +499,20 @@ public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
 		} finally {
 			executor.shutdownNow();
 		}
+	}
+
+	private ClientInformation assertRegistered(ClientMetadata metadata) throws Exception {
+		WebResponse response = postRegistration(metadata);
+		assertEquals(response.getText(), 201, response.getResponseCode());
+		return ClientInformationResponse.parse(httpResponse(response)).getClientInformation();
+	}
+
+	private static ClientMetadata storedMetadata(String clientId) throws Exception {
+		Iterator<KnowledgeItem> hits = PersistencyLayer.getKnowledgeBase().getObjectsByAttribute(
+			TlOauthServerFactory.KO_NAME_O_AUTH_CLIENT, OAuthClient.CLIENT_ID_ATTR, clientId);
+		assertTrue("No stored client " + clientId, hits.hasNext());
+		OAuthClient client = hits.next().getWrapper();
+		return ClientMetadata.parse(JSONObjectUtils.parse(client.getMetadata()));
 	}
 
 	private static void publishDocument(String url, String clientId, URI redirectUri) {

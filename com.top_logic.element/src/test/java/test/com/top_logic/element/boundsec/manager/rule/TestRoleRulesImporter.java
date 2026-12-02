@@ -103,17 +103,20 @@ public class TestRoleRulesImporter extends BasicTestCase {
 
     public void testInvalidPathMetaElementRules() throws Exception {
 		this.multiProblemTest(ROLE_RULES_INVALID_PATH_META_ELEMENT,
-			com.top_logic.basic.config.I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION
+			com.top_logic.basic.config.I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION_REASON
 				.fill(PathNavigation.class.getName(),
-					LocationImpl.location("file://" + ROLE_RULES_INVALID_PATH_META_ELEMENT, 15, 44))
+					LocationImpl.location("file://" + ROLE_RULES_INVALID_PATH_META_ELEMENT, 15, 44),
+					com.top_logic.model.util.I18NConstants.ERROR_NO_SUCH_MODULE__NAME.fill("unknown"))
         );
     }
 
     public void testInvalidAttributeRules() throws Exception {
 		this.multiProblemTest(ROLE_RULES_INVALID_ATTRIBUTE,
-			com.top_logic.basic.config.I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION
+			com.top_logic.basic.config.I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION_REASON
 				.fill(PathNavigation.class.getName(),
-					LocationImpl.location("file://" + ROLE_RULES_INVALID_ATTRIBUTE, 18, 7)));
+					LocationImpl.location("file://" + ROLE_RULES_INVALID_ATTRIBUTE, 18, 7),
+					com.top_logic.model.util.I18NConstants.ERROR_NO_SUCH_PART_IN_TYPE__TYPE_NAME
+						.fill("projElement:projElement.ProjectRoot", "Mitarbeiter")));
 	}
 
     /**

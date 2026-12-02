@@ -211,10 +211,10 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Creating a composition part decided by its container, the access parent it gets by default,
-	 * is offered when writing a type of the container is grantable, and hidden when it is not.
+	 * Creating a composition part decided by its container, configured as its access parent, is
+	 * offered when writing a type of the container is grantable, and hidden when it is not.
 	 */
-	public void testCreateDefaultContainerAccessParent() throws ConfigurationException {
+	public void testCreateContainerAccessParent() throws ConfigurationException {
 		ViewExecutabilityRule createMilestone =
 			rule(command(OBJECT_CHANNEL, createByReference("$object", MILESTONES)), _context);
 		ViewExecutabilityRule createNote = rule(command(OBJECT_CHANNEL,

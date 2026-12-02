@@ -141,6 +141,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	private List<RoutingParticipant> _routeParticipants;
 
 	/**
+	 * The values {@link #anchorValue(String, Object) anchored} at this control by key, or
+	 * {@code null} while there are none.
+	 */
+	private Map<String, Object> _anchoredValues;
+
+	/**
 	 * The source {@code .view.xml} path of the view whose root this control is, or {@code null}.
 	 *
 	 * @see #setViewSource(String)
@@ -1532,6 +1538,47 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public final List<RoutingParticipant> routeParticipants() {
 		return _routeParticipants == null ? List.of() : _routeParticipants;
+	}
+
+	/**
+	 * Anchors a value at this control, so that it describes what the user sees wherever this
+	 * control is displayed.
+	 *
+	 * <p>
+	 * A value anchored under a key is a property of the part of the display this control stands
+	 * for - e.g. the help page describing a view, anchored at the control of the view. While the
+	 * control is displayed, the value is found by a lookup over the visible display, see
+	 * {@link VisibleTree#lookup(ReactControl, String)}: a value anchored at a control inside
+	 * another one describes the more specific part of the display.
+	 * </p>
+	 *
+	 * @param key
+	 *        The key the value is looked up by.
+	 * @param value
+	 *        The value to anchor, {@code null} to remove the value anchored under the key.
+	 */
+	public final void anchorValue(String key, Object value) {
+		if (value == null) {
+			if (_anchoredValues != null) {
+				_anchoredValues.remove(key);
+			}
+			return;
+		}
+		if (_anchoredValues == null) {
+			_anchoredValues = new HashMap<>();
+		}
+		_anchoredValues.put(key, value);
+	}
+
+	/**
+	 * The value {@link #anchorValue(String, Object) anchored} at this control under the given key.
+	 *
+	 * @param key
+	 *        The key the value was anchored under.
+	 * @return The value, {@code null} if none is anchored under the key.
+	 */
+	public final Object anchoredValue(String key) {
+		return _anchoredValues == null ? null : _anchoredValues.get(key);
 	}
 
 	/**

@@ -727,11 +727,6 @@ public class ElementAccessManager extends AccessManager {
 	}
 
 	@Override
-	public boolean hasRoleSource(TLClass type) {
-		return !getRules(type).isEmpty() || !getRoleParentRules(type).isEmpty();
-	}
-
-	@Override
 	public Collection<? extends BoundObject> getSecurityParents(BoundObject object) {
 		if (!object.tValid()) {
 			// A deleted object has no security parents.

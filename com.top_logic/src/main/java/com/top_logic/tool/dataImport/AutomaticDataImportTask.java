@@ -10,6 +10,7 @@ import java.util.Properties;
 
 import com.top_logic.base.locking.Lock;
 import com.top_logic.basic.DebugHelper;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
@@ -169,7 +170,7 @@ public class AutomaticDataImportTask<C extends AutomaticDataImportTask.Config<?>
 			getLog().taskEnded(ResultType.SUCCESS, ResultType.SUCCESS.getMessageI18N());
         } catch (Throwable t) {
             Logger.error("Automatic data import terminated with an unexpected error.", t, AutomaticDataImportTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.DATA_IMPORT_ERROR.fill(t.getMessage()), t);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.DATA_IMPORT_ERROR.fill(ExceptionUtil.reasonKey(t)), t);
         } finally {
             logDuration(startTime);
             finalizeTask();

@@ -107,6 +107,12 @@ export interface MenuProps {
   placement?: PopoverOptions['placement'];
   id?: string;
   className?: string;
+  /** Style merged into that of the surface (the position): the width a menu with pages holds while it is open. */
+  style?: React.CSSProperties;
+  /** Called before the arrows rove; a key it handles it marks with `preventDefault`, and the roving leaves it alone. */
+  onKeyDown?: (e: React.KeyboardEvent) => void;
+  /** What the menu lays out, e.g. its page; a new value places it anew (see `PopupSurfaceOptions.layoutKey`). */
+  layoutKey?: unknown;
   children: React.ReactNode;
 }
 
@@ -117,9 +123,9 @@ export interface MenuProps {
  * wired by usePopupTrigger. Mounted only while open - a caller that needs its entries to stay live (the
  * toolbar overflow) keeps them mounted itself, in the same shell, and uses useRovingMenu directly.
  */
-export const Menu: React.FC<MenuProps> = ({ open, anchor, onClose, placement, id, className, children }) => {
-  const { surfaceRef, setRefs, style } = usePopupSurface({ open, anchor, placement, onClose, initialFocus: 'first' });
-  const { onKeyDown } = useRovingMenu(surfaceRef, open);
+export const Menu: React.FC<MenuProps> = ({ open, anchor, onClose, placement, id, className, style: extraStyle, onKeyDown: onOwnKeyDown, layoutKey, children }) => {
+  const { surfaceRef, setRefs, style } = usePopupSurface({ open, anchor, placement, onClose, initialFocus: 'first', layoutKey });
+  const roving = useRovingMenu(surfaceRef, open);
 
   if (!open) return null;
   return createPortal(
@@ -128,8 +134,8 @@ export const Menu: React.FC<MenuProps> = ({ open, anchor, onClose, placement, id
       ref={setRefs}
       className={'tl-popover tl-menu' + (className ? ' ' + className : '')}
       role="menu"
-      style={style}
-      onKeyDown={onKeyDown}
+      style={extraStyle ? { ...style, ...extraStyle } : style}
+      onKeyDown={e => { onOwnKeyDown?.(e); roving.onKeyDown(e); }}
       {...anchoredOverlayProps}
     >
       {/* A menu opening from a table row is no row: its buttons are normal ones. */}
@@ -153,24 +159,31 @@ export function menuItemClassName(current?: boolean, extra?: string, danger?: bo
 /**
  * An entry of a menu. `current` marks the entry in force (`true`, reported as aria-current="true") or the page the
  * user is on (`'page'`, the flyout of a sidebar group). `trailing` stands after the label (the badge of a sidebar
- * page); `tooltip` explains a disabled entry.
+ * page); `tooltip` explains a disabled entry. `checked` makes the entry a switch (role menuitemcheckbox, the switch
+ * drawn after the label) that is on or off; it replaces `current`, which marks a choice among alternatives.
+ * `leading` stands before the icon and label (the chevron of the way back); `labelClassName` goes on the label (the
+ * title of the way back reads strong).
  */
 export const MenuItem: React.FC<{ id?: string; icon?: string; label: string; disabled?: boolean; current?: boolean | 'page';
-  danger?: boolean; className?: string; trailing?: React.ReactNode; tooltip?: string; onSelect: () => void }> =
-  ({ id, icon, label, disabled, current, danger, className, trailing, tooltip, onSelect }) => (
+  checked?: boolean; danger?: boolean; className?: string; leading?: React.ReactNode; labelClassName?: string;
+  trailing?: React.ReactNode; tooltip?: string; onSelect: () => void }> =
+  ({ id, icon, label, disabled, current, checked, danger, className, leading, labelClassName, trailing, tooltip, onSelect }) => (
     <button
       type="button"
       id={id}
-      className={menuItemClassName(!!current, className, danger)}
-      role="menuitem"
+      className={menuItemClassName(!!current, checked === undefined ? className : ['tl-menu__item--check', className].filter(Boolean).join(' '), danger)}
+      role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+      aria-checked={checked}
       aria-current={current === 'page' ? 'page' : current ? 'true' : undefined}
       disabled={disabled}
       tabIndex={-1}
       onClick={onSelect}
       {...tooltipProps(tooltip)}
     >
+      {leading}
       {icon && <ThemeIcon encoded={icon} className="tl-menu__icon tl-icon-sm" />}
-      <span className="tl-menu__label">{label}</span>
+      <span className={labelClassName ? 'tl-menu__label ' + labelClassName : 'tl-menu__label'}>{label}</span>
+      {checked !== undefined && <span className="tl-checkbox tl-checkbox--switch" aria-hidden="true" />}
       {trailing}
     </button>
   );

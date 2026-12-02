@@ -25,6 +25,7 @@ import com.nimbusds.openid.connect.sdk.Prompt;
 import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
@@ -299,7 +300,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 					return OIDCProviderMetadata.parse(propertyValue.toString());
 				} catch (ParseException ex) {
 					throw new ConfigurationException(
-						I18NConstants.INVALID_FORMAT__DETAILS.fill(ex.getMessage()),
+						I18NConstants.INVALID_FORMAT__DETAILS.fill(ExceptionUtil.reasonKey(ex)),
 						propertyName, propertyValue, ex);
 				}
 			}

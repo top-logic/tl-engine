@@ -227,7 +227,7 @@ public class SecDemoVectorIndexTest extends SecDemoPersonaTest {
 	}
 
 	/** A hit for the given object, carrying what the indexer records about it. */
-	private static EmbeddingMatch<TextSegment> hitFor(TLObject object) {
+	static EmbeddingMatch<TextSegment> hitFor(TLObject object) {
 		return hitFor(tidOf(object));
 	}
 

@@ -5,8 +5,8 @@
  */
 package com.top_logic.model.impl;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.TLID;
-import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -51,7 +51,7 @@ public class TransientObjectFactory implements TLFactory {
 		} catch (Exception ex) {
 			throw new TopLogicException(I18NConstants.ERROR_INITIALIZING_OBJECT__TYPE_MSG
 				.fill(TLModelUtil.qualifiedName(type),
-					ex instanceof I18NFailure i18n ? i18n.getErrorKey() : ex.getMessage()),
+					ExceptionUtil.reasonKey(ex)),
 				ex);
 		}
 		return result;

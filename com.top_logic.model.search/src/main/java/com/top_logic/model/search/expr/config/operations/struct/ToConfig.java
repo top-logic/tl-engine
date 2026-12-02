@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -146,7 +147,8 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 			return property.getValueProvider().getValue(property.getPropertyName(), value);
 		} catch (ConfigurationException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_PARSING_CONFIGURATION_VALUE__PROP_VAL_MSG.fill(property, value, ex.getMessage()),
+				I18NConstants.ERROR_PARSING_CONFIGURATION_VALUE__PROP_VAL_MSG
+					.fill(property, value, ExceptionUtil.reasonKey(ex)),
 				ex);
 		}
 	}
@@ -201,7 +203,8 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 			return DefaultConfigConstructorScheme.getFactory(implType);
 		} catch (ConfigurationException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_CREATING_CONFIGURATION__TYPE_MSG.fill(implType.getName(), ex.getMessage()), ex);
+				I18NConstants.ERROR_CREATING_CONFIGURATION__TYPE_MSG
+					.fill(implType.getName(), ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

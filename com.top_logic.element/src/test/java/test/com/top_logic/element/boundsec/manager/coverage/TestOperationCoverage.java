@@ -73,7 +73,7 @@ public class TestOperationCoverage extends BasicTestCase {
 	/** Type delegating to its container. */
 	private static final String EXPLICIT_PART = MODULE + ":ExplicitPart";
 
-	/** Composition part of {@link #GRANTED_OPERATION}, delegating to its container by default. */
+	/** Composition part of {@link #GRANTED_OPERATION}, delegating to its container. */
 	private static final String PART_OF_GRANTED = MODULE + ":PartOfGranted";
 
 	/**
@@ -85,7 +85,7 @@ public class TestOperationCoverage extends BasicTestCase {
 	/** Delegating to its folder or to the documents relating it, none of them granting Finish. */
 	private static final String ANY_OF_PART_ELSEWHERE = "TestAccessParentAnyOf:Part";
 
-	/** Composition part of {@link #COVERED}, delegating to its container by default. */
+	/** Composition part of {@link #COVERED}, delegating to its container. */
 	private static final String PART_OF_COVERED = MODULE + ":PartOfCovered";
 
 	/** Type with a grant to a role no rule delivers on it. */

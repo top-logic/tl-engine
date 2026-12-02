@@ -36,7 +36,6 @@ import com.top_logic.service.openapi.common.authentication.apikey.APIKeyPosition
 import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
-import com.top_logic.service.openapi.server.authentication.http.basic.BasicAuthentication;
 import com.top_logic.ai.core.access.AccessTokenAuthentication;
 import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.util.Resources;
@@ -139,7 +138,7 @@ public class TestMcpServerCard extends TestCase {
 		assertEquals("Authorization", header.get("name"));
 		assertEquals("A client may also use the query parameter.", Boolean.FALSE, header.get("isRequired"));
 
-		List<EndpointCredential> twoHeaders = credentials(basic(), apiKey(APIKeyPosition.HEADER));
+		List<EndpointCredential> twoHeaders = credentials(personalAccessTokens(), apiKey(APIKeyPosition.HEADER));
 		List<Map<String, Object>> headers = asList(remote(twoHeaders).get("headers"));
 		assertEquals(2, headers.size());
 		assertEquals("Authorization", headers.get(0).get("name"));
@@ -262,8 +261,9 @@ public class TestMcpServerCard extends TestCase {
 
 	/** Only an endpoint with a personal access token authentication accepts the tokens. */
 	public void testAccessTokensAccepted() {
-		assertTrue(AccessTokenAuthentication.isAccepted(List.of(basic().getValue(), personalAccessTokens().getValue())));
-		assertFalse(AccessTokenAuthentication.isAccepted(List.of(basic().getValue())));
+		assertTrue(AccessTokenAuthentication.isAccepted(
+			List.of(apiKey(APIKeyPosition.HEADER).getValue(), personalAccessTokens().getValue())));
+		assertFalse(AccessTokenAuthentication.isAccepted(List.of(apiKey(APIKeyPosition.HEADER).getValue())));
 	}
 
 	/**
@@ -310,18 +310,14 @@ public class TestMcpServerCard extends TestCase {
 	/** The PAT describes itself; the other schemes are described by their OpenAPI security scheme. */
 	public void testCredentialDescriptions() {
 		List<EndpointCredential> credentials =
-			credentials(personalAccessTokens(), basic(), apiKey(APIKeyPosition.HEADER), apiKey(APIKeyPosition.QUERY));
+			credentials(personalAccessTokens(), apiKey(APIKeyPosition.HEADER), apiKey(APIKeyPosition.QUERY));
 
-		assertEquals(4, credentials.size());
+		assertEquals(3, credentials.size());
 		assertEquals(com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN,
 			credentials.get(0).credential());
 		assertNotNull(credentials.get(0).obtain());
-		assertEquals("Authorization", credentials.get(1).header());
-		assertEquals(com.top_logic.service.openapi.server.authentication.conf.I18NConstants.CREDENTIAL_HTTP_BASIC_VALUE,
-			credentials.get(1).headerValue());
-		assertNull(credentials.get(1).obtain());
-		assertEquals("X-Api-Key", credentials.get(2).header());
-		assertFalse(credentials.get(3).isHeader());
+		assertEquals("X-Api-Key", credentials.get(1).header());
+		assertFalse(credentials.get(2).isHeader());
 	}
 
 	private static String name(String configured, String applicationUrl) {
@@ -371,13 +367,6 @@ public class TestMcpServerCard extends TestCase {
 			TypedConfiguration.newConfigItem(AccessTokenAuthentication.Config.class);
 		config.setDomain("tokens");
 		return Map.entry("tokens", config);
-	}
-
-	private static Map.Entry<String, ServerAuthentication.Config<?>> basic() {
-		BasicAuthentication.Config<?> config = TypedConfiguration.newConfigItem(BasicAuthentication.Config.class);
-		config.setDomain("basic");
-		config.setInUserContext(true);
-		return Map.entry("basic", config);
 	}
 
 	private static Map.Entry<String, ServerAuthentication.Config<?>> apiKey(APIKeyPosition position) {

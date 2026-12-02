@@ -11,6 +11,7 @@ import java.util.Map;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
@@ -19,6 +20,8 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.ai.core.agent.AgentTuning;
+import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.ModelRefFormat;
 
 /**
  * Where a run goes when the model it was configured with cannot answer.
@@ -33,8 +36,8 @@ import com.top_logic.ai.core.agent.AgentTuning;
  * <p>
  * The chain is looked up by model <em>name</em>, whichever provider serves it: a fallback is about
  * the model an agent asked for, and the agents that ask for the same model want the same way out.
- * A fallback entry may name its own provider, which is how the same model served by two accounts -
- * or by Anthropic and by Bedrock - becomes a fallback for itself.
+ * A fallback entry is a {@link ModelRef} and may name its own provider, which is how the same model
+ * served by two accounts - or by Anthropic and by Bedrock - becomes a fallback for itself.
  * </p>
  *
  * @see ModelAvailability
@@ -185,37 +188,22 @@ public interface FailoverConfig extends ConfigPart {
 		/** Configuration property name for {@link #getModel()}. */
 		String MODEL = "model";
 
-		/** Configuration property name for {@link #getProvider()}. */
-		String PROVIDER = "provider";
-
 		/**
-		 * The model to run on instead.
+		 * The model to run on instead, written {@code provider/model} or only {@code model}.
 		 *
 		 * <p>
 		 * Cross-provider is the point: the tool schemas, the response format and the sampling
-		 * options are rebuilt for whatever provider serves this model.
+		 * options are rebuilt for whatever provider serves this model. A model two provider
+		 * entries expose has to name the provider it means.
 		 * </p>
 		 *
 		 * @see #MODEL
+		 * @see ModelRef
 		 */
 		@Name(MODEL)
 		@Label("Model")
 		@com.top_logic.basic.config.annotation.Mandatory
-		String getModel();
-
-		/**
-		 * The configured provider that must serve {@link #getModel()}, or empty when the model's
-		 * only provider serves it.
-		 *
-		 * <p>
-		 * Needed exactly where {@code agent-execution} needs it: a model two provider entries
-		 * expose has to say which one it means.
-		 * </p>
-		 *
-		 * @see #PROVIDER
-		 */
-		@Name(PROVIDER)
-		@Label("Provider")
-		String getProvider();
+		@Format(ModelRefFormat.class)
+		ModelRef getModel();
 	}
 }

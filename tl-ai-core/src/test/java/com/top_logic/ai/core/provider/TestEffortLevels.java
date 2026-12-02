@@ -20,7 +20,7 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelLimits;
 public class TestEffortLevels extends TestCase {
 
 	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment(
-		"some-model", "some-provider", null, null, null, null, null, null, null, null, null, null, null, null, null);
+		new ModelRef("some-provider", "some-model"), null, null, null, null, null, null, null, null, null, null, null, null, null);
 
 	/** Anthropic reasoning models take a thinking effort, with a fourth level the others lack. */
 	public void testAnthropic() {
@@ -76,7 +76,7 @@ public class TestEffortLevels extends TestCase {
 		assertEquals("high", both.effectiveEffort());
 
 		assertNull(ASSIGNMENT.effectiveEffort());
-		assertEquals("some-model", thinking.model());
+		assertEquals(new ModelRef("some-provider", "some-model"), thinking.model());
 	}
 
 	private static ModelInfo reasoning(boolean canReason) {

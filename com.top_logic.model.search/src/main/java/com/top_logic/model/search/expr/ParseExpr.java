@@ -9,6 +9,7 @@ import java.text.Format;
 import java.text.ParseException;
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.element.meta.TypeSpec;
@@ -51,7 +52,7 @@ public class ParseExpr extends GenericMethod {
 			return normalizeValue(format.parseObject(arg));
 		} catch (ParseException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_INVALID_FORMAT__STR_EXPR_MSG.fill(arg, this, ex.getMessage()));
+				I18NConstants.ERROR_INVALID_FORMAT__STR_EXPR_MSG.fill(arg, this, ExceptionUtil.reasonKey(ex)));
 		}
 	}
 

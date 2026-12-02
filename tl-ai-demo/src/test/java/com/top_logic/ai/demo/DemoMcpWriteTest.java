@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
@@ -27,6 +28,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
@@ -65,7 +67,8 @@ import io.modelcontextprotocol.spec.McpSchema;
  *
  * <p>
  * What it shows: an account that holds no tool access role calls {@code change_data} over the MCP
- * tool adapter - an unattended run - without a dry run, and the object is in the database. The
+ * tool adapter, with a token for "Execute TL-Script" and "Change data", without a dry run, and the
+ * object is in the database. The
  * account's model access rights still come from the test bed, which is where the right to create a
  * {@code pm:Ticket} is granted.
  * </p>
@@ -162,10 +165,10 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 
 		Map<String, Object> arguments = new HashMap<>();
 		arguments.put(SCRIPT_ARGUMENT, script);
-		// What the authentication filter binds for a request: the account itself, and the account
-		// as the person of the thread's context.
+		// What the authentication filter binds for a request: the account itself with the tool
+		// groups of its token, and the account as the person of the thread's context.
 		actAs(account);
-		return McpCallerContext.withCaller(account,
+		return McpCallerContext.withCaller(account, Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE),
 			() -> specification.callHandler().apply(null,
 				McpSchema.CallToolRequest.builder(CHANGE_DATA).arguments(arguments).build()));
 	}

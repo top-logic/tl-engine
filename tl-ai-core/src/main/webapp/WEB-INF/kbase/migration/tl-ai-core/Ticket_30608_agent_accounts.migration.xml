@@ -35,7 +35,7 @@
 		<dependency name="Ticket_29410_filename_binary"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30419_create_ai_models"
+		<dependency name="Ticket_30617_delete_agent_endpoint_tokens"
 			module="tl-ai-core"
 		/>
 	</dependencies>

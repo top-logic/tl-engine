@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.top_logic.base.services.simpleajax.AJAXCommandHandler;
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.MapBuilder;
@@ -354,7 +355,7 @@ public class ExportTableComponent extends FormComponent {
 				export.setStateQueued();
 			} catch (ExportFailure ex) {
 				HandlerResult error = new HandlerResult();
-				error.addError(I18NConstants.ENQUEUE_FAILED__MSG.fill(ex.getMessage()));
+				error.addError(I18NConstants.ENQUEUE_FAILED__MSG.fill(ExceptionUtil.reasonKey(ex)));
 				return error;
 			}
 			((ExportTableComponent) aComponent).updateTable();

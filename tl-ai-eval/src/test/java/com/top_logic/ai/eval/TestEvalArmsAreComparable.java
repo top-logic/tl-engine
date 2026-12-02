@@ -52,7 +52,7 @@ public class TestEvalArmsAreComparable extends BasicTestCase {
 			assertEquals("Arm '" + arm.getName() + "' says it runs on '" + arm.getModel()
 				+ "', but its agent is assigned another model. The CSV would then name a model that"
 				+ " never answered.",
-				arm.getModel(),
+				LLMProviderService.getInstance().resolve(arm.getModel()),
 				AgentRuntimeService.getInstance().resolveModelAssignment(arm.getAgent()).model());
 		}
 	}

@@ -3,8 +3,8 @@
    unten und text-primary, kein Fettdruck — nichts springt beim Wechsel. Den Fokusring liefert base.css.
    Ein Reiter ist size-bar hoch, so hoch wie die Toolbar (docs/skalen.md „Leisten und Hilfe“).
    Das Panel ist eine Flex-Spalte, damit füllende Kinder (die virtualisierte Tabelle) ihre Höhe bekommen.
-   Überlauf: die Reiterreihe scrollt in sich, nie ein Vorfahr; die Knöpfe an ihren Enden stehen außerhalb und
-   bleiben stehen (Vertrag „Überlauf“). */
+   Überlauf: die Reiterreihe scrollt in sich, nie ein Vorfahr; ein Scrollknopf über dem Rand, an dem es weitergeht,
+   zeigt die verdeckten Reiter an (Vertrag „Überlauf“). */
 
 .tl-tabs {
   display: flex;
@@ -14,8 +14,10 @@
 }
 .tl-tabs[hidden] { display: none; }
 
-/* Die Leiste: Knopf, Reiterreihe, Knopf. Sie trägt die Linie, damit sie unter den Knöpfen durchläuft. */
+/* Die Leiste um die Reiterreihe. Sie trägt die Linie, damit die Linie stehen bleibt, während die Reiter scrollen, und
+   ist der Bezug der Scrollknöpfe über ihren Enden. */
 .tl-tabs__strip {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -25,7 +27,7 @@
 }
 .tl-tabs__strip[hidden] { display: none; }
 
-/* Schrumpft auf die Leiste und scrollt waagerecht ohne eigenen Balken — Mausrad, Trackpad, die Knöpfe. */
+/* Schrumpft auf die Leiste und scrollt waagerecht ohne eigenen Balken — Wischen, Mausrad, Trackpad. */
 .tl-tabs__list {
   display: flex;
   flex: 1 1 auto;
@@ -38,16 +40,22 @@
 }
 .tl-tabs__list[hidden] { display: none; }
 
-/* Die Knöpfe an den Enden der Reiterreihe: beide da, solange die Reiter überlaufen, sonst hidden (das setzt
-   tl-button). Am Ende ohne Weiteres in seiner Richtung ist ein Knopf disabled und unsichtbar, behält aber
-   seinen Platz: Scrollen ändert die Breite der Reiterreihe nie, ein Sprung zum Reiter bleibt, wo er ist. */
-.tl-tabs__scroll {
-  flex-shrink: 0;
+/* Die Scrollknöpfe liegen über den Enden der Reiterreihe und nehmen keinen Platz; ein Knopf darf einen
+   herausgescrollten Reiter teilweise verdecken. Da ist ein Knopf nur, solange in seiner Richtung Reiter verdeckt sind
+   (sonst hidden, das TSX setzt es aus der Scrollposition): am Anschlag gibt er den ersten bzw. letzten Reiter frei.
+   Die Fläche ist der Knopf über einer Fläche (tl-overlay__action, Vertrag Overlay), damit er über den Reitern als
+   eigenes Element erkennbar ist; hier nur die Lage: senkrecht in der Mitte der Leiste, waagerecht mit dem Außenabstand
+   von tl-overlay__action am Rand. Die Ränder sind logisch: von rechts nach links liegt der Anfang rechts, und der
+   Chevron zeigt gespiegelt dorthin, wohin der Knopf scrollt. */
+.tl-tabs__strip > .tl-tabs__scroll {
+  position: absolute;
+  inset-block: 0;
+  height: fit-content;
+  margin-block: auto;
 }
-
-.tl-tabs__scroll:disabled {
-  visibility: hidden;
-}
+.tl-tabs__scroll[data-tl-edge="start"] { inset-inline-start: 0; }
+.tl-tabs__scroll[data-tl-edge="end"] { inset-inline-end: 0; }
+.tl-tabs__scroll:dir(rtl) .tl-icon-sm { scale: -1 1; }
 
 /* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */
 :where(.tl-tabs__tab) { font: inherit; }

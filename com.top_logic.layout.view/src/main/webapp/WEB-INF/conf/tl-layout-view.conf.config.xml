@@ -70,16 +70,16 @@
 			</instance>
 		</config>
 		<!--
-			The entries of the developer documentation, shown in its documentation window, and the
+			The entries of a documentation (the developer documentation, the help), and the
 			permissions offered for a new access token.
 		-->
 		<config service-class="com.top_logic.layout.provider.LabelProviderService">
 			<instance>
 				<label-providers>
 					<provider
-						implementation="com.top_logic.layout.view.docs.DevDocResourceProvider"
+						implementation="com.top_logic.layout.view.docs.DocResourceProvider"
 						kind="CODE"
-						type="com.top_logic.basic.docs.DevDoc"
+						type="com.top_logic.basic.docs.DocNode"
 					/>
 					<provider
 						implementation="com.top_logic.layout.view.accesstoken.AccessTokenPermissionResourceProvider"
@@ -329,6 +329,16 @@
 					view="unknown-account.view.xml"
 				/>
 			</entry-points>
+			<dialog-title-views>
+				<!--
+					A dialog covers the help button of the app bar, so a dialog whose content names a
+					help page offers the button in its own title bar.
+				-->
+				<dialog-title-view
+					requires="help"
+					view="help-button.view.xml"
+				/>
+			</dialog-title-views>
 		</config>
 	</configs>
 </application>

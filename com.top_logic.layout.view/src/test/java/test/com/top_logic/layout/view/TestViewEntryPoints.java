@@ -48,9 +48,9 @@ public class TestViewEntryPoints extends TestCase {
 	public void testRouteDisplaysDefaultView() {
 		ViewConfig config = newConfig();
 
-		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/w1/", NAMED));
-		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/w1", NAMED));
-		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/w1/some/route", NAMED));
+		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/", NAMED));
+		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, null, NAMED));
+		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/some/route", NAMED));
 	}
 
 	/**
@@ -59,7 +59,7 @@ public class TestViewEntryPoints extends TestCase {
 	public void testDefaultViewIsEntryPoint() {
 		ViewConfig config = newConfig();
 
-		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/w1/app.view.xml", NAMED));
+		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/app.view.xml", NAMED));
 	}
 
 	/**
@@ -68,7 +68,7 @@ public class TestViewEntryPoints extends TestCase {
 	public void testRegisteredEntryPoint() {
 		ViewConfig config = newConfig("demo/x.view.xml");
 
-		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/w1/demo/x.view.xml", NAMED));
+		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/demo/x.view.xml", NAMED));
 	}
 
 	/**
@@ -77,7 +77,7 @@ public class TestViewEntryPoints extends TestCase {
 	public void testUnregisteredViewRefused() {
 		ViewConfig config = newConfig("demo/x.view.xml");
 
-		assertNull(viewPath(config, "/w1/login.view.xml", NAMED));
+		assertNull(viewPath(config, "/login.view.xml", NAMED));
 	}
 
 	/**
@@ -86,7 +86,7 @@ public class TestViewEntryPoints extends TestCase {
 	public void testNoEntryPointsRegistered() {
 		ViewConfig config = newConfig();
 
-		assertNull(viewPath(config, "/w1/demo/x.view.xml", NAMED));
+		assertNull(viewPath(config, "/demo/x.view.xml", NAMED));
 	}
 
 	/**
@@ -95,10 +95,10 @@ public class TestViewEntryPoints extends TestCase {
 	public void testAnonymousSeesLoginView() {
 		ViewConfig config = withLoginView(newConfig("demo/x.view.xml"));
 
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/some/route", ANONYMOUS));
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/", ANONYMOUS));
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/app.view.xml", ANONYMOUS));
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/demo/x.view.xml", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/some/route", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/app.view.xml", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/demo/x.view.xml", ANONYMOUS));
 	}
 
 	/**
@@ -107,9 +107,9 @@ public class TestViewEntryPoints extends TestCase {
 	public void testLoginViewIsReported() {
 		ViewConfig config = withLoginView(newConfig("demo/x.view.xml"));
 
-		assertTrue(ViewServlet.resolveView(config, "/w1/some/route", ANONYMOUS).loginView());
-		assertTrue(ViewServlet.resolveView(config, "/w1/demo/x.view.xml", ANONYMOUS).loginView());
-		assertFalse(ViewServlet.resolveView(config, "/w1/some/route", NAMED).loginView());
+		assertTrue(ViewServlet.resolveView(config, "/some/route", ANONYMOUS).loginView());
+		assertTrue(ViewServlet.resolveView(config, "/demo/x.view.xml", ANONYMOUS).loginView());
+		assertFalse(ViewServlet.resolveView(config, "/some/route", NAMED).loginView());
 	}
 
 	/**
@@ -119,7 +119,7 @@ public class TestViewEntryPoints extends TestCase {
 	public void testAnonymousSeesLoginViewForUnregisteredView() {
 		ViewConfig config = withLoginView(newConfig());
 
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/demo/x.view.xml", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/demo/x.view.xml", ANONYMOUS));
 	}
 
 	/**
@@ -130,7 +130,7 @@ public class TestViewEntryPoints extends TestCase {
 		ViewConfig config = withLoginView(newConfig("demo/x.view.xml"));
 		addEntryPoint(config, VISITOR_VIEW, true);
 
-		ViewResolution resolution = ViewServlet.resolveView(config, "/w1/" + VISITOR_VIEW, ANONYMOUS);
+		ViewResolution resolution = ViewServlet.resolveView(config, "/" + VISITOR_VIEW, ANONYMOUS);
 		assertEquals(VISITOR_VIEW_PATH, resolution.viewPath());
 		assertFalse(resolution.loginView());
 	}
@@ -144,15 +144,15 @@ public class TestViewEntryPoints extends TestCase {
 		ViewConfig config = withLoginView(newConfig("demo/x.view.xml"));
 		addEntryPoint(config, VISITOR_VIEW, true, true);
 
-		assertTrue(ViewServlet.resolveView(config, "/w1/" + VISITOR_VIEW, ANONYMOUS).holdsUrl());
-		assertTrue(ViewServlet.resolveView(config, "/w1/" + VISITOR_VIEW, NAMED).holdsUrl());
+		assertTrue(ViewServlet.resolveView(config, "/" + VISITOR_VIEW, ANONYMOUS).holdsUrl());
+		assertTrue(ViewServlet.resolveView(config, "/" + VISITOR_VIEW, NAMED).holdsUrl());
 		assertTrue("The login view holds the URL it stands in for.",
-			ViewServlet.resolveView(config, "/w1/demo/x.view.xml", ANONYMOUS).holdsUrl());
+			ViewServlet.resolveView(config, "/demo/x.view.xml", ANONYMOUS).holdsUrl());
 		assertFalse("An entry point takes its URL up unless it says otherwise.",
-			ViewServlet.resolveView(config, "/w1/demo/x.view.xml", NAMED).holdsUrl());
-		assertFalse(ViewServlet.resolveView(config, "/w1/some/route", NAMED).holdsUrl());
-		assertFalse(ViewServlet.resolveView(config, "/w1/", NAMED).holdsUrl());
-		assertFalse(ViewServlet.resolveView(config, "/w1/app.view.xml", NAMED).holdsUrl());
+			ViewServlet.resolveView(config, "/demo/x.view.xml", NAMED).holdsUrl());
+		assertFalse(ViewServlet.resolveView(config, "/some/route", NAMED).holdsUrl());
+		assertFalse(ViewServlet.resolveView(config, "/", NAMED).holdsUrl());
+		assertFalse(ViewServlet.resolveView(config, "/app.view.xml", NAMED).holdsUrl());
 	}
 
 	/**
@@ -163,10 +163,10 @@ public class TestViewEntryPoints extends TestCase {
 		ViewConfig config = withLoginView(newConfig("demo/x.view.xml"));
 		addEntryPoint(config, VISITOR_VIEW, true);
 
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/demo/x.view.xml", ANONYMOUS));
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/app.view.xml", ANONYMOUS));
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/some/route", ANONYMOUS));
-		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/w1/", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/demo/x.view.xml", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/app.view.xml", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/some/route", ANONYMOUS));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(config, "/", ANONYMOUS));
 	}
 
 	/**
@@ -176,7 +176,7 @@ public class TestViewEntryPoints extends TestCase {
 		ViewConfig config = withLoginView(newConfig());
 		addEntryPoint(config, VISITOR_VIEW, true);
 
-		ViewResolution resolution = ViewServlet.resolveView(config, "/w1/" + VISITOR_VIEW, NAMED);
+		ViewResolution resolution = ViewServlet.resolveView(config, "/" + VISITOR_VIEW, NAMED);
 		assertEquals(VISITOR_VIEW_PATH, resolution.viewPath());
 		assertFalse(resolution.loginView());
 	}
@@ -187,8 +187,8 @@ public class TestViewEntryPoints extends TestCase {
 	public void testLoggedInSkipsLoginView() {
 		ViewConfig config = withLoginView(newConfig("demo/x.view.xml"));
 
-		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/w1/some/route", NAMED));
-		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/w1/demo/x.view.xml", NAMED));
+		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/some/route", NAMED));
+		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/demo/x.view.xml", NAMED));
 	}
 
 	/**
@@ -197,9 +197,9 @@ public class TestViewEntryPoints extends TestCase {
 	public void testAnonymousWithoutLoginView() {
 		ViewConfig config = newConfig("demo/x.view.xml");
 
-		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/w1/some/route", ANONYMOUS));
-		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/w1/demo/x.view.xml", ANONYMOUS));
-		assertNull(viewPath(config, "/w1/other.view.xml", ANONYMOUS));
+		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/some/route", ANONYMOUS));
+		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/demo/x.view.xml", ANONYMOUS));
+		assertNull(viewPath(config, "/other.view.xml", ANONYMOUS));
 	}
 
 	/**
@@ -209,12 +209,12 @@ public class TestViewEntryPoints extends TestCase {
 	public void testRouteBehindEntryPoint() {
 		ViewConfig config = newConfig("demo/x.view.xml");
 
-		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/w1/demo/x.view.xml/a/b", NAMED));
-		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/w1/app.view.xml/a", NAMED));
-		assertNull(viewPath(config, "/w1/other.view.xml/a", NAMED));
+		assertEquals("/WEB-INF/views/demo/x.view.xml", viewPath(config, "/demo/x.view.xml/a/b", NAMED));
+		assertEquals(DEFAULT_VIEW_PATH, viewPath(config, "/app.view.xml/a", NAMED));
+		assertNull(viewPath(config, "/other.view.xml/a", NAMED));
 		assertEquals("A segment merely containing the suffix names no file.", DEFAULT_VIEW_PATH,
-			viewPath(config, "/w1/demo/x.view.xmlish/a", NAMED));
-		assertEquals(LOGIN_VIEW_PATH, viewPath(withLoginView(config), "/w1/demo/x.view.xml/a", ANONYMOUS));
+			viewPath(config, "/demo/x.view.xmlish/a", NAMED));
+		assertEquals(LOGIN_VIEW_PATH, viewPath(withLoginView(config), "/demo/x.view.xml/a", ANONYMOUS));
 	}
 
 	/**
@@ -250,7 +250,7 @@ public class TestViewEntryPoints extends TestCase {
 		assertNull(PageAddress.parse("a/b").decodedViewFile());
 
 		assertEquals("/WEB-INF/views/demo/Über sicht+.view.xml",
-			viewPath(config, "/w1/demo/Über sicht+.view.xml/a b", NAMED));
+			viewPath(config, "/demo/Über sicht+.view.xml/a b", NAMED));
 	}
 
 	private static String viewPath(ViewConfig config, String pathInfo, boolean anonymous) {

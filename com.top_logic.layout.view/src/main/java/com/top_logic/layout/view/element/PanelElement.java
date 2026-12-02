@@ -23,6 +23,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ToolbarControl;
+import com.top_logic.layout.react.control.layout.ReactMaximizeRootControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl.PanelAppearance;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
@@ -42,6 +43,13 @@ import com.top_logic.util.Resources;
  * Renders a titled panel with a toolbar header. Commands configured in the {@code <commands>}
  * section are available to child elements via the command scope and toolbar-placed commands are
  * automatically rendered as clique-grouped toolbar buttons.
+ * </p>
+ *
+ * <p>
+ * With {@link Config#getMaximizable()}, the panel maximizes into the
+ * {@link ReactMaximizeRootControl} an enclosing element puts into the {@link ViewContext#getScope(Class)
+ * scope} of its content: the {@code <app-shell>} around its content, a {@code <sidebar>} around the
+ * content of its items. The nearest root wins.
  * </p>
  *
  * <p>
@@ -81,6 +89,12 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 		/** Configuration name for {@link #getWidth()}. */
 		String WIDTH = "width";
+
+		/** Configuration name for {@link #getMinimizable()}. */
+		String MINIMIZABLE = "minimizable";
+
+		/** Configuration name for {@link #getMaximizable()}. */
+		String MAXIMIZABLE = "maximizable";
 
 		/**
 		 * The panel title displayed in the toolbar header.
@@ -176,6 +190,37 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		String getWidth();
 
 		/**
+		 * Whether the panel offers to minimize it to its title bar.
+		 *
+		 * <p>
+		 * In a pane of a split panel, the pane shrinks with the minimized panel and the other panes
+		 * get the room. A split panel remembers its collapsed panes per user, so a panel minimized
+		 * there is minimized again when the view is shown the next time. Elsewhere, a panel starts
+		 * open.
+		 * </p>
+		 */
+		@Name(MINIMIZABLE)
+		boolean getMinimizable();
+
+		/**
+		 * Whether the panel offers to maximize it over the content area of the application.
+		 *
+		 * <p>
+		 * Maximized, the panel covers the area next to the sidebar, below the app bar, until it is
+		 * restored; the arrangement around it - the sizes of split panels included - stays as it
+		 * was. A panel outside such an area, e.g. in a dialog, does not offer to maximize, nor does
+		 * a panel on a small screen, where it fills the screen anyway.
+		 * </p>
+		 *
+		 * <p>
+		 * A maximized panel is never stored; a newly built view (new tab, new login) starts with
+		 * all panels in place, while reloading the same browser tab shows the window as it was.
+		 * </p>
+		 */
+		@Name(MAXIMIZABLE)
+		boolean getMaximizable();
+
+		/**
 		 * Whether the panel body is inset from the panel border.
 		 *
 		 * <p>
@@ -202,6 +247,10 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 	private final InsetOptions _insetOptions;
 
+	private final boolean _minimizable;
+
+	private final boolean _maximizable;
+
 	/**
 	 * Creates a new {@link PanelElement} from configuration.
 	 */
@@ -217,6 +266,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		_appearance = config.getAppearance();
 		_width = config.getWidth();
 		_insetOptions = config;
+		_minimizable = config.getMinimizable();
+		_maximizable = config.getMaximizable();
 	}
 
 	@Override
@@ -236,7 +287,10 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 			ReactToolbarControl toolbar, ReactToolbarControl buttonBar) {
 		String title = _title != null ? Resources.getInstance().getString(_title) : "";
 		ReactControl body = InsetOptions.insetIfRequested(context, _insetOptions, content);
-		ReactPanelControl panel = new ReactPanelControl(context, title, body, toolbar, buttonBar, false, false, false);
+		ReactMaximizeRootControl maximizeRoot = _maximizable ? context.getScope(ReactMaximizeRootControl.class) : null;
+		ReactPanelControl panel = new ReactPanelControl(context, title, body, toolbar, buttonBar,
+			_minimizable, maximizeRoot != null, false);
+		panel.setMaximizeRoot(maximizeRoot);
 		panel.setFill(_fill);
 		panel.setHoverActions(_hoverActions);
 		panel.setAppearance(_appearance);

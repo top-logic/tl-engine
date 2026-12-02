@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -37,8 +38,13 @@ import com.top_logic.ai.core.execution.WaitingRun;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.tools.ToolExecutions;
+import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.interaction.AskUserTool;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -192,6 +198,53 @@ public class TestInteractionScriptFunctions extends BasicTestCase {
 			assertEquals(StopReason.COMPLETE, run.await(LONG_WAIT).result().stopReason());
 			assertEquals(1, run.toolCalls());
 		}
+	}
+
+	/**
+	 * A script that a run executes, as the script of a tool or of {@code query} is, neither lists the
+	 * requests of the person nor answers one: a run cannot approve its own calls or read the other
+	 * conversations of its person. Outside the run, the person does both.
+	 */
+	public void testAScriptOfARunNeitherListsNorAnswers() throws Exception {
+		try (WaitingRun run = waitingRun(anna)) {
+			String requestId = run.awaitAnnouncedApproval(LONG_WAIT);
+			Tool script = ToolStubs.builder("runScript").mode(ToolMode.READ)
+				.execute((args, context) -> ToolResult.of(String.valueOf(
+					TLScriptExecutor.compile((String) args.get("script")).executeWith(Args.some(requestId)))))
+				.build();
+
+			assertEquals("[]", inRunOf(anna, script, "x -> aiInteractionsWaiting().map(r -> $r.get(`tl.ai.execution:InteractionRequest#requestId`))"));
+			assertEquals("false", inRunOf(anna, script, "id -> aiInteractionAnswer($id, 'APPROVED', null)"));
+			assertEquals(InteractionState.PENDING.name(), WaitingRun.rowById(requestId).getState().getName());
+
+			assertTrue(requestIds(evalAs(anna, WAITING)).contains(requestId));
+			assertEquals(Boolean.TRUE, evalAs(anna, ANSWER, requestId, "APPROVED", null));
+			assertEquals(StopReason.COMPLETE, run.await(LONG_WAIT).result().stopReason());
+		}
+	}
+
+	/** A reply without text and without own words is refused; the question still waits. */
+	public void testAnEmptyReplyIsRefused() throws Exception {
+		AgentExecution execution = execution(anna);
+		CompletableFuture<String> asked = ask(execution);
+		String requestId = WaitingRun.awaitRowOf(execution, LONG_WAIT).getRequestId();
+
+		assertEquals(Boolean.FALSE, evalAs(anna, ANSWER, requestId, " ", ""));
+		assertEquals(InteractionState.PENDING.name(), WaitingRun.rowById(requestId).getState().getName());
+		assertEquals(Boolean.TRUE, evalAs(anna, ANSWER, requestId, "Nordics", null));
+		assertEquals("Nordics", asked.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS));
+	}
+
+	/**
+	 * Executes the given tool with the given script as a tool call of a run of the given account,
+	 * with the security checks on: the context of the run is bound, as for every tool call.
+	 */
+	private static String inRunOf(Person account, Tool tool, String script) {
+		HistoryUtils.updateSessionRevision();
+		return ThreadContext.<String, RuntimeException, RuntimeException> withSecurityChecks(true,
+			() -> TLContextManager.<String, RuntimeException, RuntimeException> inPersonContext(account,
+				() -> ToolExecutions.execute(tool, Map.of("script", script),
+					new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE)).text()));
 	}
 
 	/** A run of the given account that waits for the approval of its write tool. */

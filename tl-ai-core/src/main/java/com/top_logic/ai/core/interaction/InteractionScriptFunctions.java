@@ -47,6 +47,12 @@ public class InteractionScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
+	 * Only a person's own request lists the requests. Code that an agent run or an endpoint executes
+	 * (a tool call, a script of a run, a background run, an MCP request) gets an empty list, so a run
+	 * does not read the requests of the other conversations of its person.
+	 * </p>
+	 *
+	 * <p>
 	 * Each entry is a {@code tl.ai.execution:InteractionRequest}: its {@code type} (an approval, a
 	 * question or a choice), {@code header} and {@code prompt}, for an approval the tool
 	 * ({@code header}), its {@code toolMode} and its arguments ({@code payload}), for a choice its
@@ -64,7 +70,7 @@ public class InteractionScriptFunctions extends TLScriptFunctions {
 	@Label("Waiting requests")
 	public static List<InteractionRequest> interactionsWaiting() {
 		Person person = TLContext.currentUser();
-		if (person == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (person == null || Interactions.executesRunCode() || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return List.of();
 		}
 		List<InteractionRequest> result = new ArrayList<>();
@@ -91,7 +97,13 @@ public class InteractionScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * The request takes the answer only if it still waits, is addressed to the current account, is
 	 * answered by a person, its run still works, and the answer fits its kind. The first answer
-	 * counts.
+	 * counts. An answer without text and without own words is refused.
+	 * </p>
+	 *
+	 * <p>
+	 * Only a person answers, through a channel: called by code that an agent run or an endpoint
+	 * executes (a tool call, a script of a run, a background run, an MCP request), the function answers
+	 * nothing and returns {@code false}. A run cannot approve its own calls.
 	 * </p>
 	 *
 	 * <pre>

@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.tools.interaction;
 
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.concurrent.TimeoutException;
@@ -19,6 +20,7 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -46,7 +48,9 @@ import com.top_logic.ai.core.tools.memory.MemoryConsentBinding;
  * <p>
  * The tool parks the agent thread until somebody answers, so it needs somebody to be there. In an
  * {@link ToolExecutionContext#attended() unattended} run - a scheduled {@code AgentTask}, a request
- * through the MCP endpoint - it answers {@link #NOBODY_TO_ASK} at once instead.
+ * through the MCP endpoint - it answers {@link #NOBODY_TO_ASK} at once instead. The same holds for a
+ * run that cannot store the question addressed to an account (a run that is not recorded, a
+ * conversation without an owner): a question is answered only through its stored request.
  * </p>
  */
 public class AskUserTool {
@@ -170,16 +174,23 @@ public class AskUserTool {
 			}
 		}
 
-		UserInteractionRequest request = store.createRequest(
-			question, header, type, options, multiSelect != null && multiSelect);
+		// Stored before the question can be seen in the store: a channel answers through the stored
+		// request, also at once. A run that cannot store it has nobody to ask and does not wait.
+		boolean multi = multiSelect != null && multiSelect;
+		String interactionId = InteractionRecorder.begin(currentHandle(context),
+			new AgentExecutionStore.NewInteraction(
+				"choice".equals(type) ? AgentExecutionStore.InteractionType.CHOICE
+					: AgentExecutionStore.InteractionType.QUESTION,
+				"interaction-" + UUID.randomUUID(), header, question, options, null, multi,
+				store.responderKind(), store.asker()));
+		if (interactionId == null) {
+			Logger.info("askUser refused: nobody can be asked in this run (question: " + header + ").",
+				AskUserTool.class);
+			return NOBODY_TO_ASK;
+		}
+		UserInteractionRequest request = store.createRequest(interactionId, question, header, type, options, multi);
 		Logger.info("User interaction requested (id: " + request.getId() + ", type: " + type
 			+ ", header: " + header + ")", AskUserTool.class);
-
-		String interactionId = InteractionRecorder.begin(
-			currentHandle(context),
-			"choice".equals(type) ? AgentExecutionStore.InteractionType.CHOICE
-				: AgentExecutionStore.InteractionType.QUESTION,
-			request.getId(), header, question, options);
 
 		// While parked on the future below this thread cannot observe the cooperative
 		// cancellation flag. Register a listener that resolves the request as "cancelled" when
@@ -188,7 +199,7 @@ public class AskUserTool {
 		// waiting on a question actually stop it.
 		CancellationToken cancellation = context.cancellationToken();
 		CancellationToken.Registration cancelHook =
-			cancellation.onCancel(() -> store.resolve(request.getId(), "cancelled"));
+			cancellation.onCancel(() -> UserInteractionStore.completeWait(request.getId(), "cancelled", null));
 
 		try {
 			String response = request.getFuture().get(
@@ -202,28 +213,21 @@ public class AskUserTool {
 					+ "Instead, write your final answer acknowledging the cancellation and ask "
 					+ "the user how they would like to proceed (without using the askUser tool).";
 			}
-			String ownWords = request.getOwnWords();
-			String answer = answer(response, ownWords);
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.RESOLVED, answer);
-			// What the user answered is also the only thing that can agree to a memory being kept
-			// in this turn. Recorded here, where the question and the answer are both known, so
-			// that the remember tool asks a record built from what the user said rather than from
-			// what the model reports the user said. See MemoryConsent.
-			MemoryConsentBinding.recordAnswer(question, isBlank(ownWords) ? response
-				: isBlank(response) ? ownWords : response + "\n" + ownWords);
-			// An address the user wrote is given to this run, as one in the user's message is (URL
-			// provenance). The picked options of a choice are not the user's words but the model's.
-			if (!"choice".equals(type)) {
-				ReadingListBinding.givenAddressesIn(response);
-			}
-			ReadingListBinding.givenAddressesIn(ownWords);
-			return answer;
+			return answered(interactionId, question, type, response, request.getOwnWords());
 		} catch (TimeoutException e) {
+			// The wait ends here, before the stored request is read: what follows is the run's own
+			// record of the end of its wait.
+			store.discardRequest(request.getId());
+			// The stored request is the one truth: a reply that it took just before the deadline
+			// counts, also when it reaches this wait only now. The stored reply is the text the model
+			// is told, with the own words of a choice in it.
+			String stored = InteractionRecorder.timeOut(interactionId);
+			if (stored != null) {
+				Logger.info("User interaction " + request.getId() + " was answered before its deadline.",
+					AskUserTool.class);
+				return answered(interactionId, question, type, stored, null);
+			}
 			Logger.warn("User interaction timed out (id: " + request.getId() + ")", AskUserTool.class);
-			store.resolve(request.getId(), "timeout");
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.TIMED_OUT, null);
 			return timedOut(_timeout.get());
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -242,7 +246,39 @@ public class AskUserTool {
 			return "error: " + ExceptionUtil.reason(e);
 		} finally {
 			cancelHook.close();
+			// No wait outlives the question, whatever ended it: an interrupt or a failure leaves no
+			// waiting entry in the process and no question in the store that nobody waits for.
+			store.discardRequest(request.getId());
 		}
+	}
+
+	/**
+	 * Records the answer of the user and returns what the model is told.
+	 *
+	 * @param response
+	 *        The response the user sent: the picked labels of a choice, or the text of a text
+	 *        question.
+	 * @param ownWords
+	 *        What the user wrote in their own words for a choice question, or <code>null</code>.
+	 */
+	private static String answered(String interactionId, String question, String type, String response,
+			String ownWords) {
+		String answer = answer(response, ownWords);
+		InteractionRecorder.resolve(interactionId,
+			AgentExecutionStore.InteractionState.RESOLVED, answer);
+		// What the user answered is also the only thing that can agree to a memory being kept
+		// in this turn. Recorded here, where the question and the answer are both known, so
+		// that the remember tool asks a record built from what the user said rather than from
+		// what the model reports the user said. See MemoryConsent.
+		MemoryConsentBinding.recordAnswer(question, isBlank(ownWords) ? response
+			: isBlank(response) ? ownWords : response + "\n" + ownWords);
+		// An address the user wrote is given to this run, as one in the user's message is (URL
+		// provenance). The picked options of a choice are not the user's words but the model's.
+		if (!"choice".equals(type)) {
+			ReadingListBinding.givenAddressesIn(response);
+		}
+		ReadingListBinding.givenAddressesIn(ownWords);
+		return answer;
 	}
 
 	/**
@@ -254,13 +290,19 @@ public class AskUserTool {
 	 * offered - and does not drop it for matching none of them.
 	 * </p>
 	 *
+	 * <p>
+	 * Internal to the engine: {@link com.top_logic.ai.core.interaction.Interactions} stores a reply
+	 * in this form, so that the run and the stored request hold the same text.
+	 * </p>
+	 *
 	 * @param picked
 	 *        The response the user sent: the picked labels of a choice, or the text of a text
 	 *        question; may be empty when the user only wrote in their own words.
 	 * @param ownWords
 	 *        What the user wrote in their own words for a choice question, or <code>null</code>.
 	 */
-	static String answer(String picked, String ownWords) {
+	@FrameworkInternal
+	public static String answer(String picked, String ownWords) {
 		if (isBlank(ownWords)) {
 			return picked;
 		}

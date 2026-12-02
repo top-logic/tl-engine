@@ -51,6 +51,9 @@ import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.approval.StoredApprovalCallback;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.DiagnosticLoggingListener;
@@ -66,6 +69,7 @@ import com.top_logic.ai.core.citation.SeenUrls;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.ai.core.execution.RunFailure;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
@@ -90,6 +94,7 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.observe.RunObservers;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.MessageHistorySanitizer;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -100,7 +105,6 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.ai.core.provider.health.ModelHealthMark;
 import com.top_logic.ai.core.provider.health.ModelOptions;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.ConversationLogListenerBinding;
 import com.top_logic.ai.core.tools.ToolCatalog;
@@ -166,7 +170,7 @@ public class AgentLoop {
 	 * installation writes one - means nothing about this run changes.
 	 * </p>
 	 */
-	private volatile List<ModelTarget> _failoverChain = List.of();
+	private volatile List<ModelRef> _failoverChain = List.of();
 
 	/** The entry of {@link #_failoverChain} the run is currently trying. */
 	private volatile int _chainIndex;
@@ -753,7 +757,9 @@ public class AgentLoop {
 		if (!LLMProviderService.Module.INSTANCE.isActive()) {
 			return null;
 		}
-		return LLMProviderService.getInstance().getProviderId(_config.model(), _activeProviderName);
+		LLMProviderService service = LLMProviderService.getInstance();
+		return _activeProviderName == null ? service.getProviderId(_config.model())
+			: service.getProviderId(new ModelRef(_activeProviderName, _config.model()));
 	}
 
 	/**
@@ -1974,18 +1980,41 @@ public class AgentLoop {
 						InteractionTimeoutService.approvalTimeout());
 					String interactionId;
 					ApprovalResult approvalResult;
-					// The wait is open before the request is announced: whoever hears of it may answer
-					// at once, and an answer that finds no wait registered is lost (#944).
+					// The order is: open the wait, store the request, announce it, wait. Whoever
+					// hears of the request may answer at once, through the stored request, and an
+					// answer that finds no wait registered is lost (#944).
 					try (ApprovalCallback.ApprovalWait wait = context.approval().open(request)) {
+						// The stored request carries the tool call's actual argument JSON (not the
+						// possibly-empty parsed copy above), and all that a channel shows of it.
+						UserInteractionStore asking = UserInteractionStoreBinding.getStore();
+						ExecutionHandle handle = context.executionHandle();
+						interactionId = InteractionRecorder.begin(handle == null ? null : handle.get(),
+							new AgentExecutionStore.NewInteraction(
+								AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
+								tool.name(), needsApproval.displayReason(), toolCall.arguments(), callMode,
+								false,
+								asking == null ? null : asking.responderKind(),
+								asking == null ? null : asking.asker()));
+						if (interactionId == null && UserInteractionStore.isWaiting(approvalRequestId)) {
+							// The wait takes its answer from outside, through the stored request, and
+							// nothing is stored: nobody can approve the call in this run. A callback
+							// that decides on this thread needs no stored request.
+							String feedback = "Nobody can approve tool '" + toolCall.name()
+								+ "' in this run, so it did not run.";
+							emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(),
+								toolCall.name(), feedback));
+							markDenied(toolCall.id());
+							return errorResult(toolCall, feedback);
+						}
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
 							toolCall.arguments(), request.displayReason(), callMode, request.timeout()));
-						// Durable record of the pending approval, carrying the tool call's actual
-						// argument JSON (not the possibly-empty parsed copy shown above).
-						interactionId = InteractionRecorder.begin(
-							context.executionHandle(),
-							AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
-							tool.name(), needsApproval.displayReason(), toolCall.arguments());
+						// The run is about to park its thread on a person, and a restart during that
+						// wait must not take the turn with it (#598). After the announcement, so that
+						// the transcript holds the approval.
+						if (handle != null) {
+							handle.checkpoint();
+						}
 						approvalResult = wait.await();
 					}
 					if (approvalResult instanceof ApprovalResult.Approved) {
@@ -2009,17 +2038,26 @@ public class AgentLoop {
 								+ rejected.userComment();
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED,
-							rejected.userComment().isBlank() ? ApprovalOutcome.REJECTED.name()
-								: ApprovalOutcome.REJECTED.name() + ": " + rejected.userComment());
+							StoredApprovalCallback.rejection(rejected.userComment()));
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
 							toolCall.id(), approvalRequestId, ApprovalOutcome.REJECTED));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);
 					} else if (approvalResult instanceof ApprovalResult.TimedOut) {
-						String feedback = "Approval timed out for tool '" + toolCall.name() + "'.";
-						InteractionRecorder.resolve(interactionId,
-							AgentExecutionStore.InteractionState.TIMED_OUT, null);
+						// A stop of the run ends the wait the same way as the deadline: the stored
+						// request then says that the run was stopped, not that nobody answered. At
+						// the deadline, the model says in its answer that nobody approved in time and
+						// does not try the call again, as for a question that nobody answered.
+						boolean stopped = context.cancellationToken().isCancelled();
+						String feedback = stopped
+							? "The run was stopped, so tool '" + toolCall.name() + "' did not run."
+							: "The approval of tool '" + toolCall.name() + "' timed out: nobody approved the"
+								+ " call in time, so it did not run. Say in your answer that nobody approved it"
+								+ " in time, and do not call this tool again in this turn.";
+						InteractionRecorder.resolve(interactionId, stopped
+							? AgentExecutionStore.InteractionState.CANCELLED
+							: AgentExecutionStore.InteractionState.TIMED_OUT, null);
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
 							toolCall.id(), approvalRequestId, ApprovalOutcome.TIMED_OUT));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
@@ -2487,14 +2525,15 @@ public class AgentLoop {
 	 * build a provider for anything else.
 	 * </p>
 	 */
-	private List<ModelTarget> resolveFailoverChain() {
+	private List<ModelRef> resolveFailoverChain() {
 		// The instance rather than the module: a service that has started is one that can route and
 		// one whose health state is the installation's, however it was started. Everything else in
 		// this class asks the module, because the answer there is "is this application configured",
 		// not "is there a service".
 		LLMProviderService service = LLMProviderService.getInstance();
-		List<ModelTarget> chain = service == null ? List.of() : service.failoverChain(_config.model(), null);
-		return chain.isEmpty() ? List.of(new ModelTarget(_config.model(), null)) : chain;
+		ModelRef configured = new ModelRef(null, _config.model());
+		List<ModelRef> chain = service == null ? List.of() : service.failoverChain(configured);
+		return chain.isEmpty() ? List.of(configured) : chain;
 	}
 
 	/**
@@ -2534,7 +2573,7 @@ public class AgentLoop {
 	 */
 	private AssistantMessage callRouted(ProviderCall call, ToolContext context,
 			AgentEventListener listener, String runId, int turn) throws ProviderException {
-		List<ModelTarget> chain = _failoverChain;
+		List<ModelRef> chain = _failoverChain;
 		if (chain.size() <= 1) {
 			ResKey unavailable = unavailableReason(chain.get(0));
 			if (unavailable != null) {
@@ -2549,7 +2588,7 @@ public class AgentLoop {
 		ResKey unavailable = null;
 		int unavailableCount = 0;
 		while (_chainIndex < chain.size()) {
-			ModelTarget target = chain.get(_chainIndex);
+			ModelRef target = chain.get(_chainIndex);
 			tried++;
 			// Before the health state is asked: a provider without its credentials is never called,
 			// so it says nothing about the model and leaves no mark against it.
@@ -2624,14 +2663,14 @@ public class AgentLoop {
 	 *
 	 * <p>
 	 * The entry the run is on is asked through its provider, which is the one that would be called.
-	 * Any other entry is asked through {@link LLMProviderService#unavailableReason(String, String)};
+	 * Any other entry is asked through {@link LLMProviderService#unavailableReason(ModelRef)};
 	 * one that does not route is reported by {@link #activate}.
 	 * </p>
 	 */
-	private ResKey unavailableReason(ModelTarget target) {
+	private ResKey unavailableReason(ModelRef target) {
 		LLMProviderService service = LLMProviderService.getInstance();
 		if (_chainIndex != _activeIndex) {
-			return service == null ? null : service.unavailableReason(target.model(), target.provider());
+			return service == null ? null : service.unavailableReason(target);
 		}
 		if (_provider.isAvailable()) {
 			return null;
@@ -2639,15 +2678,15 @@ public class AgentLoop {
 		if (service == null) {
 			return com.top_logic.ai.core.provider.I18NConstants.ERROR_NO_PROVIDER_CONFIGURED;
 		}
-		String providerName = _activeProviderName != null ? _activeProviderName : target.provider();
-		ResKey reason = service.unavailableReason(target.model(), providerName);
+		ResKey reason = service.unavailableReason(
+			_activeProviderName != null ? new ModelRef(_activeProviderName, target.model()) : target);
 		// A model several providers expose, referenced without one, names no single provider.
 		return reason != null ? reason : service.noProviderAvailable();
 	}
 
 	/** Why no model of the chain was left to try. */
-	private String exhausted(List<ModelTarget> chain) {
-		return "No model of the failover chain of '" + chain.get(0).label()
+	private String exhausted(List<ModelRef> chain) {
+		return "No model of the failover chain of '" + chain.get(0)
 			+ "' could serve this run: " + String.join("; ", _skipped) + ".";
 	}
 
@@ -2655,9 +2694,9 @@ public class AgentLoop {
 	 * Notes that the given model was passed over, and moves the run one entry further down its
 	 * chain.
 	 */
-	private void skip(ModelTarget target, String reason, String runId) {
-		_skipped.add(target.label() + " - " + reason);
-		Logger.warn("Run " + runId + " passes over model '" + target.label() + "': " + reason,
+	private void skip(ModelRef target, String reason, String runId) {
+		_skipped.add(target + " - " + reason);
+		Logger.warn("Run " + runId + " passes over model '" + target + "': " + reason,
 			AgentLoop.class);
 		_chainIndex++;
 	}
@@ -2679,19 +2718,19 @@ public class AgentLoop {
 	 *         configuration fault of that chain entry alone; the entry is then skipped like any
 	 *         other unusable one.
 	 */
-	private boolean activate(ModelTarget target, ToolContext context, AgentEventListener listener,
+	private boolean activate(ModelRef target, ToolContext context, AgentEventListener listener,
 			String runId, int turn) {
 		LLMProviderService service = LLMProviderService.getInstance();
 		LLMProvider provider;
 		try {
-			provider = service.buildProvider(target.model(), target.provider());
+			provider = service.buildProvider(target);
 		} catch (RuntimeException ex) {
 			skip(target, "no provider could be built: " + ex.getMessage(), runId);
 			return false;
 		}
-		String from = _failoverChain.get(_activeIndex).label();
-		String providerId = service.getProviderId(target.model(), target.provider());
-		String family = service.getApiFamily(target.model(), target.provider());
+		String from = _failoverChain.get(_activeIndex).toString();
+		String providerId = service.getProviderId(target);
+		String family = service.getApiFamily(target);
 		ModelInfo info = service.getModel(target.model());
 		int maxOutput = _config.maxOutputTokens();
 		int contextWindow = _config.contextWindowTokens();
@@ -2712,9 +2751,9 @@ public class AgentLoop {
 		String reason = announce.isEmpty() ? "the previous model was not available"
 			: String.join("; ", announce);
 		_announcedSkips = _skipped.size();
-		Logger.info("Run " + runId + " continues on model '" + target.label() + "' instead of '"
+		Logger.info("Run " + runId + " continues on model '" + target + "' instead of '"
 			+ from + "': " + reason, AgentLoop.class);
-		emit(listener, new AgentEvent.ModelSwitched(runId, turn, now(), from, target.label(), reason));
+		emit(listener, new AgentEvent.ModelSwitched(runId, turn, now(), from, target.toString(), reason));
 		return true;
 	}
 

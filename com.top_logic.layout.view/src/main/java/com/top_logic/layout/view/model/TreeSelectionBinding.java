@@ -62,6 +62,13 @@ import com.top_logic.model.TLObject;
  * </ul>
  *
  * <p>
+ * A tree {@link #beforeRebuild() built anew} for other values of its inputs - a search narrowing it
+ * to the matching nodes, say - is another view of the objects, not a change of them: a selected
+ * node it holds no more has left the view, not the objects, and the selection stands. The channel
+ * keeps its value, which the tree shows as selected again as soon as it holds the node again.
+ * </p>
+ *
+ * <p>
  * A value another writer puts on the channel is displayed as the tree's selection: the node of the
  * object is looked for by the {@link NodeLocator}, the subtrees above it are opened so that it is
  * visible, and it becomes the selection. That is what a command creating an object and writing it
@@ -193,6 +200,12 @@ public class TreeSelectionBinding {
 	private Set<Object> _revealedBeforeRebuild = Set.of();
 
 	/**
+	 * Whether the tree is being built anew, from {@link #beforeRebuild()} to the
+	 * {@link #structureChanged()} announcing the tree built anew.
+	 */
+	private boolean _rebuilding;
+
+	/**
 	 * Creates a {@link TreeSelectionBinding} and applies the channel's current value to the tree.
 	 *
 	 * @param display
@@ -282,7 +295,11 @@ public class TreeSelectionBinding {
 			}
 		}
 		_revealedBeforeRebuild = Set.of();
-		boolean displayedNodeGone = !vanishedAncestors.isEmpty();
+		boolean rebuilt = _rebuilding;
+		_rebuilding = false;
+		// A node a tree built anew does not hold has left the view of the objects, not the objects:
+		// the selection stands, see the class comment.
+		boolean displayedNodeGone = !vanishedAncestors.isEmpty() && !rebuilt;
 
 		Set<DefaultTreeUINode> selection;
 		Set<DefaultTreeUINode> revealed;
@@ -329,6 +346,7 @@ public class TreeSelectionBinding {
 	 * </p>
 	 */
 	public void beforeRebuild() {
+		_rebuilding = true;
 		Set<Object> revealed = new HashSet<>();
 		for (Object object : _displayed.keySet()) {
 			DefaultTreeUINode node = locate(object);

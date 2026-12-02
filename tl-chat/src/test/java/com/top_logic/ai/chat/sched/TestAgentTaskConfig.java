@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.chat.sched;
 
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
@@ -96,6 +98,28 @@ public class TestAgentTaskConfig extends TestCase {
 	/** A task with no prompt at all is refused: there is nothing to ask. */
 	public void testNoPromptRefused() throws Exception {
 		assertRefused(parse("<task %s name='Nightly'/>"), "neither");
+	}
+
+	/**
+	 * A task that waits for manual approvals and records no session is refused at boot, and the
+	 * refusal names the task: its runs store no request, so nobody could answer one, and each
+	 * approval-needing call would be declined at once.
+	 */
+	public void testManualApprovalWithoutRecordedSessionRefused() throws Exception {
+		Config config = parse("<task %s name='Nightly' approval-mode='MANUAL' record-session='false'>"
+			+ "<prompt>a</prompt></task>");
+
+		assertRefused(config, "Nightly");
+		assertRefused(config, Config.RECORD_SESSION);
+	}
+
+	/** A task that waits for manual approvals in a recorded session, the default, starts. */
+	public void testManualApprovalWithRecordedSessionAccepted() throws Exception {
+		Config config = parse("<task %s name='Nightly' approval-mode='MANUAL'><prompt>a</prompt></task>");
+
+		BufferingProtocol log = new BufferingProtocol();
+		assertNotNull(new DefaultInstantiationContext(log).getInstance(config));
+		assertEquals(List.of(), log.getErrors());
 	}
 
 	/**

@@ -128,17 +128,14 @@ export const ICON_MIRROR = 'css:fa-solid fa-left-right';
 /** Prints the document (the print button over an HTML document). */
 export const ICON_PRINT = 'css:fa-solid fa-print';
 
-/** The button moving to the previous period, e.g. of a calendar. */
+/**
+ * The button moving to the previous period, e.g. of a calendar, and the link back to the previous
+ * level or page (the bar of a compact drill-in, a page of a menu).
+ */
 export const ICON_PREVIOUS = 'css:fa-solid fa-chevron-left';
 
 /** The button moving to the next period, e.g. of a calendar. */
 export const ICON_NEXT = 'css:fa-solid fa-chevron-right';
-
-/** Scrolls a strip towards its start, showing what is hidden before (tab strip). */
-export const ICON_SCROLL_START = 'css:fa-solid fa-chevron-left';
-
-/** Scrolls a strip towards its end, showing what is hidden after (tab strip). */
-export const ICON_SCROLL_END = 'css:fa-solid fa-chevron-right';
 
 /** Bold text (the toolbar of the rich text editor). */
 export const ICON_BOLD = 'css:fa-solid fa-bold';

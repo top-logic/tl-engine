@@ -90,6 +90,11 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	String TASK_ID_ATTR = "taskId";
 
 	/**
+	 * Name of the table storing {@link #AGENT_TASK_TYPE} objects.
+	 */
+	String TABLE_NAME = "AgentTask";
+
+	/**
 	 * Getter for part {@link #CONTENT_ATTR}.
 	 */
 	default String getContent() {

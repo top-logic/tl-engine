@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The stored interaction request holds all that a channel shows of it: the tool mode of an
+	approval, whether a choice takes several answers, the subagent that asks, and who answers it
+	(a person or the calling agent of an A2A run). An existing request has no responder kind, which
+	is read as a person.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30609_addressed_requests"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30608_agent_accounts"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30419_tl_layout_view_migration_module"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30608_responsible_person_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30608_agent_accounts_of_scheduled_tasks"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-enumeration name="tl.ai.execution:InteractionResponderKind"/>
+		<create-classifier name="tl.ai.execution:InteractionResponderKind#PERSON"/>
+		<create-classifier name="tl.ai.execution:InteractionResponderKind#A2A_CALLER"/>
+		<create-property name="tl.ai.execution:InteractionRequest#toolMode"
+			type="tl.core:String"
+		/>
+		<reorder-part name="tl.ai.execution:InteractionRequest#toolMode"
+			before="responder"
+		/>
+		<create-property name="tl.ai.execution:InteractionRequest#multiSelect"
+			type="tl.core:Boolean"
+		/>
+		<reorder-part name="tl.ai.execution:InteractionRequest#multiSelect"
+			before="responder"
+		/>
+		<create-reference name="tl.ai.execution:InteractionRequest#responderKind"
+			type="tl.ai.execution:InteractionResponderKind"
+		/>
+		<reorder-part name="tl.ai.execution:InteractionRequest#responderKind"
+			before="resolution"
+		/>
+		<create-property name="tl.ai.execution:InteractionRequest#askedBySubagent"
+			type="tl.core:String"
+		/>
+		<reorder-part name="tl.ai.execution:InteractionRequest#askedBySubagent"
+			before="resolution"
+		/>
+		<create-property name="tl.ai.execution:InteractionRequest#askedByAgent"
+			type="tl.core:String"
+		/>
+		<reorder-part name="tl.ai.execution:InteractionRequest#askedByAgent"
+			before="resolution"
+		/>
+	</processors>
+	<post-processors/>
+</migration>

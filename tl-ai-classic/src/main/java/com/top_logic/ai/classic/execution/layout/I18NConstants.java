@@ -71,6 +71,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey REQUEST_CANCEL_DISABLED_PENDING;
 
+	/**
+	 * Reason the cancel command is disabled for a run that the account may not stop.
+	 *
+	 * @en You may not stop this run.
+	 * @de Sie dürfen diesen Lauf nicht stoppen.
+	 */
+	public static ResKey REQUEST_CANCEL_DISABLED_NOT_ALLOWED;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

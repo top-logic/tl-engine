@@ -28,6 +28,7 @@ import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
@@ -133,8 +134,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		ownedExecution = store.beginExecution(ownedSession, "chat-policy-run", "agent", null, null, null);
 		store.syncTasks(ownedSession,
 			List.of(new TaskState("1", "a step", null, TaskStore.STATUS_PENDING, 1)), null);
-		ownedInteraction = store.createInteraction(ownedExecution, InteractionType.QUESTION,
-			"chat-policy-question", "A question", "Which one?", null);
+		ownedInteraction = store.createInteraction(ownedExecution, new NewInteraction(InteractionType.QUESTION,
+			"chat-policy-question", "A question", "Which one?", null, null, false, null, null));
 
 		ownedMemory = store.createMemory(owner, MemoryKind.FACT, "owned memory", null);
 		foreignMemory = store.createMemory(stranger, MemoryKind.FACT, "foreign memory", null);

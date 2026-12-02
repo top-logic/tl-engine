@@ -317,7 +317,7 @@ describe('a poll refused by a proxy', () => {
     const realLocation = window.location;
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { pathname: '/ctx/view/v1a2b', search: '', hash: '', href: 'http://localhost/ctx/view/v1a2b', replace, reload },
+      value: { pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload },
     });
     try {
       const { connect, isPageLeaving } = await load();
@@ -342,7 +342,7 @@ describe('a poll refused by a proxy', () => {
     const realLocation = window.location;
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { pathname: '/ctx/view/v1a2b', search: '', hash: '', href: 'http://localhost/ctx/view/v1a2b', replace, reload: vi.fn() },
+      value: { pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload: vi.fn() },
     });
     try {
       const { connect } = await load();

@@ -28,13 +28,25 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.RunInfoBinding;
+import com.top_logic.ai.core.execution.RunStops;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.tools.ToolExecutions;
+import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.ai.tool.api.RunInfo;
+import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -81,6 +93,15 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 	/** An owner that may only read. */
 	private static Person restrictedOwner;
 
+	/** An agent account, whose runs no person starts. */
+	private static Person agentAccount;
+
+	/** The responsible person of {@link #agentAccount}. */
+	private static Person responsible;
+
+	/** Another agent account, with another responsible person. */
+	private static Person otherAgentAccount;
+
 	private static Run completeRun;
 
 	private static Run failedRun;
@@ -98,9 +119,17 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 		stranger = TestPerson.createPerson("run-handle-stranger");
 		administrator = TestPerson.createPerson("run-handle-admin");
 		restrictedOwner = TestPerson.createPerson("run-handle-restricted");
+		agentAccount = TestPerson.createPerson("run-handle-agent-account");
+		responsible = TestPerson.createPerson("run-handle-responsible");
+		otherAgentAccount = TestPerson.createPerson("run-handle-other-agent-account");
+		Person otherResponsible = TestPerson.createPerson("run-handle-other-responsible");
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			administrator.setAdmin(true);
 			restrictedOwner.setRestrictedUser(Boolean.TRUE);
+			agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			agentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, responsible);
+			otherAgentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
+			otherAgentAccount.tUpdateByName(Person.RESPONSIBLE_PERSON_ATTR, otherResponsible);
 			tx.commit();
 		}
 
@@ -218,6 +247,94 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 		assertEquals(ExecutionStatus.RUNNING.name(), evalAs(restrictedOwner, true, STATUS, handle));
 		assertEquals(Boolean.FALSE, evalAs(restrictedOwner, true, CANCEL, handle));
 		assertFalse(AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
+	}
+
+	/**
+	 * The responsible person of an agent account stops the runs of that account, for each form of
+	 * the handle, although the responsible person may not write its sessions: nobody signs in as an
+	 * agent account, so the responsible person answers for its runs.
+	 */
+	public void testResponsiblePersonStopsTheRunsOfTheAgentAccount() {
+		for (String form : Run.FORMS) {
+			Run run = startRun(agentAccount);
+			HistoryUtils.updateSessionRevision();
+			assertEquals(form, Boolean.TRUE, evalAs(responsible, true, CANCEL, run.handles().get(form)));
+			assertTrue(form, AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
+		}
+	}
+
+	/** The responsible person stops no run of another agent account and no run of a person. */
+	public void testResponsiblePersonStopsNoOtherRun() {
+		List<String> stops = new ArrayList<>();
+		for (Person account : List.of(otherAgentAccount, owner)) {
+			for (String form : Run.FORMS) {
+				Run run = startRun(account);
+				HistoryUtils.updateSessionRevision();
+				Object answer = evalAs(responsible, true, CANCEL, run.handles().get(form));
+				boolean marked = AgentExecutionStore.getInstance().isCancelRequested(run.execution());
+				if (!Boolean.FALSE.equals(answer) || marked) {
+					stops.add(account.getName() + ", " + form + ": answer " + answer + ", cancel marker " + marked);
+				}
+			}
+		}
+		assertEquals(List.of(), stops);
+	}
+
+	/**
+	 * A run that has not recorded its execution yet is stopped by the same rule, decided on its
+	 * session: its owner, an administrator and the responsible person of its agent account stop it,
+	 * another account does not.
+	 */
+	public void testTheStopRuleOfAQueuedRun() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession ofOwner = store.createSession(SessionKind.BACKGROUND, owner, "queued-stop");
+		AgentSession ofAgentAccount = store.createSession(SessionKind.BACKGROUND, agentAccount, "queued-stop");
+		AgentSession ofRestricted = store.createSession(SessionKind.BACKGROUND, restrictedOwner, "queued-stop");
+		HistoryUtils.updateSessionRevision();
+
+		assertTrue(RunStops.mayStop(owner, ofOwner));
+		assertTrue(RunStops.mayStop(administrator, ofOwner));
+		assertFalse(RunStops.mayStop(stranger, ofOwner));
+		assertFalse(RunStops.mayStop(responsible, ofOwner));
+		assertFalse("Read only: no stop.", RunStops.mayStop(restrictedOwner, ofRestricted));
+		assertTrue(RunStops.mayStop(responsible, ofAgentAccount));
+		assertFalse(RunStops.mayStop(stranger, ofAgentAccount));
+		assertFalse(RunStops.mayStop(null, ofOwner));
+	}
+
+	/**
+	 * Code of a run stops no run, also no other run of its own person: a tool of a run, a script
+	 * that a run evaluates (with or without access checks), a background run and an MCP request get
+	 * {@code false}, and no cancel marker is set. A stop is the decision of a person, so a prompt that
+	 * steers a run cannot stop the other conversations of its person. The person then stops the same
+	 * run from a channel.
+	 */
+	public void testCodeOfARunStopsNoRun() {
+		Run run = startRun(owner);
+		HistoryUtils.updateSessionRevision();
+		Object handle = run.handles().get("session id");
+		Tool stopping = ToolStubs.builder("stopAnotherRun").mode(ToolMode.READ)
+			.execute((args, context) -> ToolResult.of(String.valueOf(evalAs(owner, true, CANCEL, handle))))
+			.build();
+
+		assertEquals("A tool of a run.", "false", ToolExecutions.execute(stopping, Map.of(),
+			new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE)).text());
+		try (RunSecurityBinding.Binding background =
+			RunSecurityBinding.bind(SecurityContext.UNRESTRICTED.withBackgroundCeiling())) {
+			assertEquals("A background run, an MCP request.", Boolean.FALSE, evalAs(owner, true, CANCEL, handle));
+			assertEquals("A script of a run without access checks.", Boolean.FALSE,
+				evalAs(owner, false, CANCEL, handle));
+			assertFalse(RunStops.mayStop(owner, run.execution()));
+			assertFalse(RunStops.mayStop(owner, run.session()));
+		}
+		try (RunInfoBinding.Binding known = RunInfoBinding.bind(
+			new RunInfo("run-" + UUID.randomUUID(), null, "worker", null, null, null, 0, null))) {
+			assertEquals("Code that names a run.", Boolean.FALSE, evalAs(owner, true, CANCEL, handle));
+		}
+		assertFalse(AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
+
+		assertEquals("The person, from a channel.", Boolean.TRUE, evalAs(owner, true, CANCEL, handle));
+		assertTrue(AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
 	}
 
 	private static void assertReadsAndStops(Person account, boolean withSecurity) {

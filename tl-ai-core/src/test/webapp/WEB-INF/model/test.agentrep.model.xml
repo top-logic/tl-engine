@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Types with and without an agent-representation, for TestAgentRepresentations.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="test.agentrep">
+		<!-- A representation as Markdown strings, inherited by SubItem and redefined by OwnItem. -->
+		<class name="Item">
+			<annotations>
+				<agent-representation>
+					<full><![CDATA[x -> "Item **" + $x.get(`test.agentrep:Item#name`) + "**"]]></full>
+					<brief><![CDATA[x -> "Item " + $x.get(`test.agentrep:Item#name`)]]></brief>
+				</agent-representation>
+			</annotations>
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="SubItem">
+			<generalizations>
+				<generalization type="Item"/>
+			</generalizations>
+		</class>
+		<class name="OwnItem">
+			<generalizations>
+				<generalization type="Item"/>
+			</generalizations>
+			<annotations>
+				<agent-representation>
+					<full><![CDATA[x -> "Own " + $x.get(`test.agentrep:Item#name`)]]></full>
+				</agent-representation>
+			</annotations>
+		</class>
+
+		<!-- A representation as HTML literals, with a reference to each part. -->
+		<class name="Table">
+			<annotations>
+				<agent-representation>
+					<full><![CDATA[t -> {{{<h2>{$t.get(`test.agentrep:Table#name`)}</h2><table><tr><th>Part</th><th>Note</th></tr>{
+	$t.get(`test.agentrep:Table#parts`).map(p -> {{{<tr><td>{agentRef($p)}</td><td>{$p.get(`test.agentrep:Part#note`)}</td></tr>}}})
+}</table>}}}]]></full>
+					<brief><![CDATA[t -> {{{<b>{$t.get(`test.agentrep:Table#name`)}</b>}}}]]></brief>
+				</agent-representation>
+			</annotations>
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="parts"
+					multiple="true"
+					ordered="true"
+					type="Part"
+				/>
+			</attributes>
+		</class>
+
+		<!-- No representation. -->
+		<class name="Part">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="note"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+
+		<!-- A representation whose expression fails. -->
+		<class name="Broken">
+			<annotations>
+				<agent-representation>
+					<full><![CDATA[x -> throw("Broken on purpose.")]]></full>
+				</agent-representation>
+			</annotations>
+		</class>
+	</module>
+</model>

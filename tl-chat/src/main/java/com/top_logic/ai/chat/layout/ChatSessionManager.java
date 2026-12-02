@@ -30,7 +30,7 @@ import com.top_logic.ai.core.memory.CompactionStrategies;
 import com.top_logic.ai.core.memory.CompactionStrategy;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.provider.LLMProviderService;
-import com.top_logic.ai.core.provider.health.ModelTarget;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -771,8 +771,10 @@ public class ChatSessionManager {
 	 *
 	 * <p>
 	 * The session is read back by the next {@link #switchSession(String, Person) switch} to it -
-	 * which every request of the window naming it makes - and not here: this is called from the
-	 * run's thread, whose view of the database predates the turn the run has just recorded.
+	 * which every command of the window naming it makes - and not here: this is called from the
+	 * run's thread, whose view of the database predates the turn the run has just recorded. A read
+	 * of the transcript, which switches to nothing, takes it from the database while the copy is
+	 * old ({@link #isChangedElsewhere(String)}).
 	 * </p>
 	 *
 	 * @param sessionId
@@ -788,6 +790,18 @@ public class ChatSessionManager {
 				_changedElsewhere.add(sessionId);
 			}
 		}
+	}
+
+	/**
+	 * Whether the copy of the given session that this manager holds is older than the database:
+	 * {@link #markChangedElsewhere(String) a run of another window} wrote to it since, and no switch
+	 * to it has read it back yet.
+	 *
+	 * @param sessionId
+	 *        The session; <code>null</code> is never changed elsewhere.
+	 */
+	public boolean isChangedElsewhere(String sessionId) {
+		return sessionId != null && _changedElsewhere.contains(sessionId);
 	}
 
 	/**
@@ -990,7 +1004,7 @@ public class ChatSessionManager {
 		if (registry == null || runtime == null) {
 			return DEFAULT_CONTEXT_WINDOW_TOKENS;
 		}
-		ModelTarget target;
+		ModelRef target;
 		try {
 			target = runtime.defaultTarget();
 		} catch (TopLogicException ex) {

@@ -127,7 +127,7 @@ public final class RunSecurity {
 		if (subject == null || mayRead(context, run, subject)) {
 			return run;
 		}
-		return run.withSubject(null);
+		return run.withoutSubject();
 	}
 
 	private static boolean mayRead(SecurityContext context, RunPrincipal run, TLObject subject) {

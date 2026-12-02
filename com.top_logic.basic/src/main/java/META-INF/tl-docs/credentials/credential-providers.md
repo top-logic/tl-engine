@@ -243,16 +243,17 @@ A client certificate secures the connection, not a single request, so it is not 
 
 The providers above send credentials of the application: all persons use the same account in the other system. A personal provider sends the credentials of the person for whom the call acts, the acting person. `CredentialProvider.isPersonal()` tells which kind a provider is. The default is `false`, and the providers above are not personal.
 
-A personal provider asks `ActingPerson.require()` (package `com.top_logic.util` of `tl-core`) for the acting person. The engine names an acting person in two cases only:
+A personal provider asks `ActingPerson.require()` (package `com.top_logic.util` of `tl-core`) for the acting person. The engine names an acting person in three cases only:
 
 1. The person is present: a request from the browser window of a signed-in person. This is a command, the load of a view and the change of a field, in the React and in the classic user interface. A script that runs within such a request belongs to it, for example `aiAgentChat`.
 2. A present person started the run: a chat run with a message of the person, an `aiAgentChatAsync` run and an `aiResearch` run started in a request of the person, a background job that a request of the person starts in its window (a job of a view with the work that follows it, the task of the progress dialog of the classic user interface), a detached subagent of such a run, and the turn that a finished subagent starts for its lead. This turn acts for the person of the last message in the window only if each subagent whose news it reads was started for this person.
+3. A connector of the application proved the person for this message: a run that the connector started for the person with `ConnectorRun` (package `com.top_logic.ai.core.connector` of `tl-ai-core`), and a detached subagent of such a run. The engine trusts the proof of the connector: the connector proves the person for each message and never takes an identity from the text of a message.
 
 A run takes over the acting person of the place that starts it. If that place has no acting person, the run has none.
 
-The second case ends:
+The second and the third case end:
 
-- with the end of the run. The run acts for the person also in the background: after the window is closed, after a sign-out and after the session timed out. The person stops the run with the stop button of the chat, with `aiAgentRunCancel`, or with the cancel button of a job.
+- with the end of the run. The run acts for the person also in the background: after the window is closed, after a sign-out and after the session timed out. The person stops the run with the stop button of the chat, with `aiAgentRunCancel`, with the cancel button of a job, or in the channel of a connector (`ConnectorRun.stop`).
 - when the account of the person is locked or deleted. `require()` reads the newest committed version of the account at each call, so the next call of the run has no acting person. On another node of a cluster, a lock or delete takes effect after the next refetch of that node.
 
 No acting person exists:

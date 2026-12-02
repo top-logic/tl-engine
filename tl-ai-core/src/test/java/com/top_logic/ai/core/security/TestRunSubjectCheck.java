@@ -24,6 +24,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.scripting.AIScriptFunctions;
+import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.sched.SchedulerService;
@@ -83,6 +84,22 @@ public class TestRunSubjectCheck extends BasicTestCase {
 
 		assertEquals(new RunPrincipal(stranger, RunEntryPoint.SCRIPT, "script", true, "conv-2", null),
 			RunSecurity.contextFor(stated).principal());
+	}
+
+	/**
+	 * A nested run that the script of an MCP or A2A run starts about an object keeps the credential of
+	 * that run, in its principal as in its decisions.
+	 */
+	public void testANestedRunAboutAnObjectKeepsTheCredential() {
+		CredentialScope credential = CredentialScope.of(Set.of(ToolGroups.DATA_READ));
+		SecurityContext outer = RunSecurity.contextFor(
+			new RunPrincipal(owner, RunEntryPoint.MCP, "mcp", true, null, null, credential));
+
+		SecurityContext nested = RunSecurity.forNestedRun(outer, subject);
+
+		assertEquals(subject, nested.principal().subject());
+		assertEquals(credential, nested.principal().credential());
+		assertEquals(credential, nested.withBackgroundCeiling().principal().credential());
 	}
 
 	/** A run that states no subject has none. */

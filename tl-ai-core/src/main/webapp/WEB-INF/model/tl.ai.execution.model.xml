@@ -63,6 +63,15 @@
 			</enum>
 
 			<!--
+				Who answers an interaction request: a person who signs in, or the agent that called
+				the run over A2A.
+			-->
+			<enum name="InteractionResponderKind">
+				<classifier name="PERSON"/>
+				<classifier name="A2A_CALLER"/>
+			</enum>
+
+			<!--
 				Durable context + cumulative working state + presentation.
 				A chat is kind=CHAT with a Person owner and a title; a background job is
 				kind=BACKGROUND with a system principal.
@@ -591,6 +600,10 @@
 				Generalized human-in-the-loop request. Unifies the former ApprovalRequest and
 				UserInteractionRequest. Query by (responder, state=PENDING) for the approval inbox
 				across chats and background jobs.
+
+				A run waits only on a request that is stored and addressed to a responder. The row
+				holds all that a channel shows of the request: a channel or a node that does not hold
+				the waiting run draws the card from the row alone.
 			-->
 			<class name="InteractionRequest">
 				<annotations>
@@ -652,8 +665,28 @@
 					<property name="payload"
 						type="tl.core:Text"
 					/>
+					<!-- The name of the ToolMode of the call, for an approval. -->
+					<property name="toolMode"
+						type="tl.core:String"
+					/>
+					<!-- Whether a choice takes several answers. -->
+					<property name="multiSelect"
+						type="tl.core:Boolean"
+					/>
 					<reference name="responder"
 						type="tl.accounts:Person"
+					/>
+					<!-- Who answers the request. An empty value is read as PERSON. -->
+					<reference name="responderKind"
+						type="tl.ai.execution:InteractionResponderKind"
+					/>
+					<!-- The id of the background subagent that asks, empty when the run itself asks. -->
+					<property name="askedBySubagent"
+						type="tl.core:String"
+					/>
+					<!-- The name of the agent of the background subagent that asks. -->
+					<property name="askedByAgent"
+						type="tl.core:String"
 					/>
 					<property name="resolution"
 						type="tl.core:Text"

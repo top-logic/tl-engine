@@ -8,15 +8,17 @@ package com.top_logic.ai.core.execution;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
-import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -54,12 +56,13 @@ public class TestInteractionRecorderRevision extends BasicTestCase {
 	 */
 	public void testBeginReturnsIdAndResolveClosesRow() {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
-		AgentSession session = store.createSession(SessionKind.CHAT, null, "askuser-revision-test");
+		AgentSession session = store.createSession(SessionKind.CHAT, TestPerson.createPerson("revision-owner"),
+			"askuser-revision-test");
 		AgentExecution execution = store.beginExecution(session, "run-askuser", "orchestrator",
 			"test-model", null, null);
 
-		String handle = InteractionRecorder.begin(execution, InteractionType.CHOICE,
-			"req-choice-1", "Choose", "Pick one", "[{\"label\":\"Option A\"}]");
+		String handle = InteractionRecorder.begin(execution, new NewInteraction(InteractionType.CHOICE,
+			"req-choice-1", "Choose", "Pick one", "[{\"label\":\"Option A\"}]", null, false, null, null));
 
 		assertEquals("begin returns the plain requestId handle, not a wrapper",
 			"req-choice-1", handle);
@@ -106,7 +109,7 @@ public class TestInteractionRecorderRevision extends BasicTestCase {
 	}
 
 	public static Test suite() {
-		return KBSetup.getSingleKBTest(
+		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestInteractionRecorderRevision.class),
 				ModelService.Module.INSTANCE,

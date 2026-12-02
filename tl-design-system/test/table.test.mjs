@@ -196,7 +196,10 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
   // Keine eigene Reveal-Regel in table.css: opacity, :focus-within und @media (hover: none) kommen aus layout.css;
   // table.css regelt nur die Breite des verborgenen Trichters (unten).
   assert.doesNotMatch(alleDeklarationen(css, '.tl-table__filter'), /opacity|transition/);
-  assert.doesNotMatch(ohneKommentar(css), /focus-within|hover: none/);
+  assert.doesNotMatch(ohneKommentar(css), /focus-within/);
+  // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
+  for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
+    assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
   const gefiltert = alleDeklarationen(css, '.tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter');
   assert.match(gefiltert, /opacity:\s*1/);
   assert.match(gefiltert, /color:\s*var\(--tl-text-link\)/); // Markenblau seit #29999
@@ -302,6 +305,15 @@ test('Tiefe: die Gruppenzeile ist eine eigene Zeilenform, ihre Anzahl eine Kapse
 
 test('Tiefe: „+ n weitere“ ist ein Element der Filterleiste, das nur sein Layout braucht (Chip liefert die Form)', () => {
   assert.match(declarationsOf(css, '.tl-table__more') ?? '', /flex:\s*none/);
+});
+
+test('#30643: ein benannter Filter ist höchstens size-filter-preset-max breit, das Entfernen schrumpft nicht', () => {
+  assert.match(declarationsOf(css, '.tl-table__preset') ?? '', /max-width:\s*var\(--tl-size-filter-preset-max\)/);
+  assert.match(declarationsOf(css, '.tl-table__preset > .tl-menu__item') ?? '', /min-width:\s*0/);
+  assert.match(declarationsOf(css, '.tl-table__preset > .tl-button') ?? '', /flex-shrink:\s*0/);
+  assert.deepEqual(missingInContract(readComponent('table', 'table.contract.md'),
+    ['tl-table__preset', '--tl-size-filter-preset-max']), []);
+  assert.ok(readComponent('table', 'table.spec.html').includes('tl-table__preset'), 'Specimen zeigt tl-table__preset');
 });
 
 test('Tiefe: Vertrag und Specimen nennen die neuen Attribute und Klassen', () => {

@@ -31,8 +31,9 @@ public class UserInteractionRequest {
 	 * What the user typed instead of, or beside, the offered options; see {@link #getOwnWords()}.
 	 *
 	 * <p>
-	 * Written by {@link UserInteractionStore#resolve(String, String, String)} before the future is
-	 * completed, so the thread that wakes up on the future reads it.
+	 * Written by the store before the future is completed (see
+	 * {@link UserInteractionStore#completeWait(String, String, String)}), so the thread that wakes up
+	 * on the future reads it.
 	 * </p>
 	 */
 	private volatile String _ownWords;

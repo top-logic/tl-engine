@@ -539,6 +539,14 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.breadcrumb.label")
 	public static ResKey JS_BREADCRUMB_LABEL;
 
+	// -- Adaptive detail client-side i18n keys --
+
+	/**
+	 * @en Back to {0}
+	 */
+	@CustomKey("js.adaptiveDetail.back")
+	public static ResKey JS_ADAPTIVE_DETAIL_BACK;
+
 	// -- Data list client-side i18n keys --
 
 	/**
@@ -1167,10 +1175,10 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FILTER_KIND_NOT_AVAILABLE_NOTICE;
 
 	/**
-	 * @en Show all rows again
+	 * @en {0} – show all rows again
 	 */
-	@CustomKey("js.table.clearFilter")
-	public static ResKey JS_TABLE_CLEAR_FILTER;
+	@CustomKey("js.table.clearPreset")
+	public static ResKey JS_TABLE_CLEAR_PRESET;
 
 	/**
 	 * @en Save this filter

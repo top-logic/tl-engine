@@ -40,6 +40,11 @@
 }
 .tl-tree__node[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten bleibt die Trefffläche des Auf-/Zuklappers in seiner Zeile (Review !2588): oben und unten
+   reicht sie bis an den Rand der Zeile (size-row), und, wie jede Trefffläche, nicht in die Beschriftung daneben. Ein
+   Tipp auf die Beschriftung oder die Nachbarzeile wählt aus, statt aufzuklappen. */
+/* @tl-touch-target: .tl-tree__node > .tl-toggle within calc((var(--tl-size-row) - 100%) / 2) none */
+
 /* Gezeigt und ausgewählt stehen in :where: Ablegen darauf (drag.css, eine Attribut-Spezifität) übermalt
    sie, wie in der Tabelle. Gewählt heißt Markenton und Kante (innerer Schatten links am Knoten (Anfangsseite in LTR), wie in der Tabelle);
    Zeigen auf einen gewählten Knoten steht danach. Die Kante steht nicht in :where: der Ring des Cursors (::after) ist

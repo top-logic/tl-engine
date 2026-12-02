@@ -97,15 +97,6 @@ public final class ContentSection {
 	}
 
 	/**
-	 * Whether this part is displayed to the current user at all.
-	 *
-	 * @see AccessChecks#isOffered(UnitAccess)
-	 */
-	public boolean isAccessible() {
-		return AccessChecks.isOffered(_access);
-	}
-
-	/**
 	 * Whether this part is currently left out of its container, by its visibility condition or its
 	 * access check, see {@link AccessChecks#hiding(UnitAccess, ChannelCondition, ViewContext)}.
 	 *

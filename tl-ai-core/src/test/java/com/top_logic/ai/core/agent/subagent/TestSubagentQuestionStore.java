@@ -6,14 +6,16 @@
 package com.top_logic.ai.core.agent.subagent;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
-import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.core.agent.AgentLoop;
@@ -27,6 +29,12 @@ import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.WaitingRun;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.interaction.Answer;
+import com.top_logic.ai.core.interaction.Interactions;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -36,6 +44,7 @@ import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.interaction.AskUserTool;
 import com.top_logic.ai.core.tools.interaction.DelegationTool;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -53,11 +62,17 @@ public class TestSubagentQuestionStore extends BasicTestCase {
 
 	private static final TokenUsage USAGE = new TokenUsage(100, 50, 0, 0, 0);
 
+	/** The person of the run; the subagent's question is addressed to her. */
+	private static Person anna;
+
 	private SubagentJobRegistry _registry;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		if (anna == null) {
+			anna = TestPerson.createPerson("anna-asked-by-a-subagent");
+		}
 		_registry = new SubagentJobRegistry(2);
 	}
 
@@ -77,11 +92,33 @@ public class TestSubagentQuestionStore extends BasicTestCase {
 		assertFalse("Nothing may wait in the store of the turn that started the child.",
 			leadStore.hasPending());
 
-		job.interactionStore().resolve(question.getId(), "Nordics");
+		assertTrue(Interactions.answer(question.getId(), anna, new Answer.Reply("Nordics", null)));
 
 		awaitTerminal(job);
 		assertEquals(SubagentJobStatus.DONE, job.status());
 		assertEquals("done with Nordics", job.result().finalText());
+	}
+
+	/**
+	 * A child of a run whose questions the calling agent of an A2A run answers has nobody to ask: the
+	 * calling agent answers only through the task of the lead run, which the detached child cannot
+	 * reach. Its question is answered at once and stored for nobody.
+	 */
+	public void testAChildOfAnA2ARunAsksNobody() throws Exception {
+		UserInteractionStore callerStore = new UserInteractionStore() {
+			@Override
+			public InteractionResponderKind responderKind() {
+				return InteractionResponderKind.A2A_CALLER;
+			}
+		};
+		Set<String> pendingBefore = WaitingRun.pendingIdsFor(anna);
+		SubagentJob job = spawnAskingChild(callerStore);
+
+		awaitTerminal(job);
+		assertEquals(SubagentJobStatus.DONE, job.status());
+		assertEquals("done", job.result().finalText());
+		assertFalse(job.interactionStore().hasPending());
+		assertEquals("Nothing waits for the account of the run.", pendingBefore, WaitingRun.pendingIdsFor(anna));
 	}
 
 	/** Cancelling the child still ends its wait, as before. */
@@ -154,6 +191,11 @@ public class TestSubagentQuestionStore extends BasicTestCase {
 		CancellationToken token = new CancellationToken();
 		ToolContext lead = new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE,
 			new TransactionScope(token), token);
+		// A recorded run of a person: a question is asked only when it can be stored for her.
+		AgentExecutionStore executions = AgentExecutionStore.getInstance();
+		AgentSession session = executions.createSession(SessionKind.CHAT, anna, "subagent-asks");
+		lead.executionHandle().set(executions.beginExecution(session, "lead-" + System.nanoTime(), "lead", null,
+			null, null));
 		try (SubagentRegistryBinding.Binding registry = SubagentRegistryBinding.bind(_registry);
 				UserInteractionStoreBinding.Binding store = UserInteractionStoreBinding.bind(leadStore)) {
 			spawn.execute(Map.of("task", "research X"), lead);
@@ -180,7 +222,7 @@ public class TestSubagentQuestionStore extends BasicTestCase {
 
 	/** */
 	public static Test suite() {
-		return KBSetup.getSingleKBTest(
+		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestSubagentQuestionStore.class),
 				ModelService.Module.INSTANCE,

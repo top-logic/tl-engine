@@ -48,7 +48,7 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 | **Rechnungen** | The invoices of all events: an invoice is part of its event, so the table shows the event as a column, and "Neu" asks which event the invoice belongs to, its direction and the scan - and has the model read the number, the dates, the tax rate, the counterparty and the lines off the image - try it with `src/test/samples/sample-invoice-scan.png`. `WEB-INF/views/tl-ai-demo/invoices/`. |
 | **Einstellungen - Assistent** (user menu) | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`), on the tab *Assistent* that `tl-ai-core` adds to the settings dialog. The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused there. |
 | **Gedächtnis** (rail section on the Albert page) | What Albert has kept about this account across conversations (#439): a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, newest first, with a count badge and a Forget command per row. Albert writes one only when the user asked it to in that turn, or after it asked with `askUser` and the user agreed - the `remember` tool refuses anything else, which is a Java check and not a line in its prompt. A new memory appears in this list at once and in Albert's system prompt in the *next* conversation, because that prompt has to stay byte-identical across the turns of one. |
-| **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. |
+| **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. The section *Entwicklung* holds the *Skript-Konsole* of `tl-model-search-react`: a TL-Script expression evaluated as the logged-in account, e.g. ``agentRepresentation(all(`demo.events:Event`).firstElement(), "full")`` for the representation an agent gets of an event. |
 | **Albert**, the dock (bottom right, on every page but the Albert page) | The Albert page's conversation, reachable without leaving the page: a `<chat-dock>` in the shell's `<footer>` whose launcher opens a card holding the same chat page, `<view-ref view="tl-chat/albert.view.xml">` with the demo's overlay. It is declared in `app.view.xml`, not in the chat page, because the footer is where a shell-wide element belongs. The `<view-ref>` binds the shell's `chatDraft`, so "Dazu fragen" on the page behind it puts its question here (#440), and the shell's `pageSelection`. |
 
 **The dock is a second place for one conversation, not a second conversation.** It names no
@@ -186,6 +186,25 @@ in this run" instead of waiting, and what its tools may do is bounded by the too
 `<background-allowlist>` rather than by an approval prompt. How to configure one, and what such a run
 has and lacks, is in the developer article `ai/script-and-scheduled-runs`.
 
+## A run from another channel: the test connector
+
+The page **Test connector** ("Testkonnektor") plays another chat system. A message there starts an
+agent run for the signed-in person through `ConnectorRun`, the contract for connectors of
+`tl-ai-core` (the Java command `com.top_logic.ai.demo.connector.TestConnectorCommand`); in the demo,
+the signed-in window is the proof of the person. To try it:
+
+1. Log in as `root` and open **Test connector**.
+2. Send: "Lege für die Veranstaltung Sommerfest eine Rechnung über 500 Euro an."
+3. Open **Waiting requests** ("Wartende Anfragen"): the agent asks for the approval of the write.
+   Approve it there (or decline it with a reason).
+4. Back on **Test connector**, the state of the last run turns to `COMPLETE` and the answer shows;
+   the invoice is under **Invoices**.
+
+The list **Waiting requests** is the view `tl-ai-core/waiting-requests.view.xml`: what agent runs ask
+the person, from every channel - the chat, the test connector, a run of an agent account the person
+is responsible for. The developer article `ai/attended-runs` describes the contract, the list and their
+limits.
+
 ## What a run knows about an event
 
 `WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml` states in
@@ -246,7 +265,7 @@ starts all the same and the index searches words only.
 Start the demo with the environment variable `tl_mcp_server_enabled=true` (or
 `-Dtl_mcp_server_enabled=true`) and it serves the MCP endpoint `/mcp`; without it, `/mcp` answers 503.
 claude.ai and Claude Code sign in with OAuth against the demo's own accounts, a script with a personal
-access token (*Einstellungen - Zugriffstokens* in the user menu):
+access token (*Einstellungen - Verbundene Anwendungen - Neues Token* in the user menu):
 
 ```bash
 claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
@@ -255,9 +274,11 @@ claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 `WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml` configures the
 authentications, the instructions and the published tools: the model outline and search, the model
 browser, `query`, the TL-Script function reference and `change_data`. `WEB-INF/conf/tl-ai-demo.conf.config.xml`
-grants every account reading, changing data and TL-Script (`<baseline>`), and opens the same to
-unattended runs (`<background-allowlist>`), which an MCP call is: every account that signs in reads and
-changes data over MCP within its own access rights (developer article `ai/security/mcp-endpoint`).
+grants every account reading, changing data and TL-Script (`<baseline>`): every account that signs in
+reads and changes data over MCP within its own access rights and within the tool groups the person chose
+for the client - on the consent page or when creating the token (developer article
+`ai/security/mcp-endpoint`). The `<background-allowlist>` there admits only reading; it bounds the
+unattended runs the demo starts itself, not an MCP call.
 
 ## Layout of the module
 

@@ -1,0 +1,219 @@
+// Treffflächen für Finger überlappen ihre Nachbarn nicht (Ticket #30630, Review !2588): wo die unsichtbare Fläche eines
+// kleinen Ziels über ein anderes Bedienelement reicht, gewinnt die Fläche des späteren im DOM, und ein Tipp auf das eine
+// löst das andere aus — im Chip eines Auswahlfelds entfernte ein Tipp auf den Text den Wert. Gemessen wird, was ein
+// Finger trifft: document.elementFromPoint() mit eingeschalteten Touch-Regeln (emulateTouch: hover none, pointer
+// coarse), auf jeder Specimen-Seite in beiden Dichten, dazu die Paare aus dem Review einzeln und von rechts nach links.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { specimenServer } from '../tools/serve.mjs';
+import { launch } from './lib/browser.mjs';
+
+const COMPONENTS = new URL('../src/components/', import.meta.url);
+const PAGES = readdirSync(COMPONENTS, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .flatMap((d) => readdirSync(new URL(`${d.name}/`, COMPONENTS)).filter((f) => f.endsWith('.spec.html'))
+    .map((f) => `/src/components/${d.name}/${f}`));
+
+let server, browser, origin;
+before(async () => {
+  server = specimenServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await launch();
+  await browser.emulateTouch(true);
+});
+after(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+  }
+});
+
+/** Lädt eine Specimen-Seite mit Dichte und Schreibrichtung und legt die Messhilfen in window.__touch ab. */
+async function open(page, { density = 'normal', dir = 'ltr' } = {}) {
+  await browser.goto(origin + page);
+  await browser.evaluate(`(() => {
+    document.documentElement.dataset.tlDensity = ${JSON.stringify(density)};
+    document.documentElement.dir = ${JSON.stringify(dir)};
+    for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
+    const name = (e) => e.tagName.toLowerCase() + [...e.classList].filter((c) => c.startsWith('tl-')).map((c) => '.' + c).join('')
+      + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label') + ']' : '');
+    const hits = (t, x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === t || t.contains(e)); };
+    // Die Punkte in der Box von b (bis 30 px um t), die t treffen, ohne t selbst und ohne einen Rand von 1 px um t und
+    // in b: die Trefferprüfung rastet gebrochene Kanten auf ganze Pixel ein.
+    const over = (t, b) => {
+      const tr = t.getBoundingClientRect(), r = b.getBoundingClientRect();
+      let n = 0;
+      for (let x = Math.max(r.left + 1, tr.left - 30) + 0.5; x < Math.min(r.right - 1, tr.right + 30); x++)
+        for (let y = Math.max(r.top + 1, tr.top - 30) + 0.5; y < Math.min(r.bottom - 1, tr.bottom + 30); y++) {
+          if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+          if (x > tr.left - 1 && x < tr.right + 1 && y > tr.top - 1 && y < tr.bottom + 1) continue;
+          if (hits(t, x, y)) n++;
+        }
+      return n;
+    };
+    // Wie weit die Fläche von t je Seite über seine Box reicht, gemessen auf der Mittellinie.
+    const reach = (t) => {
+      const r = t.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      const walk = (x, y, dx, dy) => { let d = 0; while (d < 40 && hits(t, x + dx * (d + 0.5), y + dy * (d + 0.5))) d++; return d; };
+      return { left: walk(r.left, cy, -1, 0), right: walk(r.right, cy, 1, 0), top: walk(cx, r.top, 0, -1), bottom: walk(cx, r.bottom, 0, 1) };
+    };
+    window.__touch = { name, hits, over, reach };
+  })()`);
+}
+
+test('Test-Browser: Touch-Regeln aktiv', async () => {
+  await open('/src/components/button/button.spec.html');
+  assert.equal(await browser.evaluate(`matchMedia('(hover: none) and (pointer: coarse)').matches`), true);
+});
+
+// Jedes Ziel mit einer Trefffläche gegen jedes Bedienelement in seiner Nähe, das es nicht umschließt: kein Punkt eines
+// Nachbarn trifft die Fläche eines anderen. Ein Element, das das Ziel umschließt (das Feld unter seinem Löschknopf),
+// zählt nicht: das Ziel liegt auf ihm, nicht neben ihm.
+const SWEEP = `(() => {
+  const { name, over } = window.__touch;
+  const targets = [...document.querySelectorAll('*')].filter((t) => t.getClientRects().length
+    && ['::after', '::before'].some((p) => { const s = getComputedStyle(t, p); return s.content !== 'none' && s.position === 'absolute'
+      && t.matches('button, a[href], [role=button], .tl-touch-target'); }));
+  const NEIGHBOURS = 'button, a[href], input, select, textarea, [role=separator], [role=tab], [role=option], [role=menuitem], [role=treeitem] > :not(.tl-toggle), .tl-pill__label';
+  const findings = [];
+  let measured = 0;
+  for (const t of targets) {
+    t.scrollIntoView({ block: 'center', inline: 'center' });
+    const tr = t.getBoundingClientRect();
+    for (const b of document.querySelectorAll(NEIGHBOURS)) {
+      if (b === t || b.contains(t) || t.contains(b) || !b.getClientRects().length) continue;
+      const r = b.getBoundingClientRect();
+      if (r.left <= tr.left && r.right >= tr.right && r.top <= tr.top && r.bottom >= tr.bottom) continue;
+      if (r.right < tr.left - 30 || r.left > tr.right + 30 || r.bottom < tr.top - 30 || r.top > tr.bottom + 30) continue;
+      measured++;
+      const n = over(t, b);
+      if (n) findings.push(name(t) + ' über ' + name(b) + ': ' + n + ' Punkte');
+    }
+  }
+  return { targets: targets.length, measured, findings: [...new Set(findings)] };
+})()`;
+
+for (const density of ['normal', 'compact'])
+  test(`Keine Trefffläche reicht über einen Nachbarn [${density}]`, async () => {
+    const findings = [];
+    let measured = 0;
+    for (const page of PAGES) {
+      await open(page, { density });
+      const r = await browser.evaluate(SWEEP);
+      measured += r.measured;
+      findings.push(...r.findings.map((f) => `${page}: ${f}`));
+    }
+    assert.ok(measured > 100, `nur ${measured} Nachbarpaare gemessen`);
+    assert.deepEqual(findings, []);
+  });
+
+// Review !2588, der kritische Fall: der Entfernen-Knopf im Chip. Seine Fläche bleibt in der Pille; ein Tipp auf den
+// Text oder ins Feld daneben entfernt den Wert nicht.
+for (const dir of ['ltr', 'rtl'])
+  test(`Auswahlfeld [${dir}]: die Fläche des Entfernen-Knopfs bleibt im Chip`, async () => {
+    await open('/src/components/select/select.spec.html', { dir });
+    const m = await browser.evaluate(`(() => {
+      const { hits, over } = window.__touch;
+      const chip = document.querySelector('.tl-select__chip');
+      chip.scrollIntoView({ block: 'center' });
+      const x = chip.querySelector('[aria-label$="entfernen"]'), label = chip.querySelector('.tl-pill__label');
+      const field = chip.closest('.tl-select'), c = chip.getBoundingClientRect(), xr = x.getBoundingClientRect();
+      // Rund um die Pille, 12 px weit: kein Punkt trifft den Knopf.
+      let aussen = 0;
+      for (let px = c.left - 12 + 0.5; px < c.right + 12; px++) for (let py = c.top - 12 + 0.5; py < c.bottom + 12; py++)
+        if ((px < c.left - 1 || px > c.right + 1 || py < c.top - 1 || py > c.bottom + 1) && hits(x, px, py)) aussen++;
+      return { label: over(x, label), aussen, mitte: hits(x, (xr.left + xr.right) / 2, (xr.top + xr.bottom) / 2) };
+    })()`);
+    assert.ok(m.mitte, 'der Knopf selbst trifft');
+    assert.equal(m.label, 0, `${m.label} Punkte der Beschriftung entfernen den Wert`);
+    assert.equal(m.aussen, 0, `${m.aussen} Punkte neben der Pille entfernen den Wert`);
+  });
+
+// Im Baum: der Auf-/Zuklapper reicht nicht in die Beschriftung und nicht in die Nachbarzeile, in beiden Dichten und
+// Richtungen; nach außen (Blockrichtung bis zum Zeilenrand) bleibt er größer als sein Knopf.
+for (const density of ['normal', 'compact'])
+  for (const dir of ['ltr', 'rtl'])
+    test(`Baum [${density}, ${dir}]: der Auf-/Zuklapper reicht nicht in Beschriftung und Nachbarzeile`, async () => {
+      await open('/src/components/tree/tree.spec.html', { density, dir });
+      const m = await browser.evaluate(`(() => {
+        const { over, reach } = window.__touch;
+        const toggles = [...document.querySelectorAll('#tree .tl-tree__node > .tl-toggle')];
+        toggles[0].scrollIntoView({ block: 'center' });
+        const nodes = [...document.querySelectorAll('#tree .tl-tree__node')];
+        let label = 0, zeile = 0;
+        for (const t of toggles) {
+          label += over(t, t.parentElement.querySelector('.tl-tree__content'));
+          for (const n of nodes) if (n !== t.parentElement) zeile += over(t, n);
+        }
+        const t = toggles[0], row = t.parentElement.getBoundingClientRect(), r = t.getBoundingClientRect();
+        return { label, zeile, reach: reach(t), slack: Math.floor((row.height - r.height) / 2) };
+      })()`);
+      assert.equal(m.label, 0, `${m.label} Punkte der Beschriftung klappen auf`);
+      assert.equal(m.zeile, 0, `${m.zeile} Punkte einer Nachbarzeile klappen auf`);
+      assert.ok(m.reach.top >= m.slack - 1 && m.reach.bottom >= m.slack - 1, `Fläche oben/unten ${m.reach.top}/${m.reach.bottom} statt ${m.slack}`);
+    });
+
+// Im Dialogkopf: Maximieren und Schließen überlappen nicht, in keiner Richtung; Schließen reicht nach unten bis an den
+// Rand des Kopfs, nach oben über sich hinaus (am oberen Rand des Dialogs liegt darüber der Griff der Größe).
+for (const dir of ['ltr', 'rtl'])
+  test(`Dialogkopf [${dir}]: Maximieren und Schließen überlappen nicht`, async () => {
+    await open('/src/components/dialog/dialog.spec.html', { dir });
+    const m = await browser.evaluate(`(() => {
+      const { over, reach } = window.__touch;
+      const max = document.querySelector('.tl-titlebar > [aria-label="Maximieren"]'), close = max.nextElementSibling;
+      max.scrollIntoView({ block: 'center' });
+      const bar = max.parentElement.getBoundingClientRect(), r = close.getBoundingClientRect();
+      return { a: over(close, max), b: over(max, close), reach: reach(close), oben: Math.round(r.top - bar.top), unten: Math.round(bar.bottom - r.bottom) };
+    })()`);
+    assert.equal(m.a, 0, `${m.a} Punkte von Maximieren schließen`);
+    assert.equal(m.b, 0, `${m.b} Punkte von Schließen maximieren`);
+    assert.ok(m.reach.top >= 1 && m.reach.top <= m.oben + 1 && Math.abs(m.reach.bottom - m.unten) <= 1,
+      `Schließen reicht ${m.reach.top}/${m.reach.bottom} über sich hinaus statt bis an den Kopf (${m.oben}/${m.unten})`);
+  });
+
+// Die Spaltenwahl über dem Ende des Kopfes wächst nicht zu ihrem Anfang, wo der Griff der Breite der letzten Spalte liegt
+// — im Specimen (der Knopf trägt tl-table__columns) und im Streifen der Engine (div.tl-table__columns > Knopf).
+for (const dir of ['ltr', 'rtl'])
+  for (const engine of [false, true])
+    test(`Tabelle [${dir}${engine ? ', Streifen der Engine' : ''}]: die Spaltenwahl wächst nicht in den Kopf`, async () => {
+      await open('/src/components/table/table.spec.html', { dir });
+      const m = await browser.evaluate(`(() => {
+        const { reach } = window.__touch;
+        let gear = [...document.querySelectorAll('.tl-table__frame > .tl-table__columns')].at(-1);
+        if (${engine}) {
+          const strip = document.createElement('div');
+          strip.className = 'tl-table__columns';
+          gear.replaceWith(strip);
+          gear.classList.remove('tl-table__columns');
+          strip.append(gear);
+        }
+        gear.scrollIntoView({ block: 'center' });
+        const r = reach(gear);
+        return { start: document.documentElement.dir === 'rtl' ? r.right : r.left, r };
+      })()`);
+      assert.ok(m.start <= 1, `die Spaltenwahl reicht ${m.start} px in den Kopf (${JSON.stringify(m.r)})`);
+    });
+
+// Review !2588, Punkt 2: die Scrollknöpfe der Reiterleiste liegen von rechts nach links an den gespiegelten Enden, der
+// Chevron zeigt dorthin, wohin der Knopf scrollt.
+test('Reiterleiste von rechts nach links: der Knopf des Anfangs liegt rechts, gespiegelt', async () => {
+  await open('/src/components/tabs/tabs.spec.html', { dir: 'rtl' });
+  const m = await browser.evaluate(`(async () => {
+    const list = [...document.querySelectorAll('.tl-tabs__list')].find((l) => l.scrollWidth > l.clientWidth + 1);
+    const strip = list.parentElement;
+    strip.scrollIntoView({ block: 'center' });
+    list.scrollLeft = -(list.scrollWidth - list.clientWidth);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const start = strip.querySelector('[data-tl-edge="start"]'), end = strip.querySelector('[data-tl-edge="end"]');
+    const s = strip.getBoundingClientRect(), b = start.getBoundingClientRect();
+    return { startHidden: start.hidden, endHidden: end.hidden, rechts: s.right - b.right, links: b.left - s.left,
+      scale: getComputedStyle(start.querySelector('.tl-icon-sm')).scale };
+  })()`);
+  assert.equal(m.startHidden, false, 'am Ende der Reiter fehlt der Knopf des Anfangs');
+  assert.equal(m.endHidden, true, 'am Ende der Reiter steht der Knopf des Endes');
+  assert.ok(m.rechts < m.links, `der Knopf des Anfangs liegt links (${m.links} px vom linken, ${m.rechts} px vom rechten Rand)`);
+  assert.equal(m.scale, '-1 1');
+});

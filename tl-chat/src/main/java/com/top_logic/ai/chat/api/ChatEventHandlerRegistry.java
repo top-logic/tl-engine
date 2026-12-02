@@ -255,8 +255,8 @@ public final class ChatEventHandlerRegistry {
 	 *
 	 * <p>
 	 * What a run asks its user belongs to the account, so several windows can be showing the same
-	 * pending approval. When one of them answers, the others have to be told; they have no run of
-	 * their own to hear it from. The answering window is excluded because it already knows.
+	 * pending approval. When it is answered - in one of them, in another channel or on another node -
+	 * the windows have to be told; most of them have no run of their own to hear it from.
 	 * </p>
 	 *
 	 * <p>

@@ -16,6 +16,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
+import com.top_logic.ai.core.execution.RunStops;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.conditional.CommandStep;
@@ -23,6 +24,7 @@ import com.top_logic.tool.boundsec.conditional.Failure;
 import com.top_logic.tool.boundsec.conditional.PreconditionCommandHandler;
 import com.top_logic.tool.boundsec.conditional.Success;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.TLContext;
 
 /**
  * Requests cancellation of the selected {@link AgentExecution}.
@@ -32,6 +34,12 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * to be written by the agent execution store, which runs on the store's writer thread and re-reads
  * the run's status at the head revision first, so a run that is concurrently finishing on another
  * cluster node is seen correctly. A plain UI transaction bypasses both.
+ * </p>
+ *
+ * <p>
+ * The button is shown to the accounts of the command group of the command. The account stops the
+ * run only by the rule of every other channel that stops a run; else the command is disabled with
+ * the reason.
  * </p>
  *
  * <p>
@@ -87,6 +95,11 @@ public class RequestCancelCommand extends PreconditionCommandHandler {
 		}
 		if (Boolean.TRUE.equals(execution.getCancelRequested())) {
 			return new Failure(I18NConstants.REQUEST_CANCEL_DISABLED_PENDING);
+		}
+		// The command group of the command decides whether the button is shown; whether this
+		// account may stop the run is the rule of every channel.
+		if (!RunStops.mayStop(TLContext.currentUser(), execution)) {
+			return new Failure(I18NConstants.REQUEST_CANCEL_DISABLED_NOT_ALLOWED);
 		}
 		return Success.toSuccess(context -> {
 			if (AgentExecutionStore.getInstance().requestCancel(execution)) {

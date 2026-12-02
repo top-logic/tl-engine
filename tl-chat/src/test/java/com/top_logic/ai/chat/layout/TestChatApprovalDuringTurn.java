@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -44,6 +45,11 @@ import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.interaction.Answer;
+import com.top_logic.ai.core.interaction.Interactions;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
@@ -109,7 +115,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		_chat.setApprovalMode(ApprovalMode.MANUAL);
 		AgentEventListener answersAtOnce = event -> {
 			if (event instanceof AgentEvent.ApprovalRequired required) {
-				_store.resolve(required.approvalRequestId(), "APPROVED");
+				assertTrue(Interactions.answer(required.approvalRequestId(), account, new Answer.Approve()));
 			}
 		};
 
@@ -131,7 +137,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 					// The person switches the chat to auto-approve at the first card; the browser
 					// then answers that card for them, and leaves.
 					_chat.setApprovalMode(ApprovalMode.AUTO_APPROVE);
-					_store.resolve(required.approvalRequestId(), "APPROVED");
+					Interactions.answer(required.approvalRequestId(), account, new Answer.Approve());
 				}
 			}
 		};
@@ -154,7 +160,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 				}
 				if (_store.isPending(required.approvalRequestId())) {
 					asked.add(required.toolCallId());
-					_store.resolve(required.approvalRequestId(), "APPROVED");
+					Interactions.answer(required.approvalRequestId(), account, new Answer.Approve());
 				}
 			}
 		};
@@ -163,6 +169,25 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 
 		assertEquals(StopReason.COMPLETE, result.stopReason());
 		assertEquals("Every write after the switch is asked.", List.of("call-1", "call-2"), asked);
+	}
+
+	/**
+	 * An approval "for this conversation" approves the tool of the request in the run's own chat, on
+	 * the run's thread, before the call runs: the chat's next runs are given the set, whichever window
+	 * or channel answered (#30609).
+	 */
+	public void testAnApprovalForTheConversationIsKeptInTheRunsChat() throws Exception {
+		_chat.setApprovalMode(ApprovalMode.MANUAL);
+		AgentEventListener approvesForTheConversation = event -> {
+			if (event instanceof AgentEvent.ApprovalRequired required) {
+				Interactions.answer(required.approvalRequestId(), account, new Answer.ApproveForConversation());
+			}
+		};
+
+		AgentResult result = runWrites(1, approvesForTheConversation);
+
+		assertEquals(StopReason.COMPLETE, result.stopReason());
+		assertEquals(Set.of(WriteTool.NAME), _chat.approvedTools());
 	}
 
 	/**
@@ -184,6 +209,11 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 			ChatProcessor.buildToolContext(_store, new TaskProgressTracker(), _chat, null, new CancellationToken())
 				.approval();
 		ToolContext context = new ToolContext(asksForWrites(), approval);
+		// A recorded run of the account: the approval is asked through the stored request.
+		AgentExecutionStore executions = AgentExecutionStore.getInstance();
+		AgentSession session = executions.createSession(SessionKind.CHAT, account, "approval-during-turn");
+		context.executionHandle().set(executions.beginExecution(session, "run-" + System.nanoTime(), "worker",
+			null, null, null));
 		AgentLoop loop = new AgentLoop(new AgentParams(MODEL, "You write.", 10,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), writesThenAnswers(writes), catalog);
 
@@ -195,7 +225,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 			List<String> waiting = new ArrayList<>();
 			for (PendingApproval pending : _store.getPendingApprovals()) {
 				waiting.add(pending.request().toolCallId());
-				_store.resolve(pending.id(), "REJECTED");
+				UserInteractionStore.completeWait(pending.id(), "REJECTED", null);
 			}
 			fail("The run still waits for an approval nobody is going to give: " + waiting);
 			return null;
@@ -283,6 +313,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestChatApprovalDuringTurn.class),
 				ModelService.Module.INSTANCE,
+				AgentExecutionStore.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE));
 	}
 }

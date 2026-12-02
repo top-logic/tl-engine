@@ -6,9 +6,7 @@
 package com.top_logic.layout.view;
 
 import java.io.IOException;
-import java.security.SecureRandom;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -24,11 +22,13 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.thread.ThreadLocalBinding;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.FaviconTag;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -59,6 +59,8 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
+import com.top_logic.layout.react.window.WindowName;
+import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.ActingPerson;
@@ -77,17 +79,21 @@ import com.top_logic.util.TopLogicServlet;
  * </p>
  *
  * <p>
- * The servlet is mapped to {@code /view/*}. The URL structure is:
+ * The servlet is mapped to {@code /view/*}. The path below it is the address of the page, the
+ * window name of the browser tab travels in the query parameter {@link #WINDOW_PARAM}:
  * </p>
  * <ul>
- * <li>{@code /view/} - Serves the window-name bootstrap page</li>
- * <li>{@code /view/<windowName>/} - Renders the default view for the given tab</li>
- * <li>{@code /view/<windowName>/some.view.xml} - Renders a specific view for the given tab. Only
- * the default view and the views the application registers as {@link ViewConfig#getEntryPoints()}
- * can be named here; any other view file is answered with
+ * <li>A request without a valid {@link #WINDOW_PARAM} is answered with the window-name bootstrap
+ * page.</li>
+ * <li>{@code /view/?tl-window=<windowName>} - Renders the default view for the given tab</li>
+ * <li>{@code /view/<route>?tl-window=<windowName>} - Renders the default view and resolves the route
+ * inside it.</li>
+ * <li>{@code /view/some.view.xml?tl-window=<windowName>} - Renders a specific view for the given
+ * tab. Only the default view and the views the application registers as
+ * {@link ViewConfig#getEntryPoints()} can be named here; any other view file is answered with
  * {@link HttpServletResponse#SC_NOT_FOUND}.</li>
- * <li>{@code /view/<windowName>/some.view.xml/<route>} - Renders a specific view and resolves the
- * route inside it.</li>
+ * <li>{@code /view/some.view.xml/<route>?tl-window=<windowName>} - Renders a specific view and
+ * resolves the route inside it.</li>
  * </ul>
  *
  * <p>
@@ -110,9 +116,12 @@ import com.top_logic.util.TopLogicServlet;
  * <p>
  * <b>Tab identity:</b> Each browser tab is identified by a unique window name. The browser's
  * {@code window.name} property persists across page reloads (F5) but is empty in new or duplicated
- * tabs. On the first request without a window name, the servlet serves a small JavaScript bootstrap
- * page that checks or creates {@code window.name} and redirects to a URL that includes the window
- * name as the first path segment. This ensures that each tab gets its own independent subsession.
+ * tabs. On a request without a window name, the servlet serves a small JavaScript bootstrap page
+ * that checks or creates {@code window.name} and loads the same URL again with the window name
+ * added as the query parameter {@link #WINDOW_PARAM}. This ensures that each tab gets its own
+ * independent subsession. The window name is never part of the address the browser shows: the
+ * client removes the parameter from the address bar as soon as the page is loaded, so a link or a
+ * bookmark names the page alone.
  * </p>
  *
  * <p>
@@ -142,6 +151,12 @@ public class ViewServlet extends TopLogicServlet {
 
 	/** Separates the query string from the path of a URL. */
 	private static final char QUERY_START = '?';
+
+	/** Separates the parameters of a query string. */
+	private static final char QUERY_SEPARATOR = '&';
+
+	/** Separates the name of a query parameter from its value. */
+	private static final char QUERY_ASSIGN = '=';
 
 	/**
 	 * Attribute of the page body carrying the token of the rendered page, which the page reports
@@ -181,20 +196,20 @@ public class ViewServlet extends TopLogicServlet {
 	public static final String FORWARDED_VIEW_ATTRIBUTE = ViewServlet.class.getName() + ".forwardedView";
 
 	/**
-	 * The first character of every window name.
+	 * The query parameter carrying the window name of the browser tab a page is requested for.
 	 *
-	 * @see #extractWindowName(String)
+	 * <p>
+	 * The bootstrap page adds it to the URL it loads, and the client removes it from the address bar
+	 * right away. The name is reserved: no route may bind a query parameter of this name.
+	 * </p>
+	 *
+	 * <p>
+	 * Must match {@code WINDOW_PARAM} in {@code page-context.ts} of the React bridge.
+	 * </p>
+	 *
+	 * @see #windowName(String)
 	 */
-	private static final char WINDOW_NAME_PREFIX = 'v';
-
-	/**
-	 * The number of random bytes of a window name the server assigns, as many as the bootstrap page
-	 * draws for one.
-	 */
-	private static final int WINDOW_NAME_BYTES = 8;
-
-	/** The source of the window names the server assigns. */
-	private static final SecureRandom WINDOW_NAME_RANDOM = new SecureRandom();
+	public static final String WINDOW_PARAM = "tl-window";
 
 	/**
 	 * The view a request was forwarded to by
@@ -285,15 +300,6 @@ public class ViewServlet extends TopLogicServlet {
 		return (ForwardedView) request.getAttribute(FORWARDED_VIEW_ATTRIBUTE);
 	}
 
-	/**
-	 * A fresh window name, in the form the bootstrap page creates one.
-	 */
-	private static String newWindowName() {
-		byte[] random = new byte[WINDOW_NAME_BYTES];
-		WINDOW_NAME_RANDOM.nextBytes(random);
-		return WINDOW_NAME_PREFIX + HexFormat.of().formatHex(random);
-	}
-
 	@Override
 	protected boolean isCookieCheckRequired(HttpServletRequest request) {
 		// A forwarded request is answered with the page itself: the check's redirect would replace it.
@@ -314,9 +320,9 @@ public class ViewServlet extends TopLogicServlet {
 		if (forwarded != null) {
 			// The page is answered right away under the URL of the forwarding servlet, which cannot
 			// carry a window name: the page gets a window of its own.
-			windowName = newWindowName();
+			windowName = WindowName.create();
 		} else {
-			windowName = extractWindowName(request.getPathInfo());
+			windowName = windowName(request.getParameter(WINDOW_PARAM));
 			if (windowName == null) {
 				writeBootstrapPage(request, response);
 				return;
@@ -356,7 +362,7 @@ public class ViewServlet extends TopLogicServlet {
 			// Not sendError(): the container would answer with its error page instead of the view.
 			response.setStatus(forwarded.status());
 		} else {
-			address = requestedAddress(request, windowName);
+			address = requestedAddress(request);
 		}
 
 		// Rendering the page attaches the window's tree, and that changes the display like any
@@ -390,25 +396,16 @@ public class ViewServlet extends TopLogicServlet {
 	 * The address of the page the given request asks for: the one its URL names, or the start page
 	 * of the user where it names none.
 	 *
-	 * @param windowName
-	 *        The window name occupying the first segment of the path.
-	 * @return The address - see {@link #extractAddress(String, String)}; {@code null} where neither
-	 *         the URL nor the user name a page.
+	 * @return The address - see {@link #pageAddress(String, String)}; {@code null} where neither the
+	 *         URL nor the user name a page.
 	 */
-	private static String requestedAddress(HttpServletRequest request, String windowName) {
-		String address = extractAddress(rawPathInfo(request), windowName);
+	private static String requestedAddress(HttpServletRequest request) {
+		String address = pageAddress(rawPathInfo(request), request.getQueryString());
 		if (address == null) {
 			// Entered without naming a page, so the user's own choice of where to begin applies.
 			// A URL that does name one - a route, or the view file of an entry point - asks for that
 			// page and is never overridden.
 			return startPage();
-		}
-		String query = request.getQueryString();
-		if (query != null && !query.isEmpty()) {
-			// The query belongs to the route: it carries the values that refine what the named page
-			// shows - a filter term, a sorting - and the display takes them up together with the
-			// path. Raw, because a query travels percent-encoded and the routing decodes it.
-			return address + QUERY_START + query;
 		}
 		return address;
 	}
@@ -614,6 +611,25 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
+	 * The title the pages of the given window are named after, following the label of the
+	 * displayed page in the title of the browser tab.
+	 *
+	 * <p>
+	 * A window opened with a {@link WindowOptions#getTitle() title} of its own - a help window, a
+	 * tool side-window - is that title; any other window is the application.
+	 * </p>
+	 */
+	private static ResKey applicationTitle(ReactContext context) {
+		ReactWindowRegistry registry = context.getWindowRegistry();
+		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
+		String title = window == null ? null : window.getOptions().getTitle();
+		if (StringServices.isEmpty(title)) {
+			return com.top_logic.layout.I18NConstants.APPLICATION_TITLE;
+		}
+		return ResKey.text(title);
+	}
+
+	/**
 	 * Creates the window-level snackbar that renders error and info notifications in windows whose
 	 * view does not embed an app shell (which carries its own snackbar), e.g. tool side-windows.
 	 */
@@ -741,72 +757,91 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Extracts the window name from the first path segment.
+	 * The window name the given value of the query parameter {@link #WINDOW_PARAM} names.
 	 *
 	 * <p>
-	 * Window names start with {@code v} followed by alphanumeric characters (generated client-side).
-	 * If the first path segment contains a dot, it is interpreted as a view file name rather than a
-	 * window name.
+	 * Only a name of the form the window names are created in is one, see {@link WindowName}.
 	 * </p>
 	 *
-	 * @return the window name, or {@code null} if no valid window name is present.
+	 * @param parameter
+	 *        The value of {@link #WINDOW_PARAM}, {@code null} for a request without the parameter.
+	 * @return The window name, or {@code null} where the value is no window name.
 	 */
-	private String extractWindowName(String pathInfo) {
-		if (pathInfo == null || pathInfo.length() <= 1) {
+	public static String windowName(String parameter) {
+		if (!WindowName.isValid(parameter)) {
 			return null;
 		}
-		// Remove leading slash.
-		String path = pathInfo.substring(1);
-		int slashIdx = path.indexOf('/');
-		String firstSegment = slashIdx >= 0 ? path.substring(0, slashIdx) : path;
-
-		if (firstSegment.isEmpty() || firstSegment.indexOf('.') >= 0) {
-			// Contains a dot -> view file name, not a window name.
-			return null;
-		}
-		if (firstSegment.charAt(0) != WINDOW_NAME_PREFIX) {
-			// Window names start with 'v'.
-			return null;
-		}
-
-		return firstSegment;
+		return parameter;
 	}
 
 	/**
-	 * Extracts the address of the requested page from the URL: everything after the window name
-	 * segment.
+	 * The address of the page a URL names: its path below the servlet, followed by its query
+	 * without the {@link #WINDOW_PARAM}.
 	 *
 	 * <p>
-	 * For URL {@code /v1a2b3c/property/42}, returns {@code "property/42"}, for
-	 * {@code /v1a2b3c/demo/x.view.xml/property/42} {@code "demo/x.view.xml/property/42"} - the form in
-	 * which the client shows the URL, and which {@link PageAddress#parse(String)} splits into the
-	 * view file and the route inside it. A URL naming a view file names a page, even with an empty
-	 * route: it asks for the view it names rather than for the page the user last chose.
+	 * For the path {@code /property/42}, returns {@code "property/42"}, for
+	 * {@code /demo/x.view.xml/property/42} {@code "demo/x.view.xml/property/42"} - the form in which
+	 * the client shows the URL, and which {@link PageAddress#parse(String)} splits into the view file
+	 * and the route inside it. A URL naming a view file names a page, even with an empty route: it
+	 * asks for the view it names rather than for the page the user last chose.
+	 * </p>
+	 *
+	 * <p>
+	 * The query belongs to the route: it carries the values that refine what the named page shows -
+	 * a filter term, a sorting - and the display takes them up together with the path. It stays raw,
+	 * because a query travels percent-encoded and the routing decodes it.
 	 * </p>
 	 *
 	 * @param pathInfo
 	 *        The path below the servlet, with its segments percent-encoded - see
-	 *        {@link #rawPathInfo(HttpServletRequest)}.
-	 * @param windowName
-	 *        The window name occupying the first segment.
+	 *        {@link #rawPathInfo(HttpServletRequest)}; {@code null} for none.
+	 * @param query
+	 *        The raw query string of the URL, {@code null} for none.
 	 * @return The address without leading slash, or {@code null} where the URL names no page at all.
 	 */
-	private static String extractAddress(String pathInfo, String windowName) {
-		if (pathInfo == null || windowName == null) {
+	public static String pageAddress(String pathInfo, String query) {
+		if (pathInfo == null) {
 			return null;
 		}
-		String normalized = pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo;
-		if (!normalized.startsWith(windowName)) {
+		String address = pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo;
+		if (address.isEmpty()) {
 			return null;
 		}
-		String afterWindow = normalized.substring(windowName.length());
-		if (afterWindow.startsWith("/")) {
-			afterWindow = afterWindow.substring(1);
+		String routeQuery = withoutWindowParam(query);
+		if (routeQuery.isEmpty()) {
+			return address;
 		}
-		if (afterWindow.isEmpty()) {
-			return null;
+		return address + QUERY_START + routeQuery;
+	}
+
+	/**
+	 * The given raw query string without the parameter {@link #WINDOW_PARAM}, which names the
+	 * browser tab rather than something of the page.
+	 *
+	 * @param query
+	 *        The raw query string, {@code null} for none.
+	 * @return The remaining parameters in their order and raw form; empty for none.
+	 */
+	private static String withoutWindowParam(String query) {
+		if (query == null || query.isEmpty()) {
+			return "";
 		}
-		return afterWindow;
+		StringBuilder result = new StringBuilder();
+		for (String parameter : query.split(String.valueOf(QUERY_SEPARATOR))) {
+			if (parameter.isEmpty()) {
+				continue;
+			}
+			int nameEnd = parameter.indexOf(QUERY_ASSIGN);
+			String name = nameEnd < 0 ? parameter : parameter.substring(0, nameEnd);
+			if (name.equals(WINDOW_PARAM)) {
+				continue;
+			}
+			if (result.length() > 0) {
+				result.append(QUERY_SEPARATOR);
+			}
+			result.append(parameter);
+		}
+		return result.toString();
 	}
 
 	/**
@@ -958,7 +993,7 @@ public class ViewServlet extends TopLogicServlet {
 			routeManager.adoptUrl(requestedRoute);
 		}
 
-		routeManager.setApplicationTitle(com.top_logic.layout.I18NConstants.APPLICATION_TITLE);
+		routeManager.setApplicationTitle(applicationTitle(context));
 		if (fixedUrl) {
 			routeManager.setUrlChangeHandler(null);
 		} else {
@@ -1005,9 +1040,9 @@ public class ViewServlet extends TopLogicServlet {
 	 * Resolves the view a request displays from its path info.
 	 *
 	 * <p>
-	 * Skips the first path segment (window name) and uses the rest as the view file name. A
-	 * remainder that does not name a view file is a route path handled by the
-	 * {@link RouteManager}, so the default view is loaded and the route resolved inside it.
+	 * A path that starts with a view file names that view. A path that does not name a view file is
+	 * a route path handled by the {@link RouteManager}, so the default view is loaded and the route
+	 * resolved inside it.
 	 * </p>
 	 *
 	 * <p>
@@ -1029,8 +1064,8 @@ public class ViewServlet extends TopLogicServlet {
 	 * @param config
 	 *        The application's view configuration, naming the views a URL may load.
 	 * @param pathInfo
-	 *        The path below the servlet, its first segment the window name, decoded as
-	 *        {@link HttpServletRequest#getPathInfo()} delivers it.
+	 *        The path below the servlet, decoded as {@link HttpServletRequest#getPathInfo()}
+	 *        delivers it; {@code null} for none.
 	 * @param anonymous
 	 *        Whether the session belongs to no account.
 	 * @return What the request displays - see {@link ViewResolution}.
@@ -1065,23 +1100,21 @@ public class ViewServlet extends TopLogicServlet {
 	 * The view file the given path names, or {@code null} where it names none.
 	 *
 	 * <p>
-	 * The path after the window name names a view where it starts with a view file - see
+	 * The path names a view where it starts with a view file - see
 	 * {@link PageAddress#parse(String)}. Everything else is a route path handled by the
 	 * {@link RouteManager} inside the default view.
 	 * </p>
 	 *
 	 * @param pathInfo
-	 *        The path below the servlet, its first segment the window name, e.g.
-	 *        {@code /v1a2b3c/}, {@code /v1a2b3c/app.view.xml}, {@code /v1a2b3c/demo/x.view.xml/a/b}
-	 *        or {@code /v1a2b3c/config-editor}.
+	 *        The path below the servlet, e.g. {@code /}, {@code /app.view.xml},
+	 *        {@code /demo/x.view.xml/a/b} or {@code /config-editor}; {@code null} for none.
 	 */
 	private static String namedView(String pathInfo) {
-		String path = pathInfo.substring(1);
-		int slashIdx = path.indexOf(PATH_SEPARATOR);
-		if (slashIdx < 0) {
+		if (pathInfo == null) {
 			return null;
 		}
-		return PageAddress.parse(path.substring(slashIdx + 1)).viewFile();
+		String path = pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo;
+		return PageAddress.parse(path).viewFile();
 	}
 
 	/**
@@ -1103,8 +1136,7 @@ public class ViewServlet extends TopLogicServlet {
 	 * The page and the route inside it that an address of the view application names.
 	 *
 	 * <p>
-	 * An address is the part of a URL after {@link #ROOT_PATH} and the window name, as the client
-	 * shows it. It names a view where it starts with a view file: a path ending in
+	 * An address is the part of a URL after {@link #ROOT_PATH}, as the client shows it. It names a view where it starts with a view file: a path ending in
 	 * {@link #VIEW_FILE_SUFFIX}, followed by the end of the address, a {@link #PATH_SEPARATOR} and
 	 * the route inside the page, or the query. The view file may consist of several segments.
 	 * </p>
@@ -1190,21 +1222,25 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Serves a small HTML page that checks or creates the browser's {@code window.name} and
-	 * redirects to a URL containing the window name.
+	 * Serves a small HTML page that checks or creates the browser's {@code window.name} and loads
+	 * the requested URL again with the window name as the query parameter {@link #WINDOW_PARAM}.
 	 *
 	 * <p>
 	 * {@code window.name} persists across page reloads (F5) within the same tab, but is empty in
 	 * newly opened or duplicated tabs. This ensures that each tab gets a unique window name, while
-	 * reloads reuse the existing one.
+	 * reloads reuse the existing one. A {@code window.name} another page of the tab left behind is
+	 * taken over only where it has the {@link WindowName form of a window name}.
+	 * </p>
+	 *
+	 * <p>
+	 * The path, the other query parameters and the fragment of the URL are kept; a
+	 * {@link #WINDOW_PARAM} the URL carries already is replaced.
 	 * </p>
 	 */
 	private void writeBootstrapPage(HttpServletRequest request, HttpServletResponse response)
 			throws IOException {
 		response.setContentType("text/html");
 		response.setCharacterEncoding("UTF-8");
-
-		String basePath = request.getContextPath() + request.getServletPath();
 
 		TagWriter out = new TagWriter(response.getWriter());
 		out.writeContent(HTMLConstants.DOCTYPE_HTML);
@@ -1224,22 +1260,24 @@ public class ViewServlet extends TopLogicServlet {
 		out.beginScript();
 		out.writeScript("(function() {");
 		out.writeScript("var wn = window.name;");
-		out.writeScript("if (!wn || wn.charAt(0) !== 'v') {");
-		out.writeScript("var arr = new Uint8Array(8);");
+		out.writeScript("if (!new RegExp(");
+		out.writeJsString("^(?:" + WindowName.PATTERN.pattern() + ")$");
+		out.writeScript(").test(wn)) {");
+		out.writeScript("var arr = new Uint8Array(" + WindowName.BYTES + ");");
 		out.writeScript("crypto.getRandomValues(arr);");
-		out.writeScript("wn = 'v';");
+		out.writeScript("wn = ");
+		out.writeJsString(String.valueOf(WindowName.PREFIX));
+		out.writeScript(";");
 		out.writeScript("for (var i = 0; i < arr.length; i++) {");
 		out.writeScript("wn += arr[i].toString(16).padStart(2, '0');");
 		out.writeScript("}");
 		out.writeScript("window.name = wn;");
 		out.writeScript("}");
-		out.writeScript("var base = ");
-		out.writeJsString(basePath);
-		out.writeScript(";");
-		out.writeScript("var routePath = location.pathname.substring(base.length);");
-		out.writeScript("if (routePath.charAt(0) !== '/') routePath = '/' + routePath;");
-		out.writeScript("var suffix = location.search + location.hash;");
-		out.writeScript("window.location.replace(base + '/' + encodeURIComponent(wn) + routePath + suffix);");
+		out.writeScript("var params = new URLSearchParams(location.search);");
+		out.writeScript("params.set(");
+		out.writeJsString(WINDOW_PARAM);
+		out.writeScript(", wn);");
+		out.writeScript("window.location.replace(location.pathname + '?' + params.toString() + location.hash);");
 		out.writeScript("})();");
 		out.endScript();
 
@@ -1327,15 +1365,18 @@ public class ViewServlet extends TopLogicServlet {
 		// The theme switch, put into effect before the first paint: a page carrying no theme yet
 		// follows the operating system's appearance preference.
 		themes.writeThemeScript(out);
+		// viewport-fit=cover: on a phone with a notch, the page fills the whole screen instead of
+		// leaving empty strips beside it. The stylesheets of the design system keep the text and the
+		// controls out of the safe areas (env(safe-area-inset-*)).
 		out.beginBeginTag(HTMLConstants.META);
 		out.writeAttribute("name", "viewport");
-		out.writeAttribute("content", "width=device-width, initial-scale=1.0");
+		out.writeAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover");
 		out.endEmptyTag();
 		out.beginBeginTag(HTMLConstants.TITLE);
 		out.endBeginTag();
 		// The application title: the page title the display composes is sent once the route of the
 		// page is adopted.
-		out.writeText(Resources.getInstance().getString(com.top_logic.layout.I18NConstants.APPLICATION_TITLE));
+		out.writeText(Resources.getInstance().getString(applicationTitle(context)));
 		out.endTag(HTMLConstants.TITLE);
 		// The application icon: without it the browser asks for /favicon.ico, which an application
 		// at the root of the server does not have.

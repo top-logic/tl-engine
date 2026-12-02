@@ -17,15 +17,23 @@ package com.top_logic.ai.core.htmlpages.model;
 public class TlAiHtmlpagesFactory extends com.top_logic.element.meta.kbbased.AbstractElementFactory {
 
 	/**
-	 * Name of the structure <code>tl.ai.htmlpages</code> defined by {@link TlAiHtmlpagesFactory}.
+	 * Name of the module <code>tl.ai.htmlpages</code> defined by {@link TlAiHtmlpagesFactory}.
 	 */
-	public static final String TL_AI_HTMLPAGES_STRUCTURE = "tl.ai.htmlpages";
+	public static final String TL_AI_HTMLPAGES_MODULE = "tl.ai.htmlpages";
+
+	/**
+	 * Name of the structure <code>tl.ai.htmlpages</code> defined by {@link TlAiHtmlpagesFactory}.
+	 * 
+	 * @deprecated Use {@link #TL_AI_HTMLPAGES_MODULE}.
+	 */
+	@Deprecated
+	public static final String TL_AI_HTMLPAGES_STRUCTURE = TL_AI_HTMLPAGES_MODULE;
 
 	/**
 	 * Lookup {@link GeneratedHtmlPage} type.
 	 */
 	public static com.top_logic.model.TLClass getGeneratedHtmlPageType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_HTMLPAGES_STRUCTURE).getType(GeneratedHtmlPage.GENERATED_HTML_PAGE_TYPE);
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_HTMLPAGES_MODULE).getType(GeneratedHtmlPage.GENERATED_HTML_PAGE_TYPE);
 	}
 
 	/**
@@ -57,7 +65,7 @@ public class TlAiHtmlpagesFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
-	 * Name of type <code>GeneratedHtmlPage</code> in structure {@link #TL_AI_HTMLPAGES_STRUCTURE}.
+	 * Name of type <code>GeneratedHtmlPage</code> in module {@link #TL_AI_HTMLPAGES_MODULE}.
 	 * 
 	 * @deprecated Use {@link GeneratedHtmlPage#GENERATED_HTML_PAGE_TYPE}.
 	 */
@@ -66,8 +74,11 @@ public class TlAiHtmlpagesFactory extends com.top_logic.element.meta.kbbased.Abs
 
 	/**
 	 * Storage table name of {@link #GENERATED_HTML_PAGE_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.htmlpages.model.impl.GeneratedHtmlPageBase#TABLE_NAME}.
 	 */
-	public static final String KO_NAME_GENERATED_HTML_PAGE = "GeneratedHtmlPage";
+	@Deprecated
+	public static final String KO_NAME_GENERATED_HTML_PAGE = com.top_logic.ai.core.htmlpages.model.impl.GeneratedHtmlPageBase.TABLE_NAME;
 
 
 	/**
@@ -88,6 +99,6 @@ public class TlAiHtmlpagesFactory extends com.top_logic.element.meta.kbbased.Abs
 	 * The singleton instance of {@link TlAiHtmlpagesFactory}.
 	 */
 	public static TlAiHtmlpagesFactory getInstance() {
-		return (TlAiHtmlpagesFactory) com.top_logic.element.model.DynamicModelService.getFactoryFor(TL_AI_HTMLPAGES_STRUCTURE);
+		return (TlAiHtmlpagesFactory) com.top_logic.element.model.DynamicModelService.getFactoryFor(TL_AI_HTMLPAGES_MODULE);
 	}
 }

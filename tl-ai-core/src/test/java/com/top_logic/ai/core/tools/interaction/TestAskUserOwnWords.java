@@ -10,18 +10,34 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import junit.framework.TestCase;
+import junit.framework.Test;
+
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
+import com.top_logic.ai.core.interaction.Answer;
+import com.top_logic.ai.core.interaction.Interactions;
+import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * That a choice question of {@code askUser} takes an answer in the user's own words, and that the
  * agent gets it marked as such (#679).
  */
-public class TestAskUserOwnWords extends TestCase {
+public class TestAskUserOwnWords extends BasicTestCase {
+
+	private static Person anna;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		if (anna == null) {
+			anna = TestPerson.createPerson("anna-own-words");
+		}
+	}
 
 	private static final String OPTIONS = "[\"Monthly\", \"Quarterly\", \"Yearly\"]";
 
@@ -58,11 +74,12 @@ public class TestAskUserOwnWords extends TestCase {
 	 */
 	private String askAndAnswer(Boolean multiSelect, String picked, String ownWords) throws Exception {
 		UserInteractionStore store = new UserInteractionStore();
+		ToolContext context = RecordedAsking.contextOf(anna);
 		CompletableFuture<String> asking = new CompletableFuture<>();
 		Thread agent = new Thread(() -> {
 			try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
 				asking.complete(_tool.askUser("How often should the report run?", "Schedule", "choice",
-					OPTIONS, multiSelect, ToolContext.unrestricted()));
+					OPTIONS, multiSelect, context));
 			} catch (RuntimeException ex) {
 				asking.completeExceptionally(ex);
 			}
@@ -71,7 +88,7 @@ public class TestAskUserOwnWords extends TestCase {
 		agent.start();
 		try {
 			UserInteractionRequest pending = awaitPending(store);
-			store.resolve(pending.getId(), picked, ownWords);
+			assertTrue(Interactions.answer(pending.getId(), anna, new Answer.Reply(picked, ownWords)));
 			return asking.get(10, TimeUnit.SECONDS);
 		} finally {
 			agent.interrupt();
@@ -88,5 +105,10 @@ public class TestAskUserOwnWords extends TestCase {
 			Thread.sleep(20);
 		}
 		throw new TimeoutException("No question was registered within 10 s.");
+	}
+
+	/** The suite, on a knowledge base with persons and the execution store. */
+	public static Test suite() {
+		return RecordedAsking.suite(TestAskUserOwnWords.class);
 	}
 }

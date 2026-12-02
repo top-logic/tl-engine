@@ -13,8 +13,11 @@ import java.util.concurrent.TimeUnit;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.execution.AgentExecutionStore.RunSignals;
+import com.top_logic.ai.core.execution.AgentExecutionStore.StoredAnswer;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 
 /**
@@ -52,9 +55,18 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
  * </p>
  *
  * <p>
- * {@link AgentRunner} attaches one observer to each run it starts, and
- * {@code com.top_logic.ai.chat.backend.BackendRun} one to each chat run of an external backend.
- * Both close it with the run.
+ * The same read brings the answers that a person gave on another node: the answer is stored in the
+ * {@link com.top_logic.ai.core.execution.model.InteractionRequest} of a request the run waits for,
+ * and the observer hands the stored resolution to the wait of this node
+ * ({@link UserInteractionStore#completeWait(String, String, String)}). An answer given on this node
+ * reaches the wait at once and is not read here.
+ * </p>
+ *
+ * <p>
+ * {@link AgentRunner} attaches one observer to each run it starts,
+ * {@link com.top_logic.ai.core.tools.interaction.DelegationTool} one to the execution of each
+ * synchronous delegate, and {@code com.top_logic.ai.chat.backend.BackendRun} one to each chat run of
+ * an external backend. Each closes it with the run.
  * </p>
  */
 public final class CancelSignalObserver implements AgentEventListener, AutoCloseable {
@@ -75,10 +87,10 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 	private ScheduledFuture<?> _pollTask;
 
 	/**
-	 * The marker read that the last tick queued, until a tick takes its result. Only the ticks of
+	 * The read that the last tick queued, until a tick takes its result. Only the ticks of
 	 * {@link #_pollTask} set it, and they never overlap; {@link #close()} cancels it.
 	 */
-	private volatile Future<Boolean> _queuedRead;
+	private volatile Future<RunSignals> _queuedRead;
 
 	/**
 	 * Creates a {@link CancelSignalObserver}.
@@ -119,7 +131,7 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 	public void close() {
 		stopPolling();
 		// A read still queued on the writer is of no use any more.
-		Future<Boolean> read = _queuedRead;
+		Future<RunSignals> read = _queuedRead;
 		if (read != null) {
 			read.cancel(false);
 		}
@@ -190,7 +202,7 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 		if (execution == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return;
 		}
-		Future<Boolean> read = _queuedRead;
+		Future<RunSignals> read = _queuedRead;
 		if (read != null && !read.isDone()) {
 			return;
 		}
@@ -201,11 +213,17 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 		}
 		try {
 			// A read that is done: get() does not wait.
-			if (read != null && read.get().booleanValue()) {
-				cancelRun();
-				return;
+			RunSignals signals = read == null ? null : read.get();
+			if (signals != null) {
+				if (signals.cancelRequested()) {
+					cancelRun();
+					return;
+				}
+				for (StoredAnswer answer : signals.answers()) {
+					UserInteractionStore.completeWait(answer.requestId(), answer.resolution(), null);
+				}
 			}
-			_queuedRead = AgentExecutionStore.getInstance().readCancelMarker(execution);
+			_queuedRead = AgentExecutionStore.getInstance().readRunSignals(execution);
 		} catch (ExecutionException ex) {
 			warnReadFailed(ex.getCause());
 		} catch (InterruptedException ex) {

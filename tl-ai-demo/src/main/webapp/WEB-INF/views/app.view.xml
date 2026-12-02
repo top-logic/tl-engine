@@ -168,6 +168,33 @@
 							/>
 						</view-ref>
 					</nav-item>
+
+					<!--
+						What agent runs ask this person and wait for, from every channel: the list of
+						tl-ai-core. The test connector below plays another chat system, whose runs ask
+						here.
+					-->
+					<nav-item id="waitingRequests"
+						icon="css:bi bi-hourglass-split"
+					>
+						<label>
+							<en>Waiting requests</en>
+							<de>Wartende Anfragen</de>
+						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
+						<view-ref view="tl-ai-core/waiting-requests.view.xml"/>
+					</nav-item>
+
+					<nav-item id="testConnector"
+						icon="css:bi bi-plug"
+					>
+						<label>
+							<en>Test connector</en>
+							<de>Testkonnektor</de>
+						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
+						<view-ref view="tl-ai-demo/connector/test-connector.view.xml"/>
+					</nav-item>
 				</section>
 			</sidebar>
 		</content>

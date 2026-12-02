@@ -67,8 +67,11 @@ public class TestResponsiblePersonOptions extends BasicTestCase {
 		assertTrue("A person is offered: " + ofRobot, ofRobot.contains(anna));
 		assertFalse("Another agent account is offered: " + ofRobot, ofRobot.contains(otherRobot));
 		assertFalse("The account itself is offered: " + ofRobot, ofRobot.contains(robot));
-		assertFalse("The anonymous account is offered: " + ofRobot,
-			ofRobot.contains(PersonManager.getManager().getAnonymous()));
+		// The person manager creates the anonymous account when it starts. Without it, the check
+		// below passes for no reason.
+		Person anonymous = PersonManager.getManager().getAnonymous();
+		assertNotNull("No anonymous account.", anonymous);
+		assertFalse("The anonymous account is offered: " + ofRobot, ofRobot.contains(anonymous));
 
 		List<?> ofAnna = options(anna);
 		assertFalse("The account itself is offered: " + ofAnna, ofAnna.contains(anna));

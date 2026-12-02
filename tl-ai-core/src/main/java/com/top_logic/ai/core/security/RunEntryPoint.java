@@ -42,6 +42,14 @@ public enum RunEntryPoint {
 	 * A run the product started on the user's behalf, which the user neither asked for nor can
 	 * choose - the chat's prompt improver is the case this exists for.
 	 */
-	INTERNAL;
+	INTERNAL,
+
+	/**
+	 * A run that a connector of the application started for a person whom its channel proved for
+	 * this message - from a view of the application, or from another chat system
+	 * ({@link com.top_logic.ai.core.connector.ConnectorRun}). The person answers what the run asks,
+	 * so it is not a background run.
+	 */
+	CONNECTOR;
 
 }

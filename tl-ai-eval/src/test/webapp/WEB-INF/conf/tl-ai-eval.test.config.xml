@@ -133,6 +133,15 @@ Answer in one short sentence when you are done.]]></system-prompt>
 							<tool name="subagent.wait_for_subagent"/>
 						</tools>
 					</agent>
+					<agent name="Eval_Connector"
+						description="Asks its person and writes with an approval, for TestConnectorRun."
+					>
+						<system-prompt><![CDATA[Ask when the request is not clear. Make the change you were asked for with changeData, and answer in one short sentence.]]></system-prompt>
+						<tools>
+							<tool name="user-interaction.askUser"/>
+							<tool name="script-exec.changeData"/>
+						</tools>
+					</agent>
 					<agent name="Eval_Facts"
 						description="States a fact that calls a tool off the background allowlist, for TestNestedRunCeiling."
 					>

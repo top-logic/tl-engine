@@ -6,6 +6,7 @@
 package com.top_logic.ai.demo;
 
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -14,11 +15,16 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.CredentialScope;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
 
 /**
  * The ceiling on a run that has nobody to answer an approval prompt, and the two other things that
@@ -117,6 +123,25 @@ public class SecDemoBackgroundAccessTest extends SecDemoPersonaTest {
 		assertTrue("The foreground administrator run is not.",
 			TopLogicSecurityContext.forRun(administrator, false)
 				.hasToolPermission(tool(CLASSIFIED_WRITE_SCRIPT_TOOL)));
+	}
+
+	/**
+	 * A scheduled run is still bounded by the allowlist: it has no credential of an external client,
+	 * whose tool groups would replace the allowlist at the MCP and A2A endpoints.
+	 */
+	public void testAScheduledRunIsBoundedByTheAllowlist() {
+		Person administrator = anyAdministrator();
+		SecurityContext scheduled =
+			RunSecurity.contextFor(new RunPrincipal(administrator, RunEntryPoint.SCHEDULED, "task:TestTask", true));
+
+		String reason = scheduled.toolDenialReason(tool(CLASSIFIED_WRITE_SCRIPT_TOOL));
+		assertNotNull("A scheduled run must not reach a data.write tool off the allowlist.", reason);
+		assertTrue("The refusal names the allowlist: " + reason, reason.contains("background allowlist"));
+
+		SecurityContext client = RunSecurity.contextFor(new RunPrincipal(administrator, RunEntryPoint.MCP, "mcp",
+			true, null, null, CredentialScope.of(Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE))));
+		assertNull("A client whose credential grants data.write reaches the same tool.",
+			client.toolDenialReason(tool(CLASSIFIED_WRITE_SCRIPT_TOOL)));
 	}
 
 	/**

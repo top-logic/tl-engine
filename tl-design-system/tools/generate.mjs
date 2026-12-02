@@ -88,9 +88,57 @@ ${roleFills(T, R).map(([rolle, farbe]) => `${rolle}=${farbe}`).join('\n')}
 `;
 }
 
+// Trefffläche für Finger (Ticket 30630): ein kleines Bedienelement einer Komponente (Icon-Knopf, Sortierknopf, Glied
+// eines Brotkrumenpfads) bekommt seine Fläche über den Marker-Kommentar `/* @tl-touch-target: <selektor> */`, und hier
+// entstehen aus touchTarget() die Regeln in TOUCH_MEDIA — die Rechnung steht nur hier, nicht in jeder Komponente, und
+// dieselbe Regel trägt die Klasse tl-touch-target in base.css. Ein Element, das sein ::after schon selbst zeichnet,
+// nennt `::before` hinter dem Selektor: `/* @tl-touch-target: <selektor> ::before */`. Liegt das Element in einem
+// Behälter, dessen Rand die Fläche nicht überschreiten darf (der Entfernen-Knopf im Chip, der Knopf in einer Leiste
+// über dem Inhalt), nennt `within` den Abstand zu diesem Rand: `/* @tl-touch-target: <selektor> within <maß>… */`. Die
+// Fläche reicht dann nicht weiter; `0` gibt ihr auf dieser Seite keine Vergrößerung, `none` lässt die Seite frei. Ein
+// bis vier Maße wie bei `inset`, aber logisch: Blockanfang, Inline-Ende, Blockende, Inline-Anfang. `100%` in einem Maß
+// ist die Größe des Elements auf dessen Achse: `calc((var(--tl-size-bar) - 100%) / 2)` hält die Fläche in einer Leiste
+// der Höhe size-bar, in der das Element mittig steht. Der Selektor trifft ein Element, keine Liste: an `a, b::after`
+// hinge die Fläche nur an b; eine Liste in `:is()` ist ein Selektor.
+const TOUCH_MARKER = /\/\*\s*@tl-touch-target:\s*(.+?)(?:\s+(::before|::after))?(?:\s+within\s+(.+?))?\s*\*\//g;
+
+/** Ob ein Selektor auf oberster Ebene ein Komma trägt, also eine Liste ist (Kommas in Klammern zählen nicht). */
+function isSelectorList(sel) {
+  let rest = sel, prev;
+  do { prev = rest; rest = rest.replace(/\([^()]*\)/g, ''); } while (rest !== prev);
+  return rest.includes(',');
+}
+
+/** Die Maße hinter `within`, getrennt am Leerraum außerhalb von Klammern. */
+function reachValues(within) {
+  const out = [];
+  let depth = 0, cur = '';
+  for (const c of within.trim()) {
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (/\s/.test(c) && depth === 0) { if (cur) out.push(cur); cur = ''; } else cur += c;
+  }
+  if (cur) out.push(cur);
+  if (out.length < 1 || out.length > 4) throw new Error(`@tl-touch-target: within ${within} — ein bis vier Maße`);
+  return out;
+}
+
+/** Ersetzt jeden Marker `/* @tl-touch-target: <selektor> [::before] [within <maß>…] *\/` durch die Regeln der Trefffläche. */
+export function expandTouchTargets(css) {
+  return css.replace(TOUCH_MARKER, (_, sel, pseudo, reach) => {
+    if (isSelectorList(sel)) throw new Error(`@tl-touch-target: ${sel} ist eine Liste; je Marker ein Selektor`);
+    return `${TOUCH_MEDIA} {\n${touchTarget(sel, pseudo, reach)}\n}`;
+  });
+}
+
+/** Ersetzt alle Marker einer Komponentendatei: @tl-roles und @tl-touch-target. */
+export function expandMarkers(css, T) {
+  return expandTouchTargets(expandRoles(css, T));
+}
+
 function componentsCss(components, T) {
   return `${HERKUNFT}/* Components, one section per file under src/components/. */\n\n`
-    + components.map((c) => `/* --- ${c.name} --- */\n${expandRoles(c.css, T).trimEnd()}\n`).join('\n');
+    + components.map((c) => `/* --- ${c.name} --- */\n${expandMarkers(c.css, T).trimEnd()}\n`).join('\n');
 }
 
 const REF = /^\{([a-z0-9-]+)\}$/;
@@ -148,6 +196,63 @@ ${block(T.density.compact)}
 `;
 }
 
+// Reine Finger-Geräte: kein Zeigen, grober Zeiger. Desktop und Laptop, auch mit Touchscreen, haben ein Trackpad oder
+// eine Maus als Hauptgerät und fallen nicht darunter.
+const TOUCH_MEDIA = '@media (hover: none) and (pointer: coarse)';
+
+/**
+ * Die Regeln der Trefffläche für Finger an `sel`, eingerückt für den Rumpf von TOUCH_MEDIA. Das Pseudo-Element
+ * `pseudo` liegt über dem Element und wächst je Achse um die Hälfte dessen, was dem Element zu size-touch-target
+ * fehlt; ein größeres Element behält seine Fläche (min(0px, …)). Ein Treffer auf dem Pseudo-Element trifft das
+ * Element. Die Lage setzt die Regel ohne Spezifität: ein Element, das schon positioniert ist, bleibt es und trägt
+ * die Fläche ebenso.
+ *
+ * Nachbarn überlappen nicht (Review !2588): wo die Fläche über einen Nachbarn wüchse, träfe ein Tipp auf ihn das
+ * spätere Element im DOM. Zur Seite eines Nachbarn wächst die Fläche darum nicht: nicht zum Anfang, wenn vor dem
+ * Element oder einem Vorfahren bis NEIGHBOUR_LEVELS etwas steht (nicht :first-child), nicht zum Ende, wenn danach etwas
+ * steht (nicht :last-child). Sie bleibt so unter dem halben Abstand, gleich wie groß der ist. Ein Geschwister, das
+ * darüber oder darunter steht, zählt mit: CSS kennt die Richtung nicht, die Fläche wird eher kleiner als überlappend.
+ * Die Seiten sind logisch, von rechts nach links gilt dasselbe. `within` (Marker) begrenzt das Wachsen je Seite auf den
+ * Abstand zum Rand des Behälters (Blockanfang, Inline-Ende, Blockende, Inline-Anfang wie bei `inset`); `0` nimmt es,
+ * `none` begrenzt nicht.
+ */
+export function touchTarget(sel, pseudo = '::after', within) {
+  const grow = 'min(0px, calc((100% - var(--tl-size-touch-target)) / 2))';
+  const side = (reach) => (reach === 'none' ? grow : reach === '0' ? '0' : `max(${grow}, calc(-1 * ${reach}))`);
+  const [bs, ie = bs, be = bs, is = ie] = within === undefined ? ['none'] : reachValues(within);
+  const insets = bs === ie && ie === be && be === is ? `inset: ${side(bs)};`
+    : `inset-block: ${side(bs)} ${side(be)};\n    inset-inline: ${side(is)} ${side(ie)};`;
+  return `  :where(${sel}) {
+    position: relative;
+  }
+  ${sel}${pseudo} {
+    content: "";
+    position: absolute;
+    ${insets}
+  }
+${neighbours(sel, pseudo, 'first')} {
+    inset-inline-start: 0;
+  }
+${neighbours(sel, pseudo, 'last')} {
+    inset-inline-end: 0;
+  }`;
+}
+
+// Wie viele Ebenen über dem Element ein Nachbar noch zählt: der Knopf einer Toolbar steht in Gruppe, Toolbar und
+// Aktionen eines Kopfes, sein Nachbar ist der Auslöser neben den Aktionen.
+const NEIGHBOUR_LEVELS = 3;
+
+/**
+ * Die Selektorliste des Pseudo-Elements, wenn vor (`first`) bzw. nach (`last`) dem Element oder einem seiner Vorfahren
+ * bis NEIGHBOUR_LEVELS etwas steht.
+ */
+function neighbours(sel, pseudo, edge) {
+  const not = `:not(:${edge}-child)`;
+  const list = [`${sel}${not}${pseudo}`];
+  for (let level = 1; level <= NEIGHBOUR_LEVELS; level++) list.push(`${not} > ${'* > '.repeat(level - 1)}${sel}${pseudo}`);
+  return list.map((s) => `  ${s}`).join(',\n');
+}
+
 function baseCss(T) {
   // Fließtext vom Server (tl-prose, Spec 5b §5) bekommt seine Schrift aus den Typo-Klassen: die Prose-Selektoren
   // stehen vor der Klasse in derselben Regel, je auf eigener Zeile. Vorangestellt, nicht angehängt — die Regel
@@ -201,10 +306,18 @@ ${type}
    Trackpad oder eine Maus als Hauptgerät und behalten die Größe ihrer Typo-Klasse. :is() nimmt
    die Spezifität seines stärksten Arguments (.tl-field), so schlägt die Regel die Typo-Klasse am Feld, die vor ihr
    steht. Den Zoom per Viewport zu sperren sperrte auch das Zoomen mit zwei Fingern. */
-@media (hover: none) and (pointer: coarse) {
+${TOUCH_MEDIA} {
   :is(input, textarea, select, [contenteditable]:not([contenteditable="false"]), .tl-field) {
     font-size: var(--tl-font-size-field-touch);
   }
+}
+
+/* Trefffläche für Finger (Ticket 30630): auf reinen Finger-Geräten (dieselbe Regel wie oben) trägt ein kleines
+   Bedienelement eine unsichtbare Fläche von mindestens size-touch-target je Achse um seine Mitte (WCAG 2.5.5).
+   Sichtbares und Layout bleiben, mit Maus und Trackpad gilt die Regel nicht. Ein Element ohne eigene Komponente
+   bekommt die Fläche über die Klasse tl-touch-target, eines einer Komponente über den Marker @tl-touch-target. */
+${TOUCH_MEDIA} {
+${touchTarget('.tl-touch-target')}
 }
 
 /* Zahlen in Spalten fluchten nur mit tabellarischen Ziffern. Pflicht, nicht Option. */

@@ -26,10 +26,14 @@ import com.top_logic.knowledge.wrap.person.Person;
  *        How the tool calls of the run are approved. {@link ApprovalMode#AUTO_APPROVE} is the only
  *        mode in which the run is unattended: nobody is asked, and the run is bounded by the
  *        tool-access policy's background allow-list instead. Any other mode makes every
- *        approval-needing call wait for an answer from a window of the account.
+ *        approval-needing call wait for the answer of the person whom the stored request of the call
+ *        is addressed to. That needs a recorded run: without a {@code session}, no request is stored
+ *        and no person can answer it, so an approval-needing call is declined at once, and a
+ *        question of the agent gets the answer that nobody is there to ask.
  * @param session
  *        The chat session the run is recorded in; <code>null</code> to record none, so that the
- *        run leaves no transcript behind.
+ *        run leaves no transcript behind. A run without a session cannot ask a person: see
+ *        {@code approvalMode}.
  */
 public record HeadlessChatRequest(Person account, String message, ChatRunOptions options,
 		ApprovalMode approvalMode, SessionRecord session) {

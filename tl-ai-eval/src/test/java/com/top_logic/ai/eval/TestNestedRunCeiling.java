@@ -85,8 +85,8 @@ import com.top_logic.util.model.ModelService;
  * tools: the script of a tool, and a fact of the agent of the run.
  *
  * <p>
- * The background run is a real agent loop, started as an MCP request starts one
- * ({@code ToolContext.forBackgroundRun}), on the scripted model. Its model calls {@code changeData}
+ * The background run is a real agent loop, started as a scheduled task starts one (an unattended run
+ * of {@code RunEntryPoint.SCHEDULED}), on the scripted model. Its model calls {@code changeData}
  * with a script that starts the nested run. For the test, the allowlist of the eval also holds
  * {@code script} and {@code data.write}, so that {@code changeData} may run the script;
  * {@code agent.meta} and {@code workspace} stay off it. The agent {@code Eval_Facts} of the test
@@ -296,7 +296,7 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		Person root = PersonManager.getManager().getRoot();
 		assertRefusedInBackground(root, AGENT_META_TOOL);
 
-		run(root, FACTS_AGENT, () -> ToolContext.forBackgroundRun(root));
+		run(root, FACTS_AGENT, () -> backgroundRun(root));
 
 		String fact = theFact();
 		assertFalse("The fact must not run the agent.meta tool: " + fact, fact.contains(NESTED_AGENT));
@@ -344,7 +344,7 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		Tool reading = readingScriptTool("aiAgentChatAsync(\"" + OUTER_AGENT + "\", \"" + ASYNC_TASK + "\")");
 
 		TLContextManager.<Void, Throwable, RuntimeException> inPersonContext(root, () -> {
-			SecurityContext noWrites = new NoWrites(ToolContext.forBackgroundRun(root).security());
+			SecurityContext noWrites = new NoWrites(backgroundRun(root).security());
 			String started = ToolExecutions.execute(reading, Map.of(),
 				new ToolContext(noWrites, ApprovalCallback.AUTO_APPROVE)).text();
 			log("aiAgentChatAsync answered: " + started);
@@ -445,14 +445,23 @@ public class TestNestedRunCeiling extends BasicTestCase {
 	}
 
 	/**
-	 * A background run about the given object, as an MCP request starts one, with its security
+	 * A background run of the given account that the application starts itself, as a scheduled task
+	 * does: bounded by the {@code <background-allowlist>}.
+	 */
+	private static ToolContext backgroundRun(Person account) {
+		return backgroundRunAbout(account, null, security -> security);
+	}
+
+	/**
+	 * A background run about the given object, as a scheduled task starts one, with its security
 	 * context narrowed by the given function.
 	 */
 	private static ToolContext backgroundRunAbout(Person account, TLObject subject,
 			UnaryOperator<SecurityContext> narrowing) {
 		CancellationToken cancellationToken = new CancellationToken();
 		SecurityContext security = narrowing.apply(
-			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.MCP, "mcp", true, null, subject)));
+			RunSecurity.contextFor(
+				new RunPrincipal(account, RunEntryPoint.SCHEDULED, "task:TestTask", true, null, subject)));
 		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
 			cancellationToken).unattended();
 	}
@@ -494,14 +503,14 @@ public class TestNestedRunCeiling extends BasicTestCase {
 
 	/** The background run itself is refused the given tool, so a nested run must be too. */
 	private static void assertRefusedInBackground(Person account, String toolName) {
-		String direct = ToolContext.forBackgroundRun(account).security().toolDenialReason(tool(toolName));
+		String direct = backgroundRun(account).security().toolDenialReason(tool(toolName));
 		assertNotNull("Precondition: the background run itself is refused " + toolName + ".", direct);
 		assertTrue(direct, direct.contains(ALLOWLIST));
 	}
 
-	/** Runs the outer agent as an MCP request runs it: unattended, auto-approving, as root. */
+	/** Runs the outer agent as a scheduled task runs it: unattended, auto-approving, as root. */
 	private static void runInBackground(Person root) throws Throwable {
-		run(root, OUTER_AGENT, () -> ToolContext.forBackgroundRun(root));
+		run(root, OUTER_AGENT, () -> backgroundRun(root));
 	}
 
 	/** Runs the given agent as root, in the context the given function builds in the context of root. */

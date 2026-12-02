@@ -16,9 +16,10 @@ import java.util.concurrent.TimeUnit;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
-import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -44,7 +45,9 @@ import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.interaction.AskUserTool;
 import com.top_logic.ai.core.tools.interaction.DelegationTool;
+import com.top_logic.ai.core.tools.interaction.RecordedAsking;
 import com.top_logic.ai.core.tools.interaction.SubagentStatusTool;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -60,6 +63,9 @@ public class TestSubagentProgress extends BasicTestCase {
 
 	private static final String MODEL = "test-model";
 
+	/** The person of the lead run; a child's question is asked only when it can be stored for her. */
+	private static Person anna;
+
 	private static final TokenUsage USAGE = new TokenUsage(100, 50, 0, 0, 0);
 
 	private SubagentJobRegistry _registry;
@@ -67,6 +73,9 @@ public class TestSubagentProgress extends BasicTestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		if (anna == null) {
+			anna = TestPerson.createPerson("anna-of-the-progress");
+		}
 		_registry = new SubagentJobRegistry(2);
 	}
 
@@ -198,6 +207,7 @@ public class TestSubagentProgress extends BasicTestCase {
 		CancellationToken token = new CancellationToken();
 		ToolContext lead = new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE,
 			new TransactionScope(token), token);
+		lead.executionHandle().set(RecordedAsking.executionOf(anna));
 		try (SubagentRegistryBinding.Binding registry = SubagentRegistryBinding.bind(_registry)) {
 			spawn.execute(Map.of("task", "research X"), lead);
 		}
@@ -207,7 +217,7 @@ public class TestSubagentProgress extends BasicTestCase {
 
 	/** */
 	public static Test suite() {
-		return KBSetup.getSingleKBTest(
+		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestSubagentProgress.class),
 				ModelService.Module.INSTANCE,

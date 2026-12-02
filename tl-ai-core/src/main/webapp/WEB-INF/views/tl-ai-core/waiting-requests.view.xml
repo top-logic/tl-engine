@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	"Waiting requests": what agent runs ask the signed-in account and wait for - the approval of a
+	tool call, a question, a choice - from every channel: the chat, a connector of the application, a
+	run of an agent account whose responsible person the account is, a question of a script run.
+
+	The rows are aiInteractionsWaiting(): the stored requests addressed to the account, oldest first.
+	Every answer goes through aiInteractionAnswer, the one way to answer of every channel, so a request
+	answered here is answered in the chat as well, on every node, and the first answer counts. The
+	list follows the commits of the runs (observed-types): a new request appears, and an answered,
+	timed-out or cancelled one goes away.
+
+	The row shows when the request was asked, not the time left: the deadline is a setting of the
+	application (InteractionTimeoutService), which a script cannot read.
+-->
+<view>
+	<data-list
+		observed-types="tl.ai.execution:InteractionRequest, tl.ai.execution:AgentExecution"
+		row-actions="always"
+		row-channel="request"
+	>
+		<title>
+			<en>Waiting requests</en>
+			<de>Wartende Anfragen</de>
+		</title>
+		<empty-text>
+			<en>No agent waits for your answer.</en>
+			<de>Kein Agent wartet auf Ihre Antwort.</de>
+		</empty-text>
+		<rows>aiInteractionsWaiting()</rows>
+		<leading image="r -> if($r.get(`tl.ai.execution:InteractionRequest#type`) == `tl.ai.execution:InteractionType#APPROVAL`, 'css:bi bi-shield-check', 'css:bi bi-question-circle')"/>
+		<lines>
+			<!-- What is asked: the tool of an approval, the label of a question. -->
+			<line emphasis="primary">
+				<value><![CDATA[r -> if($r.get(`tl.ai.execution:InteractionRequest#type`) == `tl.ai.execution:InteractionType#APPROVAL`,
+	#('Approve {0}'@en, '{0} freigeben'@de).fill($r.get(`tl.ai.execution:InteractionRequest#header`)),
+	$r.get(`tl.ai.execution:InteractionRequest#header`))]]></value>
+			</line>
+			<!-- Why the call needs an approval, or the question. -->
+			<line attribute="prompt"/>
+			<!--
+				The arguments of the call, or the labels of the options of a choice. A question has no line:
+				its payload is the empty list of options.
+			-->
+			<line>
+				<value><![CDATA[r -> {
+	payload = $r.get(`tl.ai.execution:InteractionRequest#payload`);
+	type = $r.get(`tl.ai.execution:InteractionRequest#type`);
+	if($payload == null || $type == `tl.ai.execution:InteractionType#QUESTION`, null,
+		if($type == `tl.ai.execution:InteractionType#CHOICE`,
+			parseJson($payload).map(o -> if(toJson($o).stringStartsWith("{"), $o["label"], $o)).join(" | "),
+			$payload))
+}]]></value>
+			</line>
+			<!-- The conversation and the agent; for a run of an agent account also the account. -->
+			<line>
+				<value><![CDATA[r -> {
+	execution = $r.get(`tl.ai.execution:InteractionRequest#execution`);
+	session = $execution.get(`tl.ai.execution:AgentExecution#session`);
+	owner = $session.get(`tl.ai.execution:AgentSession#owner`);
+	parts = list($session.get(`tl.ai.execution:AgentSession#title`), $execution.get(`tl.ai.execution:AgentExecution#agentName`),
+		if($owner != currentUser(), $owner, null));
+	$parts.filter(p -> $p != null).map(p -> label($p)).join(" · ")
+}]]></value>
+			</line>
+		</lines>
+		<!-- When the request was asked. -->
+		<trailing attribute="createdAt"/>
+		<row-commands>
+			<generic-command
+				image="css:bi bi-check-lg"
+				inputs="request"
+			>
+				<label>
+					<en>Approve</en>
+					<de>Freigeben</de>
+				</label>
+				<executability>
+					<visible-if>
+						<expr><![CDATA[$request != null && $request.get(`tl.ai.execution:InteractionRequest#type`) == `tl.ai.execution:InteractionType#APPROVAL`]]></expr>
+					</visible-if>
+				</executability>
+				<execute-script function="aiInteractionAnswer($request, 'APPROVED', null)">
+					<with-result>
+						<notify
+							expr="if($result, null, #('The request was answered or ended meanwhile.'@en, 'Die Anfrage wurde inzwischen beantwortet oder ist beendet.'@de))"
+							kind="warning"
+						/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-check-all"
+				inputs="request"
+			>
+				<label>
+					<en>Approve for this conversation</en>
+					<de>Für diese Unterhaltung freigeben</de>
+				</label>
+				<executability>
+					<visible-if>
+						<expr><![CDATA[$request != null && $request.get(`tl.ai.execution:InteractionRequest#type`) == `tl.ai.execution:InteractionType#APPROVAL`]]></expr>
+					</visible-if>
+				</executability>
+				<execute-script function="aiInteractionAnswer($request, 'APPROVED_FOR_SESSION', null)">
+					<with-result>
+						<notify
+							expr="if($result, null, #('The request was answered or ended meanwhile.'@en, 'Die Anfrage wurde inzwischen beantwortet oder ist beendet.'@de))"
+							kind="warning"
+						/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-x-lg"
+				inputs="request"
+			>
+				<label>
+					<en>Decline...</en>
+					<de>Ablehnen...</de>
+				</label>
+				<executability>
+					<visible-if>
+						<expr><![CDATA[$request != null && $request.get(`tl.ai.execution:InteractionRequest#type`) == `tl.ai.execution:InteractionType#APPROVAL`]]></expr>
+					</visible-if>
+				</executability>
+				<open-dialog close-on-backdrop="false"
+					bind-input-to="request"
+					dialog-view="tl-ai-core/waiting-requests/decline-request.view.xml"
+				/>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-reply"
+				inputs="request"
+			>
+				<label>
+					<en>Answer...</en>
+					<de>Beantworten...</de>
+				</label>
+				<executability>
+					<visible-if>
+						<expr><![CDATA[$request != null && $request.get(`tl.ai.execution:InteractionRequest#type`) != `tl.ai.execution:InteractionType#APPROVAL`]]></expr>
+					</visible-if>
+				</executability>
+				<open-dialog close-on-backdrop="false"
+					bind-input-to="request"
+					dialog-view="tl-ai-core/waiting-requests/answer-request.view.xml"
+				/>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-stop-circle"
+				inputs="request"
+				tone="danger"
+			>
+				<label>
+					<en>Stop the run</en>
+					<de>Lauf stoppen</de>
+				</label>
+				<confirm expr="#('Stop the run that asks? Its open requests end, and it does not go on.'@en, 'Den fragenden Lauf stoppen? Seine offenen Anfragen enden, und er arbeitet nicht weiter.'@de)"/>
+				<execute-script function="aiAgentRunCancel($request.get(`tl.ai.execution:InteractionRequest#execution`))">
+					<with-result>
+						<notify
+							expr="if($result, null, #('The run has ended already, or you may not stop it.'@en, 'Der Lauf ist bereits beendet, oder Sie dürfen ihn nicht stoppen.'@de))"
+							kind="warning"
+						/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+		</row-commands>
+	</data-list>
+</view>

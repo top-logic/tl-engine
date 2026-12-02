@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Declines the approval of a tool call from the list of waiting requests
+	(tl-ai-core/waiting-requests.view.xml). The comment is optional; the agent reads it as the reason.
+-->
+<view>
+	<channels>
+		<channel name="request"/>
+		<channel name="comment"/>
+	</channels>
+	<window resizable="false"
+		width="480px"
+	>
+		<title>
+			<en>Decline</en>
+			<de>Ablehnen</de>
+		</title>
+		<fields
+			label-position="top"
+			max-columns="1"
+			with-inset="true"
+		>
+			<value-input
+				type="tl.core:String"
+				value="comment"
+			>
+				<annotations>
+					<multi-line/>
+				</annotations>
+				<label>
+					<en>Reason for the agent (optional)</en>
+					<de>Grund für den Agenten (optional)</de>
+				</label>
+			</value-input>
+		</fields>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-x-lg"
+					inputs="request, comment"
+				>
+					<label>
+						<en>Decline</en>
+						<de>Ablehnen</de>
+					</label>
+					<execute-script function="aiInteractionAnswer($request, 'REJECTED', $comment)">
+						<with-result>
+							<notify
+								expr="if($result, null, #('The request was answered or ended meanwhile.'@en, 'Die Anfrage wurde inzwischen beantwortet oder ist beendet.'@de))"
+								kind="warning"
+							/>
+						</with-result>
+					</execute-script>
+					<close-dialog/>
+				</action>
+			</button>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-arrow-left"
+					key="Escape"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

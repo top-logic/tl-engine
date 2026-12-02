@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Answers a question or a choice from the list of waiting requests
+	(tl-ai-core/waiting-requests.view.xml).
+
+	A question takes a text. A choice offers its options (the payload of the request, a JSON array of
+	labels or of objects with a label) as a selection - several where the request allows it - and
+	takes the person's own words beside them or instead of them, as the chat does. As in the chat, the
+	answer needs a text, or for a choice a pick or own words; the engine refuses an empty answer too.
+-->
+<view>
+	<channels>
+		<channel name="request"/>
+		<derived-channel name="question"
+			expr="$request.get(`tl.ai.execution:InteractionRequest#prompt`)"
+			inputs="request"
+		/>
+		<!-- The labels of the options of a choice; empty for a question. -->
+		<derived-channel name="choices"
+			inputs="request"
+		>
+			<expr><![CDATA[if($request.get(`tl.ai.execution:InteractionRequest#type`) == `tl.ai.execution:InteractionType#CHOICE`
+	&& $request.get(`tl.ai.execution:InteractionRequest#payload`) != null,
+	parseJson($request.get(`tl.ai.execution:InteractionRequest#payload`))
+		.map(o -> if(toJson($o).stringStartsWith("{"), $o["label"], $o)),
+	list())]]></expr>
+		</derived-channel>
+		<!-- How the request is answered: "text" for a question, "single" or "multiple" for a choice. -->
+		<derived-channel name="mode"
+			inputs="request, choices"
+		>
+			<expr><![CDATA[if($choices.isEmpty(), "text",
+	if($request.get(`tl.ai.execution:InteractionRequest#multiSelect`) == true, "multiple", "single"))]]></expr>
+		</derived-channel>
+		<channel name="text"/>
+		<channel name="picked"/>
+		<channel name="pickedMany"/>
+		<channel name="ownWords"/>
+	</channels>
+	<window resizable="false"
+		width="520px"
+	>
+		<title>
+			<en>Answer</en>
+			<de>Beantworten</de>
+		</title>
+		<fields
+			label-position="top"
+			max-columns="1"
+			with-inset="true"
+		>
+			<text input="question"/>
+			<visible-if
+				expr="$mode == 'text'"
+				input="mode"
+			>
+				<value-input
+					mandatory="true"
+					type="tl.core:String"
+					value="text"
+				>
+					<annotations>
+						<multi-line/>
+					</annotations>
+					<label>
+						<en>Answer</en>
+						<de>Antwort</de>
+					</label>
+				</value-input>
+			</visible-if>
+			<visible-if
+				expr="$mode == 'single'"
+				input="mode"
+			>
+				<value-input
+					inputs="choices"
+					options="$choices"
+					value="picked"
+				>
+					<label>
+						<en>Option</en>
+						<de>Option</de>
+					</label>
+				</value-input>
+			</visible-if>
+			<visible-if
+				expr="$mode == 'multiple'"
+				input="mode"
+			>
+				<value-input
+					inputs="choices"
+					multiple="true"
+					options="$choices"
+					value="pickedMany"
+				>
+					<label>
+						<en>Options</en>
+						<de>Optionen</de>
+					</label>
+				</value-input>
+			</visible-if>
+			<visible-if
+				expr="$mode != 'text'"
+				input="mode"
+			>
+				<value-input
+					type="tl.core:String"
+					value="ownWords"
+				>
+					<label>
+						<en>In your own words (optional)</en>
+						<de>In eigenen Worten (optional)</de>
+					</label>
+				</value-input>
+			</visible-if>
+		</fields>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-reply"
+					inputs="request, mode, text, picked, pickedMany, ownWords"
+				>
+					<label>
+						<en>Answer</en>
+						<de>Beantworten</de>
+					</label>
+					<!-- As in the chat: an answer needs a text, or for a choice a pick or own words. -->
+					<executability>
+						<disabled-if>
+							<expr><![CDATA[if($mode == "text",
+	if(isEmpty(trim($text)), #('Write an answer.'@en, 'Schreiben Sie eine Antwort.'@de), null),
+	if(isEmpty($picked) && isEmpty($pickedMany) && isEmpty(trim($ownWords)),
+		#('Pick an option, or write in your own words.'@en, 'Wählen Sie eine Option, oder schreiben Sie in eigenen Worten.'@de),
+		null))]]></expr>
+						</disabled-if>
+					</executability>
+					<execute-script>
+						<function><![CDATA[if($mode == "text",
+	aiInteractionAnswer($request, $text, null),
+	aiInteractionAnswer($request,
+		if($mode == "single", if($picked == null, "", $picked), $pickedMany.filter(p -> $p != null).join(", ")),
+		$ownWords))]]></function>
+						<with-result>
+							<notify
+								expr="if($result, null, #('The request was answered or ended meanwhile.'@en, 'Die Anfrage wurde inzwischen beantwortet oder ist beendet.'@de))"
+								kind="warning"
+							/>
+						</with-result>
+					</execute-script>
+					<close-dialog/>
+				</action>
+			</button>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-arrow-left"
+					key="Escape"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

@@ -52,8 +52,9 @@ import com.top_logic.table.impl.TreeRowSource;
  * Every table the control builds - on each switch between view and edit mode - displays the same
  * tree: its rows are expanded where the rows of the table before were, and the selection channel is
  * applied to it again, so the place the user works at survives the switch. While the session runs,
- * the tree is not observed, so it changes neither with the model nor with the inputs. Outside the
- * session, the tree follows them through the observation of the {@link RowTree}, which takes up what
+ * the tree is not observed, so it changes neither with the model nor with the inputs - except for
+ * the session of a table editing its rows itself, which runs while the table is displayed, see
+ * {@link #followModel(Display)}. Outside the session, the tree follows them through the observation of the {@link RowTree}, which takes up what
  * changed while it was not observed when it observes again.
  * </p>
  *
@@ -429,6 +430,19 @@ public class TreeRowArrangement implements RowArrangement {
 	@Override
 	public void followSession(Display display) {
 		_editDisplay = display;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The tree is observed as outside a session: a change of the model or of an input computes the
+	 * tree again, over the buffers of the session.
+	 * </p>
+	 */
+	@Override
+	public void followModel(Display display) {
+		observe(display);
 	}
 
 	@Override

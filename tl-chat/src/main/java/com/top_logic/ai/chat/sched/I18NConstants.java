@@ -62,6 +62,20 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey3 RESPONSIBLE_PERSON_LOCKED__AGENT_ACCOUNT_PERSON;
 
 	/**
+	 * The task waits for approvals, and its runs store no request that a person could answer.
+	 *
+	 * @en The task "{0}" uses the approval mode Manual and records no session. A manual approval needs a
+	 *     recorded session: the responsible person answers the stored request of the run, and a run
+	 *     without a session stores no request. Switch record-session on, or use the approval mode Auto
+	 *     approve.
+	 * @de Die Aufgabe "{0}" nutzt den Genehmigungsmodus Manuell und zeichnet keine Sitzung auf. Eine
+	 *     manuelle Freigabe braucht eine aufgezeichnete Sitzung: Die verantwortliche Person beantwortet
+	 *     die gespeicherte Anfrage des Laufs, und ein Lauf ohne Sitzung speichert keine Anfrage.
+	 *     Schalten Sie record-session ein, oder nutzen Sie den Genehmigungsmodus Automatisch genehmigen.
+	 */
+	public static ResKey1 MANUAL_APPROVAL_NEEDS_RECORDED_SESSION__TASK;
+
+	/**
 	 * The prompt to send could not be computed.
 	 *
 	 * @en The prompt of this task could not be computed: {0}

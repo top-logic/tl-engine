@@ -304,6 +304,10 @@
 						/>
 					</class>
 					<class name="TestTLScriptSecurity:PathNote">
+						<!-- A note is decided by the node holding it. -->
+						<access-parent>
+							<container/>
+						</access-parent>
 						<!-- A note writer may create notes in a B (Create implies Discover on the container B). -->
 						<grant
 							operation="Create"

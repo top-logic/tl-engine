@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import javax.xml.stream.XMLStreamException;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.InstantiationContext;
@@ -170,7 +171,8 @@ public class SaveDesignCommand implements ViewCommand {
 			ViewLoader.parseConfig(List.of(CharacterContents.newContent(content, source.getId())));
 		} catch (ConfigurationException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_SAVE_VIEW_NOT_LOADABLE__PATH_DETAILS.fill(source.getLabel(), ex.getMessage()), ex);
+				I18NConstants.ERROR_SAVE_VIEW_NOT_LOADABLE__PATH_DETAILS
+					.fill(source.getLabel(), ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 }

@@ -71,6 +71,7 @@ import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.RunStops;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -87,13 +88,13 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.ai.core.provider.health.ModelHealthMark;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
@@ -408,8 +409,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        <li>Binary data: Treated as user image/document message</li>
 	 *        </ul>
 	 * @param model
-	 *        The model name to use, or {@code null} to use the
-	 *        {@link AgentRuntimeService#defaultTarget() default model}. The call acts as the account
+	 *        The model to use, written {@code provider/model} or only {@code model} (see
+	 *        {@link ModelRef}), or {@code null} to use the
+	 *        {@link AgentRuntimeService#defaultTarget() default model}. A model two providers
+	 *        expose must name the provider. The call acts as the account
 	 *        that executed the script, and the section &lt;model-access&gt; of the tool access
 	 *        policy decides which models this account may use: the default model takes the place
 	 *        of the model of an agent, so another model needs a grant.
@@ -452,14 +455,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
 		// Also for a call that names a model: the policy decides against the default model. Without a
 		// default model no provider is available, and the call fails here, naming the missing secrets.
-		ModelTarget defaultTarget = runtime != null ? runtime.defaultTarget() : null;
+		ModelRef defaultTarget = runtime != null ? runtime.defaultTarget() : null;
 		String defaultModel = defaultTarget != null ? defaultTarget.model() : null;
-		String modelName = model;
-		String providerName = null;
-		if (modelName == null && defaultTarget != null) {
-			modelName = defaultModel;
-			providerName = defaultTarget.provider();
-		}
+		ModelRef requested = model != null ? ModelRef.parse(model) : defaultTarget;
+		// Resolved before anything else: the policy decides on the model name, and only a resolved
+		// reference names the model as its provider knows it.
+		ModelRef target = requested == null ? null : registry.resolve(requested);
+		String modelName = target == null ? null : target.model();
 
 		// Build system prompt and user messages from the input
 		String systemPrompt = null;
@@ -512,7 +514,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			// its run limit or spent its budget. Released when the loop returns.
 			try (RunLimits.Admission admission = RunLimits.admit(context)) {
 				ToolContext admitted = context.withBudgetAllowance(admission.allowance());
-				LLMProvider provider = registry.buildProvider(modelName, providerName);
+				LLMProvider provider = registry.buildProvider(target);
 
 				AgentParams config = new AgentParams(
 					modelName, systemPrompt != null ? systemPrompt : "",
@@ -527,7 +529,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
 				int messageCountBefore = conversation.size();
 
-				AgentSession session = createScriptSession("ai.chat (" + modelName + ")");
+				AgentSession session = createScriptSession("ai.chat (" + target + ")");
 				RunRecording recording = RunRecording.open("ai.chat", session, null, admitted.executionHandle(),
 					admitted.initiator(), () -> scriptTranscript(env), NO_LISTENER);
 				AgentResult result;
@@ -1268,11 +1270,21 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * <b>Who stops a run.</b> A script that applies the access rights of the current account stops
 	 * only a run on whose attribute {@code cancelRequested} this account has the right
-	 * {@code Write}. With the shipped access policy, these are the runs of the account itself, and
-	 * every run for an administrator. A restricted account, which may only read, cannot stop even
-	 * its own run. For another run, the result is {@code false}, as for an unknown handle, and the
-	 * run continues. A script without access checks, such as a scheduler task, stops every run. The
-	 * application log names the account that stopped a run.
+	 * {@code Write}, or a run of an agent account whose responsible person this account is. With the
+	 * shipped access policy, these are the runs of the account itself, the runs of the agent
+	 * accounts it is responsible for, and every run for an administrator. A restricted account,
+	 * which may only read, cannot stop even its own run. For another run, the result is
+	 * {@code false}, as for an unknown handle, and the run continues. A script without access
+	 * checks outside a run, such as a scheduler task, stops every run. The application log names the
+	 * account that stopped a run.
+	 * </p>
+	 *
+	 * <p>
+	 * <b>Never from a run.</b> A stop is the decision of a person, so code that an agent run or an
+	 * endpoint executes stops no run, also no other run of its own person and also without access
+	 * checks: a tool or a script of a run (for example in {@code changeData}), a background run and a
+	 * request to the MCP endpoint get {@code false}. A run that a prompt steers cannot stop the runs
+	 * of the other conversations of its person with this function.
 	 * </p>
 	 *
 	 * @param handle
@@ -1281,14 +1293,22 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
 	 * @return {@code true} if a still-running run was signalled to cancel; {@code false} if the
-	 *         handle could not be resolved to a run that the current account may stop, or the run
-	 *         was already terminal.
+	 *         handle could not be resolved to a run that the current account may stop, the call
+	 *         comes from code of a run or of an endpoint, or the run was already terminal.
 	 */
 	public static boolean agentRunCancel(Object handle, @UsesSecurity boolean usesSecurity) {
-		AgentExecution execution =
-			resolveExecution(handle, usesSecurity, SimpleBoundCommandGroup.WRITE, RUN_CANCEL_FUNCTION,
-				TlAiExecutionFactory.getCancelRequestedAgentExecutionAttr());
-		if (execution == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (!(findRun(handle) instanceof AgentExecution execution) || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return false;
+		}
+		boolean allowed = usesSecurity
+			? execution.tValid() && RunStops.mayStop(TLContext.currentUser(), execution)
+			: RunStops.mayStopOnThisThread();
+		if (!allowed) {
+			// DEBUG, as for the other handle functions: a denial is a normal result of the rights.
+			Logger.debug(() -> "Run handle denied: function=" + RUN_CANCEL_FUNCTION + " operation="
+				+ SimpleBoundCommandGroup.WRITE.getID() + " on="
+				+ TLModelUtil.qualifiedName(TlAiExecutionFactory.getCancelRequestedAgentExecutionAttr()) + " run="
+				+ runName(execution) + " user=" + actorName(), AIScriptFunctions.class);
 			return false;
 		}
 		return AgentExecutionStore.getInstance().requestCancel(execution);
@@ -1789,8 +1809,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        Whether the calling script is evaluated with the access rights of the current account.
 	 *        Without them, as in a scheduler task, every run resolves.
 	 * @param operation
-	 *        {@link SimpleBoundCommandGroup#READ} to read the run,
-	 *        {@link SimpleBoundCommandGroup#WRITE} to stop it.
+	 *        The operation the function performs on the run: {@link SimpleBoundCommandGroup#READ}
+	 *        for the functions that read it. A stop asks the rule of every recorded run instead
+	 *        ({@link RunStops#mayStop}).
 	 * @param function
 	 *        The name of the calling TL-Script function, for the log of a denial.
 	 * @param attributes

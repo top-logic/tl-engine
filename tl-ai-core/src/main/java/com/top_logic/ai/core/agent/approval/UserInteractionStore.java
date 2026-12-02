@@ -7,23 +7,31 @@ package com.top_logic.ai.core.agent.approval;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
+import com.top_logic.basic.annotation.FrameworkInternal;
 
 /**
  * Session-scoped store for the interactions an agent run is waiting on.
  *
  * <p>
- * Holds two kinds, both discoverable and both resolvable through
- * {@link #resolve(String, String)}: questions the agent asked
- * ({@link #getPendingRequests()}) and tool approvals it needs
- * ({@link #getPendingApprovals()}).
+ * Holds two kinds, both discoverable: questions the agent asked ({@link #getPendingRequests()}) and
+ * tool approvals it needs ({@link #getPendingApprovals()}).
  * </p>
  *
  * <p>
- * Thread-safe: the agent thread creates requests, the servlet thread resolves them.
+ * A channel does not answer through this store. A run waits only on a request that is stored as a
+ * {@link com.top_logic.ai.core.execution.model.InteractionRequest} and addressed to an account, and
+ * the one way to answer it is {@link com.top_logic.ai.core.interaction.Interactions}: it takes only
+ * the answer of the addressed account and reaches the wait on each node. This store holds the waits
+ * of this process; every wait of every store is in one register of the process, through which the
+ * answer reaches it ({@link #completeWait(String, String, String)}).
+ * </p>
+ *
+ * <p>
+ * Thread-safe: the agent thread creates requests, another thread completes them.
  * Generalizes the former {@code ApprovalStore} to support all interaction types.
  * </p>
  *
@@ -35,10 +43,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class UserInteractionStore {
 
+	/** The store of each wait of this process, by the id of its request. */
+	private static final Map<String, UserInteractionStore> WAITS = new ConcurrentHashMap<>();
+
 	private final Map<String, UserInteractionRequest> _pending = new ConcurrentHashMap<>();
 	private final Map<String, PendingApproval> _approvals = new ConcurrentHashMap<>();
-	private final AtomicInteger _nextId = new AtomicInteger(1);
-	private final String _storeId = UUID.randomUUID().toString().substring(0, 8);
 	private final InteractionAsker _asker;
 
 	/** Creates a store for the run the user started. */
@@ -68,8 +77,27 @@ public class UserInteractionStore {
 	}
 
 	/**
+	 * Who answers what is asked through this store.
+	 *
+	 * <p>
+	 * Stored with each request, so that the one way to answer
+	 * ({@link com.top_logic.ai.core.interaction.Interactions}) takes the answer only from the kind of
+	 * responder the request is meant for.
+	 * </p>
+	 */
+	public InteractionResponderKind responderKind() {
+		return InteractionResponderKind.PERSON;
+	}
+
+	/**
 	 * Creates a new pending interaction request.
 	 *
+	 * <p>
+	 * The caller has stored the request under the given id before, so that an answer that comes as
+	 * soon as the request can be seen finds the stored request.
+	 * </p>
+	 *
+	 * @param requestId   The id the request is stored under.
 	 * @param question    The question to present.
 	 * @param header      Short label.
 	 * @param type        Interaction type: "text" or "choice".
@@ -77,13 +105,13 @@ public class UserInteractionStore {
 	 * @param multiSelect For "choice": whether multiple selections are allowed.
 	 * @return The created request with a fresh {@link CompletableFuture}.
 	 */
-	public UserInteractionRequest createRequest(String question, String header, String type,
+	public UserInteractionRequest createRequest(String requestId, String question, String header, String type,
 			String options, boolean multiSelect) {
-		String id = "interaction-" + _storeId + "-" + _nextId.getAndIncrement();
 		CompletableFuture<String> future = new CompletableFuture<>();
 		UserInteractionRequest request = new UserInteractionRequest(
-			id, question, header, type, options, multiSelect, System.currentTimeMillis(), future, _asker);
-		_pending.put(id, request);
+			requestId, question, header, type, options, multiSelect, System.currentTimeMillis(), future, _asker);
+		_pending.put(requestId, request);
+		WAITS.put(requestId, this);
 		return request;
 	}
 
@@ -92,12 +120,11 @@ public class UserInteractionStore {
 	 *
 	 * <p>
 	 * Used by the {@link ApprovalCallback} bridge: the agent loop generates the approval request
-	 * ID and emits it as an
-	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalRequired} event, then the
-	 * callback registers a future under that same ID so the UI can resolve it when the user
-	 * responds. Registering the whole {@link ApprovalRequest} - not just its ID - is what makes
-	 * the approval discoverable through {@link #getPendingApprovals()} by a UI that never saw
-	 * that event.
+	 * ID, and the callback registers a future under that same ID before the request is stored and
+	 * announced. The answer reaches the future through
+	 * {@link com.top_logic.ai.core.interaction.Interactions}, also when it is given at once.
+	 * Registering the whole {@link ApprovalRequest} - not just its ID - is what makes the approval
+	 * discoverable through {@link #getPendingApprovals()}.
 	 * </p>
 	 *
 	 * <p>
@@ -107,13 +134,14 @@ public class UserInteractionStore {
 	 * </p>
 	 *
 	 * @param request The approval to register. Its {@link ApprovalRequest#approvalRequestId()} is
-	 *                the ID {@link #resolve(String, String)} expects.
+	 *                the id of its stored request.
 	 * @return A future that completes with the user's response string.
 	 */
 	public CompletableFuture<String> registerApproval(ApprovalRequest request) {
 		CompletableFuture<String> future = new CompletableFuture<>();
 		_approvals.put(request.approvalRequestId(),
 			new PendingApproval(request, System.currentTimeMillis(), future));
+		WAITS.put(request.approvalRequestId(), this);
 		return future;
 	}
 
@@ -122,24 +150,46 @@ public class UserInteractionStore {
 	 *
 	 * <p>
 	 * For the caller of {@link #registerApproval(ApprovalRequest)} to call when it stops waiting
-	 * on its own (timeout, interruption). Resolving an approval through
-	 * {@link #resolve(String, String)} already removes it, so this is a no-op then.
+	 * on its own (timeout, interruption). An answer that reached the wait has removed it already
+	 * ({@link #completeWait(String, String, String)}), so this is a no-op then.
 	 * </p>
 	 *
 	 * @param approvalRequestId The ID the approval was registered under.
 	 */
 	public void discardApproval(String approvalRequestId) {
 		_approvals.remove(approvalRequestId);
+		WAITS.remove(approvalRequestId, this);
 	}
 
 	/**
-	 * Resolves a pending interaction request or approval with the user's response.
+	 * Drops a question without completing its future.
+	 *
+	 * <p>
+	 * For the caller of {@link #createRequest(String, String, String, String, String, boolean)} to
+	 * call when it stops waiting, on every path. An answer that reached the wait has removed it
+	 * already ({@link #completeWait(String, String, String)}), so this is a no-op then.
+	 * </p>
+	 *
+	 * @param requestId The ID the question was created under.
+	 */
+	public void discardRequest(String requestId) {
+		_pending.remove(requestId);
+		WAITS.remove(requestId, this);
+	}
+
+	/**
+	 * Resolves a pending interaction request or approval with the given response.
+	 *
+	 * <p>
+	 * Not the way for a channel to answer: see the class comment. For the run's own end of a wait,
+	 * and for a store whose responder is not a person, such as the calling agent of an A2A run.
+	 * </p>
 	 *
 	 * @param requestId The ID of the {@link UserInteractionRequest} or {@link PendingApproval} to
 	 *                  resolve.
-	 * @param response  The user's response string.
+	 * @param response  The response string.
 	 */
-	public void resolve(String requestId, String response) {
+	protected void resolve(String requestId, String response) {
 		resolve(requestId, response, null);
 	}
 
@@ -160,27 +210,90 @@ public class UserInteractionStore {
 	 *
 	 * @see UserInteractionRequest#getOwnWords()
 	 */
-	public void resolve(String requestId, String response, String ownWords) {
+	protected void resolve(String requestId, String response, String ownWords) {
+		take(requestId, response, ownWords);
+	}
+
+	/**
+	 * Completes the wait for the given request, if this store holds it.
+	 *
+	 * @return Whether this store held the wait.
+	 */
+	private boolean take(String requestId, String response, String ownWords) {
+		WAITS.remove(requestId, this);
 		UserInteractionRequest request = _pending.remove(requestId);
 		if (request != null) {
 			request.setOwnWords(ownWords);
 			request.getFuture().complete(response);
-			return;
+			return true;
 		}
 		PendingApproval approval = _approvals.remove(requestId);
 		if (approval != null) {
 			approval.future().complete(response);
+			return true;
 		}
+		return false;
+	}
+
+	/**
+	 * Whether a store of this process waits for the given request.
+	 *
+	 * <p>
+	 * Internal to the engine: the agent loop asks it to tell a wait that an answer from outside ends
+	 * from a callback that decides on the calling thread, and the observer of a run asks it to find
+	 * the answers that were stored on another node.
+	 * </p>
+	 *
+	 * @param requestId
+	 *        The id of a request; <code>null</code> is never waited for.
+	 */
+	@FrameworkInternal
+	public static boolean isWaiting(String requestId) {
+		return requestId != null && WAITS.containsKey(requestId);
+	}
+
+	/**
+	 * Whether any store of this process waits for a request.
+	 *
+	 * <p>
+	 * Internal to the engine: lets the observer of a run skip the read of the stored requests while
+	 * nothing waits.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public static boolean hasWaits() {
+		return !WAITS.isEmpty();
+	}
+
+	/**
+	 * Completes the wait of this process for the given request with the given response.
+	 *
+	 * <p>
+	 * Internal to the engine: called after the answer is stored
+	 * ({@link com.top_logic.ai.core.interaction.Interactions}), by the observer of a run that finds
+	 * an answer stored on another node, and by the run itself when its wait ends without an answer.
+	 * </p>
+	 *
+	 * @param requestId
+	 *        The id of the request.
+	 * @param response
+	 *        What the waiting thread receives.
+	 * @param ownWords
+	 *        What the person wrote in their own words for a choice, or <code>null</code>.
+	 * @return Whether a wait of this process took the response.
+	 */
+	@FrameworkInternal
+	public static boolean completeWait(String requestId, String response, String ownWords) {
+		UserInteractionStore store = requestId == null ? null : WAITS.get(requestId);
+		return store != null && store.take(requestId, response, ownWords);
 	}
 
 	/**
 	 * Whether this store is waiting for an answer to the given request.
 	 *
 	 * <p>
-	 * The non-destructive half of {@link #resolve(String, String)}: it says whether this store is
-	 * the one a given {@code requestId} belongs to, without taking the request. A surface that
-	 * holds several runs - the chat servlet, which must find the run a window other than the one
-	 * that started it is answering - asks this to pick the right store before resolving.
+	 * It says whether this store is the one a given {@code requestId} belongs to, without taking the
+	 * request.
 	 * </p>
 	 *
 	 * @param requestId
@@ -188,41 +301,6 @@ public class UserInteractionStore {
 	 */
 	public boolean isPending(String requestId) {
 		return _pending.containsKey(requestId) || _approvals.containsKey(requestId);
-	}
-
-	/**
-	 * The approval waiting under the given id, or <code>null</code> if none is.
-	 *
-	 * <p>
-	 * What a caller asks when it needs more about a pending approval than its id: the
-	 * {@link ApprovalRequest} carries the tool's {@link com.top_logic.ai.tool.api.ToolMode},
-	 * which is what a surface phrases the question from, and which no persisted record of the
-	 * request holds.
-	 * </p>
-	 *
-	 * @param approvalRequestId
-	 *        The ID the approval was registered under.
-	 */
-	public PendingApproval pendingApproval(String approvalRequestId) {
-		return approvalRequestId == null ? null : _approvals.get(approvalRequestId);
-	}
-
-	/**
-	 * The question waiting under the given id, or <code>null</code> if none is.
-	 *
-	 * <p>
-	 * The counterpart of {@link #pendingApproval(String)} for a question, and asked for the same
-	 * reason: the {@link UserInteractionRequest} carries the shape the card is drawn from - whether
-	 * a choice takes one answer or several - and no persisted record of the request holds it. A
-	 * surface that has to rebuild the card without having seen the event that first drew it - a
-	 * reloaded page - reads the shape from here.
-	 * </p>
-	 *
-	 * @param requestId
-	 *        The ID the request was created under.
-	 */
-	public UserInteractionRequest pendingRequest(String requestId) {
-		return requestId == null ? null : _pending.get(requestId);
 	}
 
 	/**
@@ -242,10 +320,8 @@ public class UserInteractionStore {
 	 * Returns all tool approvals currently waiting for a user decision.
 	 *
 	 * <p>
-	 * Each entry can be answered through {@link #resolve(String, String)} using its
-	 * {@link PendingApproval#id()} and one of the response strings the registering
-	 * {@link ApprovalCallback} understands (for the chat UI: {@code "APPROVED"},
-	 * {@code "APPROVED_FOR_SESSION"}, {@code "REJECTED"} or {@code "REJECTED:<comment>"}).
+	 * Each entry is answered through {@link com.top_logic.ai.core.interaction.Interactions} with
+	 * its {@link PendingApproval#id()}.
 	 * </p>
 	 */
 	public List<PendingApproval> getPendingApprovals() {

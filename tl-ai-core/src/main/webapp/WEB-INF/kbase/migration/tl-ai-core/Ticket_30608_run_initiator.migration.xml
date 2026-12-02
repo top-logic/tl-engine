@@ -35,7 +35,7 @@
 		<dependency name="Ticket_29410_filename_binary"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30608_agent_accounts_of_scheduled_tasks"
+		<dependency name="Ticket_30609_addressed_requests"
 			module="tl-ai-core"
 		/>
 	</dependencies>

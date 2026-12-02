@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.agent;
 
+import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 
@@ -18,8 +19,9 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * {@code aiCallTool}, {@code aiAgentChat} or {@code aiChat}. These functions get no context from
  * their caller and build one with {@link ToolContext#forCurrentUser()}. This binding gives them the
  * context of the run that executes the script, so that the nested run has every limit of that run:
- * the {@code <background-allowlist>} of a background run, and each narrowing that the entry point of
- * the run added. A nested run is therefore never wider than the run that executes it.
+ * the {@code <background-allowlist>} of a background run the application starts itself, the tool
+ * groups of the credential of an MCP or A2A client, and each narrowing that the entry point of the run
+ * added. A nested run is therefore never wider than the run that executes it.
  * </p>
  *
  * <p>
@@ -86,6 +88,29 @@ public final class RunSecurityBinding {
 	public static boolean executesBackgroundRun() {
 		SecurityContext security = SECURITY.get();
 		return security != null && security.isBackgroundRun();
+	}
+
+	/**
+	 * Whether the current thread executes code of an agent run or of an endpoint of the application.
+	 *
+	 * <p>
+	 * An answer and a stop are decisions of a person, so they never come from a run: not from a tool
+	 * or a script that a run executes, not from a background run, and not from a request to the MCP
+	 * endpoint, whose tool calls and resources execute with the context of their run bound. A run
+	 * that could answer could approve its own calls, also the calls of another conversation of its
+	 * person; a run that could stop could stop the runs of the other conversations of its person. The
+	 * model or an external caller would decide in place of the person.
+	 * {@link com.top_logic.ai.core.interaction.Interactions#answer} and
+	 * {@link com.top_logic.ai.core.execution.RunStops} refuse on such a thread.
+	 * </p>
+	 *
+	 * <p>
+	 * The engine binds the context of the run (this binding) for each run, each tool call and each
+	 * MCP request, and the description of the run ({@link RunInfoBinding}) for each tool call.
+	 * </p>
+	 */
+	public static boolean executesRunCode() {
+		return SECURITY.get() != null || RunInfoBinding.current().runId() != null;
 	}
 
 	/**

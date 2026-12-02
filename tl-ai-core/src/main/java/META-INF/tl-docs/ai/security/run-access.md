@@ -150,7 +150,7 @@ There is no switch. The rule applies in each application with `tl-ai-core`, and 
 
 An application limits its agents with its own model rights. Each way has a recipe in the [administration reference](doc:ai/security/administration#the-shipped-access-definition-for-stored-agents-and-skills):
 
-- **The agents of a team.** A specialization of `tl.ai.core:Agent` in a composition of the team. It needs no security rule: an account that may read the team sees and starts its agents, and an account that may write the team creates them.
+- **The agents of a team.** A specialization of `tl.ai.core:Agent` in a composition of the team, with the container as access parent. It needs no role rule: an account that may read the team sees and starts its agents, and an account that may write the team creates them.
 
   ```xml
   <class name="Team">
@@ -162,6 +162,14 @@ An application limits its agents with its own model rights. Each way has a recip
   	<generalizations>
   		<generalization type="tl.ai.core:Agent"/>
   	</generalizations>
+  </class>
+  ```
+
+  In the `<security-config>` of the application:
+
+  ```xml
+  <class name="my.module:TeamAgent">
+  	<access-parent><container/></access-parent>
   </class>
   ```
 

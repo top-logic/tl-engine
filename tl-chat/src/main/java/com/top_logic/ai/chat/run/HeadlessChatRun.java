@@ -116,9 +116,10 @@ public final class HeadlessChatRun {
 		try {
 			tracker.claim(account);
 			tracker.setApprovalMode(mode);
-			// Only AUTO_APPROVE is truly unattended. Any other mode says that a person will answer,
-			// and any window of this account can: the run is then an ordinary attended one that
-			// happens to have been started without a window.
+			// Only AUTO_APPROVE is truly unattended. Any other mode says that a person will answer
+			// through the stored request: the run is then an ordinary attended one that happens to
+			// have been started without a window. Without a session record nothing is stored, and an
+			// approval-needing call is declined at once.
 			tracker.setUnattended(mode == ApprovalMode.AUTO_APPROVE);
 			tracker.setInitiator(initiator);
 

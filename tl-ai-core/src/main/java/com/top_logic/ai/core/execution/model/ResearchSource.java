@@ -5,6 +5,9 @@
  */
 package com.top_logic.ai.core.execution.model;
 
+import com.top_logic.ai.core.research.ResearchDocument;
+import com.top_logic.util.Resources;
+
 /**
  * Interface for {@link #RESEARCH_SOURCE_TYPE} business objects.
  * 
@@ -12,6 +15,13 @@ package com.top_logic.ai.core.execution.model;
  */
 public interface ResearchSource extends com.top_logic.ai.core.execution.model.impl.ResearchSourceBase {
 
-	// Wrapper functionality.
+	/**
+	 * The value of {@link #DISPLAY_NAME_ATTR}: what the source is called, in the current user's language.
+	 *
+	 * @see ResearchDocument#name(ResearchSource, Resources)
+	 */
+	default String computeDisplayName() {
+		return ResearchDocument.name(this, Resources.getInstance());
+	}
 
 }

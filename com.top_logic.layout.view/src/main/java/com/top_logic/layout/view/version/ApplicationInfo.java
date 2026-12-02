@@ -32,16 +32,19 @@ import com.top_logic.util.Resources;
  * Name, version, description, manufacturer and licenses of the application.
  *
  * <p>
- * Shows the {@link Version#getApplicationVersion() version of the application} as the build wrote
- * it into its version data, taken from the <code>name</code>, <code>version</code>,
- * <code>description</code>, <code>organization</code> and <code>licenses</code> of the project
- * model of the application: the name with the version number as heading, the description below,
- * then the manufacturer linked to its home page and the licenses linked to their texts, see
- * {@link VersionDisplay}. The version is the version number alone, without the time of the build.
+ * Heads the display with the {@link com.top_logic.layout.I18NConstants#APPLICATION_TITLE title of
+ * the application} - the name its windows carry - followed by the version number. The rest comes
+ * from the {@link Version#getApplicationVersion() version of the application} as the build wrote it
+ * into its version data, taken from the <code>version</code>, <code>description</code>,
+ * <code>organization</code> and <code>licenses</code> of the project model of the application: the
+ * description below the heading, then the manufacturer linked to its home page and the licenses
+ * linked to their texts, see {@link VersionDisplay}. The version is the version number alone,
+ * without the time of the build.
  * </p>
  *
  * <p>
- * An application built without version data shows a message saying so instead.
+ * An application built without version data shows its title and a message saying that there is
+ * no version data.
  * </p>
  *
  * <pre>
@@ -87,17 +90,19 @@ public class ApplicationInfo implements UIElement {
 
 	/**
 	 * The parts the display of the given version shows one below the other: the heading, the
-	 * description, the manufacturer and the licenses, or the message that there is no version data.
+	 * description, the manufacturer and the licenses; without version data the heading and the
+	 * message that there is none.
 	 */
 	public static List<ReactControl> parts(ReactContext context, Version version) {
+		Resources resources = Resources.getInstance();
+		String application = resources.getString(com.top_logic.layout.I18NConstants.APPLICATION_TITLE);
 		List<ReactControl> parts = new ArrayList<>();
+		parts.add(text(context, title(application, version), TextVariant.HEADING_MD, TextTone.PRIMARY));
 		if (!version.hasVersionData()) {
-			parts.add(text(context, Resources.getInstance().getString(I18NConstants.NO_VERSION_DATA),
+			parts.add(text(context, resources.getString(I18NConstants.NO_VERSION_DATA),
 				TextVariant.BODY, TextTone.HELPER));
 		} else {
 			VersionInfo info = version.getInfo();
-			parts.add(text(context, title(version), TextVariant.HEADING_MD, TextTone.PRIMARY));
-
 			String description = info.getDescription();
 			if (description != null && !description.isBlank()) {
 				parts.add(text(context, description.trim(), TextVariant.BODY, TextTone.PRIMARY));
@@ -112,10 +117,14 @@ public class ApplicationInfo implements UIElement {
 	}
 
 	/**
-	 * The name of the application followed by its version number.
+	 * The given title of the application followed by the version number of the given version, the
+	 * title alone for a version without {@link Version#hasVersionData() version data}.
 	 */
-	public static String title(Version version) {
-		return version.getName() + " " + version.getVersionString();
+	public static String title(String application, Version version) {
+		if (!version.hasVersionData()) {
+			return application;
+		}
+		return application + " " + version.getVersionString();
 	}
 
 	private static ReactControl property(ReactContext context, ResKey label, ReactControl value) {

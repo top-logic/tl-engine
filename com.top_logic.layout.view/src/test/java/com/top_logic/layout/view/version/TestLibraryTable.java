@@ -6,8 +6,12 @@
 package com.top_logic.layout.view.version;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -18,6 +22,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.version.Version;
 import com.top_logic.basic.version.model.VersionInfo;
@@ -35,8 +40,8 @@ import com.top_logic.table.Column;
 import com.top_logic.util.Resources;
 
 /**
- * Tests the rows and columns of the {@link LibraryTable} and the header {@link ApplicationInfo}
- * built from the version data of an application.
+ * Tests the rows and columns of the {@link LibraryTable}, the header {@link ApplicationInfo} built
+ * from the version data of an application, and the label of the About dialog.
  */
 public class TestLibraryTable extends TestCase {
 
@@ -75,6 +80,12 @@ public class TestLibraryTable extends TestCase {
 			}
 			""";
 
+	/** The About dialog as tl-layout-view ships it, read from this module's web application. */
+	private static final String ABOUT_VIEW = "src/main/webapp/WEB-INF/views/about.view.xml";
+
+	/** The user menu as tl-layout-view ships it, read from this module's web application. */
+	private static final String USER_MENU_VIEW = "src/main/webapp/WEB-INF/views/user-menu.view.xml";
+
 	private ReactContext _context;
 
 	@Override
@@ -89,7 +100,7 @@ public class TestLibraryTable extends TestCase {
 	 */
 	public void testRowsOfTwoDependencies() {
 		List<VersionInfo> rows = LibraryTable.rows(version(VERSION_DATA));
-		assertEquals(3, rows.size());
+		assertEquals(2, rows.size());
 
 		VersionInfo first = rows.get(0);
 		assertEquals("First Library", text(LibraryTable.NAME_COLUMN, first));
@@ -105,7 +116,14 @@ public class TestLibraryTable extends TestCase {
 		assertEquals("A dependency without organization is named by its reversed group ID.", "other.example.org",
 			text(LibraryTable.ORGANIZATION_COLUMN, second));
 
-		assertEquals("My App", text(LibraryTable.NAME_COLUMN, rows.get(2)));
+	}
+
+	/** The application itself is no row: it heads the dialog by its title. */
+	public void testApplicationNotListed() {
+		Version version = version(VERSION_DATA);
+		List<VersionInfo> rows = LibraryTable.rows(version);
+		assertEquals(List.of("first-lib", "second-lib"), rows.stream().map(VersionInfo::getArtifactId).toList());
+		assertFalse(rows.contains(version.getInfo()));
 	}
 
 	/** Name and manufacturer link to their home pages, the licenses to their texts. */
@@ -164,31 +182,57 @@ public class TestLibraryTable extends TestCase {
 	}
 
 	/**
-	 * The header shows name and version number of the application without the time of the build,
-	 * its description, manufacturer and license.
+	 * The header shows the title of the application - not the name from its version data - and its
+	 * version number without the time of the build, its description, manufacturer and license.
 	 */
 	public void testHeader() {
 		Version version = version(VERSION_DATA);
 		assertTrue(version.hasVersionData());
-		assertEquals("My App 1.1", ApplicationInfo.title(version));
+		assertEquals("My Application 1.1", ApplicationInfo.title("My Application", version));
 
 		List<ReactControl> parts = ApplicationInfo.parts(_context, version);
 		assertEquals(4, parts.size());
-		assertEquals("My App 1.1", ((ReactTextControl) parts.get(0)).getText());
+		assertEquals(applicationTitle() + " 1.1", ((ReactTextControl) parts.get(0)).getText());
 		assertEquals("An application.", ((ReactTextControl) parts.get(1)).getText());
 	}
 
-	/** Without version data, the header says so and the table lists no libraries. */
+	/** Without version data, the header shows the title and says that there is no version data. */
 	public void testWithoutVersionData() {
 		Version version = new Version(null);
 		assertFalse(version.hasVersionData());
 
 		assertEquals(List.of(), LibraryTable.rows(version));
+		assertEquals("My Application", ApplicationInfo.title("My Application", version));
 
 		List<ReactControl> parts = ApplicationInfo.parts(_context, version);
-		assertEquals(1, parts.size());
+		assertEquals(2, parts.size());
+		assertEquals(applicationTitle(), ((ReactTextControl) parts.get(0)).getText());
 		assertEquals(Resources.getInstance().getString(I18NConstants.NO_VERSION_DATA),
-			((ReactTextControl) parts.get(0)).getText());
+			((ReactTextControl) parts.get(1)).getText());
+	}
+
+	/**
+	 * The views name the About entry and dialog with the encoded form of
+	 * {@link I18NConstants#ABOUT__APPLICATION} filled with the
+	 * {@link com.top_logic.layout.I18NConstants#APPLICATION_TITLE title of the application}, which
+	 * reads "About" followed by that title.
+	 */
+	public void testAboutLabel() throws IOException {
+		ResKey about = I18NConstants.ABOUT__APPLICATION.fill(com.top_logic.layout.I18NConstants.APPLICATION_TITLE);
+		String encoded = ResKey.encode(about);
+		assertEquals(Resources.getInstance().getString(about),
+			Resources.getInstance().getString(ResKey.decode(encoded)));
+		assertTrue(Resources.getInstance().getString(ResKey.decode(encoded)).endsWith(" " + applicationTitle()));
+
+		String attribute = "key=\"" + encoded + "\"";
+		assertTrue("Dialog title", Files.readString(Path.of(ABOUT_VIEW)).contains("<title " + attribute + "/>"));
+		String menu = Files.readString(Path.of(USER_MENU_VIEW));
+		assertEquals("Entry of the account menu and of the anonymous menu, tooltip of the anonymous menu.", 3,
+			menu.split(Pattern.quote(attribute), -1).length - 1);
+	}
+
+	private static String applicationTitle() {
+		return Resources.getInstance().getString(com.top_logic.layout.I18NConstants.APPLICATION_TITLE);
 	}
 
 	private static Version version(String json) {

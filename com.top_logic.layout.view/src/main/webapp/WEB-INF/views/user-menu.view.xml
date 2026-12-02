@@ -30,11 +30,11 @@
 	</view>
 	
 	A <group config:ref="account"> adds its commands to the existing group "account" instead. The
-	overlay of com.top_logic.demo.react is a complete example. The administration view is extended
-	the same way - see admin/admin.view.xml.
+	administration view is extended the same way - see admin/admin.view.xml.
 	
-	The same overlay names the account differently by declaring a channel accountName of its own:
-	the overlay's expression replaces the one below, and the menu trigger shows what it computes.
+	An overlay names the account differently by declaring a channel accountName of its own: the
+	overlay's expression replaces the one below, and the menu trigger shows what it computes. The
+	overlay of com.top_logic.demo.react does so.
 -->
 <view>
 	<channels>
@@ -97,22 +97,15 @@
 				-->
 				<menu id="anonymous-menu">
 					<theme-icon image="css:bi bi-info-circle">
-						<tooltip>
-							<en>About this application</en>
-							<de>Über diese Anwendung</de>
-						</tooltip>
+						<tooltip key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
 					</theme-icon>
 					<command-sources>
 						<command-group>
 							<!-- What the application is: its version and the licenses of the application and its libraries. -->
 							<generic-command name="about"
 								image="css:bi bi-info-circle"
-								label-expr="#('About {0}'@en, 'Über {0}'@de).fill(#'tl.title')"
 							>
-								<label>
-									<en>About</en>
-									<de>Über</de>
-								</label>
+								<label key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
 								<open-dialog
 									close-on-backdrop="true"
 									dialog-view="about.view.xml"
@@ -249,12 +242,8 @@
 						<!-- What the application is: its version and the licenses of the application and its libraries. -->
 						<generic-command name="about"
 							image="css:bi bi-info-circle"
-							label-expr="#('About {0}'@en, 'Über {0}'@de).fill(#'tl.title')"
 						>
-							<label>
-								<en>About</en>
-								<de>Über</de>
-							</label>
+							<label key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
 							<open-dialog
 								close-on-backdrop="true"
 								dialog-view="about.view.xml"

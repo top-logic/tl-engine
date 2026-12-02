@@ -40,9 +40,10 @@ import com.top_logic.table.impl.ListRowSource;
  * manufacturer of each.
  *
  * <p>
- * The libraries are the ones the version table of the administration lists
- * ({@link ExternalLibrariesBuilder}): the dependencies of the
- * {@link Version#getApplicationVersion() version of the application} and the application itself.
+ * The libraries are the dependencies of the {@link Version#getApplicationVersion() version of the
+ * application}, the ones the version table of the administration lists
+ * ({@link ExternalLibrariesBuilder}) besides the application itself, which {@link ApplicationInfo}
+ * shows under its title.
  * The name links to the home page of the library, each license to its text and the manufacturer to
  * its home page, see {@link VersionDisplay}; several licenses stand on one line, which ends with an
  * ellipsis where it does not fit, and the cell names them all in its tooltip. Every column is
@@ -115,14 +116,14 @@ public class LibraryTable implements UIElement {
 	}
 
 	/**
-	 * The libraries of the given version, one row each; none for a version without
+	 * The libraries the given version depends on, one row each; none for a version without
 	 * {@link Version#hasVersionData() version data}.
 	 */
 	public static List<VersionInfo> rows(Version version) {
 		if (!version.hasVersionData()) {
 			return List.of();
 		}
-		return version.getDependencies();
+		return version.getInfo().getDependencies();
 	}
 
 	/**

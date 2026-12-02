@@ -6,12 +6,23 @@
 package com.top_logic.layout.view.version;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
  * Internationalization constants for the {@link com.top_logic.layout.view.version} package.
  */
 public class I18NConstants extends I18NConstantsBase {
+
+	/**
+	 * @en About {0}
+	 */
+	public static ResKey1 ABOUT__APPLICATION;
+
+	/**
+	 * @en Licenses used
+	 */
+	public static ResKey LICENSES_USED;
 
 	/**
 	 * @en Name

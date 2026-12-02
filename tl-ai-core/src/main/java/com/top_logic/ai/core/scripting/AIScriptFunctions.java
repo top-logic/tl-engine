@@ -1278,8 +1278,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <b>Never from a run.</b> A stop is the decision of a person, so code that an agent run or an
 	 * endpoint executes stops no run, also no other run of its own person and also without access
 	 * checks: a tool or a script of a run (for example in {@code changeData}), a background run and a
-	 * request to the MCP endpoint get {@code false}. A run that a prompt steers cannot end the other
-	 * conversations of its person.
+	 * request to the MCP endpoint get {@code false}. A run that a prompt steers cannot stop the runs
+	 * of the other conversations of its person with this function.
 	 * </p>
 	 *
 	 * @param handle

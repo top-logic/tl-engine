@@ -6,10 +6,10 @@
 package com.top_logic.ai.core.execution;
 
 import com.top_logic.ai.core.agent.AgentAccounts;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
-import com.top_logic.ai.core.interaction.Interactions;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.security.ModelAccessRights;
@@ -27,19 +27,21 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  *
  * <p>
  * A stop is the decision of a person through a channel, so code that an agent run or an endpoint
- * executes stops no run ({@link Interactions#executesRunCode()}): not a tool or a script of a run,
- * not a background run, not a request to the MCP endpoint, and not the listener of a connector run.
- * Otherwise a run that a prompt steers could end the other conversations of its person. The
- * engine's own stops do not ask this rule and stay as they are: a cancelled run cancels its
- * background subagents through their tokens, a run stops its own subagent with the tool
- * {@code cancel_subagent}, the scheduler stops the run of a stopped task through its token, and the
- * observer of a run turns the marker into the cancel of its token.
+ * executes stops no run through this rule ({@link RunSecurityBinding#executesRunCode()}): not a
+ * tool or a script of a run, not a background run, not a request to the MCP endpoint, and not the
+ * listener of a connector run. Otherwise a run that a prompt steers could stop the runs of the
+ * other conversations of its person through this rule. The engine's own stops do not ask this rule
+ * and stay as they are: a cancelled run cancels its background subagents through their tokens, a
+ * run stops its own subagent with the tool {@code cancel_subagent}, the scheduler stops the run of
+ * a stopped task through its token, and the observer of a run turns the marker into the cancel of
+ * its token.
  * </p>
  *
  * <p>
  * Not here: the stop button of the chat stops the run of the window through its token and sets no
- * marker; the delete of a session stops its runs with the right to delete; the cancel of an A2A
- * task is the cancel of the calling account's own task, on the thread of its request.
+ * marker; the delete of a session stops its runs with the right to delete, also from code of a run
+ * ({@code aiSessionDelete} has no such guard yet); the cancel of an A2A task is the cancel of the
+ * calling account's own task, on the thread of its request.
  * </p>
  */
 @FrameworkInternal
@@ -60,7 +62,7 @@ public final class RunStops {
 	 * </p>
 	 */
 	public static boolean mayStopOnThisThread() {
-		return !Interactions.executesRunCode();
+		return !RunSecurityBinding.executesRunCode();
 	}
 
 	/**

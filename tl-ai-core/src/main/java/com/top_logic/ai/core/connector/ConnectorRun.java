@@ -181,6 +181,12 @@ public final class ConnectorRun {
 	 * The listener gets plain data, never a persistent object: the thread of the run reads the
 	 * database at a revision that predates what the run stores.
 	 * </p>
+	 *
+	 * <p>
+	 * The listener does not answer a request. An answer comes from the person, on a thread of the
+	 * connector that received it, never from a thread of the run: there
+	 * {@link com.top_logic.ai.core.interaction.Interactions#answer} takes no answer.
+	 * </p>
 	 */
 	public interface Listener {
 

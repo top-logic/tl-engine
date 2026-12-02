@@ -31,6 +31,7 @@ import com.top_logic.ai.core.agent.AgentResult;
 import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
@@ -42,6 +43,7 @@ import com.top_logic.ai.core.agent.subagent.SubagentRegistryBinding;
 import com.top_logic.ai.core.agent.subagent.SubagentResult;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -178,6 +180,13 @@ public class SubagentSpawner {
 				registry.wouldQueue(), parentExecution);
 		}
 
+		// Whether a person answers what the child asks: the store of the spawning turn says who
+		// answers that turn. The calling agent of an A2A run answers only through the task of its
+		// lead run, which a detached child cannot reach, so such a child has nobody to ask: askUser
+		// answers at once, instead of a question that nobody sees waiting for its deadline.
+		UserInteractionStore leadStore = UserInteractionStoreBinding.getStore();
+		boolean personAnswers = leadStore == null || leadStore.responderKind() == InteractionResponderKind.PERSON;
+
 		registry.spawn(job, j -> {
 			if (logListener != null) {
 				// A subagent that waited for a slot is at work from now on; its part says so, and the
@@ -191,8 +200,8 @@ public class SubagentSpawner {
 				// and forDetachedSubagent bounds it by the <background-allowlist>. Building the
 				// loop from the parent's context instead would leave the child's prompt claiming
 				// capabilities its own gate then refuses.
-				ToolContext childContext =
-					toolContext.forDetachedSubagent(new TransactionScope(), j.cancellationToken());
+				ToolContext detached = toolContext.forDetachedSubagent(new TransactionScope(), j.cancellationToken());
+				ToolContext childContext = personAnswers ? detached : detached.unattended();
 				try (
 					BindingSnapshot.Established established = bindings.establish();
 					// Deliberately clear the registry the snapshot just carried over: a

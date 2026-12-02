@@ -41,7 +41,7 @@ public final class InteractionResponderKind {
 	/**
 	 * Lookup the classifier {@value #A2A_CALLER_CLASSIFIER} of enumeration {@value #TYPE_NAME}.
 	 */
-	public static com.top_logic.model.TLClassifier a2acallerClassifier() {
+	public static com.top_logic.model.TLClassifier a2ACALLERClassifier() {
 		return type().getClassifier(A2A_CALLER_CLASSIFIER);
 	}
 

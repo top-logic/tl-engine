@@ -240,10 +240,10 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 
 	/**
 	 * The responsible person of an agent account stops the runs of that account, for each form of
-	 * the handle, although she may not write its sessions: nobody signs in as an agent account, so
-	 * she is the person who answers for its runs.
+	 * the handle, although the responsible person may not write its sessions: nobody signs in as an
+	 * agent account, so the responsible person answers for its runs.
 	 */
-	public void testResponsiblePersonStopsTheRunsOfHerAgentAccount() {
+	public void testResponsiblePersonStopsTheRunsOfTheAgentAccount() {
 		for (String form : Run.FORMS) {
 			Run run = startRun(agentAccount);
 			HistoryUtils.updateSessionRevision();

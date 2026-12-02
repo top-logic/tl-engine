@@ -102,7 +102,7 @@ public class TestConnectorRun extends BasicTestCase {
 
 	/**
 	 * The approval of a write reaches the listener as a stored request addressed to the person, and
-	 * her answer lets the tool run. Another account cannot answer it.
+	 * their answer lets the tool run. Another account cannot answer it.
 	 */
 	public void testTheApprovalOfThePersonLetsTheToolRun() throws Exception {
 		String title = uniqueTitle();
@@ -193,10 +193,10 @@ public class TestConnectorRun extends BasicTestCase {
 	}
 
 	/**
-	 * The person stops her run while it waits for her answer, by the owner rule of the stop: the run
-	 * ends as cancelled, and so does its request. Another account cannot stop it.
+	 * The person stops their run while it waits for their answer, by the owner rule of the stop:
+	 * the run ends as cancelled, and so does its request. Another account cannot stop it.
 	 */
-	public void testThePersonStopsHerRun() throws Exception {
+	public void testThePersonStopsTheirRun() throws Exception {
 		Person anna = TestPerson.createPerson("connector-anna-" + UUID.randomUUID());
 		ScriptedProvider.install(asks());
 		RecordingListener listener = new RecordingListener();
@@ -409,7 +409,7 @@ public class TestConnectorRun extends BasicTestCase {
 
 	/**
 	 * The run has a subject only if the person may read it: a conversation of another account is
-	 * dropped, one of her own is kept.
+	 * dropped, one of their own is kept.
 	 */
 	public void testASubjectThePersonMayNotReadIsDropped() {
 		Person anna = TestPerson.createPerson("connector-subject-" + UUID.randomUUID());

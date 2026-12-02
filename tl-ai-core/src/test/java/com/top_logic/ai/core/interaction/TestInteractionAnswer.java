@@ -128,6 +128,38 @@ public class TestInteractionAnswer extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A locked account answers nothing, also when a channel names it for its request: the run still
+	 * waits. The account answers again when the lock is lifted.
+	 */
+	public void testALockedAccountIsRefused() throws Exception {
+		Person locked = TestPerson.createPerson("locked-answers-" + UUID.randomUUID());
+		try (WaitingRun run = waitingRun(locked, LONG_WAIT)) {
+			String requestId = run.awaitAnnouncedApproval(LONG_WAIT);
+			setLocked(locked, true);
+
+			assertFalse(Interactions.answer(requestId, locked, new Answer.Approve()));
+
+			Thread.sleep(SHORT_WAIT.toMillis());
+			assertFalse("The run must still wait.", run.isDone());
+			assertEquals(0, run.toolCalls());
+			assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+
+			setLocked(locked, false);
+			assertTrue(Interactions.answer(requestId, locked, new Answer.Approve()));
+			assertEquals(StopReason.COMPLETE, run.await(LONG_WAIT).result().stopReason());
+		}
+	}
+
+	private static void setLocked(Person account, boolean locked) {
+		ThreadContext.inSystemContext(TestInteractionAnswer.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				account.setLocked(locked);
+				tx.commit();
+			}
+		});
+	}
+
 	/** The first answer counts; a second one is refused and changes nothing. */
 	public void testOnlyTheFirstAnswerCounts() throws Exception {
 		try (WaitingRun run = waitingRun(anna, LONG_WAIT)) {

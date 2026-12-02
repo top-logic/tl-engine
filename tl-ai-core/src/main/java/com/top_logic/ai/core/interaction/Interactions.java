@@ -34,9 +34,10 @@ public final class Interactions {
 	 * Answers a stored request in the name of the given person.
 	 *
 	 * <p>
-	 * The request takes the answer only if it is pending, is addressed to the given person, is
-	 * answered by a person (not by the calling agent of an A2A run), its run is still running, and
-	 * the answer fits the kind of the request. The first answer counts.
+	 * The request takes the answer only if it is pending, is addressed to the given person, the
+	 * account of the person exists and is not locked, it is answered by a person (not by the calling
+	 * agent of an A2A run), its run is still running, and the answer fits the kind of the request.
+	 * The first answer counts.
 	 * </p>
 	 *
 	 * <p>

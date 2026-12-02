@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.view;
 
 import java.util.Map;
+import java.util.UUID;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -25,8 +26,15 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.base.accesscontrol.Login;
@@ -259,6 +267,36 @@ public class TestChatReadAccess extends BasicTestCase {
 				Map.of(ChatControl.ARG_SESSION_ID, id(), ChatControl.ARG_TURN_INDEX, Integer.valueOf(0),
 					ChatControl.ARG_RATING, "up"))));
 		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * A {@code writable} function that refuses the chat refuses an answer to a request of its runs as
+	 * well, also from the person the request is addressed to, and the request still waits.
+	 */
+	public void testWritableRefusesAnAnswerInTheChat() throws Exception {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentExecution execution = store.beginExecution((AgentSession) annasChat, "run-" + UUID.randomUUID(),
+			"orchestrator", "test-model", null, null);
+		String requestId = "respond-" + UUID.randomUUID();
+		store.createInteraction(execution, new NewInteraction(InteractionType.QUESTION, requestId, "Frage",
+			"Welche Rechnung?", null, null, false, InteractionResponderKind.PERSON, null));
+		ChatCommandDriver driver = driver();
+		ChatCommandDriver.Conversation conversation =
+			driver.conversation(anna, ChatConversationElement.Config.WRITABLE + "='s -> false'", "");
+		try {
+			open(driver, conversation);
+
+			assertEquals(ChatControl.STATUS_FORBIDDEN, status(driver.command(conversation, ChatControl.CMD_RESPOND,
+				Map.of(ChatControl.ARG_REQUEST_ID, requestId, ChatControl.ARG_RESPONSE, "Die erste"))));
+
+			HistoryUtils.updateSessionRevision();
+			assertTrue("The request must still wait.", store.pendingInteractionsFor(anna).stream()
+				.anyMatch(request -> requestId.equals(request.getRequestId())));
+		} finally {
+			store.finishExecution(execution, ExecutionStatus.CANCELLED, StopReason.ABORTED, null, null, null);
 			conversation.cleanupTree();
 			driver.close();
 		}

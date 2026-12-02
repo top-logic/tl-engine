@@ -36,7 +36,6 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.model.TLClassifier;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -99,10 +98,10 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 		InteractionRequest row = rows.get(0);
 		assertEquals(anna, row.getResponder());
 		assertEquals(OPTIONS, row.getPayload());
-		assertEquals(Boolean.TRUE, row.tValueByName("multiSelect"));
-		assertEquals("sa-1", row.tValueByName("askedBySubagent"));
-		assertEquals("researcher", row.tValueByName("askedByAgent"));
-		assertEquals("PERSON", ((TLClassifier) row.tValueByName("responderKind")).getName());
+		assertTrue(row.getMultiSelect());
+		assertEquals("sa-1", row.getAskedBySubagent());
+		assertEquals("researcher", row.getAskedByAgent());
+		assertEquals("PERSON", row.getResponderKind().getName());
 	}
 
 	/**

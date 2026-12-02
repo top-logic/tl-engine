@@ -20,6 +20,7 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -286,12 +287,18 @@ public class AskUserTool {
 	 * offered - and does not drop it for matching none of them.
 	 * </p>
 	 *
+	 * <p>
+	 * Internal to the engine: {@link com.top_logic.ai.core.interaction.Interactions} stores a reply
+	 * in this form, so that the run and the stored request hold the same text.
+	 * </p>
+	 *
 	 * @param picked
 	 *        The response the user sent: the picked labels of a choice, or the text of a text
 	 *        question; may be empty when the user only wrote in their own words.
 	 * @param ownWords
 	 *        What the user wrote in their own words for a choice question, or <code>null</code>.
 	 */
+	@FrameworkInternal
 	public static String answer(String picked, String ownWords) {
 		if (isBlank(ownWords)) {
 			return picked;

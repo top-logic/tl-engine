@@ -1610,7 +1610,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	private static String chatOf(InteractionRequest request) {
 		AgentExecution execution = request.getExecution();
 		AgentSession session = execution == null ? null : execution.getSession();
-		return session == null ? null : session.tHandle().getObjectName().toExternalForm();
+		return session == null ? null : ChatSessionIds.idOf(session);
 	}
 
 	/** The acting account. */

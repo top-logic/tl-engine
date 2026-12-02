@@ -34,7 +34,6 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.model.TLClassifier;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -113,8 +112,8 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 		InteractionRequest row = WaitingRun.rowById(requestId);
 		assertNotNull(row);
 		assertEquals(anna, row.getResponder());
-		assertEquals("DATA_WRITE", row.tValueByName("toolMode"));
-		assertEquals("PERSON", ((TLClassifier) row.tValueByName("responderKind")).getName());
+		assertEquals("DATA_WRITE", row.getToolMode());
+		assertEquals("PERSON", row.getResponderKind().getName());
 	}
 
 	/**

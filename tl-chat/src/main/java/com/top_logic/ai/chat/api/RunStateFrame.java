@@ -175,7 +175,7 @@ public final class RunStateFrame {
 				dto.setAskedBySubagentId(subagent).setAskedByAgent(Objects.toString(request.getAskedByAgent(), ""));
 			}
 			if (!TYPE_APPROVAL.equals(type)) {
-				dto.setMultiSelect(Boolean.TRUE.equals(request.tValueByName(InteractionRequest.MULTI_SELECT_ATTR)));
+				dto.setMultiSelect(request.getMultiSelect());
 				for (InteractionOptionDto option : DtoMapper.parseInteractionOptions(request.getPayload())) {
 					dto.addOption(option);
 				}

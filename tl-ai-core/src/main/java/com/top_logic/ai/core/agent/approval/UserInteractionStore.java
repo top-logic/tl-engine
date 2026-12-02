@@ -304,39 +304,6 @@ public class UserInteractionStore {
 	}
 
 	/**
-	 * The approval waiting under the given id, or <code>null</code> if none is.
-	 *
-	 * <p>
-	 * What a caller asks when it needs more about a pending approval than its id, while the run
-	 * waits in this process: the {@link ApprovalRequest} carries the tool's
-	 * {@link com.top_logic.ai.tool.api.ToolMode}, which is what a surface phrases the question from.
-	 * </p>
-	 *
-	 * @param approvalRequestId
-	 *        The ID the approval was registered under.
-	 */
-	public PendingApproval pendingApproval(String approvalRequestId) {
-		return approvalRequestId == null ? null : _approvals.get(approvalRequestId);
-	}
-
-	/**
-	 * The question waiting under the given id, or <code>null</code> if none is.
-	 *
-	 * <p>
-	 * The counterpart of {@link #pendingApproval(String)} for a question: the
-	 * {@link UserInteractionRequest} carries the shape the card is drawn from - whether a choice
-	 * takes one answer or several. The stored request holds the same shape for a channel that does
-	 * not hold the waiting run.
-	 * </p>
-	 *
-	 * @param requestId
-	 *        The ID the request was created under.
-	 */
-	public UserInteractionRequest pendingRequest(String requestId) {
-		return requestId == null ? null : _pending.get(requestId);
-	}
-
-	/**
 	 * Returns all currently pending interaction requests, i.e. the questions the agent asked
 	 * through {@link com.top_logic.ai.core.tools.interaction.AskUserTool}.
 	 *

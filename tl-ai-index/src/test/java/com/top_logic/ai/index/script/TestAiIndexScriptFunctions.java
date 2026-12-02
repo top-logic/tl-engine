@@ -57,6 +57,9 @@ public class TestAiIndexScriptFunctions extends BasicTestCase {
 
 	private static final String QUERY = "sigma valve";
 
+	/** The largest page, so that the statements of other tests in the shared index push out none of these. */
+	private static final Map<String, Object> ALL = Map.of("limit", 50);
+
 	private Path _dir;
 
 	private AiIndex _index;
@@ -95,11 +98,12 @@ public class TestAiIndexScriptFunctions extends BasicTestCase {
 	 * the account may read it. Outside a run, it reads with the rights of the account, as before.
 	 */
 	public void testSearchReadsWithTheModelAccessOfTheRun() {
-		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.search(_index, QUERY, null)));
-		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.search(_index, QUERY, null));
+		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.search(_index, QUERY, ALL)));
+		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.search(_index, QUERY, ALL));
 
 		assertEquals(List.of(shown), inRun);
-		assertEquals(Set.of(shown, hidden), Set.copyOf(outside));
+		// Other tests of the module share the knowledge base, so the account finds their statements too.
+		assertTrue(outside.containsAll(List.of(shown, hidden)));
 	}
 
 	/**
@@ -107,8 +111,8 @@ public class TestAiIndexScriptFunctions extends BasicTestCase {
 	 * run, it reads with the rights of the account, as before.
 	 */
 	public void testSimilarReadsWithTheModelAccessOfTheRun() {
-		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.similar(_index, shown, null)));
-		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.similar(_index, shown, null));
+		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.similar(_index, shown, ALL)));
+		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.similar(_index, shown, ALL));
 
 		assertFalse(inRun.contains(hidden));
 		assertTrue(outside.contains(hidden));

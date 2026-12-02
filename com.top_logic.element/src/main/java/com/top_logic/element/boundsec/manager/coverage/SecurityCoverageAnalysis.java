@@ -466,7 +466,7 @@ public class SecurityCoverageAnalysis {
 			// A type whose access parent decides only some operations decides the others itself.
 			if (roleRules.isEmpty() && parentRules.isEmpty()
 				&& (accessParent == null || hasOwnGrant(type, accessParent))) {
-				findings.add(CoverageFinding.noRoleSource(type));
+				findings.add(CoverageFinding.noRoleSource(type, containers));
 			}
 			// Every grant on the type or on one of its attributes implies Discover. Discover is
 			// delegated together with any operation or implied by them (discover="implied"), so

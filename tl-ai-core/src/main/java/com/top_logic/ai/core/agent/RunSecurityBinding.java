@@ -19,8 +19,9 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * {@code aiCallTool}, {@code aiAgentChat} or {@code aiChat}. These functions get no context from
  * their caller and build one with {@link ToolContext#forCurrentUser()}. This binding gives them the
  * context of the run that executes the script, so that the nested run has every limit of that run:
- * the {@code <background-allowlist>} of a background run, and each narrowing that the entry point of
- * the run added. A nested run is therefore never wider than the run that executes it.
+ * the {@code <background-allowlist>} of a background run the application starts itself, the tool
+ * groups of the credential of an MCP or A2A client, and each narrowing that the entry point of the run
+ * added. A nested run is therefore never wider than the run that executes it.
  * </p>
  *
  * <p>

@@ -317,6 +317,13 @@ message InstanceEntry {
 	string label [Name = "_display"];
 
 	/**
+	 * The object in a single line of <i>Markdown</i>, as the <code>agent-representation</code> of its
+	 * type describes it; absent for a type without such a line.
+	 */
+	@Nullable
+	string brief;
+
+	/**
 	 * The requested attributes the acting account may read, by name, as
 	 * {@code InstanceResponse.attributes} holds them.
 	 */
@@ -439,6 +446,15 @@ message InstanceResponse {
 	 * Type information.
 	 */
 	InstanceTypeInfo type;
+
+	/**
+	 * The object in <i>Markdown</i>, as the <code>agent-representation</code> of its type describes it.
+	 *
+	 * Given instead of the {@link #attributes} and the {@link #metadata}, unless these were asked for
+	 * explicitly. Absent for a type without such a description.
+	 */
+	@Nullable
+	string representation;
 
 	/**
 	 * Object from attribute names to values, holding only the attributes the acting account may read.

@@ -439,6 +439,77 @@ public class TestToolAuthorization extends TestCase {
 		assertEquals(Set.of(), auth(policy, Set.of("Clerk"), true).capabilitiesWithheldInBackground());
 	}
 
+	/**
+	 * The tool groups of a client's credential replace the background allowlist: a group the
+	 * credential grants is reachable without being allowlisted, an allowlisted group the credential
+	 * does not grant is not, and the roles stay the limit.
+	 */
+	public void testCredentialGroupsReplaceTheAllowlist() {
+		ToolAccessPolicy policy = clerkPolicy();
+		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.MODEL_STRUCTURE));
+		allow(policy, group(ToolGroups.DATA_READ));
+		Tool structural = tool("createClass", ToolGroups.MODEL_STRUCTURE);
+		Tool reading = tool("listInstances", ToolGroups.DATA_READ);
+		Tool script = tool("changeData", ToolGroups.SCRIPT);
+
+		ToolAuthorization client = credential(policy, CredentialScope.of(Set.of(ToolGroups.MODEL_STRUCTURE,
+			ToolGroups.SCRIPT)));
+
+		assertTrue("Granted by the credential and the role, off the allowlist.", client.allows(structural));
+		assertFalse("On the allowlist and granted by the role, but not by the credential.", client.allows(reading));
+		String reason = client.denialReason(reading);
+		assertTrue(reason, reason.contains("credential"));
+		assertFalse("Granted by the credential, but by no role.", client.allows(script));
+		assertTrue("The groups every run holds stay reachable.",
+			client.allows(tool("askUser", ToolGroups.INTERACTION)));
+	}
+
+	/** A capability the credential does not grant is refused, whatever the allowlist says. */
+	public void testCredentialGroupsCapTheCapability() {
+		ToolAccessPolicy policy = clerkPolicy();
+		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
+		allow(policy, group(ToolGroups.DATA_WRITE));
+
+		ToolAuthorization reading = credential(policy, CredentialScope.of(Set.of(ToolGroups.DATA_READ)));
+		String reason = reading.capabilityDenialReason(ToolGroups.DATA_WRITE, COMMIT);
+		assertNotNull("The credential does not grant data.write.", reason);
+		assertTrue(reason, reason.contains("credential"));
+
+		ToolAuthorization writing = credential(policy, CredentialScope.of(Set.of(ToolGroups.DATA_WRITE)));
+		assertNull(writing.capabilityDenialReason(ToolGroups.DATA_WRITE, COMMIT));
+	}
+
+	/**
+	 * A credential that names no groups - an API key - is bounded by the roles of its account only;
+	 * the allowlist does not apply.
+	 */
+	public void testUnrestrictedCredentialIsBoundedByTheRolesOnly() {
+		ToolAccessPolicy policy = clerkPolicy();
+		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.MODEL_STRUCTURE));
+		allow(policy, group(ToolGroups.DATA_READ));
+
+		ToolAuthorization apiKey = credential(policy, CredentialScope.UNRESTRICTED);
+
+		assertTrue("Off the allowlist, but granted by the role.",
+			apiKey.allows(tool("createClass", ToolGroups.MODEL_STRUCTURE)));
+		assertFalse("Granted by no role.", apiKey.allows(tool("changeData", ToolGroups.SCRIPT)));
+		assertEquals(Set.of(), apiKey.capabilitiesWithheldInBackground());
+	}
+
+	/** A run that becomes unattended keeps the credential as its limit. */
+	public void testAsBackgroundKeepsTheCredential() {
+		ToolAccessPolicy policy = clerkPolicy();
+		ToolAuthorization client = credential(policy, CredentialScope.of(Set.of(ToolGroups.DATA_READ)));
+
+		assertSame(client, client.asBackground());
+		assertEquals(CredentialScope.of(Set.of(ToolGroups.DATA_READ)), client.credential());
+	}
+
+	private static ToolAuthorization credential(ToolAccessPolicy policy, CredentialScope scope) {
+		return new ToolAuthorization(new RoleToolAccess(policy, DeclaredGroups.NONE), null, Set.of("Clerk"), true,
+			null, scope);
+	}
+
 	private static ToolAuthorization auth(ToolAccessPolicy policy, Set<String> roles, boolean background) {
 		// No principal: the administrator bypass needs a Person, which cannot be created without a
 		// KnowledgeBase. It is covered where it can be, in the demo's end-to-end procedure.

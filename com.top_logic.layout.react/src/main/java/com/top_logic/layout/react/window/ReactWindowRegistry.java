@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.react.window;
 
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -72,8 +71,6 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 */
 	private static final ConcurrentHashMap<String, ReactWindowRegistry> REGISTRIES_BY_SESSION_ID =
 		new ConcurrentHashMap<>();
-
-	private static final SecureRandom RANDOM = new SecureRandom();
 
 	/**
 	 * Listener on the requests of a session, which are what keeps the session from timing out.
@@ -1197,6 +1194,31 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	/**
+	 * The {@link SSEUpdateQueue} of the browser window that displays the given sub-session.
+	 *
+	 * <p>
+	 * The way to the display of the window a request or a script works for, e.g. to ask what the
+	 * window shows (see {@link SSEUpdateQueue#displayedValue(String)}): a command of a window is
+	 * executed in the sub-session of that window.
+	 * </p>
+	 *
+	 * @param subSession
+	 *        The sub-session of the current work, a window's sub-session itself or one derived from
+	 *        it, see {@link #windowSubSession(TLSubSessionContext)}. May be {@code null}.
+	 * @return The queue, {@code null} if no window displays the sub-session.
+	 *
+	 * @see #registryDisplaying(TLSubSessionContext)
+	 */
+	public static SSEUpdateQueue queueDisplaying(TLSubSessionContext subSession) {
+		ReactWindowRegistry registry = registryDisplaying(subSession);
+		if (registry == null) {
+			return null;
+		}
+		String windowName = registry.windowDisplaying(subSession);
+		return windowName == null ? null : registry.getQueue(windowName);
+	}
+
+	/**
 	 * The name of the window of this registry that displays the given sub-session, or {@code null}
 	 * if none does.
 	 *
@@ -1323,12 +1345,6 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	private String generateWindowId() {
-		byte[] bytes = new byte[8];
-		RANDOM.nextBytes(bytes);
-		StringBuilder sb = new StringBuilder("v");
-		for (byte b : bytes) {
-			sb.append(String.format("%02x", b & 0xff));
-		}
-		return sb.toString();
+		return WindowName.create();
 	}
 }

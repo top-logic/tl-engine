@@ -43,6 +43,9 @@ public interface ViewConfig extends ConfigurationItem {
 	/** Configuration name for {@link #getBusyDelay()}. */
 	String BUSY_DELAY = "busy-delay";
 
+	/** Configuration name for {@link #getDialogTitleViews()}. */
+	String DIALOG_TITLE_VIEWS = "dialog-title-views";
+
 	/**
 	 * The name of the default view file loaded when the {@link ViewServlet} is accessed without a
 	 * path (e.g. {@code /view/}).
@@ -136,6 +139,64 @@ public interface ViewConfig extends ConfigurationItem {
 	@Format(MillisFormat.class)
 	@Constraint(NonNegative.class)
 	long getBusyDelay();
+
+	/**
+	 * Views every dialog shows in the title bar of its window, in front of its own commands, e.g. the
+	 * help button.
+	 *
+	 * <p>
+	 * A modal dialog covers the page, so what the page offers in its app bar is out of reach while
+	 * the dialog is open. An entry lists a view that a dialog shows in its title bar instead -
+	 * where the content of the dialog asks for it, see {@link DialogTitleView#getRequires()}.
+	 * </p>
+	 *
+	 * <p>
+	 * Keyed by {@link DialogTitleView#getView()} so that the registrations of several modules merge
+	 * into one list.
+	 * </p>
+	 */
+	@Name(DIALOG_TITLE_VIEWS)
+	@EntryTag(DialogTitleView.TAG_NAME)
+	@Key(DialogTitleView.VIEW)
+	List<DialogTitleView> getDialogTitleViews();
+
+	/**
+	 * A view shown in the title bar of a dialog, see {@link ViewConfig#getDialogTitleViews()}.
+	 */
+	interface DialogTitleView extends ConfigurationItem {
+
+		/** Tag of an entry of {@link ViewConfig#getDialogTitleViews()}. */
+		String TAG_NAME = "dialog-title-view";
+
+		/** Configuration name for {@link #getView()}. */
+		String VIEW = "view";
+
+		/** Configuration name for {@link #getRequires()}. */
+		String REQUIRES = "requires";
+
+		/**
+		 * The view file, relative to {@code /WEB-INF/views/} in the webapp, e.g.
+		 * {@code help-button.view.xml}.
+		 */
+		@Name(VIEW)
+		@Mandatory
+		@Format(ViewRefFormat.class)
+		ViewRef getView();
+
+		/**
+		 * The key of a value the content of the dialog must
+		 * {@link com.top_logic.layout.react.control.ReactControl#anchorValue(String, Object) anchor}
+		 * for the view to be shown, e.g. {@code help} for the help page a view of the dialog names
+		 * with its attribute {@link ViewElement.Config#getHelp() help}.
+		 *
+		 * <p>
+		 * Empty for a view shown in the title bar of every dialog.
+		 * </p>
+		 */
+		@Name(REQUIRES)
+		@Nullable
+		String getRequires();
+	}
 
 	/**
 	 * A view that a URL may name as the contents of a browser tab.

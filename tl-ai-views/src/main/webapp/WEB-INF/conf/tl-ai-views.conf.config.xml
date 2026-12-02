@@ -206,5 +206,15 @@ Answer in the user's language and name pages by the label the user sees.
 				</skills>
 			</instance>
 		</config>
+		<!-- A change of a view is decided by the change set holding it. -->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="tl.ai.views:ViewChange">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
+			</instance>
+		</config>
 	</services>
 </application>

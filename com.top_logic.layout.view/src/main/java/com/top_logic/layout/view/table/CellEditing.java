@@ -12,7 +12,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.form.AttributeChanges;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.EditLevel;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.RowSetOwner;
 
 /**
  * How the cells of a table column are edited: which rows offer an edited cell at all, what holds
@@ -52,13 +52,14 @@ public interface CellEditing {
 	 *
 	 * @param row
 	 *        The row whose cell is edited, for which {@link #canEdit(Object)} holds.
-	 * @param form
-	 *        The form the edit takes place in.
+	 * @param owner
+	 *        The owner of the row set the row belongs to: a form, or a table editing its rows
+	 *        itself; {@code null} for a cell edited outside a row set.
 	 * @param level
 	 *        The level the row is edited in, holding the row's buffer: the level a cell editing a
 	 *        composition of the row opens its own level on.
 	 */
-	BoundFieldModel createModel(Object row, FormControl form, EditLevel level);
+	BoundFieldModel createModel(Object row, RowSetOwner owner, EditLevel level);
 
 	/**
 	 * Creates the control the given row's cell is edited with.
@@ -68,7 +69,7 @@ public interface CellEditing {
 	 * @param row
 	 *        The row whose cell is edited.
 	 * @param model
-	 *        The field model of that cell, created by {@link #createModel(Object, FormControl, EditLevel)}.
+	 *        The field model of that cell, created by {@link #createModel(Object, RowSetOwner, EditLevel)}.
 	 */
 	ReactControl createControl(ReactContext context, Object row, BoundFieldModel model);
 
@@ -77,7 +78,7 @@ public interface CellEditing {
 	 * part in it: what the cell offers may depend on other values of the row.
 	 *
 	 * <p>
-	 * Called once per model, after {@link #createModel(Object, FormControl, EditLevel)}. Whatever
+	 * Called once per model, after {@link #createModel(Object, RowSetOwner, EditLevel)}. Whatever
 	 * the model is registered with here is released when the model is
 	 * {@link BoundFieldModel#dispose() disposed}. Nothing to follow by default.
 	 * </p>

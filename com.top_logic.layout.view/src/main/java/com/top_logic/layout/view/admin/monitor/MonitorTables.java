@@ -15,7 +15,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
-import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.table.TableExportCommand;
 import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.table.CellContent;
@@ -79,18 +79,20 @@ public class MonitorTables {
 	}
 
 	/**
-	 * Writes the single selected row of the given table to the given channel, <code>null</code>
-	 * when no or several rows are selected.
+	 * Binds the selection of the given table to the given channel both ways: the single selected
+	 * row is written to the channel, <code>null</code> when no row is selected, and a row written to
+	 * the channel from outside - or <code>null</code>, for instance by an enclosing master-detail
+	 * returning to the table - is selected in the table.
 	 *
 	 * @param selectionRef
-	 *        The channel to write to, <code>null</code> for none.
+	 *        The channel to bind, <code>null</code> for none.
 	 */
 	public static void bindSelection(ViewContext context, TableViewControl<?> control, ChannelRef selectionRef) {
 		if (selectionRef == null) {
 			return;
 		}
-		ViewChannel selection = context.resolveChannel(selectionRef);
-		control.addSelectionListener(keys -> selection.set(keys.size() == 1 ? keys.iterator().next() : null));
+		TableSelectionBinding binding = new TableSelectionBinding(control, context.resolveChannel(selectionRef));
+		control.addCleanupAction(binding::dispose);
 	}
 
 	/**

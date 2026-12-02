@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLStructuredTypePart;
@@ -49,7 +50,7 @@ public class DemoExportTypes extends AbstractExcelExportHandler {
 			aResult.setFileExtension("txt");
 			aResult.setFileDisplaynameKey(I18NConstants.DEMO_EXPORT_FILENAME__NAME.fill(exportedObject.getName()));
 		} catch (IOException ex) {
-			aResult.setFailureKey(I18NConstants.DEMO_EXPORT_FAILURE__MSG.fill(ex.getMessage()));
+			aResult.setFailureKey(I18NConstants.DEMO_EXPORT_FAILURE__MSG.fill(ExceptionUtil.reasonKey(ex)));
 		}
 	}
 

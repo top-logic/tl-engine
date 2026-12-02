@@ -19,6 +19,7 @@ import java.util.Map;
 import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.annotation.Label;
@@ -261,7 +262,7 @@ public class BinaryFunctions extends TLScriptFunctions {
 			return StreamUtilities.readAllFromStream(data, encoding.name());
 		} catch (IOException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_READING_BINARY_FAILED__NAME_MSG.fill(data.getName(),
-				ex.getMessage()), ex);
+				ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

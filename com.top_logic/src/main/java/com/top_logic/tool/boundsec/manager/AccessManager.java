@@ -29,7 +29,10 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.AccessControlCategory;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ComputationEx2;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.CommitHandler;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -117,6 +120,12 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
     /**
 	 * Check if the given person has one of the given roles at the given bound object.
 	 *
+	 * <p>
+	 * The roles on a committed object are decided in its
+	 * {@link KBUtils#inCommittedState(KnowledgeBase, ComputationEx2) committed state}: a check in a
+	 * transaction with uncommitted changes decides as if the changes were not made yet.
+	 * </p>
+	 *
 	 * @param user
 	 *        The user that wants to access an object.
 	 * @param aBO
@@ -132,7 +141,29 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 		if (user.isAdmin()) {
 			return true;
 		}
-		return internalHasRole(user, aBO, accessRoles);
+		return inCommittedState(aBO, () -> internalHasRole(user, aBO, accessRoles));
+	}
+
+	/**
+	 * Runs the given role check for the given object in the committed state of the knowledge base.
+	 *
+	 * <p>
+	 * The roles are computed when a transaction commits, so the role parents of a committed object
+	 * are navigated in the committed state as well: a check in a transaction with uncommitted
+	 * changes decides as if the changes were not made yet. An object created in the running
+	 * transaction does not exist in the committed state; its roles are checked in the state of the
+	 * transaction.
+	 * </p>
+	 *
+	 * @see KBUtils#inCommittedState(KnowledgeBase, ComputationEx2)
+	 */
+	private static boolean inCommittedState(BoundObject object,
+			ComputationEx2<Boolean, RuntimeException, RuntimeException> check) {
+		KnowledgeItem handle = object == null || object.tTransient() ? null : object.tHandle();
+		if (handle == null || handle.getState() != KnowledgeItem.State.PERSISTENT) {
+			return check.run().booleanValue();
+		}
+		return KBUtils.inCommittedState(handle.getKnowledgeBase(), check).booleanValue();
 	}
 
 	/**
@@ -155,6 +186,12 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 	 * historic version of an object that has been deleted in the meantime.
 	 * </p>
 	 *
+	 * <p>
+	 * The roles on a committed object are decided in its
+	 * {@link KBUtils#inCommittedState(KnowledgeBase, ComputationEx2) committed state}: a check in a
+	 * transaction with uncommitted changes decides as if the changes were not made yet.
+	 * </p>
+	 *
 	 * @param user
 	 *        The user that wants to access an object.
 	 * @param object
@@ -172,7 +209,7 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 		if (user.isAdmin()) {
 			return true;
 		}
-		return internalHasRoleOfIdentity(user, object, accessRoles);
+		return inCommittedState(object, () -> internalHasRoleOfIdentity(user, object, accessRoles));
 	}
 
 	/**
@@ -367,25 +404,6 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 	 *         the given type.
 	 */
 	public boolean canHaveRole(TLClass type, BoundedRole role) {
-		return true;
-	}
-
-	/**
-	 * Whether this access manager defines a source of roles for objects of the given type: a rule
-	 * computing a role on them, or a rule leading to the objects whose roles they inherit.
-	 * <p>
-	 * A type without a role source cannot decide access to its objects by roles. A composition part
-	 * without a role source therefore delegates its access decision to its container, see
-	 * {@link com.top_logic.model.security.ModelAccessRights#getAccessParent(TLClass)}.
-	 * </p>
-	 * 
-	 * @param type
-	 *        The type to check.
-	 * @return Whether a user can hold a role on an object of the type by a definition of this
-	 *         access manager. This implementation, which has no rules and relies on the roles
-	 *         assigned to the objects themselves, answers <code>true</code> for every type.
-	 */
-	public boolean hasRoleSource(TLClass type) {
 		return true;
 	}
 

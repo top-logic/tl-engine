@@ -40,7 +40,7 @@ The workers spend most of the tokens of a research run, so an installation can p
 <config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
 	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
 		<agent-overrides>
-			<agent name="TL_ResearchWorker" model="gpt-5.4-mini" provider="openai"/>
+			<agent name="TL_ResearchWorker" model="openai/gpt-5.4-mini"/>
 		</agent-overrides>
 	</instance>
 </config>
@@ -78,7 +78,7 @@ and assigned to the worker. A server that answers one request at a time gets one
 	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
 		<capacity subagent-workers="1"/>
 		<agent-overrides>
-			<agent name="TL_ResearchWorker" model="qwen3-32b" provider="local"/>
+			<agent name="TL_ResearchWorker" model="local/qwen3-32b"/>
 		</agent-overrides>
 	</instance>
 </config>

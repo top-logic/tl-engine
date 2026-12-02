@@ -39,13 +39,18 @@
 			</line>
 			<!-- Why the call needs an approval, or the question. -->
 			<line attribute="prompt"/>
-			<!-- The arguments of the call, or the labels of the options of a choice. -->
+			<!--
+				The arguments of the call, or the labels of the options of a choice. A question has no line:
+				its payload is the empty list of options.
+			-->
 			<line>
 				<value><![CDATA[r -> {
 	payload = $r.get(`tl.ai.execution:InteractionRequest#payload`);
-	if($payload != null && $r.get(`tl.ai.execution:InteractionRequest#type`) == `tl.ai.execution:InteractionType#CHOICE`,
-		parseJson($payload).map(o -> if(toJson($o).stringStartsWith("{"), $o["label"], $o)).join(" | "),
-		$payload)
+	type = $r.get(`tl.ai.execution:InteractionRequest#type`);
+	if($payload == null || $type == `tl.ai.execution:InteractionType#QUESTION`, null,
+		if($type == `tl.ai.execution:InteractionType#CHOICE`,
+			parseJson($payload).map(o -> if(toJson($o).stringStartsWith("{"), $o["label"], $o)).join(" | "),
+			$payload))
 }]]></value>
 			</line>
 			<!-- The conversation and the agent; for a run of an agent account also the account. -->

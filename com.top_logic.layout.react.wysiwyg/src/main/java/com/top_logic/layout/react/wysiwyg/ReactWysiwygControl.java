@@ -7,7 +7,6 @@ package com.top_logic.layout.react.wysiwyg;
 
 import java.io.IOException;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -248,17 +247,11 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** The attribute of an {@link #IMG} naming its source. */
 	private static final String SRC = "src";
 
-	/** Path of the download URLs the images are served under by {@link #getDownloadData(String)}. */
-	private static final String DATA_PATH = "/react-api/data?";
-
 	/** Parameter of a download URL naming the image, the last parameter of the URL. */
-	private static final String KEY_PARAM = "&key=";
+	private static final String KEY_PARAM = "&" + DataProvider.KEY_PARAM + "=";
 
 	/** Start of every download URL of this editor, up to the query parameters. */
 	private final String _dataUrlBase;
-
-	/** Start of the download URL of an image, followed by the image key. */
-	private final String _imageUrlPrefix;
 
 	private StructuredText _shadowCopy;
 
@@ -370,9 +363,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			List<ViewCommand.Config> commandConfigs, String insertChannel) {
 		super(context, model, "TLWysiwygEditor");
 
-		_dataUrlBase = context.getContextPath() + DATA_PATH;
-		_imageUrlPrefix = _dataUrlBase + "controlId=" + getID()
-			+ "&windowName=" + context.getWindowName() + KEY_PARAM;
+		_dataUrlBase = DataProvider.dataUrlBase(context);
 
 		initShadowCopy();
 		putState(FieldState.VALUE__PROP, toClientHtml(extractHtml(_shadowCopy)));
@@ -787,7 +778,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * {@link #getDownloadData(String)}.
 	 */
 	private String imageUrl(String key) {
-		return _imageUrlPrefix + URLEncoder.encode(key, StandardCharsets.UTF_8);
+		return DataProvider.dataUrl(getReactContext(), getID(), key);
 	}
 
 	/**

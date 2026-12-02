@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.BinaryContent;
@@ -116,7 +117,7 @@ public class Unzip extends GenericMethod {
 			}
 		} catch (IOException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_UNZIP_FAILED__NAME_MSG.fill(zipData.getName(), ex.getMessage()), ex);
+				I18NConstants.ERROR_UNZIP_FAILED__NAME_MSG.fill(zipData.getName(), ExceptionUtil.reasonKey(ex)), ex);
 		}
 
 		return result;

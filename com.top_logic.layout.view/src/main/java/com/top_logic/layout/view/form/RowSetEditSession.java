@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.LabelComparator;
@@ -486,15 +487,14 @@ public class RowSetEditSession implements FormParticipant {
 			_binding.updateMembership(_owner.object(), new ArrayList<>(overlayList));
 		}
 
-		FormControl form = _owner.form();
-		_validationModel = form.getValidationModel();
+		_validationModel = _owner.validationModel();
 		_fieldModel = new CompositionFieldModel(new ArrayList<>(overlayList));
 		for (TLObjectOverlay rowOverlay : overlayList) {
 			registerRow(rowOverlay);
 		}
 
 		if (!isNested()) {
-			form.registerParticipant(this);
+			_owner.join(this);
 			// What is computed over the buffers of the session may read the owner as well, which
 			// the form edits in its own buffer.
 			if (_owner.object() instanceof TLObjectOverlay ownerOverlay) {
@@ -740,7 +740,6 @@ public class RowSetEditSession implements FormParticipant {
 		validationModel.addConstraintValidationListener(listener);
 		_validationListeners.add(listener);
 
-		FormControl form = _owner.form();
 		_fieldModel.addListener(new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
@@ -755,7 +754,7 @@ public class RowSetEditSession implements FormParticipant {
 			@Override
 			public void onValidationChanged(FieldModel source) {
 				fireValidationChanged();
-				form.fireValidityChanged();
+				_owner.fireValidityChanged();
 			}
 		});
 
@@ -792,7 +791,7 @@ public class RowSetEditSession implements FormParticipant {
 		_validationListeners.clear();
 
 		if (_fieldModel != null) {
-			_owner.form().unregisterParticipant(this);
+			_owner.leave(this);
 			_fieldModel = null;
 		}
 		for (CompositionRowModel row : _rowModels) {
@@ -832,14 +831,13 @@ public class RowSetEditSession implements FormParticipant {
 	 * A cell showing the attribute shows the value and announces the change itself (see
 	 * {@link AttributeFieldModel}); for an attribute without a cell, the change is announced here.
 	 * The {@link com.top_logic.model.annotate.AttributeValueListener}s of the attribute are called
-	 * through the {@link FormControl#getValueListenerDispatch() dispatch} of the form.
+	 * through the {@link RowSetOwner#valueListenerDispatch() dispatch} of the owner.
 	 * </p>
 	 */
 	private void onRowValueWritten(TLObjectOverlay row, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
-		FormControl form = _owner.form();
 		if (!displays(row, part)) {
-			form.updateDirtyState();
+			_owner.updateDirtyState();
 			FormValidationModel validationModel = _validationModel;
 			if (validationModel != null) {
 				validationModel.onValueChanged(row, part);
@@ -848,7 +846,7 @@ public class RowSetEditSession implements FormParticipant {
 				listener.onRowChanged(this, row, List.of(part));
 			}
 		}
-		form.getValueListenerDispatch().valueChanged(row, part, oldValue, newValue);
+		_owner.valueListenerDispatch().valueChanged(row, part, oldValue, newValue);
 		fireValueWritten(row, part);
 	}
 
@@ -866,13 +864,12 @@ public class RowSetEditSession implements FormParticipant {
 	private void onEditedValueWritten(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
 		if (isOwnEditedObject(buffer)) {
-			FormControl form = _owner.form();
-			form.updateDirtyState();
+			_owner.updateDirtyState();
 			FormValidationModel validationModel = _validationModel;
 			if (validationModel != null) {
 				validationModel.onValueChanged(buffer, part);
 			}
-			form.getValueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
+			_owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
 		}
 		fireValueWritten(buffer, part);
 	}
@@ -934,7 +931,7 @@ public class RowSetEditSession implements FormParticipant {
 		TLStructuredTypePart part = _binding.getBoundPart();
 		Object value = part.isMultiple() ? rows : (rows.isEmpty() ? null : rows.get(0));
 		// The values were changed in the session, committing transfers them.
-		_owner.form().getValueListenerDispatch().suspended(() -> {
+		_owner.valueListenerDispatch().suspended(() -> {
 			_level.commit(_owner.object(), part, value);
 			return null;
 		});
@@ -1376,6 +1373,85 @@ public class RowSetEditSession implements FormParticipant {
 		return result;
 	}
 
+	/**
+	 * Whether the given row holds changes that are not saved: a new row, or a row whose buffer -
+	 * or a buffer of this session reachable from it through its compositions - changed a value.
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @return {@code false} for an object that is no row of this session.
+	 */
+	public boolean isRowDirty(TLObject row) {
+		CompositionRowModel rowModel = findRowModel(row);
+		if (rowModel == null) {
+			return false;
+		}
+		return rowModel.isNew() || rowModel.getRowOverlay().isDirty();
+	}
+
+	/**
+	 * Saves the given row on its own, in a transaction of its own: the values of its buffer, the
+	 * changes within its compositions, and for a new row its creation.
+	 *
+	 * <p>
+	 * This is for a session whose rows are saved one by one - those of a table editing its rows
+	 * without a form, see {@link RowSetOwner#ofTable(Runnable, Runnable)} -, so the row set itself
+	 * is not written: a binding over a computed row set has no attribute to write it to.
+	 * </p>
+	 *
+	 * <p>
+	 * The row is {@link #checkRowErrors(TLObject) checked} first, then the right to write its
+	 * changes or to create it. A refusal stores nothing and leaves the buffers as they are, so the
+	 * user can correct the row. The buffers are left as they are after the save as well; a
+	 * display showing the stored values starts the session anew.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @return The stored object of the row: the created object for a new row.
+	 * @throws TopLogicException
+	 *         If the row has errors, or the user may not write its changes or create it.
+	 */
+	public TLObject saveRow(TLObject row) throws TopLogicException {
+		CompositionRowModel rowModel = findRowModel(row);
+		if (rowModel == null) {
+			throw new IllegalArgumentException("Not a row of this session: " + row);
+		}
+		List<ResKey> errors = checkRowErrors(row);
+		if (!errors.isEmpty()) {
+			throw ValidationErrors.refusal(I18NConstants.ERROR_ROW_HAS_VALIDATION_ERRORS, errors);
+		}
+		TLObjectOverlay overlay = rowModel.getRowOverlay();
+		if (rowModel.isNew()) {
+			TLClass type = (TLClass) overlay.tType();
+			if (!isCreateAllowed(type)) {
+				throw new TopLogicException(
+					com.top_logic.element.model.copy.I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE.fill(type));
+			}
+		} else {
+			overlay.checkApply();
+		}
+
+		// Storing transfers the values, which is no change the listeners react to.
+		TLObject stored = _owner.valueListenerDispatch().suspended(() -> {
+			TLObject base = overlay.getBase();
+			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(
+				com.top_logic.layout.form.component.I18NConstants.UPDATED__MODEL
+					.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+			try {
+				TLObject result = BufferSave.save(List.of(row)).get(0);
+				tx.commit();
+				return result;
+			} finally {
+				tx.rollback();
+			}
+		});
+		if (rowModel.isNew()) {
+			_savedObjects.put(baseObject(row), stored);
+		}
+		return stored;
+	}
+
 	// -- Row Manipulation --
 
 	/**
@@ -1733,7 +1809,7 @@ public class RowSetEditSession implements FormParticipant {
 			_validationModel.onValueChanged(owner, boundPart);
 		}
 
-		_owner.form().updateDirtyState();
+		_owner.updateDirtyState();
 
 		for (Listener listener : _listeners) {
 			listener.onRowsChanged(this);
@@ -1773,7 +1849,7 @@ public class RowSetEditSession implements FormParticipant {
 		_columnLabels.put(columnName, column.label());
 		BoundFieldModel cellFieldModel = rowModel.getColumnModel(columnName);
 		if (cellFieldModel == null) {
-			cellFieldModel = editing.createModel(row, _owner.form(), _level);
+			cellFieldModel = editing.createModel(row, _owner, _level);
 			cellFieldModel.setEditable(true);
 			rowModel.putColumnModel(columnName, cellFieldModel);
 
@@ -1838,11 +1914,10 @@ public class RowSetEditSession implements FormParticipant {
 	 *        attribute holds - there is then no constraint to re-evaluate.
 	 */
 	private void addCellListener(BoundFieldModel cellFieldModel, TLObject rowObject, TLStructuredTypePart part) {
-		FormControl form = _owner.form();
 		cellFieldModel.addListener(new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				form.updateDirtyState();
+				_owner.updateDirtyState();
 
 				// Reveal validation errors after user interaction.
 				cellFieldModel.setRevealed(true);
@@ -1869,7 +1944,7 @@ public class RowSetEditSession implements FormParticipant {
 			public void onValidationChanged(FieldModel source) {
 				// The cell's displayed validation changed, so commands gated on visible errors
 				// must re-evaluate - after the new result was applied, not while it is computed.
-				form.fireValidityChanged();
+				_owner.fireValidityChanged();
 			}
 		});
 	}

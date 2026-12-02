@@ -263,7 +263,7 @@ public class ResearchRuns extends ConfiguredManagedClass<ResearchRuns.Config<?>>
 			result.setUrl(StringServices.nonEmpty(source.url().isEmpty() ? source.reference() : source.url()));
 		}
 		result.setKind(StringServices.nonEmpty(source.kind()));
-		result.setCited(Boolean.valueOf(source.isCited()));
+		result.setCited(source.isCited());
 		result.setFootnote(source.isCited() ? Integer.valueOf(source.footnote()) : null);
 		result.setReadAt(date(source.readAt()));
 		run.addSource(result);

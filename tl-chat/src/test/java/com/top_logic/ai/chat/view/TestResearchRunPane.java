@@ -148,7 +148,7 @@ public class TestResearchRunPane extends BasicTestCase {
 		source.setKind("web");
 		source.setTitle(title);
 		source.setUrl(url);
-		source.setCited(Boolean.valueOf(footnote > 0));
+		source.setCited(footnote > 0);
 		source.setFootnote(footnote > 0 ? Integer.valueOf(footnote) : null);
 		source.setReadAt(new Date());
 		return source;

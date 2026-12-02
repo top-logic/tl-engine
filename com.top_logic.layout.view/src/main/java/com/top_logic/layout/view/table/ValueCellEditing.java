@@ -21,7 +21,7 @@ import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FieldControlService;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.form.FunctionFieldModel;
@@ -195,7 +195,7 @@ public class ValueCellEditing implements CellEditing {
 	 * </p>
 	 */
 	@Override
-	public BoundFieldModel createModel(Object row, FormControl form, EditLevel level) {
+	public BoundFieldModel createModel(Object row, RowSetOwner owner, EditLevel level) {
 		return newModel(row, _update, options(row));
 	}
 

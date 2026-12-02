@@ -153,6 +153,11 @@ public interface ResearchRunBase extends com.top_logic.model.TLObject {
 	String TOKENS_ATTR = "tokens";
 
 	/**
+	 * Name of the table storing {@link #RESEARCH_RUN_TYPE} objects.
+	 */
+	String TABLE_NAME = "GenericObject";
+
+	/**
 	 * Getter for part {@link #ALSO_READ_ATTR}.
 	 */
 	@SuppressWarnings("unchecked")

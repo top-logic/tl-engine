@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -147,6 +148,17 @@ public final class RouteManager {
 	private final Set<RoutingParticipant> _activatedWhileAdopting =
 		Collections.newSetFromMap(new IdentityHashMap<>());
 
+	/**
+	 * The participants that have ever been registered with this manager.
+	 *
+	 * <p>
+	 * A participant registering for the first time while a URL is adopted belongs to a display built
+	 * for that URL, see {@link #register(RoutingParticipant)}. Held weakly, so that a display that is
+	 * gone is not kept alive.
+	 * </p>
+	 */
+	private final Set<RoutingParticipant> _known = Collections.newSetFromMap(new WeakHashMap<>());
+
 	private final Set<RoutingParticipant> _registeredWhileAdopting =
 		Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -166,6 +178,15 @@ public final class RouteManager {
 	 * is activated, which may trigger lazy materialization of child views.
 	 * </p>
 	 *
+	 * <p>
+	 * A participant registering for the first time while a URL is adopted belongs to a display built
+	 * for that URL - a page loaded into a window without a control tree - and keeps the value it
+	 * establishes itself where the URL names none for it. A participant registering again - a page
+	 * loaded into the control tree its window still holds - is
+	 * {@link RoutingParticipant#resetRoute() reset} where the URL names none for it, see
+	 * {@link #finishAdoption()}.
+	 * </p>
+	 *
 	 * @param participant
 	 *        The participant to register.
 	 */
@@ -177,6 +198,7 @@ public final class RouteManager {
 		}
 		_participants.add(participant);
 		participant.addRouteChangeListener(_internalListener);
+		boolean firstRegistration = _known.add(participant);
 
 		if (_holding) {
 			// The display is not the application, so what it contains describes nothing about the
@@ -185,13 +207,14 @@ public final class RouteManager {
 			return;
 		}
 
-		if (_activationDepth > 0) {
-			// Brought into the display by an activation of the URL being adopted: it is part of the
-			// display the URL asked for, even where the URL says nothing about it, and must therefore
-			// not be reset in finishAdoption(). A participant that merely registers while a URL is
-			// adopted is not: a page loaded into the control tree its window still holds attaches that
-			// tree, and everything it re-registers displays what the previous page left, not what this
-			// URL asked for.
+		if (_activationDepth > 0 || (_adopting && firstRegistration)) {
+			// Brought into the display by an activation of the URL being adopted, or part of a display
+			// built for that URL: it is part of the display the URL asked for, even where the URL says
+			// nothing about it - its value is the one the display establishes itself - and must
+			// therefore not be reset in finishAdoption(). A participant that merely re-registers while
+			// a URL is adopted is not: a page loaded into the control tree its window still holds
+			// attaches that tree, and everything it re-registers displays what the previous page left,
+			// not what this URL asked for.
 			_registeredWhileAdopting.add(participant);
 		}
 

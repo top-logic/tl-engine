@@ -8,12 +8,12 @@ package com.top_logic.model.search.persistency.attribute;
 import static com.top_logic.model.search.expr.query.QueryExecutor.*;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.element.meta.kbbased.storage.AbstractDerivedStorage;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -83,7 +83,7 @@ public abstract class AbstractExpressionAttribute<C extends AbstractExpressionAt
 		} catch (Exception ex) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_INITIALIZING_ATTR__ATTR_MSG.fill(TLModelUtil.qualifiedName(attribute),
-					ex instanceof I18NFailure i18n ? i18n.getErrorKey() : ex.getMessage()));
+					ExceptionUtil.reasonKey(ex)));
 		}
 	}
 

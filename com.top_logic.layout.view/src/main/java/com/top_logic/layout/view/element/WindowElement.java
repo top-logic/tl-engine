@@ -13,6 +13,8 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
@@ -27,14 +29,23 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ToolbarControl;
+import com.top_logic.layout.react.control.AnchoredValueVisibility;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBindings;
+import com.top_logic.layout.view.ViewConfig;
+import com.top_logic.layout.view.ViewConfig.DialogTitleView;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.SuspendedCommands;
 import com.top_logic.util.Resources;
 
@@ -167,6 +178,12 @@ public class WindowElement extends CommandScopeElement {
 	 */
 	private static final String PERSONALIZATION_SEGMENT = "window";
 
+	/**
+	 * Clique name of the group of {@link ViewConfig#getDialogTitleViews() dialog title views} in the
+	 * title bar of a dialog.
+	 */
+	private static final String DIALOG_TITLE_CLIQUE = "dialog-title";
+
 	private final ResKey _title;
 
 	private final DisplayDimension _width;
@@ -237,6 +254,48 @@ public class WindowElement extends CommandScopeElement {
 			window.setActions(actionControls);
 		}
 
+		if (context.getScope(DialogScope.class) != null) {
+			addDialogTitleViews(context, window, toolbar);
+		}
+
 		return window;
+	}
+
+	/**
+	 * Shows the {@link ViewConfig#getDialogTitleViews() views every dialog shows} in the title bar
+	 * of a window displayed as a dialog, in front of its commands.
+	 *
+	 * <p>
+	 * A view that {@link DialogTitleView#getRequires() requires} an anchored value is shown while
+	 * the displayed content of the dialog anchors one - the view whose root this window is
+	 * included -, following the display as the user moves through the dialog, see
+	 * {@link AnchoredValueVisibility}.
+	 * </p>
+	 */
+	private static void addDialogTitleViews(ViewContext context, ReactWindowControl window,
+			ReactToolbarControl toolbar) {
+		List<DialogTitleView> titleViews =
+			ApplicationConfig.getInstance().getConfig(ViewConfig.class).getDialogTitleViews();
+		if (titleViews.isEmpty()) {
+			return;
+		}
+		List<ReactControl> controls = new ArrayList<>();
+		for (DialogTitleView titleView : titleViews) {
+			String path = titleView.getView().fullPath();
+			ViewContext titleContext = ViewBindings.embeddedContext(context, List.of());
+			ReactControl control = ViewUnitControl.create(titleContext, path,
+				ctx -> (ReactControl) ViewLoader.getOrLoadView(path).createControl(ctx));
+			String key = titleView.getRequires();
+			if (StringServices.isEmpty(key)) {
+				controls.add(control);
+			} else {
+				// A wrapper of its own, since the view may hide itself for reasons of its own - a
+				// button whose command is not executable.
+				ReactControl slot = new ReactStackControl(titleContext, List.of(control));
+				AnchoredValueVisibility.bind(slot, key, window);
+				controls.add(slot);
+			}
+		}
+		toolbar.setPinnedGroup(DIALOG_TITLE_CLIQUE, ToolbarGroupDisplay.INLINE, controls);
 	}
 }

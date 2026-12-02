@@ -8,6 +8,7 @@ package test.com.top_logic.oauth.server;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
@@ -59,6 +60,7 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.element.accesstoken.SecretTokens;
@@ -414,10 +416,19 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	 * of the class.
 	 */
 	protected static Test suite(Class<? extends AbstractOAuthServerTest> testClass) {
+		return suite(testClass, OAuthAuthorizationServer.Module.INSTANCE);
+	}
+
+	/**
+	 * The suite running the given test class against a knowledge base, with the configuration file
+	 * of the class and the given services in addition.
+	 */
+	protected static Test suite(Class<? extends AbstractOAuthServerTest> testClass, BasicRuntimeModule<?>... services) {
+		List<BasicRuntimeModule<?>> modules = new ArrayList<>(List.of(TypeIndex.Module.INSTANCE,
+			ThreadContextManager.Module.INSTANCE, ModelService.Module.INSTANCE, PersonManager.Module.INSTANCE));
+		modules.addAll(List.of(services));
 		Test test = KBSetup.getSingleKBTest(testClass,
-			ServiceTestSetup.createStarterFactoryForModules(TypeIndex.Module.INSTANCE,
-				ThreadContextManager.Module.INSTANCE, ModelService.Module.INSTANCE, PersonManager.Module.INSTANCE,
-				OAuthAuthorizationServer.Module.INSTANCE));
+			ServiceTestSetup.createStarterFactoryForModules(modules.toArray(new BasicRuntimeModule<?>[0])));
 		test = TestUtils.doNotMerge(
 			new CustomPropertiesSetup(test, CustomPropertiesDecorator.createFileName(testClass), true));
 		return TLTestSetup.createTLTestSetup(test);

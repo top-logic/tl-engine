@@ -195,11 +195,13 @@
 }
 .tl-deck[hidden] { display: none; }
 
-/* Begrenzte Region: eine Fläche, die ohnehin begrenzt ist und die Füllkette beendet (Split-Fläche, Reiterinhalt,
-   Inhalt von AppShell und Sidebar, Körper von Fenster und Drawer), gibt ihrem einen Inhalt ihre Höhe. Eine Zelle
-   aus minmax(0, 1fr): ein füllender Inhalt (tl-fill) ist genau so hoch wie die Region und scrollt in sich, ein Inhalt
+/* Begrenzte Region: eine Fläche, die ohnehin begrenzt ist (Split-Fläche, Reiterinhalt, Inhalt von AppShell, Sidebar
+   und AdaptiveDetail, Körper von Fenster und Drawer), gibt ihrem einen Inhalt ihre Höhe. Eine Zelle aus
+   minmax(0, 1fr): ein füllender Inhalt (tl-fill) ist genau so hoch wie die Region und scrollt in sich, ein Inhalt
    eigener Größe wird auf ihre Höhe gestreckt. Ist er höher, scrollt ein Panel seinen Körper und behält Kopf und
-   Knopfleiste im Blick; anderer Inhalt läuft über seine Box hinaus, und die Region scrollt (overflow der Region). */
+   Knopfleiste im Blick; anderer Inhalt läuft über seine Box hinaus, und die Region scrollt (overflow der Region).
+   Jede Region außer dem Inhalt von AdaptiveDetail beendet auch die Füllkette; dort meldet ein füllender Inhalt sein
+   Füllen weiter an den Behälter von <adaptive-detail>. */
 .tl-region {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

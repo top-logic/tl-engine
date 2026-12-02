@@ -102,7 +102,7 @@ public class TestCallerSubject extends BasicTestCase {
 
 		_service = new RunningService();
 		_service.remoteAgents().add(new RemoteAgent("alpha", base + "/a2a/alpha/agent-card.json", List.of(),
-			request -> request.setHeader("Authorization", "Bearer test")));
+			null, request -> request.setHeader("Authorization", "Bearer test")));
 	}
 
 	@Override
@@ -186,7 +186,7 @@ public class TestCallerSubject extends BasicTestCase {
 				return;
 			}
 			String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-			handler.handle(body, exchange.getRequestHeaders().getFirst("A2A-Version"), "beta", "alpha",
+			handler.handle(body, exchange.getRequestHeaders().getFirst("A2A-Version"), "beta", null, "alpha",
 				new A2ARequestHandler.Transport() {
 					@Override
 					public void sendJson(String json) throws IOException {

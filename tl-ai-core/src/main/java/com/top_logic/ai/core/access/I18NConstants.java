@@ -94,21 +94,37 @@ public class I18NConstants extends I18NConstantsBase {
 	 * {@link EndpointCredential#obtain() Where} a person creates a personal access token.
 	 *
 	 * @en Every person creates their own personal access token in the application at {0}: Settings
-	 *     → Access tokens → New token, with the permission "Agent interfaces (MCP/A2A)". The token is
-	 *     shown only once.
+	 *     → Connected applications → New token, choosing under "Agent interfaces (MCP/A2A)" the tool groups the
+	 *     client may use. The token is shown only once.
 	 * @de Jede Person erstellt ihr eigenes persönliches Zugriffstoken in der Anwendung unter {0}:
-	 *     Einstellungen → Zugriffstokens → Neues Token, mit der Berechtigung
-	 *     "Agenten-Schnittstellen (MCP/A2A)". Das Token wird nur einmal angezeigt.
+	 *     Einstellungen → Verbundene Anwendungen → Neues Token und wählt unter
+	 *     "Agenten-Schnittstellen (MCP/A2A)" die Tool-Gruppen, die der Client nutzen darf. Das Token
+	 *     wird nur einmal angezeigt.
 	 */
 	public static ResKey1 CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN__URL;
 
 	/**
-	 * Label of the access token permission {@link AccessTokenAuthenticator#AGENT_ENDPOINTS_PERMISSION}.
+	 * Heading of the access token permissions of the agent endpoints, see
+	 * {@link AgentEndpointPermissions}.
 	 *
 	 * @en Agent interfaces (MCP/A2A)
 	 * @de Agenten-Schnittstellen (MCP/A2A)
 	 */
-	public static ResKey PERMISSION_AGENT_ENDPOINTS;
+	public static ResKey PERMISSION_CATEGORY_AGENT_ENDPOINTS;
+
+	/**
+	 * An agent endpoint is configured with HTTP basic authentication.
+	 *
+	 * @en The endpoint {0} does not accept HTTP basic authentication (entry "{1}"): it would put the
+	 *     password of an account into a client configuration. Configure a personal access token
+	 *     (personal-access-token-authentication), the OAuth sign-in
+	 *     (oauth-access-token-authentication) or an API key of a service account instead.
+	 * @de Der Endpunkt {0} akzeptiert keine HTTP-Basic-Authentifizierung (Eintrag "{1}"): Sie würde das
+	 *     Passwort eines Kontos in eine Client-Konfiguration legen. Konfigurieren Sie stattdessen ein
+	 *     persönliches Zugriffstoken (personal-access-token-authentication), die OAuth-Anmeldung
+	 *     (oauth-access-token-authentication) oder einen API-Key eines Dienstkontos.
+	 */
+	public static ResKey2 ERROR_BASIC_AUTHENTICATION_REFUSED__ENDPOINT_NAME;
 
 	static {
 		initConstants(I18NConstants.class);

@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), the safe areas of a phone screen (viewport-fit=cover, env(safe-area-inset-*)), and the state marks for transitions.
 order: 80
 ---
 
@@ -37,6 +37,33 @@ order: 80
 `<session-timeout-notice/>` counts down to the end of the session and warns `lead-seconds` (300) before it. Every request that carries the session restarts the container's inactivity timeout, whatever servlet answers it - a React command, a page, a stylesheet, an application's own servlet - and the `SessionActivityFilter` of `tl-layout-react`, mapped to every request, tells the notice about each of them (`ReactWindowRegistry.noteActivity`). A servlet of an application therefore needs nothing of its own for the notice to count from its requests.
 
 An application that defines its whole shell itself writes `<app-shell config:override="true">` in its copy; the copy then takes the place of the shipped shell as a whole (channels of its `<view>` are still added to the shell's, which has none). `com.top_logic.demo.react`'s `app.view.xml` is a complete overlay example; `TestAppShellOverlay` pins the merge behavior.
+
+### The screen of a phone: safe areas
+
+The page fills the whole screen of a phone, also behind the notch and the home indicator: `ViewServlet` writes `viewport-fit=cover` into the viewport meta tag. The browser then gives the areas where text and controls must not be as `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`. The stylesheets of the design system keep text and controls out of these areas, and the backgrounds go to the edge of the screen:
+
+- the app bar at the top and at its sides, the bottom bar at the bottom and at its sides, the notices at their sides;
+- the content of the shell at its sides, and at the bottom when the shell has no footer; the shell at the top when it has no header. A sidebar that is the content of the shell extends its rail into this area, so that the rail goes to the edge and its items do not;
+- a drawer at the edge of the browser window, a maximized window, the margin of a window that is not maximized, a window that the user moves or resizes (it stops at the safe areas; on a desktop it moves up to the edge of the browser window), the snackbar, a floating action button at the browser window, the full-screen image view and the login backdrop.
+
+**On by default.** This is on for each application that shows the React UI through `ViewServlet`. There is no configuration and no switch. Only a browser that reports safe areas gives values that are not 0, for example Safari on an iPhone and Chrome on an Android phone with a camera cutout in the screen. On a desktop and on a device without such areas, all values are 0 and nothing changes. The classic UI keeps its own viewport meta tag and does not change.
+
+**An application that does nothing** gets pages that fill the whole screen, and the shipped elements of the list above keep the safe areas free. The Material UI renderer (`com.top_logic.layout.react.mui`) keeps the areas free in its app bar, its windows (maximized, moved and resized), snackbar and floating action button in the same way.
+
+**An element of the application at an edge of the screen** can be below the notch or the home indicator: a bar of its own with `position: fixed`, or an element in the `header` or `footer` slot of the shell that is not the app bar or the bottom bar. Its stylesheet keeps the area free with `env()`, and its background can go to the edge. There is no design token for the insets. `max()` keeps the usual padding where an inset is 0:
+
+```css
+.my-app-toolbar {
+	position: fixed;
+	inset-inline: 0;
+	bottom: 0;
+	padding-bottom: max(var(--tl-space-sm), env(safe-area-inset-bottom));
+	padding-left: max(var(--tl-space-md), env(safe-area-inset-left));
+	padding-right: max(var(--tl-space-md), env(safe-area-inset-right));
+}
+```
+
+**See it in a desktop browser.** The device mode of Chrome DevTools (for example "iPhone 12 Pro") sets the size of the screen, but no safe areas. Set them with the protocol of DevTools: open the command menu (Ctrl+Shift+P, on macOS Cmd+Shift+P), run "Show Protocol monitor", and send the command `Emulation.setSafeAreaInsetsOverride` with the parameters `{"insets": {"top": 47, "bottom": 34}}` (an iPhone held upright) or `{"insets": {"left": 47, "right": 47, "bottom": 21}}` (held sideways). The app bar then has 47 px more at the top, and its buttons start below that area. The parameters `{"insets": {}}` remove the areas again. On a Mac with Xcode, Safari in the iOS Simulator shows the real areas.
 
 ## The sidebar: item kinds, badges and the rail chrome
 
@@ -193,6 +220,24 @@ The `<menu id="account-menu">` of `user-menu.view.xml` lists the commands of its
 - **A source outside a `<page>`** keeps its heading and entries in the first level, as before. A [same-path overlay](doc:view-layer/overlays) of a module can contribute a source either way, e.g. a `<page>` of its own next to the three above.
 
 Choosing an entry on a page - an alternative (language, theme, density) or a switch (the *Tables* group: striped rows, column lines) - applies it at once and **leaves the menu open** on its page, showing the choice in force; a choice that reloads the window (the language) ends the menu with the reload. A switch leaves the menu open in every menu. A page carries only choices; a command that opens something belongs on the first level, where choosing it closes the menu. Opening a page puts the focus on the alternative in force. A choice row shows the `image` of its `<page>` like any entry; the value and the chevron set it apart. A row without one keeps an empty icon space where the first level has icons, so that the titles align. The menu opens on the first level each time, keeps its width while it is open, and goes back with *Escape*, the left arrow or a click on the way back; *Escape* on the first level closes it. Which page is shown is the client's alone: the server never learns of it.
+
+## The application help: `help` and the help window
+
+The app bar of the shell carries a help button (`<view-ref id="help" view="help-button.view.xml"/>`, icon `bi-question-circle`, also shown in the title bar of a dialog naming a help page) that opens the help of the application in a window of its own (`app-help.view.xml`): a tree of the chapters and pages beside the selected page, a search narrowing the tree to the pages containing every word typed, and a Back command. It opens on the page the most deeply nested displayed view - or the topmost open dialog - names with its attribute `help`, else on the start page; pressed while the help window is open, it moves that window to the page of the current display, which the user leaves again with Back or the back button of the browser. Writing the pages, attaching them to views, which view decides, moving or removing the button and the translation of the help are described in [the application help](doc:view-layer/application-help).
+
+How it is wired, for an application that offers the same for something else:
+
+- The view **anchors** the name of the page at its control (`ReactControl.anchorValue(key, value)`, the key `ViewElement.HELP_KEY`). Any element may anchor a value under a key of its own this way.
+- The window **looks up** the anchored value of its display: `SSEUpdateQueue.displayedValue(key)` walks the visible tree (`VisibleTree.lookup`) - the same walk that composes the URL of the window from its routing participants - and picks the most deeply nested value, the topmost dialog with a value first. A script asks the window it works for with `windowDisplayedValue("help")`.
+- The button is an `<open-window>` whose `<channel-values>` compute the page in the window the button is pressed in, and write it into the channel `doc` of the help window, see [the values of a window](doc:view-layer/channels):
+
+```xml
+<open-window view="app-help.view.xml" singleton-key="app-help">
+	<channel-values>
+		<channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/>
+	</channel-values>
+</open-window>
+```
 
 ## Login, anonymous sessions and the login view
 

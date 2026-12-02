@@ -59,14 +59,64 @@ const MIN_HEIGHT = 100;
  */
 const DEFAULT_MARGIN = 24;
 
-/** The largest width a window may take in a browser window of the given width. */
-function maxWindowWidth(viewportWidth: number, margin: number): number {
-  return Math.max(MIN_WIDTH, viewportWidth - 2 * margin);
+/**
+ * The largest width a window may take in a browser window of the given width: the maximum width that the stylesheet
+ * gives the surface (dialog.css: the margin on each side is at least `--tl-space-lg` and at least the safe area of the
+ * screen), else the browser window less twice the given margin.
+ */
+function maxWindowWidth(surface: Element | null, viewportWidth: number, margin: number): number {
+  return Math.max(MIN_WIDTH, surfaceLimit(surface, 'maxWidth') ?? viewportWidth - 2 * margin);
 }
 
-/** The largest height a window may take in a browser window of the given height. */
-function maxWindowHeight(viewportHeight: number, margin: number): number {
-  return Math.max(MIN_HEIGHT, viewportHeight - 2 * margin);
+/** The largest height a window may take in a browser window of the given height, as {@link maxWindowWidth}. */
+function maxWindowHeight(surface: Element | null, viewportHeight: number, margin: number): number {
+  return Math.max(MIN_HEIGHT, surfaceLimit(surface, 'maxHeight') ?? viewportHeight - 2 * margin);
+}
+
+/** The safe areas of the screen at its four edges, in pixels. */
+interface SafeArea {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * The attribute of the element that reads the safe areas: a test finds it by this attribute and gives it the values
+ * that jsdom cannot compute.
+ */
+export const SAFE_AREA_PROBE_ATTR = 'data-safe-area-probe';
+
+/**
+ * The safe areas of the screen (the page has `viewport-fit=cover`): the notch, the Dynamic Island, the rounded
+ * corners, the home indicator. They also limit the size of the surface (dialog.css). Only CSS knows them (`env()`),
+ * so an invisible element with these paddings reads them. Without safe areas (a desktop browser) all are 0, and a
+ * window moves up to the edges of the browser window.
+ */
+function safeArea(): SafeArea {
+  const probe = document.createElement('div');
+  probe.setAttribute(SAFE_AREA_PROBE_ATTR, '');
+  probe.style.cssText = 'position: fixed; visibility: hidden; pointer-events: none; padding: '
+    + 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const px = (value: string) => parseFloat(value) || 0;
+  const area = {
+    top: px(style.paddingTop), right: px(style.paddingRight),
+    bottom: px(style.paddingBottom), left: px(style.paddingLeft),
+  };
+  probe.remove();
+  return area;
+}
+
+/**
+ * The maximum size of the surface in pixels, as the browser computes it from the stylesheet, or `null` before the
+ * surface is mounted and where the stylesheet gives no length (a maximized surface, no design system). The safe
+ * area of the screen is known only to CSS (`env()`), so the limit is read from the surface, not computed here.
+ */
+function surfaceLimit(surface: Element | null, property: 'maxWidth' | 'maxHeight'): number | null {
+  const value = surface ? getComputedStyle(surface)[property] : '';
+  return value.endsWith('px') ? parseFloat(value) : null;
 }
 
 /**
@@ -192,16 +242,18 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const windowRef = useRef<HTMLDivElement>(null);
   const floating = useFloatingFrame();
 
-  // The surface's margin to the viewport (--tl-space-lg): the scrim has no padding, the surface caps at the
-  // viewport minus 2 x this margin; read for resizing and for checking a remembered size.
+  // The surface's margin to the viewport (--tl-space-lg): the scrim has no padding. The surface caps at the viewport
+  // minus 2 x a margin of at least this token and at least the safe area of the screen (dialog.css). Resizing and the
+  // check of a remembered size read that cap from the surface; this token is the fallback before the surface is
+  // mounted.
   const margin = useTokenPx(windowRef, '--tl-space-lg', DEFAULT_MARGIN);
   const marginRef = useRef(margin);
   marginRef.current = margin;
 
   const viewport = useViewportSize();
   const customFits = customWidth != null && customHeight != null
-    && customWidth <= maxWindowWidth(viewport.width, margin)
-    && customHeight <= maxWindowHeight(viewport.height, margin);
+    && customWidth <= maxWindowWidth(windowRef.current, viewport.width, margin)
+    && customHeight <= maxWindowHeight(windowRef.current, viewport.height, margin);
   const dragState = useRef<{
     dir: ResizeDir;
     startX: number;
@@ -296,8 +348,9 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
 
         // The window never grows beyond the browser window, so the size reported and remembered
         // for it fits again when the window is opened next time.
-        const newW = Math.min(maxWindowWidth(window.innerWidth, marginRef.current), Math.max(MIN_WIDTH, w));
-        const newH = Math.min(maxWindowHeight(window.innerHeight, marginRef.current), Math.max(MIN_HEIGHT, h));
+        const surface = windowRef.current;
+        const newW = Math.min(maxWindowWidth(surface, window.innerWidth, marginRef.current), Math.max(MIN_WIDTH, w));
+        const newH = Math.min(maxWindowHeight(surface, window.innerHeight, marginRef.current), Math.max(MIN_HEIGHT, h));
 
         if (ds.symmetric) {
           // Keep center fixed: position shifts by half the size change.
@@ -379,6 +432,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
     const startPos = positionRef.current ?? { x: rect.left, y: rect.top };
     const offsetX = e.clientX - startPos.x;
     const offsetY = e.clientY - startPos.y;
+    const area = safeArea();
 
     // The place the window ends up at is the browser's alone: the server keeps no position, so a
     // finished move reports nothing.
@@ -391,13 +445,14 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
         let newX = ev.clientX - offsetX;
         let newY = ev.clientY - offsetY;
 
-        // Constrain to viewport.
+        // Constrain to the viewport less the safe areas of the screen. A window larger than that space stands at
+        // its top and left edge.
         const elW = el.offsetWidth;
         const elH = el.offsetHeight;
-        if (newX + elW > viewW) newX = viewW - elW;
-        if (newY + elH > viewH) newY = viewH - elH;
-        if (newX < 0) newX = 0;
-        if (newY < 0) newY = 0;
+        if (newX + elW > viewW - area.right) newX = viewW - area.right - elW;
+        if (newY + elH > viewH - area.bottom) newY = viewH - area.bottom - elH;
+        if (newX < area.left) newX = area.left;
+        if (newY < area.top) newY = area.top;
 
         const pos = { x: newX, y: newY };
         positionRef.current = pos;
@@ -456,7 +511,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
           : {}),
         // A minimum wins over the maximum of the stylesheet, so the grown height is capped here.
         ...(growing && grownHeight > 0
-          ? { minHeight: Math.min(grownHeight, maxWindowHeight(viewport.height, margin)) + 'px' }
+          ? { minHeight: Math.min(grownHeight, maxWindowHeight(windowRef.current, viewport.height, margin)) + 'px' }
           : {}),
         ...(position
           ? { position: 'absolute' as const, left: position.x + 'px', top: position.y + 'px' }

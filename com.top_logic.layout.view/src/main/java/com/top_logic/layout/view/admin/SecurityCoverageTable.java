@@ -56,6 +56,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
+import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLClass;
@@ -109,7 +110,8 @@ import com.top_logic.util.Resources;
  * <p>
  * A module can be selected as well: it is written to the {@link Config#getSelectedModule() module
  * channel} for the commands acting on a whole module, while the channels describing a type are
- * empty.
+ * empty. The {@link Config#getSelectedNode() node channel} holds whatever is selected and is the
+ * one bound both ways, for a master-detail that shows a detail for every kind of node.
  * </p>
  *
  * @implNote The rows come from {@link #analysisRows()}; a row is keyed by its
@@ -248,6 +250,9 @@ public class SecurityCoverageTable implements UIElement {
 		/** Configuration name for {@link #getSelectedModule()}. */
 		String SELECTED_MODULE = "selected-module";
 
+		/** Configuration name for {@link #getSelectedNode()}. */
+		String SELECTED_NODE = "selected-node";
+
 		/** Configuration name for {@link #getPending()}. */
 		String PENDING = "pending";
 
@@ -356,6 +361,22 @@ public class SecurityCoverageTable implements UIElement {
 		ChannelRef getSelectedModule();
 
 		/**
+		 * Channel holding the selected node of the tree, whatever it is: a module, a type, or a
+		 * finding belonging to no analyzed type; <code>null</code> while nothing is selected.
+		 *
+		 * <p>
+		 * Unlike the other channels, this one is bound both ways: a node written to it from outside
+		 * selects that node in the table, and clearing it clears the selection of the table, and
+		 * with it every channel describing the selection. An enclosing master-detail returning to
+		 * the table clears its selection this way.
+		 * </p>
+		 */
+		@Name(SELECTED_NODE)
+		@Nullable
+		@Format(ChannelRefFormat.class)
+		ChannelRef getSelectedNode();
+
+		/**
 		 * Channel marking the stored changes of the access definition that are not yet applied.
 		 *
 		 * <p>
@@ -386,6 +407,8 @@ public class SecurityCoverageTable implements UIElement {
 
 	private final ChannelRef _selectedModuleRef;
 
+	private final ChannelRef _selectedNodeRef;
+
 	private final ChannelRef _pendingRef;
 
 	/**
@@ -401,6 +424,7 @@ public class SecurityCoverageTable implements UIElement {
 		_selectedFindingsRef = config.getSelectedFindings();
 		_selectedModuleRef = config.getSelectedModule();
 		_selectedRulesRef = config.getSelectedRules();
+		_selectedNodeRef = config.getSelectedNode();
 		_pendingRef = config.getPending();
 	}
 
@@ -447,6 +471,13 @@ public class SecurityCoverageTable implements UIElement {
 				detail.show(node, tree::coverage);
 			});
 		}
+		TableSelectionBinding nodeBinding;
+		if (_selectedNodeRef != null) {
+			nodeBinding = new TableSelectionBinding(control, context.resolveChannel(_selectedNodeRef));
+			control.addCleanupAction(nodeBinding::dispose);
+		} else {
+			nodeBinding = null;
+		}
 
 		if (dataChannel != null) {
 			ChannelListener listener = (sender, oldValue, newValue) -> {
@@ -454,6 +485,9 @@ public class SecurityCoverageTable implements UIElement {
 				source.refresh();
 				openNew(view, tree, opened);
 				control.refreshData();
+				if (nodeBinding != null) {
+					nodeBinding.rowsRefreshed();
+				}
 				if (detail.isBound()) {
 					// The rows are fresh instances, so the display of the node that stays selected
 					// would otherwise keep describing the analysis that was replaced.
@@ -1229,9 +1263,7 @@ public class SecurityCoverageTable implements UIElement {
 					: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER_DISCOVER_IMPLIED__CONTAINERS_OPERATIONS)
 						.fill(containers, SecurityGrantFunctions.operationLabels(operations));
 			}
-			return container.configured()
-				? I18NConstants.COVERAGE_DELEGATED_CONTAINER__CONTAINERS.fill(containers)
-				: I18NConstants.COVERAGE_DELEGATED_DEFAULT__CONTAINERS.fill(containers);
+			return I18NConstants.COVERAGE_DELEGATED_CONTAINER__CONTAINERS.fill(containers);
 		}
 		if (operations != null) {
 			return (delegatesDiscover(parent) ? I18NConstants.COVERAGE_DELEGATED_RESTRICTED__PARENT_OPERATIONS

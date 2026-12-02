@@ -258,6 +258,14 @@ export interface ScrollStripOptions {
    * buttons); a reveal keeps the element clear of them. None by default.
    */
   insets?: (list: HTMLElement) => StripInsets;
+
+  /**
+   * Whether the mouse wheel scrolls the strip sideways while its content overflows
+   * ({@link useWheelScroll}); default `true`. A strip at the edge of a view (the tab strip) takes
+   * the wheel. A strip inside scrolled content (a segmented field) sets `false`: a wheel turn over
+   * it then scrolls the content, as over any other field.
+   */
+  wheel?: boolean;
 }
 
 /** The result of {@link useScrollStrip}. */
@@ -294,16 +302,19 @@ const NO_OVERFLOW: StripOverflow = { overflows: false, canScrollStart: false, ca
  * {@link Element.scrollIntoView}, which would scroll every scrolling ancestor as well.</p>
  *
  * <p>The mouse wheel scrolls the strip sideways while its content overflows
- * ({@link useWheelScroll}).</p>
+ * ({@link useWheelScroll}), unless {@link ScrollStripOptions.wheel} is `false`.</p>
+ *
+ * <p>A strip without scroll buttons uses only the reveal (and, if set, the wheel): it ignores the
+ * overflow state and {@link ScrollStrip.scrollPage}.</p>
  */
-export function useScrollStrip({ revealKey, target, insets }: ScrollStripOptions = {}): ScrollStrip {
+export function useScrollStrip({ revealKey, target, insets, wheel = true }: ScrollStripOptions = {}): ScrollStrip {
   const [list, setList] = useState<HTMLElement | null>(null);
   const [overflow, setOverflow] = useState<StripOverflow>(NO_OVERFLOW);
   const targetRef = useRef(target);
   targetRef.current = target;
   const insetsRef = useRef(insets);
   insetsRef.current = insets;
-  useWheelScroll(list);
+  useWheelScroll(wheel ? list : null);
 
   const update = useCallback((element: HTMLElement) => {
     const next = stripOverflow(geometryOf(element));

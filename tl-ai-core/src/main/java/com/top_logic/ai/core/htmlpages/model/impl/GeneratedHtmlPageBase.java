@@ -54,6 +54,11 @@ public interface GeneratedHtmlPageBase extends com.top_logic.model.TLObject {
 	String TITLE_ATTR = "title";
 
 	/**
+	 * Name of the table storing {@link #GENERATED_HTML_PAGE_TYPE} objects.
+	 */
+	String TABLE_NAME = "GeneratedHtmlPage";
+
+	/**
 	 * Getter for part {@link #HTML_CONTENT_ATTR}.
 	 */
 	default com.top_logic.basic.io.binary.BinaryDataSource getHtmlContent() {

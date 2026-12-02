@@ -5,25 +5,35 @@ TopLogic garantiert Navigation und Fokus, nicht das Aussehen.
 
 ## Zustand
 
-`content`, `overlay`, `breadcrumb[{depth,label}]`. Der erste Eintrag heißt ohne Konfiguration „Übersicht“.
+`content`, `parked` (die Auswahl, die kompakt hinter dem Detail erhalten bleibt), `overlay`, `breadcrumb[{depth,label}]`: die Ebenen von der ersten bis zur gezeigten. Der erste Eintrag heißt ohne
+Konfiguration „Übersicht“. Die Leiste zeigt nur die vorletzte Ebene als Link zurück; die gezeigte Ebene nennt sich selbst.
 
 ## Aktionen
 
 | Befehl | Wann |
 |---|---|
-| `navigate` | Stufe der Breadcrumb; Argument `depth` |
+| `navigate` | Link zurück; Argument `depth` der vorigen Ebene |
 
 ## Tokens
 
 | Teil | Token |
 |---|---|
 | Leiste | Mindesthöhe `--tl-size-bar`, seitlicher Abstand `--tl-space-md`, Linie unten `--tl-border-width-sm` in `--tl-border-separator` |
+| Link zurück | Mindesthöhe `--tl-size-8` (Ziel für den Finger), seitlicher Abstand `--tl-space-2xs`, sonst die Tokens von `tl-button--link` |
+
+Die Leiste gibt es nur in der kompakten Anzeige. Dort ist sie so hoch wie der Link: `--tl-size-8` und die Linie unten.
+
+Den Fokusring liefert `base.css` über `:focus-visible`; am Link zurück liegt er innen (`outline-offset`
+−`--tl-focus-offset`), weil der Link bis an den oberen Rand des Behälters reicht und der Behälter schneidet.
 
 ## Attribute
 
 | Attribut | Wann |
 |---|---|
 | `tl-adaptive-detail` | Wurzel, Behälter und Anker des Drawers |
-| `tl-adaptive-detail__bar` | Leiste um `tl-breadcrumb`; die letzte Krume trägt `aria-current="page"`, `aria-label` aus `js.breadcrumb.label` |
-| `tl-adaptive-detail__content` | Inhalt |
+| `tl-adaptive-detail__bar` | Leiste um den Link zurück; nur da, wenn etwas gewählt ist |
+| `tl-adaptive-detail__back` | der Link zurück, ein `<button type="button">` mit `tl-button tl-button--link tl-type-body`: Chevron (`aria-hidden`) und Name der vorigen Ebene in `tl-button__label`, auf eine Zeile gekürzt; `aria-label` aus `js.adaptiveDetail.back` mit dem Namen |
+| `tl-adaptive-detail__content` | Inhalt, eine begrenzte Region (`tl-region`); beendet die Füllkette nicht: ein füllender Inhalt meldet sein Füllen an den Behälter von `<adaptive-detail>` |
+| `tl-adaptive-detail__pane tl-region` | je Kind (Auswahl, Detail) eine eigene begrenzte Region in der einen Zelle des Inhalts, die ihr Kind auf die Höhe des Inhalts hält; je Kind eine eigene Scrollposition |
+| `data-tl-state~="covered"` | an der Region der Auswahl, die kompakt hinter dem Detail stehen bleibt: unsichtbar (`visibility: hidden`, damit weder sicht- noch fokussierbar) und auf die Box des Inhalts gelegt, wie ein verdeckter Rahmen des Kachelstapels; sie bestimmt weder die Höhe des Inhalts noch, ob `<adaptive-detail>` füllt; zurück aus dem Detail zeigt sie sich unverändert, samt Scrollposition |
 | `tl-drawer--container` | der Detail-Drawer, im Behälter verankert |

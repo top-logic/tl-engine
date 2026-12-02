@@ -73,6 +73,23 @@
   gap: var(--tl-space-2xs);
 }
 
+/* Ein benannter Filter, als Chip der Leiste und als Eintrag des Menüs „+ n weitere“: so breit wie sein Name, höchstens
+   size-filter-preset-max. Ein längerer Name endet mit Ellipse (tl-chip__label, tl-menu__label); das Entfernen liegt
+   außerhalb des Labels und bleibt sichtbar. Ohne Prozentwert: die Breite, die das TSX misst, um die Leiste zu füllen,
+   ist schon die begrenzte. Im Menü steht die Grenze an der Zeile aus Eintrag und Entfernen-Knopf (oder am Eintrag ohne
+   Entfernen). Umschalter und Eintrag geben nach, der Entfernen-Knopf (tl-chip__remove, im Menü ein tl-button) nicht. */
+.tl-table__preset {
+  max-width: var(--tl-size-filter-preset-max);
+}
+
+.tl-table__preset > .tl-menu__item {
+  min-width: 0;
+}
+
+.tl-table__preset > .tl-button {
+  flex-shrink: 0;
+}
+
 /* Suche und Speichern stehen am rechten Ende, gleich wie viele Filter davor stehen. */
 .tl-table__search {
   flex: 0 1 auto;

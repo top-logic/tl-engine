@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -64,6 +65,9 @@ public class VertexAnthropicProvider extends AnthropicMessagesProvider {
 	 *        The name of the configured provider, for error messages.
 	 * @param credentials
 	 *        Authentication of the requests.
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param baseUrl
 	 *        The URL the path of a model is appended to.
 	 * @param modelsPath
@@ -81,11 +85,11 @@ public class VertexAnthropicProvider extends AnthropicMessagesProvider {
 	 * @param catalogProviderId
 	 *        The catalog provider ID stamped onto the thinking blocks.
 	 */
-	public VertexAnthropicProvider(String name, CredentialProvider credentials, String baseUrl, String modelsPath,
-			String anthropicVersion, Set<ToolChoice> toolChoices, int connectTimeoutSeconds,
+	public VertexAnthropicProvider(String name, CredentialProvider credentials, ClientTLS tls, String baseUrl,
+			String modelsPath, String anthropicVersion, Set<ToolChoice> toolChoices, int connectTimeoutSeconds,
 			int requestTimeoutSeconds, Map<String, String> customHeaders, String catalogProviderId) {
-		super(credentials, baseUrl, anthropicVersion, connectTimeoutSeconds, requestTimeoutSeconds, customHeaders,
-			catalogProviderId);
+		super(credentials, tls, baseUrl, anthropicVersion, connectTimeoutSeconds, requestTimeoutSeconds,
+			customHeaders, catalogProviderId);
 		_name = name;
 		_modelsPath = modelsPath;
 		_toolChoices = Set.copyOf(toolChoices);

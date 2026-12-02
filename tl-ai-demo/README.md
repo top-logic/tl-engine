@@ -181,6 +181,35 @@ in this run" instead of waiting, and what its tools may do is bounded by the too
 `<background-allowlist>` rather than by an approval prompt. How to configure one, and what such a run
 has and lacks, is in the developer article `ai/script-and-scheduled-runs`.
 
+## What a run knows about an event
+
+`WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml` states in
+`<subject-types>` what each run about an event (`demo.events:Event`) is told about it: the fact
+`Freie Plätze` (the event's `remainingCapacity`) and the rule "Nenne bei einer Veranstaltung immer
+Datum und Raum." A run about an event reads `- Freie Plätze: 12` right after its line `- Subject:`,
+and the rule stands in its system prompt in front of the environment block (developer article
+`ai/environment`, section "Facts and instructions by subject type"). It holds for each run whose
+subject is an event, whichever way the run starts:
+
+- **A chat about an event:** in the classic UI, tab "Start chat" ("Chat starten"), select an event
+  and press "Start chat". The tab "Albert" opens the new conversation about the event.
+- **A script:** in the classic UI, **Administration → Development → Script console** ("Script
+  Konsole"), run
+
+  ```
+  aiAgentChatAsync("TL_SingleAgent", "Wie viele Plätze sind noch frei?", all(`demo.events:Event`).firstElement())
+  ```
+
+  `aiAgentChat` takes the same arguments in a script outside the console; the console needs the
+  asynchronous call (see the documentation of `aiAgentChat`).
+- **The scheduled task:** `NextEventBriefing`, the second task of the scheduler file above, whose
+  run is about the next event: in the React UI, open **Administration → System → Scheduler**
+  ("Steuerprogramm"), select `NextEventBriefing` and press "Run now" ("Jetzt ausführen").
+
+Each run shows the fact and the rule in the classic UI, **Administration → Monitor → AI agents →
+Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *Environment*
+(*Umgebung*) of its detail.
+
 ## Web research
 
 Ask Albert to research a topic on the web ("Vergleiche die Wärmepumpen-Förderung in Deutschland,
@@ -212,7 +241,7 @@ starts all the same and the index searches words only.
 Start the demo with the environment variable `tl_mcp_server_enabled=true` (or
 `-Dtl_mcp_server_enabled=true`) and it serves the MCP endpoint `/mcp`; without it, `/mcp` answers 503.
 claude.ai and Claude Code sign in with OAuth against the demo's own accounts, a script with a personal
-access token (*Einstellungen - Zugriffstokens* in the user menu):
+access token (*Einstellungen - Verbundene Anwendungen - Neues Token* in the user menu):
 
 ```bash
 claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
@@ -221,9 +250,11 @@ claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 `WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml` configures the
 authentications, the instructions and the published tools: the model outline and search, the model
 browser, `query`, the TL-Script function reference and `change_data`. `WEB-INF/conf/tl-ai-demo.conf.config.xml`
-grants every account reading, changing data and TL-Script (`<baseline>`), and opens the same to
-unattended runs (`<background-allowlist>`), which an MCP call is: every account that signs in reads and
-changes data over MCP within its own access rights (developer article `ai/security/mcp-endpoint`).
+grants every account reading, changing data and TL-Script (`<baseline>`): every account that signs in
+reads and changes data over MCP within its own access rights and within the tool groups the person chose
+for the client - on the consent page or when creating the token (developer article
+`ai/security/mcp-endpoint`). The `<background-allowlist>` there admits only reading; it bounds the
+unattended runs the demo starts itself, not an MCP call.
 
 ## Layout of the module
 

@@ -42,14 +42,14 @@ public class TestAssistantSettingsTab extends TestCase {
 	private static final String ASSISTANT = "assistant";
 
 	/** The ID of the tab of tl-layout-view the assistant tab stands before. */
-	private static final String ACCESS_TOKENS = "access-tokens";
+	private static final String CONNECTIONS = "connections";
 
-	/** The tab stands after the account's own tabs and before the access tokens. */
+	/** The tab stands after the account's own tabs and before the connected applications. */
 	public void testTabIsContributed() throws Exception {
 		List<String> ids = tabs().getTabs().stream().map(TabBarElement.TabConfig::getId).toList();
 
 		assertTrue(ids.toString(), ids.contains(ASSISTANT));
-		assertEquals(ids.toString(), ids.indexOf(ACCESS_TOKENS) - 1, ids.indexOf(ASSISTANT));
+		assertEquals(ids.toString(), ids.indexOf(CONNECTIONS) - 1, ids.indexOf(ASSISTANT));
 		assertTrue(ids.toString(), ids.indexOf("account") < ids.indexOf(ASSISTANT));
 	}
 

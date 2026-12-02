@@ -215,7 +215,7 @@ export type { FocusAfterRemove } from './bridge/focus-after-remove';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
 export type { KeyedTransitionOptions } from './bridge/transition';
-export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier } from './bridge/fill';
+export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier, FillGate } from './bridge/fill';
 export type { FillHost } from './bridge/fill';
 export { default as TLChild } from './bridge/TLChild';
 export { ThemeIcon } from './bridge/ThemeIcon';

@@ -83,7 +83,7 @@ public interface AgentFacts {
 				return null;
 			}
 			try {
-				return runtime.resolveModelAssignment(agentName).model();
+				return runtime.resolveModel(agentName);
 			} catch (RuntimeException ex) {
 				Logger.debug("No model assignment for '" + agentName + "'.", AgentFacts.class);
 				return null;

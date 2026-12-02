@@ -1126,6 +1126,73 @@ public class TestGanttLayout extends TestCase {
 		assertFalse("no backdrop", svg.contains(GanttLayoutOperations.PINNED_LABEL_BACKGROUND_CSS_CLASS));
 	}
 
+	/**
+	 * In a chart fitting into its space, the label of a decoration drawn above the frozen rows
+	 * stands on a backdrop and is drawn once, after the items of the first data row.
+	 */
+	public void testPinnedDecorationLabelWithoutViewportHasBackground() throws Exception {
+		Text label = Text.create().setValue("Today");
+		GanttLayout layout = fittingChart(lineDeco(label));
+
+		String svg = renderFitting(layout);
+
+		assertFalse("no viewport", svg.contains("tl-gantt-vp-content"));
+		int labelPos = svg.indexOf(">Today<");
+		assertTrue("label drawn", labelPos >= 0);
+		assertEquals("label drawn once", labelPos, svg.lastIndexOf(">Today<"));
+		int rectPos = svg.indexOf(GanttLayoutOperations.PINNED_LABEL_BACKGROUND_CSS_CLASS);
+		assertTrue("backdrop present", rectPos >= 0);
+		assertTrue("backdrop drawn before the label", rectPos < labelPos);
+		assertTrue("backdrop drawn after the item", svg.indexOf(">Task<") < rectPos);
+
+		String rect = startTag(svg, svg.lastIndexOf("<rect", rectPos));
+		double padding = GanttLayoutOperations.PINNED_LABEL_PADDING;
+		assertEquals("x", label.getX() - padding, numberAttribute(rect, "x"), 0.01);
+		assertEquals("y", label.getY() - padding, numberAttribute(rect, "y"), 0.01);
+		assertEquals("width", label.getWidth() + 2 * padding, numberAttribute(rect, "width"), 0.01);
+		assertEquals("height", label.getHeight() + 2 * padding, numberAttribute(rect, "height"), 0.01);
+	}
+
+	/**
+	 * In a chart fitting into its space, the label of a decoration moving with its data row is
+	 * drawn without a backdrop.
+	 */
+	public void testRowDecorationLabelWithoutViewportHasNoBackground() throws Exception {
+		GanttLayout layout = fittingChart(lineDeco(Text.create().setValue("Review"))
+			.setRelevantFor(Arrays.asList("r3")));
+
+		String svg = renderFitting(layout);
+
+		assertFalse("no viewport", svg.contains("tl-gantt-vp-content"));
+		assertTrue("label drawn", svg.contains(">Review<"));
+		assertFalse("no backdrop", svg.contains(GanttLayoutOperations.PINNED_LABEL_BACKGROUND_CSS_CLASS));
+	}
+
+	/**
+	 * A chart with two frozen rows and two data rows, a span in the first data row, and the given
+	 * decoration, with the labels of the decoration and the rows in its contents.
+	 */
+	private static GanttLayout fittingChart(GanttDecoration decoration) {
+		GanttSpan task = span("task", "r2", 40.0, 60.0, "Task");
+		GanttLayout layout = GanttLayout.create()
+			.setRowLabelMinWidth(200.0)
+			.setRangeMin(0).setRangeMax(100).setZoom(1.0)
+			.setFrozenRows(2)
+			.setItems(Arrays.asList(task))
+			.setDecorations(Arrays.asList(decoration));
+		addRowsWithLabels(layout, Arrays.asList(row("r0", "Row 0"), row("r1", "Row 1"),
+			row("r2", "Row 2"), row("r3", "Row 3")));
+		layout.addContent(task.getBox());
+		return layout;
+	}
+
+	/** Lays out the chart in a space larger than its rows, so that nothing scrolls, and draws it. */
+	private static String renderFitting(GanttLayout layout) throws Exception {
+		Diagram d = Diagram.create().setRoot(layout);
+		d.layout(new AWTContext(12f), 2000, 2000);
+		return renderToSvg(d);
+	}
+
 	/** The start tag of the element starting at the given position. */
 	private static String startTag(String svg, int pos) {
 		assertTrue("element present", pos >= 0);

@@ -260,10 +260,6 @@ public class AccordionElement implements UIElement {
 		List<ViewCommandModel> commandModels = new ArrayList<>();
 		for (SectionEntry entry : _sections) {
 			ContentSection section = entry._section();
-			if (!section.isAccessible()) {
-				// Access denied for the current user: omit the section entirely.
-				continue;
-			}
 			String id = section.getId();
 
 			// The content of a section is created only when the section is first expanded, so the

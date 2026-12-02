@@ -455,7 +455,7 @@ public class SecDemoClaudeAiSignInTest extends SecDemoPersonaTest {
 			+ consent);
 
 		actAs(person);
-		URI callback = URI.create(OAuthFunctions.approve(pending));
+		URI callback = URI.create(OAuthFunctions.approve(pending, OAuthFunctions.preselectedScopes(pending)));
 		assertEquals(callback.toString(), CLAUDE_REDIRECT_URI.getHost(), callback.getHost());
 		assertEquals(callback.toString(), CLAUDE_REDIRECT_URI.getPath(), callback.getPath());
 		AuthorizationResponse response = AuthorizationResponse.parse(callback);

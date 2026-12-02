@@ -24,6 +24,7 @@ import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
+import com.top_logic.ai.core.agent.environment.SubjectTypes;
 import com.top_logic.ai.core.agent.environment.TurnContext;
 import com.top_logic.ai.core.agent.environment.UserMemorySettings;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
@@ -43,6 +44,7 @@ import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -69,7 +71,7 @@ import com.top_logic.ai.core.tools.script.QueryLanguage;
  * <p>
  * This is the primary entry point for constructing agents from model-based definitions
  * ({@code tl.ai.core:Agent} instances). It delegates provider creation to
- * {@link LLMProviderService#routeProvider(String, String)} and tool resolution to the service-level
+ * {@link LLMProviderService#routeProvider(ModelRef)} and tool resolution to the service-level
  * {@link ToolRegistryService}.
  * </p>
  *
@@ -210,7 +212,11 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// chat, AgentRunner, the scheduler and TL-Script all arrive here, so a ceiling put here is a
 		// ceiling on every run rather than on one surface. Released when the loop returns. aiChat builds
 		// its own loop without an agent and does not arrive here, so it admits itself.
-		try (RunLimits.Admission admission = RunLimits.admit(context)) {
+		// The run's security context is bound for the same reason, while the run is built and while it
+		// runs: a script that the run executes outside a tool call - a fact of the agent, the commit
+		// message of a script tool - starts a nested run with every limit of this run.
+		try (RunSecurityBinding.Binding security = RunSecurityBinding.bind(context.security());
+				RunLimits.Admission admission = RunLimits.admit(context)) {
 			return runAdmitted(name, conversation, conversationMemory,
 				context.withBudgetAllowance(admission.allowance()), listener, sessionRegistry, overrides);
 		}
@@ -249,13 +255,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// Before anything of the request is applied: what a client asked for is not yet what this run
 		// is. The agent's own assignment and its own servers are not a choice and are not checked.
-		authorizeRun(context.security(), agentDef, assignment.model(), overrides);
+		authorizeRun(context.security(), agentDef, assignment.model().model(), overrides);
 
 		if (overrides != null && overrides.mcpServers() != null) {
 			agentDef = agentDef.withMcpServers(overrides.mcpServers());
 		}
 		if (overrides != null && overrides.hasModel()) {
-			assignment = assignment.withModel(overrides.model());
+			assignment = assignment.withModel(chosenModel(assignment.model(), overrides.model()));
 		}
 		if (overrides != null && overrides.hasEffort()) {
 			// The effort travels with the model: it is a property of the model the turn runs on, and a
@@ -265,8 +271,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(context.security());
 
-		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, subjectOf(context.security()));
-		LLMProvider provider = buildProvider(coreConfig.model(), assignment.provider());
+		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, context.security().principal());
+		LLMProvider provider = buildProvider(assignment.model());
 
 		// Tell the run's tools which agent they are serving, as plain data. The name is resolved
 		// here and nowhere else, and publishing it here (rather than from the execution recorder)
@@ -500,7 +506,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/** The model the given agent is assigned, or <code>null</code> while that cannot be resolved. */
 	static String assignedModelOf(String agentName) {
 		try {
-			return AgentRuntimeService.getInstance().resolveModelAssignment(agentName).model();
+			return AgentRuntimeService.getInstance().resolveModelAssignment(agentName).model().model();
 		} catch (RuntimeException ex) {
 			Logger.debug("No model assignment to check '" + agentName + "' against.", AgentFactory.class);
 			return null;
@@ -607,9 +613,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	private static AgentModelAssignment applyEffort(AgentModelAssignment assignment, String effort) {
-		String model = assignment.model();
+		String model = assignment.model().model();
 		LLMProviderService llm = LLMProviderService.getInstance();
-		String family = llm.getApiFamily(model, assignment.provider());
+		String family = llm.getApiFamily(assignment.model());
 		ModelInfo info = llm.getModel(model);
 		String level = effort.trim().toLowerCase(Locale.ROOT);
 
@@ -719,11 +725,11 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
 		// And what that agent itself uses, for the same reason: a child of an agent whose own model a
 		// role denies must not start either, and the catalog filter in front of this is a filter.
-		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
+		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities, subjectOf(security));
-		LLMProvider provider = buildProvider(config.model(), assignment.provider());
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
+		LLMProvider provider = buildProvider(assignment.model());
 		ToolRegistry registry = buildToolCatalog(agentDef, capabilities);
 
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
@@ -759,10 +765,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentModelAssignment assignment =
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
-		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
+		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities, subjectOf(security));
-		LLMProvider provider = buildProvider(config.model(), assignment.provider());
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
+		LLMProvider provider = buildProvider(assignment.model());
 		// Full parity with the parent agent's toolset, minus the ability to spawn subagents.
 		ToolRegistry registry = agentDef.skills().isEmpty()
 			? buildStaticToolCatalog(agentDef, false, capabilities)
@@ -800,14 +806,18 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * which is the one point every run passes through, including the runs that never come through here.
 	 * </p>
 	 *
-	 * @param subject
-	 *        The subject of the run as {@link com.top_logic.ai.core.security.RunSecurity} checked it, or
-	 *        <code>null</code> for none.
+	 * @param run
+	 *        The principal of the run's security context, or <code>null</code> for a context that
+	 *        describes no run. It is read from the context, because
+	 *        {@link com.top_logic.ai.core.security.RunSecurity} removes a subject the run may not read
+	 *        there. A delegate or a subagent carries the context of its parent, so it gets the same
+	 *        subject.
 	 */
 	AgentParams buildConfig(AgentDefinition agent, AgentModelAssignment assignment,
-			AgentCapabilities capabilities, TLObject subject) {
+			AgentCapabilities capabilities, RunPrincipal run) {
+		TLObject subject = run == null ? null : run.subject();
 		LLMProviderService llmRegistry = LLMProviderService.getInstance();
-		String model = assignment.model();
+		String model = assignment.model().model();
 
 		ModelInfo modelInfo = llmRegistry.getModel(model);
 		if (modelInfo == null) {
@@ -820,16 +830,21 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		String systemPrompt = agent.systemPrompt();
 		systemPrompt = injectSkills(agent, systemPrompt, capabilities);
 		systemPrompt = injectDelegateDescriptions(agent, systemPrompt, capabilities);
-		systemPrompt = appendContributions(agent, assignment, systemPrompt,
+		systemPrompt = appendContributions(agent, assignment, run, systemPrompt,
 			AgentApplicationService.promptContributors());
 
 		// The environment block is composed last, so that a placeholder written into a skill or a
 		// delegate description is filled too, and so that the block is the last thing the model reads
 		// when the prompt does not say where it goes.
-		List<EnvironmentFact> facts = runFacts(agent, subject);
+		SubjectTypes.Knowledge knowledge = subjectKnowledge(agent, subject);
+		List<EnvironmentFact> facts = runFacts(agent, subject, knowledge.facts());
 		RunEnvironment environment =
 			RunEnvironment.compose(agent.displayName(), agent.name(), model, facts);
-		systemPrompt = environment.apply(systemPrompt);
+		systemPrompt = environment.apply(systemPrompt, knowledge.instructions());
+		// The run record shows all that the system prompt says about the situation of the run: the
+		// instructions by subject type and the environment block.
+		String situation = knowledge.instructions().isEmpty() ? environment.block()
+			: knowledge.instructions() + "\n\n" + environment.block();
 
 		// The same facts, split by the one question the host answered on each: what holds for the
 		// conversation went into the prompt above, what changes with the next click goes into the
@@ -866,7 +881,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		return new AgentParams(model, systemPrompt, maxTurns,
 			maxOutputTokens, modelOptions, contextWindowTokens,
-			maxRetries, timeoutSeconds, toolChoice, msg -> true, environment.block(), turnContext);
+			maxRetries, timeoutSeconds, toolChoice, msg -> true, situation, turnContext);
 	}
 
 	/**
@@ -886,12 +901,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	static String appendContributions(AgentDefinition agent, AgentModelAssignment assignment,
-			String systemPrompt, List<SystemPromptContributor> contributors) {
+			RunPrincipal run, String systemPrompt, List<SystemPromptContributor> contributors) {
 		String result = systemPrompt == null ? "" : systemPrompt;
 		for (SystemPromptContributor contributor : contributors) {
 			String text;
 			try {
-				text = contributor.contribute(agent, assignment);
+				text = contributor.contribute(agent, assignment, run);
 			} catch (RuntimeException ex) {
 				Logger.error("System prompt contributor " + contributor.getClass().getName()
 					+ " failed for agent '" + agent.name() + "': " + ex.getMessage(), ex,
@@ -908,38 +923,52 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * The subject of the run that the given context authorizes, or <code>null</code> for none.
+	 * What the application states about the subject of the run, for the type of the subject: facts
+	 * and instructions.
 	 *
 	 * <p>
-	 * Read from the principal of the context, because {@link com.top_logic.ai.core.security.RunSecurity}
-	 * removes a subject the run may not read there. A delegate or a subagent carries the context of
-	 * its parent, so it gets the same subject.
+	 * Evaluated here, where the configuration of the run is built, and nowhere else: here the
+	 * functions run as the account of the run, as the facts of an agent do, and a delegate or a
+	 * subagent evaluates them again for its own agent.
 	 * </p>
+	 *
+	 * @param subject
+	 *        The checked subject of the run, or <code>null</code> for none.
 	 */
-	private static TLObject subjectOf(SecurityContext security) {
-		RunPrincipal principal = security.principal();
-		return principal == null ? null : principal.subject();
+	static SubjectTypes.Knowledge subjectKnowledge(AgentDefinition agent, TLObject subject) {
+		if (subject == null) {
+			return SubjectTypes.Knowledge.NONE;
+		}
+		// What these functions read is no read of a tool either: see runFacts.
+		try (ReadingListBinding.Binding none = ReadingListBinding.bind(null)) {
+			return AgentApplicationService.subjectTypes().knowledgeFor(agent.name(), subject);
+		}
 	}
 
 	/**
-	 * Everything the host stated about this run: the subject of the run, what the agent definition
-	 * itself says, plus what the entry point bound for the run - the chat's {@code <context>},
-	 * evaluated where the page was.
+	 * Everything the host stated about this run: the subject of the run, what the application states
+	 * about it, what the agent definition itself says, plus what the entry point bound for the run -
+	 * the chat's {@code <context>}, evaluated where the page was.
 	 *
 	 * <p>
 	 * The subject comes first, as the fact {@value #SUBJECT_FACT} with the identity of the object as
 	 * JSON: it names the object that words such as "here" or "this" in the user's message point to,
 	 * and every agent gets it without a change to its definition. It is stable, because a run keeps
-	 * its subject for the whole conversation. The agent's own facts come next because they hold for
-	 * every run of that agent, whereas the page's facts hold for this conversation only. A fact that
-	 * cannot be evaluated is dropped with a log line; see {@link AgentFact#evaluate()}.
+	 * its subject for the whole conversation. The facts about the subject follow it, so that they are
+	 * read with it. The agent's own facts come next because they hold for every run of that agent,
+	 * whereas the page's facts hold for this conversation only. A fact that cannot be evaluated or has
+	 * no value gives no line; see {@link AgentFact#evaluate(Object...)}.
 	 * </p>
 	 *
 	 * @param subject
 	 *        The checked subject of the run, or <code>null</code> for none. The identity of the
 	 *        object is only written for an object the run may read.
+	 * @param subjectFacts
+	 *        The facts that the application states about the subject, see
+	 *        {@link #subjectKnowledge(AgentDefinition, TLObject)}.
 	 */
-	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject) {
+	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject,
+			List<EnvironmentFact> subjectFacts) {
 		List<EnvironmentFact> facts = new ArrayList<>();
 		if (subject != null) {
 			// Naming the subject is not a read of a tool: the configuration of a delegate is built
@@ -948,6 +977,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				facts.add(new EnvironmentFact(SUBJECT_FACT, ReadFilter.identityJson(subject), true));
 			}
 		}
+		facts.addAll(subjectFacts);
 		for (AgentFact declared : agent.facts()) {
 			EnvironmentFact fact = declared.evaluate();
 			if (fact != null) {
@@ -984,7 +1014,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 	/**
 	 * Builds vendor-specific model options from the model assignment, gated on the model's
-	 * {@link LLMProviderService#getApiFamily(String, String) API family} and capabilities.
+	 * {@link LLMProviderService#getApiFamily(ModelRef) API family} and capabilities.
 	 *
 	 * @param assignment
 	 *        The model and the options assigned to the agent.
@@ -992,7 +1022,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *        The catalog entry of the model.
 	 */
 	static Map<String, Object> buildModelOptions(AgentModelAssignment assignment, ModelInfo modelInfo) {
-		String family = LLMProviderService.getInstance().getApiFamily(assignment.model(), assignment.provider());
+		String family = LLMProviderService.getInstance().getApiFamily(assignment.model());
 		Map<String, Object> options = new HashMap<>();
 
 		if (modelInfo.capabilities().temperature()) {
@@ -1056,25 +1086,46 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Creates an {@link LLMProvider} for the given model, served by the named provider.
+	 * Creates an {@link LLMProvider} for the given model reference.
 	 *
 	 * <p>
-	 * Delegates to {@link LLMProviderService#routeProvider(String, String)}: whether the provider
+	 * Delegates to {@link LLMProviderService#routeProvider(ModelRef)}: whether the provider
 	 * has its credentials is decided by the {@link AgentLoop} before each request, so that a run
 	 * passes an inactive provider over for another model of its failover chain, and a loop that
 	 * serves several runs uses the provider as soon as its secret is provided.
 	 * </p>
-	 *
-	 * @param providerName
-	 *        The provider the agent's assignment names, or {@code null} to let the model's only
-	 *        provider serve it.
 	 */
-	LLMProvider buildProvider(String modelName, String providerName) {
+	LLMProvider buildProvider(ModelRef model) {
 		LLMProviderService registry = LLMProviderService.getInstance();
 		if (registry == null) {
 			throw new IllegalStateException("LLMProviderService is not available.");
 		}
-		return registry.routeProvider(modelName, providerName);
+		return registry.routeProvider(model);
+	}
+
+	/**
+	 * The model a run uses whose client chose the given model instead of the agent's own.
+	 *
+	 * <p>
+	 * The client names a model, not a provider. The provider of the agent's own model serves it if
+	 * it exposes that model; otherwise the choice is a {@link ModelRef#parse(String) reference} of its
+	 * own, resolved like any other.
+	 * </p>
+	 *
+	 * @param assigned
+	 *        The agent's own model.
+	 * @param chosen
+	 *        The model the client chose.
+	 */
+	static ModelRef chosenModel(ModelRef assigned, String chosen) {
+		LLMProviderService registry = LLMProviderService.getInstance();
+		if (registry != null && assigned.provider() != null
+			&& registry.getProvidersOf(chosen).contains(assigned.provider())) {
+			return new ModelRef(assigned.provider(), chosen);
+		}
+		ModelRef ref = ModelRef.parse(chosen);
+		ModelRef target = registry == null ? null : registry.tryResolve(ref);
+		return target == null ? ref : target;
 	}
 
 	/**

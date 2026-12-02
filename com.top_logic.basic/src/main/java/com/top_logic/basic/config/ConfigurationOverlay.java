@@ -26,8 +26,7 @@ import com.top_logic.basic.util.Utils;
  * <ul>
  * <li>A plain value is stated with its edited value, see {@link ValueChange}.</li>
  * <li>An item of the same type in both configurations is updated with the overlay of its own
- * changes, see {@link ItemChange}. An item of another type, or of one of the replaced types (see
- * {@link #create(ConfigurationItem, ConfigurationItem, Collection)}), replaces the base item.</li>
+ * changes, see {@link ItemChange}. An item of another type replaces the base item.</li>
  * <li>A list with {@link PropertyDescriptor#getKeyProperty() key property} and a map are changed
  * entry by entry, see {@link EntriesChange}: an entry missing in the base configuration is added,
  * an entry of the base configuration missing in the edited configuration is removed, and an entry
@@ -69,31 +68,6 @@ public final class ConfigurationOverlay {
 	 *         the type of the configuration it is read onto.
 	 */
 	public static ConfigurationOverlay create(ConfigurationItem base, ConfigurationItem edited) {
-		return create(base, edited, Collections.emptySet());
-	}
-
-	/**
-	 * Computes the overlay that turns the given base configuration into the given edited one,
-	 * replacing changed items of the given types completely.
-	 *
-	 * @param base
-	 *        The configuration the overlay is read onto.
-	 * @param edited
-	 *        The configuration that results from reading the overlay onto the base configuration.
-	 * @param replacedTypes
-	 *        The configuration types whose items are not updated with their changed properties,
-	 *        but replaced as a whole when they differ from the base item: an item property holding
-	 *        such an item changes by a {@link ValueChange}, a list or map entry of such a type by an
-	 *        {@link EntryChange} without {@link EntryChange#getOverlay() overlay}. An item is of
-	 *        such a type, if its configuration interface is one of the given types or a sub type
-	 *        of one of them.
-	 * @return The changes of the edited configuration compared to the base configuration.
-	 * @throws IllegalArgumentException
-	 *         If both configurations are not of the same type, see
-	 *         {@link #create(ConfigurationItem, ConfigurationItem)}.
-	 */
-	public static ConfigurationOverlay create(ConfigurationItem base, ConfigurationItem edited,
-			Collection<Class<?>> replacedTypes) {
 		if (!isSameType(base, edited)) {
 			throw new IllegalArgumentException("An overlay cannot change the type of a configuration from '"
 				+ base.descriptor().getConfigurationInterface().getName() + "' to '"
@@ -101,27 +75,12 @@ public final class ConfigurationOverlay {
 		}
 		List<PropertyChange> changes = new ArrayList<>();
 		for (PropertyDescriptor property : edited.descriptor().getProperties()) {
-			PropertyChange change = diffProperty(base, edited, property, replacedTypes);
+			PropertyChange change = diffProperty(base, edited, property);
 			if (change != null) {
 				changes.add(change);
 			}
 		}
 		return new ConfigurationOverlay(base, edited, Collections.unmodifiableList(changes));
-	}
-
-	/**
-	 * Whether the given item is of one of the given types.
-	 *
-	 * @see #create(ConfigurationItem, ConfigurationItem, Collection)
-	 */
-	public static boolean isReplacedType(ConfigurationItem item, Collection<Class<?>> replacedTypes) {
-		Class<?> configInterface = item.descriptor().getConfigurationInterface();
-		for (Class<?> replaced : replacedTypes) {
-			if (replaced.isAssignableFrom(configInterface)) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -171,7 +130,7 @@ public final class ConfigurationOverlay {
 	}
 
 	private static PropertyChange diffProperty(ConfigurationItem base, ConfigurationItem edited,
-			PropertyDescriptor property, Collection<Class<?>> replacedTypes) {
+			PropertyDescriptor property) {
 		if (ConfigurationItem.CONFIGURATION_INTERFACE_NAME.equals(property.getPropertyName())) {
 			// Determined by the type, which is the same in both configurations.
 			return null;
@@ -201,14 +160,14 @@ public final class ConfigurationOverlay {
 		}
 		switch (property.kind()) {
 			case ITEM:
-				return diffItem(property, baseValue, editedValue, replacedTypes);
+				return diffItem(property, baseValue, editedValue);
 			case LIST:
-				return diffList(property, (List<?>) baseValue, (List<?>) editedValue, replacedTypes);
+				return diffList(property, (List<?>) baseValue, (List<?>) editedValue);
 			case ARRAY:
 				return diffList(property, PropertyDescriptorImpl.arrayAsList(baseValue),
-					PropertyDescriptorImpl.arrayAsList(editedValue), replacedTypes);
+					PropertyDescriptorImpl.arrayAsList(editedValue));
 			case MAP:
-				return diffMap(property, (Map<?, ?>) baseValue, (Map<?, ?>) editedValue, replacedTypes);
+				return diffMap(property, (Map<?, ?>) baseValue, (Map<?, ?>) editedValue);
 			default:
 				return Utils.equals(baseValue, editedValue) ? null : new ValueChange(property);
 		}
@@ -235,8 +194,7 @@ public final class ConfigurationOverlay {
 		return Utils.equals(format.getSpecification(baseValue), format.getSpecification(editedValue));
 	}
 
-	private static PropertyChange diffItem(PropertyDescriptor property, Object baseValue, Object editedValue,
-			Collection<Class<?>> replacedTypes) {
+	private static PropertyChange diffItem(PropertyDescriptor property, Object baseValue, Object editedValue) {
 		if (baseValue == editedValue) {
 			return null;
 		}
@@ -252,18 +210,11 @@ public final class ConfigurationOverlay {
 		if (!isSameType(baseConfig, editedConfig)) {
 			return new ValueChange(property);
 		}
-		ConfigurationOverlay overlay = create(baseConfig, editedConfig, replacedTypes);
-		if (overlay.isEmpty()) {
-			return null;
-		}
-		if (isReplacedType(editedConfig, replacedTypes)) {
-			return new ValueChange(property);
-		}
-		return new ItemChange(property, overlay);
+		ConfigurationOverlay overlay = create(baseConfig, editedConfig);
+		return overlay.isEmpty() ? null : new ItemChange(property, overlay);
 	}
 
-	private static PropertyChange diffList(PropertyDescriptor property, List<?> baseList, List<?> editedList,
-			Collection<Class<?>> replacedTypes) {
+	private static PropertyChange diffList(PropertyDescriptor property, List<?> baseList, List<?> editedList) {
 		baseList = nonNull(baseList);
 		editedList = nonNull(editedList);
 		if (!allConfigured(property, baseList) || !allConfigured(property, editedList)) {
@@ -275,7 +226,7 @@ public final class ConfigurationOverlay {
 			Map<Object, ConfigurationItem> baseEntries = entriesByKey(property, baseList);
 			Map<Object, ConfigurationItem> editedEntries = entriesByKey(property, editedList);
 			if (baseEntries != null && editedEntries != null) {
-				return diffKeyedList(property, baseEntries, editedEntries, replacedTypes);
+				return diffKeyedList(property, baseEntries, editedEntries);
 			}
 		}
 		return sameEntries(property, baseList, editedList) ? null : new ValueChange(property);
@@ -302,8 +253,7 @@ public final class ConfigurationOverlay {
 	}
 
 	private static PropertyChange diffKeyedList(PropertyDescriptor property,
-			Map<Object, ConfigurationItem> baseEntries, Map<Object, ConfigurationItem> editedEntries,
-			Collection<Class<?>> replacedTypes) {
+			Map<Object, ConfigurationItem> baseEntries, Map<Object, ConfigurationItem> editedEntries) {
 		List<EntryChange> changes = new ArrayList<>();
 		addRemovals(changes, baseEntries, editedEntries);
 
@@ -341,7 +291,7 @@ public final class ConfigurationOverlay {
 					position = predecessor == null ? Position.BEGIN : Position.AFTER;
 					reference = predecessor;
 				}
-				EntryChange update = update(key, baseEntry, entry, position, reference, replacedTypes);
+				EntryChange update = update(key, baseEntry, entry, position, reference);
 				if (update != null) {
 					changes.add(update);
 				}
@@ -355,8 +305,7 @@ public final class ConfigurationOverlay {
 		return predecessor == null ? 0 : order.indexOf(predecessor) + 1;
 	}
 
-	private static PropertyChange diffMap(PropertyDescriptor property, Map<?, ?> baseMap, Map<?, ?> editedMap,
-			Collection<Class<?>> replacedTypes) {
+	private static PropertyChange diffMap(PropertyDescriptor property, Map<?, ?> baseMap, Map<?, ?> editedMap) {
 		baseMap = nonNull(baseMap);
 		editedMap = nonNull(editedMap);
 		if (!allConfigured(property, baseMap.values()) || !allConfigured(property, editedMap.values())) {
@@ -375,7 +324,7 @@ public final class ConfigurationOverlay {
 			if (baseEntry == null) {
 				changes.add(new EntryChange(ListOperation.ADD, key, entry, null, null, null));
 			} else {
-				EntryChange update = update(key, baseEntry, entry, null, null, replacedTypes);
+				EntryChange update = update(key, baseEntry, entry, null, null);
 				if (update != null) {
 					changes.add(update);
 				}
@@ -407,16 +356,13 @@ public final class ConfigurationOverlay {
 	 * nothing to change.
 	 */
 	private static EntryChange update(Object key, ConfigurationItem baseEntry, ConfigurationItem entry,
-			Position position, Object reference, Collection<Class<?>> replacedTypes) {
+			Position position, Object reference) {
 		if (!isSameType(baseEntry, entry)) {
 			return new EntryChange(ListOperation.UPDATE, key, entry, null, position, reference);
 		}
-		ConfigurationOverlay overlay = create(baseEntry, entry, replacedTypes);
+		ConfigurationOverlay overlay = create(baseEntry, entry);
 		if (overlay.isEmpty() && position == null) {
 			return null;
-		}
-		if (!overlay.isEmpty() && isReplacedType(entry, replacedTypes)) {
-			return new EntryChange(ListOperation.UPDATE, key, entry, null, position, reference);
 		}
 		return new EntryChange(ListOperation.UPDATE, key, entry, overlay, position, reference);
 	}

@@ -6,8 +6,6 @@
 package com.top_logic.basic.config;
 
 import java.io.Writer;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +13,6 @@ import java.util.Map;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 
-import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.config.ConfigurationOverlay.EntriesChange;
 import com.top_logic.basic.config.ConfigurationOverlay.EntryChange;
 import com.top_logic.basic.config.ConfigurationOverlay.ItemChange;
@@ -46,22 +43,11 @@ import com.top_logic.basic.config.script.ScriptImplementations;
  * {@link ConfigurationSchemaConstants#LIST_REFERENCE_ATTR_NAME}).</li>
  * </ul>
  *
- * <p>
- * A complete configuration written with {@link #write(String, ConfigurationDescriptor, ConfigurationItem)}
- * is read onto the configuration of earlier sources as well. Such a source updates the items of the
- * earlier sources, except for the items of the {@link #setReplacedTypes(Collection) replaced types}, and
- * removes the {@link #setRemovedEntries(Map) removed entries} from them.
- * </p>
- *
  * @see #writeOverlay(String, ConfigurationOverlay)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class ConfigurationOverlayWriter extends ConfigurationWriter {
-
-	private Collection<Class<?>> _replacedTypes = Collections.emptySet();
-
-	private Map<NamedConstant, Collection<?>> _removedEntries = Collections.emptyMap();
 
 	/**
 	 * Creates a {@link ConfigurationOverlayWriter}.
@@ -81,56 +67,6 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 	 */
 	public ConfigurationOverlayWriter(XMLStreamWriter out) {
 		super(out);
-	}
-
-	/**
-	 * Sets the configuration types whose items are written completely and marked with
-	 * {@link ConfigurationSchemaConstants#CONFIG_OVERLOADING_OVERRIDE}, so that they replace the
-	 * item of the earlier configuration sources instead of being merged into it.
-	 *
-	 * <p>
-	 * An item is of such a type, if its configuration interface is one of the given types or a sub
-	 * type of one of them, see {@link ConfigurationOverlay#isReplacedType(ConfigurationItem, Collection)}.
-	 * The overlay to write must have been created with the same types, see
-	 * {@link ConfigurationOverlay#create(ConfigurationItem, ConfigurationItem, Collection)}.
-	 * </p>
-	 *
-	 * @param replacedTypes
-	 *        The replaced types, empty by default.
-	 * @return This writer for call chaining.
-	 */
-	public ConfigurationOverlayWriter setReplacedTypes(Collection<Class<?>> replacedTypes) {
-		_replacedTypes = replacedTypes;
-		return this;
-	}
-
-	/**
-	 * Sets the entries to remove from keyed lists of the earlier configuration sources when a
-	 * complete configuration is written.
-	 *
-	 * <p>
-	 * The removal entries ({@link ConfigurationSchemaConstants#LIST_OPERATION}
-	 * {@link ListOperation#REMOVE}) are written after the entries of the list, so the list must be
-	 * written: its value must be set, even if it is empty.
-	 * </p>
-	 *
-	 * @param removedEntries
-	 *        The keys of the entries to remove, by the keyed list property they are removed from.
-	 *        Each list must be a {@link PropertyDescriptor#isDefaultContainer() default container}.
-	 * @return This writer for call chaining.
-	 */
-	public ConfigurationOverlayWriter setRemovedEntries(Map<PropertyDescriptor, ? extends Collection<?>> removedEntries) {
-		Map<NamedConstant, Collection<?>> removals = new HashMap<>();
-		for (Map.Entry<PropertyDescriptor, ? extends Collection<?>> entry : removedEntries.entrySet()) {
-			PropertyDescriptor list = entry.getKey();
-			if (!list.isDefaultContainer() || list.getKeyProperty() == null) {
-				throw new IllegalArgumentException(
-					"Removal entries can only be written into a keyed list that is a default container: " + list);
-			}
-			removals.put(list.identifier(), entry.getValue());
-		}
-		_removedEntries = removals;
-		return this;
 	}
 
 	/**
@@ -310,7 +246,7 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 			}
 			case ADD: {
 				writePosition(property, change);
-				super.writeContent(tag, property.getElementDescriptor(tag), entry);
+				writeContent(tag, property.getElementDescriptor(tag), entry);
 				break;
 			}
 			case UPDATE: {
@@ -318,7 +254,7 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 				ConfigurationOverlay overlay = change.getOverlay();
 				if (overlay == null) {
 					writeOverride();
-					super.writeContent(tag, property.getElementDescriptor(tag), entry);
+					writeContent(tag, property.getElementDescriptor(tag), entry);
 				} else {
 					writeKey(property, change.getKey());
 					writeImplementationClass(property, entry);
@@ -400,44 +336,6 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 		ConfigurationValueProvider format = classProperty.getValueProvider();
 		getXMLWriter().writeAttribute(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME,
 			format.getSpecification(implementationClass));
-	}
-
-	@Override
-	protected void writeContent(String tagName, ConfigurationDescriptor staticType, ConfigurationItem item)
-			throws XMLStreamException {
-		if (isReplaced(item)) {
-			writeOverride();
-		}
-		super.writeContent(tagName, staticType, item);
-	}
-
-	@Override
-	protected void writeItemTag(PropertyDescriptor property, ConfigurationItem valueConfig, boolean override)
-			throws XMLStreamException {
-		super.writeItemTag(property, valueConfig, override || isReplaced(valueConfig));
-	}
-
-	@Override
-	protected void writeList(ConfigurationItem item, PropertyDescriptor property) throws XMLStreamException {
-		super.writeList(item, property);
-
-		Collection<?> removedKeys = _removedEntries.get(property.identifier());
-		if (removedKeys == null) {
-			return;
-		}
-		// The list is a default container, see setRemovedEntries(): its entries are written
-		// directly into the element of the item, which is still open.
-		String entryTag = property.getElementName(property.getDefaultDescriptor());
-		for (Object key : removedKeys) {
-			writeStartElement(entryTag);
-			writeOperation(property, ListOperation.REMOVE);
-			writeKey(property, key);
-			getXMLWriter().writeEndElement();
-		}
-	}
-
-	private boolean isReplaced(ConfigurationItem item) {
-		return ConfigurationOverlay.isReplacedType(item, _replacedTypes);
 	}
 
 }

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The options of the responsible person of an account (tl.accounts:Person#responsiblePerson) leave
+	out the anonymous account, the agent accounts and the edited account itself.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30608_responsible_person_options"
+		module="tl-contact"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30608_agent_accounts"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.accounts:Person#responsiblePerson">
+			<annotations>
+				<options>
+					<options-by-expression>
+						<function><![CDATA[// All accounts except the anonymous one, the agent accounts and the edited account
+account -> all(`tl.accounts:Person`)
+    .filter(p -> !$p.accountIsAnonymous())
+    .filter(p -> !$p.get(`tl.accounts:Person#agentAccount`))
+    .filter(p -> $p.get(`tl.accounts:Person#name`) != $account.get(`tl.accounts:Person#name`))]]></function>
+					</options-by-expression>
+				</options>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors/>
+</migration>

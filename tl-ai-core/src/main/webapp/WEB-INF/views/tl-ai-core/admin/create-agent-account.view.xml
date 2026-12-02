@@ -40,13 +40,14 @@
 									<en>Created agent account {0}.</en>
 									<de>Agentenkonto {0} angelegt.</de>
 								</commitMessage>
-								<create-account/>
-								<with-result as="account">
-									<execute-script function="$account.set(`tl.accounts:Person#agentAccount`, true)"/>
-									<execute-script function="$account"/>
-									<with-result>
-										<write-channel name="selection"/>
+								<create-account>
+									<!-- Inside the transaction: the account is an agent account from its first commit. -->
+									<with-result as="account">
+										<execute-script function="$account.set(`tl.accounts:Person#agentAccount`, true)"/>
 									</with-result>
+								</create-account>
+								<with-result>
+									<write-channel name="selection"/>
 								</with-result>
 							</with-transaction>
 							<close-dialog/>

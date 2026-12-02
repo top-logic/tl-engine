@@ -8,6 +8,7 @@ package com.top_logic.ai.core.execution;
 import java.util.List;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentResult;
@@ -233,12 +234,19 @@ public final class AgentRunner {
 	 * next message continues the conversation also on another node and after a restart.
 	 * </p>
 	 *
+	 * <p>
+	 * Internal to the engine: it reads every transcript of the session and checks no access right.
+	 * The caller decides who may read the session; the entry points that call it resolved the
+	 * session for the person of the run before.
+	 * </p>
+	 *
 	 * @param session
 	 *        The session whose runs are replayed. The calling thread reads it at a revision that
 	 *        holds its runs.
 	 * @param conversation
 	 *        The conversation that receives the messages of the runs.
 	 */
+	@FrameworkInternal
 	public static void replayRecordedRuns(AgentSession session, Conversation conversation) {
 		for (AgentExecution execution : AgentExecutionStore.getInstance().executionsOf(session)) {
 			String transcript = execution.getTranscript();

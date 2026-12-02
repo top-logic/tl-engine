@@ -36,8 +36,16 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * The stop command of the agent activity stops a run only by the rule of every channel: the owner of
- * the run and the responsible person of an agent account stop it, another account that sees the
- * command does not.
+ * the run and the responsible person of an agent account may stop it, another account that sees the
+ * command may not.
+ *
+ * <p>
+ * The test asks the decision of the command ({@code prepare}), not the gate of its command group
+ * before it: that gate needs the layout component of the view, and it only decides who sees the
+ * button. The group can make the command narrower than the rule (a view whose group asks
+ * {@code Write} on the run shows no button to the responsible person, who may only read the run),
+ * never wider, because the stop needs the group and the rule.
+ * </p>
  */
 public class TestRequestCancelCommand extends BasicTestCase {
 

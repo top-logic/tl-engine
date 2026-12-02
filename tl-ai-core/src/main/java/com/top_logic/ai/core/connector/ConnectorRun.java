@@ -394,16 +394,17 @@ public final class ConnectorRun {
 		} else {
 			run = reserve(request, listener, agent, key);
 		}
+		// The run acts for the person on the word of the connector, with her personal credentials:
+		// each start is named in the log, without the text of the message, before the first line
+		// of the run itself.
+		Logger.info("Connector run started: connector=" + request.connector() + " user="
+			+ request.person().getName() + " agent=" + agent + " session=" + run._handle, ConnectorRun.class);
 		try {
 			runs.execute(run::work);
 		} catch (RuntimeException ex) {
-			run.abandon();
+			run.abandon(ex);
 			throw ex;
 		}
-		// The run acts for the person on the word of the connector, with her personal credentials:
-		// each start is named in the log, without the text of the message.
-		Logger.info("Connector run started: connector=" + request.connector() + " user="
-			+ request.person().getName() + " agent=" + agent + " session=" + run._handle, ConnectorRun.class);
 		return run;
 	}
 
@@ -411,7 +412,9 @@ public final class ConnectorRun {
 	 * Forgets a run whose thread did not start: the conversation is free again, and a session that
 	 * this start created is deleted, because no run of it was recorded.
 	 */
-	private void abandon() {
+	private void abandon(RuntimeException reason) {
+		Logger.info("Connector run did not start: session=" + _handle + " reason=" + reason.getMessage(),
+			ConnectorRun.class);
 		if (_key != null) {
 			WORKING.remove(_key, this);
 		}

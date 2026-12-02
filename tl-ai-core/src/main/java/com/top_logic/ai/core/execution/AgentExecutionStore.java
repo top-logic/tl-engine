@@ -1896,9 +1896,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *
 	 * <p>
 	 * A compare and set on the writer thread: the request takes the answer only if it is pending, is
-	 * addressed to the given person, is answered by a {@link InteractionResponderKind#PERSON}, its
-	 * run is still {@link ExecutionStatus#RUNNING}, and the answer fits the kind of the request. The
-	 * first answer counts. On several nodes, the knowledge base refuses the second of two commits
+	 * addressed to the given person, the account of the person exists and is not locked, it is
+	 * answered by a {@link InteractionResponderKind#PERSON}, its run is still
+	 * {@link ExecutionStatus#RUNNING}, and the answer fits the kind of the request. The first answer
+	 * counts. The account is read at HEAD: a channel that proves the person by a link of another
+	 * system knows nothing of a lock, so the engine checks it here. On several nodes, the knowledge base refuses the second of two commits
 	 * that change the same row at the same time; the answer of the refused commit does not count,
 	 * and this method returns <code>false</code> for it, as for every other refusal.
 	 * </p>
@@ -1925,6 +1927,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		EndOfWait end = write(() -> {
 			InteractionRequest request = findInteractionByRequestId(requestId);
 			if (request == null || !isPending(request) || !responder.equals(request.getResponder())
+				|| !responder.tValid() || responder.isLocked()
 				|| responderKindOf(request) != InteractionResponderKind.PERSON) {
 				return EndOfWait.NOT_PENDING;
 			}

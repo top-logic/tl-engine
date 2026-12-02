@@ -224,7 +224,7 @@ public class TLStructuredTypePartFormBuilder extends
 		@Constraint(value = TypePartNotExistsConstraint.class, args = { @Ref({ EDIT_MODEL, EditModel.CONTEXT_TYPE }),
 			@Ref(OVERRIDE), @Ref({ EDIT_MODEL, EditModel.CREATING }) })
 		@Constraint(value = SystemColumnNameConstraint.class, args = { @Ref(CREATING_NEW_ATTRIBUTE),
-			@Ref({ EDIT_MODEL, EditModel.CONTEXT_TYPE }), @Ref(RESOLVED_TYPE), @Ref(MULTIPLE_PROPERTY),
+			@Ref({ EDIT_MODEL, EditModel.CONTEXT_TYPE }), @Ref(TYPE_SPEC), @Ref(MULTIPLE_PROPERTY),
 			@Ref(ANNOTATIONS) })
 		public String getName();
 
@@ -350,8 +350,11 @@ public class TLStructuredTypePartFormBuilder extends
 		 *
 		 * <p>
 		 * A {@link TLStorage} annotation in the form counts: with an explicit storage attribute, the
-		 * property uses this column on purpose. The form checks the name again when an annotation
-		 * is added or removed, but not when a value inside an annotation changes.
+		 * property uses this column on purpose. The form checks the name again when the value type
+		 * or the multiplicity changes, or when an annotation is added or removed, but not when a
+		 * value inside an annotation changes. The constraint reads the name of the value type and
+		 * resolves it itself: the form checks the name again only when a field of an argument
+		 * changes, and the resolved type has no field.
 		 * </p>
 		 *
 		 * @see PrimitiveStorage#systemColumnError(TLStructuredType, String, TLType, boolean,
@@ -368,8 +371,9 @@ public class TLStructuredTypePartFormBuilder extends
 				if (!(models[2].getValue() instanceof TLStructuredType owner)) {
 					return;
 				}
+				TLType valueType = new ResolveType().apply(owner, (String) models[3].getValue());
 				// Only a property stores its value in the column of its name.
-				if (!(models[3].getValue() instanceof TLPrimitive valueType)) {
+				if (!(valueType instanceof TLPrimitive)) {
 					return;
 				}
 				String newPartName = (String) nameModel.getValue();
@@ -403,7 +407,7 @@ public class TLStructuredTypePartFormBuilder extends
 
 			@Override
 			public Class<?>[] signature() {
-				return new Class<?>[] { String.class, Boolean.class, TLStructuredType.class, TLType.class,
+				return new Class<?>[] { String.class, Boolean.class, TLStructuredType.class, String.class,
 					Boolean.class, Collection.class };
 			}
 

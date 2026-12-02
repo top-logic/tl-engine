@@ -186,6 +186,25 @@ in this run" instead of waiting, and what its tools may do is bounded by the too
 `<background-allowlist>` rather than by an approval prompt. How to configure one, and what such a run
 has and lacks, is in the developer article `ai/script-and-scheduled-runs`.
 
+## A run from another channel: the test connector
+
+The page **Test connector** ("Testkonnektor") plays another chat system. A message there starts an
+agent run for the signed-in person through `ConnectorRun`, the contract for connectors of
+`tl-ai-core` (the Java command `com.top_logic.ai.demo.connector.TestConnectorCommand`); in the demo,
+the signed-in window is the proof of the person. To try it:
+
+1. Log in as `root` and open **Test connector**.
+2. Send: "Lege für die Veranstaltung Sommerfest eine Rechnung über 500 Euro an."
+3. Open **Waiting requests** ("Wartende Anfragen"): the agent asks for the approval of the write.
+   Approve it there (or decline it with a reason).
+4. Back on **Test connector**, the state of the last run turns to `COMPLETE` and the answer shows;
+   the invoice is under **Invoices**.
+
+The list **Waiting requests** is the view `tl-ai-core/waiting-requests.view.xml`: what agent runs ask
+the person, from every channel - the chat, the test connector, a run of an agent account she is
+responsible for. The developer article `ai/attended-runs` describes the contract, the list and their
+limits.
+
 ## What a run knows about an event
 
 `WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml` states in

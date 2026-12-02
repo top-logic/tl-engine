@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The test connector of the demo: a page that plays another chat system. The signed-in person sends
+	a message, and the Java command TestConnectorCommand starts an agent run for her through
+	ConnectorRun, the contract for connectors of tl-ai-core. In the demo, the signed-in browser window
+	is the proof of the person; a connector of another system proves her there.
+
+	What the run asks (the approval of a write, a question) appears under "Waiting requests", where
+	the person answers it. This page shows the state and the answer of the newest run of her
+	conversation with the test connector (aiAgentRunStatus and aiAgentRunResult take the session of
+	the conversation as handle), and follows the commits of the run.
+
+	Example: "Lege für die Veranstaltung Sommerfest eine Rechnung über 500 Euro an."
+-->
+<view>
+	<channels>
+		<channel name="message"/>
+		<!-- The conversation of the signed-in person with the test connector; one for each person. -->
+		<derived-channel name="conversation"
+			observed-types="tl.ai.execution:AgentSession"
+		>
+			<expr><![CDATA[all(`tl.ai.execution:AgentSession`)
+	.filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == currentUser()
+		&& stringStartsWith($s.get(`tl.ai.execution:AgentSession#title`), "Connector demo-test-connector:"))
+	.firstElement()]]></expr>
+		</derived-channel>
+		<derived-channel name="status"
+			expr="if($conversation == null, null, aiAgentRunStatus($conversation))"
+			inputs="conversation"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="answer"
+			inputs="conversation, status"
+			observed-types="tl.ai.execution:AgentExecution"
+		>
+			<expr><![CDATA[if($conversation == null || $status == null || $status == "RUNNING", null,
+	if($status == "COMPLETE", aiAgentRunResult($conversation), aiAgentRunError($conversation)))]]></expr>
+		</derived-channel>
+	</channels>
+	<panel>
+		<title>
+			<en>Test connector</en>
+			<de>Testkonnektor</de>
+		</title>
+		<fields
+			label-position="top"
+			max-columns="1"
+			with-inset="true"
+		>
+			<text>
+				<label>
+					<en>This page plays another chat system. A message starts an agent run for you through the connector contract of the engine. What the agent asks before it changes data waits for you under "Waiting requests".</en>
+					<de>Diese Seite spielt ein anderes Chat-System. Eine Nachricht startet für Sie einen Agentenlauf über den Vertrag für Konnektoren der Engine. Was der Agent fragt, bevor er Daten ändert, wartet unter "Wartende Anfragen" auf Sie.</de>
+				</label>
+			</text>
+			<value-input
+				mandatory="true"
+				type="tl.core:String"
+				value="message"
+			>
+				<annotations>
+					<multi-line/>
+				</annotations>
+				<label>
+					<en>Message</en>
+					<de>Nachricht</de>
+				</label>
+			</value-input>
+			<value-input
+				readonly="true"
+				type="tl.core:String"
+				value="status"
+			>
+				<label>
+					<en>State of the last run</en>
+					<de>Stand des letzten Laufs</de>
+				</label>
+			</value-input>
+			<value-input
+				readonly="true"
+				type="tl.core:String"
+				value="answer"
+			>
+				<annotations>
+					<multi-line/>
+				</annotations>
+				<label>
+					<en>Answer</en>
+					<de>Antwort</de>
+				</label>
+			</value-input>
+		</fields>
+		<button>
+			<action class="com.top_logic.ai.demo.connector.TestConnectorCommand"
+				image="css:bi bi-send"
+				inputs="message"
+			>
+				<label>
+					<en>Send</en>
+					<de>Senden</de>
+				</label>
+			</action>
+		</button>
+	</panel>
+</view>

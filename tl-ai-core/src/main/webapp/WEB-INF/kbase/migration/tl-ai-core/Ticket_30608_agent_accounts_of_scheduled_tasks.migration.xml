@@ -27,7 +27,7 @@
 		<dependency name="Ticket_30419_tl_layout_view_migration_module"
 			module="tl-layout-view"
 		/>
-		<dependency name="Ticket_29741_hide_anonymous_in_options"
+		<dependency name="Ticket_30608_responsible_person_options"
 			module="tl-contact"
 		/>
 		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"

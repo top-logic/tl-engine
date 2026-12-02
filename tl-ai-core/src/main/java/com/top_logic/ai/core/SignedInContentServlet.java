@@ -10,7 +10,6 @@ import java.io.IOException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSessionContext;
@@ -19,7 +18,6 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.TopLogicServlet;
@@ -104,16 +102,11 @@ public abstract class SignedInContentServlet extends TopLogicServlet {
 	 * account is nobody: an application that lets visitors in gives them a perfectly valid session,
 	 * and that is not a login.
 	 * </p>
+	 *
+	 * @see SessionService#getLoggedInUser(HttpServletRequest)
 	 */
 	protected static Person account(HttpServletRequest request) {
-		SessionService sessions = SessionService.getInstance();
-		HttpSession httpSession = sessions.getSession(request);
-		if (httpSession == null) {
-			return null;
-		}
-		TLSessionContext session = sessions.getSession(httpSession);
-		Person account = session == null ? null : session.getOriginalUser();
-		return account == null || PersonManager.getManager().isAnonymous(account) ? null : account;
+		return SessionService.getInstance().getLoggedInUser(request);
 	}
 
 	/** Who asked for what, for the log. Never the session id - a reader could take the session over. */

@@ -42,6 +42,16 @@ import com.top_logic.ai.core.agent.SecurityContext;
  */
 public interface SecurityContextFactory {
 
+	/*
+	 * The JavaDoc of the method below is exported to META-INF/messages_*.properties by the build's
+	 * doclet and shown to an administrator, so it stays short.
+	 *
+	 * The subject of the run (RunPrincipal#subject()) is given here as the entry point stated it, not
+	 * yet checked. RunSecurity.contextFor checks it after this call, against the modelSecurity() of
+	 * the context returned here, and the run has no subject if that context may not read it. A factory
+	 * therefore need not check the subject, and cannot give a run a subject its context may not read.
+	 */
+
 	/**
 	 * The security context the given run is to be authorized against.
 	 *

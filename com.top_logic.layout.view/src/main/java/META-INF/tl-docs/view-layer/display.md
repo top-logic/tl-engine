@@ -176,6 +176,17 @@ A value of any other type has no HTML representation; the element reports that i
 
 The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/html-demo.view.xml`: an inline agent answer and a refused fragment above, the three exposés as a grid of previews beside the selected one below.
 
+**Links and resources of the content.** Content may name targets and files for the application rather than for the browser. A link carrying `data-tl-link` (`ReactHtmlControl.LINK_ATTRIBUTE`) runs the `<on-link>` command with the value of the attribute as `$link` instead of navigating, e.g. to select another article of a documentation. An element carrying `data-tl-resource="<key>"` (`ReactHtmlControl.RESOURCE_ATTRIBUTE`) - an image, a link to a file - refers to a resource the element serves itself: the control gives it the URL of its data endpoint for that key (`src`, for a link `href`), and the `<resource>` function delivers the content when the browser fetches it, with the key as `$key` and the element's `inputs` as variables. This works in every `display`. Without a `<resource>` function, such elements stay without URL. `docsHtml($doc)` writes both attributes for the links and images of a documentation page, `docsResource($doc, $key)` delivers its images:
+
+```xml
+<html
+	input="docHtml"
+	inputs="doc"
+>
+	<resource>docsResource($doc, $key)</resource>
+</html>
+```
+
 **PDF, server-side.** The print dialog is the reader's way to a PDF. An application that produces the file itself — to store it, mail it, attach it — converts the HTML in TL-Script instead: `pdfFile($html, name: "expose.pdf")` yields a `BinaryData` that `<pdf input="ch"/>` displays and a download hands out. That conversion is Flying Saucer rather than a browser, so it takes well-formed XHTML and CSS 2.1 and renders a document written for it, not any page a browser shows.
 
 ## Colored values

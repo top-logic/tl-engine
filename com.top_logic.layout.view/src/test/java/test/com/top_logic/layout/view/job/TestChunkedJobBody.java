@@ -103,7 +103,7 @@ public class TestChunkedJobBody extends AbstractDBKnowledgeBaseTest {
 		assertEquals("The items that can be processed are committed, the failing one is not.",
 			List.of("e1", "e3", "e4"), committed());
 		assertTrue("The skipped item is named in a message: " + _monitor._messages,
-			_monitor._messages.contains(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(BAD, ITEM_FAILURE)));
+			_monitor._messages.contains(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(BAD, ResKey.text(ITEM_FAILURE))));
 
 		ResKey summary = I18NConstants.RESULT__PROCESSED_SKIPPED.fill(Integer.valueOf(4), Integer.valueOf(1));
 		assertEquals("The job says how many items it processed and how many it skipped.",

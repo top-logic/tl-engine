@@ -7,6 +7,7 @@ package com.top_logic.layout.view;
 
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -69,7 +70,8 @@ public class ViewFunctions extends TLScriptFunctions {
 		try {
 			return ViewLoader.parseConfig(List.of(CharacterContents.newContent(xml, SOURCE_NAME)));
 		} catch (ConfigurationException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_VIEW_DEFINITION__PROBLEM.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_NO_VIEW_DEFINITION__PROBLEM
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

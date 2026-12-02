@@ -32,10 +32,10 @@ import com.top_logic.ai.core.provider.ToolChoice;
  * @param toolChoice          tool selection behaviour, or {@code null} for provider default
  * @param responseValidator   predicate tested after each LLM response; returning {@code false}
  *                            stops the loop with {@link StopReason#REJECTED}
- * @param environment         the composed {@code <environment>} block that is part of
- *                            {@link #systemPrompt()}, kept separately so a run can show an
- *                            administrator what it told the model about the situation;
- *                            {@code null} for a run that composed none
+ * @param environment         the instructions by subject type, if any, and the composed
+ *                            {@code <environment>} block, both part of {@link #systemPrompt()},
+ *                            kept separately so a run can show an administrator what it told the
+ *                            model about the situation; {@code null} for a run that composed none
  * @param turnContext         the composed {@code <turn-context>} block this run's turn carries
  *                            beside the user's text - the facts that change while the conversation
  *                            runs, which must stay out of {@link #systemPrompt()};
@@ -150,7 +150,7 @@ public record AgentParams(
 	/**
 	 * Parameters of a run that composed neither block - every caller that builds an
 	 * {@link AgentLoop} directly rather than through
-	 * {@link AgentFactory#buildConfig(AgentDefinition, com.top_logic.ai.core.provider.AgentModelAssignment, AgentCapabilities)}.
+	 * {@link AgentFactory#buildConfig(AgentDefinition, com.top_logic.ai.core.provider.AgentModelAssignment, AgentCapabilities, com.top_logic.ai.core.security.RunPrincipal)}.
 	 */
 	public AgentParams(String model, String systemPrompt, int maxTurns,
 			int maxOutputTokens, Map<String, Object> modelOptions,

@@ -12,6 +12,7 @@ import java.util.function.Function;
 import com.top_logic.ai.core.tools.script.messages.ErrorType;
 import com.top_logic.ai.core.tools.script.messages.ValidationError;
 import com.top_logic.ai.core.tools.script.messages.ValidationResult;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -483,15 +484,11 @@ public class TLScriptExecutor {
 	}
 
 	/**
-	 * The sentence a failed evaluation is reported with: the engine's own, translated, where it has
-	 * one, otherwise the Java message.
+	 * The sentence a failed evaluation is reported with: the
+	 * {@link ExceptionUtil#reason(Throwable) reason} of the failure.
 	 */
 	public static String messageOf(RuntimeException failure) {
-		if (failure instanceof I18NRuntimeException i18n) {
-			return Resources.getInstance().getString(i18n.getErrorKey());
-		}
-		String message = failure.getMessage();
-		return message != null ? message : failure.getClass().getSimpleName();
+		return ExceptionUtil.reason(failure);
 	}
 
 	/**
@@ -500,15 +497,11 @@ public class TLScriptExecutor {
 	 *
 	 * <p>
 	 * A veto - a denied create, a failed constraint - arrives as an {@link I18NRuntimeException} and
-	 * already carries a translated sentence. Anything else has only a Java message.
+	 * already carries a translated sentence, see {@link ExceptionUtil#reasonKey(Throwable)}.
 	 * </p>
 	 */
 	private static ResKey failureKey(RuntimeException failure) {
-		if (failure instanceof I18NRuntimeException i18n) {
-			return i18n.getErrorKey();
-		}
-		String message = failure.getMessage();
-		return ResKey.text(message != null ? message : failure.getClass().getName());
+		return ExceptionUtil.reasonKey(failure);
 	}
 
 	/**

@@ -33,6 +33,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
@@ -277,7 +278,7 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 	/**
 	 * A remote A2A agent.
 	 */
-	public interface RemoteAgentConfig extends NamedConfigMandatory {
+	public interface RemoteAgentConfig extends NamedConfigMandatory, ClientTLSConfig {
 
 		/**
 		 * The URL of the remote agent card.
@@ -332,8 +333,8 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 		 *
 		 * <p>
 		 * If not set, the calls are sent without credentials. The agent card is always fetched
-		 * without credentials. A call whose credentials are rejected (HTTP 401) is repeated once
-		 * with fresh credentials.
+		 * without credentials, but with the {@link #getTls() client TLS}. A call whose credentials
+		 * are rejected (HTTP 401) is repeated once with fresh credentials.
 		 * </p>
 		 */
 		@Name(CREDENTIALS)

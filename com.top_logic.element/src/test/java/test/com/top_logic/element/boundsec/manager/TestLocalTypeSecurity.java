@@ -211,7 +211,7 @@ public class TestLocalTypeSecurity extends BasicTestCase {
 		assertSameRights(type(GRANTED_SUB), localType(_holder, LOCAL_GRANTED));
 
 		TLClass localItem = (TLClass) _localItem.tType();
-		assertEquals(ContainerRelation.DEFAULT, rights().getAccessParent(type(ITEM_SUB)));
+		assertEquals(ContainerRelation.ANY, rights().getAccessParent(type(ITEM_SUB)));
 		assertEquals(rights().getAccessParent(type(ITEM_SUB)), rights().getAccessParent(localItem));
 		assertEquals(rights().getAccessParentTypes(type(ITEM_SUB)), rights().getAccessParentTypes(localItem));
 		assertEquals(Set.of(type(HOLDER)), rights().getAccessParentTypes(localItem));

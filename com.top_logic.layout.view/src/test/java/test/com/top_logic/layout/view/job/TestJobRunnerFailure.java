@@ -89,7 +89,7 @@ public class TestJobRunnerFailure extends TestCase {
 
 	/**
 	 * Tests that a failure without a message for the user is reported generically, naming its
-	 * technical message, and without details.
+	 * reason, and without details.
 	 */
 	public void testAnUnexpectedFailureIsReportedGenerically() throws Exception {
 		JobState last = runJob((job, arguments) -> {
@@ -97,7 +97,7 @@ public class TestJobRunnerFailure extends TestCase {
 		});
 
 		assertEquals(JobStatus.FAILED, last.status());
-		assertEquals(I18NConstants.ERROR_JOB_FAILED__MESSAGE.fill("broken"), last.error());
+		assertEquals(I18NConstants.ERROR_JOB_FAILED__MESSAGE.fill(ResKey.text("broken")), last.error());
 		assertEquals(List.of(), last.errorDetails());
 	}
 

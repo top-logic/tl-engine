@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), and the state marks for transitions.
 order: 80
 ---
 
@@ -50,6 +50,10 @@ Four kinds of item:
 - `<command-item id>` runs a command instead of leading somewhere. The `<action>` it hosts is a `ViewCommand`, whose label, image and [badge](doc:view-layer/badges) the item displays, so the item reads like the button of the same command elsewhere. The item follows the command's executability for as long as the rail stands: invisible is not displayed, not executable is displayed out of reach (greyed), and the item takes its place back as soon as the rules allow it. The reason a rule gives for disabling the command (the text of a `<disabled-if>` expression, say) is what the item shows when the pointer rests on it, as the button of the same command does. The control refuses an activation of an item in either state, so a client addressing the command directly does not bypass the rules.
 
 `<nav-item>`, `<group>` and `<section>` take an `<access-control operation="…"/>` (see [access control of UI units](doc:view-layer/access-control)): an item the current user can never reach is not built at all, a group or section whose access is denied withholds everything inside it, and the check of a group or section applies to the content of every item in it. A `<visibility>` condition shows an item, group or section only for some objects (see [showing a unit only for some objects](doc:view-layer/access-control#showing-a-unit-only-for-some-objects-visibility)).
+
+`active-item` names the navigation item the sidebar opens with; without it, the first navigation item. The sidebar opens it only for a user who sees it: an item not built because of its `<access-control>`, or withheld by its `<visibility>` (or by that of a group or section around it) when the sidebar is built, is replaced by the first navigation item the user sees, in the order the items are listed. An application shell whose start page is meant for accounts - a chat, say - therefore needs no second shell for anonymous visitors: their sidebar opens the first page they may see. This decides the start only; an item that is open when its entry is withheld later stays open.
+
+An item whose entry is withheld is not opened at all while it is: a URL naming it is taken up like a URL naming nothing (the sidebar keeps the item it shows, and the address bar is corrected to it), and the select command of the client and a `<show-view>` leading through it are refused with the message that the view is not available - the show stops there and writes no channel of the view behind the item. Its route stays declared, so the same URL opens the item once its entry is drawn again.
 
 ```xml
 <sidebar active-item="attributes">
@@ -162,6 +166,51 @@ A label is written as a `<label><en>…</en><de>…</de></label>` child; the `la
 - `getChildGroups()` reports the content the item holds, keyed by the id of the item displaying it. An item displaying no content of its own holds nothing; an item holding further items (a group, a section) answers what those hold, so that every navigation item of a sidebar — nested or not — is addressed at the sidebar itself. An element that holds content and does not report it hides every view below it from navigation (see [Where a view is mounted is known statically](doc:view-layer/navigation#where-a-view-is-mounted-is-known-statically)).
 
 Build the items of a nested list with `SidebarElement.createItems(elements, context, site)`, passing the site on unchanged: an item then behaves the same wherever it is written.
+
+## The account menu: preferences as pages
+
+The `<menu id="account-menu">` of `user-menu.view.xml` lists the commands of its `<groups>` first and then the one-decision preferences of the person, which it takes from `<command-sources>`: `<language-commands/>`, `<theme-commands/>`, `<density-commands/>` and `<table-view-commands/>`. Each source offers a choice among alternatives (or, for the tables, switches). Listed one under the other they would make the menu as long as the number of alternatives, so the menu shows a source as a **page**: one row that names the preference and shows the choice in force, and that opens the alternatives in the same menu.
+
+```xml
+<menu id="account-menu">
+    <command-sources>
+        <page image="css:bi bi-translate"><language-commands/></page>
+        <page image="css:bi bi-palette"><theme-commands/></page>
+        <page image="css:bi bi-display">
+            <label><en>Appearance</en><de>Darstellung</de></label>
+            <density-commands/>
+            <table-view-commands/>
+        </page>
+    </command-sources>
+</menu>
+```
+
+- **The row** reads *Theme  System ›*: the title of the page, the label of the alternative in force as its value, and a chevron. The value is the label of the first entry on the page that is in force and not a switch; a page offering switches only (the tables) shows no value.
+- **The icon** of the row is the `image` of the `<page>`, as on a command.
+- **The title** is the `label` of the `<page>`; without one it is the label of the page's only source (*Language*, *Theme*). A page with several sources and no `label` is a configuration error. A page does not nest in a page.
+- **A page without entries is left out together with its row**: a language source with a single language, a theme source with a single theme. The rows of consecutive pages stand together as one section, without a heading.
+- **On the page**, the way back (*‹ Title*) comes first, then the groups of its sources with their headings and entries as they would stand in the first level. A page with one source shows no heading of its own, since the title names it.
+- **A source outside a `<page>`** keeps its heading and entries in the first level, as before. A [same-path overlay](doc:view-layer/overlays) of a module can contribute a source either way, e.g. a `<page>` of its own next to the three above.
+
+Choosing an entry on a page - an alternative (language, theme, density) or a switch (the *Tables* group: striped rows, column lines) - applies it at once and **leaves the menu open** on its page, showing the choice in force; a choice that reloads the window (the language) ends the menu with the reload. A switch leaves the menu open in every menu. A page carries only choices; a command that opens something belongs on the first level, where choosing it closes the menu. Opening a page puts the focus on the alternative in force. A choice row shows the `image` of its `<page>` like any entry; the value and the chevron set it apart. A row without one keeps an empty icon space where the first level has icons, so that the titles align. The menu opens on the first level each time, keeps its width while it is open, and goes back with *Escape*, the left arrow or a click on the way back; *Escape* on the first level closes it. Which page is shown is the client's alone: the server never learns of it.
+
+## The application help: `help` and the help window
+
+The app bar of the shell carries a help button (`<view-ref id="help" view="help-button.view.xml"/>`, icon `bi-question-circle`, also shown in the title bar of a dialog naming a help page) that opens the help of the application in a window of its own (`app-help.view.xml`): a tree of the chapters and pages beside the selected page, a search narrowing the tree to the pages containing every word typed, and a Back command. It opens on the page the most deeply nested displayed view - or the topmost open dialog - names with its attribute `help`, else on the start page; pressed while the help window is open, it moves that window to the page of the current display, which the user leaves again with Back or the back button of the browser. Writing the pages, attaching them to views, which view decides, moving or removing the button and the translation of the help are described in [the application help](doc:view-layer/application-help).
+
+How it is wired, for an application that offers the same for something else:
+
+- The view **anchors** the name of the page at its control (`ReactControl.anchorValue(key, value)`, the key `ViewElement.HELP_KEY`). Any element may anchor a value under a key of its own this way.
+- The window **looks up** the anchored value of its display: `SSEUpdateQueue.displayedValue(key)` walks the visible tree (`VisibleTree.lookup`) - the same walk that composes the URL of the window from its routing participants - and picks the most deeply nested value, the topmost dialog with a value first. A script asks the window it works for with `windowDisplayedValue("help")`.
+- The button is an `<open-window>` whose `<channel-values>` compute the page in the window the button is pressed in, and write it into the channel `doc` of the help window, see [the values of a window](doc:view-layer/channels):
+
+```xml
+<open-window view="app-help.view.xml" singleton-key="app-help">
+	<channel-values>
+		<channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/>
+	</channel-values>
+</open-window>
+```
 
 ## Login, anonymous sessions and the login view
 

@@ -244,11 +244,33 @@ test('Spalten: der Vertrag nennt Zustand und Kommandos der Spaltenwahl und „Sp
   assert.match(reorder, /Klick auf die Zeile/, 'die Zeile der Spaltenwahl klickt');
 });
 
-// Der Eintrag mit Weg (Wert und Chevron, eine zweite Seite im Popover) ist mit der Seite „Ansicht“ gegangen (#30233): niemand nutzt ihn.
-test('Menü: kein Eintrag mit Weg mehr — weder Regel noch Vertrag noch Specimen', () => {
-  assert.doesNotMatch(menu, /tl-menu__item--nav|tl-menu__value|tl-menu__chevron/);
-  assert.doesNotMatch(readComponent('menu', 'menu.contract.md'), /tl-menu__item--nav|tl-menu__value|tl-menu__chevron/);
-  assert.doesNotMatch(readComponent('menu', 'menu.spec.html'), /tl-menu__item--nav|tl-menu__value|tl-menu__chevron/);
+// Der Eintrag mit Weg (Wert und Chevron) ist im Benutzermenü zurück (U88): Wahlzeile, Rückweg und Seite im Menü selbst.
+test('Menü: Wahlzeile, Rückweg und Seite — Regel, Vertrag und Specimen kennen --nav, __value, __chevron, --back, __page', () => {
+  const md = readComponent('menu', 'menu.contract.md'), html = readComponent('menu', 'menu.spec.html');
+  for (const k of ['tl-menu__item--nav', 'tl-menu__item--back', 'tl-menu__value', 'tl-menu__chevron', 'tl-menu__page']) {
+    assert.match(menu, new RegExp(k), `Regel ${k}`);
+    assert.match(md, new RegExp(k), `Vertrag ${k}`);
+    assert.match(html, new RegExp(k), `Specimen ${k}`);
+  }
+  assert.match(menu, /\.tl-menu__page\[data-tl-state~="backward"\]/);
+  assert.match(menu, /animation:\s*tl-slide-in-forward var\(--tl-duration-slow\) var\(--tl-easing-entrance\)/);
+  assert.doesNotMatch(menu, /@keyframes/, 'das Menü liest die Keyframes von slide');
+  assert.match(readComponent('slide', 'slide.contract.md'), /`tl-menu`/);
+});
+
+// Ein Eintrag, der eine Einstellung an- und abschaltet, ist im Benutzermenü ein Schalter (#30233): dieselbe Zeile wie die
+// Häkchen der Werteliste, die Regeln gelten im Menü überhaupt, nicht erst in einem Popover der Tabelle.
+test('Menü: der Schalter-Eintrag — Zeile mit gezeichnetem Schalter, Regeln ohne Popover der Tabelle, Vertrag und Specimen', () => {
+  assert.match(declarationsOf(menu, '.tl-menu__item--check .tl-checkbox') ?? '', /pointer-events:\s*none/);
+  const md = readComponent('menu', 'menu.contract.md');
+  assert.deepEqual(missingInContract(md, ['tl-menu__item--check', 'menuitemcheckbox', 'tl-checkbox--switch', 'toggle']), []);
+  const html = readComponent('menu', 'menu.spec.html');
+  const schalter = html.match(/<button[^>]*tl-menu__item--check[^>]*>(?:(?!<\/button>)[\s\S])*tl-checkbox--switch[\s\S]*?<\/button>/)?.[0] ?? '';
+  assert.match(schalter, /role="menuitemcheckbox" aria-checked="(true|false)"/, 'das Specimen zeigt den Schalter als menuitemcheckbox');
+  assert.match(schalter, /<span class="tl-menu__label">[^<]*<\/span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"><\/span>/,
+    'der Schalter steht nach dem Label, gezeichnet');
+  // Keine der Regeln für Zeile und Schalter hängt an dem Popover der Tabelle.
+  for (const css of [menu, choice]) assert.doesNotMatch(css, /tl-table-view-options[^{]*tl-menu__item--check|tl-menu__item--check[^{]*tl-table-view-options/);
 });
 
 // --- Anker des offenen Popovers -------------------------------------------------------------------------------------------

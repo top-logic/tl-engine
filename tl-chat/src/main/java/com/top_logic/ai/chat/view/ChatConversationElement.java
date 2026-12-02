@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.view;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -31,6 +32,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.MandatoryIfSet;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
@@ -50,6 +53,10 @@ import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.security.AccessControl;
+import com.top_logic.layout.view.security.DeniedUnitDisplay;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
@@ -160,6 +167,20 @@ public class ChatConversationElement implements UIElement {
 		 * @see #getSubject()
 		 */
 		String SUBJECT = "subject";
+
+		/**
+		 * Configuration property name for {@link #getSubjectFactory()}.
+		 *
+		 * @see #getSubjectFactory()
+		 */
+		String SUBJECT_FACTORY = "subject-factory";
+
+		/**
+		 * Configuration property name for {@link #getSubjectType()}.
+		 *
+		 * @see #getSubjectType()
+		 */
+		String SUBJECT_TYPE = "subject-type";
 
 		/**
 		 * Configuration property name for {@link #getWritable()}.
@@ -432,6 +453,13 @@ public class ChatConversationElement implements UIElement {
 		 * </pre>
 		 *
 		 * <p>
+		 * Every run of the conversation is about that object: the agent reads it in the environment
+		 * block of the run, as the line {@code - Subject:} with the identity of the object, if the
+		 * user may read it. So a question such as "which tickets are still open here?" needs no
+		 * further word about which project is meant.
+		 * </p>
+		 *
+		 * <p>
 		 * Only on the way out. Which conversation is shown stays the {@code input} channel's
 		 * business, and which conversations a user may pick from stays the {@code <data-list>}'s -
 		 * scoped by asking the object for the sessions that refer to it:
@@ -448,7 +476,9 @@ public class ChatConversationElement implements UIElement {
 		 * message is sent, so that a {@link com.top_logic.ai.chat.backend.ConversationBackendResolver}
 		 * deciding from the subject already answers that message. Opening an older one while
 		 * another object stands here does not move it, and a conversation started while the channel
-		 * was empty keeps no subject rather than being given one later.
+		 * was empty keeps no subject rather than being given one later - unless the
+		 * {@link #getSubjectFactory() subject factory} creates one with its first message, which
+		 * this channel then shows.
 		 * </p>
 		 */
 		@Name(SUBJECT)
@@ -456,6 +486,56 @@ public class ChatConversationElement implements UIElement {
 		@Format(ChannelRefFormat.class)
 		@Nullable
 		ChannelRef getSubject();
+
+		/**
+		 * Optional TL-Script function creating the subject of a conversation with its first message.
+		 *
+		 * <p>
+		 * For an application in which every conversation has an object of its own that comes into
+		 * being with the conversation. The function takes the text of the first message and the list
+		 * of its attached files (as binary data) and returns the subject:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;chat-conversation input="chatSession" subject="task"
+		 *     subject-type="my.module:Task"
+		 *     subject-factory="text -&gt; attachments -&gt; {
+		 *         task = new(`my.module:Task`);
+		 *         $task.set(`my.module:Task#name`, $text);
+		 *         $task;
+		 *     }"/&gt;
+		 * </pre>
+		 *
+		 * <p>
+		 * It is called only by the first message of a conversation, which creates the conversation,
+		 * and only while the {@link #getSubject() subject} channel holds no object; an object there is
+		 * the subject as without a function. It runs after everything that may refuse the message
+		 * without the conversation, in a transaction of its own and as the signed-in account. A
+		 * {@link com.top_logic.util.error.TopLogicException} it throws refuses the message with its
+		 * text and creates nothing; so does a result that is no object of the
+		 * {@link #getSubjectType() subject type}. Afterwards, the conversation is created about the
+		 * new object, and the subject channel shows it.
+		 * </p>
+		 */
+		@Name(SUBJECT_FACTORY)
+		@Label("Subject factory")
+		@Nullable
+		Expr getSubjectFactory();
+
+		/**
+		 * The type of the objects the {@link #getSubjectFactory() subject factory} creates.
+		 *
+		 * <p>
+		 * Required with a subject factory. An empty chat offers the controls of a conversation about
+		 * an object of this type, as long as the {@link #getSubject() subject} channel holds no
+		 * object.
+		 * </p>
+		 */
+		@Name(SUBJECT_TYPE)
+		@Label("Subject type")
+		@Nullable
+		@Constraint(value = MandatoryIfSet.class, args = @Ref(SUBJECT_FACTORY))
+		TLModelPartRef getSubjectType();
 
 		/**
 		 * Optional TL-Script function of the open {@code tl.ai.execution:AgentSession} deciding
@@ -1542,7 +1622,7 @@ public class ChatConversationElement implements UIElement {
 	 * @see Prompts
 	 */
 	@TagName("prompt")
-	public interface Prompt extends ConfigurationItem {
+	public interface Prompt extends WithAccessControl {
 
 		/**
 		 * Configuration property name for {@link #getLabel()}.
@@ -1600,6 +1680,28 @@ public class ChatConversationElement implements UIElement {
 		@Mandatory
 		@NonNullable
 		Expr getValue();
+
+		/**
+		 * The operation the user needs for this card to be offered.
+		 *
+		 * <p>
+		 * The same {@code <access-control>} a navigation item or a tile declares, decided for the
+		 * acting user whenever the cards are computed: a card whose answer the user may not read is
+		 * left out instead of leading to a "no access" answer. Without an
+		 * {@link AccessControl#getObject() object}, the operation is checked on the security root;
+		 * with one, on the object it computes from its own {@link AccessControl#getInputs() inputs},
+		 * and the card follows these channels. A card is left out while the operation is refused or
+		 * there is no object to check; it has no placeholder, so
+		 * {@link DeniedUnitDisplay#PLACEHOLDER} is a configuration error.
+		 * </p>
+		 *
+		 * @return {@code null} for a card offered to everybody.
+		 */
+		@Override
+		@Name(ACCESS_CONTROL)
+		@Label("Access control")
+		@Nullable
+		AccessControl getAccessControl();
 	}
 
 	/**
@@ -1791,17 +1893,67 @@ public class ChatConversationElement implements UIElement {
 
 	private final HeaderCommands _commands;
 
+	private final List<UnitAccess> _promptAccess;
+
 	/** Creates a {@link ChatConversationElement}. */
 	@CalledByReflection
 	public ChatConversationElement(InstantiationContext context, Config config) {
 		_config = config;
 		_agentCommands = instantiateAgentCommands(context, config);
 		_commands = HeaderCommands.instantiate(context, config);
+		_promptAccess = promptAccess(context, config);
+		String missingType = missingSubjectType(config);
+		if (missingType != null) {
+			context.error(missingType);
+		}
+	}
+
+	/**
+	 * Why the given configuration lacks the {@link Config#getSubjectType() subject type} its
+	 * {@link Config#getSubjectFactory() subject factory} requires, <code>null</code> when it does
+	 * not.
+	 */
+	static String missingSubjectType(Config config) {
+		if (config.getSubjectFactory() == null || config.getSubjectType() != null) {
+			return null;
+		}
+		return "A <chat-conversation> with '" + Config.SUBJECT_FACTORY + "' needs a '" + Config.SUBJECT_TYPE + "'.";
 	}
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new ChatConversationControl(context, _config, _agentCommands, _commands);
+		return new ChatConversationControl(context, _config, _agentCommands, _commands, _promptAccess);
+	}
+
+	/**
+	 * The access checks of the {@link Config#getPrompts() cards}, in their order.
+	 *
+	 * <p>
+	 * The checks are shared by every session displaying the element; what they decide is asked for
+	 * the acting user each time the cards are computed.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context reporting a check that cannot be created.
+	 * @return One entry per card, {@code null} for a card without {@link Prompt#getAccessControl()
+	 *         access control}.
+	 */
+	static List<UnitAccess> promptAccess(InstantiationContext context, Config config) {
+		Prompts prompts = config.getPrompts();
+		if (prompts == null) {
+			return List.of();
+		}
+		List<UnitAccess> result = new ArrayList<>();
+		for (Prompt prompt : prompts.getCards()) {
+			AccessControl access = prompt.getAccessControl();
+			if (access != null && access.getDenied() == DeniedUnitDisplay.PLACEHOLDER) {
+				context.error("The '" + WithAccessControl.ACCESS_CONTROL + "' of a chat prompt card declares '"
+					+ AccessControl.DENIED + "=\"" + DeniedUnitDisplay.PLACEHOLDER.getExternalName()
+					+ "\"', but a card has no placeholder: it is left out while its operation is refused.");
+			}
+			result.add(UnitAccess.create(context, access));
+		}
+		return Collections.unmodifiableList(result);
 	}
 
 	/**

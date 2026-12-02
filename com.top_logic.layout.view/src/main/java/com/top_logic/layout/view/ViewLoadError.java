@@ -8,7 +8,7 @@ package com.top_logic.layout.view;
 import java.util.Date;
 import java.util.List;
 
-import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -81,10 +81,7 @@ public class ViewLoadError {
 			if (viewPath != null) {
 				message.append('\n').append(viewPath);
 			}
-			String detail = detail(problem);
-			if (!detail.isEmpty()) {
-				message.append('\n').append(detail);
-			}
+			message.append('\n').append(ExceptionUtil.reason(problem));
 		}
 
 		ReactAlertControl alert = new ReactAlertControl(context);
@@ -117,27 +114,13 @@ public class ViewLoadError {
 		ReactAlertControl alert = new ReactAlertControl(context);
 		alert.setVariant(Variant.ERROR);
 		alert.setTitle(title);
-		String detail = detail(problem);
+		String detail = ExceptionUtil.reason(problem);
 		if (viewPath == null) {
 			alert.setMessage(detail);
 		} else {
-			alert.setMessage(detail.isEmpty() ? viewPath : viewPath + "\n" + detail);
+			alert.setMessage(viewPath + "\n" + detail);
 		}
 		alert.show();
 		return alert;
-	}
-
-	/**
-	 * The message of the root cause, which names the offending setting; the wrapping
-	 * {@link ConfigurationException}s only repeat the view path. A root cause without a message is
-	 * named by its type.
-	 */
-	private static String detail(Throwable problem) {
-		Throwable cause = problem;
-		while (cause.getCause() != null) {
-			cause = cause.getCause();
-		}
-		String message = cause.getMessage();
-		return message == null ? cause.getClass().getName() : message;
 	}
 }

@@ -124,7 +124,15 @@ public class TestLoadViews extends TestCase {
 			ServiceTestSetup.createSetup(suite, modules.toArray(new BasicRuntimeModule<?>[modules.size()])));
 	}
 
-	private static List<String> viewRefs(File viewsDir) {
+	/**
+	 * The views below the given directory.
+	 *
+	 * @param viewsDir
+	 *        The directory of the views, e.g. {@link #VIEWS_DIR}.
+	 * @return The reference of each view relative to the directory, as a {@code <view-ref>} names
+	 *         it, in alphabetical order.
+	 */
+	public static List<String> viewRefs(File viewsDir) {
 		List<String> result = new ArrayList<>();
 		collect(viewsDir, "", result);
 		Collections.sort(result);

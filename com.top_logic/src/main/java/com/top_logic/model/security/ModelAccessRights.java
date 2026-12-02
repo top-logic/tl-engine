@@ -61,6 +61,24 @@ public interface ModelAccessRights {
 	}
 
 	/**
+	 * The roles granted the given command group on the given type that take no effect, since the
+	 * access parent of the type decides the command group alone.
+	 *
+	 * <p>
+	 * An access parent {@link AccessParentFunction#includesSelf() including} the object itself lets
+	 * the grants of the type decide beside it, so none of them is ignored. A grant the type has
+	 * from the entry of a module only is not reported: a module grants to all of its types, whether
+	 * they delegate the command group or not.
+	 * </p>
+	 *
+	 * @return An empty set when no grant of the command group is ignored, and for an implementation
+	 *         without access parents.
+	 */
+	default Set<BoundedRole> getIgnoredRoles(TLClass type, BoundCommandGroup commandGroup) {
+		return Set.of();
+	}
+
+	/**
 	 * Whether objects of the given type are not access controlled at all.
 	 *
 	 * <p>
@@ -144,8 +162,7 @@ public interface ModelAccessRights {
 	 * access parent delegating every operation leaves the type no grants and no roles of its own.
 	 * An access parent {@link AccessParentFunction#getOperations() restricted} to some operations
 	 * leaves the other operations to the grants of the type and the roles held on the object
-	 * itself. A composition part gets its container as access parent by default, unless a rule
-	 * delivers a role on it or the configuration names another parent.
+	 * itself. A type has an access parent only by configuration, a composition part as well.
 	 * </p>
 	 * 
 	 * @param type

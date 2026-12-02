@@ -18,12 +18,20 @@ import com.top_logic.layout.I18NConstantsBase;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * @en The type "{0}" has neither a role rule nor a role parent rule, and no composition holds
-	 *     its objects. No user can hold a role on them, therefore every access is denied. If the
-	 *     type is used by the application's code only, declare it internal in the access rights
+	 * @en The type "{0}" has neither a role rule nor a role parent rule, and no access parent. No
+	 *     user can hold a role on its objects, therefore every access is denied. If the type is
+	 *     used by the application's code only, declare it internal in the access rights
 	 *     configuration.
 	 */
 	public static ResKey1 NO_ROLE_SOURCE__TYPE;
+
+	/**
+	 * @en The type "{0}" has neither a role rule nor a role parent rule, and no access parent. No
+	 *     user can hold a role on its objects, therefore every access is denied. Its objects are
+	 *     held by the compositions "{1}": if their container is to decide access to them, configure
+	 *     the container as access parent of the type.
+	 */
+	public static ResKey2 NO_ROLE_SOURCE_PART__TYPE_CONTAINERS;
 
 	/**
 	 * @en No role is granted an operation on the type "{0}" or on one of its attributes. Its objects
@@ -53,6 +61,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     Remove the rules, or remove the access parent.
 	 */
 	public static ResKey2 SHADOWED_RULES__TYPE_RULES;
+
+	/**
+	 * @en The operation "{1}" is granted on the type "{0}" to the roles "{2}", but the access parent
+	 *     of the type decides it alone, therefore the grant has no effect. Add "Own decision" as a
+	 *     candidate of "Any of" to the access parent, or revoke the grant.
+	 */
+	public static ResKey3 IGNORED_GRANT__TYPE_OPERATION_ROLES;
 
 	/**
 	 * @en The operation "{1}" is declared for the type "{0}", but no role holds it there: it is
@@ -111,9 +126,8 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ANCHOR_STEP_FROM_CURRENT__TYPE_RULES;
 
 	/**
-	 * @en All rules of the type "{0}" grant roles on historic versions only. They switch off the
-	 *     default for composition parts, but nobody holds a role on a current object of the type.
-	 *     Add a rule for the current objects.
+	 * @en All rules of the type "{0}" grant roles on historic versions only. Nobody holds a role
+	 *     on a current object of the type. Add a rule for the current objects.
 	 */
 	public static ResKey1 NO_CURRENT_ROLE_SOURCE__TYPE;
 

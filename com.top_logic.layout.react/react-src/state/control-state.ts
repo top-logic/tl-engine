@@ -1337,7 +1337,12 @@ export namespace MenuStateJson {
 		/**
 		 * A caption naming the entries that follow it; it can neither be chosen nor focused.
 		 */
-		| 'header';
+		| 'header'
+		/**
+		 * A row opening a page of the menu: the label of the {@link MenuStateJson.Entry} is the title, its value the
+		 * choice in force on the page.
+		 */
+		| 'page';
 
 	/**
 	 * An entry of the menu.
@@ -1349,17 +1354,17 @@ export namespace MenuStateJson {
 		type: MenuStateJson.EntryType;
 
 		/**
-		 * The ID of an item.
+		 * The ID of an item or a page.
 		 */
 		id: string;
 
 		/**
-		 * The label of an item or a header.
+		 * The label of an item, a header or a page.
 		 */
 		label: string;
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a page, the encoded form of a theme image.
 		 */
 		icon: string;
 
@@ -1381,6 +1386,13 @@ export namespace MenuStateJson {
 		active: boolean;
 
 		/**
+		 * Whether the item switches a setting on and off: shown as a switch whose {@link MenuStateJson.Entry.active} tells
+		 * whether the setting is on. Absent: an ordinary item, {@link MenuStateJson.Entry.active} marking the choice in
+		 * force.
+		 */
+		toggle: boolean;
+
+		/**
 		 * Additional CSS classes of the item, separated by spaces.
 		 */
 		cssClasses: string;
@@ -1390,6 +1402,19 @@ export namespace MenuStateJson {
 		 * `danger` marks an item whose command destroys or discards what the user has.
 		 */
 		tone: ButtonStateJson.Tone;
+
+		/**
+		 * The {@link MenuStateJson.Entry.id} of the page the entry belongs to, set on the
+		 * headers, separators and items shown on that page. Absent: the entry belongs to the first
+		 * level of the menu.
+		 */
+		page: string;
+
+		/**
+		 * The choice in force on a page, the label of its chosen
+		 * alternative. Absent where nothing is chosen.
+		 */
+		value: string;
 	}
 }
 

@@ -75,8 +75,20 @@ public class ReactMenuControl extends ReactControl {
 		for (MenuEntry entry : items) {
 			Map<String, Object> map = new HashMap<>();
 			map.put(MenuState.Entry.TYPE__PROP, entry.type().protocolName());
+			if (entry.page() != null) {
+				map.put(MenuState.Entry.PAGE__PROP, entry.page());
+			}
 			if (entry.type() == EntryType.HEADER) {
 				map.put(MenuState.Entry.LABEL__PROP, entry.label());
+			} else if (entry.type() == EntryType.PAGE) {
+				map.put(MenuState.Entry.ID__PROP, entry.id());
+				map.put(MenuState.Entry.LABEL__PROP, entry.label());
+				if (entry.icon() != null) {
+					map.put(MenuState.Entry.ICON__PROP, entry.icon());
+				}
+				if (entry.value() != null && !entry.value().isEmpty()) {
+					map.put(MenuState.Entry.VALUE__PROP, entry.value());
+				}
 			} else if (entry.type() == EntryType.ITEM) {
 				map.put(MenuState.Entry.ID__PROP, entry.id());
 				map.put(MenuState.Entry.LABEL__PROP, entry.label());
@@ -91,6 +103,9 @@ public class ReactMenuControl extends ReactControl {
 				}
 				if (entry.active()) {
 					map.put(MenuState.Entry.ACTIVE__PROP, true);
+				}
+				if (entry.toggle()) {
+					map.put(MenuState.Entry.TOGGLE__PROP, true);
 				}
 				if (entry.cssClasses() != null) {
 					map.put(MenuState.Entry.CSS_CLASSES__PROP, entry.cssClasses());
@@ -163,12 +178,13 @@ public class ReactMenuControl extends ReactControl {
 	 * A single entry in the popup menu.
 	 *
 	 * @param type
-	 *        The entry type, one of {@link EntryType#ITEM}, {@link EntryType#SEPARATOR} and
-	 *        {@link EntryType#HEADER}.
+	 *        The entry type, one of {@link EntryType#ITEM}, {@link EntryType#SEPARATOR},
+	 *        {@link EntryType#HEADER} and {@link EntryType#PAGE}.
 	 * @param id
 	 *        The item identifier ({@code null} for separators and headers).
 	 * @param label
-	 *        The display label ({@code null} for separators).
+	 *        The display label ({@code null} for separators); the title of a {@link EntryType#PAGE
+	 *        page}.
 	 * @param icon
 	 *        An optional CSS icon class, or {@code null}.
 	 * @param state
@@ -181,15 +197,24 @@ public class ReactMenuControl extends ReactControl {
 	 * @param active
 	 *        Whether the effect of the command this entry renders is currently in force, so that
 	 *        the entry is marked as the chosen one among its alternatives.
+	 * @param toggle
+	 *        Whether the entry switches a setting on and off, so that it is drawn as a switch whose
+	 *        position is {@code active}.
 	 * @param tone
 	 *        The kind of action the command this entry renders stands for; a
 	 *        {@link ButtonTone#DANGER destructive} entry is drawn as such. Never {@code null}.
 	 * @param tooltip
 	 *        The text explaining the entry - for a {@link #disabled() disabled} one the reason it
 	 *        cannot be selected -, or {@code null} for nothing to explain.
+	 * @param page
+	 *        The {@link #id() ID} of the {@link EntryType#PAGE page} this entry is shown on, or
+	 *        {@code null} for the first level of the menu.
+	 * @param value
+	 *        The choice in force on a {@link EntryType#PAGE page}, or {@code null} for none.
 	 */
 	public record MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
-			String cssClasses, boolean active, ButtonTone tone, String tooltip) {
+			String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip, String page,
+			String value) {
 
 		/**
 		 * Creates a {@link MenuEntry}.
@@ -199,11 +224,19 @@ public class ReactMenuControl extends ReactControl {
 		}
 
 		/**
+		 * Creates a {@link MenuEntry} on the first level of the menu.
+		 */
+		public MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip) {
+			this(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, null, null);
+		}
+
+		/**
 		 * Creates a {@link MenuEntry} without tooltip.
 		 */
 		public MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
-				String cssClasses, boolean active, ButtonTone tone) {
-			this(type, id, label, icon, state, cssClasses, active, tone, null);
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone) {
+			this(type, id, label, icon, state, cssClasses, active, toggle, tone, null);
 		}
 
 		/**
@@ -251,7 +284,16 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
 				String cssClasses, boolean active, ButtonTone tone) {
-			return item(id, label, icon, state, cssClasses, active, tone, null);
+			return item(id, label, icon, state, cssClasses, active, false, tone, null);
+		}
+
+		/**
+		 * Creates a menu item for a command that may be a {@link MenuEntry#toggle() toggle}, see
+		 * {@link #item(String, String, String, ExecutableState, String, boolean, ButtonTone)}.
+		 */
+		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone) {
+			return item(id, label, icon, state, cssClasses, active, toggle, tone, null);
 		}
 
 		/**
@@ -261,7 +303,16 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
 				String cssClasses, boolean active, ButtonTone tone, String tooltip) {
-			return new MenuEntry(EntryType.ITEM, id, label, icon, state, cssClasses, active, tone, tooltip);
+			return item(id, label, icon, state, cssClasses, active, false, tone, tooltip);
+		}
+
+		/**
+		 * Creates a menu item for a command that may be a {@link MenuEntry#toggle() toggle} and may
+		 * be explained by a {@link MenuEntry#tooltip() tooltip}.
+		 */
+		public static MenuEntry item(String id, String label, String icon, ExecutableState state,
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip) {
+			return new MenuEntry(EntryType.ITEM, id, label, icon, state, cssClasses, active, toggle, tone, tooltip);
 		}
 
 		/**
@@ -269,7 +320,41 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry separator() {
 			return new MenuEntry(EntryType.SEPARATOR, null, null, null, ExecutableState.EXECUTABLE, null, false,
-				ButtonTone.DEFAULT);
+				false, ButtonTone.DEFAULT);
+		}
+
+		/**
+		 * Creates a row that opens a page of the menu.
+		 *
+		 * @param id
+		 *        The ID the entries of the page name in their {@link #page()}.
+		 * @param label
+		 *        The title of the page.
+		 * @param icon
+		 *        The encoded icon of the row, or {@code null} for none.
+		 * @param value
+		 *        The choice in force on the page, or {@code null} for none.
+		 */
+		public static MenuEntry page(String id, String label, String icon, String value) {
+			return new MenuEntry(EntryType.PAGE, id, label, icon, ExecutableState.EXECUTABLE, null, false, false,
+				ButtonTone.DEFAULT, null, null, value);
+		}
+
+		/**
+		 * Whether choosing this entry leaves the menu open: a {@link #toggle() switch}, and every entry
+		 * on a {@link EntryType#PAGE page}, which carries only choices - the menu stays on the page, and
+		 * the choice in force follows.
+		 */
+		public boolean keepsMenuOpen() {
+			return toggle || page != null;
+		}
+
+		/**
+		 * A copy of this entry shown on the {@link EntryType#PAGE page} with the given ID.
+		 */
+		public MenuEntry onPage(String pageId) {
+			return new MenuEntry(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, pageId,
+				value);
 		}
 
 		/**
@@ -278,20 +363,10 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public static MenuEntry header(String label) {
 			return new MenuEntry(EntryType.HEADER, null, label, null, ExecutableState.EXECUTABLE, null, false,
-				ButtonTone.DEFAULT);
+				false, ButtonTone.DEFAULT);
 		}
 	}
 
-	/**
-	 * Handles the selectItem command sent when a menu item is selected.
-	 *
-	 * <p>
-	 * An item that is displayed as {@link MenuEntry#disabled() disabled} is not selected, whatever
-	 * the client sends: the selection is refused with the item's {@link MenuEntry#state() state}.
-	 * Otherwise the menu closes and the {@link #setSelectHandler(Consumer) select handler} runs; its
-	 * failure is the failure of the selection.
-	 * </p>
-	 */
 	/**
 	 * Whether the menu is open.
 	 */
@@ -318,28 +393,44 @@ public class ReactMenuControl extends ReactControl {
 		return super.scriptingCommandState(command);
 	}
 
+	/**
+	 * Handles the selectItem command sent when a menu item is selected.
+	 *
+	 * <p>
+	 * An item that is displayed as {@link MenuEntry#disabled() disabled} is not selected, whatever
+	 * the client sends: the selection is refused with the item's {@link MenuEntry#state() state}.
+	 * So is an ID that belongs to no item, a {@link EntryType#PAGE page} included. Otherwise the
+	 * menu closes - a choice on a page, a {@link MenuEntry#keepsMenuOpen() switch} included, leaves it open - and the
+	 * {@link #setSelectHandler(Consumer) select handler} runs; its failure is the failure of the
+	 * selection.
+	 * </p>
+	 */
 	@ReactCommandHandler(SELECT_ITEM_COMMAND)
 	void handleSelectItem(MenuSelectItemArguments args) {
 		String itemId = args.getItemId();
-		ExecutableState state = stateOf(itemId);
+		MenuEntry entry = itemOf(itemId);
+		ExecutableState state = entry == null ? ExecutableState.NOT_EXEC_HIDDEN : entry.state();
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
 		}
-		close();
+		// A choice on a page leaves the menu open, so that several can be set in one visit.
+		if (!entry.keepsMenuOpen()) {
+			close();
+		}
 		_selectHandler.accept(itemId);
 	}
 
 	/**
-	 * The {@link MenuEntry#state() state} of the entry with the given id, whether selecting it is
-	 * offered.
+	 * The {@link EntryType#ITEM item} with the given id, or {@code null} if there is none: a
+	 * {@link EntryType#PAGE page} is opened by the client and cannot be selected.
 	 */
-	private ExecutableState stateOf(String itemId) {
+	private MenuEntry itemOf(String itemId) {
 		for (MenuEntry entry : _entries) {
-			if (entry.id() != null && entry.id().equals(itemId)) {
-				return entry.state();
+			if (entry.type() == EntryType.ITEM && entry.id().equals(itemId)) {
+				return entry;
 			}
 		}
-		return ExecutableState.EXECUTABLE;
+		return null;
 	}
 
 	/**

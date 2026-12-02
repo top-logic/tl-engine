@@ -1136,6 +1136,34 @@
 							roles="DemoTypes.Administrator, DemoTypes.Responsible"
 						/>
 					</module>
+					<!-- Composition parts decided by the object holding them. -->
+					<class name="test.startupSecurity:Entry">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.aspect:ANode">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.aspect:BNode">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.aspect:CNode">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.aspect:CNodeDefaults">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.aspect:RootNode">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.projectManagement:Milestone">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.projectManagement:Note">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.demo.projectManagement:Ticket">
+						<access-parent><container/></access-parent>
+					</class>
 				</security-config>
 			</instance>
 		</config>

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The properties of the document viewer (demo/pdf-demo.view.xml): a <form> editing the document
+	the including view binds to the "document" channel. In edit mode, the form's own upload command
+	"Replace file" puts a picked file into the file field of the form (<read-form-object> results in
+	the object the form edits); Save stores it together with the other input, Cancel drops it. The
+	file of the seeded document "Document Viewer" cannot be replaced: the disabled button names the
+	reason as its tooltip.
+	
+	Outside edit mode, "Delete" deletes the document. It writes no channel afterwards: every
+	channel holding the deleted document drops it (DefaultViewChannel), so the including view's
+	"document" channel becomes empty - the list loses its selection, the preview shows its hint, and
+	a <tile-stack> frame following that channel is left.
+-->
+<view>
+	<channels>
+		<channel name="document"/>
+		<channel name="documentEditMode"/>
+		<derived-channel name="viewedDocument"
+			expr="if($editing == true, null, $document)"
+			inputs="document, documentEditMode as editing"
+		/>
+		<derived-channel name="editedDocument"
+			expr="if($editing == true, $document, null)"
+			inputs="document, documentEditMode as editing"
+		/>
+	</channels>
+	<panel
+		maximizable="true"
+		minimizable="true"
+	>
+		<title>
+			<en>Properties</en>
+			<de>Eigenschaften</de>
+		</title>
+		<form
+			editMode="documentEditMode"
+			input="document"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<field
+				attribute="data"
+				readonly="true"
+			/>
+			<commands>
+				<upload-command
+					accept="image/*,.pdf,.html,text/html"
+					image="css:bi bi-arrow-repeat"
+					inputs="editedDocument as document"
+					multiple="false"
+					placement="TOOLBAR"
+				>
+					<label>
+						<en>Replace file</en>
+						<de>Datei ersetzen</de>
+					</label>
+					<executability>
+						<null-input-hidden/>
+						<disabled-if expr="if($document.get(`demo.documents:Document#name`) == 'Document Viewer', #('The document &quot;Document Viewer&quot; ships with the demo and keeps its file.'@en, 'Das Dokument &quot;Document Viewer&quot; gehört zur Demo und behält seine Datei.'@de), null)"/>
+					</executability>
+					<read-form-object>
+						<with-result>
+							<execute-script function="{ $result.set(`demo.documents:Document#data`, $file); $result; }"/>
+						</with-result>
+					</read-form-object>
+				</upload-command>
+				<generic-command
+					image="css:bi bi-trash"
+					inputs="viewedDocument as document"
+					placement="TOOLBAR"
+				>
+					<label>
+						<en>Delete</en>
+						<de>Löschen</de>
+					</label>
+					<executability>
+						<null-input-disabled/>
+					</executability>
+					<delete-object/>
+				</generic-command>
+			</commands>
+		</form>
+	</panel>
+</view>

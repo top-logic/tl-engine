@@ -45,8 +45,10 @@ public class ScriptedModel implements LLMProviderConfig {
 		 *        on.
 		 * @return The parts of the answer; a {@link ToolCall} among them makes the loop call that
 		 *         tool and ask again, text alone ends the run.
+		 * @throws ProviderException
+		 *         To let the call fail in the provider.
 		 */
-		List<ContentPart> reply(ProviderRequest request, int turn);
+		List<ContentPart> reply(ProviderRequest request, int turn) throws ProviderException;
 	}
 
 	/** Configuration of a {@link ScriptedModel}. */
@@ -105,7 +107,7 @@ public class ScriptedModel implements LLMProviderConfig {
 		return null;
 	}
 
-	private static void stream(ProviderRequest request, StreamHandler handler) {
+	private static void stream(ProviderRequest request, StreamHandler handler) throws ProviderException {
 		int turn = assistantTurns(request);
 		List<ContentPart> content = _script.reply(request, turn);
 		handler.onEvent(new StreamEvent.StreamStart());

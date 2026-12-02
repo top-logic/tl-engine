@@ -27,6 +27,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -249,6 +250,8 @@ public class VertexProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** The publisher of each configured model. */
 	private final Map<String, String> _publishers;
 
@@ -258,6 +261,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(),
 			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_tls = context.getInstance(config.getTls());
 		_publishers = publishers(config);
 	}
 
@@ -367,9 +371,14 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
 	public LLMProvider createProvider() {
 		// All configured models are of the only supported publisher, see publishers(Config).
-		return new VertexAnthropicProvider(_config.getName(), _credentials, baseUrl(),
+		return new VertexAnthropicProvider(_config.getName(), _credentials, _tls, baseUrl(),
 			modelsPath(PUBLISHER_ANTHROPIC), _config.getAnthropicVersion(), toolChoices(),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders(),
 			_config.getCatalogProviderId());

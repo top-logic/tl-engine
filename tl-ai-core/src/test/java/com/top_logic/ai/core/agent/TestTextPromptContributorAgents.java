@@ -72,7 +72,7 @@ public class TestTextPromptContributorAgents extends BasicTestCase {
 	 * The choice offers the configured agents and the agents of the knowledge base.
 	 */
 	public void testBothKindsOfAgentAreOffered() {
-		List<String> options = new TextPromptContributor.AgentNames().apply();
+		List<String> options = new AgentFilter.AgentNames().apply();
 
 		assertTrue("A configured agent is offered: " + options, options.contains(CONFIGURED));
 		assertTrue("An agent built at runtime is offered: " + options, options.contains(BUILT_AT_RUNTIME));
@@ -116,7 +116,7 @@ public class TestTextPromptContributorAgents extends BasicTestCase {
 			tx.commit();
 		}
 		try {
-			assertFalse(new TextPromptContributor.AgentNames().apply().contains(BUILT_AT_RUNTIME));
+			assertFalse(new AgentFilter.AgentNames().apply().contains(BUILT_AT_RUNTIME));
 			assertEquals(1, failures(BUILT_AT_RUNTIME).size());
 		} finally {
 			try (Transaction tx = kb.beginTransaction()) {

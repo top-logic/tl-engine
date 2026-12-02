@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -350,19 +351,11 @@ public abstract class ChunkedJobBody implements JobBody {
 					throw ex;
 				}
 				Logger.error("Skipping an element that cannot be processed: " + item, ex, ChunkedJobBody.class);
-				job.message(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(item, cause(ex)));
+				job.message(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(item, ExceptionUtil.reasonKey(ex)));
 				skipped++;
 			}
 		}
 		return skipped;
-	}
-
-	/**
-	 * What the given failure says, for the message naming the skipped element.
-	 */
-	private static String cause(RuntimeException failure) {
-		String message = failure.getMessage();
-		return message == null ? failure.getClass().getName() : message;
 	}
 
 }

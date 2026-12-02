@@ -35,7 +35,7 @@ public class TestInterceptingTreeSelectionDisplay extends TestCase {
 
 		/** Selects the given node as a user click does. */
 		void click(DefaultTreeUINode node) {
-			showSelection(Set.of(node), false);
+			showSelection(Set.of(node), Set.of());
 		}
 
 		Set<DefaultTreeUINode> selection() {
@@ -53,7 +53,7 @@ public class TestInterceptingTreeSelectionDisplay extends TestCase {
 		}
 
 		@Override
-		public void showSelection(Set<DefaultTreeUINode> nodes, boolean reveal) {
+		public void showSelection(Set<DefaultTreeUINode> nodes, Set<DefaultTreeUINode> revealed) {
 			if (_selection.equals(nodes)) {
 				return;
 			}
@@ -62,6 +62,11 @@ public class TestInterceptingTreeSelectionDisplay extends TestCase {
 			for (Listener listener : new ArrayList<>(_listeners)) {
 				listener.selectionChanged(new ArrayList<>(nodes));
 			}
+		}
+
+		@Override
+		public boolean isRevealed(DefaultTreeUINode node) {
+			return true;
 		}
 
 		@Override
@@ -88,7 +93,7 @@ public class TestInterceptingTreeSelectionDisplay extends TestCase {
 				return false;
 			}
 			handled.add(node);
-			inner.showSelection(Set.of(target), true);
+			inner.showSelection(Set.of(target), Set.of(target));
 			return true;
 		});
 		List<Collection<DefaultTreeUINode>> reported = new ArrayList<>();

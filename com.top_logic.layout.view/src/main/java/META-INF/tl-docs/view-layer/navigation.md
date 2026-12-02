@@ -13,7 +13,9 @@ order: 70
 | --- | --- | --- |
 | `REGULAR` (wide) | `split` (the default) | Selector and detail side by side in a draggable `ReactSplitPanelControl`. |
 | `REGULAR` (wide) | `drawer` | The selector keeps the full width; the detail overlays it from the right edge in a drawer of `drawer-size` pixels. |
-| `COMPACT` (narrow) | either | Drill-in: the selector full-bleed, replaced by the detail while something is selected, with a breadcrumb back to it. |
+| `COMPACT` (narrow) | either | Drill-in: the selector full-bleed, replaced by the detail while something is selected, with a breadcrumb back to it. The selector stays behind the detail, hidden: back from the detail it shows as the user left it, with its expanded nodes, filters, sorting, search and scroll position. |
+
+A plain `<split-panel>` adapts as well, but only by its arrangement: on a `COMPACT` viewport its panes stand below each other, all of them visible at once (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)). That suits panes that belong together, such as an input above its result. For a master and its detail, where the detail only matters once something is selected, `<adaptive-detail>` gives each side the whole screen instead.
 
 ```xml
 <adaptive-detail
@@ -40,7 +42,16 @@ order: 70
 - **The drawer follows the selection channel, and only that.** It opens when the channel takes a value, carries that value's label as its title, and closes when the channel is cleared. Selecting another row swaps what the drawer shows without closing it: the detail is built once and follows the channel itself, opening and closing being a transform of the panel rather than an exchange of its contents.
 - **Dismissing clears the selection.** The drawer's close button and Escape write `null` to the selection channel, and *that* is what closes the drawer — which is also what lets the same row be selected again to bring it back. A detail with unsaved changes vetoes that channel write (see "Unsaved changes are asked before a channel write"), and the drawer stays open.
 - **The drawer is anchored inside the element** (`ReactDrawerControl.Anchor.CONTAINER`), not in the viewport: it slides in over the selector within the element's own area, so the enclosing panel's title bar, toolbar and the rest of the page chrome stay visible and interactive. There is no backdrop; the selector underneath keeps taking input.
+- **Naming the selected object.** The crumb of a selection in the compact breadcrumb and the title of the drawer show the label of the selected object. For a value without a useful label of its own - a dictionary row of a computed table, say - `label` gives a TL-Script expression computing the text, seeing the selected object as `$entry` (as the `label` of a `<breadcrumb>` sees its entries). Where it yields nothing, the object's own label is shown. Each nested level names its own selection by its own `label`.
+
+  ```xml
+  <adaptive-detail label="$entry['name']" selection="selectedRow">…</adaptive-detail>
+  ```
 - **The compact fallback is the drill-in either way.** On a narrow viewport a `drawer` element renders exactly like a `split` one — selector, then detail, with the breadcrumb whose home crumb (`<home-label>`) clears the selection. A drawer as wide as a phone is a full-screen panel, which is what the drill-in already is, done with the breadcrumb the nested levels share.
+- **The compact drill-in gives a filling detail the height of the screen.** There is nothing to configure: for each `<adaptive-detail>`, the content area below the breadcrumb is a bounded region (see [the fill contract](doc:view-layer/basics#filling-the-available-height-the-fill-contract)). The same rules apply to the selector, which stands in the same area.
+  - A filling detail (a table, a panel around a table) is exactly as high as the area below the breadcrumb and ends at the bottom of the screen. It scrolls its rows inside itself. The breadcrumb and the title bar and toolbar of the panel stay in view, and the last row and the footer of the table come into view.
+  - A detail that does not fill (a form) is as high as its content. It does not make the `<adaptive-detail>` fill, so the panel around the `<adaptive-detail>` also follows the content. When the detail is taller than the screen, the bounded region that holds the view scrolls (in the demo, the content area of the sidebar). The breadcrumb and the panel title scroll out of view with the detail, and the bottom of the detail comes into view. To keep a title and a toolbar in view, give the detail a filling content, for example a `<panel>` around a `<table>`.
+  - To see it, make the browser window 768 px wide or less, or use the device mode of the browser's developer tools (for example 390 x 844), and open `demo/responsive-md-demo.view.xml`. Select a project scope with more milestones than fit on the screen: the panel "Milestones" ends at the bottom of the screen and its table scrolls.
 - Both demos live in `com.top_logic.demo.react`: `demo/responsive-md-demo.view.xml` (the split presentation, nested scopes → milestones) and `demo/detail-drawer-demo.view.xml` (the drawer presentation over a full-width ticket table).
 
 ## Drill-down navigation with `<tile-stack>`

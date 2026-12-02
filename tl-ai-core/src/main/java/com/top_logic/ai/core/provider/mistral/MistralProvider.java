@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -49,9 +50,9 @@ public class MistralProvider extends ChatCompletionsProvider {
 	}
 
 	/** Creates a {@link MistralProvider} with configurable timeouts and headers. */
-	public MistralProvider(CredentialProvider credentials, String baseUrl,
+	public MistralProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders) {
-		super(credentials, baseUrl, connectTimeoutSeconds, requestTimeoutSeconds, customHeaders);
+		super(credentials, tls, baseUrl, connectTimeoutSeconds, requestTimeoutSeconds, customHeaders);
 	}
 
 	/**

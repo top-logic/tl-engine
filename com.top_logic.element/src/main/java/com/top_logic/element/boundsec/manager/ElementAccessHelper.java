@@ -22,6 +22,7 @@ import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.element.boundsec.manager.rule.BaseObjects;
 import com.top_logic.element.boundsec.manager.rule.PathElement;
 import com.top_logic.element.boundsec.manager.rule.RoleRule;
+import com.top_logic.element.boundsec.manager.rule.RuleHistory;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.MetaElementFactory;
 import com.top_logic.element.meta.MetaElementUtil;
@@ -31,6 +32,7 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.WrapperFactory;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
 import com.top_logic.knowledge.wrap.list.FastListElement;
 import com.top_logic.model.TLClass;
@@ -368,7 +370,7 @@ public class ElementAccessHelper {
 				}
 				sources = newSources;
 			}
-			uncheckedAddAll(sources, theResult);
+			addCurrentObjects(sources, theResult);
 		}
 
 		// Filter the objects that do not fit the meta object / meta element of the rule
@@ -401,12 +403,32 @@ public class ElementAccessHelper {
         return theResult;
     }
     
-    @SuppressWarnings("unchecked")
-	private static <U, V> void uncheckedAddAll(Collection<V> aFrom, Collection<U> aTo) {
-    	for (V object : aFrom) {
-    		aTo.add((U) object);
-    	}
-    }
+	/**
+	 * Adds the objects on which a rule must be re-evaluated, when the incremental update of the
+	 * security storage navigates the path of the rule backwards to the given objects.
+	 *
+	 * <p>
+	 * The security storage holds the roles of the current objects, and a full rebuild evaluates the
+	 * rules on current objects only. A backward navigation may reach a historic version, e.g. over
+	 * an anchor step. Such a version stands for its current object: evaluated on the version, the
+	 * rule would store the roles of the version for the identity of the object, so that they hold
+	 * for the current object, too. A version whose object no longer exists is skipped.
+	 * </p>
+	 *
+	 * @param objects
+	 *        The objects reached by the backward navigation.
+	 * @param out
+	 *        Receives the current objects.
+	 */
+	@SuppressWarnings("unchecked")
+	public static <T> void addCurrentObjects(Collection<? extends TLObject> objects, Collection<T> out) {
+		for (TLObject object : objects) {
+			TLObject current = RuleHistory.isHistoric(object) ? WrapperHistoryUtils.getCurrent(object) : object;
+			if (current != null) {
+				out.add((T) current);
+			}
+		}
+	}
 
 	/**
 	 * Converts a given collection in a more concise representation.

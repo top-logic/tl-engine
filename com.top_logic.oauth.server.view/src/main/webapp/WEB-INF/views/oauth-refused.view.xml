@@ -6,10 +6,13 @@
 	
 	The authorization endpoint (/oauth/authorize) sends the browser here when it cannot send the
 	refusal back to the client: the application is reached over an unencrypted connection, the
-	client is not known, its redirect URI is not registered, or the request is malformed. The URL
-	carries the reason in the "reason" query parameter and the value its message names - the
-	address of the application, the client ID or the redirect URI - in the "detail" query
-	parameter; oauthRefusalMessage() and oauthRefusalHint() turn both into the text of the page.
+	client is not known, its client ID metadata document was rejected or could not be fetched, its
+	redirect URI is not registered, or the request is malformed. The URL carries the reason in the
+	"reason" query parameter and the value its message names - the address of the application, the
+	client ID or the redirect URI - in the "detail" query parameter; oauthRefusalMessage() and
+	oauthRefusalHint() turn both into the text of the page. Why a client ID metadata document was
+	rejected is not part of the URL: oauthRefusalMessage() asks the authorization server, which
+	remembers it for a while.
 	
 	The page is an entry point marked anonymous, so it is shown without a login.
 -->

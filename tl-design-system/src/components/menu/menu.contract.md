@@ -11,7 +11,7 @@ Drei Menüs, eine Komponente: jedes ist eine Instanz von `TLMenu`. Ein `TLButton
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `items` | Liste | Die Einträge in ihrer Reihenfolge; je Eintrag `type` (`item`, `separator`, `header`), `id`, `label`, `icon`, `disabled`, `active` (in Kraft), `tone` (`danger` für eine destruktive Aktion; fehlt er, ist der Eintrag gewöhnlich). |
+| `items` | Liste | Die Einträge in ihrer Reihenfolge; je Eintrag `type` (`item`, `separator`, `header`, `page`), `id`, `label`, `icon`, `disabled`, `active` (in Kraft), `tone` (`danger` für eine destruktive Aktion; fehlt er, ist der Eintrag gewöhnlich), `value` (nur an `page`: der Wert, leise am Zeilenende), `page` (an Überschrift, Trenner und Eintrag: die `id` der `page`-Zeile, zu deren Seite er gehört; fehlt er, gehört er zur ersten Ebene). Die Liste ist flach; die Einträge einer Seite folgen ihrer `page`-Zeile. |
 | `open` | boolean | Das Menü ist sichtbar. Fehlt er, ist es zu. |
 | `anchorId` | string | Id des Elements, an dem das Menü hängt; es klappt um, wenn der Platz fehlt. |
 | `anchorX`, `anchorY` | number | Punkt, an dem das Menü hängt, wenn es kein Element gibt (Kontextmenü an der Mausposition). |
@@ -20,7 +20,7 @@ Drei Menüs, eine Komponente: jedes ist eine Instanz von `TLMenu`. Ein `TLButton
 
 | Aktion | Wirkung |
 |---|---|
-| `selectItem` | führt den Befehl des Eintrags `itemId` aus und schließt das Menü |
+| `selectItem` | führt den Befehl des Eintrags `itemId` aus und schließt das Menü; ein Eintrag auf einer Seite (Alternative oder Schalter, `menuitemcheckbox`) lässt das Menü offen und liefert den neuen Stand der `items`. Eine `page`-Zeile wählt der Server nie: Blättern ist Sache des Clients |
 | `close` | setzt `open` auf `false`; der Fokus kehrt zum Auslöser zurück |
 
 ## Tastatur
@@ -33,7 +33,11 @@ Der Fokus ist echt (Roving-Tabindex): der fokussierte Eintrag trägt `tabindex="
 | `ArrowDown`, `ArrowUp` | nächster, vorheriger Eintrag; am Ende geht es vorn weiter (zyklisch) |
 | `Home`, `End` | erster, letzter Eintrag |
 | `Enter`, Leertaste | `selectItem` des fokussierten Eintrags |
-| `Escape` | `close` |
+| `Escape` | `close`; auf einer Seite zurück zur ersten Ebene |
+| `ArrowRight`, `Enter`, Leertaste auf einer `page`-Zeile | die Seite öffnet, der Fokus liegt auf der Alternative in Kraft (`aria-current="true"`), sonst auf dem ersten wählbaren Eintrag der Seite |
+| `ArrowLeft` auf einer Seite, `Enter` auf dem Rückweg | zurück zur ersten Ebene, der Fokus liegt auf der `page`-Zeile, von der man kam |
+
+Ein Menü öffnet immer auf der ersten Ebene. Pfeile, `Home` und `End` laufen nur über die Einträge der gezeigten Ebene, den Rückweg eingeschlossen.
 
 Der DOM-Fokus wandert mit, der Browser scrollt den fokussierten Eintrag ins Bild. Deaktivierte
 Einträge, Kopfzeilen und Trenner werden übersprungen.
@@ -41,6 +45,10 @@ Einträge, Kopfzeilen und Trenner werden übersprungen.
 ## Verhalten
 
 - Die Rail der Sidebar (`tl-sidebar`) trägt ihre Einträge in derselben Anatomie (`tl-menu__item`, `tl-menu__header`, `tl-menu__separator`); dort heißt `aria-current="page"` „hier bist du“ und bekommt zusätzlich die Fläche der Auswahl.
+
+- Eine Seite ersetzt die erste Ebene im selben Menü an derselben Stelle. Das Menü wird beim Blättern nie schmaler, nur breiter. Die Höhe folgt dem Inhalt.
+- Eine Wahl auf einer Seite lässt das Menü offen: ein Schalter (Konvention für `menuitemcheckbox`) und eine Alternative, deren Wert die Wahlzeile dann zeigt. Ein Befehl der ersten Ebene schließt es.
+- Eine Wahlzeile trägt ihr Icon (`tl-menu__icon tl-icon-sm`) wie jeder Eintrag; abgehoben ist sie rechts durch Wert und Chevron. Hat sie keins und trägt ein Eintrag der ersten Ebene eins, behält sie vorn einen leeren Icon-Platz (`aria-hidden`), damit ihr Titel mit den anderen fluchtet.
 
 ## Tokens
 
@@ -57,6 +65,9 @@ Einträge, Kopfzeilen und Trenner werden übersprungen.
 | destruktiv, Zeiger darüber | `--tl-status-error-surface` mit `--tl-text-on-status-error` |
 | destruktiv, gedrückt | `--tl-status-error-surface-active` mit `--tl-text-on-status-error-active` |
 | Fokusring, innen | `--tl-focus-offset` (negativ; Ring und Breite aus `base.css`) |
+| Wahlzeile, Wert | `--tl-text-secondary`; Wert und Chevron schrumpfen nicht, die Beschriftung gibt nach |
+| Chevron (Wahlzeile, Rückweg) | `--tl-icon-secondary` |
+| Seite, Einblenden | Keyframes aus `slide` (`tl-slide-in-forward`, `tl-slide-in-backward`), `--tl-duration-slow`, `--tl-easing-entrance` |
 | Kopfzeile | `--tl-text-secondary`, Abstände `--tl-space-2xs` und `--tl-space-control-x` |
 | Trenner | `--tl-space-2xs` darüber und darunter; die Linie trägt `tl-divider` |
 
@@ -73,8 +84,13 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `aria-current="true"` | am Eintrag, dessen Befehl in Kraft ist; dazu `tl-type-body-strong` statt `tl-type-body` |
 | `tl-menu__item--danger` | am Eintrag einer destruktiven Aktion; folgt dem Ton des Kommandos (`tone`), nie vom Autor gesetzt. Deaktiviert gewinnt `--tl-text-disabled`; ein Eintrag kann in Kraft und destruktiv zugleich sein |
 | `role="menuitemcheckbox"` | statt `menuitem` an einem Umschalter; dazu `aria-checked`. Auch die Listenart im Wysiwyg: zwei Umschalter, von denen höchstens einer an ist (keiner, solange der Text keine Liste ist); wer die gewählte Listenart wählt, hebt die Liste auf |
-| `tl-menu__item--check` | am Eintrag, der etwas an- und abschaltet (`role="menuitemcheckbox"` mit `aria-checked`, `true`, `false` oder `mixed`): Häkchen der Werteliste (`filter-list.contract.md`) oder Schalter (`tl-checkbox--switch`). Die ganze Zeile ist die Klickfläche und trägt Fläche, Zeigen und Drücken des Eintrags; es gibt kein `tl-choice` und keine Eingabe darin. Die Marke ist ein gezeichnetes `<span class="tl-checkbox" aria-hidden="true">` (Häkchen, vor dem Label) oder `<span class="tl-checkbox tl-checkbox--switch" aria-hidden="true">` (Schalter, nach dem Label); `choice.css` zeichnet sie nach `aria-checked` der Zeile wie die Eingabe nach `:checked` (`mixed` wie `:indeterminate`, nur am Kästchen). Die Marke nimmt keinen Zeiger an (`pointer-events: none`): der Zeiger trifft die Zeile |
+| `tl-menu__item--check` | am Eintrag, der etwas an- und abschaltet (`role="menuitemcheckbox"` mit `aria-checked`, `true`, `false` oder `mixed`): Häkchen der Werteliste (`filter-list.contract.md`) oder Schalter einer Einstellung (`tl-checkbox--switch`; im Benutzermenü ein Befehl, dessen Eintrag `toggle` trägt, der Schalter steht nach dem Label und zeigt `active`). Die ganze Zeile ist die Klickfläche und trägt Fläche, Zeigen und Drücken des Eintrags; es gibt kein `tl-choice` und keine Eingabe darin. Die Marke ist ein gezeichnetes `<span class="tl-checkbox" aria-hidden="true">` (Häkchen, vor dem Label) oder `<span class="tl-checkbox tl-checkbox--switch" aria-hidden="true">` (Schalter, nach dem Label); `choice.css` zeichnet sie nach `aria-checked` der Zeile wie die Eingabe nach `:checked` (`mixed` wie `:indeterminate`, nur am Kästchen). Die Marke nimmt keinen Zeiger an (`pointer-events: none`): der Zeiger trifft die Zeile |
 | `menuitemradio` | als `role` statt `menuitem` an einem Eintrag einer Gruppe, aus der genau einer gilt (Absatzformat im Wysiwyg); dazu `aria-checked`, `true` an genau einem Eintrag der Gruppe; ein Eintrag, der sich selbst abwählt, ist kein Radio, sondern ein Umschalter (`menuitemcheckbox`). Die Gruppe entsteht über `ButtonDefaults` mit `radio`: jeder `TLButton` darunter wird ein Eintrag mit dieser Rolle, `aria-checked` folgt seinem `checked` |
+| `tl-menu__item--nav` | an der Wahlzeile (`type` `page`): ein `<button role="menuitem">` mit `tl-type-body`, darin `tl-menu__label`, ein Leerzeichen, `<span class="tl-menu__value tl-type-body">` (fehlt ohne Wert) und `<i class="tl-menu__chevron tl-icon-sm …chevron-right…" aria-hidden="true">`. Das Leerzeichen macht den Namen „Theme System“ |
+| `tl-menu__item--back` | am Rückweg als erster Eintrag der Seite: `<button role="menuitem">` mit `tl-type-body`, davor `<i class="tl-menu__chevron tl-icon-sm …chevron-left…" aria-hidden="true">`, dann `<span class="tl-menu__label tl-type-body-strong">` mit dem Titel; darunter ein `tl-divider` |
+| `tl-menu__page` | an der Seite: ein `<div>` mit dem Rückweg, dem Trenner und den Einträgen der Ebene. Sie gleitet beim Ankommen ein |
+| `data-tl-state="backward"` | an `tl-menu__page`, wenn man zurück blättert; ohne das Wort kommt sie vorwärts. Nur die ankommende Ebene bewegt sich |
+| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse |
 | `disabled` | am Eintrag, der nicht gewählt werden kann |
 | `tl-menu__icon` | am Icon des Eintrags, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-menu__label` | am Text des Eintrags; er schneidet mit Ellipse ab |
@@ -92,4 +108,4 @@ ein Eintrag `aria-checked="true"` trägt, der Eintrag in Kraft
 `aria-current="true"` und `tl-type-body-strong` trägt, ein destruktiver Eintrag (`tone` ist
 `danger`) `tl-menu__item--danger` trägt, die Tastatur oben vollständig wirkt, ein Klick-Auslöser
 `aria-haspopup="menu"` und `aria-expanded` setzt und im Klassen-Gate keine Klasse ohne `tl-`-Präfix
-hinterlässt.
+hinterlässt; eine Wahlzeile `tl-menu__item--nav` mit `tl-menu__value` und `tl-menu__chevron` trägt, der Rückweg einer Seite `tl-menu__item--back` ist und die Seite `tl-menu__page` mit `data-tl-state="backward"` nur beim Zurückblättern.

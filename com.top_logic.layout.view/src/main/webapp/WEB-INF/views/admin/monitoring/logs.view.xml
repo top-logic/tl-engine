@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Log viewer: the files in the application log directory on the left, the parsed entries on the right.
-	The LogFileTable shows a live snapshot (name, size, last modified) when opened and writes the selected
+	Log viewer: the files in the application log directory, beside them the parsed entries (on a narrow
+	screen the files fill the window, selecting one opens its entries with a breadcrumb back). The
+	LogFileTable shows a live snapshot (name, size, last modified) when opened and writes the selected
 	file to the selectedFile channel; the LogLineTable reads that channel and shows the entries of the
 	selected file, or of all log files while no file is selected, (parsed by the reusable LogParser) as a
 	sortable, per-column filterable table of time, severity, log file, category, thread, message and
@@ -18,89 +19,86 @@
 		<channel name="reload"/>
 		<channel name="selectedLine"/>
 	</channels>
-	<split-panel id="main"
-		orientation="horizontal"
-		resizable="true"
+	<adaptive-detail id="main"
+		selection="selectedFile"
 	>
-		<panes>
-			<pane id="files"
-				min-size="240"
-				size="40"
-				unit="%"
+		<home-label>
+			<en>Log files</en>
+			<de>Protokolldateien</de>
+		</home-label>
+		<selector
+			min-size="240"
+			size="40"
+		>
+			<panel id="files-panel"
+				fill="true"
 			>
-				<panel id="files-panel"
-					fill="true"
-				>
-					<title>
-						<en>Log files</en>
-						<de>Protokolldateien</de>
-					</title>
-					<child id="files-table"
-						class="com.top_logic.layout.view.admin.system.LogFileTable"
-						selection="selectedFile"
-					/>
-				</panel>
-			</pane>
-			<pane id="lines"
-				size="60"
-				unit="%"
+				<title>
+					<en>Log files</en>
+					<de>Protokolldateien</de>
+				</title>
+				<child id="files-table"
+					class="com.top_logic.layout.view.admin.system.LogFileTable"
+					selection="selectedFile"
+				/>
+			</panel>
+		</selector>
+		<detail size="60">
+			<panel id="lines-panel"
+				fill="true"
 			>
-				<panel id="lines-panel"
-					fill="true"
-				>
-					<title>
-						<en>Entries</en>
-						<de>Einträge</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-arrow-clockwise"
-							inputs="reload"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Refresh</en>
-								<de>Aktualisieren</de>
-							</label>
-							<execute-script function="($reload == null) ? 1 : $reload + 1">
-								<with-result>
-									<write-channel name="reload"/>
-								</with-result>
-							</execute-script>
-						</generic-command>
-						<generic-command
-							image="css:bi bi-terminal"
-							inputs="selectedLine"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Print to console</en>
-								<de>Auf Konsole ausgeben</de>
-							</label>
-							<tooltip>
-								<en>Prints the message and the details of the selected entry to the console of the application.</en>
-								<de>Gibt die Meldung und die Details des ausgewählten Eintrags auf der Konsole der Anwendung aus.</de>
-							</tooltip>
-							<executability>
-								<null-input-disabled/>
-							</executability>
-							<execute-script
-								function="logDump($selectedLine)"
-								inputs="selectedLine"
-							/>
-							<notify expr="#('The entry has been printed to the console.'@en, 'Der Eintrag wurde auf der Konsole ausgegeben.'@de)"/>
-						</generic-command>
-					</commands>
-					<child id="lines-table"
-						class="com.top_logic.layout.view.admin.system.LogLineTable"
-						input="selectedFile"
-						reload="reload"
-						selection="selectedLine"
+				<title>
+					<en>Entries</en>
+					<de>Einträge</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-arrow-clockwise"
+						inputs="reload"
+						placement="TOOLBAR"
 					>
-						<export download-name="#('Log entries'@en, 'Protokolleinträge'@de)"/>
-					</child>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+						<label>
+							<en>Refresh</en>
+							<de>Aktualisieren</de>
+						</label>
+						<execute-script function="($reload == null) ? 1 : $reload + 1">
+							<with-result>
+								<write-channel name="reload"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-terminal"
+						inputs="selectedLine"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Print to console</en>
+							<de>Auf Konsole ausgeben</de>
+						</label>
+						<tooltip>
+							<en>Prints the message and the details of the selected entry to the console of the application.</en>
+							<de>Gibt die Meldung und die Details des ausgewählten Eintrags auf der Konsole der Anwendung aus.</de>
+						</tooltip>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<execute-script
+							function="logDump($selectedLine)"
+							inputs="selectedLine"
+						/>
+						<notify expr="#('The entry has been printed to the console.'@en, 'Der Eintrag wurde auf der Konsole ausgegeben.'@de)"/>
+					</generic-command>
+				</commands>
+				<child id="lines-table"
+					class="com.top_logic.layout.view.admin.system.LogLineTable"
+					input="selectedFile"
+					reload="reload"
+					selection="selectedLine"
+				>
+					<export download-name="#('Log entries'@en, 'Protokolleinträge'@de)"/>
+				</child>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

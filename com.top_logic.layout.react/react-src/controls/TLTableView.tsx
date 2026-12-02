@@ -97,7 +97,7 @@ const I18N_KEYS = {
   'js.table.columnWidth': 'Change the width of {0}',
   'js.table.search': 'Search',
   'js.table.searchHint': 'Search the displayed columns',
-  'js.table.clearFilter': 'Show all rows again',
+  'js.table.clearPreset': '{0} – show all rows again',
   'js.table.saveFilter': 'Save this filter',
   'js.table.filterName': 'Filter name',
   'js.table.deleteFilter': 'Delete this filter',
@@ -2063,7 +2063,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               densityKey={String(rowHeight)}
               chipAttr={FILTER_CHIP_ATTR}
               moreText={i18n['js.table.morePresets']}
-              clearLabel={i18n['js.table.clearFilter']}
+              clearText={i18n['js.table.clearPreset']}
               deleteLabel={i18n['js.table.deleteFilter']}
               onToggle={handleNamedFilter}
               onDelete={handleDeleteNamedFilter}

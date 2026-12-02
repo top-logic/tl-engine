@@ -5,11 +5,13 @@
  */
 package com.top_logic.ai.tool.api;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.merge.MergeConflictException;
 import com.top_logic.model.TLObject;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Execution context available to all tools, regardless of which module defines them.
@@ -155,7 +157,7 @@ public interface ToolExecutionContext {
 	 * fails.
 	 * </p>
 	 *
-	 * @throws IllegalStateException
+	 * @throws TopLogicException
 	 *         If a commit of another session changed an object the turn has changed as well.
 	 */
 	default void catchUpWithCommits() {
@@ -166,9 +168,8 @@ public interface ToolExecutionContext {
 		try {
 			HistoryUtils.updateSessionRevision();
 		} catch (MergeConflictException ex) {
-			throw new IllegalStateException("Objects this turn has changed were changed and saved by"
-				+ " somebody else in the meantime, so the changes of this turn cannot be saved: "
-				+ ex.getMessage(), ex);
+			throw new TopLogicException(I18NConstants.ERROR_CONCURRENT_CHANGE__REASON.fill(ExceptionUtil.reasonKey(ex)),
+				ex);
 		}
 	}
 }

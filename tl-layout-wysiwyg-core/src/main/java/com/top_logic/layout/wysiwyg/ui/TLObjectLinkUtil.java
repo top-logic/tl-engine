@@ -25,26 +25,20 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.knowledge.gui.AbstractTLItemResourceProvider;
 import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.mig.html.HTMLConstants;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.util.net.URLUtilities;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLType;
 import com.top_logic.model.security.DiscoverRight;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.ObjectNotFound;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkFactory;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkHandler;
 import com.top_logic.tool.boundsec.commandhandlers.DefaultBookmarkHandler;
-import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -102,8 +96,8 @@ public class TLObjectLinkUtil {
 	 * <p>
 	 * Serves the controls of the engine that display formatted text: they show an object link in
 	 * place of a placeholder only if this method finds its object, see
-	 * {@link #maskLinks(String, Function)}. The classic UI offers a link to follow only if a click
-	 * can open its object, see {@link #canOpen(TLObject, LayoutComponent)}.
+	 * {@link #maskLinks(String, Function)}. A display that offers a link to follow can also ask
+	 * whether a click can open the object, see {@link #unlinkUnopenable(Document, Predicate)}.
 	 * </p>
 	 *
 	 * @param href
@@ -117,52 +111,6 @@ public class TLObjectLinkUtil {
 	public static Wrapper getDiscoverableObject(String href) {
 		Wrapper target = linkedObject(href);
 		return target == null || DiscoverRight.isMasked(target) ? null : target;
-	}
-
-	/**
-	 * Whether a click on a link to the given object, in the given component, can open the object
-	 * for the current user.
-	 *
-	 * <p>
-	 * This is the goto check of the view that would show the object: the goto target of the given
-	 * component for the type of the object, or else the views that are default for the type, see
-	 * {@link GotoHandler#canShow(Object, LayoutComponent)}. The goto of a click selects its view
-	 * in the same way, and a reference field of the classic UI shows a value as a link by the same
-	 * check, see {@link AbstractTLItemResourceProvider#getLink(DisplayContext, Object)}.
-	 * </p>
-	 *
-	 * <p>
-	 * The check can refuse an object that the user may read: a view can have access rights of its
-	 * own, and a type can have no view at all. A link that a click cannot open makes no sense, so
-	 * the display of the classic UI offers no such link, see
-	 * {@link #unlinkUnopenable(Document, LayoutComponent)}.
-	 * </p>
-	 *
-	 * @param object
-	 *        The object of a link.
-	 * @param departure
-	 *        The component that shows the link. <code>null</code> if there is none.
-	 * @return Whether the goto check allows to show the object.
-	 */
-	@FrameworkInternal
-	public static boolean canOpen(TLObject object, LayoutComponent departure) {
-		return GotoHandler.canShow(object, gotoTarget(object, departure));
-	}
-
-	/**
-	 * The view that the given component names as goto target for the given object,
-	 * <code>null</code> for the views that are default for its type.
-	 */
-	private static LayoutComponent gotoTarget(TLObject object, LayoutComponent departure) {
-		if (departure == null) {
-			return null;
-		}
-		Map<TLType, LayoutComponent> targets = departure.getGotoTargets();
-		if (targets == null) {
-			// The component is not resolved yet, so it names no goto target.
-			return null;
-		}
-		return TLModelUtil.getBestMatch(object, targets);
 	}
 
 	/**
@@ -316,23 +264,23 @@ public class TLObjectLinkUtil {
 	 * <p>
 	 * Each link to an object that the current user may not discover is masked without a token, see
 	 * {@link #maskLinks(String, Function)}, and each link to an object that a click cannot open is
-	 * replaced by its content, see {@link #unlinkUnopenable(Document, LayoutComponent)}.
+	 * replaced by its content, see {@link #unlinkUnopenable(Document, Predicate)}.
 	 * </p>
 	 *
 	 * @param html
 	 *        The HTML source of a formatted text. May be <code>null</code>.
-	 * @param departure
-	 *        The component that shows the text. <code>null</code> if there is none.
+	 * @param linked
+	 *        Whether a click on a link to the given discoverable object can open it.
 	 * @return The HTML for the display; the given HTML itself if it contains no link to change.
 	 */
 	@FrameworkInternal
-	public static String maskLinksForDisplay(String html, LayoutComponent departure) {
+	public static String maskLinksForDisplay(String html, Predicate<? super TLObject> linked) {
 		if (html == null || !mayContainLink(html)) {
 			return html;
 		}
 		Document document = parseFragment(html);
 		boolean masked = maskLinks(document, DiscoverRight::isDiscoverable, null);
-		boolean unlinked = unlinkUnopenable(document, departure);
+		boolean unlinked = unlinkUnopenable(document, linked);
 		return masked || unlinked ? document.body().html() : html;
 	}
 
@@ -341,25 +289,25 @@ public class TLObjectLinkUtil {
 	 * discover, but that a click cannot open, by the content of the link.
 	 *
 	 * <p>
-	 * A display offers a link only if a click can open its object, see
-	 * {@link #canOpen(TLObject, LayoutComponent)}. The label of the link stays as text: the user
-	 * may see the label of a discoverable object. A link to an object that the user may not
-	 * discover, or to no object, is not changed here: {@link #maskLinks(Document, Function)} masks
-	 * it, and runs first. An editor keeps each link, so that saving the text keeps it.
+	 * A display offers a link only if a click can open its object. The decision belongs to the UI
+	 * that runs the click, so the caller gives it. The label of the link stays as text: the user may
+	 * see the label of a discoverable object. A link to an object that the user may not discover,
+	 * or to no object, is not changed here: {@link #maskLinks(Document, Function)} masks it, and
+	 * runs first. An editor keeps each link, so that saving the text keeps it.
 	 * </p>
 	 *
 	 * @param document
 	 *        The parsed formatted text, changed in place.
-	 * @param departure
-	 *        The component that shows the text. <code>null</code> if there is none.
+	 * @param linked
+	 *        Whether a click on a link to the given discoverable object can open it.
 	 * @return Whether a link was replaced.
 	 */
 	@FrameworkInternal
-	public static boolean unlinkUnopenable(Document document, LayoutComponent departure) {
+	public static boolean unlinkUnopenable(Document document, Predicate<? super TLObject> linked) {
 		boolean unlinked = false;
 		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
 			Wrapper target = getDiscoverableObject(link.attr(HREF_ATTR));
-			if (target != null && !canOpen(target, departure)) {
+			if (target != null && !linked.test(target)) {
 				link.unwrap();
 				unlinked = true;
 			}

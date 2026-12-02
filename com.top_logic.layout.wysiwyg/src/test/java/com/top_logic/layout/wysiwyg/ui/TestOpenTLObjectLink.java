@@ -23,7 +23,6 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.StringField;
 import com.top_logic.layout.structure.BrowserWindowControl;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.model.TLModule;
@@ -56,27 +55,25 @@ public class TestOpenTLObjectLink extends TestControl {
 	protected void setUp() throws Exception {
 		super.setUp();
 
-		// A link can lead to each persistent object, the model of the test has this one.
-		TLModule linkedObject = TLModelUtil.findModule("tl.core");
-		_link = TLObjectLinkUtil.getLinkDestination(linkedObject, null);
-
 		StringField field = FormFactory.newStringField("text");
 		FormContext form = new FormContext("form", ResPrefix.forTest("form"));
 		form.addMember(field);
-		// The command jumps to the section only after the object is opened. The test layout has no
-		// view to open the object in, so the object becomes the model of the component.
+		// The command jumps to the section only after the object is opened. The test has no view
+		// that the user may open the object in, so the object becomes the model of the component.
 		OpenTLObjectLink.annotateCommandId(field, type -> SetComponentModelCommand.Config.ID);
 		_control = new StructuredTextControl(field);
 		writeControl(_control);
 
 		_mainLayout = ((ControlSupport) displayContext().getExecutionScope()).getComponent().getMainLayout();
-		// Opens the linked object from a component whose goto target, a view without access checks,
-		// may show the object: a click opens only an object that the goto check allows.
-		LayoutComponent departure =
-			ObjectLinkViews.addDeparture(_mainLayout, linkedObject.tType(), ObjectLinkViews.viewForAll());
-		LayoutUtils.setContextComponent(displayContext(), departure);
+		// Opens the linked object from the main layout: the other components of the test layout are
+		// not resolved and cannot search a view for an object.
+		LayoutUtils.setContextComponent(displayContext(), _mainLayout);
 		// Renders the window of the main layout, which receives the client actions of a command.
 		((BrowserWindowControl) _mainLayout.getWindowScope()).write(displayContext(), new TagWriter());
+
+		// A link can lead to each persistent object, the model of the test has this one.
+		TLModule linkedObject = TLModelUtil.findModule("tl.core");
+		_link = TLObjectLinkUtil.getLinkDestination(linkedObject, null);
 	}
 
 	@Override

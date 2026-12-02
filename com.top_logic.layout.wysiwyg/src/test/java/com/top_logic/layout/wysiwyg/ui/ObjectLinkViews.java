@@ -13,7 +13,6 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.tool.boundsec.BoundCheckerComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -25,17 +24,19 @@ import com.top_logic.tool.boundsec.BoundRole;
  * link, and the view that a click on the link opens the object in.
  *
  * <p>
- * A display offers a link, and a click follows it, only if the goto check of the view that would
- * show the object allows it, see {@link TLObjectLinkUtil#canOpen(TLObject, LayoutComponent)}. A
- * test layout has no view for the objects of a test. So the test gives the component that shows
- * the link a {@link View} as its goto target.
+ * With the default open command, a display offers a link, and a click follows it, only if the goto
+ * check of the view that would show the object allows it, see
+ * {@link OpenTLObjectLink#opener(com.top_logic.layout.DisplayContext, com.top_logic.layout.Control)}.
+ * A test layout has no view for the objects of a test. So the test gives the component that shows
+ * the link a {@link View} as its goto target. The goto of a click sets the object as model of the
+ * view.
  * </p>
  */
 public class ObjectLinkViews {
 
 	/**
-	 * Adds a component to the given main layout whose goto target for the objects of the given
-	 * type is the given view.
+	 * Adds the given view and a component to the given main layout, whose goto target for the
+	 * objects of the given type is the view.
 	 *
 	 * <p>
 	 * A test makes this component the context component of its display context, so that the
@@ -44,12 +45,16 @@ public class ObjectLinkViews {
 	 */
 	public static LayoutComponent addDeparture(MainLayout mainLayout, TLType type, View view)
 			throws ConfigurationException {
-		Departure departure = new Departure(Map.of(type, view));
-		mainLayout.addComponent(departure);
+		add(mainLayout, view);
+		return add(mainLayout, new Departure(Map.of(type, view)));
+	}
+
+	private static LayoutComponent add(MainLayout mainLayout, LayoutComponent component) {
+		mainLayout.addComponent(component);
 		// The test layout is rendered already. The rendering puts each component into the frame of
 		// its window, so this is done here for the new component.
-		departure.getEnclosingFrameScope().setUrlContext(mainLayout.getEnclosingFrameScope());
-		return departure;
+		component.getEnclosingFrameScope().setUrlContext(mainLayout.getEnclosingFrameScope());
+		return component;
 	}
 
 	/**

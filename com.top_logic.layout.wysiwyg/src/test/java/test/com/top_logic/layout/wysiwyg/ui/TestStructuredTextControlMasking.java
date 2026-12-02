@@ -56,19 +56,20 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLType;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
+import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
 import com.top_logic.tool.boundsec.commandhandlers.SetComponentModelCommand;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.error.TopLogicSecurityException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -77,8 +78,9 @@ import com.top_logic.util.model.ModelService;
  * receives a placeholder, and no label, no link, no identity and no type icon of the object.
  * Saving the text keeps each hidden link that the reader did not delete. Following a link to such
  * an object gets the answer of a link to an object that does not exist. The display offers a link
- * only if the goto check of the view that would show its object allows it, whatever the Read right
- * of the reader on the object is.
+ * only if the open command of a click can open its object: with the default command, if the goto
+ * check of the view that would show it allows it, whatever the Read right of the reader on the
+ * object is.
  *
  * <p>
  * The test model {@value #MODULE} and its access rights are installed from the configuration next
@@ -96,6 +98,9 @@ public class TestStructuredTextControlMasking extends TestControl {
 
 	/** Qualified name of the test type. */
 	private static final String TOPIC = MODULE + ":Topic";
+
+	/** Name of the name attribute of a topic. */
+	private static final String NAME = "name";
 
 	/** Name of the reference to the person holding the reader role on a topic. */
 	private static final String READER = "reader";
@@ -169,8 +174,11 @@ public class TestStructuredTextControlMasking extends TestControl {
 	/** A topic {@link #_reader} may not discover. */
 	private TLObject _hidden;
 
-	/** The types {@link OpenTLObjectLink} asked the open command for. */
-	private List<TLType> _openRequests;
+	/** The view of a topic: the goto target of {@link #_departure}. */
+	private LayoutComponent _topicView;
+
+	/** The component that shows the texts and from which a click follows a link. */
+	private LayoutComponent _departure;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -194,16 +202,17 @@ public class TestStructuredTextControlMasking extends TestControl {
 		// and its finder may see a topic in it, its navigator may not.
 		ObjectLinkViews.View topicView = ObjectLinkViews.viewFor(
 			Set.of(BoundedRole.getRoleByName(READER_ROLE), BoundedRole.getRoleByName(FINDER_ROLE)));
-		LayoutComponent departure =
+		_topicView = topicView;
+		_departure =
 			ObjectLinkViews.addDeparture(component().getMainLayout(), TLModelUtil.findType(TOPIC), topicView);
 		// As the dispatcher of a command does, for the display and for a click on a link.
-		LayoutUtils.setContextComponent(displayContext(), departure);
-		_openRequests = new ArrayList<>();
+		LayoutUtils.setContextComponent(displayContext(), _departure);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		_openRequests = null;
+		_topicView = null;
+		_departure = null;
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			_shown.tDelete();
 			_found.tDelete();
@@ -366,15 +375,15 @@ public class TestStructuredTextControlMasking extends TestControl {
 		String hiddenAnswer = follow(display, href(_hidden));
 		String goneAnswer = follow(display, GONE_HREF);
 
-		assertEquals("The open command of the type of a hidden object is asked for.", List.of(), _openRequests);
+		assertNull("A hidden object is opened.", _topicView.getModel());
 		assertTrue(hiddenAnswer, hiddenAnswer.startsWith("error"));
 		assertEquals("A hidden object is answered differently from an object that does not exist.",
 			goneAnswer, hiddenAnswer);
 	}
 
 	/**
-	 * Following a link to an object that the view shows to the reader opens it with the open
-	 * command of its type.
+	 * Following a link to an object that the view shows to the reader opens it in the view, with
+	 * the goto of the default open command.
 	 */
 	public void testFollowingLinkToOpenableObjectOpensIt() {
 		becomeUser(_reader);
@@ -382,8 +391,8 @@ public class TestStructuredTextControlMasking extends TestControl {
 
 		String answer = follow(display, href(_shown));
 
-		assertEquals(List.of(_shown.tType()), _openRequests);
 		assertEquals("no message", answer);
+		assertSame(_shown, _topicView.getModel());
 	}
 
 	/**
@@ -396,8 +405,64 @@ public class TestStructuredTextControlMasking extends TestControl {
 
 		String answer = follow(display, href(_found));
 
-		assertEquals(List.of(_found.tType()), _openRequests);
 		assertEquals("no message", answer);
+		assertSame(_found, _topicView.getModel());
+	}
+
+	/**
+	 * The display offers a link exactly where the goto of a click opens the object: the decision of
+	 * the display and the goto of the default open command agree for each topic.
+	 */
+	public void testDisplayAgreesWithTheGoto() {
+		becomeUser(_reader);
+		GotoHandler gotoHandler = (GotoHandler) CommandHandlerFactory.getInstance().getHandler(GotoHandler.COMMAND);
+		for (TLObject topic : List.of(_shown, _found, _navigated)) {
+			String label = topic.tValueByName(NAME).toString();
+			String html = writeControl(control(field(textWith(link(topic, label)), false)));
+			boolean offered = html.contains(idArgument(topic));
+
+			boolean opened;
+			try {
+				gotoHandler.gotoLayout(_departure, topic, null);
+				opened = true;
+			} catch (TopLogicSecurityException ex) {
+				opened = false;
+			}
+			assertEquals("Display and goto disagree for " + label + ".", opened, offered);
+		}
+	}
+
+	/**
+	 * A component that names no goto target for a topic, in a layout without a view that is
+	 * default for topics, offers no link: a click could not open the topic. The label stays as
+	 * text, and a click on a link of an older page gets the message that the object cannot be
+	 * opened.
+	 */
+	public void testNoViewForTheTypeGivesTextAndRefusal() {
+		becomeUser(_reader);
+		LayoutUtils.setContextComponent(displayContext(), component());
+		StructuredTextControl display = control(field(textWith(link(_shown, SHOWN_LABEL)), false));
+		String html = writeControl(display);
+
+		assertNotLinked(html, _shown, SHOWN_LABEL);
+		assertEquals(notOpenableAnswer(), follow(display, href(_shown)));
+	}
+
+	/**
+	 * A command that the field gives for the type of the object decides itself whether a click can
+	 * open the object. Here it sets the object as model of the component, which needs no view: the
+	 * display offers the link, and the click opens the object, although the goto would refuse it.
+	 */
+	public void testMappedOpenCommandDecidesItself() {
+		becomeUser(_reader);
+		FormField field = field(textWith(link(_navigated, NAVIGATED_LABEL)), false);
+		OpenTLObjectLink.annotateCommandId(field, type -> SetComponentModelCommand.Config.ID);
+		StructuredTextControl display = control(field);
+		String html = writeControl(display);
+
+		assertLinked(html, _navigated, NAVIGATED_LABEL);
+		assertEquals("no message", follow(display, href(_navigated)));
+		assertSame(_navigated, _departure.getModel());
 	}
 
 	/**
@@ -454,10 +519,8 @@ public class TestStructuredTextControlMasking extends TestControl {
 
 		String answer = follow(display, href(_navigated));
 
-		assertEquals("The open command of an object that the view does not show is asked for.", List.of(),
-			_openRequests);
-		assertEquals("error: " + Resources.getInstance().getString(
-			com.top_logic.layout.wysiwyg.ui.I18NConstants.ERROR_LINKED_OBJECT_NOT_OPENABLE), answer);
+		assertEquals(notOpenableAnswer(), answer);
+		assertNull("An object that the view does not show is opened.", _topicView.getModel());
 	}
 
 	/**
@@ -593,18 +656,19 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
-	 * A written display of the given text whose links are opened with an open command that
-	 * records the type of the object and sets it as model of the component.
+	 * A written display of the given text whose links are opened with the default open command,
+	 * which shows the object with the goto.
 	 */
 	private StructuredTextControl displayFollowingLinks(StructuredText text) {
-		FormField field = field(text, false);
-		OpenTLObjectLink.annotateCommandId(field, type -> {
-			_openRequests.add(type);
-			return SetComponentModelCommand.Config.ID;
-		});
-		StructuredTextControl display = control(field);
+		StructuredTextControl display = control(field(text, false));
 		writeControl(display);
 		return display;
+	}
+
+	/** The answer to a click on a link whose object the open command cannot open. */
+	private static String notOpenableAnswer() {
+		return "error: " + Resources.getInstance().getString(
+			com.top_logic.layout.wysiwyg.ui.I18NConstants.ERROR_LINKED_OBJECT_NOT_OPENABLE);
 	}
 
 	/**
@@ -711,7 +775,7 @@ public class TestStructuredTextControlMasking extends TestControl {
 		TLClass type = (TLClass) TLModelUtil.findType(TOPIC);
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			TLObject result = DynamicModelService.getFactoryFor(MODULE).createObject(type);
-			result.tUpdateByName("name", name);
+			result.tUpdateByName(NAME, name);
 			tx.commit();
 			return result;
 		}

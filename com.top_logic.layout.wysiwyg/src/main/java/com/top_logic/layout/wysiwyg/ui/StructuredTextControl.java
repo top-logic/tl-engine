@@ -82,7 +82,6 @@ import com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredTextUtil;
 import com.top_logic.layout.wysiwyg.ui.scripting.ImageUploadAction;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.mig.html.HTMLUtil;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
@@ -97,8 +96,8 @@ import com.top_logic.util.error.TopLogicException;
  * {@link TLObjectLinkUtil#maskLinks(Document, java.util.function.Function)}. The placeholder holds a
  * token of this editor. A text received from the client gets back the link of each token it holds,
  * so that saving keeps each hidden link that the user did not delete. The read-only display offers
- * a link only if a click can open its object, see
- * {@link TLObjectLinkUtil#unlinkUnopenable(Document, LayoutComponent)}.
+ * a link only if a click can open its object, see {@link OpenTLObjectLink#opener(DisplayContext,
+ * com.top_logic.layout.Control)}.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -569,10 +568,10 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 *
 	 * <p>
 	 * The read-only display, in which the user can follow a link, offers a link only if a click can
-	 * open its object: a link to an object that the user may discover, but that the goto check of
-	 * its view refuses, is replaced by its label, without icon, see
-	 * {@link TLObjectLinkUtil#unlinkUnopenable(Document, LayoutComponent)}. The editor keeps such a
-	 * link, so that saving the text keeps it.
+	 * open its object: a link to an object that the user may discover, but that the open command of
+	 * the click cannot open, is replaced by its label, without icon, see
+	 * {@link OpenTLObjectLink#opener(DisplayContext, com.top_logic.layout.Control)}. The editor
+	 * keeps such a link, so that saving the text keeps it.
 	 * </p>
 	 *
 	 * <p>
@@ -604,11 +603,11 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		_maskedLinks.mask(document);
 		resolveImageSources(context, document);
 		if (getFieldModel().isImmutable()) {
-			LayoutComponent departure = OpenTLObjectLink.getDepartureComponent(context, this);
-			TLObjectLinkUtil.unlinkUnopenable(document, departure);
-			maskLinksInCData(document, object -> TLObjectLinkUtil.canOpen(object, departure));
+			Predicate<TLObject> linked = OpenTLObjectLink.opener(context, this);
+			TLObjectLinkUtil.unlinkUnopenable(document, linked);
+			maskLinksInCData(document, linked);
 			addTLObjectLinkIcons(context, document);
-			return TLObjectLinkUtil.maskLinksForDisplay(formatDocument(document), departure);
+			return TLObjectLinkUtil.maskLinksForDisplay(formatDocument(document), linked);
 		}
 		// The editor keeps the markup of each link to an object that the user may discover.
 		maskLinksInCData(document, object -> true);

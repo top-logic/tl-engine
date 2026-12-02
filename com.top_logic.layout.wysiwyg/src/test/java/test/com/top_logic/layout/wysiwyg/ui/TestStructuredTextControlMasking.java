@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.wysiwyg.ui;
 
+import java.io.IOException;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,6 +32,7 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -77,10 +79,10 @@ import com.top_logic.util.model.ModelService;
  * to the object links of a formatted text: a reader who may not discover the linked object
  * receives a placeholder, and no label, no link, no identity and no type icon of the object.
  * Saving the text keeps each hidden link that the reader did not delete. Following a link to such
- * an object gets the answer of a link to an object that does not exist. The display offers a link
- * only if the open command of a click can open its object: with the default command, if the goto
- * check of the view that would show it allows it, whatever the Read right of the reader on the
- * object is.
+ * an object gets the answer of a link to an object that does not exist. The markup of a link in
+ * characters that the client receives is masked as well. The display offers a link only if the
+ * open command of a click can open its object: with the default command, if the goto check of the
+ * view that would show it allows it, whatever the Read right of the reader on the object is.
  *
  * <p>
  * The test model {@value #MODULE} and its access rights are installed from the configuration next
@@ -134,6 +136,12 @@ public class TestStructuredTextControlMasking extends TestControl {
 
 	/** The message of {@link RefusingOpenCommand}. */
 	private static final String REFUSAL = "Opening refused by the view.";
+
+	/**
+	 * A text that the HTML check refuses: the browser reads an element with an event attribute
+	 * from it.
+	 */
+	private static final String REFUSED = "<p><!--><img src=\"x\" onerror=\"window.tlProbe=1\">--></p>";
 
 	/** A link destination naming an object that does not exist. */
 	private static final String GONE_HREF = "?id=987654321&branch=1&type=GenericObject";
@@ -286,6 +294,62 @@ public class TestStructuredTextControlMasking extends TestControl {
 		String html = writeControl(control(field(new StructuredText(text), false)));
 
 		assertMasked(html, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * A text that the HTML check refuses is shown as plain text: its characters, with the markup
+	 * of a link in a CDATA section, are masked as well.
+	 */
+	public void testLinkInCdataSectionOfRefusedTextIsMasked() {
+		becomeUser(_reader);
+		String text = REFUSED + "<p>See <![CDATA[" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
+		// The refusal logs a warning, which writeControl(..) does not accept.
+		StringWriter buffer = new StringWriter();
+		try {
+			control(field(new StructuredText(text), false)).write(displayContext(), new TagWriter(buffer));
+		} catch (IOException ex) {
+			throw new AssertionError(ex);
+		}
+		String html = buffer.toString();
+
+		assertTrue("The text is not shown as plain text: " + html, html.contains("&lt;![CDATA["));
+		assertMasked(html, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * The markup of a link in a comment reaches the client in the comment: it is masked as well,
+	 * in the display and in the editor.
+	 */
+	public void testLinkInCommentIsMasked() {
+		assertMaskedInDisplayAndEditor("<p>See <!-- " + link(_hidden, HIDDEN_LABEL) + " --> for details.</p>");
+	}
+
+	/**
+	 * The markup of a link in a comment in a CDATA section, which the client shows as characters,
+	 * is masked as well.
+	 */
+	public void testLinkInCommentOfCdataSectionIsMasked() {
+		assertMaskedInDisplayAndEditor(
+			"<p>See <![CDATA[<!-- " + link(_hidden, HIDDEN_LABEL) + " -->]]> for details.</p>");
+	}
+
+	/**
+	 * The markup of a link in the content of a <code>textarea</code> or a <code>title</code> in a
+	 * CDATA section, which the client shows as characters, is masked as well.
+	 */
+	public void testLinkInTextareaAndTitleOfCdataSectionIsMasked() {
+		String link = link(_hidden, HIDDEN_LABEL);
+		assertMaskedInDisplayAndEditor("<p>See <![CDATA[<textarea>" + link + "</textarea><title>" + link
+			+ "</title>]]> for details.</p>");
+	}
+
+	/**
+	 * The markup of a link written with character references gives the client the same
+	 * characters as the markup in a CDATA section: it is masked in the same way.
+	 */
+	public void testEscapedLinkMarkupIsMasked() {
+		String escaped = link(_hidden, HIDDEN_LABEL).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		assertMaskedInDisplayAndEditor("<p>See " + escaped + " for details.</p>");
 	}
 
 	/**
@@ -610,6 +674,16 @@ public class TestStructuredTextControlMasking extends TestControl {
 		send(editor, formerText);
 
 		assertEquals("<p>See  for details.</p>", storedSource(field));
+	}
+
+	/**
+	 * Asserts that the display and the editor of the given stored text give the reader neither the
+	 * label nor the identity of {@link #_hidden}.
+	 */
+	private void assertMaskedInDisplayAndEditor(String text) {
+		becomeUser(_reader);
+		assertMasked(writeControl(control(field(new StructuredText(text), false))), _hidden, HIDDEN_LABEL);
+		assertMasked(writeControl(control(field(new StructuredText(text), true))), _hidden, HIDDEN_LABEL);
 	}
 
 	/**

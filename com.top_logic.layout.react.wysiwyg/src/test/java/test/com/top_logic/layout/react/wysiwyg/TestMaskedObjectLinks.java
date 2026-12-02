@@ -232,6 +232,22 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A text that the HTML check refuses is sent as plain text: its characters, with the markup of
+	 * a link in a CDATA section, are masked as well.
+	 */
+	public void testRefusedTextMasksLinkInCdataSection() {
+		becomeUser(_reader);
+		// The browser reads an element with an event attribute from this text.
+		String refused = "<p><!--><img src=\"x\" onerror=\"window.tlProbe=1\">--></p>";
+		String text = refused + "<p>See <![CDATA[" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertTrue("The text is not sent as plain text: " + value, value.contains("&lt;![CDATA["));
+		assertMasked(value, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
 	 * The editor of a text sends no label and no identity of a linked object the reader may not
 	 * discover, but a placeholder in its place.
 	 */

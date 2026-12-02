@@ -13,12 +13,17 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.Comment;
+import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.jsoup.nodes.Range;
-import org.jsoup.parser.Parser;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
@@ -67,6 +72,21 @@ public class TLObjectLinkUtil {
 	 * empty string where nobody takes the link back.
 	 */
 	private static final String DATA_MASKED = "data-masked";
+
+	/**
+	 * Characters that can stand for the start of an element <code>a</code>, also as a character
+	 * reference of <code>&lt;</code>, see {@link #mayContainLink(String)}.
+	 */
+	private static final Pattern POSSIBLE_LINK = Pattern.compile("<[aA]|&(?:lt|LT|#0*60|#[xX]0*3[cC])");
+
+	/** The start of a start tag of an element <code>a</code>, up to the end of its name. */
+	private static final Pattern START_TAG = Pattern.compile("<[aA](?=[\\s/>]|$)");
+
+	/** The start of an end tag of an element <code>a</code>, up to the end of its name. */
+	private static final Pattern END_TAG = Pattern.compile("</[aA](?=[\\s/>]|$)");
+
+	/** Keeps the markup of each link to a discoverable object. */
+	private static final Predicate<TLObject> ALL = object -> true;
 
 	/**
 	 * The target object of a TLObject link.
@@ -148,18 +168,29 @@ public class TLObjectLinkUtil {
 	 * </p>
 	 *
 	 * <p>
+	 * The rule holds for what the client receives, not only for the elements of the text: the
+	 * markup of an object link can also stand in characters that the client gets as characters,
+	 * for example in a text that the client shows (written with character references, or as a
+	 * CDATA section that is written as text), in a comment, in the content of a script or a style,
+	 * or in the value of an attribute. Such markup is masked in the characters, see
+	 * {@link #maskLinksInText(String, Predicate)}.
+	 * </p>
+	 *
+	 * <p>
 	 * Serves the controls and outputs of the engine that send a stored formatted text to a client.
 	 * An editor gives each masked link a token and takes the links back with
 	 * {@link #restoreLinks(String, Function)} when the text comes back from the client, see
-	 * {@link MaskedLinkTokens}. An output
-	 * that does not come back, for example a preview, a label or an export, gives no tokens.
+	 * {@link MaskedLinkTokens}. An output that does not come back, for example a preview, a label or
+	 * an export, gives no tokens. Markup that is masked in characters gets no token, so saving the
+	 * text deletes it.
 	 * </p>
 	 *
 	 * @param html
 	 *        The HTML source of a formatted text. May be <code>null</code>.
 	 * @param tokens
-	 *        Gives the token for each masked link, in the order of the text, from the markup that
-	 *        the placeholder replaces. <code>null</code> for placeholders without a token.
+	 *        Gives the token for each masked link element, in the order of the text, from the
+	 *        markup that the placeholder replaces. <code>null</code> for placeholders without a
+	 *        token.
 	 * @return The masked HTML; the given HTML itself if it contains no link to mask.
 	 */
 	@FrameworkInternal
@@ -197,18 +228,19 @@ public class TLObjectLinkUtil {
 	}
 
 	/**
-	 * Whether the given HTML may contain an element <code>a</code>.
+	 * Whether the given HTML may contain an object link, as an element or as markup in characters.
 	 *
 	 * <p>
 	 * The parser reads the name of an element only from the letters right after <code>&lt;</code>,
-	 * never from a character reference, so a text without <code>&lt;a</code> and
-	 * <code>&lt;A</code> holds no link. The class of a link is not checked here: the text can give
-	 * it in each form that the parser accepts, for example with a character reference, so it is
-	 * checked in the parsed text only.
+	 * never from a character reference, so an element needs <code>&lt;a</code> or
+	 * <code>&lt;A</code>. Markup in characters needs the character <code>&lt;</code> as well: in a
+	 * comment, a script or a style it stands as itself, in a text or an attribute value it can also
+	 * be a character reference. The class of a link is not checked here: the text can give it in
+	 * each form that the parser accepts, so it is checked in the parsed text only.
 	 * </p>
 	 */
 	private static boolean mayContainLink(String html) {
-		return html.contains("<a") || html.contains("<A");
+		return POSSIBLE_LINK.matcher(html).find();
 	}
 
 	/**
@@ -222,8 +254,8 @@ public class TLObjectLinkUtil {
 	 * @param document
 	 *        The parsed formatted text, changed in place.
 	 * @param tokens
-	 *        Gives the token for each masked link, in the order of the text, from the markup that
-	 *        the placeholder replaces, as the document writes it. <code>null</code> for
+	 *        Gives the token for each masked link element, in the order of the text, from the
+	 *        markup that the placeholder replaces, as the document writes it. <code>null</code> for
 	 *        placeholders without a token.
 	 * @return Whether a link was masked.
 	 */
@@ -233,6 +265,12 @@ public class TLObjectLinkUtil {
 	}
 
 	private static boolean maskLinks(Document document, Predicate<? super TLObject> shown,
+			Function<String, String> tokens) {
+		boolean masked = maskLinkElements(document, shown, tokens);
+		return maskLinkMarkup(document, shown, ALL) | masked;
+	}
+
+	private static boolean maskLinkElements(Document document, Predicate<? super TLObject> shown,
 			Function<String, String> tokens) {
 		boolean masked = false;
 		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
@@ -264,7 +302,8 @@ public class TLObjectLinkUtil {
 	 * <p>
 	 * Each link to an object that the current user may not discover is masked without a token, see
 	 * {@link #maskLinks(String, Function)}, and each link to an object that a click cannot open is
-	 * replaced by its content, see {@link #unlinkUnopenable(Document, Predicate)}.
+	 * replaced by its content, see {@link #unlinkUnopenable(Document, Predicate)}. Both hold also
+	 * for the markup of a link in characters, see {@link #maskLinksInText(String, Predicate)}.
 	 * </p>
 	 *
 	 * @param html
@@ -279,14 +318,15 @@ public class TLObjectLinkUtil {
 			return html;
 		}
 		Document document = parseFragment(html);
-		boolean masked = maskLinks(document, DiscoverRight::isDiscoverable, null);
+		boolean masked = maskLinkElements(document, DiscoverRight::isDiscoverable, null);
 		boolean unlinked = unlinkUnopenable(document, linked);
-		return masked || unlinked ? document.body().html() : html;
+		boolean characters = maskLinkMarkup(document, DiscoverRight::isDiscoverable, linked);
+		return masked || unlinked || characters ? document.body().html() : html;
 	}
 
 	/**
-	 * Replaces each object link of the given document to an object that the current user may
-	 * discover, but that a click cannot open, by the content of the link.
+	 * Replaces each object link element of the given document to an object that the current user
+	 * may discover, but that a click cannot open, by the content of the link.
 	 *
 	 * <p>
 	 * A display offers a link only if a click can open its object. The decision belongs to the UI
@@ -316,81 +356,173 @@ public class TLObjectLinkUtil {
 	}
 
 	/**
-	 * The given text, which a client shows as characters, with each object link in it masked.
+	 * The given characters, with the markup of each object link in them masked.
 	 *
 	 * <p>
-	 * Serves an output that writes markup as text, for example the content of a CDATA section of a
-	 * stored formatted text, which the classic UI writes as text. Read as HTML, the text can hold
-	 * object links, and the reader sees the label and the identity of each of them as
-	 * characters. Each object link that the HTML parser finds in the text is changed in the
-	 * characters: a link to an object that the current user may not discover, or to no object, is
-	 * replaced by the placeholder, with its outermost {@link #TL_OBJECT_WRAPPER wrapper}, as
-	 * {@link #maskLinks(String, Function)} does. The tags of a link to an object that the given
-	 * test refuses are removed, so that its content stays without the identity of the object. All
-	 * other characters stay as they are.
+	 * Serves each output that gives a client markup as characters: the client then shows, or
+	 * keeps, the label and the identity of a linked object as characters. The characters are
+	 * searched for each start tag of an element <code>a</code>, wherever it stands, also where a
+	 * parser would read no element, for example in a comment or in the content of a script. A
+	 * start tag with the class {@link #TL_OBJECT} is the start of an object link, which ends after
+	 * the next end tag <code>&lt;/a&gt;</code>, or at the end of the characters. A link to an object
+	 * that the current user may not discover, or to no object, is replaced by the placeholder. The
+	 * tags of a link to an object that the given test refuses are removed, so that its label stays
+	 * without the identity of the object. All other characters stay as they are, also the markup of
+	 * a {@link #TL_OBJECT_WRAPPER wrapper} around a link, which gives no label and no identity.
 	 * </p>
 	 *
-	 * @param text
-	 *        The characters to show. May be <code>null</code>.
+	 * <p>
+	 * The masking depends on what the client receives, not on the form of the stored text: the
+	 * markup of a link in a CDATA section, which the classic UI writes as text, and the same markup
+	 * written with character references give the client the same characters, and are masked in
+	 * the same way.
+	 * </p>
+	 *
+	 * @param characters
+	 *        The characters that a client gets. May be <code>null</code>.
 	 * @param linked
 	 *        Whether the markup of a link to the given discoverable object may stay.
-	 * @return The masked text; the given text itself if it contains no link to change.
+	 * @return The masked characters; the given characters themselves if they contain no link to
+	 *         change.
 	 */
 	@FrameworkInternal
-	public static String maskLinksInText(String text, Predicate<? super TLObject> linked) {
-		if (text == null || !mayContainLink(text)) {
-			return text;
+	public static String maskLinksInText(String characters, Predicate<? super TLObject> linked) {
+		if (characters == null) {
+			return null;
 		}
-		Document document = Parser.htmlParser().setTrackPosition(true).parseInput(text, "");
-		StringBuilder result = new StringBuilder();
-		int copied = 0;
-		boolean changed = false;
-		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
-			Range start = link.sourceRange();
-			if (!start.isTracked() || start.startPos() < copied) {
-				// Inside markup that is replaced already.
-				continue;
-			}
-			Wrapper target = linkedObject(link.attr(HREF_ATTR));
-			if (target == null || !DiscoverRight.isDiscoverable(target)) {
-				Element hidden = link;
-				for (Element ancestor : link.parents()) {
-					if (ancestor.is(SPAN + "." + TL_OBJECT_WRAPPER) && ancestor.sourceRange().isTracked()) {
-						hidden = ancestor;
-					}
-				}
-				result.append(text, copied, Math.max(copied, hidden.sourceRange().startPos()));
-				result.append(MaskedValues.placeholder());
-				copied = endOfMarkup(hidden, text);
-				changed = true;
-			} else if (!linked.test(target)) {
-				result.append(text, copied, start.startPos());
-				copied = start.endPos();
-				Range end = link.endSourceRange();
-				if (end.isTracked() && !end.isImplicit()) {
-					result.append(text, copied, end.startPos());
-					copied = end.endPos();
-				}
-				changed = true;
-			}
-		}
-		if (!changed) {
-			return text;
-		}
-		return result.append(text, copied, text.length()).toString();
+		return maskLinkMarkup(characters, DiscoverRight::isDiscoverable, linked);
 	}
 
 	/**
-	 * The position in the given text after the end tag of the given element; the end of the text,
-	 * if the element has no end tag in the text.
+	 * Masks the markup of object links in each character data of the given document: the text,
+	 * the content of a comment, a script and a style, and the value of each attribute.
+	 *
+	 * @see #maskLinksInText(String, Predicate)
 	 */
-	private static int endOfMarkup(Element element, String text) {
-		Range end = element.endSourceRange();
-		if (end.isTracked() && !end.isImplicit()) {
-			return end.endPos();
+	private static boolean maskLinkMarkup(Document document, Predicate<? super TLObject> shown,
+			Predicate<? super TLObject> linked) {
+		boolean changed = false;
+		for (Element element : document.getAllElements()) {
+			for (Attribute attribute : element.attributes()) {
+				String value = attribute.getValue();
+				String masked = maskLinkMarkup(value, shown, linked);
+				if (!masked.equals(value)) {
+					attribute.setValue(masked);
+					changed = true;
+				}
+			}
+			for (Node child : element.childNodes()) {
+				// A CDATA section is a text node as well.
+				if (child instanceof TextNode text) {
+					String value = text.getWholeText();
+					String masked = maskLinkMarkup(value, shown, linked);
+					if (!masked.equals(value)) {
+						text.text(masked);
+						changed = true;
+					}
+				} else if (child instanceof DataNode data) {
+					String value = data.getWholeData();
+					String masked = maskLinkMarkup(value, shown, linked);
+					if (!masked.equals(value)) {
+						data.setWholeData(masked);
+						changed = true;
+					}
+				} else if (child instanceof Comment comment) {
+					String value = comment.getData();
+					String masked = maskLinkMarkup(value, shown, linked);
+					if (!masked.equals(value)) {
+						comment.setData(masked);
+						changed = true;
+					}
+				}
+			}
 		}
-		// The parser ended the element without an end tag: it may hold the rest of the text.
-		return text.length();
+		return changed;
+	}
+
+	private static String maskLinkMarkup(String characters, Predicate<? super TLObject> shown,
+			Predicate<? super TLObject> linked) {
+		if (characters.indexOf('<') < 0) {
+			return characters;
+		}
+		Matcher start = START_TAG.matcher(characters);
+		StringBuilder result = null;
+		int copied = 0;
+		int next = 0;
+		while (next < characters.length() && start.find(next)) {
+			int linkStart = start.start();
+			int tagEnd = endOfStartTag(characters, start.end());
+			Element tag = parseStartTag(characters.substring(linkStart, tagEnd));
+			if (tag == null || !tag.hasClass(TL_OBJECT)) {
+				next = start.end();
+				continue;
+			}
+			Matcher end = END_TAG.matcher(characters);
+			boolean closed = end.find(tagEnd);
+			int contentEnd = closed ? end.start() : characters.length();
+			int linkEnd = closed ? endOfStartTag(characters, end.end()) : characters.length();
+
+			Wrapper target = linkedObject(tag.attr(HREF_ATTR));
+			String replacement;
+			if (target == null || !shown.test(target)) {
+				replacement = MaskedValues.placeholder();
+			} else if (!linked.test(target)) {
+				// The label can hold the markup of another link.
+				replacement = maskLinkMarkup(characters.substring(tagEnd, contentEnd), shown, linked);
+			} else {
+				next = tagEnd;
+				continue;
+			}
+			if (result == null) {
+				result = new StringBuilder(characters.length());
+			}
+			result.append(characters, copied, linkStart).append(replacement);
+			copied = linkEnd;
+			next = linkEnd;
+		}
+		if (result == null) {
+			return characters;
+		}
+		return result.append(characters, copied, characters.length()).toString();
+	}
+
+	/**
+	 * The position after the end of the tag whose name ends at the given position: after the next
+	 * <code>&gt;</code> that stands in no quoted attribute value, or the end of the characters.
+	 */
+	private static int endOfStartTag(String characters, int afterName) {
+		char quote = 0;
+		boolean value = false;
+		for (int index = afterName, length = characters.length(); index < length; index++) {
+			char c = characters.charAt(index);
+			if (quote != 0) {
+				if (c == quote) {
+					quote = 0;
+					value = false;
+				}
+			} else if (c == '>') {
+				return index + 1;
+			} else if (c == '=') {
+				value = true;
+			} else if (value && (c == '"' || c == '\'')) {
+				quote = c;
+			} else if (!Character.isWhitespace(c)) {
+				// A name, or an attribute value without quotes.
+				value = false;
+			}
+		}
+		return characters.length();
+	}
+
+	/**
+	 * The element of the given start tag of an element <code>a</code>, with its attributes as the
+	 * parser reads them; <code>null</code> if the parser reads no such element.
+	 */
+	private static Element parseStartTag(String tag) {
+		String complete = tag.endsWith(">") ? tag : tag + ">";
+		Element body = Jsoup.parseBodyFragment(complete).body();
+		Element first = body.childrenSize() == 0 ? null : body.child(0);
+		return first != null && first.normalName().equals(ANCHOR) ? first : null;
 	}
 
 	/**

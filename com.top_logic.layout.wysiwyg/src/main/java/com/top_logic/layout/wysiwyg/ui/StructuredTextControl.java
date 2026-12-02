@@ -493,8 +493,9 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * A stored text can come from another source than this editor, or from a time with an older
 	 * HTML safety check ({@link SafeHTML}). Therefore, the text is checked again before it goes
 	 * into the page. A text that the check refuses is shown as plain text: the reader sees its
-	 * characters, and the browser builds no element from it. A link to an object that the reader
-	 * may not discover is masked also in the plain text.
+	 * characters, and the browser builds no element from it. The markup of an object link is
+	 * masked also in these characters, as in the display, see
+	 * {@link TLObjectLinkUtil#maskLinksInText(String, Predicate)}.
 	 * </p>
 	 *
 	 * <p>
@@ -509,7 +510,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			SafeHTML.getInstance().check(formatDocument(parseDocument(sourceCode)));
 		} catch (I18NException ex) {
 			reportRefusal();
-			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(sourceCode, null));
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinksInText(sourceCode, linked(context)));
 		}
 		return resolveSourceCode(context, sourceCode);
 	}
@@ -582,11 +583,11 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * </p>
 	 *
 	 * <p>
-	 * A CDATA section reaches the client as text, see {@link #formatDocument(Document)}: the
-	 * client shows the markup in it as characters. Its object links are masked in these
-	 * characters, see {@link TLObjectLinkUtil#maskLinksInText(String, Predicate)}, so that the
-	 * client gets neither the label nor the identity of an object that the user may not discover.
-	 * Saving the text in the editor stores these characters, so it deletes such a link.
+	 * The masking holds also for the markup of a link in characters that the client receives as
+	 * characters, for example in a CDATA section, which reaches the client as text (see
+	 * {@link #formatDocument(Document)}), or in a comment, see
+	 * {@link TLObjectLinkUtil#maskLinksInText(String, Predicate)}. Saving the text in the editor
+	 * stores these characters, so it deletes such a link.
 	 * </p>
 	 *
 	 * @param context
@@ -603,34 +604,23 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		_maskedLinks.mask(document);
 		resolveImageSources(context, document);
 		if (getFieldModel().isImmutable()) {
-			Predicate<TLObject> linked = OpenTLObjectLink.opener(context, this);
+			Predicate<TLObject> linked = linked(context);
 			TLObjectLinkUtil.unlinkUnopenable(document, linked);
-			maskLinksInCData(document, linked);
 			addTLObjectLinkIcons(context, document);
 			return TLObjectLinkUtil.maskLinksForDisplay(formatDocument(document), linked);
 		}
-		// The editor keeps the markup of each link to an object that the user may discover.
-		maskLinksInCData(document, object -> true);
 		return TLObjectLinkUtil.maskLinks(formatDocument(document), null);
 	}
 
 	/**
-	 * Masks the object links in the text of each CDATA section of the given document.
-	 *
-	 * @see TLObjectLinkUtil#maskLinksInText(String, Predicate)
+	 * Whether the markup of a link to a discoverable object stays, in the display: only if a click
+	 * can open the object; in the editor: always, so that saving keeps it.
 	 */
-	private static void maskLinksInCData(Document document, Predicate<? super TLObject> linked) {
-		for (Element element : document.getAllElements()) {
-			for (Node child : new ArrayList<>(element.childNodes())) {
-				if (child instanceof CDataNode cdata) {
-					String text = cdata.text();
-					String masked = TLObjectLinkUtil.maskLinksInText(text, linked);
-					if (!masked.equals(text)) {
-						child.replaceWith(new CDataNode(masked));
-					}
-				}
-			}
+	private Predicate<TLObject> linked(DisplayContext context) {
+		if (getFieldModel().isImmutable()) {
+			return OpenTLObjectLink.opener(context, this);
 		}
+		return object -> true;
 	}
 
 	/**

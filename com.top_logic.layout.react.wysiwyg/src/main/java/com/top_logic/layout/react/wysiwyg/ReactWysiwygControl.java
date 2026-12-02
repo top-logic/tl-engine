@@ -851,8 +851,9 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
 	 * Therefore, the HTML that the client receives is checked again, unless the editor applies no
 	 * check, see {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain
-	 * text: the reader sees its characters, and the browser builds no element from it. A link to an
-	 * object that the reader may not discover is masked also in the plain text.
+	 * text: the reader sees its characters, and the browser builds no element from it. The markup
+	 * of a link to an object that the reader may not discover is masked also in these characters,
+	 * see {@link TLObjectLinkUtil#maskLinksInText(String, java.util.function.Predicate)}.
 	 * </p>
 	 *
 	 * @see #toClientHtml(String)
@@ -867,7 +868,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			return clientHtml;
 		} catch (I18NException ex) {
 			reportRefusal();
-			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinksInText(html, object -> true));
 		}
 	}
 

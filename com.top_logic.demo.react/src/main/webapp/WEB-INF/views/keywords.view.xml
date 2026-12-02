@@ -14,7 +14,9 @@
 -->
 <view>
 	<channels>
-		<channel name="keyword"/>
+		<channel name="keyword"
+			type="demo.tickets:Keyword"
+		/>
 	</channels>
 	<split-panel
 		orientation="horizontal"
@@ -63,9 +65,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<confirm expr="#('Delete keyword &quot;{0}&quot;? It is removed from {1} ticket(s).'@en, 'Schlagwort „{0}“ löschen? Es wird aus {1} Ticket(s) entfernt.'@de).fill($keyword.get(`demo.tickets:Keyword#name`), $keyword.referers(`demo.tickets:Ticket#keywords`).size())"/>
 							<delete-object/>
 							<write-channel name="keyword"

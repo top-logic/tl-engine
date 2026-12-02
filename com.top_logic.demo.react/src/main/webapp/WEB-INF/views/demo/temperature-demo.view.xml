@@ -23,8 +23,12 @@
 -->
 <view>
 	<channels>
-		<channel name="site"/>
-		<channel name="sensor"/>
+		<channel name="site"
+			type="demo.temperature:DemoSite"
+		/>
+		<channel name="sensor"
+			type="demo.temperature:DemoSensor"
+		/>
 	</channels>
 
 	<panel>
@@ -144,9 +148,6 @@
 										<en>Delete</en>
 										<de>Löschen</de>
 									</label>
-									<executability>
-										<null-input-disabled/>
-									</executability>
 									<confirm expr="#('Delete site &quot;{0}&quot; with its sensors?'@en, 'Standort „{0}“ mit seinen Sensoren löschen?'@de).fill($site.get(`demo.temperature:DemoSite#name`))"/>
 									<delete-object/>
 									<write-channel name="site"
@@ -230,9 +231,6 @@
 										<en>Delete</en>
 										<de>Löschen</de>
 									</label>
-									<executability>
-										<null-input-disabled/>
-									</executability>
 									<confirm expr="#('Delete sensor &quot;{0}&quot;?'@en, 'Sensor „{0}“ löschen?'@de).fill($sensor.get(`demo.temperature:DemoSensor#name`))"/>
 									<delete-object/>
 									<write-channel name="sensor"

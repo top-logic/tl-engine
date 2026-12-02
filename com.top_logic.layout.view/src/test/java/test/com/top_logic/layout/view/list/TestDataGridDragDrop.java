@@ -37,6 +37,8 @@ import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Card;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Column;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.ColumnHeader;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Row;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -55,10 +57,11 @@ import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Tests dragging cards of a {@link ReactDataGridControl} onto its columns: a drop on another
- * column runs the action chain of the matching declared drop with the column value of the cell as
- * its argument and on its column channel, and a reorder function receives the new order of the
- * column - after the chain for a drop on another column, alone for a drop within a column.
+ * Tests dragging cards of a {@link ReactDataGridControl} onto its cells: a drop on another cell
+ * runs the action chain of the matching declared drop with the column value and the row value of
+ * the cell as its arguments and on its column and row channels, and a reorder function receives the
+ * new order of the cell - after the chain for a drop on another cell, alone for a drop within a
+ * cell. In a grid without rows, a cell is a column, and its row value is {@code null}.
  *
  * <p>
  * The drop is driven through the control seam the client uses - the {@code drop} command of the
@@ -82,6 +85,12 @@ public class TestDataGridDragDrop extends TestCase {
 	private static final String A2 = "a2";
 
 	private static final String B1 = "b1";
+
+	private static final String UI = "ui";
+
+	private static final String API = "api";
+
+	private static final String C1 = "c1";
 
 	/** The name the column drop gives the column value of the cell dropped onto. */
 	private static final String LANE = "lane";
@@ -178,6 +187,83 @@ public class TestDataGridDragDrop extends TestCase {
 	}
 
 	/**
+	 * In a grid with rows, a drop on a cell of another row and column publishes the cell's column
+	 * and row values and hands them to the chain; the reorder function then receives the target
+	 * cell with its column and row value.
+	 */
+	public void testDropOnCellOfRowRunsChain() {
+		useRows();
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
+		List<Object> reorders = new ArrayList<>();
+		_grid.setReorder((column, row, objects) -> {
+			_sequence.add("reorder");
+			reorders.add(column);
+			reorders.add(row);
+			reorders.add(objects);
+		});
+
+		assertNull(drop(A1, cellKey(1, 1), DropZone.NONE));
+
+		assertTrue("The chain of the cell drop must run.", _onColumn._executed);
+		assertEquals(List.of(A1), _onColumn._input);
+		assertEquals("The column value is published on the column channel.", DONE, _columnChannel.get());
+		assertEquals("The row value is published on the row channel.", API, _rowChannel.get());
+		assertEquals(DONE, _onColumn._arguments.get(LANE));
+		assertEquals(API, _onColumn._arguments.get(com.top_logic.layout.view.dnd.DropArguments.ROW));
+		assertEquals("The chain runs before the reorder function.", List.of("chain", "reorder"), _sequence);
+		assertEquals("The reorder function receives the target cell.", List.of(DONE, API, List.of(C1, A1)),
+			reorders);
+	}
+
+	/**
+	 * In a grid with rows, a drop within a cell runs the reorder function alone with the cell's
+	 * column and row value, and a drop on the same column in another row is a drop on another cell.
+	 */
+	public void testReorderWithinCellOfRow() {
+		useRows();
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
+		List<Object> reorders = new ArrayList<>();
+		_grid.setReorder((column, row, objects) -> {
+			reorders.add(column);
+			reorders.add(row);
+			reorders.add(objects);
+		});
+
+		assertNull(drop(A2, cardKey(A1), DropZone.UPPER));
+		assertFalse("A drop within a cell runs no drop chain.", _onColumn._executed);
+		assertEquals(List.of(OPEN, UI, List.of(A2, A1)), reorders);
+
+		reorders.clear();
+		assertNull(drop(A2, cellKey(1, 0), DropZone.NONE));
+		assertTrue("A drop on the same column in another row is a drop on another cell.", _onColumn._executed);
+		assertEquals(OPEN, _columnChannel.get());
+		assertEquals(API, _rowChannel.get());
+		assertEquals(List.of(OPEN, API, List.of(A2)), reorders);
+	}
+
+	/**
+	 * In a grid without rows, the reorder function receives no row value.
+	 */
+	public void testReorderWithoutRowsHasNoRow() {
+		List<Object> rows = new ArrayList<>();
+		_grid.setReorder((column, row, objects) -> rows.add(row));
+
+		assertNull(drop(A2, cardKey(A1), DropZone.UPPER));
+		assertEquals(Collections.singletonList(null), rows);
+	}
+
+	/**
+	 * Makes the tested grid one with rows: {@link #A1} and {@link #A2} in the cell of
+	 * {@link #OPEN} and {@link #UI}, {@link #B1} in that of {@link #DONE} and {@link #UI},
+	 * {@link #C1} in that of {@link #DONE} and {@link #API}.
+	 */
+	private void useRows() {
+		_grid.setRows(List.of(new ColumnHeader(OPEN, OPEN), new ColumnHeader(DONE, DONE)), List.of(
+			new Row(UI, UI, List.of(List.of(card(A1), card(A2)), List.of(card(B1)))),
+			new Row(API, API, List.of(List.of(), List.of(card(C1))))));
+	}
+
+	/**
 	 * A {@code <drop>} of a grid names the column value by {@value DropConfig#COLUMN_AS}, and a
 	 * {@value DropConfig#TARGET_CHANNEL} there is a configuration error: a drop onto a cell has no
 	 * target item.
@@ -241,7 +327,7 @@ public class TestDataGridDragDrop extends TestCase {
 	public void testColumnChangeThenReorder() {
 		List<Object> reorders = new ArrayList<>();
 		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
-		_grid.setReorder((column, objects) -> {
+		_grid.setReorder((column, row, objects) -> {
 			_sequence.add("reorder");
 			reorders.add(column);
 			reorders.add(objects);
@@ -265,7 +351,7 @@ public class TestDataGridDragDrop extends TestCase {
 		assertFalse(_onColumn._executed);
 
 		List<Object> reorders = new ArrayList<>();
-		_grid.setReorder((column, objects) -> {
+		_grid.setReorder((column, row, objects) -> {
 			reorders.add(column);
 			reorders.add(objects);
 		});
@@ -290,7 +376,7 @@ public class TestDataGridDragDrop extends TestCase {
 	public void testAcceptedKinds() {
 		assertEquals(List.of(), state().get(ReactDataGridControl.DROP_ACCEPTS));
 
-		_grid.setReorder((column, objects) -> {
+		_grid.setReorder((column, row, objects) -> {
 			// Nothing to do.
 		});
 		assertEquals(List.of(CARD_KIND), state().get(ReactDataGridControl.DROP_ACCEPTS));
@@ -308,7 +394,7 @@ public class TestDataGridDragDrop extends TestCase {
 	public void testUnkindedGridReordersByAcceptingAny() {
 		_grid.setDragSource(null, null);
 		List<Object> reorders = new ArrayList<>();
-		_grid.setReorder((column, objects) -> {
+		_grid.setReorder((column, row, objects) -> {
 			reorders.add(column);
 			reorders.add(objects);
 		});
@@ -340,6 +426,13 @@ public class TestDataGridDragDrop extends TestCase {
 		return arguments;
 	}
 
+	/** The client key of the cell in the given row and column of a grid with rows. */
+	private String cellKey(int row, int column) {
+		Map<?, ?> rowState = rows().get(row);
+		Map<?, ?> cell = (Map<?, ?>) ((List<?>) rowState.get(ReactDataGridControl.ROW_CELLS)).get(column);
+		return (String) cell.get(ReactDataGridControl.CELL_KEY);
+	}
+
 	/** The client key of the column at the given index. */
 	private String columnKey(int index) {
 		return (String) columns().get(index).get(ReactDataGridControl.COLUMN_KEY);
@@ -347,8 +440,19 @@ public class TestDataGridDragDrop extends TestCase {
 
 	/** The client key of the card of the given object. */
 	private String cardKey(String item) {
+		List<List<?>> cardLists = new ArrayList<>();
 		for (Map<?, ?> column : columns()) {
-			for (Object card : (List<?>) column.get(ReactDataGridControl.COLUMN_CARDS)) {
+			if (column.get(ReactDataGridControl.COLUMN_CARDS) != null) {
+				cardLists.add((List<?>) column.get(ReactDataGridControl.COLUMN_CARDS));
+			}
+		}
+		for (Map<?, ?> row : rows()) {
+			for (Object cell : (List<?>) row.get(ReactDataGridControl.ROW_CELLS)) {
+				cardLists.add((List<?>) ((Map<?, ?>) cell).get(ReactDataGridControl.CELL_CARDS));
+			}
+		}
+		for (List<?> cards : cardLists) {
+			for (Object card : cards) {
 				String key = (String) ((Map<?, ?>) card).get(ReactDataGridControl.CARD_KEY);
 				if (item.equals(_grid.item(key))) {
 					return key;
@@ -356,6 +460,11 @@ public class TestDataGridDragDrop extends TestCase {
 			}
 		}
 		throw new AssertionError("No card for: " + item);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<?, ?>> rows() {
+		return (List<Map<?, ?>>) state().get(ReactDataGridControl.ROWS);
 	}
 
 	@SuppressWarnings("unchecked")

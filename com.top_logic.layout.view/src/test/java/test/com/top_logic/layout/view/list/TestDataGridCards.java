@@ -38,8 +38,8 @@ import com.top_logic.model.listen.ModelScope;
 import com.top_logic.table.SelectionMode;
 
 /**
- * Tests how {@link DataGridCards} distributes objects into the columns of a grid, keeps their
- * cards, and binds the selected cards to a channel.
+ * Tests how {@link DataGridCards} distributes objects into the cells of a grid - its columns, and
+ * its rows where it has them -, keeps their cards, and binds the selected cards to a channel.
  */
 public class TestDataGridCards extends TestCase {
 
@@ -54,6 +54,14 @@ public class TestDataGridCards extends TestCase {
 
 	private static final List<String> COLUMNS = List.of(OPEN, DOING, DONE);
 
+	private static final String UI = "ui";
+
+	private static final String API = "api";
+
+	private static final List<String> ROWS = List.of(UI, API);
+
+	private ViewContext _context;
+
 	private Template _template;
 
 	private DataGridCards _cards;
@@ -64,7 +72,7 @@ public class TestDataGridCards extends TestCase {
 
 		// The tickets are no objects others observe, so the window reports no model scope - which
 		// spares the test the knowledge base one is built from.
-		ViewContext context = new DefaultViewContext(new DefaultReactContext("", "test", new SSEUpdateQueue(),
+		_context = new DefaultViewContext(new DefaultReactContext("", "test", new SSEUpdateQueue(),
 			new ReactWindowRegistry("test")) {
 			@Override
 			public ModelScope getModelScope() {
@@ -72,8 +80,16 @@ public class TestDataGridCards extends TestCase {
 			}
 		});
 		_template = new Template();
-		_cards = new DataGridCards(context, List.of(_template), ELEMENT_CHANNEL, item -> ((Ticket) item)._status,
+		_cards = new DataGridCards(_context, List.of(_template), ELEMENT_CHANNEL, item -> ((Ticket) item)._status,
 			column -> "Column " + column);
+	}
+
+	/**
+	 * Makes the tested grid one with rows: the category of a ticket is its row value.
+	 */
+	private void useRows() {
+		_cards = new DataGridCards(_context, List.of(_template), ELEMENT_CHANNEL, item -> ((Ticket) item)._status,
+			column -> "Column " + column, item -> ((Ticket) item)._category, row -> "Row " + row);
 	}
 
 	/**
@@ -126,6 +142,125 @@ public class TestDataGridCards extends TestCase {
 		assertEquals(DOING, grid().columnOf(a));
 		assertEquals("No card was built anew.", 2, _template.created().size());
 		assertEquals("The columns keep their keys.", keysBefore, columnKeys());
+	}
+
+	/**
+	 * With rows, each object is placed in the cell of its column and its row, in the order the
+	 * objects are given; an object whose row value is none of the rows is not displayed. A column
+	 * counts its cards over all rows, a row the cards of its cells.
+	 */
+	public void testRowDistribution() {
+		useRows();
+		Ticket a = new Ticket(OPEN, UI);
+		Ticket b = new Ticket(DONE, API);
+		Ticket c = new Ticket(OPEN, API);
+		Ticket d = new Ticket(OPEN, UI);
+		Ticket unknown = new Ticket(OPEN, "docs");
+
+		_cards.show(COLUMNS, ROWS, List.of(a, b, c, d, unknown));
+
+		List<Map<String, Object>> columns = columns();
+		assertEquals(3, columns.size());
+		assertEquals("Column " + DOING, columns.get(1).get(ReactDataGridControl.COLUMN_LABEL));
+		assertEquals(List.of(3, 0, 1), List.of(count(columns.get(0)), count(columns.get(1)), count(columns.get(2))));
+		assertNull("With rows, a column holds no cards of its own.", columns.get(0).get(ReactDataGridControl.COLUMN_CARDS));
+
+		List<Map<String, Object>> rows = rows();
+		assertEquals("One row per row value.", 2, rows.size());
+		assertEquals("Row " + UI, rows.get(0).get(ReactDataGridControl.ROW_LABEL));
+		assertEquals("Row " + API, rows.get(1).get(ReactDataGridControl.ROW_LABEL));
+		assertEquals(2, ((Number) rows.get(0).get(ReactDataGridControl.ROW_COUNT)).intValue());
+		assertEquals(2, ((Number) rows.get(1).get(ReactDataGridControl.ROW_COUNT)).intValue());
+
+		assertEquals("The objects of a cell keep their order.", List.of(card(a), card(d)), cellCards(0, 0));
+		assertEquals(List.of(), cellCards(0, 1));
+		assertEquals(List.of(), cellCards(0, 2));
+		assertEquals(List.of(card(c)), cellCards(1, 0));
+		assertEquals(List.of(card(b)), cellCards(1, 2));
+
+		assertEquals(API, grid().rowOf(b));
+		assertEquals(DONE, grid().columnOf(b));
+		assertFalse("An object of an unknown row is not displayed.", grid().displays(unknown));
+		assertEquals("No card was built for the object that is not displayed.", 4, _template.created().size());
+	}
+
+	/**
+	 * Rows and columns without cards are left out where requested.
+	 */
+	public void testHideEmpty() {
+		useRows();
+		Ticket a = new Ticket(OPEN, UI);
+		Ticket b = new Ticket(DONE, UI);
+
+		_cards.setHideEmpty(true, true);
+		_cards.show(COLUMNS, ROWS, List.of(a, b));
+
+		assertEquals(List.of("Column " + OPEN, "Column " + DONE), labels(columns(), ReactDataGridControl.COLUMN_LABEL));
+		assertEquals(List.of("Row " + UI), labels(rows(), ReactDataGridControl.ROW_LABEL));
+		assertEquals(List.of(card(b)), cellCards(0, 1));
+
+		_cards.setHideEmpty(false, false);
+		_cards.show(COLUMNS, ROWS, List.of(a, b));
+
+		assertEquals(3, columns().size());
+		assertEquals(2, rows().size());
+	}
+
+	/**
+	 * A grid without rows leaves out the columns without cards where requested.
+	 */
+	public void testHideEmptyColumnsWithoutRows() {
+		_cards.setHideEmpty(true, true);
+		_cards.show(COLUMNS, List.of(new Ticket(DOING)));
+
+		assertEquals(List.of("Column " + DOING), labels(columns(), ReactDataGridControl.COLUMN_LABEL));
+		assertEquals("A grid without rows has no rows.", List.of(), rows());
+	}
+
+	/**
+	 * An object that changes its row and its column moves to the other cell and keeps its card;
+	 * the rows and the cells keep their keys.
+	 */
+	public void testRowChangeKeepsCard() {
+		useRows();
+		Ticket a = new Ticket(OPEN, UI);
+		Ticket b = new Ticket(OPEN, UI);
+		_cards.show(COLUMNS, ROWS, List.of(a, b));
+		ReactControl cardOfA = card(a);
+		List<Object> rowKeys = labels(rows(), ReactDataGridControl.ROW_KEY);
+		List<Object> cellKeys = cellKeys();
+
+		a._category = API;
+		a._status = DOING;
+		_cards.show(COLUMNS, ROWS, List.of(a, b));
+
+		assertEquals(List.of(card(b)), cellCards(0, 0));
+		assertEquals("The object is displayed in its new cell.", List.of(cardOfA), cellCards(1, 1));
+		assertEquals(API, grid().rowOf(a));
+		assertEquals("No card was built anew.", 2, _template.created().size());
+		assertEquals("The rows keep their keys.", rowKeys, labels(rows(), ReactDataGridControl.ROW_KEY));
+		assertEquals("The cells keep their keys.", cellKeys, cellKeys());
+	}
+
+	/**
+	 * With rows, a range selection extends in display order: the rows from first to last, within a
+	 * row the cells from first to last.
+	 */
+	public void testRangeAcrossRows() {
+		useRows();
+		Ticket a = new Ticket(DONE, UI);
+		Ticket b = new Ticket(OPEN, API);
+		Ticket c = new Ticket(DOING, API);
+		Ticket d = new Ticket(DONE, API);
+		_cards.show(COLUMNS, ROWS, List.of(a, b, c, d));
+		grid().setSelectionMode(SelectionMode.MULTI);
+		DefaultViewChannel selection = new DefaultViewChannel("selection");
+		_cards.bindSelection(selection);
+
+		select(a, false, false);
+		select(c, false, true);
+
+		assertEquals(Set.of(a, b, c), selection.get());
 	}
 
 	/**
@@ -263,14 +398,67 @@ public class TestDataGridCards extends TestCase {
 	 */
 	private String cardKey(Ticket ticket) {
 		String controlId = card(ticket).getID();
+		List<List<Map<String, Object>>> cardLists = new ArrayList<>();
 		for (Map<String, Object> column : columns()) {
-			for (Map<String, Object> card : cards(column)) {
+			if (cards(column) != null) {
+				cardLists.add(cards(column));
+			}
+		}
+		for (Map<String, Object> row : rows()) {
+			for (Map<String, Object> cell : cells(row)) {
+				cardLists.add(cellCardDescriptors(cell));
+			}
+		}
+		for (List<Map<String, Object>> cards : cardLists) {
+			for (Map<String, Object> card : cards) {
 				if (controlId.equals(contentId(card))) {
 					return (String) card.get(ReactDataGridControl.CARD_KEY);
 				}
 			}
 		}
 		throw new AssertionError("No card for: " + ticket);
+	}
+
+	/**
+	 * The content controls of the cards of the cell in the given row and column, in display
+	 * order.
+	 */
+	private List<ReactControl> cellCards(int row, int column) {
+		return contents(cellCardDescriptors(cells(rows().get(row)).get(column)));
+	}
+
+	private List<Object> cellKeys() {
+		List<Object> result = new ArrayList<>();
+		for (Map<String, Object> row : rows()) {
+			result.addAll(labels(cells(row), ReactDataGridControl.CELL_KEY));
+		}
+		return result;
+	}
+
+	/**
+	 * The values of the given property of the given descriptors.
+	 */
+	private static List<Object> labels(List<Map<String, Object>> descriptors, String property) {
+		List<Object> result = new ArrayList<>();
+		for (Map<String, Object> descriptor : descriptors) {
+			result.add(descriptor.get(property));
+		}
+		return result;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Map<String, Object>> cells(Map<String, Object> row) {
+		return (List<Map<String, Object>>) row.get(ReactDataGridControl.ROW_CELLS);
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Map<String, Object>> cellCardDescriptors(Map<String, Object> cell) {
+		return (List<Map<String, Object>>) cell.get(ReactDataGridControl.CELL_CARDS);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> rows() {
+		return (List<Map<String, Object>>) state().get(ReactDataGridControl.ROWS);
 	}
 
 	private List<Object> columnKeys() {
@@ -285,8 +473,15 @@ public class TestDataGridCards extends TestCase {
 	 * The content controls of the cards of the given column, in display order.
 	 */
 	private List<ReactControl> cardIds(Map<String, Object> column) {
+		return contents(cards(column));
+	}
+
+	/**
+	 * The content controls of the given cards, in their order.
+	 */
+	private List<ReactControl> contents(List<Map<String, Object>> cards) {
 		List<ReactControl> result = new ArrayList<>();
-		for (Map<String, Object> card : cards(column)) {
+		for (Map<String, Object> card : cards) {
 			String contentId = contentId(card);
 			_template.created().stream()
 				.filter(control -> ((ReactControl) control).getID().equals(contentId))
@@ -325,14 +520,21 @@ public class TestDataGridCards extends TestCase {
 	}
 
 	/**
-	 * An object of the grid; its column value is what the tests switch.
+	 * An object of the grid; its column value and its row value are what the tests switch.
 	 */
 	private static class Ticket {
 
 		String _status;
 
+		String _category;
+
 		Ticket(String status) {
+			this(status, null);
+		}
+
+		Ticket(String status, String category) {
 			_status = status;
+			_category = category;
 		}
 	}
 

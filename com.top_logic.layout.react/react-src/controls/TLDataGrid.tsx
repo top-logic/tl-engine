@@ -30,14 +30,18 @@ const CMD_DROP = 'drop';
 /** The command asking whether a drop at the hovered target would be accepted (DropSupport.CMD_DROP_PROBE). */
 const CMD_DROP_PROBE = 'dropProbe';
 
-/** Selects the cards of a column, evaluated on its card list. */
+/** Selects the cards of a cell, evaluated on its card list. */
 const CARD_SELECTOR = ':scope > [role="option"]';
 
-/** Selects the cards of a column, evaluated on the column. */
-const COLUMN_CARD_SELECTOR = ':scope > .tl-data-grid__cards > [role="option"]';
+/** Selects the cards of a cell, evaluated on the cell - a column of a grid without rows. */
+const CELL_CARD_SELECTOR = ':scope > .tl-data-grid__cards > [role="option"]';
 
 /** Selects the cards of the grid, evaluated on the grid - not those of a grid inside a card. */
-const GRID_CARD_SELECTOR = ':scope > .tl-data-grid__column > .tl-data-grid__cards > [role="option"]';
+const GRID_CARD_SELECTOR = [
+  ':scope > .tl-data-grid__column > .tl-data-grid__cards > [role="option"]',
+  ':scope > .tl-data-grid__rows > .tl-data-grid__row > .tl-data-grid__cells > .tl-data-grid__cell'
+    + ' > .tl-data-grid__cards > [role="option"]',
+].join(', ');
 
 /** A card as the server describes it. */
 interface CardDescriptor {
@@ -59,22 +63,61 @@ interface ColumnDescriptor {
   /** The label displayed in the header. */
   label: string;
 
-  /** The number of cards in the column. */
+  /** The number of cards in the column, over all rows. */
   count: number;
 
-  /** The cards of the column, in display order. */
+  /** The cards of the column, in display order; in a grid without rows only. */
+  cards?: CardDescriptor[];
+}
+
+/** A cell of a row as the server describes it. */
+interface CellDescriptor {
+  /** Stable key of the cell, kept while its column and its row are displayed. */
+  key: string;
+
+  /** The cards of the cell, in display order. */
+  cards: CardDescriptor[];
+}
+
+/** A row as the server describes it. */
+interface RowDescriptor {
+  /** Stable key of the row, kept while its value is displayed. */
+  key: string;
+
+  /** The label displayed in the header. */
+  label: string;
+
+  /** The number of cards in the row. */
+  count: number;
+
+  /** The cells of the row, in the order of the columns. */
+  cells: CellDescriptor[];
+}
+
+/**
+ * A cell of the grid as the client handles it: a list box of cards and a drop target. In a grid
+ * without rows, the cell of a column is the column itself.
+ */
+interface GridCell {
+  /** The key a drop on the cell names it by: the key of the cell, or of the column without rows. */
+  key: string;
+
+  /** The label the cell is announced with: that of its column, with rows also that of its row. */
+  label: string;
+
+  /** The cards of the cell, in display order. */
   cards: CardDescriptor[];
 }
 
 /**
  * Where a drop is made relative to the card it names: before or after it, or `none` for a drop on
- * the column beside its cards.
+ * the cell beside its cards.
  */
 type CardPosition = 'before' | 'after' | 'none';
 
 /**
  * The zone a drop at a position is reported in: the upper part of the card it is made before, the
- * lower part of the card it is made after, none on the column beside its cards.
+ * lower part of the card it is made after, none on the cell beside its cards.
  */
 const ZONE_OF_POSITION: Record<CardPosition, TLDropZone> = {
   before: 'upper',
@@ -82,19 +125,19 @@ const ZONE_OF_POSITION: Record<CardPosition, TLDropZone> = {
   none: 'none',
 };
 
-/** Where a drop is made: beside a card, or on a column. */
+/** Where a drop is made: beside a card, or on a cell. */
 interface DropTarget {
-  /** Key of the card the drop is made beside, or of the column for a drop appending to it. */
+  /** Key of the card the drop is made beside, or of the cell for a drop appending to it. */
   target: string;
 
-  /** Where the drop is made relative to the card, `none` for a drop on the column. */
+  /** Where the drop is made relative to the card, `none` for a drop on the cell. */
   position: CardPosition;
 }
 
 /** Where a running drag hovers the grid. */
 interface DropState extends DropTarget {
-  /** Key of the hovered column. */
-  column: string;
+  /** Key of the hovered cell. */
+  cell: string;
 
   /** Identifier of the probe asking about this target, `null` for a drag not started here. */
   probe: string | null;
@@ -120,30 +163,30 @@ function moveOf(key: string): MoveDirection | null {
 }
 
 /**
- * Where Alt + arrow moves the given cards of a column, named as a drag dropping them there names it
- * - the server resolves it like any drop (ReactDataGridControl.placeOf): down after the card
+ * Where Alt + arrow moves the given cards of a cell, named as a drag dropping them there names it
+ * - the server resolves it like any drop (ReactDataGridControl.cellOf): down after the card
  * following the last of them, up before the card preceding the first of them, left and right into
- * the neighbouring column, before the card standing there at the position of the moved card, or at
- * the column's end where there is none. A grid that does not reorder its columns takes a drop on a
- * column as a whole only, as the pointer makes it: left and right then name the column.
+ * the neighbouring cell of the row, before the card standing there at the position of the moved
+ * card, or at the cell's end where there is none. A grid that does not reorder its cells takes a
+ * drop on a cell as a whole only, as the pointer makes it: left and right then name the cell.
  *
- * @param columns The columns of the grid.
- * @param columnIndex The position of the column the cards are in.
- * @param cardIndex The position of the card the key was pressed on, within its column.
+ * @param cells The cells of the row the cards are in.
+ * @param cellIndex The position of the cell the cards are in, within its row.
+ * @param cardIndex The position of the card the key was pressed on, within its cell.
  * @param moved The keys of the moved cards, in display order.
  * @param direction The direction of the move.
- * @param reorder Whether the grid reorders its columns.
+ * @param reorder Whether the grid reorders its cells.
  * @returns The drop target, `null` where the cards cannot move in that direction.
  */
 function keyboardDrop(
-  columns: readonly ColumnDescriptor[],
-  columnIndex: number,
+  cells: readonly GridCell[],
+  cellIndex: number,
   cardIndex: number,
   moved: readonly string[],
   direction: MoveDirection,
   reorder: boolean,
 ): DropTarget | null {
-  const cards = columns[columnIndex].cards;
+  const cards = cells[cellIndex].cards;
   switch (direction) {
     case 'down': {
       const next = cards[cards.findIndex((card) => card.key === moved[moved.length - 1]) + 1];
@@ -154,7 +197,7 @@ function keyboardDrop(
       return first > 0 ? { target: cards[first - 1].key, position: 'before' } : null;
     }
     default: {
-      const neighbour = columns[columnIndex + (direction === 'left' ? -1 : 1)];
+      const neighbour = cells[cellIndex + (direction === 'left' ? -1 : 1)];
       if (!neighbour) {
         return null;
       }
@@ -169,12 +212,18 @@ function format(template: string, ...args: string[]): string {
   return template.replace(/\{(\d+)\}/g, (placeholder, index: string) => args[Number(index)] ?? placeholder);
 }
 
-/** A column of the grid, see {@link GridColumn}. */
-interface GridColumnProps {
-  column: ColumnDescriptor;
+/** A cell of the grid, see {@link GridCellView}. */
+interface GridCellProps {
+  cell: GridCell;
 
-  /** The ID of the column's label, which names the column and its card list. */
-  labelId: string;
+  /**
+   * The cell is a column of a grid without rows, with the header of the column: a `section` named
+   * by the header. Otherwise it is a cell of a row, below the headers of its column and its row.
+   */
+  header?: React.ReactNode;
+
+  /** The IDs of the labels naming the card list. */
+  labelledBy: string;
 
   /** The keys of the selected cards. */
   selected: ReadonlySet<string>;
@@ -188,8 +237,8 @@ interface GridColumnProps {
   /** Selects the card with the given key. */
   select: (key: string, toggle: boolean, range: boolean) => void;
 
-  /** The `data-tl-state` of the column in the running drag. */
-  columnState: string | undefined;
+  /** The `data-tl-state` of the cell in the running drag. */
+  cellState: string | undefined;
 
   /** The `data-tl-state` of the given card in the running drag. */
   cardState: (card: CardDescriptor) => string | undefined;
@@ -198,29 +247,28 @@ interface GridColumnProps {
 
   onCardDragEnd: () => void;
 
-  onColumnDragOver: (column: ColumnDescriptor, event: React.DragEvent) => void;
+  onCellDragOver: (cell: GridCell, event: React.DragEvent) => void;
 
-  onColumnDrop: (column: ColumnDescriptor, event: React.DragEvent) => void;
+  onCellDrop: (cell: GridCell, event: React.DragEvent) => void;
 
   /**
-   * Handles a key pressed in the card list of the column that moves a card (Alt + arrow); whether
+   * Handles a key pressed in the card list of the cell that moves a card (Alt + arrow); whether
    * it was such a key, which then does not move the focus.
    */
-  onMoveKey: (column: ColumnDescriptor, event: React.KeyboardEvent) => boolean;
+  onMoveKey: (cell: GridCell, event: React.KeyboardEvent) => boolean;
 }
 
 /**
- * A column of the grid: a section named by its header, with its cards as the options of a list
- * box - one tab stop, the arrow keys moving the focus among the cards (useRovingFocus), the
- * selection as among any options (useOptionSelection).
+ * A cell of the grid - a column of a grid without rows: its cards as the options of a list box -
+ * one tab stop, the arrow keys moving the focus among the cards (useRovingFocus), the selection as
+ * among any options (useOptionSelection).
  */
-const GridColumn: React.FC<GridColumnProps> = ({
-  column, labelId, selected, multiSelect, dragEnabled, select, columnState, cardState,
-  onCardDragStart, onCardDragEnd, onColumnDragOver, onColumnDrop, onMoveKey,
+const GridCellView: React.FC<GridCellProps> = ({
+  cell, header, labelledBy, selected, multiSelect, dragEnabled, select, cellState, cardState,
+  onCardDragStart, onCardDragEnd, onCellDragOver, onCellDrop, onMoveKey,
 }) => {
-  const Badge = usePart('Badge');
   const listRef = useRef<HTMLDivElement | null>(null);
-  const cards = column.cards;
+  const cards = cell.cards;
 
   const firstSelected = cards.findIndex((card) => selected.has(card.key));
   const roving = useRovingFocus(listRef, CARD_SELECTOR, cards.length, firstSelected, { linear: true });
@@ -228,84 +276,112 @@ const GridColumn: React.FC<GridColumnProps> = ({
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     // Alt + arrow moves the card instead of the focus.
-    if (!onMoveKey(column, event)) {
+    if (!onMoveKey(cell, event)) {
       roving.onKeyDown(event);
     }
   };
 
+  const list = (
+    <FillBarrier>
+      <div ref={listRef} className="tl-data-grid__cards" role="listbox" aria-labelledby={labelledBy}
+        aria-multiselectable={multiSelect || undefined}
+        onKeyDown={handleKeyDown} onFocus={roving.onFocus}>
+        {cards.map((card, index) => {
+          const isSelected = selected.has(card.key);
+          const draggable = dragEnabled && card.draggable !== false;
+          return (
+            <div
+              key={card.key}
+              {...selection.optionProps(card.key, isSelected)}
+              tabIndex={roving.tabIndexOf(index)}
+              className="tl-item tl-data-grid__card"
+              draggable={draggable}
+              data-tl-state={cardState(card)}
+              onDragStart={draggable ? (event) => onCardDragStart(card, event) : undefined}
+              onDragEnd={draggable ? onCardDragEnd : undefined}
+            >
+              <TLChild control={card.content} />
+              {isSelected && <span className="tl-item__check" aria-hidden="true" />}
+            </div>
+          );
+        })}
+      </div>
+    </FillBarrier>
+  );
+
+  const dropHandlers = {
+    onDragOver: (event: React.DragEvent) => onCellDragOver(cell, event),
+    onDrop: (event: React.DragEvent) => onCellDrop(cell, event),
+  };
+  if (header !== undefined) {
+    return (
+      <section className="tl-data-grid__column" aria-labelledby={labelledBy} data-tl-state={cellState}
+        {...dropHandlers}>
+        {header}
+        {list}
+      </section>
+    );
+  }
   return (
-    <section className="tl-data-grid__column" aria-labelledby={labelId} data-tl-state={columnState}
-      onDragOver={(event) => onColumnDragOver(column, event)}
-      onDrop={(event) => onColumnDrop(column, event)}
-    >
-      <header className="tl-data-grid__header tl-type-body-strong">
-        <span id={labelId} className="tl-data-grid__label">{column.label}</span>
-        <Badge content={String(column.count)} />
-      </header>
-      <FillBarrier>
-        <div ref={listRef} className="tl-data-grid__cards" role="listbox" aria-labelledby={labelId}
-          aria-multiselectable={multiSelect || undefined}
-          onKeyDown={handleKeyDown} onFocus={roving.onFocus}>
-          {cards.map((card, index) => {
-            const isSelected = selected.has(card.key);
-            const draggable = dragEnabled && card.draggable !== false;
-            return (
-              <div
-                key={card.key}
-                {...selection.optionProps(card.key, isSelected)}
-                tabIndex={roving.tabIndexOf(index)}
-                className="tl-item tl-data-grid__card"
-                draggable={draggable}
-                data-tl-state={cardState(card)}
-                onDragStart={draggable ? (event) => onCardDragStart(card, event) : undefined}
-                onDragEnd={draggable ? onCardDragEnd : undefined}
-              >
-                <TLChild control={card.content} />
-                {isSelected && <span className="tl-item__check" aria-hidden="true" />}
-              </div>
-            );
-          })}
-        </div>
-      </FillBarrier>
-    </section>
+    <div className="tl-data-grid__cell" data-tl-state={cellState} {...dropHandlers}>
+      {list}
+    </div>
+  );
+};
+
+/** The header of a column or a row: its label and the number of its cards. */
+const GridHeader: React.FC<{ className: string; labelId: string; label: string; count: number }> = ({
+  className, labelId, label, count,
+}) => {
+  const Badge = usePart('Badge');
+  return (
+    <header className={className + ' tl-type-body-strong'}>
+      <span id={labelId} className="tl-data-grid__label">{label}</span>
+      <Badge content={String(count)} />
+    </header>
   );
 };
 
 /**
- * A grid of columns, each holding a vertical list of cards.
+ * A grid of cards in columns and, optionally, rows.
  *
  * State:
  * - columns: ColumnDescriptor[] - the columns, in display order
+ * - rows: RowDescriptor[] - the rows, in display order; empty for a grid without rows, whose
+ *   columns hold the cards
  * - selected: string[] - the keys of the selected cards
  * - multiSelect: boolean - whether several cards may be selected
  * - dragEnabled: boolean, dragKind: string | null - whether cards are dragged, and the kind of such a
  *   drag (none without a kind)
- * - dropAcceptsAny: boolean, dropAccepts: string[] - whether a drop on a column is accepted of any
+ * - dropAcceptsAny: boolean, dropAccepts: string[] - whether a drop on a cell is accepted of any
  *   drag, and otherwise the kinds a drop is accepted of
- * - reorder: boolean - whether a drop within a column reorders it
+ * - reorder: boolean - whether a drop within a cell reorders it
  * - dropVerdicts: Record<string, DropVerdict> - the answers to the probes of the running drag
  *
- * The columns are placed side by side and scroll horizontally where they do not fit; each column
- * scrolls its cards vertically. The cards of a column are the options of a list box with one tab
- * stop; the arrow keys move the focus among them. A card is selected by a click or by Enter / Space
- * while it has the focus; a click on an interactive element inside the card is left to that
- * element. With `Ctrl` (or `Cmd`) the card is toggled instead, with `Shift` the selection is
- * extended up to it; a long press on a touch screen toggles as well, where several cards may be
- * selected.
+ * Without rows, the columns are placed side by side and scroll horizontally where they do not fit;
+ * each column scrolls its cards vertically. With rows, the headers of the columns stand once on
+ * top, and each row below them is a header across the grid above the row's cells, one per column;
+ * the rows scroll as a whole. The cards of a cell - a column without rows - are the options of a
+ * list box with one tab stop; the arrow keys move the focus among them. A card is selected by a
+ * click or by Enter / Space while it has the focus; a click on an interactive element inside the
+ * card is left to that element. With `Ctrl` (or `Cmd`) the card is toggled instead, with `Shift`
+ * the selection is extended up to it; a long press on a touch screen toggles as well, where several
+ * cards may be selected.
  *
  * Cards are dragged with the drag payload every drag source of the bridge writes, so they can be
- * dropped on any control accepting their type, and a column accepts what such a control drags.
- * Dragging a selected card drags all selected cards, in display order.
- * While the grid reorders its columns, a drop is made at the card boundary nearest to the pointer
+ * dropped on any control accepting their type, and a cell accepts what such a control drags.
+ * Dragging a selected card drags all selected cards, in display order: the rows from top to bottom,
+ * within a row the cells from left to right.
+ * While the grid reorders its cells, a drop is made at the card boundary nearest to the pointer
  * - on a card or in the gap between two - and an insertion line shows where; otherwise a drop is
- * made on the column as a whole, and the column a dragged card already is in accepts no drop. A
- * column the server refuses a drop on shows the reason next to the pointer.
+ * made on the cell as a whole, and the cell a dragged card already is in accepts no drop. A
+ * cell the server refuses a drop on shows the reason next to the pointer.
  *
- * Alt + arrow moves the focused card - with the other selected cards of its column, where it is
+ * Alt + arrow moves the focused card - with the other selected cards of its cell, where it is
  * selected - by the drop a drag would make, and only where the pointer could drag the card and drop
- * it on the grid: up and down by one place within its column, while the grid reorders its
- * columns; left and right into the neighbouring column, at the same position or at its end - on a
- * grid not reordering its columns onto the column as a whole, as a drop there is made. Once the new
+ * it on the grid: up and down by one place within its cell, while the grid reorders its cells;
+ * left and right into the neighbouring cell of its row, at the same position or at its end - on a
+ * grid not reordering its cells onto the cell as a whole, as a drop there is made. Once the new
  * state shows the card at its new place, it has the focus, and its place is announced; a move the
  * server refuses leaves the focus where it is.
  *
@@ -318,6 +394,9 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
 
   const columns = (state.columns as ColumnDescriptor[]) ?? [];
+  const rows = (state.rows as RowDescriptor[] | undefined) ?? [];
+  // A grid with rows keeps the cards in its rows, not in its columns - also while it shows no row.
+  const hasRows = rows.length > 0 || columns.some((column) => column.cards === undefined);
   const selected = useMemo(() => new Set((state.selected as string[] | null) ?? []), [state.selected]);
   const multiSelect = state.multiSelect === true;
   const dragEnabled = state.dragEnabled === true;
@@ -326,6 +405,16 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const dropAccepts = (state.dropAccepts as string[]) ?? [];
   const reorder = state.reorder === true;
   const dropVerdicts = (state.dropVerdicts as Record<string, DropVerdict>) ?? {};
+
+  // The cells of the grid, by row and column; without rows, a single row of the columns.
+  const grid: GridCell[][] = useMemo(() => (hasRows
+    ? rows.map((row) => row.cells.map((cell, index) => ({
+      key: cell.key,
+      label: columns[index] ? columns[index].label + ', ' + row.label : row.label,
+      cards: cell.cards,
+    })))
+    : [columns.map((column) => ({ key: column.key, label: column.label, cards: column.cards ?? [] }))]),
+  [columns, rows, hasRows]);
 
   const select = useCallback(
     (card: string, toggle: boolean, range: boolean) => {
@@ -357,7 +446,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const [dragged, setDragged] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => (dragged ? onDragEnd(() => setDragged(null)) : undefined), [dragged]);
 
-  // -- Where the hint on a refused column stands - at the pointer, beside the drag image - and the
+  // -- Where the hint on a refused cell stands - at the pointer, beside the drag image - and the
   //    hint's way to follow it: dragover fires continuously, and only the hint re-renders for each
   //    move, not the grid. --
   const hintAnchorRef = useRef<HintAnchor>({ x: 0, y: 0, height: 0 });
@@ -372,7 +461,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     }
     // A selected card takes the other selected cards along, in display order.
     const keys = selected.has(card.key)
-      ? columns.flatMap((column) => column.cards.map((c) => c.key).filter((key) => selected.has(key)))
+      ? grid.flat().flatMap((cell) => cell.cards.map((c) => c.key).filter((key) => selected.has(key)))
       : [card.key];
     writeDragPayload(event, { source: controlId, keys, selection: false, kind: dragKind });
     const marked = new Set(keys);
@@ -382,7 +471,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
         setDragged(marked);
       }
     });
-  }, [controlId, dragKind, columns, selected]);
+  }, [controlId, dragKind, grid, selected]);
 
   const handleCardDragEnd = useCallback(() => {
     setDropState(null);
@@ -390,37 +479,37 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   }, []);
 
   /**
-   * The target a drag event over the given column points at, or `null` where the column accepts
-   * no drop of the running drag.
+   * The target a drag event over the given cell points at, or `null` where the cell accepts no
+   * drop of the running drag.
    */
   const dropTargetAt = useCallback(
-    (column: ColumnDescriptor, event: React.DragEvent): DropTarget | null => {
+    (cell: GridCell, event: React.DragEvent): DropTarget | null => {
       const drag = runningDrag();
-      const withinColumn = drag !== null && drag.payload.source === controlId
-        && drag.payload.keys.every((key) => column.cards.some((card) => card.key === key));
-      if (withinColumn && !reorder) {
+      const withinCell = drag !== null && drag.payload.source === controlId
+        && drag.payload.keys.every((key) => cell.cards.some((card) => card.key === key));
+      if (withinCell && !reorder) {
         return null;
       }
       if (reorder) {
-        // The nearest boundary between two cards, wherever the pointer is in the column - on a card
+        // The nearest boundary between two cards, wherever the pointer is in the cell - on a card
         // or in the gap between two, or below the last one.
         const boundary = boundaryAt(event.clientY,
-          Array.from(event.currentTarget.querySelectorAll(COLUMN_CARD_SELECTOR)));
+          Array.from(event.currentTarget.querySelectorAll(CELL_CARD_SELECTOR)));
         const key = boundary?.item.getAttribute(ATTR_OPTION_KEY);
         if (boundary && key) {
           return { target: key, position: boundary.side };
         }
       }
-      return { target: column.key, position: 'none' };
+      return { target: cell.key, position: 'none' };
     }, [controlId, reorder]);
 
-  const handleColumnDragOver = useCallback((column: ColumnDescriptor, event: React.DragEvent) => {
+  const handleCellDragOver = useCallback((cell: GridCell, event: React.DragEvent) => {
     // Coarse acceptance from the payload's kind alone; whether this particular drop is possible
     // is the server's answer, given once it arrives.
     if (!dragKindAccepted(event.dataTransfer, dropAcceptsAny, dropAccepts)) {
       return;
     }
-    const target = dropTargetAt(column, event);
+    const target = dropTargetAt(cell, event);
     if (target === null) {
       setDropState(null);
       return;
@@ -452,10 +541,10 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
       }
     }
     setDropState((previous) =>
-      previous && previous.column === column.key && previous.target === target.target
+      previous && previous.cell === cell.key && previous.target === target.target
           && previous.position === target.position && previous.probe === probe
         ? previous
-        : { column: column.key, ...target, probe });
+        : { cell: cell.key, ...target, probe });
     const verdict = probe ? dropVerdicts[probe] : undefined;
     if (verdict && !verdict.accepted) {
       // Refused: leaving the default in place makes the target refuse the drop.
@@ -466,11 +555,11 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     event.dataTransfer.dropEffect = 'move';
   }, [dropAcceptsAny, dropAccepts, dropTargetAt, dropVerdicts, sendCommand]);
 
-  const handleColumnDrop = useCallback((column: ColumnDescriptor, event: React.DragEvent) => {
+  const handleCellDrop = useCallback((cell: GridCell, event: React.DragEvent) => {
     if (!dragKindAccepted(event.dataTransfer, dropAcceptsAny, dropAccepts)) {
       return;
     }
-    const target = dropTargetAt(column, event);
+    const target = dropTargetAt(cell, event);
     setDropState(null);
     if (target === null) {
       return;
@@ -498,11 +587,11 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   }, []);
 
   // -- After a keyboard move the focus follows the moved card. Its element is keyed by the card, so
-  //    React moves it - within the column - or creates it anew - in another column - once the new
-  //    state arrives, and the browser drops the focus of a node it moves. The card it was pressed
-  //    on, and where it stood then; null while no move is pending. --
+  //    React moves it - within the cell - or creates it anew - in another cell - once the new state
+  //    arrives, and the browser drops the focus of a node it moves. The card it was pressed on, and
+  //    where it stood then; null while no move is pending. --
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const pendingMoveRef = useRef<{ key: string; column: string; index: number } | null>(null);
+  const pendingMoveRef = useRef<{ key: string; cell: string; index: number } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const movedText = i18n['js.dataGrid.moved'];
 
@@ -511,25 +600,25 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     if (pending === null) {
       return;
     }
-    const column = columns.find((c) => c.cards.some((card) => card.key === pending.key));
-    const index = column ? column.cards.findIndex((card) => card.key === pending.key) : -1;
+    const cell = grid.flat().find((c) => c.cards.some((card) => card.key === pending.key));
+    const index = cell ? cell.cards.findIndex((card) => card.key === pending.key) : -1;
     const element = Array.from(rootRef.current?.querySelectorAll<HTMLElement>(GRID_CARD_SELECTOR) ?? [])
       .find((card) => card.getAttribute(ATTR_OPTION_KEY) === pending.key);
-    if (column && element && (column.key !== pending.column || index !== pending.index)) {
+    if (cell && element && (cell.key !== pending.cell || index !== pending.index)) {
       pendingMoveRef.current = null;
       element.focus();
-      setAnnouncement(format(movedText, column.label, String(index + 1), String(column.cards.length)));
+      setAnnouncement(format(movedText, cell.label, String(index + 1), String(cell.cards.length)));
       return;
     }
     // The card is gone, or the user went on before the new state arrived: the focus is not the
     // grid's to take back.
     const active = document.activeElement;
-    if (!column || (active !== null && active !== document.body && active !== element)) {
+    if (!cell || (active !== null && active !== document.body && active !== element)) {
       pendingMoveRef.current = null;
     }
-  }, [columns, movedText]);
+  }, [grid, movedText]);
 
-  const handleMoveKey = useCallback((column: ColumnDescriptor, event: React.KeyboardEvent): boolean => {
+  const handleMoveKey = useCallback((cell: GridCell, event: React.KeyboardEvent): boolean => {
     const direction = moveOf(event.key);
     if (!event.altKey || direction === null) {
       return false;
@@ -538,13 +627,13 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     // element's.
     const target = event.target as Element;
     const index = target.parentElement === event.currentTarget
-      ? column.cards.findIndex((card) => card.key === target.getAttribute(ATTR_OPTION_KEY))
+      ? cell.cards.findIndex((card) => card.key === target.getAttribute(ATTR_OPTION_KEY))
       : -1;
     const vertical = direction === 'up' || direction === 'down';
     if (index < 0 || !dragEnabled || (vertical && !reorder) || event.ctrlKey || event.metaKey || event.shiftKey) {
       return true;
     }
-    const card = column.cards[index];
+    const card = cell.cards[index];
     // The keyboard moves a card only where the pointer could: drag the card, and drop it on this grid.
     if (card.draggable === false || !kindAccepted(dragKind, dropAcceptsAny, dropAccepts)) {
       return true;
@@ -552,15 +641,16 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     // The grid takes Alt + arrow over from the page: no scrolling, no step in the browser history.
     event.preventDefault();
     event.stopPropagation();
-    // A selected card takes the other selected cards of its column along, in display order.
+    // A selected card takes the other selected cards of its cell along, in display order.
     const moved = selected.has(card.key)
-      ? column.cards.map((c) => c.key).filter((key) => selected.has(key))
+      ? cell.cards.map((c) => c.key).filter((key) => selected.has(key))
       : [card.key];
-    const drop = keyboardDrop(columns, columns.indexOf(column), index, moved, direction, reorder);
+    const row = grid.find((cells) => cells.some((c) => c.key === cell.key)) ?? [cell];
+    const drop = keyboardDrop(row, row.findIndex((c) => c.key === cell.key), index, moved, direction, reorder);
     if (drop === null) {
       return true;
     }
-    pendingMoveRef.current = { key: card.key, column: column.key, index };
+    pendingMoveRef.current = { key: card.key, cell: cell.key, index };
     // The drop a drag of these cards would make there: the keys, not the selection, as in a drag.
     void sendCommand(CMD_DROP, {
       source: controlId,
@@ -570,47 +660,74 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
       zone: ZONE_OF_POSITION[drop.position],
     });
     return true;
-  }, [columns, controlId, dragEnabled, dragKind, dropAcceptsAny, dropAccepts, reorder, selected, sendCommand]);
+  }, [grid, controlId, dragEnabled, dragKind, dropAcceptsAny, dropAccepts, reorder, selected, sendCommand]);
+
+  /** The cell view of the given cell. */
+  const renderCell = (cell: GridCell, labelledBy: string, header?: React.ReactNode) => {
+    const hovered = dropState !== null && dropState.cell === cell.key ? dropState : null;
+    // The cell under the drag is marked as the target whenever it takes the drop, or as refusing
+    // it; where the card lands beside another one, the insertion line at that card shows it in
+    // addition.
+    const cellState = hovered === null
+      ? undefined
+      : (dropRefused ? 'drop-refused' : 'drop-onto');
+    const line = hovered !== null && !dropRefused && hovered.position !== 'none' ? hovered : null;
+    return (
+      <GridCellView
+        key={cell.key}
+        cell={cell}
+        header={header}
+        labelledBy={labelledBy}
+        selected={selected}
+        multiSelect={multiSelect}
+        dragEnabled={dragEnabled}
+        select={select}
+        cellState={cellState}
+        cardState={(card) => stateAttr(
+          dragged !== null && dragged.has(card.key) && 'dragging',
+          line !== null && line.target === card.key && (line.position === 'before' ? 'drop-before' : 'drop-after'),
+        )}
+        onCardDragStart={handleCardDragStart}
+        onCardDragEnd={handleCardDragEnd}
+        onCellDragOver={handleCellDragOver}
+        onCellDrop={handleCellDrop}
+        onMoveKey={handleMoveKey}
+      />
+    );
+  };
+
+  const labelId = (key: string) => `${controlId}-${key}`;
 
   return (
     <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-data-grid', fillClass)}
       onDragLeave={handleRootDragLeave}>
-      {/* Why the column under the running drag refuses it: a tl-popover in the document body, so
+      {/* Why the cell under the running drag refuses it: a tl-popover in the document body, so
           that neither the grid's scrolling nor its clipping can hide it. */}
       {dropRefused && dropVerdict?.reason && (
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />
       )}
-      {columns.map((column) => {
-        const hovered = dropState !== null && dropState.column === column.key ? dropState : null;
-        // The column under the drag is marked as the target whenever it takes the drop, or as
-        // refusing it; where the card lands beside another one, the insertion line at that card
-        // shows it in addition.
-        const columnState = hovered === null
-          ? undefined
-          : (dropRefused ? 'drop-refused' : 'drop-onto');
-        const line = hovered !== null && !dropRefused && hovered.position !== 'none' ? hovered : null;
-        return (
-          <GridColumn
-            key={column.key}
-            column={column}
-            labelId={`${controlId}-${column.key}`}
-            selected={selected}
-            multiSelect={multiSelect}
-            dragEnabled={dragEnabled}
-            select={select}
-            columnState={columnState}
-            cardState={(card) => stateAttr(
-              dragged !== null && dragged.has(card.key) && 'dragging',
-              line !== null && line.target === card.key && (line.position === 'before' ? 'drop-before' : 'drop-after'),
-            )}
-            onCardDragStart={handleCardDragStart}
-            onCardDragEnd={handleCardDragEnd}
-            onColumnDragOver={handleColumnDragOver}
-            onColumnDrop={handleColumnDrop}
-            onMoveKey={handleMoveKey}
-          />
-        );
-      })}
+      {hasRows ? (
+        <div className="tl-data-grid__rows">
+          <div className="tl-data-grid__heads">
+            {columns.map((column) => (
+              <GridHeader key={column.key} className="tl-data-grid__header" labelId={labelId(column.key)}
+                label={column.label} count={column.count} />
+            ))}
+          </div>
+          {rows.map((row, r) => (
+            <section key={row.key} className="tl-data-grid__row" aria-labelledby={labelId(row.key)}>
+              <GridHeader className="tl-data-grid__row-header" labelId={labelId(row.key)} label={row.label}
+                count={row.count} />
+              <div className="tl-data-grid__cells">
+                {grid[r].map((cell, c) => renderCell(cell,
+                  columns[c] ? labelId(columns[c].key) + ' ' + labelId(row.key) : labelId(row.key)))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : columns.map((column, c) => renderCell(grid[0][c], labelId(column.key),
+        <GridHeader className="tl-data-grid__header" labelId={labelId(column.key)} label={column.label}
+          count={column.count} />))}
       <div className="tl-data-grid__live tl-visually-hidden" role="status">{announcement}</div>
     </div>
   );

@@ -123,6 +123,82 @@
     </div>
     <div class="tl-popover tl-drop-hint tl-type-body spec-hint" role="status">Geschlossene Tickets werden über „In Bearbeitung“ wieder geöffnet.</div>
   </section>
+  <section class="specimen__panel"><p class="tl-type-heading-sm">Mit Zeilen: Spaltenköpfe einmal oben, je Zeile ein Kopf über die ganze Breite und darunter je Spalte eine Zelle; die Karten-Liste je Zelle ist ein Tab-Halt, eine leere Zelle bleibt Ablageziel (hier hervorgehoben)</p>
+    <div class="tl-data-grid spec-data-grid">
+      <div class="tl-data-grid__rows">
+        <div class="tl-data-grid__heads">
+          <header class="tl-data-grid__header tl-type-body-strong">
+            <span id="r-open" class="tl-data-grid__label">Offen</span>
+            <span class="tl-badge tl-type-label-strong tl-nums">2</span>
+          </header>
+          <header class="tl-data-grid__header tl-type-body-strong">
+            <span id="r-doing" class="tl-data-grid__label">In Bearbeitung</span>
+            <span class="tl-badge tl-type-label-strong tl-nums">2</span>
+          </header>
+          <header class="tl-data-grid__header tl-type-body-strong">
+            <span id="r-done" class="tl-data-grid__label">Geschlossen</span>
+            <span class="tl-badge tl-type-label-strong tl-nums">1</span>
+          </header>
+        </div>
+        <section class="tl-data-grid__row" aria-labelledby="r-ui">
+          <header class="tl-data-grid__row-header tl-type-body-strong">
+            <span id="r-ui" class="tl-data-grid__label">Oberfläche</span>
+            <span class="tl-badge tl-type-label-strong tl-nums">3</span>
+          </header>
+          <div class="tl-data-grid__cells">
+            <div class="tl-data-grid__cell">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-open r-ui">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="true" tabindex="0" draggable="true">
+                  <span class="tl-text tl-type-label">Anmeldung schlägt fehl</span>
+                  <span class="tl-item__check" aria-hidden="true"></span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-doing r-ui">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="-1" draggable="true">
+                  <span class="tl-text tl-type-label">Export als PDF</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-done r-ui">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="-1" draggable="true">
+                  <span class="tl-text tl-type-label">Dunkler Modus</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="tl-data-grid__row" aria-labelledby="r-api">
+          <header class="tl-data-grid__row-header tl-type-body-strong">
+            <span id="r-api" class="tl-data-grid__label">Schnittstelle</span>
+            <span class="tl-badge tl-type-label-strong tl-nums">2</span>
+          </header>
+          <div class="tl-data-grid__cells">
+            <div class="tl-data-grid__cell">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-open r-api">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="-1" draggable="true">
+                  <span class="tl-text tl-type-label">Zeitlimit beim Import</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-doing r-api">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0" draggable="true">
+                  <span class="tl-text tl-type-label">Paginierung</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell" data-tl-state="drop-onto">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-done r-api">
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
 </main>
 <script>
   const html = document.documentElement;

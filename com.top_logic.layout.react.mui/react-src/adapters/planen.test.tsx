@@ -1286,6 +1286,156 @@ describe('the data grid (spec §5: tl-data-grid)', () => {
     expect(hint.getAttribute('role')).toBe('status');
     expect(hint.textContent).toBe('Nicht in diese Spalte');
   });
+
+  describe('with rows', () => {
+    /** The keys of the columns of the grids with rows. */
+    const COLUMNS = ['A', 'B'];
+
+    /**
+     * The state of a grid with rows: each row named by its key and holding per column the cards with the given keys;
+     * the cell of a row and a column has the key `<row>-<column>`.
+     */
+    function rowState(rows: Record<string, string[][]>, extra: Record<string, unknown> = {}) {
+      const cards = (keys: string[]) => columnsOf({ x: keys })[0].cards;
+      return gridState({}, {
+        columns: COLUMNS.map((key, i) => ({
+          key,
+          label: 'Spalte ' + key,
+          count: Object.values(rows).reduce((sum, cells) => sum + cells[i].length, 0),
+        })),
+        rows: Object.entries(rows).map(([key, cells]) => ({
+          key,
+          label: 'Zeile ' + key,
+          count: cells.reduce((sum, cell) => sum + cell.length, 0),
+          cells: cells.map((cell, i) => ({ key: key + '-' + COLUMNS[i], cards: cards(cell) })),
+        })),
+        ...extra,
+      });
+    }
+
+    function rowElements() {
+      return Array.from(root().querySelectorAll<HTMLElement>(':scope > .tl-data-grid__rows > section.tl-data-grid__row'));
+    }
+
+    function cellElements(row: HTMLElement) {
+      return Array.from(row.querySelectorAll<HTMLElement>(':scope > .tl-data-grid__cells > .tl-data-grid__cell'));
+    }
+
+    it('shows the column headers once on top, and each row as a section with its header above its cells', async () => {
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2'], []], R2: [[], ['b1']] }));
+      await settle();
+
+      expect(columnElements()).toEqual([]);
+      const heads = Array.from(root().querySelectorAll<HTMLElement>(
+        ':scope > .tl-data-grid__rows > .tl-data-grid__heads > header.tl-data-grid__header'));
+      expect(heads.map(head => head.querySelector('.tl-data-grid__label')!.textContent)).toEqual(['Spalte A', 'Spalte B']);
+      expect(heads.map(head => head.querySelector('.tl-badge')!.textContent)).toEqual(['2', '1']);
+
+      const rows = rowElements();
+      expect(rows).toHaveLength(2);
+      rows.forEach((row, r) => {
+        const label = document.getElementById(row.getAttribute('aria-labelledby')!)!;
+        expect(label.textContent).toBe('Zeile R' + (r + 1));
+        const header = row.querySelector(':scope > header.tl-data-grid__row-header')!;
+        expect(header.classList).toContain('tl-type-body-strong');
+        expect(header.contains(label)).toBe(true);
+        expect(header.querySelector('.tl-badge')!.textContent).toBe(['2', '1'][r]);
+
+        const cells = cellElements(row);
+        expect(cells).toHaveLength(2);
+        cells.forEach((cell, c) => {
+          const list = listOf(cell);
+          expect(list.getAttribute('role')).toBe('listbox');
+          // The list of a cell is named by its column and its row.
+          expect(list.getAttribute('aria-labelledby')!.split(' ').map(id => document.getElementById(id)!.textContent))
+            .toEqual(['Spalte ' + COLUMNS[c], 'Zeile R' + (r + 1)]);
+        });
+      });
+      expect(Array.from(listOf(cellElements(rows[0])[0]).children).map(card => card.getAttribute('data-tl-item')))
+        .toEqual(['a1', 'a2']);
+      expect(listOf(cellElements(rows[1])[0]).children).toHaveLength(0);
+      expect(legacyClasses()).toEqual([]);
+    });
+
+    it('takes a drop on an empty cell, naming the cell', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [[], ['b1']] }));
+      await settle();
+      const data = await startDrag('a1');
+      const target = cellElements(rowElements()[1])[0];
+
+      dragAt('dragOver', listOf(target), 10, data);
+      await settle();
+
+      expect(target.getAttribute('data-tl-state')).toBe('drop-onto');
+      expect(sentOf(sent, CMD_DROP_PROBE).map(([, args]) => args))
+        .toEqual([expect.objectContaining({ keys: ['a1'], targetKey: 'R2-A', zone: 'none' })]);
+
+      dragAt('drop', listOf(target), 10, data);
+      await settle();
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a1'], selection: false, targetKey: 'R2-A', zone: 'none' }],
+      ]);
+    });
+
+    it('drops beside a card of a cell, and marks the boundary there', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [['c1', 'c2'], ['b1']] }));
+      await settle();
+      layOut(['c1', 'c2']);
+      const data = await startDrag('b1');
+
+      dragAt('dragOver', cardOf('c2'), 55, data);
+      expect(cardOf('c2').getAttribute('data-tl-state')).toBe('drop-before');
+      expect(cellElements(rowElements()[1])[0].getAttribute('data-tl-state')).toBe('drop-onto');
+
+      dragAt('drop', cardOf('c2'), 55, data);
+      await settle();
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['b1'], selection: false, targetKey: 'c2', zone: 'upper' }],
+      ]);
+    });
+
+    it('moves a card into the neighbouring cell of its row by Alt + arrow, and not past the row', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2'], []], R2: [[], ['b1']] }));
+      await settle();
+
+      await altArrow('a2', 'ArrowRight');
+      await altArrow('a1', 'ArrowLeft');
+      await altArrow('b1', 'ArrowRight');
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a2'], selection: false, targetKey: 'R1-B', zone: 'none' }],
+      ]);
+    });
+
+    it('gives a card moved into another cell the focus and announces its column and row', async () => {
+      clearI18NCache();
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [[], ['b1']] }));
+      englishTexts({ 'js.dataGrid.moved': MOVED });
+      await settle();
+
+      await altArrow('a1', 'ArrowRight');
+      patchState({ rows: rowState({ R1: [[], ['a1']], R2: [[], ['b1']] }).rows });
+      await settle();
+
+      expect(cardOf('a1').closest('.tl-data-grid__cell')).toBe(cellElements(rowElements()[0])[1]);
+      expect(document.activeElement).toBe(cardOf('a1'));
+      expect(live().textContent).toBe('Moved to Spalte B, Zeile R1, position 1 of 1.');
+    });
+
+    it('drags the selected cards of all cells in display order: the rows from top to bottom', async () => {
+      mountAdapter(TLDataGrid,
+        rowState({ R1: [[], ['a1']], R2: [['b1'], []] }, { multiSelect: true, selected: ['a1', 'b1'] }));
+      await settle();
+
+      const data = transfer();
+      fireEvent.dragStart(cardOf('b1'), { dataTransfer: data });
+
+      expect(readDragPayload(data as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['a1', 'b1'], selection: false, kind: 'ticket' });
+    });
+  });
 });
 
 // The calendar (spec §3): one block tl-calendar for all its views. The toolbar is a tl-toolbar with the view choice as a

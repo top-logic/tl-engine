@@ -22,8 +22,8 @@ Baumknoten; `useListReorder` (Hälften) für Reihenfolgen — Spaltenwahl, Spalt
 
 Ablegen auf die ganze Tabelle trägt dieselben Zustände an ihrer Wurzel.
 
-Leser auch: `TLDataGrid` (`data-grid.contract.md`): die Karte trägt `drop-before`/`drop-after`, die Spalte `drop-onto`
-(ans Ende) bzw. `drop-refused`, die gezogene Karte `dragging`. `TLDashboard` (`dashboard.contract.md`): das Raster trägt
+Leser auch: `TLDataGrid` (`data-grid.contract.md`): die Karte trägt `drop-before`/`drop-after`, die Zelle (ohne Zeilen die
+Spalte) `drop-onto` (ans Ende) bzw. `drop-refused`, die gezogene Karte `dragging`. `TLDashboard` (`dashboard.contract.md`): das Raster trägt
 `data-tl-axis="horizontal"`, die Kachel `drop-before`/`drop-after` und `dragging`.
 
 Leser auch: `TLCalendar` (`calendar.contract.md`). Der gezogene Termin trägt `dragging`; im Monat trägt die

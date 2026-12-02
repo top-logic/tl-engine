@@ -1,20 +1,21 @@
 # Vertrag: Raster (data-grid)
 
-Karten in Spalten (Spec 5c §5, V23, V5, V6, V29); Leser ist `TLDataGrid` (`ReactDataGridControl`). Eine Spalte ist
-eine Auswahlliste mit einem Tab-Halt, eine Karte ein Eintrag wie jeder andere (`tl-item`, `layout.contract.md`):
-gewählt heißt Ring und Haken. TopLogic garantiert Funktion, Tastatur, Fokus und Ansage, nicht das Aussehen; wer ins
+Karten in den Zellen von Spalten und, wahlweise, Zeilen (Spec 5c §5, V23, V5, V6, V29); Leser ist `TLDataGrid`
+(`ReactDataGridControl`). Ohne Zeilen ist jede Spalte selbst die Zelle. Eine Zelle ist eine Auswahlliste mit einem
+Tab-Halt, eine Karte ein Eintrag wie jeder andere (`tl-item`, `layout.contract.md`): gewählt heißt Ring und Haken. TopLogic garantiert Funktion, Tastatur, Fokus und Ansage, nicht das Aussehen; wer ins
 Bild passen will, liest die Tokens.
 
 ## Zustand
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `columns[]` | Liste | je Spalte `key`, `label`, `count` und `cards[]` (je Karte `key`, `content`, `draggable`) |
+| `columns[]` | Liste | je Spalte `key`, `label`, `count` (Karten über alle Zeilen); ohne Zeilen auch `cards[]` (je Karte `key`, `content`, `draggable`) |
+| `rows[]` | Liste | je Zeile `key`, `label`, `count` und `cells[]` in der Folge der Spalten (je Zelle `key` und `cards[]`); leer ohne Zeilen |
 | `selected` | Liste | die Schlüssel der gewählten Karten: `aria-selected="true"` |
 | `multiSelect` | boolean | mehrere Karten wählbar: `aria-multiselectable="true"` an der Karten-Liste |
 | `dragEnabled`, `dragKind` | boolean, string | Karten lassen sich ziehen; die Art der Nutzlast |
-| `dropAcceptsAny`, `dropAccepts` | boolean, Liste | welche Nutzlast eine Spalte annimmt |
-| `reorder` | boolean | Karten lassen sich in ihrer Spalte umordnen (Ablegen vor oder hinter einer Karte) |
+| `dropAcceptsAny`, `dropAccepts` | boolean, Liste | welche Nutzlast eine Zelle annimmt |
+| `reorder` | boolean | Karten lassen sich in ihrer Zelle umordnen (Ablegen vor oder hinter einer Karte) |
 | `dropVerdicts` | Objekt | Antwort des Servers je Probe: angenommen oder abgelehnt mit Grund (`tl-drop-hint`) |
 
 ## Aktionen
@@ -22,27 +23,30 @@ Bild passen will, liest die Tokens.
 | Aktion | Auslöser |
 |---|---|
 | `selectCard` | Klick auf eine Karte (`toggle` mit Strg/Cmd, `range` mit Umschalt), Enter oder Leertaste auf der fokussierten Karte, langes Drücken (Touch, mehrfach wählbar) |
-| `dropProbe` | Ziehen über einer Spalte: fragt, ob dort abgelegt werden darf |
+| `dropProbe` | Ziehen über einer Zelle: fragt, ob dort abgelegt werden darf (`targetKey` ist die Karte oder die Zelle, ohne Zeilen die Spalte) |
 | `drop` | Ablegen mit dem Zeiger; Alt+Pfeil auf der fokussierten Karte (derselbe Befehl, `selection: false`, die Schlüsselliste wie beim Ziehen) |
 
 ## Tastatur
 
 | Taste | Wirkung |
 |---|---|
-| `Tab` | je Spalte ein Halt: die Karten-Liste (`useRovingFocus`) |
-| Pfeil hoch, runter | vorige, nächste Karte der Spalte |
+| `Tab` | je Zelle ein Halt: die Karten-Liste (`useRovingFocus`) |
+| Pfeil hoch, runter | vorige, nächste Karte der Zelle |
 | `Enter`, Leertaste | wählt die Karte wie ein Klick (`selectCard`); mit Strg/Cmd bzw. Umschalt wie beim Klick |
-| Alt+Pfeil hoch, runter | verschiebt die Karte (mit den gewählten der Spalte, wenn sie gewählt ist) eine Stelle früher bzw. später; nur mit `dragEnabled` und `reorder` |
-| Alt+Pfeil links, rechts | verschiebt sie in die Nachbarspalte an dieselbe Stelle, gibt es sie dort nicht, ans Ende; nur mit `dragEnabled` |
+| Alt+Pfeil hoch, runter | verschiebt die Karte (mit den gewählten der Zelle, wenn sie gewählt ist) eine Stelle früher bzw. später; nur mit `dragEnabled` und `reorder` |
+| Alt+Pfeil links, rechts | verschiebt sie in die Nachbarzelle ihrer Zeile an dieselbe Stelle, gibt es sie dort nicht, ans Ende; nur mit `dragEnabled` |
 
-Nach dem Verschieben hat die Karte den Fokus, und `tl-data-grid__live` sagt ihre neue Lage an (Spalte, Position). Lehnt
+Nach dem Verschieben hat die Karte den Fokus, und `tl-data-grid__live` sagt ihre neue Lage an (Spalte, mit Zeilen auch
+die Zeile, Position). Lehnt
 der Server ab, kommt seine Warnung wie beim Ziehen, und der Fokus bleibt.
 
 ## Semantik
 
 | Element | Rolle und Attribute |
 |---|---|
-| Spalte | `section` mit `tl-data-grid__column`, Name über `aria-labelledby` auf `tl-data-grid__label` |
+| Spalte (ohne Zeilen) | `section` mit `tl-data-grid__column`, Name über `aria-labelledby` auf `tl-data-grid__label` |
+| Zeile | `section` mit `tl-data-grid__row`, Name über `aria-labelledby` auf das `tl-data-grid__label` ihres Kopfs |
+| Zelle | `tl-data-grid__cell`; ihre Karten-Liste heißt nach Spalte und Zeile (`aria-labelledby` auf beide Beschriftungen) |
 | Karten-Liste | `tl-data-grid__cards` mit `role="listbox"`, Name über `aria-labelledby`, `aria-multiselectable` bei `multiSelect` |
 | Karte | `tl-item` mit `tl-data-grid__card`, `role="option"`, `aria-selected`; gewählt mit `tl-item__check` (`aria-hidden`), Markup wie `useItems` |
 | Zähler | `tl-badge` (Part `Badge`) mit `tl-type-label-strong tl-nums` im Kopf |
@@ -57,10 +61,16 @@ nicht und beginnt kein Ziehen.
 | Klasse | Element |
 |---|---|
 | `tl-data-grid` | die Wurzel: Spalten nebeneinander, rollt waagerecht |
-| `tl-data-grid__column` | eine Spalte, `section`; Breite von `--tl-size-12` bis `--tl-size-13` |
+| `tl-data-grid__rows` | mit Zeilen das einzige Kind der Wurzel neben der Ansage: Spaltenköpfe und Zeilen untereinander im Abstand `--tl-space-md`; rollt als Ganzes |
+| `tl-data-grid__column` | eine Spalte ohne Zeilen, `section`; Breite von `--tl-size-12` bis `--tl-size-13` |
+| `tl-data-grid__heads` | mit Zeilen: die Spaltenköpfe, einmal oben; Spalten von `--tl-size-12` bis `--tl-size-13` |
 | `tl-data-grid__header` | der Kopf der Spalte: Beschriftung und Zähler, `tl-type-body-strong` |
+| `tl-data-grid__row` | eine Zeile, `section`: ihr Kopf und darunter ihre Zellen; so breit wie die Spaltenköpfe |
+| `tl-data-grid__cells` | die Zellen einer Zeile, in denselben Spalten wie die Spaltenköpfe |
+| `tl-data-grid__row-header` | der Kopf der Zeile über alle Spalten: Beschriftung und Zähler, `tl-type-body-strong` |
+| `tl-data-grid__cell` | eine Zelle: die Mulde der Spalte in der Zeile; leer mindestens `--tl-size-control` hoch |
 | `tl-data-grid__label` | die Beschriftung; endet mit Ellipse |
-| `tl-data-grid__cards` | die Karten-Liste; rollt senkrecht |
+| `tl-data-grid__cards` | die Karten-Liste; rollt ohne Zeilen senkrecht, in einer Zelle wächst sie mit |
 | `tl-data-grid__card` | die Karte, am `tl-item`: Fläche, Rand und Innenabstand der Karte |
 | `tl-data-grid__live` | der Live-Bereich der Ansage, mit `tl-visually-hidden` |
 
@@ -74,12 +84,12 @@ Die Schrift setzen die Typo-Klassen im TSX; `data-grid.css` setzt keine.
 | `draggable="true"` | an einer Karte, die sich ziehen lässt (Zeiger `grab`) |
 | `data-tl-state~="dragging"` | an der gezogenen Karte |
 | `data-tl-state~="drop-before"`, `~="drop-after"` | an der Karte, vor bzw. hinter der abgelegt wird (Einfügelinie) |
-| `data-tl-state~="drop-onto"` | an der Spalte unter dem Ziehen, solange sie annimmt (Hendrik 19.10., wie zuvor); landet die Karte neben einer anderen, trägt diese zusätzlich die Einfügelinie |
-| `data-tl-state~="drop-refused"` | an der Spalte, die ablehnt; dazu `tl-drop-hint` mit dem Grund |
-| `hidden` | verbirgt Raster, Spalte, Kopf oder Liste |
+| `data-tl-state~="drop-onto"` | an der Zelle (ohne Zeilen der Spalte) unter dem Ziehen, solange sie annimmt (Hendrik 19.10., wie zuvor); landet die Karte neben einer anderen, trägt diese zusätzlich die Einfügelinie |
+| `data-tl-state~="drop-refused"` | an der Zelle, die ablehnt; dazu `tl-drop-hint` mit dem Grund |
+| `hidden` | verbirgt Raster, Spalte, Zeile, Zelle, Kopf oder Liste |
 
 Die Ziehen-Zustände zeichnet allein `drag.css` (`drag.contract.md`). Die Ablageposition rechnet das Raster wie bisher:
-die nächste Kartengrenze irgendwo in der Spalte, auch in Lücken und unter der letzten Karte.
+die nächste Kartengrenze irgendwo in der Zelle, auch in Lücken und unter der letzten Karte.
 
 ## Tokens
 
@@ -87,7 +97,10 @@ die nächste Kartengrenze irgendwo in der Spalte, auch in Lücken und unter der 
 |---|---|
 | Wurzel | Abstand `--tl-space-md`, Innenabstand `--tl-space-sm` |
 | Spalte | `--tl-surface-base` (Mulde; die Karte in `--tl-surface-layer` liegt in beiden Modi heller darauf), Rand `--tl-border-width-sm` in `--tl-border-separator`, Ecke `--tl-radius-md` |
-| Kopf | Innenabstand `--tl-space-sm` `--tl-space-md`, Linie unten `--tl-border-width-sm` in `--tl-border-separator`, Schrift `--tl-text-primary`, Abstand `--tl-space-xs` |
+| Kopf | Innenabstand `--tl-space-sm` `--tl-space-md`, Linie unten `--tl-border-width-sm` in `--tl-border-separator`, Schrift `--tl-text-primary`, Abstand `--tl-space-xs`; mit Zeilen eine Mulde wie die Spalte |
+| Zeile | Abstand zwischen Kopf und Zellen `--tl-space-sm`; Spaltenköpfe und Zellen im Abstand `--tl-space-md` |
+| Zeilenkopf | Innenabstand `--tl-space-xs` `--tl-space-sm`, Linie unten `--tl-border-width-sm` in `--tl-border-separator`, Schrift `--tl-text-primary`, Abstand `--tl-space-sm` |
+| Zelle | wie die Spalte: `--tl-surface-base`, Rand `--tl-border-width-sm` in `--tl-border-separator`, Ecke `--tl-radius-md`; Mindesthöhe `--tl-size-control` |
 | Karten-Liste | Abstand und Innenabstand `--tl-space-sm` |
 | Karte | `--tl-surface-layer`, Rand `--tl-border-width-sm` in `--tl-border-separator`, Innenabstand `--tl-space-sm` `--tl-space-md`, rechts die Ecke des Hakens frei (`--tl-space-xs` + `--tl-size-icon-md` + `--tl-space-xs`, immer); Ecke, Hof beim Zeigen, Ring und Haken aus `tl-item` |
 
@@ -96,7 +109,7 @@ rollenden Liste.
 
 ## Konformität
 
-Ein Raster besteht den Vertrag, wenn jede Spalte eine Auswahlliste mit einem Tab-Halt ist, Karten `tl-item` mit
+Ein Raster besteht den Vertrag, wenn jede Zelle (ohne Zeilen jede Spalte) eine Auswahlliste mit einem Tab-Halt ist, Karten `tl-item` mit
 `role="option"` und `aria-selected` sind, Alt+Pfeil denselben `drop` schickt wie das Ziehen, Ziehen und Ablegen allein
 über `data-tl-state` gezeichnet werden, eine Ablehnung `tl-drop-hint` zeigt und im Klassen-Gate keine Klasse ohne
 `tl-`-Präfix bleibt.

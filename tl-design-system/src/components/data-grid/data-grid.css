@@ -79,3 +79,80 @@
 .tl-data-grid__card[role="option"][draggable="true"] {
   cursor: grab;
 }
+
+/* Raster mit Zeilen: tl-data-grid__rows füllt die Wurzel und rollt als Ganzes. Die Spaltenköpfe stehen einmal oben,
+   jede Zeile darunter ist ein Kopf über die ganze Breite und darunter je Spalte eine Zelle. Spaltenköpfe und Zellen
+   einer Zeile sind Raster mit Spalten fester Grenzen (size-12 bis size-13) und gleich breit (max-content, mindestens
+   die Breite des Rollbereichs): so stehen sie übereinander. Die Zellen wachsen mit ihren Karten. */
+.tl-data-grid__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tl-space-md);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.tl-data-grid__rows[hidden] { display: none; }
+
+.tl-data-grid__heads,
+.tl-data-grid__row {
+  flex: none;
+  width: max-content;
+  min-width: 100%;
+}
+
+.tl-data-grid__heads,
+.tl-data-grid__cells {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(var(--tl-size-12), var(--tl-size-13));
+  column-gap: var(--tl-space-md);
+}
+.tl-data-grid__heads[hidden],
+.tl-data-grid__cells[hidden] { display: none; }
+
+.tl-data-grid__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tl-space-sm);
+}
+.tl-data-grid__row[hidden] { display: none; }
+
+/* Über den Zellen ist der Spaltenkopf eine eigene Mulde wie die Spalte ohne Zeilen. */
+.tl-data-grid__heads > .tl-data-grid__header {
+  min-width: 0;
+  background: var(--tl-surface-base);
+  border: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  border-radius: var(--tl-radius-md);
+}
+
+/* Der Zeilenkopf läuft über alle Spalten; die Linie unten trennt ihn von seinen Zellen. */
+.tl-data-grid__row-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--tl-space-sm);
+  padding: var(--tl-space-xs) var(--tl-space-sm);
+  border-bottom: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  color: var(--tl-text-primary);
+}
+.tl-data-grid__row-header[hidden] { display: none; }
+
+/* Die Zelle ist die Mulde der Spalte in ihrer Zeile; auch leer bleibt sie so hoch wie eine Karte, damit sie Ziel
+   eines Ablegens ist. Ihre Karten-Liste rollt nicht, die Zelle wächst mit ihr. */
+.tl-data-grid__cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: var(--tl-size-control);
+  background: var(--tl-surface-base);
+  border: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  border-radius: var(--tl-radius-md);
+}
+.tl-data-grid__cell[hidden] { display: none; }
+
+.tl-data-grid__cell > .tl-data-grid__cards {
+  flex: 1 0 auto;
+  overflow: visible;
+}

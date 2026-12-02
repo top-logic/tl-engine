@@ -34,6 +34,8 @@ import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.ColumnHeader;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Row;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
@@ -75,6 +77,10 @@ public class TestDropReplay extends TestCase {
 	private static final String TODO = "todo";
 
 	private static final String DONE = "done";
+
+	private static final String NOW = "now";
+
+	private static final String LATER = "later";
 
 	/** The number of {@link Screen}s built, to give each one other ids. */
 	private static int _screens;
@@ -127,6 +133,20 @@ public class TestDropReplay extends TestCase {
 			// The window displays the screen.
 			context.getSSEQueue().setRootControl(_root);
 			_root.attach();
+		}
+
+		/** Makes the grid one with rows: two rows of two cells, the card in the first one. */
+		void showRows() {
+			ReactContext context = _grid.getReactContext();
+			_grid.setRows(List.of(new ColumnHeader(TODO, "To do"), new ColumnHeader(DONE, "Done")), List.of(
+				new Row(NOW, "Now", List.of(
+					List.of(new ReactDataGridControl.Card("c1", new ReactTextControl(context, "c1"))), List.of())),
+				new Row(LATER, "Later", List.of(List.of(), List.of()))));
+		}
+
+		/** The client key of the cell in the given row and column of a grid with rows. */
+		String cellKey(int row, int column) {
+			return _grid.objectIdentities().idOf(new DropCell(column == 0 ? TODO : DONE, row == 0 ? NOW : LATER));
 		}
 
 		/** The arguments of a drop of the row of the given object, as the browser sends them. */
@@ -196,6 +216,28 @@ public class TestDropReplay extends TestCase {
 		DropEvent event = fresh._ontoColumn.applied().get(0);
 		assertEquals(List.of("r1"), event.objects());
 		assertEquals(new DropLocation.Onto(new DropCell(DONE, null)), event.location());
+	}
+
+	/**
+	 * A drop on a cell of a grid with rows names the cell by the key of its column value and its row
+	 * value, and replays in a fresh session, whose cells have other ids, onto the same cell.
+	 */
+	public void testDropOnAGridCellReplays() {
+		Screen recording = new Screen(List.of("r1", "r2"));
+		recording.showRows();
+		DropArguments recorded = DropRecording.record(recording._root, recording._grid,
+			recording.dropOf("r1", recording.cellKey(1, 1), DropZone.NONE));
+		assertEquals(ScriptingModelKey.toJson(null, List.of(DONE, LATER)), recorded.getTargetKey());
+
+		Screen fresh = new Screen(List.of("r1", "r2"));
+		fresh.showRows();
+		assertFalse("The fresh session has other cell ids.", fresh.cellKey(1, 1).equals(recording.cellKey(1, 1)));
+		assertNull("The replay applies the drop.", DropRecording.replay(fresh._root, recorded));
+
+		assertEquals(1, fresh._ontoColumn.applied().size());
+		DropEvent event = fresh._ontoColumn.applied().get(0);
+		assertEquals(List.of("r1"), event.objects());
+		assertEquals(new DropLocation.Onto(new DropCell(DONE, LATER)), event.location());
 	}
 
 	/**

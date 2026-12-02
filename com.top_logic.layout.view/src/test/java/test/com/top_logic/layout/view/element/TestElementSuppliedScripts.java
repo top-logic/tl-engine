@@ -216,8 +216,8 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 				+ "</data-grid>");
 		assertScope(List.of("f", "card"), grid, DataGridElement.Config.COLUMN);
 		assertScope(List.of("f", "lane"), grid, DataGridElement.Config.COLUMN_LABEL);
-		assertScope(List.of("f", "lane", DataGridElement.Config.OBJECTS_VARIABLE), grid,
-			DataGridElement.Config.ON_REORDER);
+		assertScope(List.of("f", "lane", DataGridElement.Config.DEFAULT_ROW_AS, DataGridElement.Config.OBJECTS_VARIABLE),
+			grid, DataGridElement.Config.ON_REORDER);
 
 		ReactDataGridControl control =
 			(ReactDataGridControl) instantiate(grid).createControl(_context);
@@ -230,11 +230,61 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 
 		try {
 			InputScript.compile(grid, DataGridElement.Config.ON_REORDER)
-				.execute("f", "fx", List.of("x", "x"));
+				.execute("f", "fx", null, List.of("x", "x"));
 			fail("The reorder function throws.");
 		} catch (TopLogicException ex) {
 			assertTrue(ex.getMessage(), String.valueOf(ex.getMessage()).contains("fx:2:f"));
 		}
+	}
+
+	/**
+	 * Tests that the scripts of a data grid with rows see its inputs, the object by the name the
+	 * grid gives it, and the row value by the name given with {@value DataGridElement.Config#ROW_AS}.
+	 */
+	public void testDataGridWithRows() throws Exception {
+		DataGridElement.Config grid = (DataGridElement.Config) parse(DATA_GRID,
+			"<data-grid inputs='factor as f' element-as='card' column-as='lane' row-as='swimlane'"
+				+ " columns=\"['x', 'y']\" rows=\"[$f + '1', $f + '2']\" items=\"['a1', 'b2', 'c1', 'd3']\""
+				+ " column=\"if($card == 'b2', 'y', 'x')\" row=\"$f + $card.subString(1)\""
+				+ " row-label=\"$swimlane + '!' + $f\""
+				+ " on-reorder=\"throw($lane + ':' + $swimlane + ':' + $objects.size() + ':' + $f)\">"
+				+ "<card><text input='element'/></card>"
+				+ "</data-grid>");
+		assertScope(List.of("f", "card"), grid, DataGridElement.Config.ROW);
+		assertScope(List.of("f", "swimlane"), grid, DataGridElement.Config.ROW_LABEL);
+		assertScope(List.of("f", "lane", "swimlane", DataGridElement.Config.OBJECTS_VARIABLE), grid,
+			DataGridElement.Config.ON_REORDER);
+
+		ReactDataGridControl control =
+			(ReactDataGridControl) instantiate(grid).createControl(_context);
+		List<Map<String, Object>> rows = rows(control);
+		assertEquals(2, rows.size());
+		assertEquals("f1!f", rows.get(0).get(ReactDataGridControl.ROW_LABEL));
+		assertEquals("The object of an unknown row is not displayed.", 2,
+			((Number) rows.get(0).get(ReactDataGridControl.ROW_COUNT)).intValue());
+		assertEquals("f2!f", rows.get(1).get(ReactDataGridControl.ROW_LABEL));
+		assertEquals(1, ((Number) rows.get(1).get(ReactDataGridControl.ROW_COUNT)).intValue());
+
+		try {
+			InputScript.compile(grid, DataGridElement.Config.ON_REORDER)
+				.execute("f", "x", "f1", List.of("a1", "c1"));
+			fail("The reorder function throws.");
+		} catch (TopLogicException ex) {
+			assertTrue(ex.getMessage(), String.valueOf(ex.getMessage()).contains("x:f1:2:f"));
+		}
+	}
+
+	/**
+	 * Tests that a data grid with rows but without a row function is a configuration error.
+	 */
+	public void testDataGridRowsNeedRow() throws Exception {
+		DataGridElement.Config grid = (DataGridElement.Config) parse(DATA_GRID,
+			"<data-grid columns=\"['x']\" rows=\"['r']\" items=\"[]\" column=\"'x'\">"
+				+ "<card><text input='element'/></card>"
+				+ "</data-grid>");
+		BufferingProtocol log = new BufferingProtocol();
+		new DefaultInstantiationContext(log).getInstance(grid);
+		assertTrue("Rows without a row function must be refused.", log.hasErrors());
 	}
 
 	/**
@@ -294,6 +344,16 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 			"<calendar inputs='factor as start' objects='[]'><event><start>null</start></event>"
 				+ "<on-create>$start</on-create></calendar>",
 			"factor as start");
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Map<String, Object>> rows(ReactDataGridControl control) {
+		try {
+			Map<String, Object> state = (Map<String, Object>) JSON.fromString(control.stateAsJSON());
+			return (List<Map<String, Object>>) state.get(ReactDataGridControl.ROWS);
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError(ex);
+		}
 	}
 
 	@SuppressWarnings("unchecked")

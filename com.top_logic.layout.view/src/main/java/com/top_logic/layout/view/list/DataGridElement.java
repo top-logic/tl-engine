@@ -63,17 +63,22 @@ import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
 
 /**
- * Declarative {@link UIElement} displaying objects as cards in the columns of a grid (the
- * {@code <data-grid>} tag) - e.g. tickets in the columns of their status.
+ * Declarative {@link UIElement} displaying objects as cards in the cells of a grid of columns and,
+ * optionally, rows (the {@code <data-grid>} tag) - e.g. tickets in the columns of their status and
+ * the rows of their category. A grid without rows is a Kanban board.
  *
  * <p>
  * The grid is model-agnostic: it is bound to any number of {@link Config#getInputs() inputs} and
  * computes from their values the {@link Config#getColumns() column values} - enumeration
- * classifiers, or arbitrary objects - and the {@link Config#getItems() displayed objects}. Each
- * object is placed in the column its {@link Config#getColumn() column function} computes, in the
- * order the objects are computed; an object whose column value is none of the columns is not
- * displayed. A column's header shows its {@link Config#getColumnLabel() label} and the number of
- * cards in it.
+ * classifiers, or arbitrary objects -, optionally the {@link Config#getRows() row values}, and the
+ * {@link Config#getItems() displayed objects}. Each object is placed in the cell of the column its
+ * {@link Config#getColumn() column function} computes and of the row its {@link Config#getRow() row
+ * function} computes, in the order the objects are computed; an object whose column value or row
+ * value is none of the columns or rows is not displayed. A column's header shows its
+ * {@link Config#getColumnLabel() label} and the number of cards in it, a row's header its
+ * {@link Config#getRowLabel() label} and the number of cards in it. Without rows, the grid has a
+ * single row without a header. Columns and rows without cards are left out with
+ * {@link Config#getHideEmptyColumns()} and {@link Config#getHideEmptyRows()}.
  * </p>
  *
  * <p>
@@ -97,6 +102,18 @@ import com.top_logic.table.SelectionMode;
  * </pre>
  *
  * <p>
+ * With rows, e.g. one per category of the tickets:
+ * </p>
+ *
+ * <pre>
+ * &lt;data-grid ...
+ *   rows="all(`demo.tickets:Ticket`).map(t -&gt; $t.get(`demo.tickets:Ticket#category`)).filter(c -&gt; $c != null).toSet().sort()"
+ *   row="$element.get(`demo.tickets:Ticket#category`)"
+ *   hide-empty-columns="true"
+ * &gt;
+ * </pre>
+ *
+ * <p>
  * Clicking a card writes its object to the {@link Config#getSelection() selection channel}; the card
  * of the object that channel holds is highlighted, whoever wrote it. In the
  * {@link Config#getSelectionMode() selection mode} {@link SelectionMode#MULTI}, several cards are
@@ -105,19 +122,19 @@ import com.top_logic.table.SelectionMode;
  *
  * <p>
  * The grid follows the model: changes to an input, to displayed objects (e.g. the attribute their
- * column is computed from), or to objects of the {@link Config#getObservedTypes() observed types}
- * re-distribute the objects; a card of an object that stays on the grid keeps its controls, also
- * when it moves to another column.
+ * column or row is computed from), or to objects of the {@link Config#getObservedTypes() observed
+ * types} re-distribute the objects; a card of an object that stays on the grid keeps its controls,
+ * also when it moves to another cell.
  * </p>
  *
  * <p>
  * With a {@link Config#getDrag() drag}, cards are dragged like the rows of a table - onto another
- * column, or onto any display accepting the drag's kind. Each column is a drop target for the
- * {@link Config#getDrops() drops}: a drop is made onto the cell of the column, whose value the drop
- * refers to as its column value - an argument of its actions, published on its
- * {@value DropConfig#COLUMN_CHANNEL}. An {@link Config#getOnReorder() reorder function} keeps the
- * order within the columns: a drop within a column runs it alone, and after a drop on another
- * column has run its action chain, it runs with the new order of that column.
+ * cell, or onto any display accepting the drag's kind. Each cell is a drop target for the
+ * {@link Config#getDrops() drops}: a drop onto a cell refers to its column value and its row value
+ * - arguments of its actions, published on its {@value DropConfig#COLUMN_CHANNEL} and
+ * {@value DropConfig#ROW_CHANNEL}. A {@link Config#getOnReorder() reorder function} keeps the
+ * order within the cells: a drop within a cell runs it alone, and after a drop on another cell has
+ * run its action chain, it runs with the new order of that cell.
  * </p>
  *
  * <pre>
@@ -159,6 +176,27 @@ public class DataGridElement implements UIElement {
 		/** Configuration name for {@link #getColumnLabel()}. */
 		String COLUMN_LABEL = "column-label";
 
+		/** Configuration name for {@link #getRows()}. */
+		String ROWS = "rows";
+
+		/** Configuration name for {@link #getRow()}. */
+		String ROW = "row";
+
+		/** Configuration name for {@link #getRowLabel()}. */
+		String ROW_LABEL = "row-label";
+
+		/** Configuration name for {@link #getRowAs()}. */
+		String ROW_AS = "row-as";
+
+		/** Name of the variable holding the row value when no other name is given. */
+		String DEFAULT_ROW_AS = "row";
+
+		/** Configuration name for {@link #getHideEmptyRows()}. */
+		String HIDE_EMPTY_ROWS = "hide-empty-rows";
+
+		/** Configuration name for {@link #getHideEmptyColumns()}. */
+		String HIDE_EMPTY_COLUMNS = "hide-empty-columns";
+
 		/** Configuration name for {@link #getObservedTypes()}. */
 		String OBSERVED_TYPES = "observed-types";
 
@@ -189,7 +227,7 @@ public class DataGridElement implements UIElement {
 		/** Name of the variable holding the column value when no other name is given. */
 		String DEFAULT_COLUMN_AS = "column";
 
-		/** Name of the variable holding the objects of a column in their new order. */
+		/** Name of the variable holding the objects of a cell in their new order. */
 		String OBJECTS_VARIABLE = "objects";
 
 		@Override
@@ -265,8 +303,8 @@ public class DataGridElement implements UIElement {
 		Expr getColumnLabel();
 
 		/**
-		 * The name of the variable holding the column value in the scripts evaluated for a column:
-		 * the {@link #getColumnLabel() column label} and the {@link #getOnReorder() reorder
+		 * The name of the variable holding the column value in the scripts evaluated for a column or
+		 * a cell: the {@link #getColumnLabel() column label} and the {@link #getOnReorder() reorder
 		 * function}.
 		 *
 		 * <p>
@@ -277,6 +315,85 @@ public class DataGridElement implements UIElement {
 		@Name(COLUMN_AS)
 		@Nullable
 		String getColumnAs();
+
+		/**
+		 * TL-Script expression computing the row values from the values of the inputs.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names. One row is displayed per value, in the order
+		 * computed, with a header above its cells. Unset, the grid has a single row without a
+		 * header - a Kanban board. With rows, the {@link #getRow() row function} is mandatory.
+		 * </p>
+		 */
+		@Name(ROWS)
+		@ScriptContextVariables(InputScript.Variables.class)
+		Expr getRows();
+
+		/**
+		 * TL-Script expression computing the row value of a displayed object, in a grid with
+		 * {@link #getRows() rows}.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names, and the object as the variable
+		 * {@value ElementAsConfig#DEFAULT_ELEMENT_AS}, or by the name given with
+		 * {@value ElementAsConfig#ELEMENT_AS}:
+		 * </p>
+		 *
+		 * <pre>
+		 * $element.get(`my:Ticket#category`)
+		 * </pre>
+		 *
+		 * <p>
+		 * An object whose row value is none of the {@link #getRows() rows} is not displayed.
+		 * </p>
+		 */
+		@Name(ROW)
+		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
+		@ScriptContextVariables(InputScript.Variables.class)
+		Expr getRow();
+
+		/**
+		 * TL-Script expression computing the label of a row's header.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names, and the row value as the variable
+		 * {@value #DEFAULT_ROW_AS}, or by the name given with {@value #ROW_AS}. Without it, a row is
+		 * labeled with the label of its row value.
+		 * </p>
+		 */
+		@Name(ROW_LABEL)
+		@Supplies(value = DEFAULT_ROW_AS, renamedBy = ROW_AS)
+		@ScriptContextVariables(InputScript.Variables.class)
+		Expr getRowLabel();
+
+		/**
+		 * The name of the variable holding the row value in the scripts evaluated for a row or a
+		 * cell: the {@link #getRowLabel() row label} and the {@link #getOnReorder() reorder
+		 * function}.
+		 *
+		 * <p>
+		 * Unset, the variable is named {@value #DEFAULT_ROW_AS}. An input of the same name is a
+		 * configuration error and is renamed with <code>as</code>.
+		 * </p>
+		 */
+		@Name(ROW_AS)
+		@Nullable
+		String getRowAs();
+
+		/**
+		 * Whether a row without any card is left out.
+		 */
+		@Name(HIDE_EMPTY_ROWS)
+		boolean getHideEmptyRows();
+
+		/**
+		 * Whether a column without any card is left out.
+		 */
+		@Name(HIDE_EMPTY_COLUMNS)
+		boolean getHideEmptyColumns();
 
 		/**
 		 * Types whose object changes (create / update / delete) re-distribute the objects of the
@@ -355,7 +472,7 @@ public class DataGridElement implements UIElement {
 		List<UIElement.Config> getCard();
 
 		/**
-		 * Makes the cards of this grid draggable, so they can be dropped on another column or on a
+		 * Makes the cards of this grid draggable, so they can be dropped on another cell or on a
 		 * display that accepts the drag's kind.
 		 *
 		 * <p>
@@ -366,20 +483,21 @@ public class DataGridElement implements UIElement {
 		DataGridDragConfig getDrag();
 
 		/**
-		 * What the columns of this grid accept a drop of, and what is done with the dropped
+		 * What the cells of this grid accept a drop of, and what is done with the dropped
 		 * objects.
 		 *
 		 * <p>
-		 * A drop is made onto the cell of a column. It refers to the column value - the argument
+		 * A drop is made onto a cell. It refers to the cell's column value - the argument
 		 * {@value DropArguments#COLUMN} of its actions, or the one named by
 		 * {@value DropConfig#COLUMN_AS}, written to the channel {@value DropConfig#COLUMN_CHANNEL}
-		 * before its actions run - and to the row value ({@value DropArguments#ROW},
-		 * {@value DropConfig#ROW_AS}, {@value DropConfig#ROW_CHANNEL}), which is {@code null}. A drop
-		 * onto a cell has no target item: declaring {@value DropConfig#TARGET_CHANNEL},
-		 * {@value DropConfig#TARGET_AS} or {@value DropConfig#TARGET_EXECUTABILITY} is a
-		 * configuration error. A drop of objects that the column already displays is
-		 * no drop of this kind; it is applied by the {@link #getOnReorder() reorder function} alone.
-		 * Empty (default) leaves the columns accepting no drop from elsewhere.
+		 * before its actions run - and to its row value ({@value DropArguments#ROW},
+		 * {@value DropConfig#ROW_AS}, {@value DropConfig#ROW_CHANNEL}), which is {@code null} in a
+		 * grid without {@link #getRows() rows}. A drop onto a cell has no target item: declaring
+		 * {@value DropConfig#TARGET_CHANNEL}, {@value DropConfig#TARGET_AS} or
+		 * {@value DropConfig#TARGET_EXECUTABILITY} is a configuration error. A drop of objects that
+		 * the cell already displays is no drop of this kind; it is applied by the
+		 * {@link #getOnReorder() reorder function} alone. Empty (default) leaves the cells accepting
+		 * no drop from elsewhere.
 		 * </p>
 		 */
 		@Name(DROPS)
@@ -401,15 +519,16 @@ public class DataGridElement implements UIElement {
 		}
 
 		/**
-		 * TL-Script expression giving a column a new order on a drop, run in a transaction.
+		 * TL-Script expression giving a cell a new order on a drop, run in a transaction.
 		 *
 		 * <p>
 		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
-		 * their channels, or by their {@code as} names, the column value as the variable
-		 * {@value #DEFAULT_COLUMN_AS} (or by the name given with {@value #COLUMN_AS}), and the
-		 * objects of that column in their new order as the variable {@value #OBJECTS_VARIABLE} -
-		 * those the column displayed when the drop was made, with the dropped objects placed where
-		 * they were dropped. It typically numbers the objects in an attribute that the
+		 * their channels, or by their {@code as} names, the column value of the cell as the variable
+		 * {@value #DEFAULT_COLUMN_AS} (or by the name given with {@value #COLUMN_AS}), its row value
+		 * as the variable {@value #DEFAULT_ROW_AS} (or by the name given with {@value #ROW_AS};
+		 * {@code null} in a grid without {@link #getRows() rows}), and the objects of that cell in
+		 * their new order as the variable {@value #OBJECTS_VARIABLE} - those the cell displayed when
+		 * the drop was made, with the dropped objects placed where they were dropped. It typically numbers the objects in an attribute that the
 		 * {@link #getItems() items} are sorted by:
 		 * </p>
 		 *
@@ -418,14 +537,15 @@ public class DataGridElement implements UIElement {
 		 * </pre>
 		 *
 		 * <p>
-		 * A drop within a column runs this function alone. A drop on another column runs the action
-		 * chain of the matching {@link #getDrops() drop} first, and this function once the chain has
-		 * run to its end - not after a chain that was aborted. Without the function, a drop within a
-		 * column is not accepted.
+		 * A drop within a cell runs this function alone. A drop on another cell runs the action
+		 * chain of the matching {@link #getDrops() drop} first, and this function - for the cell the
+		 * objects were dropped on - once the chain has run to its end, not after a chain that was
+		 * aborted. Without the function, a drop within a cell is not accepted.
 		 * </p>
 		 */
 		@Name(ON_REORDER)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
+		@Supplies(value = DEFAULT_ROW_AS, renamedBy = ROW_AS)
 		@Supplies(OBJECTS_VARIABLE)
 		@ScriptContextVariables(InputScript.Variables.class)
 		Expr getOnReorder();
@@ -440,6 +560,12 @@ public class DataGridElement implements UIElement {
 	private final QueryExecutor _columnExecutor;
 
 	private final QueryExecutor _columnLabelExecutor;
+
+	private final QueryExecutor _rowsExecutor;
+
+	private final QueryExecutor _rowExecutor;
+
+	private final QueryExecutor _rowLabelExecutor;
 
 	private final List<UIElement> _cardContent;
 
@@ -458,6 +584,14 @@ public class DataGridElement implements UIElement {
 		_itemsExecutor = InputScript.compile(config, Config.ITEMS);
 		_columnExecutor = InputScript.compile(config, Config.COLUMN);
 		_columnLabelExecutor = InputScript.compile(config, Config.COLUMN_LABEL);
+		_rowsExecutor = InputScript.compile(config, Config.ROWS);
+		_rowExecutor = InputScript.compile(config, Config.ROW);
+		_rowLabelExecutor = InputScript.compile(config, Config.ROW_LABEL);
+		if ((_rowsExecutor == null) != (_rowExecutor == null)) {
+			context.error("A <" + TAG_NAME + "> with '" + Config.ROWS + "' needs '" + Config.ROW
+				+ "' and vice versa: '" + Config.ROWS + "' computes the rows, '" + Config.ROW
+				+ "' the row of an object.");
+		}
 		_cardContent = config.getCard().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
@@ -477,11 +611,17 @@ public class DataGridElement implements UIElement {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _config.getInputs());
 
 		QueryExecutor columnExecutor = _columnExecutor;
+		QueryExecutor rowExecutor = _rowExecutor;
+		boolean hasRows = _rowsExecutor != null && rowExecutor != null;
 		DataGridCards cards = new DataGridCards(context, _cardContent, _config.getElementChannel(),
-			item -> columnExecutor.execute(arguments(inputs, item)), column -> columnLabel(inputs, column));
+			item -> columnExecutor.execute(arguments(inputs, item)),
+			column -> label(_columnLabelExecutor, inputs, column),
+			hasRows ? item -> rowExecutor.execute(arguments(inputs, item)) : null,
+			hasRows ? row -> label(_rowLabelExecutor, inputs, row) : null);
+		cards.setHideEmpty(_config.getHideEmptyRows(), _config.getHideEmptyColumns());
 
 		List<Object> initialItems = toList(_itemsExecutor, ChannelInputs.arguments(inputs));
-		cards.show(toList(_columnsExecutor, ChannelInputs.arguments(inputs)), initialItems);
+		show(cards, inputs, initialItems);
 
 		cards.grid().setSelectionMode(_config.getSelectionMode());
 		ChannelRef selection = _config.getSelection();
@@ -490,13 +630,12 @@ public class DataGridElement implements UIElement {
 		}
 
 		QueryExecutor itemsExecutor = _itemsExecutor;
-		QueryExecutor columnsExecutor = _columnsExecutor;
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(
 			initialItems,
 			args -> toList(itemsExecutor, args),
 			ObservedTypes.resolve(_config.getObservedTypes()),
 			inputs,
-			items -> cards.show(toList(columnsExecutor, ChannelInputs.arguments(inputs)), items));
+			items -> show(cards, inputs, items));
 
 		ReactDataGridControl grid = cards.grid();
 		grid.setCssClass(_config.getCssClass());
@@ -508,8 +647,8 @@ public class DataGridElement implements UIElement {
 		}
 		QueryExecutor onReorder = _onReorder;
 		if (onReorder != null) {
-			grid.setReorder(
-				(column, objects) -> inTransaction(() -> onReorder.execute(arguments(inputs, column, objects))));
+			grid.setReorder((column, row, objects) -> inTransaction(
+				() -> onReorder.execute(arguments(inputs, column, row, objects))));
 		}
 		// Observe the model only while the grid is displayed.
 		grid.addAttachListener(() -> observer.attach(context.getModelScope()));
@@ -563,11 +702,25 @@ public class DataGridElement implements UIElement {
 	}
 
 	/**
-	 * The label of a column's header.
+	 * Distributes the given objects into the columns and rows the current values of the inputs
+	 * compute.
 	 */
-	private String columnLabel(List<ViewChannel> inputs, Object column) {
-		Object label =
-			_columnLabelExecutor == null ? column : _columnLabelExecutor.execute(arguments(inputs, column));
+	private void show(DataGridCards cards, List<ViewChannel> inputs, List<Object> items) {
+		Object[] inputValues = ChannelInputs.arguments(inputs);
+		List<Object> rows = _rowsExecutor == null ? null : toList(_rowsExecutor, inputValues);
+		cards.show(toList(_columnsExecutor, inputValues), rows, items);
+	}
+
+	/**
+	 * The label of the header of a column or a row.
+	 *
+	 * @param labelExecutor
+	 *        The label function of the header, {@code null} for the label of the value.
+	 * @param value
+	 *        The column or row value.
+	 */
+	private static String label(QueryExecutor labelExecutor, List<ViewChannel> inputs, Object value) {
+		Object label = labelExecutor == null ? value : labelExecutor.execute(arguments(inputs, value));
 		if (label instanceof String text) {
 			return text;
 		}

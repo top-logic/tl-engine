@@ -714,6 +714,31 @@
 							roles="demo.react.Administrator"
 						/>
 					</singleton>
+					<!-- Composition parts decided by the object holding them. -->
+					<class name="demo.dnd:Node">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.process:Rejection">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.react:DemoPart">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.constraints:ConstraintTestItem">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.flowchart:FlowNode">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.flowchart:Location">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.flowchart:Part">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.flowchart:Usage">
+						<access-parent><container/></access-parent>
+					</class>
 				</security-config>
 			</instance>
 		</config>

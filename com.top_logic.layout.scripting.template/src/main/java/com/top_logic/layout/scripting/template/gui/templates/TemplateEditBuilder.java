@@ -11,6 +11,7 @@ import java.util.List;
 import org.xml.sax.SAXException;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.dob.MOAttribute;
@@ -75,7 +76,7 @@ public class TemplateEditBuilder extends AbstractTemplateFormBuilder<Object> {
 			formModel.setContent(template.getContent(config().getXMLDisplay()));
 		} catch (IOException | SAXException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_TEMPLATE_LOADING_FAILED__NAME_ERROR.fill(
-				templateResource.getName(), ex.getMessage()), ex);
+				templateResource.getName(), ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

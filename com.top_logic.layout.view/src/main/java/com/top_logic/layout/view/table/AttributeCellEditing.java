@@ -17,7 +17,7 @@ import com.top_logic.layout.view.form.CompositionCellModel;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FieldControlService;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -120,13 +120,13 @@ public class AttributeCellEditing implements CellEditing {
 	}
 
 	@Override
-	public BoundFieldModel createModel(Object row, FormControl form, EditLevel level) {
+	public BoundFieldModel createModel(Object row, RowSetOwner owner, EditLevel level) {
 		TLObject object = (TLObject) row;
 		TLStructuredTypePart part = part(row);
 		if (AttributeOptions.isComposition(part)) {
-			return new CompositionCellModel(object, part, form, level, canChange(object, part));
+			return new CompositionCellModel(object, part, owner, level, canChange(object, part));
 		}
-		return FieldControlService.getInstance().createModel(object, part, form);
+		return FieldControlService.getInstance().createModel(object, part, owner == null ? null : owner.form());
 	}
 
 	/**

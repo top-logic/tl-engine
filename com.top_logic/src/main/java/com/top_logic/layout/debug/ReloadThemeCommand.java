@@ -11,6 +11,7 @@ import java.util.Map;
 
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.ReloadableManager;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -61,7 +62,7 @@ public class ReloadThemeCommand extends AbstractCommandHandler {
 		} catch (RestartException ex) {
 			Logger.warn("Restart of theme factory failed.", ex, ReloadThemeCommand.class);
 			return HandlerResult.error(
-				I18NConstants.RESTART_OF_THEME_FACTORY_FAILED__PROBLEM.fill(ex.getMessage()));
+				I18NConstants.RESTART_OF_THEME_FACTORY_FAILED__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
 		}
 
 		// Force reload.

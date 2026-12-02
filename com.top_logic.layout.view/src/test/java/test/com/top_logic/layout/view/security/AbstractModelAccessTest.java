@@ -80,9 +80,8 @@ import com.top_logic.util.error.TopLogicException;
  * its {@value #NAME}. The {@value #VIEWER} of a project referencing a category in {@value #CATEGORY_REF}
  * holds {@value #ROLE_VIEWER} on the category, which grants Discover only.</li>
  * <li>{@value #MILESTONE}: the type of the composition {@value #MILESTONES} of a project,
- * {@value #NOTE}: the type of the composition {@value #NOTES} of a category. Neither is configured,
- * so both are decided by their container, the access parent a composition part gets by
- * default. Further compositions of milestones of a project carry display annotations:
+ * {@value #NOTE}: the type of the composition {@value #NOTES} of a category. Both are decided by
+ * their container, configured as their access parent. Further compositions of milestones of a project carry display annotations:
  * <code>hiddenMilestones</code> is hidden, <code>fixedMilestones</code> read-only,
  * <code>laterMilestones</code> hidden on creation, and <code>approvedMilestones</code> is hidden by
  * a dynamic visibility while the project is not {@value #APPROVED}.</li>

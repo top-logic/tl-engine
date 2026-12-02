@@ -25,6 +25,7 @@ import com.azure.identity.ManagedIdentityCredentialBuilder;
 
 import reactor.core.publisher.Mono;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
@@ -344,7 +345,7 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 		if (outcome == null) {
 			// No request has been sent, the library itself refused the request.
 			return new I18NRuntimeException(
-				I18NConstants.ERROR_TOKEN_UNAVAILABLE__RESOURCE_DETAIL.fill(resource, ex.getMessage()), ex);
+				I18NConstants.ERROR_TOKEN_UNAVAILABLE__RESOURCE_DETAIL.fill(resource, ExceptionUtil.reasonKey(ex)), ex);
 		}
 		if (outcome.getFailure() != null) {
 			return new I18NRuntimeException(

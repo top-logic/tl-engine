@@ -6,7 +6,6 @@
 package com.top_logic.ai.mcp.server;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -16,19 +15,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
-
-import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
-import org.eclipse.jetty.ee11.servlet.ServletHolder;
-import org.eclipse.jetty.server.Server;
-import org.eclipse.jetty.server.ServerConnector;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 
@@ -46,16 +37,8 @@ import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.modern.McpException;
 import io.modelcontextprotocol.modern.McpHttp;
 import io.modelcontextprotocol.modern.McpSchema;
-import io.modelcontextprotocol.modern.client.McpClient;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
-import io.modelcontextprotocol.modern.client.transport.HttpClientMcpTransport;
-import io.modelcontextprotocol.modern.client.transport.McpHttpRequestCustomizer;
 import io.modelcontextprotocol.modern.client.transport.McpHttpStatusException;
-import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
-import io.modelcontextprotocol.modern.server.McpServer;
-import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
-import io.modelcontextprotocol.server.McpSyncServer;
-import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
 import io.modelcontextprotocol.spec.ProtocolVersions;
 
 /**
@@ -63,19 +46,14 @@ import io.modelcontextprotocol.spec.ProtocolVersions;
  * sees of a configured {@link MCPServerService}, spoken by the SDK's own client over HTTP.
  *
  * <p>
- * Both servers of the endpoint are built by the factories the service starts with
- * ({@link MCPServerService#createServer}, {@link MCPServerService#createStatelessServer}, their
- * transports, and the adapters of one {@link McpPublication}), and they are served under one URL
- * that dispatches by {@link MCPTransportServlet#isStatelessRequest(HttpServletRequest)}, as the
- * servlet of the endpoint does. Authentication is not part of this: the definitions published here
+ * Both servers of the endpoint are built from one {@link McpPublication} and served under one URL,
+ * see {@link McpTestEndpoint}. Authentication is not part of this: the definitions published here
  * ignore their caller. That the caller the authentication filter resolved reaches the handlers of
  * both revisions is asserted against real accounts in {@code tl-ai-demo}'s
  * {@code SecDemoMcpStatelessEndpointTest}.
  * </p>
  */
 public class TestMcpStatelessServer extends TestCase {
-
-	private static final String CONTEXT = "/app";
 
 	private static final String INSTRUCTIONS = "Use echo to repeat a word.";
 
@@ -86,21 +64,6 @@ public class TestMcpStatelessServer extends TestCase {
 	private static final String ALLOWED_ORIGIN = "https://app.example.com";
 
 	private static final String FOREIGN_ORIGIN = "https://evil.example.org";
-
-	/** The header a browser names its origin in. */
-	private static final String ORIGIN_HEADER = "Origin";
-
-	/** The JSON-RPC version field of a message. */
-	private static final String JSONRPC_FIELD = "jsonrpc";
-
-	/** The id field of a JSON-RPC request. */
-	private static final String ID_FIELD = "id";
-
-	/** The method field of a JSON-RPC request. */
-	private static final String METHOD_FIELD = "method";
-
-	/** The parameters field of a JSON-RPC request. */
-	private static final String PARAMS_FIELD = "params";
 
 	/** The parameter of {@code initialize} naming the protocol version. */
 	private static final String PROTOCOL_VERSION_FIELD = "protocolVersion";
@@ -145,13 +108,7 @@ public class TestMcpStatelessServer extends TestCase {
 
 	private static final List<String> THING_NAMES = List.of("alpha", "alpine", "beta");
 
-	private Server _jetty;
-
-	private McpSyncServer _sessionServer;
-
-	private HttpServletMcpTransport _statelessTransport;
-
-	private String _endpoint;
+	private McpTestEndpoint _endpoint;
 
 	/**
 	 * The service's configuration is polymorphic, so creating one needs the type index.
@@ -170,39 +127,14 @@ public class TestMcpStatelessServer extends TestCase {
 		set(config, MCPServerService.Config.INSTRUCTIONS, INSTRUCTIONS);
 		set(config, MCPServerService.Config.ALLOWED_ORIGINS, List.of(ALLOWED_ORIGIN));
 
-		McpPublication publication = publication();
-
-		HttpServletStreamableServerTransportProvider sessionTransport = MCPServerService.createTransport(config);
-		var sessionBuilder = MCPServerService.createServer(sessionTransport, config);
-		McpSessionServerAdapter.install(publication, sessionBuilder);
-		_sessionServer = sessionBuilder.build();
-
-		McpServer statelessServer =
-			McpStatelessServerAdapter.install(publication, MCPServerService.createStatelessServer(config)).build();
-		_statelessTransport = MCPServerService.createStatelessTransport(statelessServer, config);
-
-		_jetty = new Server();
-		ServerConnector connector = new ServerConnector(_jetty);
-		connector.setHost(InetAddress.getLoopbackAddress().getHostAddress());
-		connector.setPort(0);
-		_jetty.addConnector(connector);
-		ServletContextHandler context = new ServletContextHandler(CONTEXT);
-		ServletHolder endpoint = new ServletHolder(new Endpoint(sessionTransport, _statelessTransport));
-		endpoint.setAsyncSupported(true);
-		context.addServlet(endpoint, MCPServerService.MCP_ENDPOINT + "/*");
-		_jetty.setHandler(context);
-		_jetty.start();
-
-		_endpoint = "http://" + connector.getHost() + ":" + connector.getLocalPort() + CONTEXT
-			+ MCPServerService.MCP_ENDPOINT;
+		_endpoint = McpTestEndpoint.start(config,
+			publication().setInstructions(MCPServerService.instructions(config)));
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		try {
-			_statelessTransport.destroy();
-			_sessionServer.close();
-			_jetty.stop();
+			_endpoint.close();
 		} finally {
 			super.tearDown();
 		}
@@ -311,15 +243,15 @@ public class TestMcpStatelessServer extends TestCase {
 	 */
 	private int initializeStatus(String origin) throws IOException, InterruptedException {
 		String initialize = McpJsonDefaults.getMapper().writeValueAsString(Map.of(
-			JSONRPC_FIELD, io.modelcontextprotocol.spec.McpSchema.JSONRPC_VERSION,
-			ID_FIELD, 1,
-			METHOD_FIELD, io.modelcontextprotocol.spec.McpSchema.METHOD_INITIALIZE,
-			PARAMS_FIELD, Map.of(
+			McpTestEndpoint.JSONRPC_FIELD, io.modelcontextprotocol.spec.McpSchema.JSONRPC_VERSION,
+			McpTestEndpoint.ID_FIELD, 1,
+			McpTestEndpoint.METHOD_FIELD, io.modelcontextprotocol.spec.McpSchema.METHOD_INITIALIZE,
+			McpTestEndpoint.PARAMS_FIELD, Map.of(
 				PROTOCOL_VERSION_FIELD, ProtocolVersions.MCP_2025_11_25,
 				CAPABILITIES_FIELD, Map.of(),
 				CLIENT_INFO_FIELD, Map.of(NAME_FIELD, "test", VERSION_FIELD, "1"))));
-		HttpRequest request = HttpRequest.newBuilder(URI.create(_endpoint))
-			.header(ORIGIN_HEADER, origin)
+		HttpRequest request = HttpRequest.newBuilder(URI.create(_endpoint.endpoint()))
+			.header(McpTestEndpoint.ORIGIN_HEADER, origin)
 			.header(McpHttp.Headers.CONTENT_TYPE, McpHttp.MediaTypes.APPLICATION_JSON)
 			.header(McpHttp.Headers.ACCEPT,
 				McpHttp.MediaTypes.APPLICATION_JSON + ", " + McpHttp.MediaTypes.TEXT_EVENT_STREAM)
@@ -357,20 +289,11 @@ public class TestMcpStatelessServer extends TestCase {
 	}
 
 	private <T> T withClient(String origin, java.util.function.Function<McpSyncClient, T> call) {
-		HttpClientMcpTransport.Builder transport = HttpClientMcpTransport.builder(_endpoint);
-		if (origin != null) {
-			transport.requestCustomizer(McpHttpRequestCustomizer
-				.fromSync((request, headers, context) -> headers.set(ORIGIN_HEADER, origin)));
-		}
-		McpSyncClient client = McpClient.sync(transport.build()).build();
-		return call.apply(client);
+		return _endpoint.withClient(origin, call);
 	}
 
 	private io.modelcontextprotocol.client.McpSyncClient sessionClient() {
-		String base = _endpoint.substring(0, _endpoint.length() - (CONTEXT + MCPServerService.MCP_ENDPOINT).length());
-		return io.modelcontextprotocol.client.McpClient.sync(HttpClientStreamableHttpTransport.builder(base)
-			.endpoint(CONTEXT + MCPServerService.MCP_ENDPOINT)
-			.build()).build();
+		return _endpoint.sessionClient();
 	}
 
 	private static McpException expectMcpError(Runnable call) {
@@ -449,29 +372,5 @@ public class TestMcpStatelessServer extends TestCase {
 
 	private static void set(ConfigurationItem config, String property, Object value) {
 		config.update(config.descriptor().getProperty(property), value);
-	}
-
-	/**
-	 * The endpoint as {@link MCPTransportServlet} serves it, with the transports of this test
-	 * instead of the ones of a started service.
-	 */
-	private static final class Endpoint extends HttpServlet {
-
-		private final HttpServlet _sessionTransport;
-
-		private final HttpServlet _statelessTransport;
-
-		Endpoint(HttpServlet sessionTransport, HttpServlet statelessTransport) {
-			_sessionTransport = sessionTransport;
-			_statelessTransport = statelessTransport;
-		}
-
-		@Override
-		protected void service(HttpServletRequest req, HttpServletResponse resp)
-				throws ServletException, IOException {
-			HttpServlet transport =
-				MCPTransportServlet.isStatelessRequest(req) ? _statelessTransport : _sessionTransport;
-			transport.service(MCPTransportServlet.endpointRequest(req), resp);
-		}
 	}
 }

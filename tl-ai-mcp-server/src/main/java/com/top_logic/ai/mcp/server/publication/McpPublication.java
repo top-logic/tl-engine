@@ -10,7 +10,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * What the MCP endpoint publishes: its resource templates, completions and tools.
+ * What the MCP endpoint publishes: its instructions, resource templates, completions, tools and
+ * skills.
  *
  * <p>
  * Described once and independent of the protocol revision, so that every MCP server the endpoint
@@ -26,6 +27,33 @@ public class McpPublication {
 	private final List<McpCompletionDefinition> _completions = new ArrayList<>();
 
 	private final List<McpToolDefinition> _tools = new ArrayList<>();
+
+	private String _instructions;
+
+	private McpSkillSource _skills;
+
+	/**
+	 * Sets what a client is told about the server when it connects, <code>null</code> for nothing.
+	 *
+	 * @see #getInstructions()
+	 */
+	public McpPublication setInstructions(String instructions) {
+		_instructions = instructions;
+		return this;
+	}
+
+	/**
+	 * Publishes the skills of the given source.
+	 *
+	 * <p>
+	 * Every skill is served as the resource of its {@link McpSkill#uri() file}, and named in the
+	 * {@link #getInstructions() instructions}.
+	 * </p>
+	 */
+	public McpPublication setSkills(McpSkillSource skills) {
+		_skills = skills;
+		return this;
+	}
 
 	/**
 	 * Publishes a resource template.
@@ -70,6 +98,40 @@ public class McpPublication {
 	 */
 	public List<McpToolDefinition> getTools() {
 		return Collections.unmodifiableList(_tools);
+	}
+
+	/**
+	 * What a client is told about the server when it connects: the {@link #setInstructions(String)
+	 * instructions} set, followed by the {@link McpSkill#instructionsHint(List) hint} naming the
+	 * {@link McpSkillSource#announced() announced} skills.
+	 *
+	 * @return The instructions, <code>null</code> for none.
+	 */
+	public String getInstructions() {
+		String hint = _skills == null ? null : McpSkill.instructionsHint(_skills.announced());
+		if (hint == null) {
+			return _instructions;
+		}
+		if (_instructions == null) {
+			return hint;
+		}
+		return _instructions + "\n\n" + hint;
+	}
+
+	/**
+	 * Whether skills are published.
+	 */
+	public boolean hasSkills() {
+		return _skills != null;
+	}
+
+	/**
+	 * The published skills, <code>null</code> if none are published.
+	 *
+	 * @see #hasSkills()
+	 */
+	public McpSkillSource getSkills() {
+		return _skills;
 	}
 
 }

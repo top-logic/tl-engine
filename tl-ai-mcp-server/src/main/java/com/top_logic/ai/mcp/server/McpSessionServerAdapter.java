@@ -15,6 +15,8 @@ import com.top_logic.ai.mcp.server.publication.McpCompletionDefinition;
 import com.top_logic.ai.mcp.server.publication.McpPublication;
 import com.top_logic.ai.mcp.server.publication.McpResourceContents;
 import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
+import com.top_logic.ai.mcp.server.publication.McpSkill;
+import com.top_logic.ai.mcp.server.publication.McpSkillSource;
 import com.top_logic.ai.mcp.server.publication.McpToolDefinition;
 import com.top_logic.ai.mcp.server.publication.McpToolHints;
 import com.top_logic.ai.mcp.server.publication.McpToolResult;
@@ -23,6 +25,7 @@ import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncListFilter;
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 
@@ -50,9 +53,26 @@ public class McpSessionServerAdapter {
 	 * ones, {@code tools/list} shows a caller only those it may call, see
 	 * {@link #toolFilter(List)}.
 	 * </p>
+	 *
+	 * <p>
+	 * This server API lists only resources registered when the server is built. The files of the
+	 * {@link McpSkillSource#announced() announced} skills are registered as such; reading one
+	 * resolves the skill anew, see {@link #skillFile(McpSkillSource, McpSkill)}.
+	 * </p>
 	 */
 	public static void install(McpPublication publication, McpServer.SyncSpecification<?> builder) {
 		builder.capabilities(ServerCapabilities.builder().resources(true, true).tools(true).build());
+		String instructions = publication.getInstructions();
+		if (instructions != null) {
+			builder.instructions(instructions);
+		}
+
+		if (publication.hasSkills()) {
+			McpSkillSource skills = publication.getSkills();
+			for (McpSkill skill : skills.announced()) {
+				builder.resources(skillFile(skills, skill));
+			}
+		}
 
 		for (McpResourceTemplateDefinition template : publication.getResourceTemplates()) {
 			builder.resourceTemplates(resourceTemplate(template));
@@ -87,6 +107,30 @@ public class McpSessionServerAdapter {
 		McpResourceTemplateDefinition.Reader reader = definition.reader();
 		return new McpServerFeatures.SyncResourceTemplateSpecification(template.build(),
 			(exchange, request) -> readResult(reader.read(McpCallerContext.current(), request.uri())));
+	}
+
+	/**
+	 * The specification of the file of the given skill.
+	 *
+	 * <p>
+	 * Listed as the skill was announced, without a size, which a change of the skill would make
+	 * wrong; read as the skill is offered to the caller of the read. A skill that is no longer
+	 * offered is answered as an unknown resource.
+	 * </p>
+	 */
+	public static McpServerFeatures.SyncResourceSpecification skillFile(McpSkillSource skills, McpSkill announced) {
+		McpSchema.Resource resource = McpSchema.Resource.builder(announced.uri(), announced.name())
+			.description(announced.description())
+			.mimeType(McpSkill.MIME_TYPE)
+			.build();
+		String name = announced.name();
+		return new McpServerFeatures.SyncResourceSpecification(resource, (exchange, request) -> {
+			McpSkill skill = skills.skill(McpCallerContext.current(), name);
+			if (skill == null) {
+				throw McpError.RESOURCE_NOT_FOUND.apply(request.uri());
+			}
+			return readResult(List.of(skill.contents()));
+		});
 	}
 
 	private static McpSchema.ReadResourceResult readResult(List<McpResourceContents> contents) {

@@ -18,6 +18,8 @@ import com.top_logic.ai.mcp.server.publication.McpCompletionDefinition;
 import com.top_logic.ai.mcp.server.publication.McpPublication;
 import com.top_logic.ai.mcp.server.publication.McpResourceContents;
 import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
+import com.top_logic.ai.mcp.server.publication.McpSkill;
+import com.top_logic.ai.mcp.server.publication.McpSkillSource;
 import com.top_logic.ai.mcp.server.publication.McpToolDefinition;
 import com.top_logic.ai.mcp.server.publication.McpToolHints;
 import com.top_logic.ai.mcp.server.publication.McpToolResult;
@@ -90,6 +92,10 @@ public class McpStatelessServerAdapter {
 	 * @see #features(McpPublication)
 	 */
 	public static McpServer.Builder install(McpPublication publication, McpServer.Builder builder) {
+		String instructions = publication.getInstructions();
+		if (instructions != null) {
+			builder.instructions(instructions);
+		}
 		return builder.features(features(publication));
 	}
 
@@ -99,14 +105,18 @@ public class McpStatelessServerAdapter {
 	 * <p>
 	 * Every feature contributes the methods it serves and the capabilities it announces in
 	 * {@code server/discover}; a feature added here is served and announced without further
-	 * registration.
+	 * registration. The {@link McpPublication#getSkills() skills} are served by the
+	 * {@link McpSkillsFeature}, their files as resources.
 	 * </p>
 	 */
 	public static List<McpFeature> features(McpPublication publication) {
 		List<McpFeature> features = new ArrayList<>();
 		features.add(ToolsFeature.ofSync(new ToolRepository(publication.getTools())));
-		features.add(ResourcesFeature.ofSync(
-			new ResourceRepository(publication.getResourceTemplates(), publication.getCompletions())));
+		features.add(ResourcesFeature.ofSync(new ResourceRepository(publication.getResourceTemplates(),
+			publication.getCompletions(), publication.getSkills())));
+		if (publication.hasSkills()) {
+			features.add(new McpSkillsFeature(publication.getSkills()));
+		}
 		return features;
 	}
 
@@ -230,9 +240,10 @@ public class McpStatelessServerAdapter {
 	 * the published resource templates.
 	 *
 	 * <p>
-	 * The endpoint publishes no fixed resources, so {@code resources/list} is empty. A URI is read by
-	 * the first template it matches, see {@link UriPattern#matchesResource(String)}; a completion is
-	 * served for the template with its {@link McpCompletionDefinition#uriTemplate() URI template}.
+	 * The fixed resources are the files of the skills offered to the caller, so {@code resources/list}
+	 * lists them, and a skill file is read as the skill is now. Any other URI is read by the first
+	 * template it matches, see {@link UriPattern#matchesResource(String)}; a completion is served for
+	 * the template with its {@link McpCompletionDefinition#uriTemplate() URI template}.
 	 * </p>
 	 */
 	private static final class ResourceRepository implements McpSyncResourceRepository {
@@ -243,8 +254,11 @@ public class McpStatelessServerAdapter {
 
 		private final Map<UriPattern, McpSyncResource> _resources = new LinkedHashMap<>();
 
+		private final McpSkillSource _skills;
+
 		ResourceRepository(List<McpResourceTemplateDefinition> templates,
-				List<McpCompletionDefinition> completions) {
+				List<McpCompletionDefinition> completions, McpSkillSource skills) {
+			_skills = skills;
 			for (McpResourceTemplateDefinition definition : templates) {
 				McpSchema.ResourceTemplate template = resourceTemplate(definition);
 				_templates.add(template);
@@ -264,7 +278,14 @@ public class McpStatelessServerAdapter {
 
 		@Override
 		public ResourcesPage list(McpRequestContext context, String cursor) {
-			return ResourcesPage.of(List.of());
+			if (_skills == null) {
+				return ResourcesPage.of(List.of());
+			}
+			List<McpSchema.Resource> resources = new ArrayList<>();
+			for (McpSkill skill : _skills.skills(caller(context))) {
+				resources.add(skillResource(skill));
+			}
+			return ResourcesPage.of(resources);
 		}
 
 		@Override
@@ -274,6 +295,15 @@ public class McpStatelessServerAdapter {
 
 		@Override
 		public McpSyncResource find(McpRequestContext context, String uri) {
+			String skillName = McpSkill.nameOf(uri);
+			if (_skills != null && skillName != null) {
+				McpSkill skill = _skills.skill(caller(context), skillName);
+				if (skill == null) {
+					return null;
+				}
+				return McpSyncResource.of((readContext, request) -> McpSyncResponse.result(
+					readResult(List.of(skill.contents()))));
+			}
 			for (Map.Entry<UriPattern, McpSyncResource> entry : _resources.entrySet()) {
 				if (entry.getKey().matchesResource(uri)) {
 					return entry.getValue();
@@ -309,6 +339,17 @@ public class McpStatelessServerAdapter {
 			template.mimeType(definition.mimeType());
 		}
 		return template.build();
+	}
+
+	/**
+	 * The description of the file of the given skill in {@code resources/list}.
+	 */
+	public static McpSchema.Resource skillResource(McpSkill skill) {
+		return McpSchema.Resource.builder(skill.uri(), skill.name())
+			.description(skill.description())
+			.mimeType(McpSkill.MIME_TYPE)
+			.size(Long.valueOf(skill.size()))
+			.build();
 	}
 
 	private static McpSyncResource resource(McpResourceTemplateDefinition.Reader reader) {

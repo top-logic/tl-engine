@@ -117,6 +117,8 @@ public class TestMcpServerProtocol extends TestCase {
 		// The tools without the per-caller filter of the service: these tests run without an account.
 		_transport = MCPServerService.createTransport(config);
 		var builder = MCPServerService.createServer(_transport, config);
+		McpSessionServerAdapter.install(new McpPublication().setInstructions(MCPServerService.instructions(config)),
+			builder);
 		for (McpExposure.Published published : _published) {
 			builder.tools(McpSessionServerAdapter.tool(McpToolAdapter.define(published)));
 		}
@@ -167,7 +169,7 @@ public class TestMcpServerProtocol extends TestCase {
 		_server.close();
 		_transport = MCPServerService.createTransport(_config);
 		var builder = MCPServerService.createServer(_transport, _config);
-		McpPublication publication = new McpPublication();
+		McpPublication publication = new McpPublication().setInstructions(MCPServerService.instructions(_config));
 		assertEquals(List.of("list_things"), MCPServerService.publishTools(publication, _published));
 		McpSessionServerAdapter.install(publication, builder);
 		_server = builder.build();
@@ -475,7 +477,7 @@ public class TestMcpServerProtocol extends TestCase {
 	}
 
 	/** A tool that is nothing but its declarations; none of these tests calls one. */
-	private record StubTool(String name, ToolMode mode) implements Tool {
+	record StubTool(String name, ToolMode mode) implements Tool {
 
 		@Override
 		public String description() {

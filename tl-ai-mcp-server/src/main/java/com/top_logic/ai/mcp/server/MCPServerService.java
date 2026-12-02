@@ -69,10 +69,14 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.Resources;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.modern.McpSchema;
+import io.modelcontextprotocol.modern.server.McpRequestManager;
+import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
+import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 
 /**
  * TopLogic service that provides an MCP (Model Context Protocol) server for exposing
@@ -87,7 +91,13 @@ import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTrans
  * <p>
  * The service exposes HTTP endpoints (registered in web-fragment.xml under /mcp/*) that
  * implement the MCP protocol for bidirectional communication between AI clients and the
- * TopLogic application. {@link McpAuthenticationFilter MCP authentication filter} guards that
+ * TopLogic application. Two MCP servers share the endpoint, both built from the same
+ * {@link McpPublication}: a session-based one for the revisions up to 2025-11-25, which a client
+ * opens with {@code initialize}, and a stateless one for the revision
+ * {@value McpSchema#LATEST_PROTOCOL_VERSION}, which a client starts with {@code server/discover}.
+ * {@link MCPTransportServlet} dispatches a request by the header
+ * {@link MCPTransportServlet#isStatelessRequest(jakarta.servlet.http.HttpServletRequest) only the
+ * stateless revision sends}. {@link McpAuthenticationFilter MCP authentication filter} guards that
  * path: it authenticates every request and opens the {@code TLContext} of the account it
  * resolved, which the protocol handlers then run in.
  * </p>
@@ -123,6 +133,13 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 * {@link MCPTransportServlet} in the module's {@code web-fragment.xml} must match it.
 	 */
 	public static final String MCP_ENDPOINT = "/mcp";
+
+	/**
+	 * The protocol revisions the stateless server of the endpoint serves.
+	 *
+	 * @see #getStatelessTransport()
+	 */
+	public static final List<String> STATELESS_PROTOCOL_VERSIONS = List.of(McpSchema.LATEST_PROTOCOL_VERSION);
 
 	/**
 	 * Configuration interface for {@link MCPServerService}.
@@ -375,7 +392,8 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		 * What an MCP client is told about this server when it connects.
 		 *
 		 * <p>
-		 * Sent in the answer to {@code initialize}; clients put it in front of their model. Say what
+		 * Sent in the answer to {@code initialize} and to {@code server/discover}; clients put it in
+		 * front of their model. Say what
 		 * the application is, which published tool to use for what, and how its identifiers look.
 		 * Empty sends no instructions.
 		 * </p>
@@ -420,6 +438,10 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 
 	private HttpServletStreamableServerTransportProvider _transportProvider;
 
+	private io.modelcontextprotocol.modern.server.McpServer _statelessServer;
+
+	private HttpServletMcpTransport _statelessTransport;
+
 	private Authenticator _authenticator;
 
 	private List<EndpointCredential> _credentials = List.of();
@@ -452,12 +474,23 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	}
 
 	/**
-	 * Returns the HTTP transport provider for delegating servlet requests.
+	 * Returns the HTTP transport provider of the session-based protocol revisions, for delegating
+	 * servlet requests.
 	 *
 	 * @return The transport provider, or {@code null} if the service is not started.
 	 */
 	public HttpServletStreamableServerTransportProvider getTransportProvider() {
 		return _transportProvider;
+	}
+
+	/**
+	 * Returns the HTTP transport of the stateless protocol revisions
+	 * ({@link #STATELESS_PROTOCOL_VERSIONS}), for delegating servlet requests.
+	 *
+	 * @return The transport, or {@code null} if the service is not started.
+	 */
+	public HttpServletMcpTransport getStatelessTransport() {
+		return _statelessTransport;
 	}
 
 	/**
@@ -555,6 +588,10 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 				throw new RuntimeException("Failed to initialize MCP transport provider: " + ex.getMessage(), ex);
 			}
 
+			// Publish what the application configured, for the servers of all protocol revisions.
+			McpPublication publication = new McpPublication();
+			configurePublication(publication);
+
 			if (config.getKeepAliveInterval() > 0) {
 				_sessionKeeper = McpSessionKeeper.attach(_transportProvider,
 					Duration.ofSeconds(config.getSessionIdleTimeout()), _sessionPrincipals, System::currentTimeMillis);
@@ -564,14 +601,17 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			}
 
 			var builder = createServer(_transportProvider, config);
-
-			// Publish what the application configured BEFORE building
-			McpPublication publication = new McpPublication();
-			configurePublication(publication);
 			McpSessionServerAdapter.install(publication, builder);
-
-			// Build the server
 			_mcpServer = builder.build();
+
+			_statelessServer =
+				McpStatelessServerAdapter.install(publication, createStatelessServer(config)).build();
+			_statelessTransport = createStatelessTransport(_statelessServer, config);
+			try {
+				_statelessTransport.init(new ServletConfigAdapter(servletContext));
+			} catch (ServletException ex) {
+				throw new RuntimeException("Failed to initialize MCP transport: " + ex.getMessage(), ex);
+			}
 
 			reportEndpointExposure();
 
@@ -583,11 +623,12 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	}
 
 	/**
-	 * The HTTP transport for the given configuration.
+	 * The HTTP transport of the session-based protocol revisions for the given configuration.
 	 *
 	 * <p>
 	 * It refuses a request from a foreign {@link Config#getAllowedOrigins() origin} or to a foreign
-	 * {@link Config#getAllowedHosts() host} before it reads the request.
+	 * {@link Config#getAllowedHosts() host} before it reads the request, see
+	 * {@link #securityValidator(Config)}.
 	 * </p>
 	 */
 	static HttpServletStreamableServerTransportProvider createTransport(Config<?> config) {
@@ -598,16 +639,50 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			// transport without telling anybody, so McpSessionPrincipals would keep its owner
 			// forever. McpSessionKeeper pings, removes idle sessions and releases their owners.
 			.sessionSweepInterval(null)
-			.httpHeaderValidator(DefaultServerTransportSecurityValidator.builder()
-				.allowedOrigins(config.getAllowedOrigins())
-				.allowedHosts(config.getAllowedHosts())
-				.build())
+			.httpHeaderValidator(securityValidator(config))
 			.build();
 	}
 
 	/**
-	 * The MCP server on the given transport, with the server information and instructions of the
-	 * given configuration and nothing published yet.
+	 * The HTTP transport of the stateless protocol revisions ({@link #STATELESS_PROTOCOL_VERSIONS})
+	 * for the given server and configuration.
+	 *
+	 * <p>
+	 * It refuses a request from a foreign {@link Config#getAllowedOrigins() origin} or to a foreign
+	 * {@link Config#getAllowedHosts() host} before it reads the request, as the session-based
+	 * transport does, and hands every request the caller the authentication filter bound, see
+	 * {@link McpStatelessServerAdapter#transportContext(jakarta.servlet.http.HttpServletRequest)}.
+	 * </p>
+	 */
+	static HttpServletMcpTransport createStatelessTransport(McpRequestManager server, Config<?> config) {
+		return HttpServletMcpTransport.builder(server)
+			.jsonMapper(McpJsonDefaults.getMapper())
+			.endpoint(MCP_ENDPOINT)
+			.contextExtractor(McpStatelessServerAdapter::transportContext)
+			.httpHeaderValidator(securityValidator(config))
+			.build();
+	}
+
+	/**
+	 * The check of the browser origin and the host name of a request, as configured.
+	 *
+	 * <p>
+	 * Every transport of the endpoint uses it, so a protocol revision is no way around it.
+	 * </p>
+	 *
+	 * @see Config#getAllowedOrigins()
+	 * @see Config#getAllowedHosts()
+	 */
+	static ServerHttpHeaderValidator securityValidator(Config<?> config) {
+		return DefaultServerTransportSecurityValidator.builder()
+			.allowedOrigins(config.getAllowedOrigins())
+			.allowedHosts(config.getAllowedHosts())
+			.build();
+	}
+
+	/**
+	 * The MCP server of the session-based protocol revisions on the given transport, with the server
+	 * information and instructions of the given configuration and nothing published yet.
 	 */
 	static McpServer.SyncSpecification<?> createServer(
 			HttpServletStreamableServerTransportProvider transport, Config<?> config) {
@@ -620,11 +695,36 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		var builder = McpServer.sync(transport)
 			.immediateExecution(true)
 			.serverInfo(config.getServerName(), config.getServerVersion());
-		String instructions = StringServices.nonEmpty(config.getInstructions());
+		String instructions = instructions(config);
 		if (instructions != null) {
-			builder.instructions(instructions.strip());
+			builder.instructions(instructions);
 		}
 		return builder;
+	}
+
+	/**
+	 * The MCP server of the stateless protocol revisions ({@link #STATELESS_PROTOCOL_VERSIONS}),
+	 * with the server information and instructions of the given configuration and nothing published
+	 * yet.
+	 */
+	static io.modelcontextprotocol.modern.server.McpServer.Builder createStatelessServer(Config<?> config) {
+		var builder = io.modelcontextprotocol.modern.server.McpServer.builder()
+			.jsonMapper(McpJsonDefaults.getMapper())
+			.supportedVersions(STATELESS_PROTOCOL_VERSIONS)
+			.serverInfo(McpSchema.Implementation.builder(config.getServerName(), config.getServerVersion()).build());
+		String instructions = instructions(config);
+		if (instructions != null) {
+			builder.instructions(instructions);
+		}
+		return builder;
+	}
+
+	/**
+	 * The {@link Config#getInstructions() instructions} a client is sent, <code>null</code> for none.
+	 */
+	private static String instructions(Config<?> config) {
+		String instructions = StringServices.nonEmpty(config.getInstructions());
+		return instructions == null ? null : instructions.strip();
 	}
 
 	/**
@@ -648,7 +748,9 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			return;
 		}
 
-		Logger.info("MCP server started on " + MCP_ENDPOINT + "/* with "
+		Logger.info("MCP server started on " + MCP_ENDPOINT + "/* for the protocol revisions "
+			+ _transportProvider.protocolVersions() + " (sessions opened by initialize) and "
+			+ STATELESS_PROTOCOL_VERSIONS + " (stateless, server/discover) with "
 			+ getConfig().getAuthentications().keySet() + " as accepted authentication(s), publishing "
 			+ (_publishedTools.isEmpty() ? "no tool" : "the tools " + _publishedTools)
 			+ " and accepting the browser origins " + getConfig().getAllowedOrigins() + ". Every"
@@ -773,6 +875,17 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 				}
 				_transportProvider = null;
 			}
+
+			if (_statelessTransport != null) {
+				try {
+					_statelessTransport.destroy();
+				} catch (Exception ex) {
+					// Log but don't fail shutdown
+					System.err.println("Error destroying MCP transport: " + ex.getMessage());
+				}
+				_statelessTransport = null;
+			}
+			_statelessServer = null;
 		} finally {
 			super.shutDown();
 		}

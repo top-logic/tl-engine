@@ -7,6 +7,7 @@ package com.top_logic.ai.mcp.server.authentication;
 
 import java.util.Set;
 
+import com.top_logic.ai.mcp.server.McpStatelessServerAdapter;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
 
@@ -20,6 +21,13 @@ import com.top_logic.knowledge.wrap.person.Person;
  * which keeps every handler on the servlet request thread (the transport {@code .block()}s that
  * thread while the handler runs), so a thread-bound principal is the whole mechanism there - no
  * context propagation is needed.
+ * </p>
+ *
+ * <p>
+ * The adapter of the stateless protocol revision does not read the thread: the context extractor of
+ * its transport copies the caller from here into the transport context of the request while it runs
+ * on the request thread, and its handlers read it from there, see
+ * {@link McpStatelessServerAdapter#transportContext(jakarta.servlet.http.HttpServletRequest)}.
  * </p>
  *
  * <h2>Why this exists rather than {@code TLContext.currentUser()}</h2>

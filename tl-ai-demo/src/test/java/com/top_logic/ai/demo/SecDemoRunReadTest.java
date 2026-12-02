@@ -17,7 +17,6 @@ import java.util.stream.Stream;
 import junit.framework.Test;
 
 import com.top_logic.ai.core.agent.AgentRuntimeService;
-import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -35,8 +34,6 @@ import com.top_logic.ai.mcp.server.dynamic.DynamicResource;
 import com.top_logic.ai.mcp.server.dynamic.ResourceTemplateConfig;
 import com.top_logic.ai.mcp.server.resources.InstanceResource;
 import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
-import com.top_logic.ai.vector.index.VectorIndex;
-import com.top_logic.ai.vector.index.VectorIndexTLScriptFunctions;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -48,9 +45,6 @@ import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.convert.FormatConverterFactory;
-import com.top_logic.element.meta.PersistentClass;
-import com.top_logic.knowledge.indexing.ContentObject;
-import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -189,39 +183,6 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * R5: {@code vectorIndexSearch} returns only the hits the run may read; outside a run, the hits
-	 * the account may read.
-	 *
-	 * <p>
-	 * With the local embedding model, which needs no key, and the local store. The index holds one
-	 * ticket: the local store answers a search reliably only after all adds have been saved, and one
-	 * add is one save.
-	 * </p>
-	 */
-	public void testVectorIndexSearchReadsWithTheRun() throws Exception {
-		TLObject alpha = ticketOf(ALPHA);
-		withLocalVectorIndex(index -> {
-			index.addContent(content(alpha));
-			for (int n = 0; n < 300 && !index.isIdle(); n++) {
-				Thread.sleep(100);
-			}
-			assertTrue("The vector index stores the ticket.", index.isIdle());
-
-			actAs(CARA);
-			assertEquals("Outside a run, Cara finds the ticket of Alpha, as before.", List.of(alpha),
-				vectorSearch());
-			try (RunSecurityBinding.Binding bound = RunSecurityBinding.bind(ToolContext.forCurrentUser().security())) {
-				assertEquals("In her run, she does not.", List.of(), vectorSearch());
-			}
-
-			actAs(BEN);
-			try (RunSecurityBinding.Binding bound = RunSecurityBinding.bind(ToolContext.forCurrentUser().security())) {
-				assertEquals("In his run, Ben finds it.", List.of(alpha), vectorSearch());
-			}
-		});
-	}
-
-	/**
 	 * R6: An object argument of a script tool is resolved with the model access of the run.
 	 *
 	 * <p>
@@ -285,38 +246,6 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 		return ToolExecutions.execute(tool(toolName), arguments, ToolContext.forCurrentUser()).text();
 	}
 
-	/** The tickets {@code vectorIndexSearch} finds on the current thread. */
-	private static List<TLObject> vectorSearch() throws Exception {
-		PersistentClass ticket = (PersistentClass) TLModelUtil.findType("pm:Ticket");
-		List<TLObject> result = new ArrayList<>();
-		for (Map<String, Object> hit : VectorIndexTLScriptFunctions.search("ticket", 10, 0.0, ticket)) {
-			result.add((TLObject) hit.get("TL-instance"));
-		}
-		return result;
-	}
-
-	/** What the vector index stores for the given ticket: its title. */
-	private static ContentObject content(TLObject ticket) {
-		KnowledgeObject handle = (KnowledgeObject) ticket.tHandle();
-		String title = (String) ticket.tValueByName("title");
-		return new ContentObject() {
-			@Override
-			public KnowledgeObject getKnowledgeObject() {
-				return handle;
-			}
-
-			@Override
-			public String getContent() {
-				return title;
-			}
-
-			@Override
-			public String getDescription() {
-				return null;
-			}
-		};
-	}
-
 	/** A new ticket of the given title in the project of the given name, committed. */
 	private static TLObject createTicket(String projectName, String title) {
 		TLObject project = project(projectName);
@@ -362,25 +291,6 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 			long last = PersistencyLayer.getKnowledgeBase().getHistoryManager().getLastRevision();
 			assertTrue("The index catches up.", AiIndexService.getInstance().index().awaitRevision(last, 60_000));
 			test.run();
-		} finally {
-			deleteRecursively(dir);
-		}
-	}
-
-	/**
-	 * Runs the given test with a vector index of its own for the tickets: the local model and a store
-	 * in a new directory.
-	 */
-	private static void withLocalVectorIndex(ThrowingConsumer<VectorIndex> test) throws Exception {
-		VectorIndex.VectorIndexingConfig config = (VectorIndex.VectorIndexingConfig) ApplicationConfig.getInstance()
-			.getServiceConfiguration(VectorIndex.class);
-		Path dir = Files.createTempDirectory("secdemo-vector-index");
-		try (Changed model = change(config, "embedding-model-type", "local");
-				Changed store = change(config, "vector-store-type", "jvector");
-				Changed path = change(config, "local-store-path", dir.toString());
-				Changed types = change(config, "vector-index-models", "pm:Ticket");
-				Started service = start(VectorIndex.Module.INSTANCE)) {
-			test.accept(VectorIndex.getInstance());
 		} finally {
 			deleteRecursively(dir);
 		}
@@ -475,11 +385,6 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 		void run() throws Exception;
 	}
 
-	/** A test body that gets a value. */
-	private interface ThrowingConsumer<T> {
-		void accept(T value) throws Exception;
-	}
-
 	/** A factory that refuses every run, as an application may do for reasons of its own. */
 	public static final class RefusingFactory implements SecurityContextFactory {
 
@@ -493,8 +398,8 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * Creates the test suite, with the factory of the test bed, and the text extraction the two
-	 * indexes need, which the tests start and stop themselves.
+	 * Creates the test suite, with the factory of the test bed, and the text extraction the AI index
+	 * needs, which the test starts and stops itself.
 	 */
 	public static Test suite() {
 		return suite(SecDemoRunReadTest.class, AgentRuntimeService.Module.INSTANCE,

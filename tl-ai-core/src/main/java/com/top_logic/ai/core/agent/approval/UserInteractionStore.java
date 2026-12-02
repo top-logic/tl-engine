@@ -120,12 +120,11 @@ public class UserInteractionStore {
 	 *
 	 * <p>
 	 * Used by the {@link ApprovalCallback} bridge: the agent loop generates the approval request
-	 * ID and emits it as an
-	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalRequired} event, then the
-	 * callback registers a future under that same ID so the UI can resolve it when the user
-	 * responds. Registering the whole {@link ApprovalRequest} - not just its ID - is what makes
-	 * the approval discoverable through {@link #getPendingApprovals()} by a UI that never saw
-	 * that event.
+	 * ID, and the callback registers a future under that same ID before the request is stored and
+	 * announced. The answer reaches the future through
+	 * {@link com.top_logic.ai.core.interaction.Interactions}, also when it is given at once.
+	 * Registering the whole {@link ApprovalRequest} - not just its ID - is what makes the approval
+	 * discoverable through {@link #getPendingApprovals()}.
 	 * </p>
 	 *
 	 * <p>
@@ -135,7 +134,7 @@ public class UserInteractionStore {
 	 * </p>
 	 *
 	 * @param request The approval to register. Its {@link ApprovalRequest#approvalRequestId()} is
-	 *                the ID {@link #resolve(String, String)} expects.
+	 *                the id of its stored request.
 	 * @return A future that completes with the user's response string.
 	 */
 	public CompletableFuture<String> registerApproval(ApprovalRequest request) {
@@ -151,8 +150,8 @@ public class UserInteractionStore {
 	 *
 	 * <p>
 	 * For the caller of {@link #registerApproval(ApprovalRequest)} to call when it stops waiting
-	 * on its own (timeout, interruption). Resolving an approval through
-	 * {@link #resolve(String, String)} already removes it, so this is a no-op then.
+	 * on its own (timeout, interruption). An answer that reached the wait has removed it already
+	 * ({@link #completeWait(String, String, String)}), so this is a no-op then.
 	 * </p>
 	 *
 	 * @param approvalRequestId The ID the approval was registered under.
@@ -277,8 +276,8 @@ public class UserInteractionStore {
 	 * Whether this store is waiting for an answer to the given request.
 	 *
 	 * <p>
-	 * The non-destructive half of {@link #resolve(String, String)}: it says whether this store is
-	 * the one a given {@code requestId} belongs to, without taking the request.
+	 * It says whether this store is the one a given {@code requestId} belongs to, without taking the
+	 * request.
 	 * </p>
 	 *
 	 * @param requestId

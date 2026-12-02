@@ -13,10 +13,11 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>
  * The counterpart of {@link UserInteractionRequest} for approvals: it pairs the
- * {@link ApprovalRequest} the agent loop raised with the future its thread is parked on, so a UI
- * can discover the approval through {@link UserInteractionStore#getPendingApprovals()} and answer
- * it through {@link UserInteractionStore#resolve(String, String)} without having observed the
- * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalRequired} event that announced it.
+ * {@link ApprovalRequest} the agent loop raised with the future its thread is parked on, so that
+ * the run can find what it waits for through {@link UserInteractionStore#getPendingApprovals()}. A
+ * channel does not answer it here: the one way to answer is
+ * {@link com.top_logic.ai.core.interaction.Interactions#answer(String, com.top_logic.knowledge.wrap.person.Person, com.top_logic.ai.core.interaction.Answer)},
+ * with the {@link #id()}, which is also the id of the stored request.
  * </p>
  *
  * <p>
@@ -39,8 +40,7 @@ public record PendingApproval(ApprovalRequest request, long createdAt, Completab
 	}
 
 	/**
-	 * The ID to pass to {@link UserInteractionStore#resolve(String, String)} to answer this
-	 * approval.
+	 * The id of this approval, which is also the id of its stored request.
 	 */
 	public String id() {
 		return request.approvalRequestId();

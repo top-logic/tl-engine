@@ -1533,10 +1533,11 @@ export class ChatStore {
         })
       })
       on('interaction_resolved', (e) => {
-        // Another window of this account answered something this one may be showing. The window
-        // whose run it is hears the same news as `approval_resolved` from the run itself; this
-        // frame is what reaches a window that only listed the request (a second tab, a reloaded
-        // page). Both message kinds are addressed by the same id, so one of the two takes effect.
+        // A stored request addressed to this account stopped waiting: it was answered in any
+        // channel (this window, another window, another node), it timed out, or its wait was
+        // cancelled. Every window of the account gets this frame, also the window of the run,
+        // which hears the same news as `approval_resolved` from the run itself. Both message
+        // kinds are addressed by the same id, so the first one takes the card away.
         const data = frameData<{ requestId?: string; outcome?: string }>(e.data, {})
         if (!data.requestId) return
         const outcome = approvalOutcome(data.outcome)

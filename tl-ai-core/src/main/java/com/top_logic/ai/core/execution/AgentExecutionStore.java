@@ -39,6 +39,7 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
@@ -228,6 +229,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		/** A person who signs in: the responder of the request. */
 		PERSON,
 		/** The agent that called the run over A2A, never a person through a channel. */
+		@Label("A2A caller")
 		A2A_CALLER;
 	}
 
@@ -323,7 +325,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		 * Fires for each change of one request from {@link InteractionState#PENDING} through this
 		 * service: an answer, the end of the wait without an answer (timeout), a cancel of the wait.
 		 * It does not fire for the requests that the end of a run cancels in bulk
-	XX for those that the start of the service cancels because no run survives a
+		 * nor for those that the start of the service cancels because no run survives a
 		 * restart: a channel learns of these through the end of the run or through its next read.
 		 * </p>
 		 *

@@ -145,6 +145,9 @@ public class InstanceResource {
 	 */
 	private static McpSchema.ReadResourceResult readInstance(String tid, McpSchema.ReadResourceRequest request) {
 		try {
+			// First, before the object is looked up: a factory that refuses this request must give
+			// the same answer for every TID, or the refusal tells which TIDs exist.
+			ReadFilter readFilter = McpCallerContext.readFilter();
 
 			String[] split = tid.split(":");
 			String typeName = split[0];
@@ -166,7 +169,6 @@ public class InstanceResource {
 			// Wrap it as a TLObject
 			TLObject tlObject = WrapperFactory.getWrapper(ko);
 
-			ReadFilter readFilter = McpCallerContext.readFilter();
 			if (!readFilter.canRead(tlObject)) {
 				// Deliberately the same answer as a TID that resolves to nothing. Saying "you may
 				// not read this one" would confirm that an object with this TID exists, which is

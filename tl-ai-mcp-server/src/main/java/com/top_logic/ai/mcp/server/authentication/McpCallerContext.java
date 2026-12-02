@@ -139,6 +139,11 @@ public final class McpCallerContext {
 	 * @return A filter for this request, never <code>null</code>.
 	 * @throws IllegalStateException
 	 *         If no account is bound - see {@link #requireCaller()}.
+	 * @throws RuntimeException
+	 *         If the factory refuses the request, see
+	 *         {@link com.top_logic.ai.core.security.RunSecurity#contextFor(com.top_logic.ai.core.security.RunPrincipal)}.
+	 *         A handler asks before it looks anything up, so that a refusal answers the same for
+	 *         every request.
 	 */
 	public static ReadFilter readFilter() {
 		SecurityContext request = ToolContext.forBackgroundRun(requireCaller()).security();

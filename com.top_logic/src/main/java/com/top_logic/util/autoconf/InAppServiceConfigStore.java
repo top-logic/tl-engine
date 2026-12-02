@@ -17,6 +17,7 @@ import javax.xml.stream.XMLStreamException;
 
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -296,16 +297,43 @@ public final class InAppServiceConfigStore {
 
 	/**
 	 * Whether the given configuration layer is the given file.
+	 *
+	 * <p>
+	 * A layer of the external autoconf folder is a file. A layer of the web application, e.g. a file
+	 * of the autoconf folder of the application module, is a {@link FileManager} resource. Such a
+	 * resource is the given file when the file is the resource in the
+	 * {@link FileManager#getTopLevelWebapp() web application folder of the application module}:
+	 * once the file is written, it is the resource the {@link FileManager} resolves, also when a
+	 * lower module provides a resource of the same name.
+	 * </p>
 	 */
 	private static boolean isFile(BinaryContent layer, File storedFile) {
-		if (!(layer instanceof FileBasedBinaryData data)) {
-			return false;
+		File layerFile;
+		if (layer instanceof FileBasedBinaryData data) {
+			layerFile = data.getFile();
+		} else {
+			layerFile = topLevelFile(layer.getName());
+			if (layerFile == null) {
+				return false;
+			}
 		}
 		try {
-			return data.getFile().getCanonicalFile().equals(storedFile.getCanonicalFile());
+			return layerFile.getCanonicalFile().equals(storedFile.getCanonicalFile());
 		} catch (IOException ex) {
-			return data.getFile().getAbsoluteFile().equals(storedFile.getAbsoluteFile());
+			return layerFile.getAbsoluteFile().equals(storedFile.getAbsoluteFile());
 		}
+	}
+
+	/**
+	 * The file of the given web application resource in the
+	 * {@link FileManager#getTopLevelWebapp() web application folder of the application module},
+	 * <code>null</code> when the name is no web application resource.
+	 */
+	private static File topLevelFile(String resourceName) {
+		if (resourceName == null || !resourceName.startsWith("/")) {
+			return null;
+		}
+		return FileManager.getInstance().getTopLevelWebapp().resolve(resourceName.substring(1)).toFile();
 	}
 
 	private static Map<String, ConfigurationDescriptor> descriptors() {

@@ -8,10 +8,12 @@ package test.com.top_logic.layout.admin.component;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -19,6 +21,8 @@ import junit.framework.TestSuite;
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.BasicTestCase;
 
+import com.top_logic.basic.FileManager;
+import com.top_logic.basic.MultiFileManager;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.annotation.InApp;
@@ -40,6 +44,7 @@ import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.layout.admin.component.TLServiceUtils;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 import com.top_logic.util.error.TopLogicException;
@@ -517,7 +522,59 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 		assertEquals("a1", entry(listConfig(module).getEntries(), "a").getValue());
 	}
 
+	/**
+	 * A configuration stored in the autoconf folder of the application module, where it is a
+	 * resource of the web application and no file of an external autoconf folder, is not part of
+	 * its own base configuration: an entry it added is stored again as added entry when it is
+	 * changed later on.
+	 */
+	public void testStoreInApplicationModule() throws Exception {
+		ListService.Module module = ListService.Module.INSTANCE;
+		FileManager formerFileManager = FileManager.getInstance();
+		File webapp = BasicTestCase.createNamedTestFile("webapp");
+		FileUtilities.deleteR(webapp);
+		File webappAutoconf = new File(webapp, ModuleLayoutConstants.AUTOCONF_PATH);
+		FileUtilities.enforceDirectory(webappAutoconf);
+		List<Path> paths = new ArrayList<>();
+		paths.add(webapp.toPath());
+		paths.addAll(formerFileManager.getPaths());
+		FileManager.setInstance(MultiFileManager.createMultiFileManager(paths, webapp.toPath()));
+		System.clearProperty(XMLProperties.Setting.AUTO_CONF);
+		try {
+			writeBase(webappAutoconf, baseEntry("a", "a1"));
+			assertEquals(webappAutoconf.getAbsoluteFile(),
+				XMLProperties.Setting.resolveAutoconfFolder().getAbsoluteFile());
+
+			ListService.Config<?> config = listConfig(module);
+			ListService.Entry added = TypedConfiguration.newConfigItem(ListService.Entry.class);
+			added.setName("d");
+			added.setValue("d1");
+			config.getEntries().add(added);
+			TLServiceUtils.storeServiceConfiguration(module, config);
+			assertEquals(Arrays.asList("a", "d"), names(listConfig(module)));
+
+			ListService.Config<?> changed = listConfig(module);
+			entry(changed.getEntries(), "d").setValue("d2");
+			TLServiceUtils.storeServiceConfiguration(module, changed);
+
+			String stored = FileUtilities.readFileToString(storedFile(module));
+			assertTrue("The entry is not in the base configuration, it is added: " + stored,
+				Pattern.compile("name=\"d\"\\s+config:operation=\"add\"").matcher(stored).find());
+			assertEquals(Arrays.asList("a", "d"), names(listConfig(module)));
+			assertEquals("d2", entry(listConfig(module).getEntries(), "d").getValue());
+		} finally {
+			System.setProperty(XMLProperties.Setting.AUTO_CONF, _autoconf.getAbsolutePath());
+			FileManager.setInstance(formerFileManager);
+			FileUtilities.deleteR(webapp);
+			TLServiceUtils.reloadConfigurations();
+		}
+	}
+
 	private void writeBase(String entries) throws IOException {
+		writeBase(_autoconf, entries);
+	}
+
+	private static void writeBase(File autoconf, String entries) throws IOException {
 		String content = "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n"
 			+ "<application xmlns:config=\"http://www.top-logic.com/ns/config/6.0\">\n"
 			+ "	<services>\n"
@@ -531,7 +588,7 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 			+ "	</services>\n"
 			+ "</application>\n";
 		// Sorts before the stored file, so that it is read as one of the underlying layers.
-		FileUtilities.writeStringToFile(content, new File(_autoconf, "0-base" + InAppServiceConfigStore.FILE_SUFFIX),
+		FileUtilities.writeStringToFile(content, new File(autoconf, "0-base" + InAppServiceConfigStore.FILE_SUFFIX),
 			StringServices.UTF8);
 		TLServiceUtils.reloadConfigurations();
 	}

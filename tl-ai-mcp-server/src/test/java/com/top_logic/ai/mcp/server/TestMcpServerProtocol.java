@@ -33,6 +33,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.mcp.server.authentication.McpSessionPrincipals;
 import com.top_logic.ai.mcp.server.discovery.McpServerCard;
+import com.top_logic.ai.mcp.server.publication.McpPublication;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
@@ -117,7 +118,7 @@ public class TestMcpServerProtocol extends TestCase {
 		_transport = MCPServerService.createTransport(config);
 		var builder = MCPServerService.createServer(_transport, config);
 		for (McpExposure.Published published : _published) {
-			builder.tools(McpToolAdapter.adapt(published));
+			builder.tools(McpSessionServerAdapter.tool(McpToolAdapter.define(published)));
 		}
 		_server = builder.build();
 	}
@@ -166,7 +167,9 @@ public class TestMcpServerProtocol extends TestCase {
 		_server.close();
 		_transport = MCPServerService.createTransport(_config);
 		var builder = MCPServerService.createServer(_transport, _config);
-		assertEquals(List.of("list_things"), MCPServerService.publishTools(builder, _published));
+		McpPublication publication = new McpPublication();
+		assertEquals(List.of("list_things"), MCPServerService.publishTools(publication, _published));
+		McpSessionServerAdapter.install(publication, builder);
 		_server = builder.build();
 
 		String session = initialize(null).sessionId;

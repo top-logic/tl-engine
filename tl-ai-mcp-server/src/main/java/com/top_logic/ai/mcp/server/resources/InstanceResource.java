@@ -10,7 +10,9 @@ import java.io.StringWriter;
 import java.util.List;
 import java.util.Map;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.TLID;
@@ -31,10 +33,6 @@ import com.top_logic.ai.core.representation.AgentRepresentations;
 import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.util.Resources;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * MCP resource that provides detailed information about a specific TopLogic instance by its TID.
@@ -85,49 +83,37 @@ public class InstanceResource {
 	private static final String MIME_TYPE = JsonResponseBuilder.JSON_MIME_TYPE;
 
 	/**
-	 * Creates the MCP resource template specification for retrieving instance details.
+	 * The MCP resource template definition for retrieving instance details.
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The definition to publish.
 	 */
-	public static McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate resource = McpSchema.ResourceTemplate.builder(URI_PATTERN, NAME)
-			.description(DESCRIPTION)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			resource,
-			InstanceResource::handleReadRequest
-		);
+	public static McpResourceTemplateDefinition definition() {
+		return new McpResourceTemplateDefinition(URI_PATTERN, NAME, null, DESCRIPTION, MIME_TYPE, InstanceResource::read);
 	}
 
 	/**
 	 * Handles requests to read the instance resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readInstance(String, McpSchema.ReadResourceRequest)}.
+	 * Establishes the calling account's TopLogic context and delegates to {@link #readInstance(McpCaller, String, String)}.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with the TID.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with the TID.
 	 * @return The resource content with the instance information.
 	 */
-	private static McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
-
+	private static List<McpResourceContents> read(McpCaller caller, String uri) {
 		// Extract TID from URI
-		String uri = request.uri();
 		String tid = extractTidFromUri(uri);
 		if (tid == null) {
-			return createErrorResult(request.uri(), "Invalid instance URI: missing TID parameter");
+			return createErrorResult(uri, "Invalid instance URI: missing TID parameter");
 		}
 
 		// Read as the account this request was authenticated as, so that model access rights
 		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCallerContext.inCallerContext(() -> readInstance(tid, request));
+		return McpCaller.require(caller).inContext(() -> readInstance(caller, tid, uri));
 	}
 
 	/**
@@ -148,14 +134,15 @@ public class InstanceResource {
 	 * Reads instance information from the TopLogic knowledge base.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within a TopLogic thread context (see {@link #read}).
 	 * </p>
 	 *
+	 * @param caller The account the request was authenticated as
 	 * @param tid The TopLogic identifier of the object to retrieve
-	 * @param request The read resource request
+	 * @param uri The URI of the resource
 	 * @return The resource content with the instance information as JSON, or an error message
 	 */
-	private static McpSchema.ReadResourceResult readInstance(String tid, McpSchema.ReadResourceRequest request) {
+	private static List<McpResourceContents> readInstance(McpCaller caller, String tid, String uri) {
 		try {
 
 			String[] split = tid.split(":");
@@ -172,32 +159,30 @@ public class InstanceResource {
 			KnowledgeObject ko = kb.getKnowledgeObject(typeName, tlid);
 
 			if (ko == null) {
-				return createErrorResult(request.uri(), "Object with TID '" + tid + "' not found");
+				return createErrorResult(uri, "Object with TID '" + tid + "' not found");
 			}
 
 			// Wrap it as a TLObject
 			TLObject tlObject = WrapperFactory.getWrapper(ko);
 
-			ReadFilter readFilter = McpCallerContext.readFilter();
+			ReadFilter readFilter = caller.readFilter();
 			if (!readFilter.canRead(tlObject)) {
 				// Deliberately the same answer as a TID that resolves to nothing. Saying "you may
 				// not read this one" would confirm that an object with this TID exists, which is
 				// itself a disclosure - the same rule ReadFilter follows for a collection, where an
 				// unreadable element is omitted rather than replaced by a placeholder.
-				return createErrorResult(request.uri(), "Object with TID '" + tid + "' not found");
+				return createErrorResult(uri, "Object with TID '" + tid + "' not found");
 			}
 
 			// Build JSON response with the attributes the calling account may read
 			String json = buildInstanceJson(readFilter, tlObject, tid);
 
-			McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), json)
-				.mimeType(MIME_TYPE)
-				.build();
+			McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, json);
 
-			return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+			return List.of(contents);
 
 		} catch (Exception ex) {
-			return createErrorResult(request.uri(), "Error retrieving instance: " + ex.getMessage());
+			return createErrorResult(uri, "Error retrieving instance: " + ex.getMessage());
 		}
 	}
 
@@ -337,15 +322,13 @@ public class InstanceResource {
 	 *
 	 * @param uri The original URI
 	 * @param message The error message
-	 * @return A ReadResourceResult containing the error message
+	 * @return The contents holding the error message
 	 */
-	private static McpSchema.ReadResourceResult createErrorResult(String uri, String message) {
+	private static List<McpResourceContents> createErrorResult(String uri, String message) {
 		String errorJson = JsonResponseBuilder.buildErrorJson(message);
 
-		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(uri, errorJson)
-			.mimeType(MIME_TYPE)
-			.build();
+		McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, errorJson);
 
-		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+		return List.of(contents);
 	}
 }

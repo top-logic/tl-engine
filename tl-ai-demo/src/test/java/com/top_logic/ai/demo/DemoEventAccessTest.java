@@ -13,6 +13,7 @@ import junit.framework.Test;
 
 import com.top_logic.ai.chat.view.ChatConversationElement;
 import com.top_logic.ai.chat.view.ChatConversationElement.Prompt;
+import com.top_logic.ai.mcp.server.publication.McpToolResult;
 import com.top_logic.base.services.InitialGroupManager;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
@@ -38,8 +39,6 @@ import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
-
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * The roles of the demo's event management ({@code WEB-INF/conf/demo.events.security.config.xml})
@@ -389,7 +388,7 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 	 */
 	public void testMcpWriteToAForeignEventIsRefused() throws Exception {
 		try (AutoCloseable policy = DemoMcpWriteTest.useRegularPolicy()) {
-			McpSchema.CallToolResult result =
+			McpToolResult result =
 				DemoMcpWriteTest.callChangeData(person(ORDINARY), rename(EVENT_A, EVENT_A + " (changed)"));
 
 			assertTrue("The change must be refused: " + DemoMcpWriteTest.text(result),
@@ -402,7 +401,7 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 	public void testMcpWriteOfTheManagerSucceeds() throws Exception {
 		String changed = EVENT_A + " (changed)";
 		try (AutoCloseable policy = DemoMcpWriteTest.useRegularPolicy()) {
-			McpSchema.CallToolResult result = DemoMcpWriteTest.callChangeData(person(MANAGER), rename(EVENT_A, changed));
+			McpToolResult result = DemoMcpWriteTest.callChangeData(person(MANAGER), rename(EVENT_A, changed));
 
 			assertFalse("The change must be made: " + DemoMcpWriteTest.text(result),
 				Boolean.TRUE.equals(result.isError()));

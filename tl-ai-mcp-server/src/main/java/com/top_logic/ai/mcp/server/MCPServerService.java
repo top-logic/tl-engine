@@ -22,6 +22,7 @@ import com.top_logic.ai.mcp.server.discovery.McpServerCard;
 import com.top_logic.ai.mcp.server.discovery.ServerCard;
 import com.top_logic.ai.mcp.server.dynamic.ConfigurableResourceTemplate;
 import com.top_logic.ai.mcp.server.dynamic.DynamicResource;
+import com.top_logic.ai.mcp.server.publication.McpPublication;
 import com.top_logic.ai.mcp.server.resources.ConfigSchemaResource;
 import com.top_logic.ai.mcp.server.resources.EnumerationClassifiersResource;
 import com.top_logic.ai.mcp.server.resources.InstanceResource;
@@ -72,7 +73,6 @@ import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
-import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 
 /**
  * TopLogic service that provides an MCP (Model Context Protocol) server for exposing
@@ -565,8 +565,10 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 
 			var builder = createServer(_transportProvider, config);
 
-			// Configure the server with application-specific capabilities BEFORE building
-			configureServer(builder);
+			// Publish what the application configured BEFORE building
+			McpPublication publication = new McpPublication();
+			configurePublication(publication);
+			McpSessionServerAdapter.install(publication, builder);
 
 			// Build the server
 			_mcpServer = builder.build();
@@ -659,14 +661,16 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	}
 
 	/**
-	 * Configures the MCP server builder with application-specific tools, resources, and prompts.
+	 * Describes what the MCP endpoint publishes: its tools, resources and completions.
 	 *
 	 * <p>
-	 * Override or extend this method to register custom MCP capabilities for your application.
+	 * Override or extend this method to publish custom MCP capabilities for your application. The
+	 * {@link McpPublication} is independent of the protocol revision, so what is added here is
+	 * served to every client.
 	 * </p>
 	 *
 	 * <p>
-	 * Default implementation registers resources for TopLogic model exploration:
+	 * Default implementation publishes resources for TopLogic model exploration:
 	 * </p>
 	 * <ul>
 	 * <li>{@link InstanceResource} - Retrieves detailed information about a specific instance by its TID</li>
@@ -675,6 +679,7 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 * <li>{@link TypePartsResource} - Lists parts within a specific type (dynamic resource template)</li>
 	 * <li>{@link EnumerationClassifiersResource} - Lists classifiers within an enumeration (dynamic resource template)</li>
 	 * <li>{@link TypeUsagesResource} - Finds usages of a specific type (dynamic resource template)</li>
+	 * <li>{@link ConfigSchemaResource} - JSON schemas of configuration interfaces</li>
 	 * <li>{@link ModuleNameCompletion} - Provides completions for module name parameters</li>
 	 * </ul>
 	 *
@@ -684,68 +689,50 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 * </p>
 	 *
 	 * <p>
-	 * Additionally registers any configured resource templates from the service configuration.
+	 * Additionally publishes the {@link Config#getDynamicResources() dynamic resources} of the
+	 * service configuration.
 	 * </p>
 	 *
-	 * @param builder
-	 *        The MCP server builder to configure.
+	 * @param publication
+	 *        The description of the endpoint to extend.
 	 */
-	protected void configureServer(McpServer.SyncSpecification<?> builder) {
-		builder.capabilities(ServerCapabilities.builder().resources(true, true).tools(true).build());
+	protected void configurePublication(McpPublication publication) {
+		publication.addResourceTemplate(InstanceResource.definition());
+		publication.addResourceTemplate(TypeInstancesResource.definition());
+		publication.addResourceTemplate(ModuleTypesResource.definition());
+		publication.addResourceTemplate(TypePartsResource.definition());
+		publication.addResourceTemplate(EnumerationClassifiersResource.definition());
+		publication.addResourceTemplate(TypeUsagesResource.definition());
+		publication.addResourceTemplate(ConfigSchemaResource.definition());
 
-		// Register resource template for retrieving instance details by TID
-		builder.resourceTemplates(InstanceResource.createSpecification());
+		publication.addCompletion(ModuleNameCompletion.definition());
 
-		// Register resource template for retrieving all instances of a specific type
-		builder.resourceTemplates(TypeInstancesResource.createSpecification());
-
-		// Register resource template for listing types in a specific module
-		builder.resourceTemplates(ModuleTypesResource.createSpecification());
-
-		// Register resource template for listing parts in a specific type
-		builder.resourceTemplates(TypePartsResource.createSpecification());
-
-		// Register resource template for listing classifiers in an enumeration
-		builder.resourceTemplates(EnumerationClassifiersResource.createSpecification());
-
-		// Register resource template for finding usages of a specific type
-		builder.resourceTemplates(TypeUsagesResource.createSpecification());
-
-		// Register resource template for configuration interface JSON schemas
-		builder.resourceTemplates(ConfigSchemaResource.createSpecification());
-
-		// Register completion handler for module name parameter
-		builder.completions(ModuleNameCompletion.createSpecification());
-
-		// Register configured dynamic resources
 		InstantiationContext context = new com.top_logic.basic.config.DefaultInstantiationContext(getClass());
 		for (PolymorphicConfiguration<? extends DynamicResource> resourceConfig : getConfig().getDynamicResources()) {
 			DynamicResource resource = context.getInstance(resourceConfig);
-			builder.resourceTemplates(resource.createSpecification());
+			publication.addResourceTemplate(resource.createDefinition());
 		}
 
-		_publishedTools = publishTools(builder, McpExposure.resolve(getConfig().getExposedTools()));
+		_publishedTools = publishTools(publication, McpExposure.resolve(getConfig().getExposedTools()));
 	}
 
 	/**
-	 * Registers the given published tools, and only those, with the given server.
+	 * Publishes the given tools, and only those.
 	 *
 	 * <p>
-	 * A tool that is not registered here is an unknown tool to every MCP client. Of the registered
+	 * A tool that is not published here is an unknown tool to every MCP client. Of the published
 	 * ones, {@code tools/list} shows a caller only those it may call, see
-	 * {@link McpToolAdapter#visibilityFilter(List)}.
+	 * {@link McpToolAdapter#define(McpExposure.Published)}.
 	 * </p>
 	 *
 	 * @return The names the tools are published under.
 	 */
-	static List<String> publishTools(McpServer.SyncSpecification<?> builder,
-			List<McpExposure.Published> publishedTools) {
+	static List<String> publishTools(McpPublication publication, List<McpExposure.Published> publishedTools) {
 		List<String> published = new ArrayList<>();
 		for (McpExposure.Published tool : publishedTools) {
-			builder.tools(McpToolAdapter.adapt(tool));
+			publication.addTool(McpToolAdapter.define(tool));
 			published.add(tool.name());
 		}
-		builder.addToolFilter(McpToolAdapter.visibilityFilter(publishedTools));
 		return published;
 	}
 

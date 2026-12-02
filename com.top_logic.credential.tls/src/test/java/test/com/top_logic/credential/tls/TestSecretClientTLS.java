@@ -26,38 +26,41 @@ import junit.framework.Test;
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import test.com.top_logic.credential.tls.TLSTestMaterial.Identity;
 
-import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HeaderCredentials;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.NamedSecretSource;
-import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.credential.tls.ClientTLSCredentials;
 import com.top_logic.credential.tls.ClientTLSException;
 import com.top_logic.credential.tls.I18NConstants;
 import com.top_logic.credential.tls.MissingMaterialException;
 import com.top_logic.credential.tls.SecretClientTLS;
 
 /**
- * Test case for {@link SecretClientTLS} and {@link ClientTLSCredentials}: TLS handshakes with a
+ * Test case for {@link SecretClientTLS} as {@link ClientTLS} of a consumer: TLS handshakes with a
  * client certificate against a local server requiring one.
  */
 @SuppressWarnings("javadoc")
 public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 
 	private static final String ROOT_TAG = "config";
+
+	private static final String CREDENTIALS = "credentials";
+
+	private static final String TLS_START = "<tls class='" + SecretClientTLS.class.getName() + "'>";
+
+	private static final String TLS_END = "</tls>";
 
 	private static final String CA = "test_tls_ca";
 
@@ -79,13 +82,12 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 
 	private static Identity _client2;
 
-	public interface Config extends ConfigurationItem {
+	/**
+	 * Configuration of a consumer with client TLS and credentials.
+	 */
+	public interface Config extends ClientTLSConfig {
 
-		@Name("tls")
-		@ImplementationClassDefault(SecretClientTLS.class)
-		PolymorphicConfiguration<? extends SecretClientTLS> getTls();
-
-		@Name("credentials")
+		@Name(CREDENTIALS)
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 
 	}
@@ -311,7 +313,7 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 	}
 
 	public void testCertWithoutKey() throws Exception {
-		Config config = read("<config><tls>" + source("cert", CERT) + "</tls></config>");
+		Config config = read("<config>" + TLS_START + source("cert", CERT) + TLS_END + "</config>");
 		try {
 			getInstance(config.getTls());
 			fail("A client certificate without key must be rejected.");
@@ -321,7 +323,7 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 	}
 
 	public void testNoMaterial() throws Exception {
-		Config config = read("<config><tls/></config>");
+		Config config = read("<config>" + TLS_START + TLS_END + "</config>");
 		try {
 			getInstance(config.getTls());
 			fail("A TLS configuration without material must be rejected.");
@@ -330,71 +332,45 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 		}
 	}
 
-	public void testCredentials() throws Exception {
-		Config config = read("<config><credentials class='" + ClientTLSCredentials.class.getName() + "'>"
-			+ "<tls>" + source("ca", CA) + source("cert", CERT) + source("key", KEY) + "</tls>"
+	public void testConsumerConfiguration() throws Exception {
+		Config config = read("<config>"
+			+ TLS_START + source("ca", CA) + source("cert", CERT) + source("key", KEY) + TLS_END
 			+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
 			+ source("secret", API_KEY)
 			+ "</credentials>"
-			+ "</credentials></config>");
+			+ "</config>");
+		ClientTLS tls = getInstance(config.getTls());
 		CredentialProvider credentials = getInstance(config.getCredentials());
 
-		assertFalse(credentials.isAvailable());
-		TestingSecretSource.set(API_KEY, API_KEY_VALUE);
-		assertFalse("TLS material missing.", credentials.isAvailable());
+		assertFalse(tls.isAvailable());
 		provide(_authority.caPem(), _client1.certPem(), _client1.keyPem());
-		assertTrue(credentials.isAvailable());
-		TestingSecretSource.set(API_KEY, null);
-		assertFalse("API key missing.", credentials.isAvailable());
+		assertTrue(tls.isAvailable());
+		assertFalse("API key missing, TLS is independent.", credentials.isAvailable());
 		TestingSecretSource.set(API_KEY, API_KEY_VALUE);
-
-		assertEquals(ResKey.text(API_KEY), credentials.reference());
+		assertTrue(credentials.isAvailable());
 
 		Map<String, String> headers = new HashMap<>();
 		credentials.authenticate(headers::put);
 		assertEquals(Collections.singletonMap(CredentialProvider.AUTHORIZATION, "Bearer " + API_KEY_VALUE),
 			headers);
 
-		HttpClient.Builder builder = HttpClient.newBuilder();
-		credentials.configure(builder);
-		HttpClient client = builder.build();
+		HttpClient client = HttpClients.newBuilder(tls).build();
 		assertNotSame(SSLContext.getDefault(), client.sslContext());
 		assertEquals(_client1.subject(), connect(client.sslContext()));
 	}
 
-	public void testCredentialsDelegation() throws Exception {
-		Config config = read("<config><credentials class='" + ClientTLSCredentials.class.getName() + "'>"
-			+ "<tls>" + source("ca", CA) + "</tls>"
-			+ "<credentials class='" + CountingCredentials.class.getName() + "'/>"
-			+ "</credentials></config>");
-		CredentialProvider credentials = getInstance(config.getCredentials());
+	public void testWithoutTLS() throws Exception {
+		Config config = read("<config/>");
+		assertNull(config.getTls());
 
-		credentials.invalidate();
-		credentials.invalidate();
-		assertEquals(2, CountingCredentials.invalidations());
-
-		HttpClient.Builder builder = HttpClient.newBuilder();
-		credentials.configure(builder);
-		assertEquals("Nested provider configures the client.", 1, CountingCredentials.configurations());
-	}
-
-	public void testWithoutNestedCredentials() throws Exception {
-		provide(_authority.caPem(), _client1.certPem(), _client1.keyPem());
-		Config config = read("<config><credentials class='" + ClientTLSCredentials.class.getName() + "'>"
-			+ "<tls>" + source("ca", CA) + source("cert", CERT) + source("key", KEY) + "</tls>"
-			+ "</credentials></config>");
-		CredentialProvider credentials = getInstance(config.getCredentials());
-
-		assertTrue(credentials.isAvailable());
-		Map<String, String> headers = new HashMap<>();
-		credentials.authenticate(headers::put);
-		assertEquals(Collections.emptyMap(), headers);
+		HttpClient client = HttpClients.newBuilder(null).build();
+		assertSame(SSLContext.getDefault(), client.sslContext());
 	}
 
 	public void testSecretReferences() throws Exception {
-		Config config = read("<config><credentials class='" + ClientTLSCredentials.class.getName() + "'>"
-			+ "<tls><ca name='" + CA + "'/><cert name='" + CERT + "'/><key name='" + KEY + "'/></tls>"
-			+ "</credentials></config>");
+		Config config = read("<config>"
+			+ TLS_START + "<ca name='" + CA + "'/><cert name='" + CERT + "'/><key name='" + KEY + "'/>" + TLS_END
+			+ "</config>");
 
 		List<SecretReference> references = SecretReferences.of(null, config);
 		Map<String, SecretReference> byPath = new HashMap<>();
@@ -403,9 +379,9 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 		}
 		String sep = SecretReferences.PATH_SEPARATOR;
 		assertEquals(byPath.keySet().toString(), 3, references.size());
-		assertReference(byPath.get("credentials" + sep + "tls" + sep + "ca"), CA);
-		assertReference(byPath.get("credentials" + sep + "tls" + sep + "cert"), CERT);
-		assertReference(byPath.get("credentials" + sep + "tls" + sep + "key"), KEY);
+		assertReference(byPath.get(ClientTLSConfig.TLS + sep + SecretClientTLS.Config.CA), CA);
+		assertReference(byPath.get(ClientTLSConfig.TLS + sep + SecretClientTLS.Config.CERT), CERT);
+		assertReference(byPath.get(ClientTLSConfig.TLS + sep + SecretClientTLS.Config.KEY), KEY);
 	}
 
 	private static void assertReference(SecretReference reference, String name) {
@@ -425,7 +401,7 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 	}
 
 	private SecretClientTLS tls(String ca, String cert, String key) throws ConfigurationException {
-		StringBuilder xml = new StringBuilder("<config><tls>");
+		StringBuilder xml = new StringBuilder("<config>").append(TLS_START);
 		if (ca != null) {
 			xml.append(source("ca", ca));
 		}
@@ -435,9 +411,9 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 		if (key != null) {
 			xml.append(source("key", key));
 		}
-		xml.append("</tls></config>");
+		xml.append(TLS_END).append("</config>");
 		Config config = read(xml.toString());
-		return getInstance(config.getTls());
+		return (SecretClientTLS) getInstance(config.getTls());
 	}
 
 	private static String source(String property, String name) {
@@ -492,52 +468,6 @@ public class TestSecretClientTLS extends AbstractTypedConfigurationTestCase {
 				}
 			}
 		}
-	}
-
-	/**
-	 * {@link CredentialProvider} counting the calls a delegating provider passes on.
-	 */
-	public static class CountingCredentials
-			extends AbstractConfiguredInstance<CountingCredentials.Config<?>>
-			implements CredentialProvider {
-
-		public interface Config<I extends CountingCredentials> extends PolymorphicConfiguration<I> {
-			// No options.
-		}
-
-		private static int _invalidations;
-
-		private static int _configurations;
-
-		public CountingCredentials(InstantiationContext context, Config<?> config) {
-			super(context, config);
-			_invalidations = 0;
-			_configurations = 0;
-		}
-
-		static int invalidations() {
-			return _invalidations;
-		}
-
-		static int configurations() {
-			return _configurations;
-		}
-
-		@Override
-		public void configure(HttpClient.Builder builder) {
-			_configurations++;
-		}
-
-		@Override
-		public void authenticate(RequestAuthentication request) {
-			// Nothing to add.
-		}
-
-		@Override
-		public void invalidate() {
-			_invalidations++;
-		}
-
 	}
 
 	@Override

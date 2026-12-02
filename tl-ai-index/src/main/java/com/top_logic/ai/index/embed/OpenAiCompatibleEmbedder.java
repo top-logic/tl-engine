@@ -28,7 +28,10 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -63,7 +66,7 @@ public class OpenAiCompatibleEmbedder extends AbstractEmbedder<OpenAiCompatibleE
 	/**
 	 * Configuration of an {@link OpenAiCompatibleEmbedder}.
 	 */
-	public interface Config<I extends OpenAiCompatibleEmbedder> extends AbstractEmbedder.Config<I> {
+	public interface Config<I extends OpenAiCompatibleEmbedder> extends AbstractEmbedder.Config<I>, ClientTLSConfig {
 
 		/** Configuration name of {@link #getBaseUrl()}. */
 		String BASE_URL = "base-url";
@@ -205,9 +208,8 @@ public class OpenAiCompatibleEmbedder extends AbstractEmbedder<OpenAiCompatibleE
 		_endpoint = URI.create(ModelDiscoveryHelper.normalizeBaseUrl(config.getBaseUrl()) + "/v1/embeddings");
 		_credentials = CredentialProvider.create(context, _endpoint.toString(), config.getCredentials(),
 			config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
-		HttpClient.Builder clientBuilder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30));
-		_credentials.configure(clientBuilder);
-		_client = clientBuilder.build();
+		ClientTLS tls = context.getInstance(config.getTls());
+		_client = HttpClients.newBuilder(tls).connectTimeout(Duration.ofSeconds(30)).build();
 	}
 
 	@Override

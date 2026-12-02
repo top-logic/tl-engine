@@ -30,7 +30,7 @@
 	display targets name the frames they push, so every frame of a view carries the same label,
 	however it is reached. The label of the ticket is the final title of the page.
 -->
-<view>
+<view help="projects">
 	<channels>
 		<channel name="navPath"/>
 	</channels>

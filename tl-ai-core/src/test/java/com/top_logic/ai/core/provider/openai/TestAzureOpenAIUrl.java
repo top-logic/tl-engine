@@ -29,7 +29,7 @@ public class TestAzureOpenAIUrl extends TestCase {
 
 		/** Creates a provider with Azure-style path template and api-version query param. */
 		TestableProvider(String apiVersion) {
-			super(FixedCredentials.NONE, "https://example.openai.azure.com",
+			super(FixedCredentials.NONE, null, "https://example.openai.azure.com",
 				30, 600, Map.of(),
 				"/openai/deployments/{model}/chat/completions",
 				Map.of("api-version", apiVersion));

@@ -186,14 +186,16 @@
       mit den Ziffern, der verborgene Trichter hält keine Breite. „Status“ hat einen aktiven
       Filter (der Trichter steht immer), „Region“ ist sortiert (der Pfeil steht immer); die Trichter der übrigen Spalten
       erscheinen beim Zeigen auf die Kopfzelle und bei Tastaturfokus. Die ausgewählte Zeile gewinnt gegen Zebra, Zeigen
-      gegen Zebra. „+ 3 weitere“ ist ein tl-chip mit tl-table__more. Hell, dunkel und kompakt über die Schalter oben.</p>
+      gegen Zebra. „+ 3 weitere“ ist ein tl-chip mit tl-table__more. Ein benannter Filter (tl-table__preset) ist höchstens
+      size-filter-preset-max breit: der lange Name endet mit Ellipse, das Entfernen bleibt sichtbar. Hell, dunkel und kompakt über die Schalter oben.</p>
 
     <div class="specimen__table specimen__table--short">
       <div class="tl-table tl-type-body" data-tl-striped data-tl-column-lines>
         <div class="tl-table__filter-bar">
           <div class="tl-chip-group" role="group" aria-label="Gespeicherte Filter">
-            <span class="tl-chip tl-type-label"><button type="button" aria-pressed="true" class="tl-chip__toggle"><span class="tl-chip__label">Offen</span></button></span>
-            <span class="tl-chip tl-type-label"><button type="button" aria-pressed="false" class="tl-chip__toggle"><span class="tl-chip__label">Meine Aufträge</span></button></span>
+            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="true" class="tl-chip__toggle"><span class="tl-chip__label">Offen</span></button></span>
+            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle"><span class="tl-chip__label">Meine Aufträge</span></button></span>
+            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle" title="Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal"><span class="tl-chip__label">Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal</span></button><button type="button" class="tl-chip__remove tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Diesen Filter löschen" title="Diesen Filter löschen"><i class="tl-icon-sm bi bi-x-lg" aria-hidden="true"></i></button></span>
             <button type="button" class="tl-chip tl-type-label tl-table__more" aria-haspopup="menu" aria-expanded="false"><span class="tl-chip__label">+ 3 weitere<i class="tl-icon-sm bi bi-chevron-down" aria-hidden="true"></i></span></button>
           </div>
         </div>

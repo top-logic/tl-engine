@@ -18,6 +18,16 @@
 				</declarations>
 			</instance>
 		</config>
+		<!-- A folder is decided by the object holding it. -->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="tl.folder:WebFolder">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
+			</instance>
+		</config>
 	</services>
 	<configs>
 		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">

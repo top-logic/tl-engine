@@ -1,5 +1,5 @@
 ---
-description: Read before adding an entry point that starts agent runs, or when a run is refused for lack of an account - layer L0: TopLogicSecurityContext.forRun(Person, background), the principal of each entry point (chat, aiAgentChat, aiAgentChatAsync, delegation, /mcp/*, AgentTask), RunSecurity.contextFor, the test seams SecurityContext.UNRESTRICTED / ToolContext.EMPTY, and why every application needs a <security-config>.
+description: Read before adding an entry point that starts agent runs, or when a run is refused for lack of an account - layer L0: TopLogicSecurityContext.forRun(Person, background), the principal of each entry point (chat, aiAgentChat, aiAgentChatAsync, delegation, /mcp/*, AgentTask, ConnectorRun), RunSecurity.contextFor, the test seams SecurityContext.UNRESTRICTED / ToolContext.EMPTY, and why every application needs a <security-config>.
 order: 10
 ---
 
@@ -21,6 +21,7 @@ order: 10
 | `/mcp/*`, `/a2a/*` | the account the request's credential names. The authentication filter rejects a request it cannot attribute to one - and rejects a credential mapped to *no* account, which the engine would otherwise read as "run this in system context". The run is classified **background**, because a remote caller has nobody to answer an approval prompt ([the MCP endpoint](doc:ai/security/mcp-endpoint)) |
 | The scheduler task `AgentTask` | the agent account of its agent: an account that cannot sign in, holds real roles, is administered like any other, and is linked to the agent by an administrator. It binds that account to its sub-session, so the run acts, and is recorded, as that account, bounded by the `<background-allowlist>`. A task whose agent has no usable agent account does not start ([agents on a schedule](doc:ai/script-and-scheduled-runs#the-agent-account)) |
 | `aiResearch` in a system context | the agent account that the call names, or the agent account of the research agent; never the account of a person |
+| `ConnectorRun.start` (a connector of the application, entry point `CONNECTOR`) | the person whom the connector proved for this message; never an agent account, the anonymous or a locked account. The person approves, so the run is no background run, and she is its acting person ([attended runs](doc:ai/attended-runs)) |
 
 The resolved `Person` is captured on the `SecurityContext` at construction and is **not** re-read from `TLContext` per check: a concurrent tool batch runs on worker threads that re-establish the sub-session, and a design that re-reads thread state per check is one thread-local bug away from checking the wrong user.
 

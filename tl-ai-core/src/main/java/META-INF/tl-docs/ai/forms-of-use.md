@@ -43,6 +43,8 @@ The other way round, the assistant leads the user to information: "here is the o
 
 What the assistant can do with its tools is described in [capabilities](doc:ai/capabilities).
 
+The assistant also reaches a person outside the chat window: a connector of the application brings her messages from another chat system, or a view of the application starts a run for her. Such a run asks her as the chat does, and she answers in her channel or in the list of waiting requests of the application ([runs a person attends outside the chat window](doc:ai/attended-runs)).
+
 ## The external agent
 
 An external agent is an independent AI tool that connects to the running application through a standard protocol:

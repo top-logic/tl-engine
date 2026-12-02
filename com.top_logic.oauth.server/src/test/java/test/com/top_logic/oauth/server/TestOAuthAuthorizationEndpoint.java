@@ -312,7 +312,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 			resource(RESOURCE_PATH), new State(), CodeChallengeMethod.S256))));
 		Person agent = createAgentAccount("oauthConsentAgent");
 		try {
-			assertRefused(I18NConstants.ERROR_CONSENT_OF_AGENT_ACCOUNT, () -> server().approve(pending, agent));
+			assertRefused(I18NConstants.ERROR_CONSENT_OF_AGENT_ACCOUNT, () -> server().approve(pending, agent, List.of()));
 			// Still pending.
 			assertNotNull(server().pendingAuthorization(pending));
 		} finally {

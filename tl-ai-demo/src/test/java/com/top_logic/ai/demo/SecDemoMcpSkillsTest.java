@@ -40,9 +40,7 @@ import com.top_logic.ai.mcp.server.authentication.McpAuthenticationFilter;
 import com.top_logic.ai.mcp.server.publication.McpSkill;
 import com.top_logic.ai.mcp.server.skills.ExposedSkill;
 import com.top_logic.ai.mcp.server.skills.McpSkillExposure;
-import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.tool.api.ToolGroups;
-import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.services.ServletContextService;
@@ -68,28 +66,25 @@ import io.modelcontextprotocol.modern.client.transport.McpHttpRequestCustomizer;
  * tokens of the accounts of the security test bed.
  *
  * <p>
- * The service runs with the demo's own configuration, extended for this test by the engine skill
- * {@link #EXPLORATION_SKILL} with every tool it uses, and by {@link #EDITING_SKILL}, whose tools the
- * endpoint does not publish. The skills are looked up as the service does it, through
- * {@link AgentDefinitionQuery} for the account of the token.
+ * The service runs with the demo's configuration as shipped, which publishes the engine skill
+ * {@link #QUERYING_SKILL} and every tool it uses. The skills are looked up as the service does it,
+ * through {@link AgentDefinitionQuery} for the account of the token. A skill withheld because it uses
+ * an unpublished tool is tested in {@code tl-ai-mcp-server}'s {@code TestMcpSkills}.
  * </p>
  */
 public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 
-	/** The engine skill the test publishes. */
-	private static final String EXPLORATION_SKILL = "TL_modelExploration";
+	/** The engine skill the demo publishes. */
+	private static final String QUERYING_SKILL = "TL_queryingData";
 
-	/** The name {@link #EXPLORATION_SKILL} is published under by default. */
-	private static final String EXPLORATION_NAME = "tl-model-exploration";
+	/** The name {@link #QUERYING_SKILL} is published under by default. */
+	private static final String QUERYING_NAME = "tl-querying-data";
 
-	/** The file of {@link #EXPLORATION_SKILL}. */
-	private static final String EXPLORATION_URI = "skill://" + EXPLORATION_NAME + "/SKILL.md";
+	/** The file of {@link #QUERYING_SKILL}. */
+	private static final String QUERYING_URI = "skill://" + QUERYING_NAME + "/SKILL.md";
 
-	/** An engine skill whose tools the endpoint does not publish. */
-	private static final String EDITING_SKILL = "TL_annotationEditing";
-
-	/** The file {@link #EDITING_SKILL} would be published as. */
-	private static final String EDITING_URI = "skill://tl-annotation-editing/SKILL.md";
+	/** A skill the demo does not publish. */
+	private static final String UNPUBLISHED_URI = "skill://tl-model-exploration/SKILL.md";
 
 	/** The context path of the application in the servlet container. */
 	private static final String CONTEXT_PATH = "/tl-ai-demo";
@@ -130,10 +125,13 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 	/** The prefix of a data line of an event stream. */
 	private static final String SSE_DATA = "data:";
 
-	/** The tools the demo publishes under its own names that {@link #EXPLORATION_SKILL} uses. */
+	/** The tools {@link #QUERYING_SKILL} uses, with the names the demo publishes them under. */
 	private static final Map<String, String> DEMO_TOOL_NAMES = Map.of(
+		"model-query.query", "query",
 		"model-browser.outlineModel", "outline_model",
-		"model-browser.listModules", "list_modules");
+		"model-search.searchModel", "search_model",
+		"script-doc.getTLScriptFunctionDocumentation", "get_tlscript_function_documentation",
+		"script-doc.listTLScriptFunctions", "list_tlscript_functions");
 
 	/** The permissions of a token for every tool group a persona's roles grant. */
 	private static final List<String> AGENT_ENDPOINTS = List.of(
@@ -149,34 +147,10 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 
 	private Person _previousPerson;
 
-	private MCPServerService.Config<?> _config;
-
-	private final List<ExposedTool> _addedTools = new ArrayList<>();
-
-	private final List<ExposedSkill> _addedSkills = new ArrayList<>();
-
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		_previousPerson = TLContextManager.getSubSession().getPerson();
-
-		_config = (MCPServerService.Config<?>) ApplicationConfig.getInstance()
-			.getServiceConfiguration(MCPServerService.class);
-		List<String> published = new ArrayList<>();
-		for (ExposedTool tool : _config.getExposedTools()) {
-			published.add(tool.getTool());
-		}
-		for (String tool : exploration().tools()) {
-			if (!published.contains(tool)) {
-				ExposedTool entry = TypedConfiguration.newConfigItem(ExposedTool.class);
-				entry.setTool(tool);
-				_addedTools.add(entry);
-			}
-		}
-		_addedSkills.add(skillEntry(EXPLORATION_SKILL));
-		_addedSkills.add(skillEntry(EDITING_SKILL));
-		_config.getExposedTools().addAll(_addedTools);
-		_config.getExposedSkills().addAll(_addedSkills);
 
 		_server = new Server();
 		ServerConnector connector = new ServerConnector(_server);
@@ -213,27 +187,36 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 				_server.stop();
 			}
 		} finally {
-			_config.getExposedTools().removeAll(_addedTools);
-			_config.getExposedSkills().removeAll(_addedSkills);
 			_server = null;
 			TLContextManager.getSubSession().setPerson(_previousPerson);
 			super.tearDown();
 		}
 	}
 
-	/** {@code server/discover} announces the Skills extension and names the skill in the instructions. */
+	/**
+	 * {@code server/discover} announces the Skills extension; the instructions point to the skill and
+	 * are followed by the list of the offered skills, the same on both transports.
+	 */
 	public void testDiscover() {
-		McpSchema.DiscoverResult discovered = withClient(token(ANNA), McpSyncClient::discover);
+		String token = token(ANNA);
+		McpSchema.DiscoverResult discovered = withClient(token, McpSyncClient::discover);
 
 		assertTrue(discovered.capabilities().extensions().containsKey(McpSkillsFeature.EXTENSION_ID));
 		String instructions = discovered.instructions();
-		assertTrue(instructions, instructions.contains(EXPLORATION_URI));
-		assertFalse(instructions, instructions.contains(EDITING_URI));
+		int hint = instructions.indexOf("- " + QUERYING_URI + ": ");
+		assertTrue(instructions, hint > 0);
+		assertTrue("The configured instructions point to the skill: " + instructions,
+			instructions.substring(0, hint).contains(QUERYING_NAME));
+		assertFalse(instructions, instructions.contains(UNPUBLISHED_URI));
+
+		try (io.modelcontextprotocol.client.McpSyncClient client = sessionClient(token)) {
+			assertEquals(instructions, client.initialize().instructions());
+		}
 	}
 
 	/**
-	 * {@code skills/list} lists the published engine skill with its front matter and a manifest that
-	 * matches the file served; the skill whose tools are not published is absent.
+	 * {@code skills/list} lists the published engine skill, and no other, with its front matter and a
+	 * manifest that matches the file served.
 	 */
 	public void testSkillsList() throws Exception {
 		String token = token(ANNA);
@@ -242,27 +225,27 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 		List<Map<String, Object>> skills = asList(result.get(McpSkillsFeature.SKILLS));
 		assertEquals(skills.toString(), 1, skills.size());
 		Map<String, Object> entry = skills.get(0);
-		assertEquals(EXPLORATION_URI, entry.get(McpSkillsFeature.URI));
+		assertEquals(QUERYING_URI, entry.get(McpSkillsFeature.URI));
 		Map<String, Object> frontmatter = asMap(entry.get(McpSkillsFeature.FRONTMATTER));
-		assertEquals(EXPLORATION_NAME, frontmatter.get(McpSkill.FRONTMATTER_NAME));
-		assertEquals(exploration().description().strip(), frontmatter.get(McpSkill.FRONTMATTER_DESCRIPTION));
+		assertEquals(QUERYING_NAME, frontmatter.get(McpSkill.FRONTMATTER_NAME));
+		assertEquals(querying().description().strip(), frontmatter.get(McpSkill.FRONTMATTER_DESCRIPTION));
 
 		Map<String, Object> file = asList(entry.get(McpSkillsFeature.RESOURCES)).get(0);
-		byte[] bytes = readStateless(token, EXPLORATION_URI).getBytes(StandardCharsets.UTF_8);
+		byte[] bytes = readStateless(token, QUERYING_URI).getBytes(StandardCharsets.UTF_8);
 		assertEquals(bytes.length, ((Number) file.get(McpSkillsFeature.SIZE)).intValue());
 		assertEquals("sha256:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)),
 			file.get(McpSkillsFeature.DIGEST));
 	}
 
-	/** {@code skills/get} answers the published skill, and the unpublished one as unknown. */
+	/** {@code skills/get} answers the published skill, and one the demo does not publish as unknown. */
 	public void testSkillsGet() throws Exception {
 		String token = token(ANNA);
 		Map<String, Object> skill = asMap(result(request(token, McpSkillsFeature.METHOD_GET,
-			Map.of(McpSkillsFeature.URI, EXPLORATION_URI))).get(McpSkillsFeature.SKILL));
-		assertEquals(EXPLORATION_URI, skill.get(McpSkillsFeature.URI));
+			Map.of(McpSkillsFeature.URI, QUERYING_URI))).get(McpSkillsFeature.SKILL));
+		assertEquals(QUERYING_URI, skill.get(McpSkillsFeature.URI));
 
 		Map<String, Object> error = asMap(request(token, McpSkillsFeature.METHOD_GET,
-			Map.of(McpSkillsFeature.URI, EDITING_URI)).get(ERROR_FIELD));
+			Map.of(McpSkillsFeature.URI, UNPUBLISHED_URI)).get(ERROR_FIELD));
 		assertNotNull(error);
 		assertEquals(INVALID_PARAMS, ((Number) error.get(CODE_FIELD)).intValue());
 	}
@@ -273,16 +256,14 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 	 */
 	public void testTheSkillFileOnBothTransports() {
 		String token = token(ANNA);
-		String text = readStateless(token, EXPLORATION_URI);
+		String text = readStateless(token, QUERYING_URI);
 
-		assertTrue(text, text.startsWith("---\nname: " + EXPLORATION_NAME + "\n"));
-		assertTrue(text, text.contains(exploration().content().strip().lines().findFirst().get()));
+		assertTrue(text, text.startsWith("---\nname: " + QUERYING_NAME + "\n"));
+		assertTrue(text, text.contains(querying().content().strip().lines().findFirst().get()));
 		assertTrue(text, text.contains(McpSkillExposure.TOOLS_HEADING));
 		for (Map.Entry<String, String> tool : DEMO_TOOL_NAMES.entrySet()) {
 			assertTrue(text, text.contains("(`" + tool.getKey() + "`): call `" + tool.getValue() + "`"));
 		}
-		assertTrue("A tool without a configured name is called by its registry name: " + text,
-			text.contains("(`model-browser.listClassifiers`): call `model-browser__listClassifiers`"));
 
 		try (io.modelcontextprotocol.client.McpSyncClient client = sessionClient(token)) {
 			client.initialize();
@@ -290,12 +271,12 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 			for (io.modelcontextprotocol.spec.McpSchema.Resource resource : client.listResources().resources()) {
 				listed.add(resource.uri());
 			}
-			assertTrue(listed.toString(), listed.contains(EXPLORATION_URI));
-			assertFalse(listed.toString(), listed.contains(EDITING_URI));
+			assertTrue(listed.toString(), listed.contains(QUERYING_URI));
+			assertFalse(listed.toString(), listed.contains(UNPUBLISHED_URI));
 
 			io.modelcontextprotocol.spec.McpSchema.TextResourceContents session =
 				(io.modelcontextprotocol.spec.McpSchema.TextResourceContents) client
-					.readResource(new io.modelcontextprotocol.spec.McpSchema.ReadResourceRequest(EXPLORATION_URI))
+					.readResource(new io.modelcontextprotocol.spec.McpSchema.ReadResourceRequest(QUERYING_URI))
 					.contents().get(0);
 			assertEquals(text, session.text());
 		}
@@ -307,34 +288,23 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 		assertEquals(refused.body(), 401, refused.statusCode());
 	}
 
-	/** A skill name the application does not know stops the start of the service. */
-	public void testAnUnknownSkillStopsTheStart() throws Exception {
-		ModuleUtil.INSTANCE.shutDown(MCPServerService.Module.INSTANCE);
-		ExposedSkill unknown = skillEntry("TL_noSuchSkill");
-		_addedSkills.add(unknown);
-		_config.getExposedSkills().add(unknown);
-
+	/**
+	 * A skill name the application does not know is refused by the lookup the service starts with,
+	 * {@link McpSkillExposure#resolve(List, List)} over the skills of the application.
+	 */
+	public void testAnUnknownSkillIsRefused() {
+		ExposedSkill unknown = TypedConfiguration.newConfigItem(ExposedSkill.class);
+		unknown.setSkill("TL_noSuchSkill");
 		try {
-			ModuleUtil.INSTANCE.startUp(MCPServerService.Module.INSTANCE);
-			fail("An unknown skill must stop the start.");
-		} catch (Exception ex) {
-			StringBuilder messages = new StringBuilder();
-			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-				messages.append(cause.getMessage()).append('\n');
-			}
-			assertTrue(messages.toString(), messages.toString().contains("TL_noSuchSkill"));
+			McpSkillExposure.resolve(List.of(unknown), List.of());
+			fail("An unknown skill must be refused.");
+		} catch (IllegalArgumentException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("TL_noSuchSkill"));
 		}
-		assertFalse(MCPServerService.Module.INSTANCE.isActive());
 	}
 
-	private static SkillDefinition exploration() {
-		return AgentDefinitionQuery.getInstance().findSkillByName(EXPLORATION_SKILL, ModelSecurity.UNCHECKED);
-	}
-
-	private static ExposedSkill skillEntry(String skill) {
-		ExposedSkill entry = TypedConfiguration.newConfigItem(ExposedSkill.class);
-		entry.setSkill(skill);
-		return entry;
+	private static SkillDefinition querying() {
+		return AgentDefinitionQuery.getInstance().findSkillByName(QUERYING_SKILL, ModelSecurity.UNCHECKED);
 	}
 
 	private String endpoint() {

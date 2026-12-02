@@ -5,6 +5,9 @@
  */
 package com.top_logic.ai.core.interaction;
 
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.StoredApprovalCallback;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -55,14 +58,39 @@ public final class Interactions {
 	 *         that the answer tells nobody which requests exist.
 	 */
 	public static boolean answer(String requestId, Person responder, Answer answer) {
-		if (requestId == null || responder == null || answer == null
-			|| !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (answer == null) {
 			return false;
 		}
+		return answer(requestId, responder, type -> answer);
+	}
+
+	/**
+	 * Answers a stored request with the answer that fits its kind.
+	 *
+	 * <p>
+	 * For the TL-Script function, which receives the answer as text: what the text means depends on
+	 * whether the request is an approval or a question, and only the stored request knows that.
+	 * The kind is read where the answer is checked, in the same step.
+	 * </p>
+	 *
+	 * @param answerOf
+	 *        The answer for a request of the given kind; <code>null</code> when the text does not
+	 *        fit the kind, which refuses the answer.
+	 * @see #answer(String, Person, Answer)
+	 */
+	static boolean answer(String requestId, Person responder, Function<InteractionType, Answer> answerOf) {
+		if (requestId == null || responder == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return false;
+		}
+		AtomicReference<Answer> taken = new AtomicReference<>();
 		// The wait of this node goes on before the channels are told.
 		return AgentExecutionStore.getInstance().answerInteraction(requestId, responder,
-			type -> resolution(type, answer),
-			() -> UserInteractionStore.completeWait(requestId, waitResponse(answer), ownWords(answer)));
+			type -> {
+				Answer answer = answerOf.apply(type);
+				taken.set(answer);
+				return answer == null ? null : resolution(type, answer);
+			},
+			() -> UserInteractionStore.completeWait(requestId, waitResponse(taken.get()), ownWords(taken.get())));
 	}
 
 	/**

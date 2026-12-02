@@ -21,7 +21,7 @@ import com.top_logic.model.TLStructuredTypePart;
  */
 public class CompositionCellModel extends AttributeFieldModel {
 
-	private final FormControl _form;
+	private final RowSetOwner _owner;
 
 	private final EditLevel _level;
 
@@ -34,26 +34,27 @@ public class CompositionCellModel extends AttributeFieldModel {
 	 *        The buffer of the row.
 	 * @param part
 	 *        The composition of the row.
-	 * @param form
-	 *        The form the row is edited in.
+	 * @param owner
+	 *        The owner of the row set the row belongs to.
 	 * @param level
 	 *        The level holding the buffer of the row.
 	 * @param editable
 	 *        Whether the parts may be changed; otherwise they are displayed only.
 	 */
-	public CompositionCellModel(TLObject row, TLStructuredTypePart part, FormControl form, EditLevel level,
+	public CompositionCellModel(TLObject row, TLStructuredTypePart part, RowSetOwner owner, EditLevel level,
 			boolean editable) {
 		super(row, part);
-		_form = form;
+		_owner = owner;
 		_level = level;
 		_partsEditable = editable;
 	}
 
 	/**
-	 * The form the row is edited in.
+	 * The owner of the row set the row belongs to, whose validation and announcements the edit of
+	 * the parts takes part in.
 	 */
-	public FormControl getForm() {
-		return _form;
+	public RowSetOwner getOwner() {
+		return _owner;
 	}
 
 	/**

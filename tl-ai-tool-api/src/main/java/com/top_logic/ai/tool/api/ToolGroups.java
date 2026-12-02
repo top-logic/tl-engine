@@ -5,10 +5,7 @@
  */
 package com.top_logic.ai.tool.api;
 
-import java.util.Map;
 import java.util.Set;
-
-import com.top_logic.basic.util.ResKey;
 
 /**
  * The built-in tool groups.
@@ -23,6 +20,12 @@ import com.top_logic.basic.util.ResKey;
  * <p>
  * The group names are open strings, not an enum: applications and MCP servers contribute tools that
  * need their own groups. The constants here name the groups the framework itself ships.
+ * </p>
+ *
+ * <p>
+ * How a group presents itself - its label, its description and whether a person connecting a client
+ * finds it preselected - is configuration, not code: the {@code <tool-groups>} entries of the tool
+ * access policy in {@code tl-ai-core}.
  * </p>
  *
  * <p>
@@ -112,44 +115,7 @@ public final class ToolGroups {
 	public static final Set<String> ALL = Set.of(MODEL_READ, DATA_READ, DATA_WRITE, SCRIPT,
 		MODEL_STRUCTURE, AGENT_AUTHORING, AGENT_META, INTERACTION, INTROSPECTION, WORKSPACE, EGRESS);
 
-	/**
-	 * The resource carrying the display name and the explanation of every {@link #ALL framework
-	 * group}.
-	 *
-	 * @see #labelKey(String)
-	 */
-	private static final Map<String, ResKey> LABELS = Map.ofEntries(
-		Map.entry(MODEL_READ, I18NConstants.GROUP_MODEL_READ),
-		Map.entry(DATA_READ, I18NConstants.GROUP_DATA_READ),
-		Map.entry(DATA_WRITE, I18NConstants.GROUP_DATA_WRITE),
-		Map.entry(SCRIPT, I18NConstants.GROUP_SCRIPT),
-		Map.entry(MODEL_STRUCTURE, I18NConstants.GROUP_MODEL_STRUCTURE),
-		Map.entry(AGENT_AUTHORING, I18NConstants.GROUP_AGENT_AUTHORING),
-		Map.entry(AGENT_META, I18NConstants.GROUP_AGENT_META),
-		Map.entry(INTERACTION, I18NConstants.GROUP_INTERACTION),
-		Map.entry(INTROSPECTION, I18NConstants.GROUP_INTROSPECTION),
-		Map.entry(WORKSPACE, I18NConstants.GROUP_WORKSPACE),
-		Map.entry(EGRESS, I18NConstants.GROUP_EGRESS));
-
 	private ToolGroups() {
 		// Constant holder.
-	}
-
-	/**
-	 * The resource describing the named group: its display name, and its explanation under
-	 * {@link ResKey#tooltip()}.
-	 *
-	 * <p>
-	 * Only the framework's own groups have one. A group an application, an MCP server or a
-	 * {@code <tool-groups>} entry contributes is an arbitrary string with nobody to write a sentence
-	 * about it, and is shown under its technical name.
-	 * </p>
-	 *
-	 * @param group
-	 *        The group name, may be <code>null</code>.
-	 * @return The resource, or <code>null</code> for a group this class does not ship.
-	 */
-	public static ResKey labelKey(String group) {
-		return group == null ? null : LABELS.get(group);
 	}
 }

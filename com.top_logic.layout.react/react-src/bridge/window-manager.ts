@@ -6,7 +6,7 @@
  */
 
 import { BACKGROUND_COMMAND, enqueueCommand } from './command-channel';
-import { getContextPath, getWindowName } from './page-context';
+import { getContextPath, getWindowName, WINDOW_PARAM } from './page-context';
 
 /** Registry of windows opened from this page. */
 const openWindows: Map<string, Window> = new Map();
@@ -85,10 +85,20 @@ export interface WindowFocusEventData {
   windowId: string;
 }
 
+/**
+ * The URL a window opened by the server is loaded under: the view application, with the window
+ * name passed as {@link WINDOW_PARAM}, so that the page is rendered for the window the server
+ * prepared.
+ *
+ * @param windowId The name of the window to open.
+ */
+export function windowUrl(windowId: string): string {
+  return `${getContextPath()}/view/?${WINDOW_PARAM}=${encodeURIComponent(windowId)}`;
+}
+
 /** Handle a WindowOpenEvent from SSE. */
 export function handleWindowOpen(event: WindowOpenEventData): void {
-  const contextPath = getContextPath();
-  const url = `${contextPath}/view/${event.windowId}/`;
+  const url = windowUrl(event.windowId);
   const ref = window.open(url, event.windowId, buildFeatureString(event));
 
   if (ref) {

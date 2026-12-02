@@ -7,22 +7,26 @@
 
 	A caller authenticates with a bearer token, never with a password: an OAuth access token of the
 	application's own authorization server (tl-oauth-server) - the sign-in of claude.ai and Claude
-	Code - or a personal access token (Settings - Access tokens - New token in the user menu, which also shows the
+	Code - or a personal access token (Settings - Connected applications - New token in the user menu, which also shows the
 	command connecting Claude Code). A refusal carries the WWW-Authenticate challenge of every
 	authentication in this order; an MCP client looks for the resource_metadata of the OAuth
 	challenge, so it stays first.
 
 	Connect Claude Code to a demo started with tl_mcp_server_enabled=true - no credential in the
 	command; Claude Code finds the authorization server in the answer of the endpoint, opens the
-	browser for the login and the consent page, and keeps the tokens itself (Settings - Authorized
-	clients lists and revokes the authorization):
+	browser for the login and the consent page, and keeps the tokens itself (Settings - Connected
+	applications lists and revokes the authorization):
 
 	    claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 
-	Every account of the demo may read and change data over MCP, within its own access rights: an
-	MCP call is an unattended run, and the <baseline> and <background-allowlist> of
-	AiToolAccessService in tl-ai-demo.conf.config.xml grant model.read, data.read, data.write and
-	script to every account and to such runs.
+	The scopes of the OAuth sign-in are the tool groups (scope-prefix "agent-endpoints:", the names of
+	the access token permissions of the agent endpoints); the consent page offers them as checkboxes.
+
+	Every account of the demo may read and change data over MCP, within its own access rights and
+	within the tool groups the person chose for the client when creating the token or on the consent
+	page: the <baseline> of AiToolAccessService in tl-ai-demo.conf.config.xml grants model.read,
+	data.read, data.write and script to every account. change_data needs "Execute TL-Script" and
+	"Change data".
 -->
 <application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
@@ -37,6 +41,7 @@
 				<authentications>
 					<oauth-access-token-authentication domain="oauth"
 						resource="/mcp"
+						scope-prefix="agent-endpoints:"
 					/>
 					<personal-access-token-authentication domain="tokens"/>
 				</authentications>

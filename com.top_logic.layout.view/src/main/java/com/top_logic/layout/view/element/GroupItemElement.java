@@ -27,7 +27,6 @@ import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.element.SidebarElement.ItemSite;
 import com.top_logic.layout.view.element.SidebarElement.SidebarItemConfig;
 import com.top_logic.layout.view.element.SidebarElement.SidebarItemElement;
-import com.top_logic.layout.view.security.AccessChecks;
 import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.util.Resources;
@@ -147,10 +146,6 @@ public class GroupItemElement implements SidebarItemElement {
 
 	@Override
 	public SidebarItem createSidebarItem(ViewContext context, ItemSite site) {
-		if (!AccessChecks.isOffered(_access)) {
-			// Access denied for the current user: the group and everything in it is omitted.
-			return null;
-		}
 		ChannelCondition visible = SidebarElement.both(site.visible(), UnitVisibility.bind(_visibility, context));
 		List<SidebarItem> children = SidebarElement.createItems(_items, context, site.guardedBy(_access, visible));
 		String label = Resources.getInstance().getString(_label);

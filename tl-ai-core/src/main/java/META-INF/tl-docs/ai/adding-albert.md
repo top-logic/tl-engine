@@ -84,7 +84,7 @@ The [module table](doc:ai#modules) tells what each module gives.
 
 1. Select the provider and the model together with the owner of the data. The data that Albert reads goes to the provider.
 2. Set the key as the named secret of the provider: `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key` or `tl_xai_api_key`. The default secret store reads the environment variable or system property of that name. The value is the plain key, without the prefix `unencrypted:`.
-3. Optional: set the model of the agents with `tl_ai_default_model`. Without it, Albert uses the first model of the first provider that has a key. A model that is not in the default model list of its provider also needs the variable `tl_<provider>_models`, for example `tl_openai_models`. Without it, the start logs the error "no provider exposes model ...".
+3. Optional: set the model of the agents with `tl_ai_default_model`. Without it, Albert uses the first model of the first provider that has a key. A model that is not in the default model list of its provider also needs the variable `tl_<provider>_models`, for example `tl_openai_models`. Without it, the start logs the error "No configured provider offers the model ...". A model that two providers offer is written with its provider, for example `tl_ai_default_model="openai/gpt-5.5"` ([model references](doc:ai/providers#model-references)).
 
 ```bash
 export tl_openai_api_key="sk-..."
@@ -390,7 +390,7 @@ Use a new database. Use accounts that are no administrators: an administrator by
 |---|---|---|
 | The start stops with "The command group ... does not exist". | An `<access-control operation="...">` names an operation that is not registered. | Do all three parts of the optional operation of step 3. |
 | The start stops after the upgrade to 8.0.0-alpha12. | `<model-catalog>` still has `<llm-configuration>`. | Remove `<llm-configuration>`. |
-| The start stops because a model is ambiguous. | An own provider and a shipped provider have the same model. | Write `<providers config:override="true">`, or name the provider with `default-provider`. |
+| The start stops because a model is ambiguous. | An own provider and a shipped provider have the same model. | Write `<providers config:override="true">`, or write the model with its provider, `provider/model`, as the message of the start suggests. |
 | Albert does not answer. | The provider has no key. | Set the secret of step 2. The chat names the missing secret. |
 | A key does not work as an alias value. | `api-key="%ALIAS%"` reads an encrypted value. | Use `<api-key name="..."/>` (step 2). |
 | [Classic] An account that is no administrator does not see the Albert tab. | The role has no read right on the tab. | Add the profile entries of step 3 to `conf/security.xml`. |

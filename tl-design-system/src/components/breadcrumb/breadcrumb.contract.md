@@ -10,7 +10,7 @@ das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `entries` | Liste | Die Stufen von der Wurzel bis zur Seite davor; je Stufe `id`, `label`. |
 | `current` | string | Beschriftung der aktuellen Seite; sie ist kein Sprung. |
 
-Leser: `TLBreadcrumb` und die Leiste von `tl-adaptive-detail` (Darstellungsteil `Breadcrumb`).
+Leser: `TLBreadcrumb`.
 
 ## Aktionen
 
@@ -35,6 +35,7 @@ die aktuelle Seite ist kein Ziel.
 | Abstand zwischen Stufe, Trenner und Stufe | `--tl-space-2xs` |
 | Trenner | `--tl-icon-secondary` |
 | Aktuelle Seite | `--tl-text-primary` |
+| Trefffläche einer Stufe | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) unsichtbar mindestens `--tl-size-touch-target` (44 px) je Achse um die Mitte der Stufe (Marker `@tl-touch-target`, WCAG 2.5.5); Maße und Layout bleiben, mit Maus und Trackpad gilt sie nicht |
 
 Der Pfad bricht nicht um und wird nie breiter als sein Behälter. Reicht die Breite nicht, schrumpfen
 Stufen und aktuelle Seite, jede auf einer Zeile mit Ellipse (`tl-button__label` an der Stufe,

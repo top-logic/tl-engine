@@ -183,7 +183,7 @@ public class McpAuthenticationFilter implements Filter {
 	private static void serve(HttpServletRequest req, HttpServletResponse resp, FilterChain chain,
 			EndpointAuthentication.Caller caller, McpSessionPrincipals sessions, String requestedSession)
 			throws IOException, ServletException {
-		McpCallerContext.<Void, IOException, ServletException> withCaller(caller.account(),
+		McpCallerContext.<Void, IOException, ServletException> withCaller(caller.account(), caller.toolGroups(),
 			() -> TLContextManager.<Void, IOException, ServletException> inPersonContext(caller.account(),
 				() -> {
 					chain.doFilter(req, resp);

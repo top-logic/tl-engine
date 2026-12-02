@@ -34,6 +34,10 @@
 }
 .tl-breadcrumb__entry[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten trägt jedes Glied eine unsichtbare Trefffläche von size-touch-target um seine Mitte
+   (WCAG 2.5.5, Ticket 30630); Maße und Layout bleiben. */
+/* @tl-touch-target: .tl-breadcrumb__entry > .tl-button */
+
 .tl-breadcrumb__separator {
   flex: none;
   color: var(--tl-icon-secondary);

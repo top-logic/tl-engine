@@ -82,7 +82,7 @@ public record RunRecord(
 
 	/** A row for an arm the harness refused to start, with the reason. */
 	public static RunRecord couldNotRun(String scenarioId, EvalConfig.Arm arm, int repeat, String reason) {
-		return new RunRecord(scenarioId, arm.getName(), arm.getModel(), arm.getAgent(), repeat,
+		return new RunRecord(scenarioId, arm.getName(), arm.getModel().toString(), arm.getAgent(), repeat,
 			RunOutcome.COULD_NOT_RUN, 0, 0, 0, 0, 0L, NOT_RUN, List.of(), List.of(), "", reason);
 	}
 

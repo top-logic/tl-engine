@@ -146,6 +146,10 @@
   padding: 0;
 }
 
+/* Auf reinen Finger-Geräten trägt jeder Icon-Knopf eine unsichtbare Trefffläche von size-touch-target um seine Mitte
+   (WCAG 2.5.5, Ticket 30630); Maße und Layout bleiben. */
+/* @tl-touch-target: .tl-button--icon */
+
 /* --- Zustände als Attribute --------------------------------------------- */
 
 .tl-button[aria-pressed="true"] {

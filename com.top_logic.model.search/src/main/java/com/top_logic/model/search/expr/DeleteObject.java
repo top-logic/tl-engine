@@ -117,10 +117,18 @@ public class DeleteObject extends GenericMethodWithSecurity implements WithFlatM
 	 *         delete it.
 	 */
 	public static void checkDeletePermission(TLObject obj) {
-		if (!ModelAccessRights.getInstance().isAllowed(TLContext.currentUser(), obj,
-			SimpleBoundCommandGroup.DELETE)) {
+		if (!mayDelete(obj)) {
 			throw new TopLogicException(I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(obj));
 		}
+	}
+
+	/**
+	 * Whether the current user may delete the given object, see
+	 * {@link #checkDeletePermission(TLObject)}.
+	 */
+	public static boolean mayDelete(TLObject obj) {
+		return ModelAccessRights.getInstance().isAllowed(TLContext.currentUser(), obj,
+			SimpleBoundCommandGroup.DELETE);
 	}
 
 	/**

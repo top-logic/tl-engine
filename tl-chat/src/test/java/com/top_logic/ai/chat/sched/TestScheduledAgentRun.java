@@ -28,6 +28,8 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
@@ -247,6 +249,22 @@ public class TestScheduledAgentRun extends BasicTestCase {
 		assertEquals("NightlySummary", title(sessions.get(0)));
 		assertEquals("The sitting is recorded against the agent account it ran as.",
 			agentAccount, sessions.get(0).tValueByName("owner"));
+	}
+
+	/**
+	 * The run names the task that started it, not the agent account it acts as: the task by its
+	 * name, also when it names a session title of its own.
+	 */
+	public void testTheRunNamesTheTaskThatStartedIt() throws Exception {
+		ProbeTask task = task("<task %s name='NightlySummary' agent='" + AGENT + "'"
+			+ " session-title='Tageszusammenfassung'><prompt>Summarise today.</prompt></task>");
+		task.drive();
+
+		AgentSession session = (AgentSession) task.outcome().session();
+		HistoryUtils.updateSessionRevision();
+		List<AgentExecution> executions = AgentExecutionStore.getInstance().executionsOf(session);
+		assertEquals(1, executions.size());
+		assertEquals("task:NightlySummary", executions.get(0).getInitiator());
 	}
 
 	/** A task that names its own title uses it instead of the task name. */

@@ -21,6 +21,7 @@ import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.limits.BudgetAllowance;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.tools.ToolExecutor;
@@ -128,9 +129,10 @@ public class ToolContext implements ToolExecutionContext {
 	public static ToolContext forCurrentUser(TLObject subject) {
 		CancellationToken cancellationToken = new CancellationToken();
 		SecurityContext outer = RunSecurityBinding.current();
+		Person caller = TLContext.currentUser();
 		SecurityContext security = outer != null ? RunSecurity.forNestedRun(outer, subject)
-			: RunSecurity.contextFor(
-				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, false, null, subject));
+			: RunSecurity.contextFor(new RunPrincipal(caller, RunEntryPoint.SCRIPT, RunInitiator.scriptOf(caller),
+				false, null, subject));
 		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
 			cancellationToken);
 	}
@@ -157,6 +159,11 @@ public class ToolContext implements ToolExecutionContext {
 	 * actually be committed by whoever drives the call.
 	 * </p>
 	 *
+	 * <p>
+	 * A run that a script of such a call starts names the MCP endpoint as its initiator
+	 * ({@link RunInitiator#MCP}).
+	 * </p>
+	 *
 	 * @param principal
 	 *        The authenticated account the run acts as. Never <code>null</code>.
 	 * @throws IllegalStateException
@@ -166,7 +173,7 @@ public class ToolContext implements ToolExecutionContext {
 	public static ToolContext forBackgroundRun(Person principal) {
 		CancellationToken cancellationToken = new CancellationToken();
 		return new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(principal, RunEntryPoint.MCP, true)),
+			RunSecurity.contextFor(new RunPrincipal(principal, RunEntryPoint.MCP, RunInitiator.MCP, true)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken)
 				.unattended();
 	}
@@ -431,6 +438,17 @@ public class ToolContext implements ToolExecutionContext {
 	 */
 	public ExecutionHandle executionHandle() {
 		return _executionHandle;
+	}
+
+	/**
+	 * Who or what started this run, as its entry point stated it in the {@link RunPrincipal}.
+	 *
+	 * @return The initiator, or <code>null</code> for a context that describes no run, for example
+	 *         {@link #unrestricted()} of a test.
+	 */
+	public RunInitiator initiator() {
+		RunPrincipal principal = _security.principal();
+		return principal == null ? null : principal.initiator();
 	}
 
 	/**

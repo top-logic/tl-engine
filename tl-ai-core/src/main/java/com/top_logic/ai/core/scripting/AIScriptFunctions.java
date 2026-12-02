@@ -98,6 +98,7 @@ import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -528,7 +529,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 
 				AgentSession session = createScriptSession("ai.chat (" + modelName + ")");
 				RunRecording recording = RunRecording.open("ai.chat", session, null, admitted.executionHandle(),
-					() -> scriptTranscript(env), NO_LISTENER);
+					admitted.initiator(), () -> scriptTranscript(env), NO_LISTENER);
 				AgentResult result;
 				try {
 					result = loop.run(conversation, admitted, recording);
@@ -930,10 +931,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		// Started by the script of a run, it keeps every limit of that run, as a detached subagent does:
 		// a context built for the account instead would lose them, for example allow-writes="false" of
 		// an A2A run.
+		Person caller = TLContext.currentUser();
 		SecurityContext security = outer != null
 			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
-			: RunSecurity.contextFor(new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
-				ExecutionRecorder.conversationIdOf(session), subject));
+			: RunSecurity.contextFor(new RunPrincipal(caller, RunEntryPoint.SCRIPT, RunInitiator.scriptOf(caller),
+				true, ExecutionRecorder.conversationIdOf(session), subject));
 		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,
 			new TransactionScope(cancellationToken), cancellationToken);
 
@@ -946,7 +948,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			// execution to the context handle). If the run failed before that - e.g. the agent name
 			// is unknown - no row exists yet, so record the failure here so it is not lost.
 			if (context.executionHandle().get() == null) {
-				recordEarlyFailure(session, agentName, ex);
+				recordEarlyFailure(session, agentName, context.initiator(), ex);
 			}
 			Logger.error("Async agent run of '" + agentName + "' failed: " + ex.getMessage(), ex,
 				AIScriptFunctions.class);
@@ -961,11 +963,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * execution for a background run that failed before the agent loop started (and thus before
 	 * {@link AgentRunner} could record it), so the failure is retrievable via the handle.
 	 */
-	private static void recordEarlyFailure(AgentSession session, String agentName, Throwable ex) {
+	private static void recordEarlyFailure(AgentSession session, String agentName, RunInitiator initiator,
+			Throwable ex) {
 		try {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			AgentExecution execution =
-				store.beginExecution(session, UUID.randomUUID().toString(), agentName, null, null, null);
+				store.beginExecution(session, UUID.randomUUID().toString(), agentName, null, null, null, initiator);
 			store.finishExecution(execution, AgentExecutionStore.ExecutionStatus.ERROR,
 				StopReason.ERROR, ExceptionUtil.reason(ex), null, null);
 		} catch (RuntimeException recordEx) {

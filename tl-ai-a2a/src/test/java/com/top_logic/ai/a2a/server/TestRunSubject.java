@@ -22,10 +22,12 @@ import com.top_logic.ai.a2a.protocol.A2AJson;
 import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
@@ -51,6 +53,10 @@ import com.top_logic.util.model.ModelService;
  * second test has no Read on it. No language model is involved: the run is refused before its first
  * request, because no agent service runs. Everything the engine names about the subject is named
  * before that point, in the answer.
+ * </p>
+ *
+ * <p>
+ * The record of such a run names the A2A endpoint as what started it.
  * </p>
  */
 public class TestRunSubject extends BasicTestCase {
@@ -131,6 +137,19 @@ public class TestRunSubject extends BasicTestCase {
 			metadata(next).get(A2AJson.SUBJECT_METADATA));
 		assertNull("The session of an A2A run is about the subject of the run.",
 			sessionOf(owner, "ctx-restored").getSubject());
+	}
+
+	/**
+	 * The run of a task, also one refused before its first request, names the A2A endpoint as what
+	 * started it, not the account that the credential of the caller names.
+	 */
+	public void testTheRunNamesTheA2AEndpointAsItsInitiator() throws Exception {
+		runTask(owner, "ctx-initiator");
+
+		List<AgentExecution> executions =
+			AgentExecutionStore.getInstance().executionsOf(sessionOf(owner, "ctx-initiator"));
+		assertEquals(1, executions.size());
+		assertEquals(RunInitiator.A2A.storedForm(), executions.get(0).getInitiator());
 	}
 
 	/** A task and the backend that ran it. */

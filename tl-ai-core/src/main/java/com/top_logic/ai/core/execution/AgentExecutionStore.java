@@ -59,6 +59,7 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -931,9 +932,24 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *        The LLM provider id; may be <code>null</code>.
 	 * @param parent
 	 *        The delegating execution for sub-agent runs; <code>null</code> for top-level runs.
+	 * @see #beginExecution(AgentSession, String, String, String, String, AgentExecution, RunInitiator)
 	 */
 	public AgentExecution beginExecution(AgentSession session, String runId, String agentName,
 			String model, String provider, AgentExecution parent) {
+		return beginExecution(session, runId, agentName, model, provider, parent, null);
+	}
+
+	/**
+	 * Records the start of an agent-loop invocation with status {@link ExecutionStatus#RUNNING}, and
+	 * who or what started it.
+	 *
+	 * @param initiator
+	 *        Who or what started the run, as its entry point stated it; <code>null</code> for a run
+	 *        whose entry point states none, for example in a test.
+	 * @see #beginExecution(AgentSession, String, String, String, String, AgentExecution)
+	 */
+	public AgentExecution beginExecution(AgentSession session, String runId, String agentName,
+			String model, String provider, AgentExecution parent, RunInitiator initiator) {
 		return write(() -> {
 		try (Transaction tx = beginTx("Begin agent execution " + runId)) {
 			AgentExecution execution = TlAiExecutionFactory.getInstance().createAgentExecution();
@@ -942,6 +958,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			execution.setAgentName(agentName);
 			execution.setModel(model);
 			execution.setProvider(provider);
+			if (initiator != null) {
+				execution.setInitiator(initiator.storedForm());
+			}
 			execution.setStatus(statusClassifier(ExecutionStatus.RUNNING));
 			execution.setStartedAt(new Date());
 			if (parent != null) {

@@ -41,6 +41,7 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.tool.api.ToolResult;
@@ -145,7 +146,7 @@ public class TestCallerSubject extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 
 		ToolContext context = new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.CHAT, false,
+			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.CHAT, RunInitiator.person(account), false,
 				ExecutionRecorder.conversationIdOf(conversation), subject)),
 			ApprovalCallback.AUTO_APPROVE);
 		context.executionHandle().set(execution);

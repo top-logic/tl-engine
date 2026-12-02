@@ -225,6 +225,15 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	String ENVIRONMENT_ATTR = "environment";
 
 	/**
+	 * Part <code>initiator</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String INITIATOR_ATTR = "initiator";
+
+	/**
 	 * Part <code>transcript</code> of <code>AgentExecution</code>
 	 * 
 	 * <p>
@@ -532,6 +541,20 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setEnvironment(String newValue) {
 		tUpdateByName(ENVIRONMENT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #INITIATOR_ATTR}.
+	 */
+	default String getInitiator() {
+		return (String) tValueByName(INITIATOR_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #INITIATOR_ATTR}.
+	 */
+	default void setInitiator(String newValue) {
+		tUpdateByName(INITIATOR_ATTR, newValue);
 	}
 
 	/**

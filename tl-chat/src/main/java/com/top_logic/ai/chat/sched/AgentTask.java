@@ -37,6 +37,7 @@ import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.util.error.TopLogicException;
@@ -404,7 +405,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		// session has its subject too, and a role rule over the subject of a session would open the
 		// transcript of a run that acts as the agent account to each reader of the object.
 		SessionRecord session = getConfig().isRecordSession() ? new SessionRecord(sessionTitle(), null) : null;
-		HeadlessChatRequest request = new HeadlessChatRequest(account, prompt,
+		HeadlessChatRequest request = new HeadlessChatRequest(account, initiator(), prompt,
 			new ChatRunOptions(agentName(), null, false, List.of(), null, subject),
 			getConfig().getApprovalMode(), session);
 
@@ -552,9 +553,17 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 * account.
 	 * </p>
 	 */
-	private static RunSecurityBinding.Binding bindExpressionRun(Person account) {
+	private RunSecurityBinding.Binding bindExpressionRun(Person account) {
 		return RunSecurityBinding.bind(
-			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCHEDULED, true)));
+			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCHEDULED, initiator(), true)));
+	}
+
+	/**
+	 * Who starts the runs of this task: the task, by its name, whatever account the runs act as and
+	 * whether the scheduler or an administrator by hand starts the task.
+	 */
+	private RunInitiator initiator() {
+		return RunInitiator.task(getName());
 	}
 
 	/**

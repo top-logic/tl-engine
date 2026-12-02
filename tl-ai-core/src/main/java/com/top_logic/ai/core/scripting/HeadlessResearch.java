@@ -19,6 +19,8 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -38,6 +40,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.research.ResearchReport;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -111,7 +114,9 @@ public final class HeadlessResearch {
 			throw new TopLogicException(I18NConstants.ERROR_RESEARCH_QUESTION_EMPTY);
 		}
 		String level = effortOf(effort);
-		Person account = ownerOf(TLContext.currentUser(), owner);
+		Person caller = TLContext.currentUser();
+		Person account = ownerOf(caller, owner);
+		RunInitiator initiator = initiatorOf(RunSecurityBinding.current(), caller);
 		if (!AgentExecutionStore.Module.INSTANCE.isActive()) {
 			throw new IllegalStateException("aiResearch needs the AgentExecutionStore service, which is not active.");
 		}
@@ -123,10 +128,28 @@ public final class HeadlessResearch {
 		Person actingPerson = ActingPerson.handOver();
 		SchedulerService.getInstance().submit(() -> {
 			try (ThreadLocalBinding<Person>.Handle acting = ActingPerson.bind(actingPerson)) {
-				TLContextManager.inPersonContext(account, () -> run(account, text, session));
+				TLContextManager.inPersonContext(account, () -> run(account, text, session, initiator));
 			}
 		});
 		return KBUtils.getWrappedObjectName(session).toString();
+	}
+
+	/**
+	 * Who or what starts a research run.
+	 *
+	 * <p>
+	 * A research that a script of another run starts has the initiator of that run, as a nested
+	 * {@code aiAgentChat} has it. Otherwise the calling person, or the script where no person calls.
+	 * </p>
+	 *
+	 * @param outer
+	 *        The security context of the run whose script calls, or <code>null</code> for none.
+	 * @param caller
+	 *        The calling account, {@code null} in a system context.
+	 */
+	static RunInitiator initiatorOf(SecurityContext outer, Person caller) {
+		RunPrincipal run = outer == null ? null : outer.principal();
+		return run != null ? run.initiator() : RunInitiator.scriptOf(caller);
 	}
 
 	/**
@@ -228,7 +251,7 @@ public final class HeadlessResearch {
 	}
 
 	/** The background body: the lead's run, recorded under {@code session}. */
-	private static void run(Person owner, String text, AgentSession session) {
+	private static void run(Person owner, String text, AgentSession session, RunInitiator initiator) {
 		UserMessage request =
 			new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(text)));
 		Conversation conversation = new Conversation();
@@ -236,7 +259,7 @@ public final class HeadlessResearch {
 
 		CancellationToken cancellation = new CancellationToken();
 		ToolContext context = new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(owner, RunEntryPoint.SCRIPT, true,
+			RunSecurity.contextFor(new RunPrincipal(owner, RunEntryPoint.SCRIPT, initiator, true,
 				ExecutionRecorder.conversationIdOf(session), null)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellation), cancellation).unattended();
 
@@ -252,11 +275,12 @@ public final class HeadlessResearch {
 				String reason = Resources.getInstance(RunEnvironment.localeOf(owner)).getString(ex.reason());
 				Logger.info("Research of '" + owner.getName() + "' not started: " + ex.getMessage(),
 					HeadlessResearch.class);
-				recordRefusal(session, log, turn, reason, ex.isTemporary() ? null : StopReason.BUDGET_EXHAUSTED);
+				recordRefusal(session, log, turn, reason, ex.isTemporary() ? null : StopReason.BUDGET_EXHAUSTED,
+					initiator);
 			}
 		} catch (Throwable ex) {
 			if (context.executionHandle().get() == null) {
-				recordFailure(session, ex);
+				recordFailure(session, ex, initiator);
 			}
 			Logger.error("Research run of '" + owner.getName() + "' failed: " + ex.getMessage(), ex,
 				HeadlessResearch.class);
@@ -274,20 +298,21 @@ public final class HeadlessResearch {
 	 *        frees up again shortly.
 	 */
 	private static void recordRefusal(AgentSession session, ConversationLog log, Turn turn, String reason,
-			StopReason stopReason) {
+			StopReason stopReason, RunInitiator initiator) {
 		turn.addAssistantPart(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), reason));
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
-		AgentExecution execution = store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
+		AgentExecution execution =
+			store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null, initiator);
 		store.finishExecution(execution, ExecutionStatus.REJECTED, stopReason, reason, null,
 			ConversationLogSerializer.toJson(log), reason);
 	}
 
 	/** Records a run that failed before the agent loop could record it, so the handle reports it. */
-	private static void recordFailure(AgentSession session, Throwable ex) {
+	private static void recordFailure(AgentSession session, Throwable ex, RunInitiator initiator) {
 		try {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			AgentExecution execution =
-				store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
+				store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null, initiator);
 			store.finishExecution(execution, ExecutionStatus.ERROR, StopReason.ERROR, ExceptionUtil.reason(ex), null,
 				null);
 		} catch (RuntimeException recordEx) {

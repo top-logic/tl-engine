@@ -25,6 +25,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
 
@@ -70,6 +71,12 @@ public class TaskProgressTracker {
 
 	/** Whether the runs of this tracker have nobody to ask. Only a scheduled run sets it. */
 	private volatile boolean _unattended = false;
+
+	/**
+	 * Who or what starts the runs of this tracker; <code>null</code> for a window, whose runs the
+	 * person who sends the message starts.
+	 */
+	private volatile RunInitiator _initiator;
 
 	/** What the user's last message in this window was sent with; see {@link #getLastSend()}. */
 	private volatile ChatProcessor.LastSend _lastSend;
@@ -397,6 +404,29 @@ public class TaskProgressTracker {
 	 */
 	public void setUnattended(boolean unattended) {
 		_unattended = unattended;
+	}
+
+	/**
+	 * Who or what starts the runs of this tracker, or <code>null</code> for the person who sends the
+	 * message.
+	 *
+	 * <p>
+	 * <code>null</code> for every tracker of a browser window. An entry point without a window states
+	 * it - the scheduler's {@code AgentTask} names its task -, and {@code ChatProcessor} carries it
+	 * into the principal of each run, which records it.
+	 * </p>
+	 */
+	public RunInitiator initiator() {
+		return _initiator;
+	}
+
+	/**
+	 * States who or what starts the runs of this tracker.
+	 *
+	 * @see #initiator()
+	 */
+	public void setInitiator(RunInitiator initiator) {
+		_initiator = initiator;
 	}
 
 	/**

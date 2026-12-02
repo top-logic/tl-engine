@@ -38,7 +38,8 @@ import com.top_logic.ai.core.tools.ToolRegistry;
  * status RUNNING before the first model call and finalized with stop reason, token usage, error
  * message and the serialized per-run transcript on any exit, including exceptional ones. The
  * execution is recorded against the {@link AgentSession} captured at call time, so a completed
- * run can never be attributed to a different session than the one it started under.
+ * run can never be attributed to a different session than the one it started under. The row names
+ * who or what started the run, as the {@link ToolContext#initiator()} of the run states it.
  * </p>
  *
  * <p>
@@ -117,7 +118,7 @@ public final class AgentRunner {
 			AgentExecution parentExecution, AgentFactory.RunOverrides overrides) {
 		try (CancelSignalObserver cancelObserver = observeCancelMarker(context)) {
 			RunRecording recording = RunRecording.open(agentName, session, parentExecution,
-				context.executionHandle(), log, withObserver(listener, cancelObserver));
+				context.executionHandle(), context.initiator(), log, withObserver(listener, cancelObserver));
 
 			AgentFactory.RunResult runResult;
 			try (ConversationRegistry registry = bindConversationRegistry(session, parentExecution)) {
@@ -199,7 +200,7 @@ public final class AgentRunner {
 
 		try (CancelSignalObserver cancelObserver = observeCancelMarker(context)) {
 			RunRecording recording = RunRecording.open(agentName, session, parentExecution,
-				context.executionHandle(), log, withObserver(listener, cancelObserver));
+				context.executionHandle(), context.initiator(), log, withObserver(listener, cancelObserver));
 
 			AgentResult result;
 			try {

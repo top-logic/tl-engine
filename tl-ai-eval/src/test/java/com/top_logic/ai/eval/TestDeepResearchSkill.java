@@ -68,6 +68,7 @@ import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.research.ResearchRuns;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.Citation;
@@ -405,7 +406,7 @@ public class TestDeepResearchSkill extends BasicTestCase {
 	private static Run run(Person root, AgentSession session) {
 		CancellationToken cancellation = new CancellationToken();
 		ToolContext context = new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(root, RunEntryPoint.CHAT, false)),
+			RunSecurity.contextFor(new RunPrincipal(root, RunEntryPoint.CHAT, RunInitiator.person(root), false)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellation), cancellation);
 		Conversation conversation = new Conversation();
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {

@@ -80,6 +80,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.scripting.Converters;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.Citation;
@@ -310,7 +311,7 @@ public class ChatProcessor {
 			} else if (backend != null) {
 				BackendTurn turn = new BackendTurn(state.getSessionId(), agentSession,
 					taskTracker.getSessionOwner(), userMessage != null ? userMessage.trim() : "", attachments);
-				result = BackendRun.run(backend, turn, convLog, logListener, listener,
+				result = BackendRun.run(backend, turn, initiatorOf(taskTracker), convLog, logListener, listener,
 					state.getCancellationToken());
 			} else {
 				Answer answer = runInternal(taskTracker, state, chatState, convLog, logListener, interactionStore,
@@ -1146,7 +1147,8 @@ public class ChatProcessor {
 	 * </p>
 	 *
 	 * <p>
-	 * The run is about {@code subject}, if the user may read it.
+	 * The run is about {@code subject}, if the user may read it. Its initiator is the one of the
+	 * tracker - the task of an {@code AgentTask} - or else the user who sends the message.
 	 * </p>
 	 *
 	 * <p>
@@ -1175,12 +1177,21 @@ public class ChatProcessor {
 		// the call.
 		boolean unattended = taskTracker.isUnattended();
 		RunEntryPoint entryPoint = unattended ? RunEntryPoint.SCHEDULED : RunEntryPoint.CHAT;
-		SecurityContext security = RunSecurity.contextFor(
-			new RunPrincipal(TLContext.currentUser(), entryPoint, unattended, chat.sessionId(), subject));
+		SecurityContext security = RunSecurity.contextFor(new RunPrincipal(TLContext.currentUser(), entryPoint,
+			initiatorOf(taskTracker), unattended, chat.sessionId(), subject));
 		ToolContext context = new ToolContext(
 			security, approvalCallback, new TransactionScope(cancellationToken),
 			chat.approvedTools(), cancellationToken);
 		return unattended ? context.unattended() : context;
+	}
+
+	/**
+	 * Who or what starts the runs of the given tracker: the one it states, or else the user of the
+	 * window, who sends the message.
+	 */
+	static RunInitiator initiatorOf(TaskProgressTracker taskTracker) {
+		RunInitiator stated = taskTracker.initiator();
+		return stated != null ? stated : RunInitiator.person(TLContext.currentUser());
 	}
 
 	/**

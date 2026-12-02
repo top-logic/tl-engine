@@ -21,6 +21,7 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -33,6 +34,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.ToolSecurityException;
@@ -639,9 +641,10 @@ public final class PromptImprovementProcessor {
 			// rewrites the draft they are about to send. Gating it would make an administrator grant
 			// an agent the picker deliberately hides, and the button would break for every restricted
 			// role with nothing on screen to say why. Everything else about this run stays decided.
+			Person user = TLContext.currentUser();
 			ToolContext context = new ToolContext(
 				RunSecurity.contextFor(
-					new RunPrincipal(TLContext.currentUser(), RunEntryPoint.INTERNAL, false))
+					new RunPrincipal(user, RunEntryPoint.INTERNAL, RunInitiator.person(user), false))
 					.withoutAgentChoice(),
 				ApprovalCallback.AUTO_APPROVE, transaction, cancellationToken);
 			return AgentRunner.run(agentName, conversation, null, context, environment.logListener(),

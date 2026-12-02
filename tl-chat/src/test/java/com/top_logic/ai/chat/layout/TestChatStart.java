@@ -55,6 +55,7 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
@@ -163,7 +164,7 @@ public class TestChatStart extends BasicTestCase {
 	 */
 	public void testRefusedInAToolOfABackgroundRun() throws Exception {
 		withEverythingOnTheBackgroundAllowlist(() -> inWindowOfTheOwner(() -> {
-			SecurityContext background = RunSecurity.contextFor(new RunPrincipal(_owner, RunEntryPoint.MCP, true));
+			SecurityContext background = RunSecurity.contextFor(new RunPrincipal(_owner, RunEntryPoint.MCP, RunInitiator.MCP, true));
 			try {
 				ToolResult result = changeData(background, "chatStart(\"background\", null, \"Do the work.\")");
 				fail("A tool of a background run started a chat: " + result.text());
@@ -180,7 +181,7 @@ public class TestChatStart extends BasicTestCase {
 	public void testStartedInAToolOfAnAttendedRun() throws Exception {
 		ScriptedBackend.install(session -> backend(turn -> "Ok."));
 		inWindowOfTheOwner(() -> {
-			SecurityContext attended = RunSecurity.contextFor(new RunPrincipal(_owner, RunEntryPoint.CHAT, false));
+			SecurityContext attended = RunSecurity.contextFor(new RunPrincipal(_owner, RunEntryPoint.CHAT, RunInitiator.person(_owner), false));
 
 			ToolResult result = changeData(attended, "chatStart(\"attended\", null, \"Hello\")");
 

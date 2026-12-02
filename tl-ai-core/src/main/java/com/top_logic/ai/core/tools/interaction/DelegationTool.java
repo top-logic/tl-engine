@@ -226,7 +226,7 @@ public class DelegationTool implements Tool {
 				parentExecution == null || !AgentExecutionStore.Module.INSTANCE.isActive() ? null
 					: AgentExecutionStore.getInstance().sessionOf(parentExecution);
 			RunRecording recording = RunRecording.open(_targetAgentName, parentSession, parentExecution,
-				childContext.executionHandle(), (Supplier<String>) null, childListener);
+				childContext.executionHandle(), childContext.initiator(), (Supplier<String>) null, childListener);
 
 			AgentResult result;
 			try {

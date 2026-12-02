@@ -554,6 +554,18 @@
 					<property name="endedAt"
 						type="tl.core:DateTime"
 					/>
+					<!--
+						Who or what started the run ("Started by"): the kind and, for a kind with a name,
+						a colon and the name - person:<login>, task:<task name>, mcp, a2a or script
+						(RunInitiator). Written once, when the run starts, from what its entry point
+						stated. Not the account of the run, which is the owner of the session: a
+						scheduled task acts as an agent account, but the task started the run. A
+						delegated run and a subagent have the value of the run that started them. Empty
+						for a run recorded before the attribute existed.
+					-->
+					<property name="initiator"
+						type="tl.core:String"
+					/>
 				</attributes>
 			</class>
 

@@ -15,7 +15,12 @@ import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -96,6 +101,25 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 	/** Without a calling account and without a named owner, the agent account of the research agent. */
 	public void testASystemContextWithoutOwnerTakesTheAccountOfTheResearchAgent() {
 		assertEquals(researchAccount, HeadlessResearch.ownerOf(null, null));
+	}
+
+	/**
+	 * A research names the person who calls it, and the script where no person calls. Started by
+	 * the script of another run, it names who or what started that run.
+	 */
+	public void testAResearchNamesWhoStartedIt() {
+		assertEquals(RunInitiator.person(anna), HeadlessResearch.initiatorOf(null, anna));
+		assertEquals(RunInitiator.SCRIPT, HeadlessResearch.initiatorOf(null, null));
+		assertEquals("An agent account is no person.", RunInitiator.SCRIPT, HeadlessResearch.initiatorOf(null, robot));
+
+		RunInitiator task = RunInitiator.task("WeeklyFundingResearch");
+		SecurityContext outer = new SecurityContextProxy(SecurityContext.UNRESTRICTED) {
+			@Override
+			public RunPrincipal principal() {
+				return new RunPrincipal(robot, RunEntryPoint.SCHEDULED, task, true);
+			}
+		};
+		assertEquals(task, HeadlessResearch.initiatorOf(outer, robot));
 	}
 
 	/** The skill's three levels, in any case; standard when none is named; nothing else. */

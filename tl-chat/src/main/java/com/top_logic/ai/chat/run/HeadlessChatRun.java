@@ -95,6 +95,7 @@ public final class HeadlessChatRun {
 			// and any window of this account can: the run is then an ordinary attended one that
 			// happens to have been started without a window.
 			tracker.setUnattended(mode == ApprovalMode.AUTO_APPROVE);
+			tracker.setInitiator(request.initiator());
 
 			SessionRecord record = request.session();
 			TLObject session = record == null ? null : openSession(tracker, account, mode, record);

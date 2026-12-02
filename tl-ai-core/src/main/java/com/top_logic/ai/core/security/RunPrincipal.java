@@ -17,9 +17,9 @@ import com.top_logic.model.TLObject;
  * Everything the entry point knows at the moment the run's
  * {@link com.top_logic.ai.core.agent.SecurityContext} is built, which is before the run has an id
  * or an agent: those are settled afterwards, so a factory that needed them would be asked too early.
- * What a factory does get is the account, how the run was started, whether anybody approves a tool
- * call of the run, and - for the entry points that have one - which conversation the run belongs to
- * and which object it is about.
+ * What a factory does get is the account, how the run was started and by whom, whether anybody
+ * approves a tool call of the run, and - for the entry points that have one - which conversation the
+ * run belongs to and which object it is about.
  * </p>
  *
  * @param account
@@ -27,6 +27,9 @@ import com.top_logic.model.TLObject;
  *        its principal is refused where its context is built.
  * @param entryPoint
  *        How the run was started. Never <code>null</code>.
+ * @param initiator
+ *        Who or what started the run: the person, or the source of a run without a person. Never
+ *        <code>null</code>. The run records it, and a run that this run starts inherits it.
  * @param background
  *        Whether nobody approves a tool call of the run. Such a run is additionally bounded by the
  *        tool access policy's {@code <background-allowlist>}. It says nothing about questions:
@@ -43,12 +46,13 @@ import com.top_logic.model.TLObject;
  *        because the model reads it in the environment block of the run.
  * @see SecurityContextFactory
  */
-public record RunPrincipal(Person account, RunEntryPoint entryPoint, boolean background,
-		String conversationId, TLObject subject) {
+public record RunPrincipal(Person account, RunEntryPoint entryPoint, RunInitiator initiator,
+		boolean background, String conversationId, TLObject subject) {
 
 	/** */
 	public RunPrincipal {
 		Objects.requireNonNull(entryPoint, "The entry point of a run must be stated.");
+		Objects.requireNonNull(initiator, "The initiator of a run must be stated.");
 	}
 
 	/**
@@ -58,10 +62,22 @@ public record RunPrincipal(Person account, RunEntryPoint entryPoint, boolean bac
 	 *        The account the run acts as.
 	 * @param entryPoint
 	 *        How the run was started.
+	 * @param initiator
+	 *        Who or what started the run.
 	 * @param background
 	 *        Whether nobody approves a tool call of the run.
 	 */
-	public RunPrincipal(Person account, RunEntryPoint entryPoint, boolean background) {
-		this(account, entryPoint, background, null, null);
+	public RunPrincipal(Person account, RunEntryPoint entryPoint, RunInitiator initiator, boolean background) {
+		this(account, entryPoint, initiator, background, null, null);
+	}
+
+	/**
+	 * This principal about another object.
+	 *
+	 * @param newSubject
+	 *        The object the run is about, or <code>null</code> for none.
+	 */
+	public RunPrincipal withSubject(TLObject newSubject) {
+		return new RunPrincipal(account, entryPoint, initiator, background, conversationId, newSubject);
 	}
 }

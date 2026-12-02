@@ -17,6 +17,7 @@ import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Turn;
@@ -38,10 +39,10 @@ import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
  * <h2>Lifecycle</h2>
  *
  * <ol>
- * <li>{@link #open(String, AgentSession, AgentExecution, ExecutionHandle, ConversationLog, AgentEventListener)}
+ * <li>{@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, ConversationLog, AgentEventListener)}
  * before the first event. A user turn the caller started in the log beforehand (the user's message)
  * belongs to this run. A run whose transcript is kept elsewhere, or not at all, opens with
- * {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, Supplier, AgentEventListener)}
+ * {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, Supplier, AgentEventListener)}
  * instead.</li>
  * <li>{@link #onEvent(AgentEvent)} for every event of the run, starting with
  * {@link AgentEvent.RunStarted} and ending with {@link AgentEvent.RunCompleted}. Each event is
@@ -139,6 +140,11 @@ public final class RunRecording implements AgentEventListener {
 	 * @param handle
 	 *        The run's execution holder, which receives what identifies the run and the created
 	 *        row; <code>null</code> for a fresh one, see {@link #handle()}.
+	 * @param initiator
+	 *        Who or what started the run, written with the row when the run starts; <code>null</code>
+	 *        if the entry point of the run states none. A caller with the run's
+	 *        {@link com.top_logic.ai.core.agent.ToolContext} passes its
+	 *        {@link com.top_logic.ai.core.agent.ToolContext#initiator()}.
 	 * @param log
 	 *        The conversation log recording this run; its turns from this run on become the
 	 *        execution's transcript. A {@link ConversationLogListener} over it is added unless
@@ -147,7 +153,7 @@ public final class RunRecording implements AgentEventListener {
 	 *        Receives every event of the run after it is recorded; may be <code>null</code>.
 	 */
 	public static RunRecording open(String agentName, AgentSession session, AgentExecution parentExecution,
-			ExecutionHandle handle, ConversationLog log, AgentEventListener listener) {
+			ExecutionHandle handle, RunInitiator initiator, ConversationLog log, AgentEventListener listener) {
 		ExecutionHandle runHandle = handle != null ? handle : new ExecutionHandle();
 		AgentEventListener downstream = withTranscriptRecording(listener, log);
 
@@ -158,10 +164,11 @@ public final class RunRecording implements AgentEventListener {
 			: 0;
 
 		if (log == null) {
-			return create(agentName, session, parentExecution, runHandle, null, () -> () -> null, downstream);
+			return create(agentName, session, parentExecution, runHandle, initiator, null, () -> () -> null,
+				downstream);
 		}
-		return create(agentName, session, parentExecution, runHandle, () -> transcriptOf(log, turnsBefore),
-			() -> finalTranscript(log, turnsBefore), downstream);
+		return create(agentName, session, parentExecution, runHandle, initiator,
+			() -> transcriptOf(log, turnsBefore), () -> finalTranscript(log, turnsBefore), downstream);
 	}
 
 	/**
@@ -174,13 +181,15 @@ public final class RunRecording implements AgentEventListener {
 	 * </p>
 	 *
 	 * @param agentName
-	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, ConversationLog, AgentEventListener)}.
+	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, ConversationLog, AgentEventListener)}.
 	 * @param session
-	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, ConversationLog, AgentEventListener)}.
+	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, ConversationLog, AgentEventListener)}.
 	 * @param parentExecution
-	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, ConversationLog, AgentEventListener)}.
+	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, ConversationLog, AgentEventListener)}.
 	 * @param handle
-	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, ConversationLog, AgentEventListener)}.
+	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, ConversationLog, AgentEventListener)}.
+	 * @param initiator
+	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, ConversationLog, AgentEventListener)}.
 	 * @param transcript
 	 *        The run's serialized transcript as it stands, asked when the run ends; <code>null</code>
 	 *        keeps no transcript.
@@ -188,7 +197,7 @@ public final class RunRecording implements AgentEventListener {
 	 *        Receives every event of the run after it is recorded; may be <code>null</code>.
 	 */
 	public static RunRecording open(String agentName, AgentSession session, AgentExecution parentExecution,
-			ExecutionHandle handle, Supplier<String> transcript, AgentEventListener listener) {
+			ExecutionHandle handle, RunInitiator initiator, Supplier<String> transcript, AgentEventListener listener) {
 		ExecutionHandle runHandle = handle != null ? handle : new ExecutionHandle();
 		Supplier<Supplier<String>> finalTranscript = transcript == null
 			? () -> () -> null
@@ -196,15 +205,17 @@ public final class RunRecording implements AgentEventListener {
 				String text = transcript.get();
 				return () -> text;
 			};
-		return create(agentName, session, parentExecution, runHandle, transcript, finalTranscript, listener);
+		return create(agentName, session, parentExecution, runHandle, initiator, transcript, finalTranscript,
+			listener);
 	}
 
 	private static RunRecording create(String agentName, AgentSession session, AgentExecution parentExecution,
-			ExecutionHandle handle, Supplier<String> transcript, Supplier<Supplier<String>> finalTranscript,
-			AgentEventListener downstream) {
+			ExecutionHandle handle, RunInitiator initiator, Supplier<String> transcript,
+			Supplier<Supplier<String>> finalTranscript, AgentEventListener downstream) {
 		ExecutionRecorder recorder = null;
 		if (session != null) {
-			recorder = new ExecutionRecorder(session, agentName, parentExecution, handle, downstream, transcript);
+			recorder = new ExecutionRecorder(session, agentName, parentExecution, handle, downstream, transcript,
+				initiator);
 		} else {
 			Logger.info("Agent run of '" + agentName + "' not recorded: no session given.", RunRecording.class);
 		}
@@ -319,7 +330,7 @@ public final class RunRecording implements AgentEventListener {
 
 	/**
 	 * The run's execution holder: the one given to
-	 * {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, ConversationLog, AgentEventListener)},
+	 * {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, RunInitiator, ConversationLog, AgentEventListener)},
 	 * or the one created there.
 	 */
 	public ExecutionHandle handle() {

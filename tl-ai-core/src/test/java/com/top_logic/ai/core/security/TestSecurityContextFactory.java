@@ -119,7 +119,7 @@ public class TestSecurityContextFactory extends TestCase {
 	public void testFactoryDecidesPerCall() {
 		SectionApprovalFactory factory = new SectionApprovalFactory();
 		SecurityContext security = factory.createSecurityContext(
-			new RunPrincipal(null, RunEntryPoint.CHAT, false, "conv-1", null));
+			new RunPrincipal(null, RunEntryPoint.CHAT, RunInitiator.SCRIPT, false, "conv-1", null));
 
 		Conversation conversation = new Conversation();
 		conversation.add(new UserMessage("u1", T0, List.of(new TextContent("Write both sections"))));
@@ -153,7 +153,7 @@ public class TestSecurityContextFactory extends TestCase {
 	 */
 	public void testFactoryIsToldAboutTheRun() {
 		SectionApprovalFactory factory = new SectionApprovalFactory();
-		factory.createSecurityContext(new RunPrincipal(null, RunEntryPoint.CHAT, false, "conv-7", null));
+		factory.createSecurityContext(new RunPrincipal(null, RunEntryPoint.CHAT, RunInitiator.SCRIPT, false, "conv-7", null));
 
 		assertEquals(1, factory.runs.size());
 		RunPrincipal run = factory.runs.get(0);
@@ -168,7 +168,7 @@ public class TestSecurityContextFactory extends TestCase {
 	 */
 	public void testEntryPointIsMandatory() {
 		try {
-			new RunPrincipal(null, null, false);
+			new RunPrincipal(null, null, RunInitiator.SCRIPT, false);
 			fail("A run with no entry point must be refused.");
 		} catch (NullPointerException expected) {
 			// Expected.
@@ -182,7 +182,7 @@ public class TestSecurityContextFactory extends TestCase {
 	public void testDefaultStillNeedsAPrincipal() {
 		try {
 			DefaultSecurityContextFactory.INSTANCE.createSecurityContext(
-				new RunPrincipal(null, RunEntryPoint.CHAT, false));
+				new RunPrincipal(null, RunEntryPoint.CHAT, RunInitiator.SCRIPT, false));
 			fail("A run without an account must be refused.");
 		} catch (IllegalStateException expected) {
 			assertTrue(expected.getMessage().contains("authenticated user"));

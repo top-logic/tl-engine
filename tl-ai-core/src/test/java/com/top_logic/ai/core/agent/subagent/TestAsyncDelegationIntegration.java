@@ -38,6 +38,10 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.interaction.DelegationTool;
 import com.top_logic.util.model.ModelService;
@@ -313,6 +317,42 @@ public class TestAsyncDelegationIntegration extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A delegated run and an async subagent name who or what started the run that delegates to them:
+	 * the task of a scheduled run, not the delegating agent.
+	 */
+	public void testTheChildRunHasTheInitiatorOfItsParent() throws Exception {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		RunInitiator task = RunInitiator.task("NightlySummary");
+		AgentSession session = store.createSession(SessionKind.CHAT, null, "initiator-delegation-test");
+		AgentExecution parent = store.beginExecution(session, "initiator-parent", "parent", MODEL, null, null, task);
+
+		// Without a bound registry, the delegation runs synchronously.
+		ToolContext syncContext = contextStartedBy(task);
+		syncContext.executionHandle().set(parent);
+		delegationTool("delegate_to_sync", "sync", "sync answer").execute(Map.of("task", "work"), syncContext);
+
+		SubagentJobRegistry registry = new SubagentJobRegistry(3);
+		try (SubagentRegistryBinding.Binding b = SubagentRegistryBinding.bind(registry)) {
+			ToolContext asyncContext = contextStartedBy(task);
+			asyncContext.executionHandle().set(parent);
+			delegationTool("delegate_to_async", "async", "async answer").execute(Map.of("task", "work"),
+				asyncContext);
+			List<SubagentJob> jobs = registry.byStatus(
+				SubagentJobStatus.QUEUED, SubagentJobStatus.RUNNING, SubagentJobStatus.DONE);
+			registry.awaitBlocking(List.of(jobs.get(0).subagentId()), 30_000);
+		} finally {
+			registry.shutdown();
+		}
+
+		HistoryUtils.updateSessionRevision();
+		List<AgentExecution> executions = store.executionsOf(session);
+		assertEquals("Parent, delegate and subagent: " + executions, 3, executions.size());
+		for (AgentExecution execution : executions) {
+			assertEquals(execution.getAgentName(), "task:NightlySummary", execution.getInitiator());
+		}
+	}
+
 	// -----------------------------------------------------------------------
 	// Suite
 	// -----------------------------------------------------------------------
@@ -364,6 +404,35 @@ public class TestAsyncDelegationIntegration extends BasicTestCase {
 		CancellationToken cancellationToken = new CancellationToken();
 		return new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE,
 			new TransactionScope(cancellationToken), cancellationToken);
+	}
+
+	/** {@link #unrestrictedContext()} of a run that the given initiator started. */
+	private static ToolContext contextStartedBy(RunInitiator initiator) {
+		CancellationToken cancellationToken = new CancellationToken();
+		RunPrincipal run = new RunPrincipal(null, RunEntryPoint.SCHEDULED, initiator, true);
+		return new ToolContext(new StartedBy(SecurityContext.UNRESTRICTED, run), ApprovalCallback.AUTO_APPROVE,
+			new TransactionScope(cancellationToken), cancellationToken);
+	}
+
+	/** A context without restrictions that names the principal of a run. */
+	private static final class StartedBy extends SecurityContextProxy {
+
+		private final RunPrincipal _run;
+
+		StartedBy(SecurityContext impl, RunPrincipal run) {
+			super(impl);
+			_run = run;
+		}
+
+		@Override
+		public RunPrincipal principal() {
+			return _run;
+		}
+
+		@Override
+		protected SecurityContext copy(SecurityContext narrowed) {
+			return new StartedBy(narrowed, _run);
+		}
 	}
 
 }

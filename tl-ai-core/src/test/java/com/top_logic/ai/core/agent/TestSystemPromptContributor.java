@@ -16,6 +16,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 
 /**
@@ -80,7 +81,7 @@ public class TestSystemPromptContributor extends TestCase {
 	 * conversation.
 	 */
 	public void testContributorIsToldTheRun() {
-		RunPrincipal run = new RunPrincipal(null, RunEntryPoint.CHAT, false, "conversation-1", null);
+		RunPrincipal run = new RunPrincipal(null, RunEntryPoint.CHAT, RunInitiator.SCRIPT, false, "conversation-1", null);
 
 		String prompt = AgentFactory.appendContributions(AGENT, ASSIGNMENT, run, "Base.",
 			List.of((agent, assignment, described) -> described.entryPoint() + " in " + described.conversationId()));

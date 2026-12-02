@@ -112,11 +112,11 @@ public final class RunSecurity {
 		if (run == null) {
 			// A context that describes no run, such as SecurityContext.UNRESTRICTED of a test. The
 			// script is executed for the account of the thread.
-			run = new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, outer.isBackgroundRun());
+			Person caller = TLContext.currentUser();
+			run = new RunPrincipal(caller, RunEntryPoint.SCRIPT, RunInitiator.scriptOf(caller),
+				outer.isBackgroundRun());
 		}
-		RunPrincipal stated =
-			new RunPrincipal(run.account(), run.entryPoint(), run.background(), run.conversationId(), subject);
-		return new Described(outer, withReadableSubject(stated, outer));
+		return new Described(outer, withReadableSubject(run.withSubject(subject), outer));
 	}
 
 	/**
@@ -127,7 +127,7 @@ public final class RunSecurity {
 		if (subject == null || mayRead(context, run, subject)) {
 			return run;
 		}
-		return new RunPrincipal(run.account(), run.entryPoint(), run.background(), run.conversationId(), null);
+		return run.withSubject(null);
 	}
 
 	private static boolean mayRead(SecurityContext context, RunPrincipal run, TLObject subject) {

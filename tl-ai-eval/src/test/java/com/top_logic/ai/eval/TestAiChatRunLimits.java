@@ -46,6 +46,7 @@ import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.util.TLContextManager;
@@ -180,7 +181,7 @@ public class TestAiChatRunLimits extends BasicTestCase {
 
 	/** A run of the given account that holds a slot while the test calls the functions. */
 	private static ToolContext runOf(Person account) {
-		return new ToolContext(RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCRIPT, false)),
+		return new ToolContext(RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCRIPT, RunInitiator.SCRIPT, false)),
 			ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP,
 			CancellationToken.UNCANCELLABLE);
 	}

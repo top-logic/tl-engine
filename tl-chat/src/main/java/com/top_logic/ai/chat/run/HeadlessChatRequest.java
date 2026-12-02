@@ -9,14 +9,19 @@ import java.util.Objects;
 
 import com.top_logic.ai.chat.layout.ChatProcessor.ChatRunOptions;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.knowledge.wrap.person.Person;
 
 /**
- * What a {@link HeadlessChatRun} sends, as whom, and where it is recorded.
+ * What a {@link HeadlessChatRun} sends, as whom, who started it, and where it is recorded.
  *
  * @param account
  *        The account the run acts as: its roles decide which agents and tools the run may use, its
  *        access rights which objects those tools may touch.
+ * @param initiator
+ *        Who or what started the run, for example {@link RunInitiator#task(String) the scheduled
+ *        task}. Not the account: a task acts as an agent account, but the task started the run. The
+ *        run records it.
  * @param message
  *        The message to send.
  * @param options
@@ -31,12 +36,13 @@ import com.top_logic.knowledge.wrap.person.Person;
  *        The chat session the run is recorded in; <code>null</code> to record none, so that the
  *        run leaves no transcript behind.
  */
-public record HeadlessChatRequest(Person account, String message, ChatRunOptions options,
-		ApprovalMode approvalMode, SessionRecord session) {
+public record HeadlessChatRequest(Person account, RunInitiator initiator, String message,
+		ChatRunOptions options, ApprovalMode approvalMode, SessionRecord session) {
 
 	/** Checks the mandatory parts and replaces missing options with the defaults. */
 	public HeadlessChatRequest {
 		Objects.requireNonNull(account, "A run needs an account to act as.");
+		Objects.requireNonNull(initiator, "A run needs to state who or what started it.");
 		Objects.requireNonNull(message, "A run needs a message.");
 		Objects.requireNonNull(approvalMode, "A run needs an approval mode.");
 		if (options == null) {

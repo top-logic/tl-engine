@@ -34,6 +34,7 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.tools.ToolCatalog;
@@ -87,7 +88,7 @@ public class TestRunObservers extends TestCase {
 	 * with who they are for, and the child names its parent.
 	 */
 	public void testObserverLearnsOfRunAndChild() throws InterruptedException {
-		ToolContext lead = new ToolContext(new Principal(new RunPrincipal(null, RunEntryPoint.A2A, true)),
+		ToolContext lead = new ToolContext(new Principal(new RunPrincipal(null, RunEntryPoint.A2A, RunInitiator.A2A, true)),
 			ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP, new CancellationToken());
 
 		assertTrue(loop().run(asked("Hello"), lead, event -> {

@@ -69,6 +69,7 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.SecurityContextProxy;
@@ -452,7 +453,7 @@ public class TestNestedRunCeiling extends BasicTestCase {
 			UnaryOperator<SecurityContext> narrowing) {
 		CancellationToken cancellationToken = new CancellationToken();
 		SecurityContext security = narrowing.apply(
-			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.MCP, true, null, subject)));
+			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.MCP, RunInitiator.MCP, true, null, subject)));
 		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
 			cancellationToken).unattended();
 	}

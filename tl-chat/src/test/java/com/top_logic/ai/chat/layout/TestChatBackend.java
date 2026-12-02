@@ -129,7 +129,8 @@ public class TestChatBackend extends BasicTestCase {
 
 	/**
 	 * The user's message and the backend's answer are in the chat and in the stored transcript, and
-	 * the run is recorded with the backend's name, its tokens and its cost.
+	 * the run is recorded with the backend's name, its tokens, its cost and the person who sent the
+	 * message.
 	 */
 	public void testAnswerIsPersistedAndRecorded() throws Exception {
 		AtomicReference<BackendTurn> received = new AtomicReference<>();
@@ -169,6 +170,7 @@ public class TestChatBackend extends BasicTestCase {
 		assertEquals(Long.valueOf(20), execution.getOutputTokens());
 		assertEquals(0.002, execution.getCost().doubleValue(), 1e-9);
 		assertEquals(MODEL, execution.getModel());
+		assertEquals("person:" + _owner.getName(), execution.getInitiator());
 
 		assertFalse(_window.hasActiveProcessingStateFor(_sessionId));
 	}

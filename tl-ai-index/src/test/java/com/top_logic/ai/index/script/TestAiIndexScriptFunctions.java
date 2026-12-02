@@ -7,6 +7,7 @@ package com.top_logic.ai.index.script;
 
 import static com.top_logic.ai.index.config.IndexTestModel.*;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -74,15 +75,25 @@ public class TestAiIndexScriptFunctions extends BasicTestCase {
 				return null;
 			});
 		}
-		_dir = IndexFixture.tempDir("tl-ai-index-script");
-		_index = SearchFixture.start(CONFIG, _dir);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		_index.stop();
-		IndexFixture.deleteRecursively(_dir);
+		if (_index != null) {
+			_index.stop();
+			_index = null;
+			IndexFixture.deleteRecursively(_dir);
+		}
 		super.tearDown();
+	}
+
+	/** An index of its own for the test that searches, holding every commit so far. */
+	private AiIndex index() throws IOException {
+		if (_index == null) {
+			_dir = IndexFixture.tempDir("tl-ai-index-script");
+			_index = SearchFixture.start(CONFIG, _dir);
+		}
+		return _index;
 	}
 
 	/** An enumeration value filters by its name, as the index stores a keyword. */
@@ -97,9 +108,10 @@ public class TestAiIndexScriptFunctions extends BasicTestCase {
 	 * In a run, {@code aiIndexSearch} does not return an object that the run may not read, also where
 	 * the account may read it. Outside a run, it reads with the rights of the account, as before.
 	 */
-	public void testSearchReadsWithTheModelAccessOfTheRun() {
-		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.search(_index, QUERY, ALL)));
-		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.search(_index, QUERY, ALL));
+	public void testSearchReadsWithTheModelAccessOfTheRun() throws IOException {
+		AiIndex index = index();
+		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.search(index, QUERY, ALL)));
+		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.search(index, QUERY, ALL));
 
 		assertEquals(List.of(shown), inRun);
 		// Other tests of the module share the knowledge base, so the account finds their statements too.
@@ -110,9 +122,10 @@ public class TestAiIndexScriptFunctions extends BasicTestCase {
 	 * In a run, {@code aiIndexSimilar} does not return an object that the run may not read. Outside a
 	 * run, it reads with the rights of the account, as before.
 	 */
-	public void testSimilarReadsWithTheModelAccessOfTheRun() {
-		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.similar(_index, shown, ALL)));
-		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.similar(_index, shown, ALL));
+	public void testSimilarReadsWithTheModelAccessOfTheRun() throws IOException {
+		AiIndex index = index();
+		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.similar(index, shown, ALL)));
+		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.similar(index, shown, ALL));
 
 		assertFalse(inRun.contains(hidden));
 		assertTrue(outside.contains(hidden));

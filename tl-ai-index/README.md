@@ -203,7 +203,8 @@ exact dot product of the raw vectors.
 ### TL-Script and Java
 
 - `aiIndexSearch(query, {"types": [...], "scopes": [...], "filters": {...}, "mode": "hybrid", "limit": 10})`
-  and `aiIndexSimilar(object, {...})` return objects, best first, under the session user's rights.
+  and `aiIndexSimilar(object, {...})` return objects, best first, under the session user's rights;
+  in an agent run, with the model access of the run.
   `aiIndexStatus()` tells where the index stands.
 - `AiIndexService.getInstance().index().search(SearchRequest, ModelSecurity)` and `.similar(...)`
   return `Hits` with the chunk text, its locator (attribute, offsets, page) and the ranks.

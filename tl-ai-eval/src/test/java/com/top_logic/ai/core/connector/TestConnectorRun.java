@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -277,6 +279,33 @@ public class TestConnectorRun extends BasicTestCase {
 		assertTrue("The call ran without a question.", ticketExists(secondTitle));
 		assertFalse("Nothing was asked: " + second.calls(),
 			second.calls().stream().anyMatch(ConnectorRun.WaitingRequest.class::isInstance));
+	}
+
+	/**
+	 * The listener cannot answer a request: it is called on a thread of the run, and a run answers
+	 * nothing. The person answers through the connector.
+	 */
+	public void testTheListenerCannotAnswer() throws Exception {
+		String title = uniqueTitle();
+		ScriptedProvider.install(writesThenAnswers(title, "Created."));
+		CompletableFuture<Boolean> answeredByListener = new CompletableFuture<>();
+		RecordingListener listener = new RecordingListener() {
+			@Override
+			public void requestWaiting(ConnectorRun.WaitingRequest request) {
+				answeredByListener.complete(
+					Boolean.valueOf(Interactions.answer(request.requestId(), _root, new Answer.Approve())));
+				super.requestWaiting(request);
+			}
+		};
+
+		ConnectorRun.start(request(_root, "listener-" + title, "Create the ticket."), listener);
+		ConnectorRun.WaitingRequest asked = listener.nextWaiting();
+
+		assertEquals(Boolean.FALSE, answeredByListener.get(RecordingListener.WAIT_SECONDS, TimeUnit.SECONDS));
+		assertTrue("The request still waits.", WaitingRun.isPendingFor(_root, asked.requestId()));
+		assertTrue(Interactions.answer(asked.requestId(), _root, new Answer.Approve()));
+		assertEquals(ExecutionStatus.COMPLETE, listener.outcome().status());
+		assertTrue(ticketExists(title));
 	}
 
 	/** A listener that fails does not stop the run, and the person still answers. */

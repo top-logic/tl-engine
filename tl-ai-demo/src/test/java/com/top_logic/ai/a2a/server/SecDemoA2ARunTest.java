@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -46,16 +47,18 @@ import com.top_logic.util.TLContextManager;
  *
  * <p>
  * The calling agent answers the questions of the run, but it approves no tool call, and the person
- * of the account is not present. So the run is a background run: the {@code <background-allowlist>}
- * bounds its tools in addition to the roles of the account, also for an administrator. The run stays
- * attended for questions, and {@code allow-writes} of the served agent only narrows.
+ * of the account is not present. So the run is a background run: the tool groups the credential of
+ * the caller grants bound its tools in addition to the roles of the account, also for an
+ * administrator; a credential that names no groups (an API key) leaves the roles as the only bound.
+ * The {@code <background-allowlist>} does not apply. The run stays attended for questions, and
+ * {@code allow-writes} of the served agent only narrows.
  * </p>
  *
  * <p>
- * The test bed's policy keeps {@code data.write} and {@code egress} off its allowlist and puts
- * {@code script} on it. {@code Anna} holds {@code data.write} and {@code script}. No persona holds
- * {@code egress}, so the rows about {@code egress} use an administrator, whom the roles bound in
- * nothing.
+ * The test bed's policy keeps {@code data.write} and {@code egress} off its allowlist, which these
+ * tests use to show that it does not bound an A2A run. {@code Anna} holds {@code data.write} and
+ * {@code script}. No persona holds {@code egress}, so the rows about {@code egress} use an
+ * administrator, whom the roles bound in nothing.
  * </p>
  *
  * <p>
@@ -69,6 +72,16 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 
 	/** In {@code interaction}, which every run may use. */
 	private static final String ASK_USER_TOOL = "user-interaction.askUser";
+
+	/** The tool groups of a credential for reading only. */
+	private static final Set<String> READING = Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+
+	/** The tool groups of a credential for scripts that do not change data. */
+	private static final Set<String> SCRIPTING = Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT);
+
+	/** The tool groups of a credential for scripts that change data. */
+	private static final Set<String> WRITING =
+		Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT, ToolGroups.DATA_WRITE);
 
 	/** How long the test waits for the question and for the answer. */
 	private static final long WAIT_MILLIS = 10_000;
@@ -135,74 +148,128 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 		}
 	}
 
-	/** allow-writes="true" alone opens no write tool that the allowlist does not name. */
-	public void testAWriteToolOffTheAllowlistIsRefusedAlthoughWritesAreAllowed() {
-		assertAllowed(ANNA, CLASSIFIED_WRITE_SCRIPT_TOOL);
-
-		assertRefusedByTheAllowlist(a2aRun(actAs(ANNA), true), CLASSIFIED_WRITE_SCRIPT_TOOL);
-	}
-
-	/** The allowlist is the only limit of an administrator account, so it must bound one. */
-	public void testTheAllowlistBoundsAnAdministrator() {
+	/** The credential is the only limit of an administrator account, so it must bound one. */
+	public void testTheCredentialBoundsAnAdministrator() {
 		Person administrator = administrator();
 		assertNull("Precondition: the roles do not bound an administrator.",
 			TopLogicSecurityContext.forRun(administrator, false)
 				.toolDenialReason(tool(CLASSIFIED_WRITE_SCRIPT_TOOL)));
 
-		assertRefusedByTheAllowlist(a2aRun(administrator, true), CLASSIFIED_WRITE_SCRIPT_TOOL);
+		assertRefusedByTheCredential(a2aRun(administrator, READING, true), CLASSIFIED_WRITE_SCRIPT_TOOL);
 	}
 
 	/**
-	 * A write tool on the allowlist needs allow-writes="true" in addition.
+	 * A write tool within the credential needs allow-writes="true" in addition.
 	 *
 	 * <p>
 	 * With it, the gate admits the tool. A change that the tool saves still costs {@code data.write},
-	 * which is off the list, as for every background run.
+	 * which the credential does not grant.
 	 * </p>
 	 */
-	public void testAnAllowlistedWriteToolFollowsAllowWrites() {
+	public void testAWriteToolWithinTheCredentialFollowsAllowWrites() {
 		Tool write = tool(SCRIPT_TOOL);
 		assertTrue("Precondition: the tool changes the application.", write.mode().writesApplicationState());
+		Set<String> scripting = Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT);
 
-		ToolContext writes = a2aRun(actAs(ANNA), true);
-		assertNull("The group script is on the allowlist and Anna holds it, so the gate admits the tool.",
+		ToolContext writes = a2aRun(actAs(ANNA), scripting, true);
+		assertNull("The credential grants script and Anna holds it, so the gate admits the tool.",
 			writes.security().toolDenialReason(write));
 		List<TLObject> seeded = tickets();
 		try {
 			String refused = changeData(writes.security(), CREATE_TICKET, false);
-			assertTrue("A change still needs data.write, which is off the allowlist: " + refused,
+			assertTrue("A change still needs data.write, which the credential does not grant: " + refused,
 				refused.contains(ToolGroups.DATA_WRITE));
 			assertEquals("Nothing may have been written.", seeded.size(), tickets().size());
 		} finally {
 			deleteTicketsBeyond(seeded);
 		}
 
-		ToolContext readOnly = a2aRun(actAs(ANNA), false);
+		ToolContext readOnly = a2aRun(actAs(ANNA), scripting, false);
 		assertFalse("Without allow-writes, a served agent does not change the application.",
 			readOnly.security().hasToolPermission(write));
 		String reason = readOnly.security().toolDenialReason(write);
 		assertNotNull("A refusal must state a reason.", reason);
-		assertTrue("The reason must name the served agent's switch, not the allowlist: " + reason,
+		assertTrue("The reason must name the served agent's switch, not the credential: " + reason,
 			reason.contains("asked by another agent"));
 	}
 
 	/**
-	 * A READ or EXTERNAL tool of a group off the allowlist is refused, whatever allow-writes says.
+	 * A READ or EXTERNAL tool of a group outside the credential is refused, whatever allow-writes
+	 * says.
 	 *
 	 * <p>
 	 * allow-writes only takes away the tools that change the application. A call to another agent
-	 * changes nothing here, so without the ceiling a served agent would call out with every grant of
-	 * its account.
+	 * changes nothing here, so without the credential as limit a served agent would call out with
+	 * every grant of its account.
 	 * </p>
 	 */
-	public void testAReadOrExternalToolOffTheAllowlistIsRefused() {
+	public void testAReadOrExternalToolOutsideTheCredentialIsRefused() {
 		Person administrator = administrator();
 		for (String toolName : new String[] { EGRESS_READ_TOOL, EGRESS_EXTERNAL_TOOL }) {
 			assertNull("Precondition: the roles do not bound an administrator.",
 				TopLogicSecurityContext.forRun(administrator, false).toolDenialReason(tool(toolName)));
 			for (boolean allowWrites : new boolean[] { true, false }) {
-				assertRefusedByTheAllowlist(a2aRun(administrator, allowWrites), toolName);
+				assertRefusedByTheCredential(a2aRun(administrator, READING, allowWrites), toolName);
 			}
+		}
+	}
+
+	/**
+	 * A caller with an API key, which names no tool groups, gets what the roles of its account grant:
+	 * the {@code <background-allowlist>} does not apply, allow-writes still does.
+	 */
+	public void testAnApiKeyCallerGetsTheRolesOfItsAccount() {
+		ToolContext writes = a2aRun(actAs(ANNA), null, true);
+		assertNull("Anna's roles grant data.write, and no allowlist bounds an A2A caller.",
+			writes.security().toolDenialReason(tool(CLASSIFIED_WRITE_SCRIPT_TOOL)));
+		assertNotNull("No role of Anna grants egress.",
+			writes.security().toolDenialReason(tool(EGRESS_EXTERNAL_TOOL)));
+
+		ToolContext readOnly = a2aRun(actAs(ANNA), null, false);
+		assertFalse("allow-writes still takes the write tools away.",
+			readOnly.security().hasToolPermission(tool(CLASSIFIED_WRITE_SCRIPT_TOOL)));
+	}
+
+	/**
+	 * A credential without {@code data.write} gets no tool that writes data, although the served
+	 * agent allows writes and the roles of the account grant {@code data.write}.
+	 */
+	public void testACredentialWithoutDataWriteGetsNoWriteTool() {
+		ToolContext run =
+			a2aRun(actAs(ANNA), Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT), true);
+
+		String reason = run.security().toolDenialReason(tool(CLASSIFIED_WRITE_SCRIPT_TOOL));
+		assertNotNull("A data.write tool must be refused to a credential without data.write.", reason);
+		assertTrue("The refusal names the credential, not the allowlist: " + reason,
+			reason.contains("credential"));
+
+		List<TLObject> seeded = tickets();
+		try {
+			String refused = changeData(run.security(), CREATE_TICKET, false);
+			assertTrue("A change costs data.write, which the credential does not grant: " + refused,
+				refused.contains(ToolGroups.DATA_WRITE));
+			assertEquals("Nothing may have been written.", seeded.size(), tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/**
+	 * A credential with {@code script} and {@code data.write} lets the run change data, although the
+	 * {@code <background-allowlist>} does not name {@code data.write}.
+	 */
+	public void testACredentialWithDataWriteChangesData() {
+		ToolContext run = a2aRun(actAs(ANNA), Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE), true);
+
+		assertNull("The credential and Anna's roles grant data.write.",
+			run.security().toolDenialReason(tool(CLASSIFIED_WRITE_SCRIPT_TOOL)));
+		List<TLObject> seeded = tickets();
+		try {
+			String result = changeData(run.security(), CREATE_TICKET, false);
+			assertFalse("The change must pass the capability check of data.write: " + result,
+				result.contains("Permission denied"));
+		} finally {
+			deleteTicketsBeyond(seeded);
 		}
 	}
 
@@ -212,28 +279,59 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 	 *
 	 * <p>
 	 * The tool is a script tool that only reads, which the guard admits, and its script calls
-	 * {@code changeData} with {@code aiCallTool}. For the test, {@code data.write} is on the
-	 * allowlist and the account is an administrator, whom the roles bound in nothing: only the guard
-	 * can refuse the nested call.
+	 * {@code changeData} with {@code aiCallTool}. The credential grants {@code script} and
+	 * {@code data.write}, and the account is an administrator, whom the roles bound in nothing: only
+	 * the guard can refuse the nested call.
 	 * </p>
 	 */
 	public void testANestedRunKeepsTheLimitOfAllowWrites() throws Exception {
 		Person administrator = administrator();
-		Tool reading = readingScriptTool("aiCallTool(\"" + SCRIPT_TOOL + "\", {\"script\": \""
-			+ CREATE_TICKET.replace("\"", "\\\"") + "\"})");
-		withDataWriteOnTheAllowlist(() -> {
-			ToolContext readOnly = a2aRun(administrator, false);
-			List<TLObject> seeded = tickets();
-			try {
-				String result = ToolExecutions.execute(reading, Map.of(), readOnly).text();
+		Tool reading = readingScriptTool(nestedChangeData());
+		ToolContext readOnly = a2aRun(administrator, WRITING, false);
+		List<TLObject> seeded = tickets();
+		try {
+			String result = ToolExecutions.execute(reading, Map.of(), readOnly).text();
 
-				assertTrue("The nested changeData must be refused for the switch of the served agent: "
-					+ result, result.contains("asked by another agent"));
-				assertEquals("Nothing may have been written.", seeded.size(), tickets().size());
-			} finally {
-				deleteTicketsBeyond(seeded);
-			}
-		});
+			assertTrue("The nested changeData must be refused for the switch of the served agent: "
+				+ result, result.contains("asked by another agent"));
+			assertEquals("Nothing may have been written.", seeded.size(), tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/**
+	 * A nested run that the script of an A2A run starts has the credential of that run as its limit:
+	 * it neither falls back to the {@code <background-allowlist>} nor to the roles of the account.
+	 *
+	 * <p>
+	 * The credential grants {@code script} but not {@code data.write}, the served agent allows writes,
+	 * and the account is an administrator, whom the roles bound in nothing. The nested
+	 * {@code changeData} must still be refused its change, for the credential.
+	 * </p>
+	 */
+	public void testANestedRunKeepsTheCredentialOfTheRun() throws Exception {
+		Person administrator = administrator();
+		Tool reading = readingScriptTool(nestedChangeData());
+		ToolContext run = a2aRun(administrator, SCRIPTING, true);
+		List<TLObject> seeded = tickets();
+		try {
+			String result = ToolExecutions.execute(reading, Map.of(), run).text();
+
+			assertTrue("The nested changeData must be refused data.write, which the credential does not grant: "
+				+ result, result.contains(ToolGroups.DATA_WRITE));
+			assertTrue("The refusal must name the credential, not the allowlist: " + result,
+				result.contains("credential of this client"));
+			assertEquals("Nothing may have been written.", seeded.size(), tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/** A script that creates a ticket through a nested {@code changeData} call. */
+	private static String nestedChangeData() {
+		return "aiCallTool(\"" + SCRIPT_TOOL + "\", {\"script\": \""
+			+ CREATE_TICKET.replace("\"", "\\\"") + "\"})";
 	}
 
 	/**
@@ -255,8 +353,16 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 	 * in the context of that account.
 	 */
 	private static ToolContext a2aRun(Person account, boolean allowWrites) {
+		return a2aRun(account, READING, allowWrites);
+	}
+
+	/**
+	 * The tool context of a run that a client starts with a credential granting the given tool
+	 * groups.
+	 */
+	private static ToolContext a2aRun(Person account, Set<String> toolGroups, boolean allowWrites) {
 		actAs(account);
-		return AgentRunBackend.toolContext(account, allowWrites, null, null, new CancellationToken());
+		return AgentRunBackend.toolContext(account, toolGroups, allowWrites, null, null, new CancellationToken());
 	}
 
 	private static void awaitState(A2ATask task, TaskState expected) throws InterruptedException {
@@ -274,13 +380,13 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 		return administrator;
 	}
 
-	private static void assertRefusedByTheAllowlist(ToolContext run, String toolName) {
+	private static void assertRefusedByTheCredential(ToolContext run, String toolName) {
 		Tool tool = tool(toolName);
-		assertFalse("An A2A run must not reach '" + toolName + "', which is off the background allowlist.",
+		assertFalse("An A2A run must not reach '" + toolName + "', which is outside the credential.",
 			run.security().hasToolPermission(tool));
 		String reason = run.security().toolDenialReason(tool);
 		assertNotNull("A refusal must state a reason.", reason);
-		assertTrue("The reason must name the allowlist: " + reason, reason.contains("background allowlist"));
+		assertTrue("The reason must name the credential: " + reason, reason.contains("credential"));
 	}
 
 	/**

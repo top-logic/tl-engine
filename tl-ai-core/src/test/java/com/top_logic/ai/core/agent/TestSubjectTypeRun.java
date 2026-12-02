@@ -19,6 +19,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
@@ -48,8 +49,8 @@ public class TestSubjectTypeRun extends BasicTestCase {
 	private static final AgentDefinition AGENT = new AgentDefinition("TestAgent", null, "d", null,
 		"Greet {{user}}.", List.of(), List.of(), List.of(), List.of(), AgentSource.CONFIG);
 
-	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment("test-model",
-		null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment(new ModelRef(null, "test-model"),
+		null, null, null, null, null, null, null, null, null, null, null, null, null);
 
 	private static final String KNOWLEDGE = ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
 		<instance class="com.top_logic.ai.core.agent.AgentApplicationService">

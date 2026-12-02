@@ -74,6 +74,7 @@ import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -278,7 +279,7 @@ public class TestInitSkill extends BasicTestCase {
 		assertFalse(read(created).contains("config:override=\""));
 		activate(created);
 
-		assertEquals("eval-scripted", AgentRuntimeService.getInstance().getDefaultModel());
+		assertEquals(ModelRef.parse("eval-scripted"), AgentRuntimeService.getInstance().getDefaultModel());
 		assertEquals("eval-no-tools", AgentRuntimeService.getInstance().resolveModel("Eval_NoTools"));
 		assertTrue(nextPrompt().contains(DOCUMENT));
 	}

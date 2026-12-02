@@ -895,10 +895,15 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/**
 	 * Whether the given row can be removed from the table while it is edited: the
 	 * {@link #setRowEditable(Predicate) row condition} accepts it, and the current user may remove
-	 * it, see {@link RowSetEditSession#mayRemove(TLObject)}.
+	 * it, see {@link RowSetEditSession#mayRemove(TLObject)}. A table editing its rows itself deletes
+	 * a removed row at once, which additionally needs the user's right to delete it, see
+	 * {@link RowByRowEdit#mayDelete(Object)}.
 	 */
 	public boolean isRemovable(Object row) {
 		if (_rowEditable != null && !_rowEditable.test(row)) {
+			return false;
+		}
+		if (_rowEdit != null && !_rowEdit.mayDelete(row)) {
 			return false;
 		}
 		RowSetEditSession session = session();

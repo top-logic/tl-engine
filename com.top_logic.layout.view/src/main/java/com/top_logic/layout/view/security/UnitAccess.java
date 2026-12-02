@@ -29,7 +29,9 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * <li>{@link Display#HIDDEN}: the user can never hold the operation - they hold none of the roles
  * granted it on the type on any object (see
  * {@link ModelAccessPolicy#isOffered(BoundCommandGroup, TLClass)}), or, for a unit without
- * object, it is denied on the security root. The unit is not built at all.</li>
+ * object, it is denied on the security root. The unit is left out of its container and its content
+ * is not created (see {@link UnitHiding} and {@link AccessGuardControl}), until a role the user
+ * gains offers it.</li>
  * <li>{@link Display#EMPTY}: there is no object to check ({@code null} or an empty collection). The
  * unit is shown without content.</li>
  * <li>{@link Display#DENIED}: the operation is refused on a checked object, or a checked value is no
@@ -119,11 +121,12 @@ public final class UnitAccess {
 	}
 
 	/**
-	 * Whether the unit is displayed to the current user at all.
+	 * Whether the unit is currently displayed to the current user at all.
 	 *
 	 * <p>
-	 * A unit is withheld when the user can never hold the operation, independent of the object
-	 * displayed: see {@link Display#HIDDEN}.
+	 * A unit is withheld while the user holds the operation on no object, independent of the object
+	 * displayed: see {@link Display#HIDDEN}. The answer follows the roles of the user in the current
+	 * revision of the knowledge base.
 	 * </p>
 	 */
 	public boolean isOffered() {
@@ -156,7 +159,8 @@ public final class UnitAccess {
 	 * re-evaluated when they change.
 	 *
 	 * <p>
-	 * A unit without object is decided on the security root, once by {@link #isOffered()}.
+	 * A unit without object is decided on the security root by {@link #isOffered()} alone, which
+	 * depends on the roles of the user, not on input channels.
 	 * </p>
 	 */
 	public boolean isReactive() {

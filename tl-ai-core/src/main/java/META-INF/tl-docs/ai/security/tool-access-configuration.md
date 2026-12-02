@@ -1,5 +1,5 @@
 ---
-description: Read before granting roles agent tools - the administrator's guide to the <tool-access> policy of AiToolAccessService (the five-line version, what each tool group lets an agent do, the rules: deny wins, roles matched on the security root, ungrouped tools denied, the default baseline, the <background-allowlist>, MCP callers as unattended runs) and what it does not decide (<security-config>, approval).
+description: Read before granting roles agent tools - the administrator's guide to the <tool-access> policy of AiToolAccessService (the five-line version, what each tool group lets an agent do, the rules: deny wins, roles matched on the security root, ungrouped tools denied, the default baseline, the <background-allowlist> for unattended runs, MCP and A2A clients bounded by the tool groups of their credential instead), how a group is shown to people (<tool-groups> entries with label, description, preselected) and what it does not decide (<security-config>, approval).
 order: 80
 ---
 
@@ -58,7 +58,37 @@ A **tool group** is the unit you grant. Every tool declares which group it is in
 
 A **privileged** group is one whose holder can escalate their own rights. Nothing about granting it is technically special - nothing at all is reached implicitly - but it is the grant worth arguing about before writing it. `egress` is not privileged but deserves the same care: `webFetch` is a read-only tool and the best way to get data *out* of the application. *Where* an agent with `egress` may go is the [browsing policy](doc:ai/security/browsing-governance).
 
-> **One rule depends on an argument, not on a tool.** `changeData` is in `script`, and every call of it that is not a dry run persists whatever the script changes. Such a call therefore requires `data.write` **in addition** to `script`; a dry run (`dryRun=true`) saves nothing and needs `script` alone. The decision is the one a `data.write` tool gets - `<deny>` first, then the baseline, then the role grants, capped by the `<background-allowlist>` and bypassed by administrators - and the refusal is a normal tool error naming `data.write`, given before the user is asked to approve anything. Granting `script` alone lets an account try a change and never make one. Reading with the query language is not in `script` at all: `changeData` refuses a script that only reads, and `query` and `present` are in `data.read`.
+> **One rule depends on an argument, not on a tool.** `changeData` is in `script`, and every call of it that is not a dry run persists whatever the script changes. Such a call therefore requires `data.write` **in addition** to `script`; a dry run (`dryRun=true`) saves nothing and needs `script` alone. The decision is the one a `data.write` tool gets - `<deny>` first, then the baseline, then the role grants, capped by the `<background-allowlist>` in an unattended run or by the credential of an MCP or A2A client, and bypassed by administrators - and the refusal is a normal tool error naming `data.write`, given before the user is asked to approve anything. Granting `script` alone lets an account try a change and never make one. Reading with the query language is not in `script` at all: `changeData` refuses a script that only reads, and `query` and `present` are in `data.read`.
+
+## How a group is shown
+
+Each group has an entry in `<tool-groups>` that gives it the name and the explanation a person reads, in the editor of the policy and when connecting an application - creating an access token or allowing an OAuth sign-in. `tl-ai-core` ships an entry for every group of the framework; an application changes a property by writing an entry of the same name, and adds entries for groups of its own:
+
+```xml
+<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+    <instance>
+        <tool-groups>
+            <group name="data.write" preselected="true"/>
+            <group name="orders.export" tools="orders.exportCsv, orders.exportPdf">
+                <label>
+                    <en>Export orders</en>
+                    <de>Aufträge exportieren</de>
+                </label>
+                <description>
+                    <en>Export the orders the account may read as CSV or PDF.</en>
+                    <de>Die Aufträge, die das Konto lesen darf, als CSV oder PDF exportieren.</de>
+                </description>
+            </group>
+        </tool-groups>
+    </instance>
+</config>
+```
+
+- **`label`** names the group, **`description`** says what it lets a client do. Without a label the group is shown under its technical name.
+- **`preselected="true"`** checks the group in advance where a person chooses what a connected application may use; as shipped, `model.read` and `data.read` are. It grants nothing by itself.
+- **`tools`** assigns tools that do not state this group themselves, see [classifying tools](doc:ai/security/tool-access-recipes#classify-tools-that-cannot-declare-their-own-group). A group whose tools state it themselves needs an entry only for its presentation.
+
+A person is offered only the groups their roles grant, and never `interaction` and `introspection`, which every run holds anyway.
 
 ## The rules, in one place
 
@@ -70,8 +100,8 @@ A **privileged** group is one whose holder can escalate their own rights. Nothin
 - **`script` does not include writing.** Making a change with `changeData` costs `data.write` as well; a `<grant tools="...">` naming the tool does not substitute for it.
 - **Roles are matched on the security root, and nowhere else.** A tool call has no object yet when this check runs, so "which roles does this account hold" is asked of the application's security root. A role that the application's role rules only ever produce **on business objects** matches no entry here, however correctly it is spelled: it governs model access and not tool access. A role has to be assigned twice to do both jobs - once on the root (a `<singleton-rule>` naming a group), once on the objects it should scope. The boot log warns about a role granted tools that no rule can produce on the root.
 - **Administrators bypass all of it**, exactly as they bypass the model access rights.
-- **Unattended runs are additionally capped** by `<background-allowlist>`, which must be declared explicitly as soon as any role is listed.
-- **An MCP or A2A caller is a background run.** The MCP endpoint (`/mcp/*`) is off by default and serves nothing until the application configures an authentication. A request that authenticates acts as the account its credential names, and its tool calls are authorized by this policy exactly like a call from the chat - but there is no human on the request to answer an approval prompt, so the `<background-allowlist>` is its ceiling too, and a capability a role holds but the allowlist withholds is refused over MCP while it works in the chat. The endpoint's **resource** surface is not governed by this policy; what it discloses is decided by the caller's model access rights - see [the MCP endpoint](doc:ai/security/mcp-endpoint). A request over A2A (`<agents>` of `A2AService`) has the same ceiling: the run can still ask the calling agent a question, but the calling agent approves no tool call.
+- **Unattended runs are additionally capped** by `<background-allowlist>`, which must be declared explicitly as soon as any role is listed. It bounds the runs the application starts itself - a scheduled `AgentTask`, `aiAgentChatAsync`, a detached subagent, a script - and not an MCP or A2A client.
+- **An MCP or A2A client is bounded by its credential.** The MCP endpoint (`/mcp/*`) is off by default and serves nothing until the application configures an authentication. A request that authenticates acts as the account its credential names, and its tool calls are authorized by this policy exactly like a call from the chat - but there is no human on the request to answer an approval prompt, so the tool groups of the credential are its ceiling: those the person chose when creating the access token or on the consent page of the OAuth sign-in. A capability a role holds but the credential withholds is refused over MCP while it works in the chat. A credential an administrator bound to an account - an API key, an external OAuth bearer - names no groups and is bounded by the roles of that account alone. The endpoint's **resource** surface is not governed by this policy; what it discloses is decided by the caller's model access rights - see [the MCP endpoint](doc:ai/security/mcp-endpoint#what-a-client-may-do-the-tool-groups-of-its-credential). A request over A2A (`<agents>` of `A2AService`) has the same ceiling: the run can still ask the calling agent a question, but the calling agent approves no tool call.
 - **Every agent run needs a logged-in account.** The chat and a TL-Script call both act as the logged-in account; a run that cannot name one is refused where it starts. An unattended entry point acts as a configured account - a real account holding real roles.
 
 ## What this does not decide

@@ -64,7 +64,7 @@ async function load() {
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  standAt('/ctx/view/v1a2b/property/42?tab=2#section');
+  standAt('/ctx/view/property/42?tab=2&tl-window=v0123456789abcdef#section');
 });
 
 afterEach(() => {
@@ -347,16 +347,16 @@ describe('the re-entry address', () => {
     expect(reentryUrl()).toBe('/ctx/view/property/42?tab=2');
   });
 
-  it('keeps a path that names no window', async () => {
-    const { withoutWindowName } = await load();
-    expect(withoutWindowName('/ctx/view/property/42')).toBe('/ctx/view/property/42');
-    expect(withoutWindowName('/ctx/servlet/LayoutServlet')).toBe('/ctx/servlet/LayoutServlet');
+  it('keeps a route starting with the letter of a window name', async () => {
+    standAt('/ctx/view/vbeef/42?tab=2');
+    const { reentryUrl } = await load();
+    expect(reentryUrl()).toBe('/ctx/view/vbeef/42?tab=2');
   });
 
   it('is the view application itself for a window without route', async () => {
-    const { withoutWindowName } = await load();
-    expect(withoutWindowName('/ctx/view/v0a1b2c3d')).toBe('/ctx/view/');
-    expect(withoutWindowName('/ctx/view/v0a1b2c3d/')).toBe('/ctx/view/');
+    standAt('/ctx/view/?tl-window=v0123456789abcdef');
+    const { reentryUrl } = await load();
+    expect(reentryUrl()).toBe('/ctx/view/');
   });
 });
 

@@ -7,6 +7,7 @@ import React from 'react';
 import { register, useButtonDefaults } from 'tl-react-bridge';
 import type { TLCellProps, ChildControlJson, WindowStateJson } from 'tl-react-bridge';
 import MuiWindowAdapter from './MuiWindowAdapter';
+import { SAFE_AREA_PROBE_ATTR } from './window-frame';
 import { CONTROL_ID, childControl, mountAdapter, settle } from './wire-test-support';
 
 /** Command closing the window. */
@@ -71,6 +72,68 @@ function drag(handle: Element, dx: number, dy: number) {
   pointer(handle, 'pointerdown', 0, 0);
   pointer(handle, 'pointermove', dx, dy);
   pointer(handle, 'pointerup', dx, dy);
+}
+
+/** The size of a phone in landscape, and the maximum width its stylesheet gives a window there. */
+const SCREEN_WIDTH = 844;
+const SCREEN_HEIGHT = 390;
+const MAX_WIDTH = 750;
+
+/** The safe area beside the Dynamic Island and the rounded corners, on each side in landscape. */
+const SIDE_INSET = (SCREEN_WIDTH - MAX_WIDTH) / 2;
+
+/** The safe areas at the edges of the screen, in pixels. */
+interface SafeArea {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * A browser window of the given size, whose stylesheet gives the window the given maximum width,
+ * on a screen with the given safe areas: the values that CSS computes from env(), which jsdom
+ * cannot.
+ */
+function onScreen(width: number, height: number, maxWidth: number, area: SafeArea) {
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('innerHeight', height);
+  const computed = window.getComputedStyle.bind(window);
+  vi.stubGlobal('getComputedStyle', (element: Element, pseudo?: string | null) => {
+    const style = computed(element, pseudo);
+    const values: Record<string, string> = element === windowElement() ? { maxWidth: maxWidth + 'px' }
+      : element.hasAttribute(SAFE_AREA_PROBE_ATTR) ? {
+        paddingTop: area.top + 'px', paddingRight: area.right + 'px',
+        paddingBottom: area.bottom + 'px', paddingLeft: area.left + 'px',
+      }
+      : {};
+    return new Proxy(style, {
+      get: (target, property) => {
+        if (typeof property === 'string' && property in values) {
+          return values[property];
+        }
+        const value = (target as unknown as Record<string | symbol, unknown>)[property];
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  });
+}
+
+/** A phone in landscape: the safe areas lie at the sides and at the bottom. */
+function onPhoneInLandscape() {
+  onScreen(SCREEN_WIDTH, SCREEN_HEIGHT, MAX_WIDTH, { top: 0, right: SIDE_INSET, bottom: 21, left: SIDE_INSET });
+}
+
+/** A browser window of a desktop: no safe areas, the stylesheet keeps 16 pixels free on each side. */
+function onDesktop() {
+  onScreen(1280, 800, 1280 - 2 * 16, { top: 0, right: 0, bottom: 0, left: 0 });
+}
+
+/** Gives the window the given size of its layout box, which jsdom does not compute. */
+function laidOut(x: number, y: number, width: number, height: number) {
+  vi.spyOn(windowElement(), 'getBoundingClientRect').mockReturnValue(new DOMRect(x, y, width, height));
+  Object.defineProperty(windowElement(), 'offsetWidth', { configurable: true, value: width });
+  Object.defineProperty(windowElement(), 'offsetHeight', { configurable: true, value: height });
 }
 
 beforeEach(() => {
@@ -217,6 +280,54 @@ describe('TLWindow as MUI dialog surface', () => {
     expect(windowElement().style.maxHeight).toBe('');
     expect(getComputedStyle(windowElement()).maxHeight).toBe('80vh');
     expect(windowElement().style.height).toBe('');
+  });
+
+  it('keeps out of the safe areas when it is resized to the edge', async () => {
+    mountWindow({ resizable: true });
+    onPhoneInLandscape();
+    // The centered window as the browser lays it out.
+    laidOut(172, 50, 500, 290);
+
+    drag(windowElement().querySelector('[data-resize="e"]')!, 400, 0);
+
+    expect(windowElement().style.width).toBe(MAX_WIDTH + 'px');
+    expect(windowElement().style.left).toBe(SIDE_INSET + 'px');
+  });
+
+  it('keeps out of the safe areas at the sides when it is moved to the edge', async () => {
+    mountWindow({});
+    onPhoneInLandscape();
+    laidOut(172, 50, 500, 290);
+
+    drag(within(windowElement()).getByText('Bearbeiten'), -400, 0);
+    expect(windowElement().style.left).toBe(SIDE_INSET + 'px');
+
+    drag(within(windowElement()).getByText('Bearbeiten'), 800, 0);
+    expect(windowElement().style.left).toBe((SCREEN_WIDTH - SIDE_INSET - 500) + 'px');
+  });
+
+  it('keeps out of the safe areas at the top and the bottom when it is moved to the edge', async () => {
+    mountWindow({});
+    // A phone in portrait: the Dynamic Island at the top, the home indicator at the bottom.
+    onScreen(390, 844, 390 - 2 * 16, { top: 59, right: 0, bottom: 34, left: 0 });
+    laidOut(20, 300, 350, 200);
+
+    drag(within(windowElement()).getByText('Bearbeiten'), 0, -400);
+    expect(windowElement().style.top).toBe('59px');
+
+    drag(within(windowElement()).getByText('Bearbeiten'), 0, 900);
+    expect(windowElement().style.top).toBe((844 - 34 - 200) + 'px');
+  });
+
+  it('moves up to the edges of a desktop browser window', async () => {
+    mountWindow({});
+    onDesktop();
+    laidOut(390, 250, 500, 290);
+
+    drag(within(windowElement()).getByText('Bearbeiten'), -1000, -1000);
+
+    expect(windowElement().style.left).toBe('0px');
+    expect(windowElement().style.top).toBe('0px');
   });
 
   it('renders nothing while hidden', () => {

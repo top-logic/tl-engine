@@ -854,7 +854,19 @@ public class PolicyDraft {
 	 * </p>
 	 */
 	public List<String> assignedGroups() {
-		return new ArrayList<>(new TreeSet<>(_config.getToolGroups().keySet()));
+		Set<String> result = new TreeSet<>();
+		for (GroupMembership membership : _config.getToolGroups().values()) {
+			if (!membership.getTools().isEmpty()) {
+				result.add(membership.getName());
+			}
+		}
+		return new ArrayList<>(result);
+	}
+
+	/** Whether the policy assigns at least one tool to the named capability group. */
+	private boolean hasAssignment(String group) {
+		GroupMembership membership = _config.getToolGroups().get(group);
+		return membership != null && !membership.getTools().isEmpty();
 	}
 
 	/** The tools the policy assigns to the named capability group, empty when there is no entry. */
@@ -869,15 +881,15 @@ public class PolicyDraft {
 	 * @param group
 	 *        The technical group name. An empty name is ignored.
 	 * @param tools
-	 *        The tools to assign. An empty list removes the assignment, because an entry naming no tool
-	 *        assigns nothing and is refused as a policy that says nothing.
+	 *        The tools to assign. An empty list removes the assignment, see
+	 *        {@link #removeAssignment(String)}.
 	 */
 	public void setAssignedTools(String group, List<String> tools) {
 		if (isBlank(group)) {
 			return;
 		}
 		if (tools.isEmpty()) {
-			_config.getToolGroups().remove(group);
+			removeAssignment(group);
 			return;
 		}
 		GroupMembership membership = _config.getToolGroups().get(group);
@@ -910,7 +922,7 @@ public class PolicyDraft {
 				tools.add(tool);
 			}
 		}
-		_config.getToolGroups().remove(group);
+		removeAssignment(group);
 		setAssignedTools(newGroup, tools);
 	}
 
@@ -928,16 +940,32 @@ public class PolicyDraft {
 	public List<String> assignableGroups(String group) {
 		List<String> result = new ArrayList<>();
 		for (String candidate : grantableGroups()) {
-			if (candidate.equals(group) || !_config.getToolGroups().containsKey(candidate)) {
+			if (candidate.equals(group) || !hasAssignment(candidate)) {
 				result.add(candidate);
 			}
 		}
 		return result;
 	}
 
-	/** Removes the assignment of the named capability group, declassifying the tools in it. */
+	/**
+	 * Removes the assignment of the named capability group, declassifying the tools in it.
+	 *
+	 * <p>
+	 * An entry that also gives the group its label, description or preselection keeps those and loses
+	 * only its tools: the group is still shown the same way.
+	 * </p>
+	 */
 	public void removeAssignment(String group) {
-		_config.getToolGroups().remove(group);
+		GroupMembership membership = _config.getToolGroups().get(group);
+		if (membership == null) {
+			return;
+		}
+		if (membership.getLabel() == null && membership.getDescription() == null
+			&& !membership.isPreselected()) {
+			_config.getToolGroups().remove(group);
+		} else if (!membership.getTools().isEmpty()) {
+			membership.setTools(new ArrayList<>());
+		}
 	}
 
 	/**
@@ -947,7 +975,7 @@ public class PolicyDraft {
 	 */
 	public String unassignedGroup() {
 		for (String group : grantableGroups()) {
-			if (!_config.getToolGroups().containsKey(group)) {
+			if (!hasAssignment(group)) {
 				return group;
 			}
 		}

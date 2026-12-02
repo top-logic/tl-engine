@@ -371,6 +371,12 @@ public class ModelResolver {
 	 *        The configuration of the new part.
 	 */
 	public void addPart(TLStructuredType type, PartConfig partConfig) {
+		if (partConfig instanceof AttributeConfig attribute && attribute.isOverride() && type instanceof TLClass owner) {
+			// The overridden property may belong to a type that is created in the same run, whose
+			// parts are only created in the phase CREATE_PARTS.
+			_schedule.createPropertyOverride(owner, () -> createProperty(owner, attribute));
+			return;
+		}
 		addPart(false, type, partConfig, false);
 	}
 

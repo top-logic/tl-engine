@@ -5,11 +5,13 @@
  */
 package com.top_logic.ai.core.interaction;
 
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.StoredApprovalCallback;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.tools.interaction.AskUserTool;
 import com.top_logic.knowledge.wrap.person.Person;
 
@@ -22,6 +24,11 @@ import com.top_logic.knowledge.wrap.person.Person;
  * request, and the wait of the run gets it: at once when the run waits on this node, and through
  * the observer of the run, which reads the stored requests of the run, when it waits on another
  * node.
+ * </p>
+ *
+ * <p>
+ * An answer comes from a person through a channel, never from a run: code that an agent run or an
+ * endpoint executes answers nothing (see {@link #answer(String, Person, Answer)}).
  * </p>
  */
 public final class Interactions {
@@ -45,6 +52,13 @@ public final class Interactions {
 	 * channel at all; this function checks only that the request is addressed to the person.
 	 * </p>
 	 *
+	 * <p>
+	 * An answer comes from a person through a channel, never from a run: called on a thread that
+	 * executes code of an agent run or of an endpoint (a tool call, a script of a run, a background
+	 * run, an MCP request), the request takes no answer. A reply without text and without own words
+	 * is refused as well.
+	 * </p>
+	 *
 	 * @param requestId
 	 *        The id of the request.
 	 * @param responder
@@ -55,7 +69,7 @@ public final class Interactions {
 	 *         that the answer tells nobody which requests exist.
 	 */
 	public static boolean answer(String requestId, Person responder, Answer answer) {
-		if (requestId == null || responder == null || answer == null
+		if (requestId == null || responder == null || answer == null || isEmpty(answer) || executesRunCode()
 			|| !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return false;
 		}
@@ -63,6 +77,40 @@ public final class Interactions {
 		return AgentExecutionStore.getInstance().answerInteraction(requestId, responder,
 			type -> resolution(type, answer),
 			() -> UserInteractionStore.completeWait(requestId, waitResponse(answer), ownWords(answer)));
+	}
+
+	/**
+	 * Whether the current thread executes code of an agent run or of an endpoint of the application.
+	 *
+	 * <p>
+	 * An answer is the decision of a person, so it never comes from a run: not from a tool or a
+	 * script that a run executes, not from a background run, and not from a request to the MCP
+	 * endpoint, whose tool calls and resources execute with the context of their run bound. A run
+	 * that could answer could approve its own calls, also the calls of another conversation of its
+	 * person, and the model or an external caller would decide in place of the person.
+	 * </p>
+	 *
+	 * <p>
+	 * The engine binds the context of the run ({@link RunSecurityBinding}) for each run, each tool
+	 * call and each MCP request, and the description of the run ({@link RunInfoBinding}) for each
+	 * tool call.
+	 * </p>
+	 */
+	static boolean executesRunCode() {
+		return RunSecurityBinding.current() != null || RunInfoBinding.current().runId() != null;
+	}
+
+	/**
+	 * Whether the given answer says nothing: a reply without text and without own words. The chat
+	 * offers no such answer, and the first answer counts, so an empty one would take the question
+	 * away from the person.
+	 */
+	private static boolean isEmpty(Answer answer) {
+		return answer instanceof Answer.Reply reply && isBlank(reply.text()) && isBlank(reply.ownWords());
+	}
+
+	private static boolean isBlank(String text) {
+		return text == null || text.isBlank();
 	}
 
 	/**

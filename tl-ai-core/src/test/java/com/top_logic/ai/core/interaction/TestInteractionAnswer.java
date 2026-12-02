@@ -7,6 +7,7 @@ package com.top_logic.ai.core.interaction;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -21,6 +22,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -36,13 +38,19 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.WaitingRun;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.tools.ToolExecutions;
+import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.interaction.AskUserTool;
+import com.top_logic.ai.tool.api.RunInfo;
+import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -226,6 +234,51 @@ public class TestInteractionAnswer extends BasicTestCase {
 		assertTrue(Interactions.answer(requestId, anna, new Answer.Reply("Nordics", null)));
 
 		assertEquals("Nordics", asked.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS));
+	}
+
+	/**
+	 * An answer never comes from a run: code that a tool call of a run, a background run or an MCP
+	 * request executes answers nothing, also for the person of the run. The person herself answers.
+	 */
+	public void testAnAnswerFromCodeOfARunIsRefused() throws Exception {
+		try (WaitingRun run = waitingRun(anna, LONG_WAIT)) {
+			String requestId = run.awaitAnnouncedApproval(LONG_WAIT);
+			Tool approving = ToolStubs.builder("approveTheRequest").mode(ToolMode.READ)
+				.execute((args, context) -> ToolResult.of(
+					String.valueOf(Interactions.answer(requestId, anna, new Answer.Approve()))))
+				.build();
+
+			assertEquals("A tool of a run.", "false", ToolExecutions.execute(approving, Map.of(),
+				new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE)).text());
+			try (RunSecurityBinding.Binding background =
+				RunSecurityBinding.bind(SecurityContext.UNRESTRICTED.withBackgroundCeiling())) {
+				assertFalse("A background run, an MCP request.",
+					Interactions.answer(requestId, anna, new Answer.Approve()));
+			}
+			try (RunInfoBinding.Binding known = RunInfoBinding.bind(
+				new RunInfo("run-" + UUID.randomUUID(), null, "worker", null, null, null, 0, null))) {
+				assertFalse("Code that names a run.", Interactions.answer(requestId, anna, new Answer.Approve()));
+			}
+			assertEquals(0, run.toolCalls());
+			assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+
+			assertTrue(Interactions.answer(requestId, anna, new Answer.Approve()));
+			assertEquals(StopReason.COMPLETE, run.await(LONG_WAIT).result().stopReason());
+		}
+	}
+
+	/** A reply without text and without own words says nothing and is refused; the question still waits. */
+	public void testAnEmptyReplyIsRefused() throws Exception {
+		AgentExecution execution = execution(anna);
+		CompletableFuture<String> asked = ask(execution);
+		String requestId = WaitingRun.awaitRowOf(execution, LONG_WAIT).getRequestId();
+
+		assertFalse(Interactions.answer(requestId, anna, new Answer.Reply("  ", null)));
+		assertFalse(Interactions.answer(requestId, anna, new Answer.Reply(null, " ")));
+		assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+
+		assertTrue(Interactions.answer(requestId, anna, new Answer.Reply("", "Only in my own words.")));
+		assertTrue(asked.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS).contains("Only in my own words."));
 	}
 
 	/**

@@ -838,6 +838,53 @@
 					<class name="TestSecurityCoverageInternal:MarkedInModule"
 						internal="true"
 					/>
+					<!-- Grants to all types of the module, the delegating ones included. -->
+					<module name="TestSecurityCoverageModuleGrant">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</module>
+					<class name="TestSecurityCoverageModuleGrant:ModulePart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverageModuleGrant:OwnGrantPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+						<grant
+							operation="Write"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:PartOfCovered">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:SubPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:PartOfGranted">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:DoubleContained">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestLocalTypeSecurity:Item">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
 					<class name="TestLocalTypeSecurity:Holder">
 						<grant
 							operation="Read"
@@ -932,7 +979,6 @@
 							<container operations="Read,Create,Delete"/>
 						</access-parent>
 					</class>
-					<!-- Explicit, since the role rule of the type switches off the default of a composition part. -->
 					<class name="TestAccessParentOperations:FullPart">
 						<access-parent>
 							<container/>

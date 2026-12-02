@@ -18,6 +18,9 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
+import com.top_logic.layout.responsive.DisplayClassModel.DisplayClassListener;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.structure.Scrolling;
 
@@ -33,10 +36,25 @@ import com.top_logic.layout.structure.Scrolling;
  * </p>
  *
  * <p>
+ * In a window of the {@link DisplayClass#COMPACT compact} display class, a horizontal split panel
+ * stacks its panes one below the other: it is laid out as a vertical split, so that each pane gets
+ * the full width of the narrow window. The panes share the height in equal parts; a pane that the
+ * user resizes there keeps its height until the window is wide again, but this size is neither
+ * reported for persistence nor does it change the sizes of the panes side by side, which the panes get
+ * back as soon as the window is {@link DisplayClass#REGULAR regular} again. A size a child
+ * {@link CollapseContainer#requestSize(float, DisplayUnit) asks for} and the minimum sizes are
+ * widths and do not apply to stacked panes. Collapsing works in both layouts. A vertical split panel
+ * is laid out the same way in both display classes. The display class is the one of the
+ * {@link ReactContext#getDisplayClassModel() window} the split panel is displayed in; a split panel
+ * follows a change of it while it is {@link #isAttached() displayed}.
+ * </p>
+ *
+ * <p>
  * The React component {@code TLSplitPanel} receives the following state:
  * </p>
  * <ul>
- * <li>{@code orientation} - "horizontal" or "vertical"</li>
+ * <li>{@code orientation} - {@link #ORIENTATION_HORIZONTAL} or {@link #ORIENTATION_VERTICAL}, the
+ * orientation the panes are laid out in</li>
  * <li>{@code resizable} - whether splitters are shown between children</li>
  * <li>{@code children} - list of child descriptors, each merging
  * {@code {controlId, module, state}} with layout constraint fields
@@ -47,8 +65,19 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 
 	private static final String REACT_MODULE = "TLSplitPanel";
 
-	/** @see #ReactSplitPanelControl(ReactContext, Orientation, boolean) */
-	private static final String ORIENTATION = "orientation";
+	/**
+	 * State: the orientation the panes are laid out in, {@link #ORIENTATION_HORIZONTAL} or
+	 * {@link #ORIENTATION_VERTICAL}.
+	 *
+	 * @see #ReactSplitPanelControl(ReactContext, Orientation, boolean)
+	 */
+	public static final String ORIENTATION = "orientation";
+
+	/** Value of {@link #ORIENTATION}: the panes side by side. */
+	public static final String ORIENTATION_HORIZONTAL = "horizontal";
+
+	/** Value of {@link #ORIENTATION}: the panes one below the other. */
+	public static final String ORIENTATION_VERTICAL = "vertical";
 
 	/** @see #ReactSplitPanelControl(ReactContext, Orientation, boolean) */
 	private static final String RESIZABLE = "resizable";
@@ -99,6 +128,20 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	private final List<Map<String, Object>> _childDescriptors = new ArrayList<>();
 
 	private final boolean _resizable;
+
+	/** The orientation the split panel is configured with. */
+	private final Orientation _orientation;
+
+	/** The display class of the window the split panel is displayed in. */
+	private final DisplayClassModel _displayModel;
+
+	private final DisplayClassListener _displayListener = (sender, oldValue, newValue) -> updateLayout();
+
+	/**
+	 * Whether the panes of this horizontal split panel are stacked one below the other, because the
+	 * window is {@link DisplayClass#COMPACT compact}.
+	 */
+	private boolean _stacked;
 
 	private CollapseContainer _container;
 
@@ -152,13 +195,70 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 			BiConsumer<Integer, Boolean> onChildCollapsed, Runnable onSizesReset) {
 		super(context, null, REACT_MODULE);
 		_resizable = resizable;
+		_orientation = orientation;
 		_onSizesChanged = onSizesChanged;
 		_onChildCollapsed = onChildCollapsed;
 		_onSizesReset = onSizesReset;
+		_displayModel = context.getDisplayClassModel();
+		_stacked = computeStacked();
+		addCleanupAction(this::unobserveDisplayClass);
 
-		putState(ORIENTATION, orientation == Orientation.HORIZONTAL ? "horizontal" : "vertical");
+		putState(ORIENTATION, layoutOrientation());
 		putState(RESIZABLE, Boolean.valueOf(resizable));
 		putState(CHILDREN, _childDescriptors);
+	}
+
+	/**
+	 * Whether the panes are laid out one below the other although the split panel is configured
+	 * horizontal, because the window it is displayed in is {@link DisplayClass#COMPACT compact}.
+	 */
+	public boolean isStacked() {
+		return _stacked;
+	}
+
+	private boolean computeStacked() {
+		return _orientation == Orientation.HORIZONTAL && _displayModel.getDisplayClass() == DisplayClass.COMPACT;
+	}
+
+	private String layoutOrientation() {
+		return _orientation == Orientation.HORIZONTAL && !_stacked ? ORIENTATION_HORIZONTAL : ORIENTATION_VERTICAL;
+	}
+
+	@Override
+	protected void onAttach() {
+		super.onAttach();
+		_displayModel.addListener(DisplayClassModel.DISPLAY_CLASS, _displayListener);
+		// The display class may have changed while the split panel was not displayed.
+		updateLayout();
+	}
+
+	@Override
+	protected void onDetach() {
+		unobserveDisplayClass();
+		super.onDetach();
+	}
+
+	private void unobserveDisplayClass() {
+		_displayModel.removeListener(DisplayClassModel.DISPLAY_CLASS, _displayListener);
+	}
+
+	/**
+	 * Lays the panes out for the current display class of the window.
+	 */
+	private void updateLayout() {
+		if (isDisposed()) {
+			// Notified from a snapshot of the listeners after the split panel was disposed.
+			return;
+		}
+		boolean stacked = computeStacked();
+		if (stacked == _stacked) {
+			return;
+		}
+		_stacked = stacked;
+		Object token = beginUpdate();
+		putState(ORIENTATION, layoutOrientation());
+		updateDescriptors();
+		commitUpdate(token);
 	}
 
 	/**
@@ -214,7 +314,12 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		}
 		_children.add(entry);
 
-		_childDescriptors.add(entry.toDescriptor());
+		if (_stacked) {
+			// The stacked panes share the height equally, so the share of every pane changes.
+			rebuildDescriptors();
+		} else {
+			_childDescriptors.add(descriptor(entry));
+		}
 
 		if (child instanceof CollapsibleChild collapsible) {
 			collapsible.setCollapseContainer(new EntryContainer(entry));
@@ -234,7 +339,11 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 */
 	public void removeChild(int index) {
 		ChildEntry removed = _children.remove(index);
-		_childDescriptors.remove(index);
+		if (_stacked) {
+			rebuildDescriptors();
+		} else {
+			_childDescriptors.remove(index);
+		}
 
 		if (removed._control instanceof CollapsibleChild collapsible) {
 			collapsible.setCollapseContainer(null);
@@ -311,7 +420,7 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		}
 
 		// Update the serialized child list.
-		_childDescriptors.set(childIndex, entry.toDescriptor());
+		_childDescriptors.set(childIndex, descriptor(entry));
 
 		// Patch the client.
 		patchChildren();
@@ -444,8 +553,37 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 			// No longer a child.
 			return;
 		}
-		_childDescriptors.set(index, entry.toDescriptor());
+		_childDescriptors.set(index, descriptor(entry));
 		patchChildren();
+	}
+
+	/**
+	 * Sends the layout of all panes anew.
+	 */
+	private void updateDescriptors() {
+		rebuildDescriptors();
+		patchChildren();
+	}
+
+	private void rebuildDescriptors() {
+		_childDescriptors.clear();
+		for (ChildEntry entry : _children) {
+			_childDescriptors.add(descriptor(entry));
+		}
+	}
+
+	/**
+	 * The descriptor the client lays the pane of the given child out with.
+	 */
+	private Map<String, Object> descriptor(ChildEntry entry) {
+		if (_stacked && !entry._collapsed) {
+			float size = entry._stackedSize != null ? entry._stackedSize.floatValue() : 100f / _children.size();
+			return entry.toDescriptor(size, DisplayUnit.PERCENT, 0);
+		}
+		if (entry.hasRequest()) {
+			return entry.toDescriptor(entry._requestedSize, entry._requestedUnit, entry._constraint._minSize);
+		}
+		return entry.toDescriptor(entry._constraint._size, entry._constraint._unit, entry._constraint._minSize);
 	}
 
 	/**
@@ -557,6 +695,12 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		/** The unit of {@link #_requestedSize}, {@code null} without a request. */
 		DisplayUnit _requestedUnit;
 
+		/**
+		 * The size in percent the user gave the pane while the panes are
+		 * {@link ReactSplitPanelControl#isStacked() stacked}, {@code null} for an equal share.
+		 */
+		Float _stackedSize;
+
 		ChildEntry(ReactControl control, ChildConstraint constraint) {
 			_control = control;
 			_constraint = constraint;
@@ -573,18 +717,17 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		}
 
 		/**
-		 * Creates a merged descriptor map containing both the child control descriptor and
-		 * constraint fields.
+		 * Creates a merged descriptor map containing both the child control descriptor and the
+		 * given layout of its pane.
 		 */
-		Map<String, Object> toDescriptor() {
+		Map<String, Object> toDescriptor(float size, DisplayUnit unit, int minSize) {
 			Map<String, Object> map = new HashMap<>();
 			// The ReactControl itself will be serialized as {controlId, module, state} by
 			// writeJsonValue.
 			map.put(CONTROL, _control);
-			boolean requested = hasRequest();
-			map.put(SIZE, Float.valueOf(requested ? _requestedSize : _constraint._size));
-			map.put(UNIT, (requested ? _requestedUnit : _constraint._unit).getExternalName());
-			map.put(MIN_SIZE, Integer.valueOf(_constraint._minSize));
+			map.put(SIZE, Float.valueOf(size));
+			map.put(UNIT, unit.getExternalName());
+			map.put(MIN_SIZE, Integer.valueOf(minSize));
 			map.put(SCROLLING, _constraint._scrolling.toOverflowAttribute());
 			map.put(COLLAPSED, Boolean.valueOf(_collapsed));
 			return map;
@@ -602,13 +745,26 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 * long as the request holds, in the unit of the request; the size the user gave the pane stays
 	 * remembered and is what the pane gets back when the request ends.
 	 * </p>
+	 *
+	 * <p>
+	 * While the panes are {@link #isStacked() stacked}, the sizes are the percentages of the stacked
+	 * panes. They last until the panes are side by side again and are not reported for persistence.
+	 * </p>
 	 */
 	@SuppressWarnings("unchecked")
 	@ReactCommandHandler(value = UPDATE_SIZES_COMMAND, params = @ReactParam(name = SIZES_ARG, type = "object",
 		required = true, description = "Map of child control id to its new size in the pane's unit; only open panes."))
 	void handleUpdateSizes(Map<String, Object> arguments) {
 		Map<String, Object> sizes = (Map<String, Object>) arguments.get(SIZES_ARG);
-		if (sizes != null) {
+		if (sizes != null && _stacked) {
+			for (ChildEntry entry : _children) {
+				Object newSize = sizes.get(entry._control.getID());
+				if (!entry._collapsed && newSize instanceof Number) {
+					entry._stackedSize = Float.valueOf(((Number) newSize).floatValue());
+				}
+			}
+			updateDescriptors();
+		} else if (sizes != null) {
 			for (ChildEntry entry : _children) {
 				if (entry._collapsed) {
 					continue;
@@ -624,11 +780,7 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 					entry._constraint._size = size;
 				}
 			}
-			_childDescriptors.clear();
-			for (ChildEntry entry : _children) {
-				_childDescriptors.add(entry.toDescriptor());
-			}
-			patchChildren();
+			updateDescriptors();
 			if (_onSizesChanged != null) {
 				Map<String, Float> sizeMap = new LinkedHashMap<>();
 				for (ChildEntry entry : _children) {
@@ -643,9 +795,21 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	/**
 	 * Handles the {@link #RESET_SIZES_COMMAND} sent by the React client on a double click on a splitter: every pane
 	 * gets its default size back, a collapsed one the size it expands to.
+	 *
+	 * <p>
+	 * While the panes are {@link #isStacked() stacked}, the stacked panes get their equal shares back;
+	 * the sizes of the panes side by side, and what is remembered of them, stay.
+	 * </p>
 	 */
 	@ReactCommandHandler(value = RESET_SIZES_COMMAND)
 	void handleResetSizes() {
+		if (_stacked) {
+			for (ChildEntry entry : _children) {
+				entry._stackedSize = null;
+			}
+			updateDescriptors();
+			return;
+		}
 		for (ChildEntry entry : _children) {
 			if (entry._collapsed) {
 				entry._savedSize = entry._defaultSize;
@@ -655,11 +819,7 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 				entry._constraint._unit = entry._defaultUnit;
 			}
 		}
-		_childDescriptors.clear();
-		for (ChildEntry entry : _children) {
-			_childDescriptors.add(entry.toDescriptor());
-		}
-		patchChildren();
+		updateDescriptors();
 		if (_onSizesReset != null) {
 			_onSizesReset.run();
 		}

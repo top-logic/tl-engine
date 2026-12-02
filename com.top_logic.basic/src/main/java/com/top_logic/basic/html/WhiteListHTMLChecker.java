@@ -18,6 +18,7 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.exception.I18NException;
@@ -95,7 +96,7 @@ class WhiteListHTMLChecker implements HTMLChecker {
 				in.close();
 			}
 		} catch (XMLStreamException ex) {
-			throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ex.getMessage()));
+			throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ExceptionUtil.reasonKey(ex)));
 		}
 	}
 

@@ -322,7 +322,8 @@
 					Which agent runs how. The model the agents run on is default-model, taken from the
 					variable tl_ai_default_model; left empty, a run uses the first model of the first
 					available provider of LLMProviderService. An application names its own model there
-					(and default-provider when two providers expose it), per agent in
+					(written provider/model, e.g. anthropic/claude-opus-5-5, when two providers expose
+					it; the provider is the name of an entry of LLMProviderService), per agent in
 					<agent-overrides>, the turn limit of an agent that names none (max-turns, 60 when
 					unset), the agent a chat starts with (chat-entry-point) and, if it needs one, its own
 					<security-context>. Every model named here must be exposed by a provider of

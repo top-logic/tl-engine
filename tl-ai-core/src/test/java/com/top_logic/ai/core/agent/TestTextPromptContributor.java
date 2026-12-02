@@ -29,6 +29,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.environment.PromptPlaceholders;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.util.Resources;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 
@@ -45,8 +46,8 @@ public class TestTextPromptContributor extends TestCase {
 		return ModuleTestSetup.setupModule(new TestSuite(TestTextPromptContributor.class));
 	}
 
-	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment("test-model",
-		null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment(new ModelRef(null, "test-model"),
+		null, null, null, null, null, null, null, null, null, null, null, null, null);
 
 	private static final AgentDefinition ALBERT = agent("TL_SingleAgent");
 

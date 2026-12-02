@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.security;
 
+import static com.top_logic.model.search.expr.I18NConstants.WRITE_PERMISSION_DENIED__OBJECT_ATTRIBUTE;
+
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
@@ -28,6 +30,7 @@ import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -93,11 +96,22 @@ public class TestRunInitiatorRights extends BasicTestCase {
 				return null;
 			});
 			fail("The owner changed who started the run.");
-		} catch (RuntimeException expected) {
-			// Refused by the model rights.
+		} catch (RuntimeException ex) {
+			assertTrue("Refused for another reason than the model rights: " + ex, isWriteRefusal(ex));
 		}
 		HistoryUtils.updateSessionRevision();
 		assertEquals(STARTED_BY, run.getInitiator());
+	}
+
+	/** Whether the given problem is, or is caused by, the refusal of a write by the model rights. */
+	private static boolean isWriteRefusal(Throwable problem) {
+		for (Throwable cause = problem; cause != null; cause = cause.getCause()) {
+			if (cause instanceof TopLogicException refusal
+				&& WRITE_PERMISSION_DENIED__OBJECT_ATTRIBUTE.getKey().equals(refusal.getErrorKey().getKey())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static TLStructuredTypePart part(String name) {

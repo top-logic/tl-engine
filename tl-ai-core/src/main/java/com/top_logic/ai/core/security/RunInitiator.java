@@ -7,9 +7,12 @@ package com.top_logic.ai.core.security;
 
 import java.util.Objects;
 
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.TLContext;
 
 /**
  * Who or what started an agent run: a person, or the source of a run that no person started.
@@ -123,6 +126,35 @@ public record RunInitiator(Kind kind, String name) {
 	 */
 	public static RunInitiator scriptOf(Person caller) {
 		return caller == null || caller.isAgentAccount() ? SCRIPT : person(caller);
+	}
+
+	/**
+	 * The stored form of who or what starts a run that code on the calling thread starts.
+	 *
+	 * @see #ofCaller(SecurityContext, Person)
+	 */
+	public static String ofCallingThread() {
+		return ofCaller(RunSecurityBinding.current(), TLContext.currentUser());
+	}
+
+	/**
+	 * The stored form of who or what starts a run that the given caller starts.
+	 *
+	 * <p>
+	 * A run that the script of another run starts has the initiator of that run, as a nested run
+	 * has it. Otherwise the calling person, or the script where no person calls, for example in a
+	 * system context. Never the account that the new run acts as: a job that runs as a person did
+	 * not make that person start anything.
+	 * </p>
+	 *
+	 * @param outer
+	 *        The security context of the run whose script calls, or <code>null</code> for none.
+	 * @param caller
+	 *        The calling account, <code>null</code> in a system context.
+	 */
+	public static String ofCaller(SecurityContext outer, Person caller) {
+		RunPrincipal run = outer == null ? null : outer.principal();
+		return run != null ? run.initiator() : scriptOf(caller).storedForm();
 	}
 
 	/**

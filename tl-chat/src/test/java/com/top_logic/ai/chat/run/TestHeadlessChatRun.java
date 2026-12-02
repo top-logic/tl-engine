@@ -30,6 +30,7 @@ import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
@@ -39,11 +40,13 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -70,11 +73,15 @@ public class TestHeadlessChatRun extends BasicTestCase {
 
 	private static Person account;
 
+	/** A person who starts a run that acts as {@link #account}. */
+	private static Person caller;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		if (account == null) {
 			account = TestPerson.createPerson("headless-run-account");
+			caller = TestPerson.createPerson("headless-run-caller");
 		}
 	}
 
@@ -103,6 +110,36 @@ public class TestHeadlessChatRun extends BasicTestCase {
 		assertEquals(account, recorded.tValueByName("owner"));
 		assertEquals("Nightly report", recorded.tValueByName("title"));
 		assertEquals(subject, recorded.getSubject());
+	}
+
+	/**
+	 * A job in a system context that runs as a person records the script as who started the run:
+	 * the person the run acts as started nothing.
+	 */
+	public void testAJobInASystemContextNamesTheScript() throws Exception {
+		String initiator = ThreadContext.inSystemContext(TestHeadlessChatRun.class, () -> initiatorOfARun());
+
+		assertEquals("script", initiator);
+	}
+
+	/** A person who starts a run that acts as another account is named as who started it. */
+	public void testTheCallingPersonIsNamed() throws Exception {
+		String initiator = TLContextManager.inPersonContext(caller, () -> initiatorOfARun());
+
+		assertEquals("person:" + caller.getName(), initiator);
+	}
+
+	/** Runs the agent as {@link #account} on the calling thread and reads who started the run. */
+	private static String initiatorOfARun() throws Exception {
+		ScriptedModel.install((request, turn) -> List.<ContentPart> of(new TextContent(ANSWER)));
+		HeadlessChatOutcome outcome =
+			HeadlessChatRun.run(request(AGENT, new SessionRecord("Who started it", null)), new CancellationToken());
+		assertEquals(Status.COMPLETED, outcome.status());
+
+		HistoryUtils.updateSessionRevision();
+		List<AgentExecution> runs = AgentExecutionStore.getInstance().executionsOf((AgentSession) outcome.session());
+		assertEquals(1, runs.size());
+		return runs.get(0).getInitiator();
 	}
 
 	/** A run without a session record leaves no session behind. */

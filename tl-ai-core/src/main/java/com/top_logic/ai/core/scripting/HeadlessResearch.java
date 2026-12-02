@@ -20,7 +20,6 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.RunSecurityBinding;
-import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -116,7 +115,7 @@ public final class HeadlessResearch {
 		String level = effortOf(effort);
 		Person caller = TLContext.currentUser();
 		Person account = ownerOf(caller, owner);
-		String initiator = initiatorOf(RunSecurityBinding.current(), caller);
+		String initiator = RunInitiator.ofCaller(RunSecurityBinding.current(), caller);
 		if (!AgentExecutionStore.Module.INSTANCE.isActive()) {
 			throw new IllegalStateException("aiResearch needs the AgentExecutionStore service, which is not active.");
 		}
@@ -132,24 +131,6 @@ public final class HeadlessResearch {
 			}
 		});
 		return KBUtils.getWrappedObjectName(session).toString();
-	}
-
-	/**
-	 * Who or what starts a research run.
-	 *
-	 * <p>
-	 * A research that a script of another run starts has the initiator of that run, as a nested
-	 * {@code aiAgentChat} has it. Otherwise the calling person, or the script where no person calls.
-	 * </p>
-	 *
-	 * @param outer
-	 *        The security context of the run whose script calls, or <code>null</code> for none.
-	 * @param caller
-	 *        The calling account, {@code null} in a system context.
-	 */
-	static String initiatorOf(SecurityContext outer, Person caller) {
-		RunPrincipal run = outer == null ? null : outer.principal();
-		return run != null ? run.initiator() : RunInitiator.scriptOf(caller).storedForm();
 	}
 
 	/**

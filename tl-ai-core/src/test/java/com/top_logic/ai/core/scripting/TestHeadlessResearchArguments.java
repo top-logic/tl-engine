@@ -18,6 +18,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunInitiator;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.basic.thread.ThreadContext;
@@ -107,9 +108,9 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 	 * the script of another run, it names who or what started that run.
 	 */
 	public void testAResearchNamesWhoStartedIt() {
-		assertEquals("person:" + anna.getName(), HeadlessResearch.initiatorOf(null, anna));
-		assertEquals("script", HeadlessResearch.initiatorOf(null, null));
-		assertEquals("An agent account is no person.", "script", HeadlessResearch.initiatorOf(null, robot));
+		assertEquals("person:" + anna.getName(), RunInitiator.ofCaller(null, anna));
+		assertEquals("script", RunInitiator.ofCaller(null, null));
+		assertEquals("An agent account is no person.", "script", RunInitiator.ofCaller(null, robot));
 
 		String task = "task:WeeklyFundingResearch";
 		SecurityContext outer = new SecurityContextProxy(SecurityContext.UNRESTRICTED) {
@@ -118,7 +119,7 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 				return new RunPrincipal(robot, RunEntryPoint.SCHEDULED, task, true);
 			}
 		};
-		assertEquals(task, HeadlessResearch.initiatorOf(outer, robot));
+		assertEquals(task, RunInitiator.ofCaller(outer, robot));
 	}
 
 	/** The skill's three levels, in any case; standard when none is named; nothing else. */

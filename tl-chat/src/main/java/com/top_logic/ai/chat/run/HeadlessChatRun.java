@@ -73,6 +73,11 @@ public final class HeadlessChatRun {
 	 * set on the calling thread.
 	 * </p>
 	 *
+	 * <p>
+	 * The run records who called, not the account it acts as: the initiator of the run whose script
+	 * calls, else the calling person, else the script, for example for a job in a system context.
+	 * </p>
+	 *
 	 * @param request
 	 *        What to send, as whom, and where to record it.
 	 * @param cancel
@@ -83,17 +88,13 @@ public final class HeadlessChatRun {
 	 *         then.
 	 */
 	public static HeadlessChatOutcome run(HeadlessChatRequest request, CancellationToken cancel) {
-		return run(request, RunInitiator.scriptOf(request.account()).storedForm(), cancel);
+		// On the calling thread, before the account of the request is bound to it.
+		return run(request, RunInitiator.ofCallingThread(), cancel);
 	}
 
 	/**
 	 * {@link #run(HeadlessChatRequest, CancellationToken)} for a run that its caller names as its
 	 * initiator.
-	 *
-	 * <p>
-	 * The run without an initiator of the caller names the account of the request if it is a
-	 * person, else the script.
-	 * </p>
 	 *
 	 * @param initiator
 	 *        Who or what started the run, in the form of

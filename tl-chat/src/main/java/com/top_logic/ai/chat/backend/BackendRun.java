@@ -42,12 +42,13 @@ public final class BackendRun {
 	}
 
 	/**
-	 * Lets the backend answer one message and records the run, started by the owner of the
-	 * conversation.
+	 * Lets the backend answer one message and records the run.
 	 *
 	 * <p>
-	 * A run in a conversation of an agent account records no initiator: the turn does not say which
-	 * task sent the message.
+	 * As who started the run, it records the owner of the conversation ({@code person:<login>}),
+	 * who is not always the person who sent the message, and nothing for a conversation of an
+	 * agent account: the turn does not say which task sent the message. The chat states the
+	 * initiator through the other method.
 	 * </p>
 	 *
 	 * @see #run(ConversationBackend, BackendTurn, String, ConversationLog, ConversationLogListener,

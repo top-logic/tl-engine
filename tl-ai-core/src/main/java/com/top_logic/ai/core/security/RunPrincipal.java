@@ -52,9 +52,14 @@ import com.top_logic.model.TLObject;
 public record RunPrincipal(Person account, RunEntryPoint entryPoint, String initiator,
 		boolean background, String conversationId, TLObject subject) {
 
-	/** */
+	/**
+	 * Checks the entry point, and that a principal that can run states who or what started it.
+	 */
 	public RunPrincipal {
 		Objects.requireNonNull(entryPoint, "The entry point of a run must be stated.");
+		if (account != null) {
+			Objects.requireNonNull(initiator, "A run must state who or what started it.");
+		}
 	}
 
 	/**

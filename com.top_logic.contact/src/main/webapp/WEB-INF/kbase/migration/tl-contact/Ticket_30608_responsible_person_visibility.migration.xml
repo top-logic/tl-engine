@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The responsible person of an account (tl.accounts:Person#responsiblePerson) shows only while the
+	account is marked as an agent account.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30608_responsible_person_visibility"
+		module="tl-contact"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30608_agent_accounts"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30608_responsible_person_options"
+			module="tl-contact"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.accounts:Person#responsiblePerson">
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression">
+						<function><![CDATA[account -> editMode -> switch {
+    !$account.get(`tl.accounts:Person#agentAccount`): "hidden";
+    !$editMode: "default";
+    currentUser().get(`tl.accounts:Person#admin`): "default";
+    default: "disabled";
+}]]></function>
+					</mode-selector>
+				</dynamic-visibility>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors/>
+</migration>

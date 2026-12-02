@@ -1,5 +1,5 @@
 ---
-description: Read before writing a tool that reads or discloses model objects, when an agent sees too much or nothing, or when an agent run is to read less than its account - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (filterSecurity), which tools disclose what, restricting what a run reads (an operation in <security-config>, a SecurityContextFactory that narrows modelSecurity() with canPerform, the script tools denied, RunSecurityBinding.modelSecurity() for aiIndexSearch, aiIndexSimilar, vectorIndexSearch and AgentObjectFormat, the MCP resources) and its limit (TL-Script in a tool computes with the rights of the account), and how tool RBAC on the security root and per-object rights combine.
+description: Read before writing a tool that reads or discloses model objects, when an agent sees too much or nothing, or when an agent run is to read less than its account - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (filterSecurity), which tools disclose what, restricting what a run reads (an operation in <security-config>, a SecurityContextFactory that narrows modelSecurity() with canPerform, the script tools denied, RunSecurityBinding.modelSecurity() for aiIndexSearch, aiIndexSimilar, vectorIndexSearch and AgentObjectFormat, the MCP resources) and its limits (TL-Script in a tool or written by an administrator computes with the rights of the account; A2A artifact sources and other Java code of the application read the access of the run through ToolContext.forCurrentUser()), and how tool RBAC on the security root and per-object rights combine.
 order: 30
 ---
 
@@ -119,7 +119,7 @@ The cheat sheet of the query language (`QueryLanguage`, which a failing query is
 
 ## Restricting what a run reads
 
-A run reads with the `modelSecurity()` of its `SecurityContext`. The shipped factory gives it the model access rights of the account. An application can make it narrower: a person reads every ticket, and an agent that acts for this person reads only some of them. The `SecurityContextFactory` on `AgentRuntimeService` ([approval decided from the call](doc:ai/security/administration#approval-decided-from-the-call)) builds the context of each run, and every read path of the AI modules reads with its model access:
+A run reads with the `modelSecurity()` of its `SecurityContext`. The shipped factory gives it the model access rights of the account. An application can make it narrower: a person reads every ticket, and an agent that acts for this person reads only some of them. The `SecurityContextFactory` on `AgentRuntimeService` ([approval decided from the call](doc:ai/security/administration#approval-decided-from-the-call)) builds the context of each run, and these read paths read with its model access:
 
 | Read path | Where it gets the model access of the run |
 |---|---|
@@ -129,11 +129,11 @@ A run reads with the `modelSecurity()` of its `SecurityContext`. The shipped fac
 | `aiIndexSearch`, `aiIndexSimilar`, `vectorIndexSearch` | in a run, the context that the engine binds to the thread of the run (`RunSecurityBinding.modelSecurity()`); outside a run, for example in a view, the rights of the account, as before |
 | the subject of a run | `RunSecurity.contextFor` checks Read with the context the factory returns |
 
-With the shipped factory, each of them reads exactly what the account may read.
+With the shipped factory, each of them reads exactly what the account may read. The paths that do not follow the access of the run are in [the limit of the factory](#the-limit-of-the-factory).
 
 ### The recipe
 
-1. **An operation.** Declare an operation of the application on the types whose objects a run reads only with it, and grant it to the roles whose runs may read them. An operation is a command group of `CommandGroupRegistry` with the labels `commandGroup.<Name>` and `commandGroup.<Name>.tooltip` ([operations](doc:access-configuration#operations-which-operations-apply-to-a-type)). A type that does not declare it stays as it is.
+1. **An operation.** Declare an operation of the application on the types whose objects a run reads only with it, and grant it to the roles whose runs may read them. An operation is a command group of `CommandGroupRegistry` with the labels `commandGroup.<Name>` and `commandGroup.<Name>.tooltip` ([operations](doc:access-configuration#operations-which-operations-apply-to-a-type)). A type that does not declare it stays as it is. Grant the operation only to roles that already read the type: like every right on an object, the operation gives Discover on it, so a role that holds only the operation lets its members discover these objects - labels in references, options, `all(...)` - and a restriction of the runs widens what a person sees.
 
    ```xml
    <config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
@@ -181,16 +181,23 @@ With the shipped factory, each of them reads exactly what the account may read.
    <role name="ticketReader">
        <denies>
            <deny group="script"/>
-           <deny tools="model-query.query"/>
+           <deny tools="model-query.query, present.present"/>
        </denies>
    </role>
    ```
+
+   `present.present` is in `interaction`, which every run gets implicitly; a `<deny>` still wins over it.
 
    A script tool of the application whose script reads a restricted type belongs in the same `<deny>`.
 
 ### The limit of the factory
 
-TL-Script in a tool - `query`, `changeData`, a script tool of the application, the script of a `<dynamic-resources>` entry - computes with the rights of the account: `all(...)`, references and attribute values deliver what the account may read. The factory sees only the result. The read filter removes from the result each object that the run may not read, but a value computed from such an object - a title, a count, a label - is a text or a number by then. In the test bed, ``all(`pm:Ticket`).map(t -> $t.get(`pm:Ticket#title`))`` in a run of Cara answers the titles of the tickets of Alpha, which her run may not read (row R7). Step 3 is therefore part of the recipe: the factory restricts what a run reads, not what a script of the run computes.
+The factory restricts what a run reads, not what a script of the run computes. These paths do not follow the access of the run:
+
+- **TL-Script in a tool** - `query`, `present`, `changeData`, a script tool of the application - computes with the rights of the account: `all(...)`, references and attribute values deliver what the account may read. The factory sees only the result. The read filter removes from the result each object that the run may not read, but a value computed from such an object - a title, a count, a label, the data of a chart - is a text or a number by then. In the test bed, ``all(`pm:Ticket`).map(t -> $t.get(`pm:Ticket#title`))`` in a run of Cara answers the titles of the tickets of Alpha, which her run may not read (row R7). Step 3 denies these tools.
+- **TL-Script that an administrator wrote** and that a run executes: the facts of an agent, the `prompt-expression` and `subject-expression` of a scheduled `AgentTask`, the script of a `<dynamic-resources>` entry, a derived attribute. It computes with the rights of the account, and a role cannot deny it. Its result reaches the run as the administrator wrote it; a value that is not an object is not filtered.
+- **A2A artifacts.** `GET /a2a-artifacts` and the tool `fetchArtifact` ask the `A2AArtifactSource` of the application in the `TLContext` of the account. The engine ships no source, so the engine itself reads no object there; a source is Java code of the application, see the next item.
+- **Java code of the application** - its own TL-Script function, an `A2AArtifactSource`, an MCP resource that builds `new ModelAccessRightsSecurity(caller)` - reads with what it builds. In a run, `ToolContext.forCurrentUser()` answers the context of the run, so ``ReadFilter.of(ToolContext.forCurrentUser())`` reads with the access of the run, as a tool does. Outside a run, the same call asks the factory for a new run of the account (`RunEntryPoint.SCRIPT`) and fails without an account. An MCP resource of the application uses `McpCallerContext.readFilter()`, the access of the request.
 
 ## How the two layers combine
 

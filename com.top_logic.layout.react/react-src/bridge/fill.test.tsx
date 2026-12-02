@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FILL_CLASS, FillGate, FillProvider, useFill, useFillHost } from './fill';
+import { FILL_CLASS, FillBarrier, FillGate, FillProvider, FlowRegion, useFill, useFillHost } from './fill';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -69,5 +69,37 @@ describe('a fill gate', () => {
     expect(hostFills()).toBe(true);
     expect(document.getElementById('child')).toBe(child);
     expect(mounts).toBe(1);
+  });
+});
+
+/** A control with a natural height of its own, like a table. */
+const OwnHeightChild: React.FC = () => <div id="own" className={useFill(true, true)} />;
+
+/** A control without one, like a PDF viewer. */
+const ViewerChild: React.FC = () => <div id="viewer" className={useFill(true)} />;
+
+function fills(id: string): boolean {
+  return document.getElementById(id)!.classList.contains(FILL_CLASS);
+}
+
+describe('a flow region', () => {
+  it('lets a control with a height of its own take it instead of filling', () => {
+    act(() => root.render(<FlowRegion flowing><OwnHeightChild /><ViewerChild /></FlowRegion>));
+
+    expect(fills('own')).toBe(false);
+    expect(fills('viewer')).toBe(true);
+  });
+
+  it('ends at a fill barrier', () => {
+    act(() => root.render(<FlowRegion flowing><FillBarrier><OwnHeightChild /></FillBarrier></FlowRegion>));
+
+    expect(fills('own')).toBe(true);
+  });
+
+  it('lets the control fill again when the region stops flowing', () => {
+    act(() => root.render(<FlowRegion flowing><OwnHeightChild /></FlowRegion>));
+    act(() => root.render(<FlowRegion flowing={false}><OwnHeightChild /></FlowRegion>));
+
+    expect(fills('own')).toBe(true);
   });
 });

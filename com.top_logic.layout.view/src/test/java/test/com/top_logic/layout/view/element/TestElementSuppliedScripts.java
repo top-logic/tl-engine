@@ -37,7 +37,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.calendar.CalendarEvent;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClass;
@@ -59,7 +59,7 @@ import com.top_logic.layout.view.element.TreeFunctions;
 import com.top_logic.layout.view.element.TreeStructureConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
 import com.top_logic.layout.view.form.FieldControlService;
-import com.top_logic.layout.view.list.KanbanBoardElement;
+import com.top_logic.layout.view.list.DataGridElement;
 import com.top_logic.layout.view.list.ObjectListElement;
 import com.top_logic.layout.view.list.ObjectListScope;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -75,7 +75,7 @@ import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests the scripts of trees, object lists, kanban boards, calendars, dynamic wizard steps,
+ * Tests the scripts of trees, object lists, data grids, calendars, dynamic wizard steps,
  * master-detail elements and the row key of tables, which see the inputs of their element as
  * variables and the values the element supplies - the node, the element, the column, the calendar
  * entry, the values of an edit, the element of a step, the selected object and the row - under
@@ -89,7 +89,7 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 
 	private static final String OBJECT_LIST = "object-list";
 
-	private static final String KANBAN_BOARD = "kanban-board";
+	private static final String DATA_GRID = "data-grid";
 
 	private static final String CALENDAR = "calendar";
 
@@ -203,33 +203,33 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 	}
 
 	/**
-	 * Tests that the scripts of a kanban board see its inputs, the object of a card and the column
-	 * by the names the board gives them, and the reordered objects.
+	 * Tests that the scripts of a data grid see its inputs, the object of a card and the column
+	 * by the names the grid gives them, and the reordered objects.
 	 */
-	public void testKanbanBoard() throws Exception {
-		KanbanBoardElement.Config board = (KanbanBoardElement.Config) parse(KANBAN_BOARD,
-			"<kanban-board inputs='factor as f' element-as='card' column-as='lane'"
+	public void testDataGrid() throws Exception {
+		DataGridElement.Config grid = (DataGridElement.Config) parse(DATA_GRID,
+			"<data-grid inputs='factor as f' element-as='card' column-as='lane'"
 				+ " columns=\"[$f + 'x', $f + 'y']\" items=\"['a', 'y', 'b']\""
 				+ " column=\"$f + if($card == 'y', 'y', 'x')\" column-label=\"$lane + '!' + $f\""
 				+ " on-reorder=\"throw($lane + ':' + $objects.size() + ':' + $f)\">"
 				+ "<card><text input='element'/></card>"
-				+ "</kanban-board>");
-		assertScope(List.of("f", "card"), board, KanbanBoardElement.Config.COLUMN);
-		assertScope(List.of("f", "lane"), board, KanbanBoardElement.Config.COLUMN_LABEL);
-		assertScope(List.of("f", "lane", KanbanBoardElement.Config.OBJECTS_VARIABLE), board,
-			KanbanBoardElement.Config.ON_REORDER);
+				+ "</data-grid>");
+		assertScope(List.of("f", "card"), grid, DataGridElement.Config.COLUMN);
+		assertScope(List.of("f", "lane"), grid, DataGridElement.Config.COLUMN_LABEL);
+		assertScope(List.of("f", "lane", DataGridElement.Config.OBJECTS_VARIABLE), grid,
+			DataGridElement.Config.ON_REORDER);
 
-		ReactKanbanBoardControl control =
-			(ReactKanbanBoardControl) instantiate(board).createControl(_context);
+		ReactDataGridControl control =
+			(ReactDataGridControl) instantiate(grid).createControl(_context);
 		List<Map<String, Object>> columns = columns(control);
 		assertEquals(2, columns.size());
-		assertEquals("fx!f", columns.get(0).get(ReactKanbanBoardControl.COLUMN_LABEL));
-		assertEquals(2, ((Number) columns.get(0).get(ReactKanbanBoardControl.COLUMN_COUNT)).intValue());
-		assertEquals("fy!f", columns.get(1).get(ReactKanbanBoardControl.COLUMN_LABEL));
-		assertEquals(1, ((Number) columns.get(1).get(ReactKanbanBoardControl.COLUMN_COUNT)).intValue());
+		assertEquals("fx!f", columns.get(0).get(ReactDataGridControl.COLUMN_LABEL));
+		assertEquals(2, ((Number) columns.get(0).get(ReactDataGridControl.COLUMN_COUNT)).intValue());
+		assertEquals("fy!f", columns.get(1).get(ReactDataGridControl.COLUMN_LABEL));
+		assertEquals(1, ((Number) columns.get(1).get(ReactDataGridControl.COLUMN_COUNT)).intValue());
 
 		try {
-			InputScript.compile(board, KanbanBoardElement.Config.ON_REORDER)
+			InputScript.compile(grid, DataGridElement.Config.ON_REORDER)
 				.execute("f", "fx", List.of("x", "x"));
 			fail("The reorder function throws.");
 		} catch (TopLogicException ex) {
@@ -297,10 +297,10 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 	}
 
 	@SuppressWarnings("unchecked")
-	private static List<Map<String, Object>> columns(ReactKanbanBoardControl control) {
+	private static List<Map<String, Object>> columns(ReactDataGridControl control) {
 		try {
 			Map<String, Object> state = (Map<String, Object>) JSON.fromString(control.stateAsJSON());
-			return (List<Map<String, Object>>) state.get(ReactKanbanBoardControl.COLUMNS);
+			return (List<Map<String, Object>>) state.get(ReactDataGridControl.COLUMNS);
 		} catch (JSON.ParseException ex) {
 			throw new AssertionError(ex);
 		}
@@ -467,7 +467,7 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 			TREE, TypedConfiguration.getConfigurationDescriptor(TreeElement.Config.class),
 			TREE_TABLE, TypedConfiguration.getConfigurationDescriptor(TreeTableElement.Config.class),
 			OBJECT_LIST, TypedConfiguration.getConfigurationDescriptor(ObjectListElement.Config.class),
-			KANBAN_BOARD, TypedConfiguration.getConfigurationDescriptor(KanbanBoardElement.Config.class),
+			DATA_GRID, TypedConfiguration.getConfigurationDescriptor(DataGridElement.Config.class),
 			CALENDAR, TypedConfiguration.getConfigurationDescriptor(CalendarElement.Config.class),
 			DYNAMIC_STEPS, TypedConfiguration.getConfigurationDescriptor(DynamicStepsSource.Config.class),
 			ADAPTIVE_DETAIL, TypedConfiguration.getConfigurationDescriptor(AdaptiveDetailElement.Config.class),

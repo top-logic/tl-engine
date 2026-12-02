@@ -1,6 +1,6 @@
-# Vertrag: Board
+# Vertrag: Raster (data-grid)
 
-Karten in Spalten (Spec 5c §5, V23, V5, V6, V29); Leser ist `TLKanbanBoard` (`ReactKanbanBoardControl`). Eine Spalte ist
+Karten in Spalten (Spec 5c §5, V23, V5, V6, V29); Leser ist `TLDataGrid` (`ReactDataGridControl`). Eine Spalte ist
 eine Auswahlliste mit einem Tab-Halt, eine Karte ein Eintrag wie jeder andere (`tl-item`, `layout.contract.md`):
 gewählt heißt Ring und Haken. TopLogic garantiert Funktion, Tastatur, Fokus und Ansage, nicht das Aussehen; wer ins
 Bild passen will, liest die Tokens.
@@ -35,18 +35,18 @@ Bild passen will, liest die Tokens.
 | Alt+Pfeil hoch, runter | verschiebt die Karte (mit den gewählten der Spalte, wenn sie gewählt ist) eine Stelle früher bzw. später; nur mit `dragEnabled` und `reorder` |
 | Alt+Pfeil links, rechts | verschiebt sie in die Nachbarspalte an dieselbe Stelle, gibt es sie dort nicht, ans Ende; nur mit `dragEnabled` |
 
-Nach dem Verschieben hat die Karte den Fokus, und `tl-board__live` sagt ihre neue Lage an (Spalte, Position). Lehnt
+Nach dem Verschieben hat die Karte den Fokus, und `tl-data-grid__live` sagt ihre neue Lage an (Spalte, Position). Lehnt
 der Server ab, kommt seine Warnung wie beim Ziehen, und der Fokus bleibt.
 
 ## Semantik
 
 | Element | Rolle und Attribute |
 |---|---|
-| Spalte | `section` mit `tl-board__column`, Name über `aria-labelledby` auf `tl-board__label` |
-| Karten-Liste | `tl-board__cards` mit `role="listbox"`, Name über `aria-labelledby`, `aria-multiselectable` bei `multiSelect` |
-| Karte | `tl-item` mit `tl-board__card`, `role="option"`, `aria-selected`; gewählt mit `tl-item__check` (`aria-hidden`), Markup wie `useItems` |
+| Spalte | `section` mit `tl-data-grid__column`, Name über `aria-labelledby` auf `tl-data-grid__label` |
+| Karten-Liste | `tl-data-grid__cards` mit `role="listbox"`, Name über `aria-labelledby`, `aria-multiselectable` bei `multiSelect` |
+| Karte | `tl-item` mit `tl-data-grid__card`, `role="option"`, `aria-selected`; gewählt mit `tl-item__check` (`aria-hidden`), Markup wie `useItems` |
 | Zähler | `tl-badge` (Part `Badge`) mit `tl-type-label-strong tl-nums` im Kopf |
-| Ansage | `tl-board__live` mit `tl-visually-hidden`, `role="status"` |
+| Ansage | `tl-data-grid__live` mit `tl-visually-hidden`, `role="status"` |
 | Grund einer Ablehnung | `tl-popover` mit `tl-drop-hint`, `role="status"` (`DropHint`, `drag.contract.md`) |
 
 Ein Klick auf ein Bedienelement in der Karte (Link, Knopf der Kartenansicht) gehört dem Element: er wählt die Karte
@@ -56,15 +56,15 @@ nicht und beginnt kein Ziehen.
 
 | Klasse | Element |
 |---|---|
-| `tl-board` | die Wurzel: Spalten nebeneinander, rollt waagerecht |
-| `tl-board__column` | eine Spalte, `section`; Breite von `--tl-size-12` bis `--tl-size-13` |
-| `tl-board__header` | der Kopf der Spalte: Beschriftung und Zähler, `tl-type-body-strong` |
-| `tl-board__label` | die Beschriftung; endet mit Ellipse |
-| `tl-board__cards` | die Karten-Liste; rollt senkrecht |
-| `tl-board__card` | die Karte, am `tl-item`: Fläche, Rand und Innenabstand der Karte |
-| `tl-board__live` | der Live-Bereich der Ansage, mit `tl-visually-hidden` |
+| `tl-data-grid` | die Wurzel: Spalten nebeneinander, rollt waagerecht |
+| `tl-data-grid__column` | eine Spalte, `section`; Breite von `--tl-size-12` bis `--tl-size-13` |
+| `tl-data-grid__header` | der Kopf der Spalte: Beschriftung und Zähler, `tl-type-body-strong` |
+| `tl-data-grid__label` | die Beschriftung; endet mit Ellipse |
+| `tl-data-grid__cards` | die Karten-Liste; rollt senkrecht |
+| `tl-data-grid__card` | die Karte, am `tl-item`: Fläche, Rand und Innenabstand der Karte |
+| `tl-data-grid__live` | der Live-Bereich der Ansage, mit `tl-visually-hidden` |
 
-Die Schrift setzen die Typo-Klassen im TSX; `board.css` setzt keine.
+Die Schrift setzen die Typo-Klassen im TSX; `data-grid.css` setzt keine.
 
 ## Attribute
 
@@ -74,11 +74,11 @@ Die Schrift setzen die Typo-Klassen im TSX; `board.css` setzt keine.
 | `draggable="true"` | an einer Karte, die sich ziehen lässt (Zeiger `grab`) |
 | `data-tl-state~="dragging"` | an der gezogenen Karte |
 | `data-tl-state~="drop-before"`, `~="drop-after"` | an der Karte, vor bzw. hinter der abgelegt wird (Einfügelinie) |
-| `data-tl-state~="drop-onto"` | an der Spalte unter dem Ziehen, solange sie annimmt (Hendrik 19.10., wie das alte Board); landet die Karte neben einer anderen, trägt diese zusätzlich die Einfügelinie |
+| `data-tl-state~="drop-onto"` | an der Spalte unter dem Ziehen, solange sie annimmt (Hendrik 19.10., wie zuvor); landet die Karte neben einer anderen, trägt diese zusätzlich die Einfügelinie |
 | `data-tl-state~="drop-refused"` | an der Spalte, die ablehnt; dazu `tl-drop-hint` mit dem Grund |
-| `hidden` | verbirgt Board, Spalte, Kopf oder Liste |
+| `hidden` | verbirgt Raster, Spalte, Kopf oder Liste |
 
-Die Ziehen-Zustände zeichnet allein `drag.css` (`drag.contract.md`). Die Ablageposition rechnet das Board wie bisher:
+Die Ziehen-Zustände zeichnet allein `drag.css` (`drag.contract.md`). Die Ablageposition rechnet das Raster wie bisher:
 die nächste Kartengrenze irgendwo in der Spalte, auch in Lücken und unter der letzten Karte.
 
 ## Tokens
@@ -96,7 +96,7 @@ rollenden Liste.
 
 ## Konformität
 
-Ein Board besteht den Vertrag, wenn jede Spalte eine Auswahlliste mit einem Tab-Halt ist, Karten `tl-item` mit
+Ein Raster besteht den Vertrag, wenn jede Spalte eine Auswahlliste mit einem Tab-Halt ist, Karten `tl-item` mit
 `role="option"` und `aria-selected` sind, Alt+Pfeil denselben `drop` schickt wie das Ziehen, Ziehen und Ablegen allein
 über `data-tl-state` gezeichnet werden, eine Ablehnung `tl-drop-hint` zeigt und im Klassen-Gate keine Klasse ohne
 `tl-`-Präfix bleibt.

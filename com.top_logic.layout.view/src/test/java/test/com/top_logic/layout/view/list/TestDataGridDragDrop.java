@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.list;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,12 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
 
+import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -27,38 +34,43 @@ import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropZone;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl.Card;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl.Column;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Card;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Column;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
+import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DropBinding;
+import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.DropReference;
 import com.top_logic.layout.view.dnd.DropSignature;
+import com.top_logic.layout.view.list.DataGridDropConfig;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Tests dragging cards of a {@link ReactKanbanBoardControl} onto its columns: a drop on another
- * column runs the action chain of the matching declared drop with the column value as its target,
- * and a reorder function receives the new order of the column - after the chain for a drop on
- * another column, alone for a drop within a column.
+ * Tests dragging cards of a {@link ReactDataGridControl} onto its columns: a drop on another
+ * column runs the action chain of the matching declared drop with the column value of the cell as
+ * its argument and on its column channel, and a reorder function receives the new order of the
+ * column - after the chain for a drop on another column, alone for a drop within a column.
  *
  * <p>
  * The drop is driven through the control seam the client uses - the {@code drop} command of the
- * board, naming the board as the source of the dragged card.
+ * grid, naming the grid as the source of the dragged card.
  * </p>
  */
-public class TestKanbanBoardDragDrop extends TestCase {
+public class TestDataGridDragDrop extends TestCase {
 
 	/** The kind the cards are dragged as. */
 	private static final String CARD_KIND = "card";
 
-	/** A kind the board never drags. */
+	/** A kind the grid never drags. */
 	private static final String OTHER_KIND = "other";
 
 	private static final String OPEN = "open";
@@ -71,12 +83,23 @@ public class TestKanbanBoardDragDrop extends TestCase {
 
 	private static final String B1 = "b1";
 
+	/** The name the column drop gives the column value of the cell dropped onto. */
+	private static final String LANE = "lane";
+
 	/** A {@link ViewAction} remembering what the chain handed it, and when it ran. */
 	private final class Recorder implements ViewAction {
 
 		Object _input;
 
+		ActionArguments _arguments;
+
 		boolean _executed;
+
+		@Override
+		public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+			_arguments = arguments;
+			ViewAction.super.execute(context, arguments, continuation);
+		}
 
 		@Override
 		public Object execute(ReactContext context, Object input) {
@@ -92,9 +115,11 @@ public class TestKanbanBoardDragDrop extends TestCase {
 
 	private ReactContext _context;
 
-	private ReactKanbanBoardControl _board;
+	private ReactDataGridControl _grid;
 
-	private ViewChannel _targetChannel;
+	private ViewChannel _columnChannel;
+
+	private ViewChannel _rowChannel;
 
 	private Recorder _onColumn;
 
@@ -103,14 +128,16 @@ public class TestKanbanBoardDragDrop extends TestCase {
 		super.setUp();
 
 		_context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
-		_board = new ReactKanbanBoardControl(_context);
-		_board.setColumns(List.of(
+		_grid = new ReactDataGridControl(_context);
+		_grid.setColumns(List.of(
 			new Column(OPEN, OPEN, List.of(card(A1), card(A2))),
 			new Column(DONE, DONE, List.of(card(B1)))));
-		_board.setDragSource(CARD_KIND, null);
-		// The board is displayed: only a displayed control can be addressed as the source of a drag.
-		_board.attach();
-		_targetChannel = new DefaultViewChannel("dropColumn");
+		_grid.setDragSource(CARD_KIND, null);
+		// The grid is displayed: only a displayed control can be addressed as the source of a drag.
+		_grid.attach();
+		_columnChannel = new DefaultViewChannel("dropColumn");
+		_rowChannel = new DefaultViewChannel("dropRow");
+		_rowChannel.set("stale");
 		_onColumn = new Recorder();
 	}
 
@@ -118,23 +145,63 @@ public class TestKanbanBoardDragDrop extends TestCase {
 		return new Card(item, new ReactControl(_context, null, "TLText"));
 	}
 
+	/**
+	 * A drop onto the cells of the grid, publishing the column and the row value on their channels
+	 * and naming the column value {@link #LANE}.
+	 */
 	private DropBinding.Drop columnDrop(String acceptedKind) {
-		return new DropBinding.Drop(AcceptedKinds.of(List.of(acceptedKind)), DropSignature.ONTO,
-			Map.of(DropReference.TARGET, _targetChannel), List.of(_onColumn));
+		return new DropBinding.Drop(AcceptedKinds.of(List.of(acceptedKind)), DropSignature.CELL,
+			Map.of(DropReference.COLUMN, _columnChannel, DropReference.ROW, _rowChannel), List.of(_onColumn),
+			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE, null,
+			List.of(DropConfig.OBJECTS_ARGUMENT, LANE, com.top_logic.layout.view.dnd.DropArguments.ROW,
+				com.top_logic.layout.view.dnd.DropArguments.X, com.top_logic.layout.view.dnd.DropArguments.Y));
 	}
 
 	/**
-	 * A drop on another column runs the chain of the column drop with the dragged objects, and the
-	 * column value is published on the drop's target channel before.
+	 * A drop on another column runs the chain of the column drop with the dragged objects; the
+	 * column value is published on the drop's column channel before and is an argument of the
+	 * chain under its declared name, the row value of a grid without rows is {@code null}.
 	 */
 	public void testDropOnColumnRunsChain() {
-		_board.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
 
 		assertNull(drop(A1, columnKey(1), DropZone.NONE));
 
 		assertTrue("The chain of the column drop must run.", _onColumn._executed);
 		assertEquals("The chain receives the dragged objects.", List.of(A1), _onColumn._input);
-		assertEquals("The column value is the target of the drop.", DONE, _targetChannel.get());
+		assertEquals("The column value is published on the column channel.", DONE, _columnChannel.get());
+		assertEquals("The column value is an argument under its declared name.", DONE,
+			_onColumn._arguments.get(LANE));
+		assertNull("A grid without rows has no row value.", _rowChannel.get());
+		assertTrue(_onColumn._arguments.has(com.top_logic.layout.view.dnd.DropArguments.ROW));
+		assertNull(_onColumn._arguments.get(com.top_logic.layout.view.dnd.DropArguments.ROW));
+	}
+
+	/**
+	 * A {@code <drop>} of a grid names the column value by {@value DropConfig#COLUMN_AS}, and a
+	 * {@value DropConfig#TARGET_CHANNEL} there is a configuration error: a drop onto a cell has no
+	 * target item.
+	 */
+	public void testDropConfiguration() throws ConfigurationException {
+		DeclaredDrop named = compile("<drop column-as='lane' row-as='lane2' column-channel='c' row-channel='r'/>",
+			new BufferingProtocol());
+		assertEquals(List.of(DropConfig.OBJECTS_ARGUMENT, LANE, "lane2", com.top_logic.layout.view.dnd.DropArguments.X,
+			com.top_logic.layout.view.dnd.DropArguments.Y), named.names());
+
+		for (String option : List.of(DropConfig.TARGET_CHANNEL + "='t'", DropConfig.TARGET_AS + "='t'")) {
+			BufferingProtocol log = new BufferingProtocol();
+			compile("<drop " + option + "/>", log);
+			assertTrue("A grid drop must reject " + option + ".", log.hasErrors());
+		}
+	}
+
+	private static DeclaredDrop compile(String xml, BufferingProtocol log) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(log);
+		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(DropConfig.TAG_NAME,
+			TypedConfiguration.getConfigurationDescriptor(DataGridDropConfig.class)));
+		reader.setSource(CharacterContents.newContent(xml));
+		DataGridDropConfig config = (DataGridDropConfig) reader.read();
+		return DeclaredDrop.compile(context, config, DropSignature.CELL);
 	}
 
 	/**
@@ -142,8 +209,8 @@ public class TestKanbanBoardDragDrop extends TestCase {
 	 * answers the reason.
 	 */
 	public void testRefuseIfBlocksWithReason() {
-		_board.setDropTarget(new DropBinding(_context, List.of(new DropBinding.Drop(
-			AcceptedKinds.of(List.of(CARD_KIND)), DropSignature.ONTO, Map.of(DropReference.TARGET, _targetChannel),
+		_grid.setDropTarget(new DropBinding(_context, List.of(new DropBinding.Drop(
+			AcceptedKinds.of(List.of(CARD_KIND)), DropSignature.CELL, Map.of(DropReference.COLUMN, _columnChannel),
 			List.of(_onColumn),
 			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
 			(objects, references) -> DONE.equals(references.get(0)) ? "Not here." : null))));
@@ -160,7 +227,7 @@ public class TestKanbanBoardDragDrop extends TestCase {
 	 * A drag of a kind no drop accepts is refused, and no chain runs.
 	 */
 	public void testUnacceptedKindIsRefused() {
-		_board.setDropTarget(new DropBinding(_context, List.of(columnDrop(OTHER_KIND))));
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(OTHER_KIND))));
 
 		assertNotNull(drop(A1, columnKey(1), DropZone.NONE));
 		assertFalse(_onColumn._executed);
@@ -173,8 +240,8 @@ public class TestKanbanBoardDragDrop extends TestCase {
 	 */
 	public void testColumnChangeThenReorder() {
 		List<Object> reorders = new ArrayList<>();
-		_board.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
-		_board.setReorder((column, objects) -> {
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
+		_grid.setReorder((column, objects) -> {
 			_sequence.add("reorder");
 			reorders.add(column);
 			reorders.add(objects);
@@ -184,21 +251,21 @@ public class TestKanbanBoardDragDrop extends TestCase {
 
 		assertEquals("The chain runs before the reorder function.", List.of("chain", "reorder"), _sequence);
 		assertEquals(List.of(DONE, List.of(A1, B1)), reorders);
-		assertEquals(DONE, _targetChannel.get());
+		assertEquals(DONE, _columnChannel.get());
 	}
 
 	/**
 	 * A drop within a column runs the reorder function alone; without one it is refused.
 	 */
 	public void testReorderWithinColumn() {
-		_board.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
 
 		assertNotNull("Without a reorder function, a drop within a column is refused.",
 			drop(A2, cardKey(A1), DropZone.UPPER));
 		assertFalse(_onColumn._executed);
 
 		List<Object> reorders = new ArrayList<>();
-		_board.setReorder((column, objects) -> {
+		_grid.setReorder((column, objects) -> {
 			reorders.add(column);
 			reorders.add(objects);
 		});
@@ -217,55 +284,55 @@ public class TestKanbanBoardDragDrop extends TestCase {
 	}
 
 	/**
-	 * The board announces its own kind as accepted while it reorders, so a drop within a column is
+	 * The grid announces its own kind as accepted while it reorders, so a drop within a column is
 	 * offered, and the kinds of its drop target in any case.
 	 */
 	public void testAcceptedKinds() {
-		assertEquals(List.of(), state().get(ReactKanbanBoardControl.DROP_ACCEPTS));
+		assertEquals(List.of(), state().get(ReactDataGridControl.DROP_ACCEPTS));
 
-		_board.setReorder((column, objects) -> {
+		_grid.setReorder((column, objects) -> {
 			// Nothing to do.
 		});
-		assertEquals(List.of(CARD_KIND), state().get(ReactKanbanBoardControl.DROP_ACCEPTS));
-		assertEquals(Boolean.TRUE, state().get(ReactKanbanBoardControl.REORDER));
+		assertEquals(List.of(CARD_KIND), state().get(ReactDataGridControl.DROP_ACCEPTS));
+		assertEquals(Boolean.TRUE, state().get(ReactDataGridControl.REORDER));
 
-		_board.setDropTarget(new DropBinding(_context, List.of(columnDrop(OTHER_KIND))));
-		assertEquals(List.of(OTHER_KIND, CARD_KIND), state().get(ReactKanbanBoardControl.DROP_ACCEPTS));
-		assertEquals(Boolean.FALSE, state().get(ReactKanbanBoardControl.DROP_ACCEPTS_ANY));
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(OTHER_KIND))));
+		assertEquals(List.of(OTHER_KIND, CARD_KIND), state().get(ReactDataGridControl.DROP_ACCEPTS));
+		assertEquals(Boolean.FALSE, state().get(ReactDataGridControl.DROP_ACCEPTS_ANY));
 	}
 
 	/**
-	 * A board whose cards are dragged without a kind accepts any drag while it reorders, since its
+	 * A grid whose cards are dragged without a kind accepts any drag while it reorders, since its
 	 * own drags have no kind to be named by; a drag within a column is then reordered as before.
 	 */
-	public void testUnkindedBoardReordersByAcceptingAny() {
-		_board.setDragSource(null, null);
+	public void testUnkindedGridReordersByAcceptingAny() {
+		_grid.setDragSource(null, null);
 		List<Object> reorders = new ArrayList<>();
-		_board.setReorder((column, objects) -> {
+		_grid.setReorder((column, objects) -> {
 			reorders.add(column);
 			reorders.add(objects);
 		});
 
-		assertEquals(Boolean.TRUE, state().get(ReactKanbanBoardControl.DROP_ACCEPTS_ANY));
+		assertEquals(Boolean.TRUE, state().get(ReactDataGridControl.DROP_ACCEPTS_ANY));
 		assertNull(drop(A2, cardKey(A1), DropZone.UPPER));
 		assertEquals(List.of(OPEN, List.of(A2, A1)), reorders);
 	}
 
 	private TopLogicException drop(String item, String targetKey, DropZone zone) {
-		return CommandFailures.outcome(() -> _board.executeClientCommand(ReactKanbanBoardControl.CMD_DROP, dropArguments(item, targetKey, zone)));
+		return CommandFailures.outcome(() -> _grid.executeClientCommand(ReactDataGridControl.CMD_DROP, dropArguments(item, targetKey, zone)));
 	}
 
 	private Map<?, ?> probe(String item, String targetKey, DropZone zone) {
 		Map<String, Object> arguments = dropArguments(item, targetKey, zone);
 		arguments.put(DropProbeArguments.DRAG, "drag1");
 		arguments.put(DropProbeArguments.PROBE, "probe1");
-		_board.executeClientCommand(ReactKanbanBoardControl.CMD_DROP_PROBE, arguments);
-		return (Map<?, ?>) ((Map<?, ?>) state().get(ReactKanbanBoardControl.DROP_VERDICTS)).get("probe1");
+		_grid.executeClientCommand(ReactDataGridControl.CMD_DROP_PROBE, arguments);
+		return (Map<?, ?>) ((Map<?, ?>) state().get(ReactDataGridControl.DROP_VERDICTS)).get("probe1");
 	}
 
 	private Map<String, Object> dropArguments(String item, String targetKey, DropZone zone) {
 		Map<String, Object> arguments = new HashMap<>();
-		arguments.put(DropArguments.SOURCE, _board.getID());
+		arguments.put(DropArguments.SOURCE, _grid.getID());
 		arguments.put(DropArguments.KEYS, List.of(cardKey(item)));
 		arguments.put(DropArguments.SELECTION, Boolean.FALSE);
 		arguments.put(DropArguments.TARGET_KEY, targetKey);
@@ -275,15 +342,15 @@ public class TestKanbanBoardDragDrop extends TestCase {
 
 	/** The client key of the column at the given index. */
 	private String columnKey(int index) {
-		return (String) columns().get(index).get(ReactKanbanBoardControl.COLUMN_KEY);
+		return (String) columns().get(index).get(ReactDataGridControl.COLUMN_KEY);
 	}
 
 	/** The client key of the card of the given object. */
 	private String cardKey(String item) {
 		for (Map<?, ?> column : columns()) {
-			for (Object card : (List<?>) column.get(ReactKanbanBoardControl.COLUMN_CARDS)) {
-				String key = (String) ((Map<?, ?>) card).get(ReactKanbanBoardControl.CARD_KEY);
-				if (item.equals(_board.item(key))) {
+			for (Object card : (List<?>) column.get(ReactDataGridControl.COLUMN_CARDS)) {
+				String key = (String) ((Map<?, ?>) card).get(ReactDataGridControl.CARD_KEY);
+				if (item.equals(_grid.item(key))) {
 					return key;
 				}
 			}
@@ -293,12 +360,12 @@ public class TestKanbanBoardDragDrop extends TestCase {
 
 	@SuppressWarnings("unchecked")
 	private List<Map<?, ?>> columns() {
-		return (List<Map<?, ?>>) state().get(ReactKanbanBoardControl.COLUMNS);
+		return (List<Map<?, ?>>) state().get(ReactDataGridControl.COLUMNS);
 	}
 
 	private Map<?, ?> state() {
 		try {
-			return (Map<?, ?>) JSON.fromString(_board.stateAsJSON());
+			return (Map<?, ?>) JSON.fromString(_grid.stateAsJSON());
 		} catch (JSON.ParseException ex) {
 			throw new AssertionError(ex);
 		}
@@ -309,7 +376,7 @@ public class TestKanbanBoardDragDrop extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestKanbanBoardDragDrop.class, ResourcesModule.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestDataGridDragDrop.class, ResourcesModule.Module.INSTANCE));
 	}
 
 }

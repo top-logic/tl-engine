@@ -22,8 +22,8 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
-import com.top_logic.layout.react.control.kanban.SelectCardArguments;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
+import com.top_logic.layout.react.control.datagrid.SelectCardArguments;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.ChildControl;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -33,15 +33,15 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.list.KanbanBoardCards;
+import com.top_logic.layout.view.list.DataGridCards;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.table.SelectionMode;
 
 /**
- * Tests how {@link KanbanBoardCards} distributes objects into the columns of a board, keeps their
+ * Tests how {@link DataGridCards} distributes objects into the columns of a grid, keeps their
  * cards, and binds the selected cards to a channel.
  */
-public class TestKanbanBoardCards extends TestCase {
+public class TestDataGridCards extends TestCase {
 
 	/** Name of the channel holding the object a card displays. */
 	private static final String ELEMENT_CHANNEL = "element";
@@ -56,7 +56,7 @@ public class TestKanbanBoardCards extends TestCase {
 
 	private Template _template;
 
-	private KanbanBoardCards _cards;
+	private DataGridCards _cards;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -72,7 +72,7 @@ public class TestKanbanBoardCards extends TestCase {
 			}
 		});
 		_template = new Template();
-		_cards = new KanbanBoardCards(context, List.of(_template), ELEMENT_CHANNEL, item -> ((Ticket) item)._status,
+		_cards = new DataGridCards(context, List.of(_template), ELEMENT_CHANNEL, item -> ((Ticket) item)._status,
 			column -> "Column " + column);
 	}
 
@@ -90,9 +90,9 @@ public class TestKanbanBoardCards extends TestCase {
 
 		List<Map<String, Object>> columns = columns();
 		assertEquals("One column per column value.", 3, columns.size());
-		assertEquals("Column " + OPEN, columns.get(0).get(ReactKanbanBoardControl.COLUMN_LABEL));
-		assertEquals("Column " + DOING, columns.get(1).get(ReactKanbanBoardControl.COLUMN_LABEL));
-		assertEquals("Column " + DONE, columns.get(2).get(ReactKanbanBoardControl.COLUMN_LABEL));
+		assertEquals("Column " + OPEN, columns.get(0).get(ReactDataGridControl.COLUMN_LABEL));
+		assertEquals("Column " + DOING, columns.get(1).get(ReactDataGridControl.COLUMN_LABEL));
+		assertEquals("Column " + DONE, columns.get(2).get(ReactDataGridControl.COLUMN_LABEL));
 
 		assertEquals("The objects of a column keep their order.", List.of(card(a), card(c)), cardIds(columns.get(0)));
 		assertEquals(List.of(), cardIds(columns.get(1)));
@@ -102,7 +102,7 @@ public class TestKanbanBoardCards extends TestCase {
 		assertEquals(0, count(columns.get(1)));
 		assertEquals(1, count(columns.get(2)));
 
-		assertFalse("An object of an unknown column is not displayed.", board().displays(unknown));
+		assertFalse("An object of an unknown column is not displayed.", grid().displays(unknown));
 		assertEquals("No card was built for the object that is not displayed.", 3, _template.created().size());
 	}
 
@@ -123,7 +123,7 @@ public class TestKanbanBoardCards extends TestCase {
 		List<Map<String, Object>> columns = columns();
 		assertEquals(List.of(card(b)), cardIds(columns.get(0)));
 		assertEquals("The object is displayed in its new column.", List.of(cardOfA), cardIds(columns.get(1)));
-		assertEquals(DOING, board().columnOf(a));
+		assertEquals(DOING, grid().columnOf(a));
 		assertEquals("No card was built anew.", 2, _template.created().size());
 		assertEquals("The columns keep their keys.", keysBefore, columnKeys());
 	}
@@ -149,18 +149,18 @@ public class TestKanbanBoardCards extends TestCase {
 		DefaultViewChannel selection = new DefaultViewChannel("selection");
 		_cards.bindSelection(selection);
 
-		assertEquals("Nothing is selected initially.", List.of(), state().get(ReactKanbanBoardControl.SELECTED));
+		assertEquals("Nothing is selected initially.", List.of(), state().get(ReactDataGridControl.SELECTED));
 
 		String keyOfA = cardKey(a);
-		board().executeCommand(ReactKanbanBoardControl.CMD_SELECT_CARD, Map.of(SelectCardArguments.CARD, keyOfA));
+		grid().executeCommand(ReactDataGridControl.CMD_SELECT_CARD, Map.of(SelectCardArguments.CARD, keyOfA));
 
 		assertSame("Selecting a card writes its object to the channel.", a, selection.get());
-		assertEquals("The selected card is highlighted.", List.of(keyOfA), state().get(ReactKanbanBoardControl.SELECTED));
+		assertEquals("The selected card is highlighted.", List.of(keyOfA), state().get(ReactDataGridControl.SELECTED));
 
 		selection.set(b);
 
 		assertEquals("A selection written from elsewhere is highlighted.", List.of(cardKey(b)),
-			state().get(ReactKanbanBoardControl.SELECTED));
+			state().get(ReactDataGridControl.SELECTED));
 
 		select(b, true, false);
 
@@ -168,7 +168,7 @@ public class TestKanbanBoardCards extends TestCase {
 
 		selection.set(Set.of(a, b));
 
-		assertEquals("A single selection displays no set.", List.of(), state().get(ReactKanbanBoardControl.SELECTED));
+		assertEquals("A single selection displays no set.", List.of(), state().get(ReactDataGridControl.SELECTED));
 	}
 
 	/**
@@ -182,10 +182,10 @@ public class TestKanbanBoardCards extends TestCase {
 		Ticket c = new Ticket(DOING);
 		Ticket d = new Ticket(DONE);
 		_cards.show(COLUMNS, List.of(a, b, c, d));
-		board().setSelectionMode(SelectionMode.MULTI);
+		grid().setSelectionMode(SelectionMode.MULTI);
 		DefaultViewChannel selection = new DefaultViewChannel("selection");
 		_cards.bindSelection(selection);
-		assertEquals(Boolean.TRUE, state().get(ReactKanbanBoardControl.MULTI_SELECT));
+		assertEquals(Boolean.TRUE, state().get(ReactDataGridControl.MULTI_SELECT));
 
 		select(b, false, false);
 		assertSame("One selected card is written as its object.", b, selection.get());
@@ -193,7 +193,7 @@ public class TestKanbanBoardCards extends TestCase {
 		select(d, true, false);
 		assertEquals("A toggle adds the card.", Set.of(b, d), selection.get());
 		assertEquals(Set.of(cardKey(b), cardKey(d)), Set.copyOf(selectedKeys()));
-		assertEquals("The selection is dragged in display order.", List.of(b, d), board().dragSelection());
+		assertEquals("The selection is dragged in display order.", List.of(b, d), grid().dragSelection());
 
 		select(b, true, false);
 		assertSame("A toggle of a selected card takes it out.", d, selection.get());
@@ -212,7 +212,7 @@ public class TestKanbanBoardCards extends TestCase {
 	}
 
 	private void select(Ticket ticket, boolean toggle, boolean range) {
-		board().executeCommand(ReactKanbanBoardControl.CMD_SELECT_CARD, Map.of(
+		grid().executeCommand(ReactDataGridControl.CMD_SELECT_CARD, Map.of(
 			SelectCardArguments.CARD, cardKey(ticket),
 			SelectCardArguments.TOGGLE, Boolean.valueOf(toggle),
 			SelectCardArguments.RANGE, Boolean.valueOf(range)));
@@ -220,11 +220,11 @@ public class TestKanbanBoardCards extends TestCase {
 
 	@SuppressWarnings("unchecked")
 	private List<Object> selectedKeys() {
-		return (List<Object>) state().get(ReactKanbanBoardControl.SELECTED);
+		return (List<Object>) state().get(ReactDataGridControl.SELECTED);
 	}
 
 	/**
-	 * A selected object that leaves the board gives up the selection channel.
+	 * A selected object that leaves the grid gives up the selection channel.
 	 */
 	public void testSelectedObjectLeaves() {
 		Ticket a = new Ticket(OPEN);
@@ -232,17 +232,17 @@ public class TestKanbanBoardCards extends TestCase {
 		DefaultViewChannel selection = new DefaultViewChannel("selection");
 		selection.set(a);
 		_cards.bindSelection(selection);
-		assertEquals(List.of(cardKey(a)), state().get(ReactKanbanBoardControl.SELECTED));
+		assertEquals(List.of(cardKey(a)), state().get(ReactDataGridControl.SELECTED));
 
 		a._status = "rejected";
 		_cards.show(COLUMNS, List.of(a));
 
 		assertNull("The selection names nothing displayed any more.", selection.get());
-		assertEquals(List.of(), state().get(ReactKanbanBoardControl.SELECTED));
+		assertEquals(List.of(), state().get(ReactDataGridControl.SELECTED));
 	}
 
-	private ReactKanbanBoardControl board() {
-		return _cards.board();
+	private ReactDataGridControl grid() {
+		return _cards.grid();
 	}
 
 	/**
@@ -266,7 +266,7 @@ public class TestKanbanBoardCards extends TestCase {
 		for (Map<String, Object> column : columns()) {
 			for (Map<String, Object> card : cards(column)) {
 				if (controlId.equals(contentId(card))) {
-					return (String) card.get(ReactKanbanBoardControl.CARD_KEY);
+					return (String) card.get(ReactDataGridControl.CARD_KEY);
 				}
 			}
 		}
@@ -276,7 +276,7 @@ public class TestKanbanBoardCards extends TestCase {
 	private List<Object> columnKeys() {
 		List<Object> result = new ArrayList<>();
 		for (Map<String, Object> column : columns()) {
-			result.add(column.get(ReactKanbanBoardControl.COLUMN_KEY));
+			result.add(column.get(ReactDataGridControl.COLUMN_KEY));
 		}
 		return result;
 	}
@@ -297,35 +297,35 @@ public class TestKanbanBoardCards extends TestCase {
 
 	@SuppressWarnings("unchecked")
 	private static String contentId(Map<String, Object> card) {
-		Map<String, Object> descriptor = (Map<String, Object>) card.get(ReactKanbanBoardControl.CARD_CONTENT);
+		Map<String, Object> descriptor = (Map<String, Object>) card.get(ReactDataGridControl.CARD_CONTENT);
 		return (String) descriptor.get(ChildControl.CONTROL_ID__PROP);
 	}
 
 	private static int count(Map<String, Object> column) {
-		return ((Number) column.get(ReactKanbanBoardControl.COLUMN_COUNT)).intValue();
+		return ((Number) column.get(ReactDataGridControl.COLUMN_COUNT)).intValue();
 	}
 
 	@SuppressWarnings("unchecked")
 	private static List<Map<String, Object>> cards(Map<String, Object> column) {
-		return (List<Map<String, Object>>) column.get(ReactKanbanBoardControl.COLUMN_CARDS);
+		return (List<Map<String, Object>>) column.get(ReactDataGridControl.COLUMN_CARDS);
 	}
 
 	@SuppressWarnings("unchecked")
 	private List<Map<String, Object>> columns() {
-		return (List<Map<String, Object>>) state().get(ReactKanbanBoardControl.COLUMNS);
+		return (List<Map<String, Object>>) state().get(ReactDataGridControl.COLUMNS);
 	}
 
 	@SuppressWarnings("unchecked")
 	private Map<String, Object> state() {
 		try {
-			return (Map<String, Object>) JSON.fromString(board().stateAsJSON());
+			return (Map<String, Object>) JSON.fromString(grid().stateAsJSON());
 		} catch (JSON.ParseException ex) {
 			throw new AssertionError(ex);
 		}
 	}
 
 	/**
-	 * An object of the board; its column value is what the tests switch.
+	 * An object of the grid; its column value is what the tests switch.
 	 */
 	private static class Ticket {
 
@@ -374,7 +374,7 @@ public class TestKanbanBoardCards extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestKanbanBoardCards.class,
+			ServiceTestSetup.createSetup(TestDataGridCards.class,
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE));
 	}
 

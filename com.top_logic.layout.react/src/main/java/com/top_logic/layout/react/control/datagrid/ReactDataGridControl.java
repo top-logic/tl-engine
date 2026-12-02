@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.layout.react.control.kanban;
+package com.top_logic.layout.react.control.datagrid;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -29,6 +29,7 @@ import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
 import com.top_logic.layout.react.control.dnd.DropArguments;
+import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
@@ -48,13 +49,13 @@ import com.top_logic.layout.react.control.selection.ItemSelector;
 import com.top_logic.table.SelectionMode;
 
 /**
- * A board of columns, each holding a vertical list of cards (the client component
+ * A grid of columns, each holding a vertical list of cards (the client component
  * {@link #REACT_MODULE}).
  *
  * <p>
- * The board is model-agnostic: what it displays is handed to it as a list of {@link Column columns},
+ * The grid is model-agnostic: what it displays is handed to it as a list of {@link Column columns},
  * each standing for a column value and holding the {@link Card cards} of the objects in that column,
- * in display order. A card is an arbitrary control built by the caller around one object. The board
+ * in display order. A card is an arbitrary control built by the caller around one object. The grid
  * keeps the client keys stable: a column value and an object keep their key across
  * {@link #setColumns(List) updates} for as long as they are displayed, so the client reuses what it
  * renders for them, even for a card that changes its column.
@@ -84,31 +85,32 @@ import com.top_logic.table.SelectionMode;
  * <li>{@link #DRAG_ENABLED}, {@link #DRAG_KIND}: whether cards are dragged, and the kind of such a
  * drag; while they are, each card descriptor tells by {@link #CARD_DRAGGABLE} whether that card
  * may be dragged.</li>
- * <li>{@link #DROP_ACCEPTS_ANY}, {@link #DROP_ACCEPTS}: whether a drop on the board is accepted of
+ * <li>{@link #DROP_ACCEPTS_ANY}, {@link #DROP_ACCEPTS}: whether a drop on the grid is accepted of
  * any drag, and otherwise the kinds a drop is accepted of;
  * {@link #REORDER}: whether a drop within a column reorders it; {@link #DROP_VERDICTS}: the
  * answers to the probes of the running drag.</li>
  * </ul>
  *
  * <p>
- * Cards are dragged like the rows of a table (the board is a {@link DragSourceControl}), and a
+ * Cards are dragged like the rows of a table (the grid is a {@link DragSourceControl}), and a
  * column is a drop target: a drop names either the column (the {@link DropZone#NONE zone beside the
  * cards}, appending to it) or a card of it and its {@link DropZone#UPPER upper} or
  * {@link DropZone#LOWER lower} part (inserting before or after that card). A drop of objects coming
  * from another column, or from elsewhere, is applied by the {@link #setDropTarget(DropTarget) drop
- * target}: an operation {@link DropMode#ONTO onto an item} receives the column value as its
- * {@link DropLocation.Onto target}, an {@link DropMode#ORDERED insertion} the column value as
+ * target}: an operation {@link DropMode#ONTO onto an item} receives the cell of the column as its
+ * {@link DropLocation.Onto target}, a {@link DropCell} of the column value and no row value, an
+ * {@link DropMode#ORDERED insertion} the column value as
  * {@link DropLocation.Insert#parent() parent} and the card the objects are inserted before, an
- * operation on the {@link DropMode#CONTROL board as a whole} no reference object. Where the board
+ * operation on the {@link DropMode#CONTROL grid as a whole} no reference object. Where the grid
  * has a {@link #setReorder(Reorder) reorder function}, it then receives the column's objects in
  * their new order, the dropped objects placed where they were dropped; a drop within the column the
  * objects are already in is applied by the reorder function alone, and is not accepted without one.
  * </p>
  */
-public class ReactKanbanBoardControl extends ReactControl implements DragSourceControl, ItemSelector {
+public class ReactDataGridControl extends ReactControl implements DragSourceControl, ItemSelector {
 
-	/** Name of the client component rendering the board. */
-	public static final String REACT_MODULE = "TLKanbanBoard";
+	/** Name of the client component rendering the grid. */
+	public static final String REACT_MODULE = "TLDataGrid";
 
 	/** State key of the list of column descriptors. */
 	public static final String COLUMNS = "columns";
@@ -174,7 +176,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	public static final String CMD_SELECT_CARD = "selectCard";
 
 	/**
-	 * A column of the board.
+	 * A column of the grid.
 	 *
 	 * @param value
 	 *        The value the column stands for; its key on the client stays the same as long as the
@@ -189,14 +191,14 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	}
 
 	/**
-	 * A card of the board.
+	 * A card of the grid.
 	 *
 	 * @param item
 	 *        The object the card displays; its key on the client stays the same as long as the
 	 *        object is displayed.
 	 * @param content
 	 *        The control rendering the card. Its life cycle belongs to the caller: a content control
-	 *        that is no longer displayed is not cleaned up by the board.
+	 *        that is no longer displayed is not cleaned up by the grid.
 	 */
 	public record Card(Object item, ReactControl content) {
 		// Pure data.
@@ -222,13 +224,13 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	}
 
 	/**
-	 * A drop resolved to what it does on the board: either the request to put to the drop target
+	 * A drop resolved to what it does on the grid: either the request to put to the drop target
 	 * together with the target column and its new order, or the reason it cannot be made.
 	 *
 	 * @param request
 	 *        The drop as put to the drop target, {@code null} if it is refused.
 	 * @param place
-	 *        Where on the board the drop is made: the target column as parent and the card the
+	 *        Where on the grid the drop is made: the target column as parent and the card the
 	 *        objects are inserted before, {@code null} if it is refused.
 	 * @param order
 	 *        The objects of the target column in the order the drop gives them, {@code null} if it is
@@ -236,10 +238,10 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 * @param refusal
 	 *        Why the drop cannot be made, {@code null} if it can.
 	 */
-	private record BoardDrop(DropRequest request, DropLocation.Insert place, List<Object> order, ResKey refusal) {
+	private record GridDrop(DropRequest request, DropLocation.Insert place, List<Object> order, ResKey refusal) {
 
-		static BoardDrop refused(ResKey reason) {
-			return new BoardDrop(null, null, null, reason);
+		static GridDrop refused(ResKey reason) {
+			return new GridDrop(null, null, null, reason);
 		}
 
 		/** The value of the column the drop is made in. */
@@ -286,12 +288,12 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	private final ItemSelection _cards;
 
 	/**
-	 * Creates an empty {@link ReactKanbanBoardControl}.
+	 * Creates an empty {@link ReactDataGridControl}.
 	 *
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
 	 */
-	public ReactKanbanBoardControl(ReactContext context) {
+	public ReactDataGridControl(ReactContext context) {
 		super(context, null, REACT_MODULE);
 		_cards = new ItemSelection(context::allocateId, keys -> putState(SELECTED, keys));
 		_columnKeys = new ObjectIdIndex(context::allocateId);
@@ -390,7 +392,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	}
 
 	/**
-	 * Whether the board displays a card for the given object.
+	 * Whether the grid displays a card for the given object.
 	 */
 	@Override
 	public boolean displays(Object item) {
@@ -461,7 +463,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 * Selects the card with the given key, as the user clicks it.
 	 *
 	 * <p>
-	 * A key that names no displayed card - the card left the board while the click was on its way -
+	 * A key that names no displayed card - the card left the grid while the click was on its way -
 	 * changes nothing. A report the {@link #setSelectionListener(Consumer) selection listener}
 	 * refuses - unsaved changes the selection would replace - restores the selection displayed
 	 * before and propagates.
@@ -574,11 +576,11 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	}
 
 	/**
-	 * The kinds a drop on the board is accepted of: those of the {@link #setDropTarget(DropTarget)
-	 * drop target}, and the kind of the board's own drags where a drop reorders a column.
+	 * The kinds a drop on the grid is accepted of: those of the {@link #setDropTarget(DropTarget)
+	 * drop target}, and the kind of the grid's own drags where a drop reorders a column.
 	 *
 	 * <p>
-	 * The board's own drags have no kind to be named by where the board drags without one; a board
+	 * The grid's own drags have no kind to be named by where the grid drags without one; a grid
 	 * reordering its columns then accepts any drag, and the drop target decides over a drag from
 	 * elsewhere.
 	 * </p>
@@ -627,7 +629,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	}
 
 	/**
-	 * Applies a drop the client made on a column of the board.
+	 * Applies a drop the client made on a column of the grid.
 	 *
 	 * <p>
 	 * A drop the resolution or the check refuses is answered with a warning naming the reason and
@@ -650,29 +652,29 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 */
 	@ReactCommandHandler(value = CMD_DROP_PROBE, technical = true)
 	void handleDropProbe(DropProbeArguments args) {
-		BoardDrop drop = resolveDrop(args);
+		GridDrop drop = resolveDrop(args);
 		ResKey refusal = drop.refusal() != null ? drop.refusal() : verdict(drop).reason();
 		putState(DROP_VERDICTS, _dropSupport.answerProbe(args, refusal));
 	}
 
 	/**
 	 * Resolves the client-side identities a drop names: the dragged objects through the source
-	 * control, the place through this board.
+	 * control, the place through this grid.
 	 */
-	private BoardDrop resolveDrop(DropArguments args) {
+	private GridDrop resolveDrop(DropArguments args) {
 		DropSupport.Dragged dragged = _dropSupport.dragged(acceptedKinds(), args);
 		if (dragged.refusal() != null) {
-			return BoardDrop.refused(dragged.refusal());
+			return GridDrop.refused(dragged.refusal());
 		}
 		DropLocation.Insert place = placeOf(args);
 		if (place == null) {
-			return BoardDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(args.getTargetKey()));
+			return GridDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(args.getTargetKey()));
 		}
-		return boardDrop(dragged.source(), dragged.kind(), dragged.objects(), place);
+		return gridDrop(dragged.source(), dragged.kind(), dragged.objects(), place);
 	}
 
 	/**
-	 * The place on the board a client drop names: the column it is made in and the card the dropped
+	 * The place on the grid a client drop names: the column it is made in and the card the dropped
 	 * objects are inserted before.
 	 *
 	 * <p>
@@ -681,7 +683,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 * </p>
 	 *
 	 * @return The place, {@code null} if the target key designates neither a card nor a column, or
-	 *         the zone is none the board splits a card into.
+	 *         the zone is none the grid splits a card into.
 	 */
 	private DropLocation.Insert placeOf(DropArguments args) {
 		String targetKey = args.getTargetKey();
@@ -726,16 +728,16 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 * @param place
 	 *        The column the drop is made in, and the card the objects are inserted before.
 	 */
-	private BoardDrop boardDrop(ReactControl source, String kind, List<?> objects, DropLocation.Insert place) {
+	private GridDrop gridDrop(ReactControl source, String kind, List<?> objects, DropLocation.Insert place) {
 		Object column = place.parent();
-		DropLocation onto = new DropLocation.Onto(column);
+		DropLocation onto = new DropLocation.Onto(new DropCell(column, null));
 		DropLocation control = new DropLocation.Control();
 		DropRequest request = new DropRequest(source, kind, objects, mode -> switch (mode) {
 			case CONTROL -> control;
 			case ONTO -> onto;
 			case ORDERED -> place;
 		});
-		return new BoardDrop(request, place, newOrder(column, objects, place.before()), null);
+		return new GridDrop(request, place, newOrder(column, objects, place.before()), null);
 	}
 
 	/**
@@ -768,7 +770,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	/**
 	 * Whether the given drop moves only objects that are displayed in its target column already.
 	 */
-	private boolean withinColumn(BoardDrop drop) {
+	private boolean withinColumn(GridDrop drop) {
 		Object column = drop.column();
 		for (Object object : drop.request().objects()) {
 			if (!displays(object) || !Objects.equals(columnOf(object), column)) {
@@ -782,12 +784,12 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 * The verdict on the given resolved drop.
 	 *
 	 * <p>
-	 * A drop within a column is accepted exactly when the board reorders its columns, at the place
+	 * A drop within a column is accepted exactly when the grid reorders its columns, at the place
 	 * it was made at; any other drop is decided by the {@link #setDropTarget(DropTarget) drop
 	 * target}.
 	 * </p>
 	 */
-	private DropVerdict verdict(BoardDrop drop) {
+	private DropVerdict verdict(GridDrop drop) {
 		if (withinColumn(drop)) {
 			return _reorder != null ? DropVerdict.accepted(drop.place())
 				: DropVerdict.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
@@ -808,7 +810,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 * reorder function - where there is one - receives the target column in its new order.
 	 * </p>
 	 */
-	private void applyDrop(BoardDrop drop) {
+	private void applyDrop(GridDrop drop) {
 		if (drop.refusal() != null) {
 			throw DropSupport.refused(drop.refusal());
 		}
@@ -877,7 +879,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	}
 
 	/**
-	 * The children of the board without the contents of its cards, which are the controls of its
+	 * The children of the grid without the contents of its cards, which are the controls of its
 	 * {@link #scriptingItems() items}.
 	 */
 	@Override
@@ -904,7 +906,7 @@ public class ReactKanbanBoardControl extends ReactControl implements DragSourceC
 	 * The projected {@link #COLUMNS} identify each card with the label of its object, so the
 	 * projection shows the content of a card only where the user can operate it, e.g. a details
 	 * button, addressed under the card by its {@link ScriptingModelKey#ID id}, e.g.
-	 * {@code kanbanBoard/card[v12]/button[Details]}.
+	 * {@code dataGrid/card[v12]/button[Details]}.
 	 * </p>
 	 */
 	@Override

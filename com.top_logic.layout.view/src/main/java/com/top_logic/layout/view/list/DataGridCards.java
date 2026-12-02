@@ -13,16 +13,16 @@ import java.util.Map;
 import java.util.function.Function;
 
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl.Card;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl.Column;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Card;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Column;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ItemSelectionBinding;
 
 /**
- * What a {@link KanbanBoardElement} displays: the objects of the board distributed into its
+ * What a {@link DataGridElement} displays: the objects of the grid distributed into its
  * columns, one card per object.
  *
  * <p>
@@ -30,11 +30,11 @@ import com.top_logic.layout.view.model.ItemSelectionBinding;
  * given; an object whose column value is none of the columns is not displayed, and an object given
  * twice is displayed once. The cards are
  * {@link TemplateInstances instances} of the card content, kept by object: an object that stays on
- * the board keeps its card - also when it changes its column - and only the cards of added objects
+ * the grid keeps its card - also when it changes its column - and only the cards of added objects
  * are built, those of removed ones cleaned up.
  * </p>
  */
-public class KanbanBoardCards {
+public class DataGridCards {
 
 	private final ViewContext _templateContext;
 
@@ -44,12 +44,12 @@ public class KanbanBoardCards {
 
 	private final Function<Object, String> _labelFunction;
 
-	private final ReactKanbanBoardControl _board;
+	private final ReactDataGridControl _grid;
 
 	private ItemSelectionBinding _selectionBinding;
 
 	/**
-	 * Creates {@link KanbanBoardCards}.
+	 * Creates {@link DataGridCards}.
 	 *
 	 * @param templateContext
 	 *        The context the cards are derived from.
@@ -62,36 +62,36 @@ public class KanbanBoardCards {
 	 * @param labelFunction
 	 *        Computes the header label of a column value.
 	 */
-	public KanbanBoardCards(ViewContext templateContext, List<UIElement> cardContent, String elementChannelName,
+	public DataGridCards(ViewContext templateContext, List<UIElement> cardContent, String elementChannelName,
 			Function<Object, Object> columnFunction, Function<Object, String> labelFunction) {
 		_templateContext = templateContext;
 		_cards = new TemplateInstances(cardContent, elementChannelName, "card");
 		_columnFunction = columnFunction;
 		_labelFunction = labelFunction;
-		_board = new ReactKanbanBoardControl(templateContext);
+		_grid = new ReactDataGridControl(templateContext);
 	}
 
 	/**
-	 * The control displaying the board.
+	 * The control displaying the grid.
 	 */
-	public ReactKanbanBoardControl board() {
-		return _board;
+	public ReactDataGridControl grid() {
+		return _grid;
 	}
 
 	/**
-	 * Binds the board's selected card to the given channel: selecting a card writes its object to
+	 * Binds the grid's selected card to the given channel: selecting a card writes its object to
 	 * the channel, and the card of the object the channel holds is displayed as selected.
 	 *
 	 * @param channel
 	 *        The channel holding the selection.
 	 */
 	public void bindSelection(ViewChannel channel) {
-		_selectionBinding = new ItemSelectionBinding(_board, channel);
-		_board.addCleanupAction(_selectionBinding::dispose);
+		_selectionBinding = new ItemSelectionBinding(_grid, channel);
+		_grid.addCleanupAction(_selectionBinding::dispose);
 	}
 
 	/**
-	 * Rebuilds the board for the given columns and objects.
+	 * Rebuilds the grid for the given columns and objects.
 	 *
 	 * @param columns
 	 *        The column values, in display order.
@@ -117,7 +117,7 @@ public class KanbanBoardCards {
 
 		_cards.update(_templateContext, displayed);
 
-		List<Column> boardColumns = new ArrayList<>(itemsByColumn.size());
+		List<Column> gridColumns = new ArrayList<>(itemsByColumn.size());
 		for (Map.Entry<Object, List<Object>> entry : itemsByColumn.entrySet()) {
 			List<Card> cards = new ArrayList<>(entry.getValue().size());
 			for (Object item : entry.getValue()) {
@@ -125,9 +125,9 @@ public class KanbanBoardCards {
 				cards.add(new Card(item, content));
 			}
 			Object column = entry.getKey();
-			boardColumns.add(new Column(column, _labelFunction.apply(column), cards));
+			gridColumns.add(new Column(column, _labelFunction.apply(column), cards));
 		}
-		_board.setColumns(boardColumns);
+		_grid.setColumns(gridColumns);
 
 		if (_selectionBinding != null) {
 			_selectionBinding.refreshed();

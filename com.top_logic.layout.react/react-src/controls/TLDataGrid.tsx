@@ -7,12 +7,12 @@ import { useRovingFocus } from './useRovingFocus';
 
 const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 
-/** Texts of the board; the server translates them (I18NConstants, js.kanbanBoard.*). */
+/** Texts of the grid; the server translates them (I18NConstants, js.dataGrid.*). */
 const I18N_KEYS = {
-  'js.kanbanBoard.moved': 'Moved to {0}, position {1} of {2}.',
+  'js.dataGrid.moved': 'Moved to {0}, position {1} of {2}.',
 };
 
-/** The command selecting a card (ReactKanbanBoardControl.CMD_SELECT_CARD). */
+/** The command selecting a card (ReactDataGridControl.CMD_SELECT_CARD). */
 const CMD_SELECT_CARD = 'selectCard';
 
 /** The argument of {@link CMD_SELECT_CARD} naming the card (SelectCardArguments.CARD). */
@@ -34,10 +34,10 @@ const CMD_DROP_PROBE = 'dropProbe';
 const CARD_SELECTOR = ':scope > [role="option"]';
 
 /** Selects the cards of a column, evaluated on the column. */
-const COLUMN_CARD_SELECTOR = ':scope > .tl-board__cards > [role="option"]';
+const COLUMN_CARD_SELECTOR = ':scope > .tl-data-grid__cards > [role="option"]';
 
-/** Selects the cards of the board, evaluated on the board - not those of a board inside a card. */
-const BOARD_CARD_SELECTOR = ':scope > .tl-board__column > .tl-board__cards > [role="option"]';
+/** Selects the cards of the grid, evaluated on the grid - not those of a grid inside a card. */
+const GRID_CARD_SELECTOR = ':scope > .tl-data-grid__column > .tl-data-grid__cards > [role="option"]';
 
 /** A card as the server describes it. */
 interface CardDescriptor {
@@ -91,7 +91,7 @@ interface DropTarget {
   position: CardPosition;
 }
 
-/** Where a running drag hovers the board. */
+/** Where a running drag hovers the grid. */
 interface DropState extends DropTarget {
   /** Key of the hovered column. */
   column: string;
@@ -121,18 +121,18 @@ function moveOf(key: string): MoveDirection | null {
 
 /**
  * Where Alt + arrow moves the given cards of a column, named as a drag dropping them there names it
- * - the server resolves it like any drop (ReactKanbanBoardControl.placeOf): down after the card
+ * - the server resolves it like any drop (ReactDataGridControl.placeOf): down after the card
  * following the last of them, up before the card preceding the first of them, left and right into
  * the neighbouring column, before the card standing there at the position of the moved card, or at
- * the column's end where there is none. A board that does not reorder its columns takes a drop on a
+ * the column's end where there is none. A grid that does not reorder its columns takes a drop on a
  * column as a whole only, as the pointer makes it: left and right then name the column.
  *
- * @param columns The columns of the board.
+ * @param columns The columns of the grid.
  * @param columnIndex The position of the column the cards are in.
  * @param cardIndex The position of the card the key was pressed on, within its column.
  * @param moved The keys of the moved cards, in display order.
  * @param direction The direction of the move.
- * @param reorder Whether the board reorders its columns.
+ * @param reorder Whether the grid reorders its columns.
  * @returns The drop target, `null` where the cards cannot move in that direction.
  */
 function keyboardDrop(
@@ -169,8 +169,8 @@ function format(template: string, ...args: string[]): string {
   return template.replace(/\{(\d+)\}/g, (placeholder, index: string) => args[Number(index)] ?? placeholder);
 }
 
-/** A column of the board, see {@link BoardColumn}. */
-interface BoardColumnProps {
+/** A column of the grid, see {@link GridColumn}. */
+interface GridColumnProps {
   column: ColumnDescriptor;
 
   /** The ID of the column's label, which names the column and its card list. */
@@ -210,11 +210,11 @@ interface BoardColumnProps {
 }
 
 /**
- * A column of the board: a section named by its header, with its cards as the options of a list
+ * A column of the grid: a section named by its header, with its cards as the options of a list
  * box - one tab stop, the arrow keys moving the focus among the cards (useRovingFocus), the
  * selection as among any options (useOptionSelection).
  */
-const BoardColumn: React.FC<BoardColumnProps> = ({
+const GridColumn: React.FC<GridColumnProps> = ({
   column, labelId, selected, multiSelect, dragEnabled, select, columnState, cardState,
   onCardDragStart, onCardDragEnd, onColumnDragOver, onColumnDrop, onMoveKey,
 }) => {
@@ -234,16 +234,16 @@ const BoardColumn: React.FC<BoardColumnProps> = ({
   };
 
   return (
-    <section className="tl-board__column" aria-labelledby={labelId} data-tl-state={columnState}
+    <section className="tl-data-grid__column" aria-labelledby={labelId} data-tl-state={columnState}
       onDragOver={(event) => onColumnDragOver(column, event)}
       onDrop={(event) => onColumnDrop(column, event)}
     >
-      <header className="tl-board__header tl-type-body-strong">
-        <span id={labelId} className="tl-board__label">{column.label}</span>
+      <header className="tl-data-grid__header tl-type-body-strong">
+        <span id={labelId} className="tl-data-grid__label">{column.label}</span>
         <Badge content={String(column.count)} />
       </header>
       <FillBarrier>
-        <div ref={listRef} className="tl-board__cards" role="listbox" aria-labelledby={labelId}
+        <div ref={listRef} className="tl-data-grid__cards" role="listbox" aria-labelledby={labelId}
           aria-multiselectable={multiSelect || undefined}
           onKeyDown={handleKeyDown} onFocus={roving.onFocus}>
           {cards.map((card, index) => {
@@ -254,7 +254,7 @@ const BoardColumn: React.FC<BoardColumnProps> = ({
                 key={card.key}
                 {...selection.optionProps(card.key, isSelected)}
                 tabIndex={roving.tabIndexOf(index)}
-                className="tl-item tl-board__card"
+                className="tl-item tl-data-grid__card"
                 draggable={draggable}
                 data-tl-state={cardState(card)}
                 onDragStart={draggable ? (event) => onCardDragStart(card, event) : undefined}
@@ -272,7 +272,7 @@ const BoardColumn: React.FC<BoardColumnProps> = ({
 };
 
 /**
- * A board of columns, each holding a vertical list of cards.
+ * A grid of columns, each holding a vertical list of cards.
  *
  * State:
  * - columns: ColumnDescriptor[] - the columns, in display order
@@ -296,22 +296,22 @@ const BoardColumn: React.FC<BoardColumnProps> = ({
  * Cards are dragged with the drag payload every drag source of the bridge writes, so they can be
  * dropped on any control accepting their type, and a column accepts what such a control drags.
  * Dragging a selected card drags all selected cards, in display order.
- * While the board reorders its columns, a drop is made at the card boundary nearest to the pointer
+ * While the grid reorders its columns, a drop is made at the card boundary nearest to the pointer
  * - on a card or in the gap between two - and an insertion line shows where; otherwise a drop is
  * made on the column as a whole, and the column a dragged card already is in accepts no drop. A
  * column the server refuses a drop on shows the reason next to the pointer.
  *
  * Alt + arrow moves the focused card - with the other selected cards of its column, where it is
  * selected - by the drop a drag would make, and only where the pointer could drag the card and drop
- * it on the board: up and down by one place within its column, while the board reorders its
+ * it on the grid: up and down by one place within its column, while the grid reorders its
  * columns; left and right into the neighbouring column, at the same position or at its end - on a
- * board not reordering its columns onto the column as a whole, as a drop there is made. Once the new
+ * grid not reordering its columns onto the column as a whole, as a drop there is made. Once the new
  * state shows the card at its new place, it has the focus, and its place is announced; a move the
  * server refuses leaves the focus where it is.
  *
- * The board always fills the height its container offers, and each card list is a fill barrier.
+ * The grid always fills the height its container offers, and each card list is a fill barrier.
  */
-const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
+const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const sendCommand = useTLCommand();
   const fillClass = useFill(true);
@@ -343,7 +343,7 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
   const dropVerdict: DropVerdict | undefined = dropState?.probe ? dropVerdicts[dropState.probe] : undefined;
   const dropRefused = dropVerdict !== undefined && !dropVerdict.accepted;
 
-  // A drag hovering the board may end without any event reaching it: a refused drop is not
+  // A drag hovering the grid may end without any event reaching it: a refused drop is not
   // dispatched here, and the source's dragend reaches the source's control only.
   const dragHovers = dropState !== null;
   useEffect(() => {
@@ -353,13 +353,13 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
     return onDragEnd(() => setDropState(null));
   }, [dragHovers]);
 
-  // -- The cards dragged from this board, marked once the browser has taken the drag image. --
+  // -- The cards dragged from this grid, marked once the browser has taken the drag image. --
   const [dragged, setDragged] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => (dragged ? onDragEnd(() => setDragged(null)) : undefined), [dragged]);
 
   // -- Where the hint on a refused column stands - at the pointer, beside the drag image - and the
   //    hint's way to follow it: dragover fires continuously, and only the hint re-renders for each
-  //    move, not the board. --
+  //    move, not the grid. --
   const hintAnchorRef = useRef<HintAnchor>({ x: 0, y: 0, height: 0 });
   const hintMoveRef = useRef<((at: HintAnchor) => void) | null>(null);
 
@@ -490,8 +490,8 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
   }, [dropAcceptsAny, dropAccepts, dropTargetAt, sendCommand]);
 
   const handleRootDragLeave = useCallback((event: React.DragEvent) => {
-    // Moving among the board's own descendants fires a leave on each one left behind; only leaving
-    // the board itself ends the highlight.
+    // Moving among the grid's own descendants fires a leave on each one left behind; only leaving
+    // the grid itself ends the highlight.
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       setDropState(null);
     }
@@ -504,7 +504,7 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pendingMoveRef = useRef<{ key: string; column: string; index: number } | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const movedText = i18n['js.kanbanBoard.moved'];
+  const movedText = i18n['js.dataGrid.moved'];
 
   useLayoutEffect(() => {
     const pending = pendingMoveRef.current;
@@ -513,7 +513,7 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
     }
     const column = columns.find((c) => c.cards.some((card) => card.key === pending.key));
     const index = column ? column.cards.findIndex((card) => card.key === pending.key) : -1;
-    const element = Array.from(rootRef.current?.querySelectorAll<HTMLElement>(BOARD_CARD_SELECTOR) ?? [])
+    const element = Array.from(rootRef.current?.querySelectorAll<HTMLElement>(GRID_CARD_SELECTOR) ?? [])
       .find((card) => card.getAttribute(ATTR_OPTION_KEY) === pending.key);
     if (column && element && (column.key !== pending.column || index !== pending.index)) {
       pendingMoveRef.current = null;
@@ -522,7 +522,7 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
     // The card is gone, or the user went on before the new state arrived: the focus is not the
-    // board's to take back.
+    // grid's to take back.
     const active = document.activeElement;
     if (!column || (active !== null && active !== document.body && active !== element)) {
       pendingMoveRef.current = null;
@@ -545,11 +545,11 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
       return true;
     }
     const card = column.cards[index];
-    // The keyboard moves a card only where the pointer could: drag the card, and drop it on this board.
+    // The keyboard moves a card only where the pointer could: drag the card, and drop it on this grid.
     if (card.draggable === false || !kindAccepted(dragKind, dropAcceptsAny, dropAccepts)) {
       return true;
     }
-    // The board takes Alt + arrow over from the page: no scrolling, no step in the browser history.
+    // The grid takes Alt + arrow over from the page: no scrolling, no step in the browser history.
     event.preventDefault();
     event.stopPropagation();
     // A selected card takes the other selected cards of its column along, in display order.
@@ -573,24 +573,24 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
   }, [columns, controlId, dragEnabled, dragKind, dropAcceptsAny, dropAccepts, reorder, selected, sendCommand]);
 
   return (
-    <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-board', fillClass)}
+    <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-data-grid', fillClass)}
       onDragLeave={handleRootDragLeave}>
       {/* Why the column under the running drag refuses it: a tl-popover in the document body, so
-          that neither the board's scrolling nor its clipping can hide it. */}
+          that neither the grid's scrolling nor its clipping can hide it. */}
       {dropRefused && dropVerdict?.reason && (
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />
       )}
       {columns.map((column) => {
         const hovered = dropState !== null && dropState.column === column.key ? dropState : null;
-        // The column under the drag is marked as the target whenever it takes the drop (as the old
-        // board did), or as refusing it; where the card lands beside another one, the insertion line
-        // at that card shows it in addition.
+        // The column under the drag is marked as the target whenever it takes the drop, or as
+        // refusing it; where the card lands beside another one, the insertion line at that card
+        // shows it in addition.
         const columnState = hovered === null
           ? undefined
           : (dropRefused ? 'drop-refused' : 'drop-onto');
         const line = hovered !== null && !dropRefused && hovered.position !== 'none' ? hovered : null;
         return (
-          <BoardColumn
+          <GridColumn
             key={column.key}
             column={column}
             labelId={`${controlId}-${column.key}`}
@@ -611,9 +611,9 @@ const TLKanbanBoard: React.FC<TLCellProps> = ({ controlId }) => {
           />
         );
       })}
-      <div className="tl-board__live tl-visually-hidden" role="status">{announcement}</div>
+      <div className="tl-data-grid__live tl-visually-hidden" role="status">{announcement}</div>
     </div>
   );
 };
 
-export default TLKanbanBoard;
+export default TLDataGrid;

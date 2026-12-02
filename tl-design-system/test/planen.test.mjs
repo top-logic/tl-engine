@@ -115,7 +115,7 @@ test('calendar: keine Literale', () => {
   assert.doesNotMatch(ohne, /data-tl-state~="(drop-|dragging)/);
 });
 
-// --- tl-board (Spec 5c §5) ----------------------------------------------------------------------------
+// --- tl-data-grid (Spec 5c §5) ----------------------------------------------------------------------------
 // Spalten und Karten aus Tokens; Einfügelinie, Ablegen und Ablehnung zeichnet allein drag.css.
 
 const leseOder = (dir, file) => { try { return readGenerated(dir, file); } catch { return ''; } };
@@ -123,34 +123,34 @@ const ohneKommentar = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const vertrag = (dir) => { try { return readComponent(dir, `${dir}.contract.md`); } catch { return ''; } };
 const regel = declarationsOfAll;
 
-const BOARD = leseOder('board', 'board.css');
+const DATA_GRID = leseOder('data-grid', 'data-grid.css');
 
-test('board: Spalten und Karten aus Tokens', () => {
-  const spalte = regel(BOARD, '.tl-board__column');
+test('data-grid: Spalten und Karten aus Tokens', () => {
+  const spalte = regel(DATA_GRID, '.tl-data-grid__column');
   assert.match(spalte, /var\(--tl-size-12\)/, 'Breite size-12');
   assert.match(spalte, /max-width:\s*var\(--tl-size-13\)/, 'Höchstbreite size-13');
   assert.match(spalte, /background:\s*var\(--tl-surface-base\)/);
   assert.match(spalte, /border-radius:\s*var\(--tl-radius-md\)/);
-  assert.match(regel(BOARD, '.tl-board__label'), /text-overflow:\s*ellipsis/);
-  const karte = regel(BOARD, '.tl-board__card');
+  assert.match(regel(DATA_GRID, '.tl-data-grid__label'), /text-overflow:\s*ellipsis/);
+  const karte = regel(DATA_GRID, '.tl-data-grid__card');
   assert.match(karte, /border:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
   assert.doesNotMatch(karte, /box-shadow/, 'eine Karte schwebt nicht (tl-item, Q24)');
   assert.match(karte, /padding:[^;]*calc\(var\(--tl-space-xs\) \+ var\(--tl-size-icon-md\) \+ var\(--tl-space-xs\)\)/,
     'die Karte hält die Ecke des Auswahlhakens frei');
   assert.match(karte, /flex-shrink:\s*0/,
     'die Karten-Liste rollt, statt ihre Karten unter den Text zu stauchen (tl-item setzt min-height: 0; Sichtprüfung 23.10.)');
-  const ohne = ohneKommentar(BOARD);
-  assert.ok(ohne.trim(), 'board.css fehlt');
+  const ohne = ohneKommentar(DATA_GRID);
+  assert.ok(ohne.trim(), 'data-grid.css fehlt');
   assert.doesNotMatch(ohne, /999px/);
   assert.doesNotMatch(ohne, /z-index/);
   assert.doesNotMatch(ohne, /#[0-9a-f]{3,8}\b/i);
 });
 
-test('board: Ziehen nur über drag.css', () => {
-  assert.doesNotMatch(ohneKommentar(BOARD), /drop-before|drop-after|drop-onto|drop-refused|dragging/);
-  const md = vertrag('board');
+test('data-grid: Ziehen nur über drag.css', () => {
+  assert.doesNotMatch(ohneKommentar(DATA_GRID), /drop-before|drop-after|drop-onto|drop-refused|dragging/);
+  const md = vertrag('data-grid');
   for (const n of ['data-tl-state', 'tl-drop-hint', 'tl-item', 'tl-badge'])
-    assert.ok(namedInContract(md, n), `board.contract.md nennt ${n}`);
+    assert.ok(namedInContract(md, n), `data-grid.contract.md nennt ${n}`);
 });
 
 // --- tl-dashboard (Spec 5c §6) ------------------------------------------------------------------------

@@ -27,12 +27,13 @@ import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DropArguments;
+import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropZone;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
@@ -79,7 +80,7 @@ public class TestDropReplay extends TestCase {
 	private static int _screens;
 
 	/**
-	 * A window holding a table to drag rows out of, a tree and a board to drop them on.
+	 * A window holding a table to drag rows out of, a tree and a grid to drop them on.
 	 */
 	private static final class Screen {
 
@@ -87,7 +88,7 @@ public class TestDropReplay extends TestCase {
 
 		final ReactTreeControl _tree;
 
-		final ReactKanbanBoardControl _board;
+		final ReactDataGridControl _grid;
 
 		final ReactControl _root;
 
@@ -115,14 +116,14 @@ public class TestDropReplay extends TestCase {
 				(ctx, node) -> new ReactTextControl(ctx, String.valueOf(node)));
 			_tree.setDropTarget(new DropOperations(AcceptedKinds.of(List.of(ITEM)), _ontoNode));
 
-			_board = new ReactKanbanBoardControl(context);
-			_board.setColumns(List.of(
-				new ReactKanbanBoardControl.Column(TODO, "To do",
-					List.of(new ReactKanbanBoardControl.Card("c1", new ReactTextControl(context, "c1")))),
-				new ReactKanbanBoardControl.Column(DONE, "Done", List.of())));
-			_board.setDropTarget(new DropOperations(AcceptedKinds.of(List.of(ITEM)), _ontoColumn));
+			_grid = new ReactDataGridControl(context);
+			_grid.setColumns(List.of(
+				new ReactDataGridControl.Column(TODO, "To do",
+					List.of(new ReactDataGridControl.Card("c1", new ReactTextControl(context, "c1")))),
+				new ReactDataGridControl.Column(DONE, "Done", List.of())));
+			_grid.setDropTarget(new DropOperations(AcceptedKinds.of(List.of(ITEM)), _ontoColumn));
 
-			_root = new ReactStackControl(context, List.of(_table, _tree, _board));
+			_root = new ReactStackControl(context, List.of(_table, _tree, _grid));
 			// The window displays the screen.
 			context.getSSEQueue().setRootControl(_root);
 			_root.attach();
@@ -177,14 +178,14 @@ public class TestDropReplay extends TestCase {
 	}
 
 	/**
-	 * A drop on a column of a board names the column by its key, and replays in a fresh session
+	 * A drop on a column of a grid names the column by its key, and replays in a fresh session
 	 * onto the same column.
 	 */
-	public void testDropOnABoardColumnReplays() {
+	public void testDropOnAGridColumnReplays() {
 		Screen recording = new Screen(List.of("r1", "r2"));
-		String column = recording._board.objectIdentities().idOf(DONE);
-		assertEquals(DONE, recording._board.columnValue(column));
-		DropArguments recorded = DropRecording.record(recording._root, recording._board,
+		String column = recording._grid.objectIdentities().idOf(DONE);
+		assertEquals(DONE, recording._grid.columnValue(column));
+		DropArguments recorded = DropRecording.record(recording._root, recording._grid,
 			recording.dropOf("r1", column, DropZone.NONE));
 		assertEquals(ScriptingModelKey.toJson(null, DONE), recorded.getTargetKey());
 
@@ -194,7 +195,7 @@ public class TestDropReplay extends TestCase {
 		assertEquals(1, fresh._ontoColumn.applied().size());
 		DropEvent event = fresh._ontoColumn.applied().get(0);
 		assertEquals(List.of("r1"), event.objects());
-		assertEquals(new DropLocation.Onto(DONE), event.location());
+		assertEquals(new DropLocation.Onto(new DropCell(DONE, null)), event.location());
 	}
 
 	/**

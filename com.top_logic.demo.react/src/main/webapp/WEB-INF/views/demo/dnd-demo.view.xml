@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Drag and drop between all kinds of displays: a flat table, a tree, a tree table and a Kanban
-	board, plus a palette of notes.
+	Drag and drop between all kinds of displays: a flat table, a tree, a tree table and a data grid
+	(a Kanban board), plus a palette of notes.
 	
 	The nodes of the demo.dnd model form three containers - "List", "Tree" and "Tree table", the
 	roots found by their key - and a node is in exactly one of them, as a part of the composite
@@ -285,7 +285,7 @@
 									<en>Board</en>
 									<de>Board</de>
 								</title>
-								<kanban-board
+								<data-grid
 									column="$node.get(`demo.dnd:Node#lane`)"
 									columns="all(`demo.dnd:Lane`)"
 									element-as="node"
@@ -302,13 +302,12 @@
 									<drop
 										accept="node"
 										as="nodes"
-										target-as="lane"
 									>
 										<with-transaction>
-											<execute-script function="$nodes.foreach(n -> $n.set(`demo.dnd:Node#lane`, $lane))"/>
+											<execute-script function="$nodes.foreach(n -> $n.set(`demo.dnd:Node#lane`, $column))"/>
 										</with-transaction>
 									</drop>
-								</kanban-board>
+								</data-grid>
 							</panel>
 						</pane>
 					</panes>

@@ -291,8 +291,13 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		if (config.getApprovalMode() == ApprovalMode.MANUAL && !config.isRecordSession()) {
 			// Refused at boot: a run waits only on a stored request, and a run without a session stores
 			// none. Each approval-needing call would be declined at once, and nobody would know why.
-			throw new ConfigurationError(
-				I18NConstants.MANUAL_APPROVAL_NEEDS_RECORDED_SESSION__TASK.fill(config.getName()));
+			// Reported, not thrown, like the check of the prompt below: the scheduler still gets the
+			// task and reports the error with the others.
+			context.error("Task '" + config.getName() + "' uses the approval mode " + ApprovalMode.MANUAL
+				+ " and must record its session ('" + Config.RECORD_SESSION + "' is false): a manual approval"
+				+ " needs a recorded session.",
+				new ConfigurationError(
+					I18NConstants.MANUAL_APPROVAL_NEEDS_RECORDED_SESSION__TASK.fill(config.getName())));
 		}
 
 		boolean hasText = !isEmpty(config.getPrompt());

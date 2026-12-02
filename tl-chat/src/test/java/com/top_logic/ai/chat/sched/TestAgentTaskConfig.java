@@ -15,11 +15,9 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.chat.sched.AgentTask.Config;
 import com.top_logic.basic.BufferingProtocol;
-import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 
 /**
@@ -111,14 +109,8 @@ public class TestAgentTaskConfig extends TestCase {
 		Config config = parse("<task %s name='Nightly' approval-mode='MANUAL' record-session='false'>"
 			+ "<prompt>a</prompt></task>");
 
-		BufferingProtocol log = new BufferingProtocol();
-		new DefaultInstantiationContext(log).getInstance(config);
-
-		ConfigurationError refusal = configurationError(log.getFirstProblem());
-		assertNotNull("The task must be refused with a configuration error, got: " + log.getError(), refusal);
-		ResKey expected = I18NConstants.MANUAL_APPROVAL_NEEDS_RECORDED_SESSION__TASK.fill("Nightly");
-		assertEquals(expected.getKey(), refusal.getErrorKey().getKey());
-		assertEquals(List.of(expected.arguments()), List.of(refusal.getErrorKey().arguments()));
+		assertRefused(config, "Nightly");
+		assertRefused(config, Config.RECORD_SESSION);
 	}
 
 	/** A task that waits for manual approvals in a recorded session, the default, starts. */
@@ -128,16 +120,6 @@ public class TestAgentTaskConfig extends TestCase {
 		BufferingProtocol log = new BufferingProtocol();
 		assertNotNull(new DefaultInstantiationContext(log).getInstance(config));
 		assertEquals(List.of(), log.getErrors());
-	}
-
-	/** The {@link ConfigurationError} in the causes of the given problem, or <code>null</code>. */
-	private static ConfigurationError configurationError(Throwable problem) {
-		for (Throwable cause = problem; cause != null; cause = cause.getCause()) {
-			if (cause instanceof ConfigurationError error) {
-				return error;
-			}
-		}
-		return null;
 	}
 
 	/**

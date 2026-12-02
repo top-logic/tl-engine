@@ -1270,8 +1270,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * accounts it is responsible for, and every run for an administrator. A restricted account,
 	 * which may only read, cannot stop even its own run. For another run, the result is
 	 * {@code false}, as for an unknown handle, and the run continues. A script without access
-	 * checks, such as a scheduler task, stops every run. The application log names the account that
-	 * stopped a run.
+	 * checks outside a run, such as a scheduler task, stops every run. The application log names the
+	 * account that stopped a run.
+	 * </p>
+	 *
+	 * <p>
+	 * <b>Never from a run.</b> A stop is the decision of a person, so code that an agent run or an
+	 * endpoint executes stops no run, also no other run of its own person and also without access
+	 * checks: a tool or a script of a run (for example in {@code changeData}), a background run and a
+	 * request to the MCP endpoint get {@code false}. A run that a prompt steers cannot end the other
+	 * conversations of its person.
 	 * </p>
 	 *
 	 * @param handle
@@ -1280,14 +1288,17 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
 	 * @return {@code true} if a still-running run was signalled to cancel; {@code false} if the
-	 *         handle could not be resolved to a run that the current account may stop, or the run
-	 *         was already terminal.
+	 *         handle could not be resolved to a run that the current account may stop, the call
+	 *         comes from code of a run or of an endpoint, or the run was already terminal.
 	 */
 	public static boolean agentRunCancel(Object handle, @UsesSecurity boolean usesSecurity) {
 		if (!(findRun(handle) instanceof AgentExecution execution) || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return false;
 		}
-		if (usesSecurity && !(execution.tValid() && RunStops.mayStop(TLContext.currentUser(), execution))) {
+		boolean allowed = usesSecurity
+			? execution.tValid() && RunStops.mayStop(TLContext.currentUser(), execution)
+			: RunStops.mayStopOnThisThread();
+		if (!allowed) {
 			// DEBUG, as for the other handle functions: a denial is a normal result of the rights.
 			Logger.debug(() -> "Run handle denied: function=" + RUN_CANCEL_FUNCTION + " operation="
 				+ SimpleBoundCommandGroup.WRITE.getID() + " on="

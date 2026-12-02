@@ -28,14 +28,25 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunStops;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.tools.ToolExecutions;
+import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.ai.tool.api.RunInfo;
+import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -289,6 +300,41 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 		assertTrue(RunStops.mayStop(responsible, ofAgentAccount));
 		assertFalse(RunStops.mayStop(stranger, ofAgentAccount));
 		assertFalse(RunStops.mayStop(null, ofOwner));
+	}
+
+	/**
+	 * Code of a run stops no run, also no other run of its own person: a tool of a run, a script
+	 * that a run evaluates (with or without access checks), a background run and an MCP request get
+	 * {@code false}, and no cancel marker is set. A stop is the decision of a person, so a prompt that
+	 * steers a run cannot stop the other conversations of its person. The person then stops the same
+	 * run from a channel.
+	 */
+	public void testCodeOfARunStopsNoRun() {
+		Run run = startRun(owner);
+		HistoryUtils.updateSessionRevision();
+		Object handle = run.handles().get("session id");
+		Tool stopping = ToolStubs.builder("stopAnotherRun").mode(ToolMode.READ)
+			.execute((args, context) -> ToolResult.of(String.valueOf(evalAs(owner, true, CANCEL, handle))))
+			.build();
+
+		assertEquals("A tool of a run.", "false", ToolExecutions.execute(stopping, Map.of(),
+			new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE)).text());
+		try (RunSecurityBinding.Binding background =
+			RunSecurityBinding.bind(SecurityContext.UNRESTRICTED.withBackgroundCeiling())) {
+			assertEquals("A background run, an MCP request.", Boolean.FALSE, evalAs(owner, true, CANCEL, handle));
+			assertEquals("A script of a run without access checks.", Boolean.FALSE,
+				evalAs(owner, false, CANCEL, handle));
+			assertFalse(RunStops.mayStop(owner, run.execution()));
+			assertFalse(RunStops.mayStop(owner, run.session()));
+		}
+		try (RunInfoBinding.Binding known = RunInfoBinding.bind(
+			new RunInfo("run-" + UUID.randomUUID(), null, "worker", null, null, null, 0, null))) {
+			assertEquals("Code that names a run.", Boolean.FALSE, evalAs(owner, true, CANCEL, handle));
+		}
+		assertFalse(AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
+
+		assertEquals("The person, from a channel.", Boolean.TRUE, evalAs(owner, true, CANCEL, handle));
+		assertTrue(AgentExecutionStore.getInstance().isCancelRequested(run.execution()));
 	}
 
 	private static void assertReadsAndStops(Person account, boolean withSecurity) {

@@ -7,6 +7,7 @@ package com.top_logic.model.search.react;
 
 import java.util.function.Supplier;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.knowledge.service.Transaction;
@@ -66,7 +67,8 @@ abstract class AbstractScriptAction extends ArgumentsViewAction implements WithT
 			tx.commit();
 			return result;
 		} catch (RuntimeException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_EVALUATION__MSG.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_EVALUATION__MSG
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

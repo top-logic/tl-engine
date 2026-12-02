@@ -231,6 +231,128 @@ describe('a table whose rows are all edited', () => {
   });
 });
 
+/** The state key letting Enter and Escape in an editor of a row save and discard the row. */
+const ROW_EDIT_KEYS = 'rowEditKeys';
+
+/** The command saving a row (TableViewControl.CMD_COMMIT_ROW). */
+const CMD_COMMIT_ROW = 'commitRow';
+
+/** The command discarding the changes of a row (TableViewControl.CMD_DISCARD_ROW). */
+const CMD_DISCARD_ROW = 'discardRow';
+
+/** Presses the given key in the element of the given ID. */
+function press(id: string, init: KeyboardEventInit): void {
+  act(() => {
+    document.getElementById(id)!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+  });
+}
+
+/** The commands ending the edit of a row the table sent. */
+function rowEdits(): Sent[] {
+  return sent.filter(command => command.command === CMD_COMMIT_ROW || command.command === CMD_DISCARD_ROW);
+}
+
+describe('a table editing its rows one by one', () => {
+  it('saves the row of the editor Enter is pressed in', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Enter' });
+    await settle();
+
+    expect(rowEdits()).toEqual([{ command: CMD_COMMIT_ROW, args: { [ARG_ROW_ID]: 'r1', column: COL_NAME } }]);
+  });
+
+  it('discards the changes of the row of the editor Escape is pressed in', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Escape' });
+    await settle();
+
+    expect(rowEdits()).toEqual([{ command: CMD_DISCARD_ROW, args: { [ARG_ROW_ID]: 'r1', column: COL_NAME } }]);
+  });
+
+  it('reports leaving a row by selecting the row the focus moves to', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [0] });
+    focus(editorId(0));
+    focus(editorId(2));
+    await settle();
+
+    expect(selections()).toEqual([{ command: CMD_SELECT, args: { [ARG_ROW_ID]: 'r2', [ARG_CTRL_KEY]: false, [ARG_SHIFT_KEY]: false } }]);
+    expect(rowEdits()).toEqual([]);
+  });
+
+  it('leaves Enter to an input method composing a character', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Enter', isComposing: true });
+    await settle();
+
+    expect(rowEdits()).toEqual([]);
+  });
+
+  it('leaves Enter and Escape alone in a displayed value', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, selectedRows: [1] });
+    focus(textId(1));
+    press(textId(1), { key: 'Enter' });
+    press(textId(1), { key: 'Escape' });
+    await settle();
+
+    expect(rowEdits()).toEqual([]);
+  });
+});
+
+/** The state key of the server's request to move the focus to a row. */
+const FOCUS_REQUEST = 'focusRequest';
+
+describe('a focus request of the server', () => {
+  it('moves the focus into the editor of the requested column of the row, from outside the table', async () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 1, index: 1, editor: true, col: COL_NAME } });
+    await settle();
+
+    expect(document.activeElement?.id).toBe(editorId(1));
+    outside.remove();
+  });
+
+  it('moves the focus onto the grid for a row without an editor', async () => {
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 2, index: 1, editor: false } });
+    await settle();
+
+    expect(document.activeElement?.getAttribute('role')).toBe('grid');
+  });
+
+  it('is answered once: a table mounted again leaves the focus where it is', async () => {
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 3, index: 1, editor: true, col: COL_NAME } });
+    await settle();
+    expect(document.activeElement?.id).toBe(editorId(1));
+    act(() => unmount(TABLE_ID));
+    findMountPoint(TABLE_ID)?.remove();
+
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 3, index: 1, editor: true, col: COL_NAME } });
+    await settle();
+
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+});
+
+describe('a table whose rows are edited in a form', () => {
+  it('sends no row edit for Enter and Escape in an editor', async () => {
+    mountTable({ selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Enter' });
+    press(editorId(1), { key: 'Escape' });
+    await settle();
+
+    expect(rowEdits()).toEqual([]);
+  });
+});
+
 describe('a table whose rows are not all edited', () => {
   it('leaves the selection alone when an editor takes the focus', async () => {
     mountTable({ selectedRows: [0] });

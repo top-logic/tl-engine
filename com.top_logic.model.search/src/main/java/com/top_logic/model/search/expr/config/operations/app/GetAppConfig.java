@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr.config.operations.app;
 
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -71,7 +72,8 @@ public class GetAppConfig extends GenericMethod {
 				return ApplicationConfig.getInstance().getServiceConfiguration(serviceClass);
 			} catch (ConfigurationException ex) {
 				throw new TopLogicException(
-					I18NConstants.ERROR_ACCESS_TO_CONFIGURATION_FAILED__NAME_MSG.fill(serviceName, ex.getMessage()),
+					I18NConstants.ERROR_ACCESS_TO_CONFIGURATION_FAILED__NAME_MSG
+						.fill(serviceName, ExceptionUtil.reasonKey(ex)),
 					ex);
 			}
 		}

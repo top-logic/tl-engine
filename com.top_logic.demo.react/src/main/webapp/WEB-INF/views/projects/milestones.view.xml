@@ -33,7 +33,7 @@
 	The milestone channel carries what the create dialog reports back: the milestone it created,
 	which the milestone list picks up when the Milestones tile is pressed.
 -->
-<view>
+<view help="projects/cockpit">
 	<channels>
 		<channel name="project"/>
 		<channel name="milestone"/>

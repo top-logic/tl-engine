@@ -158,8 +158,8 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ACCESS_RIGHTS_SAVED_WITH_WARNING;
 
 	/**
-	 * @en No role source: neither a role rule nor a role parent rule applies to the type, and no
-	 *     composition holds its objects, so no user can hold a role on them and every access is
+	 * @en No role source: neither a role rule nor a role parent rule applies to the type, and it
+	 *     has no access parent, so no user can hold a role on its objects and every access is
 	 *     denied.
 	 */
 	public static ResKey COVERAGE_PROBLEM_NO_ROLE_SOURCE;
@@ -333,15 +333,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     no grants and no roles of its own.
 	 */
 	public static ResKey1 COVERAGE_DELEGATED__PARENT;
-
-	/**
-	 * @en The type delegates every access decision to its container, whichever composition holds
-	 *     the object ({0}): whether a user may read, write or export an object of the type is
-	 *     whether the user may do the same to its container, and creating or deleting one is
-	 *     writing the container. This is the default for a composition part without a role rule
-	 *     and without a role parent rule; the type needs no grants and no roles of its own.
-	 */
-	public static ResKey1 COVERAGE_DELEGATED_DEFAULT__CONTAINERS;
 
 	/**
 	 * @en The type delegates every access decision to its container, whichever composition holds

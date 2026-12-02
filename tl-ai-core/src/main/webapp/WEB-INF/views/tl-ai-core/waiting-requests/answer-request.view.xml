@@ -6,7 +6,8 @@
 
 	A question takes a text. A choice offers its options (the payload of the request, a JSON array of
 	labels or of objects with a label) as a selection - several where the request allows it - and
-	takes the person's own words beside them or instead of them, as the chat does.
+	takes the person's own words beside them or instead of them, as the chat does. As in the chat, the
+	answer needs a text, or for a choice a pick or own words; the engine refuses an empty answer too.
 -->
 <view>
 	<channels>
@@ -124,6 +125,16 @@
 						<en>Answer</en>
 						<de>Beantworten</de>
 					</label>
+					<!-- As in the chat: an answer needs a text, or for a choice a pick or own words. -->
+					<executability>
+						<disabled-if>
+							<expr><![CDATA[if($mode == "text",
+	if(isEmpty(trim($text)), #('Write an answer.'@en, 'Schreiben Sie eine Antwort.'@de), null),
+	if(isEmpty($picked) && isEmpty($pickedMany) && isEmpty(trim($ownWords)),
+		#('Pick an option, or write in your own words.'@en, 'Wählen Sie eine Option, oder schreiben Sie in eigenen Worten.'@de),
+		null))]]></expr>
+						</disabled-if>
+					</executability>
 					<execute-script>
 						<function><![CDATA[if($mode == "text",
 	aiInteractionAnswer($request, $text, null),

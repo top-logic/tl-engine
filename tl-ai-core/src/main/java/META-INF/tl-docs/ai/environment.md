@@ -197,7 +197,7 @@ The run detail of the agent activity shows the filled environment block of each 
 
 The check uses the model access rights of the run. In an application without a model security configuration (`<security-config>`), an account that is not an administrator may read no object. So its run gets no subject line. That is the same answer that its tools get.
 
-A delegate and a subagent get the security context of their parent, and with it the same checked subject. The entry point gives the subject to the run as a value: the chat reads the subject of the session on the thread of the send, because the thread of the run can see an older state of a session that was created just before the send.
+A delegate and a subagent get the security context of their parent, and with it the same checked subject. A run that a script of a run starts, for example `aiAgentChat` in the script of a tool, also gets the security context of that run ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)). Without a subject argument it has the subject of that run. With a subject argument it has that object only if the run that executes the script may read it, else it has no subject, and the log gets the same INFO line (`RunSecurity.forNestedRun`). The entry point gives the subject to the run as a value: the chat reads the subject of the session on the thread of the send, because the thread of the run can see an older state of a session that was created just before the send.
 
 **Not on the session.** A run does not write its subject onto its session (`AgentSession#subject`). Only the chat gives a session a subject: the subject of `<chat-conversation subject>` or of `chatStart`, when it creates the conversation. The session of a script, of a scheduled task and of an A2A conversation has no subject, and it is not in the list of the conversations about the object. The reason: a role rule over `AgentSession#subject` can let further accounts read a session ([the shipped access policy for conversations](doc:ai/security/administration#the-shipped-access-policy-for-conversations)). These runs can act as an account other than the readers of the object, for example a scheduled task with `run-as="root"`. With a subject on its session, the transcript of such a run would be open to each account that may read the object.
 
@@ -354,7 +354,7 @@ The filled block, with the [instructions by subject type](#instructions) in fron
 | `agent/environment/EnvironmentTemplate`, `RunEnvironment` | the default text, empty sections, composing one run's block |
 | `agent/environment/EnvironmentConfig`, `EnvironmentSettings` | the `<environment>` section and the resource behind it |
 | `agent/environment/AgentFact`, `EnvironmentFact`, `RunFactsBinding` | facts: declared, evaluated, bound for a run |
-| `security/RunPrincipal`, `security/RunSecurity#contextFor`, `AgentFactory#runFacts` | the subject of a run: stated, checked, its line |
+| `security/RunPrincipal`, `security/RunSecurity#contextFor`, `security/RunSecurity#forNestedRun`, `AgentFactory#runFacts` | the subject of a run: stated, checked (also for a nested run), its line |
 | `agent/environment/SubjectTypeConfig`, `SubjectTypes`, `agent/AgentFilter` | facts by subject type, and the agents an entry is for |
 | `agent/environment/TurnContext`, `AgentLoop#ensureTurnContext` | the per-turn block and where it is attached |
 | `agent/environment/UserPreferences`, `PreferencesLengthConstraint` | the preference text and its cap |

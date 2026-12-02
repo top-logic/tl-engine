@@ -89,6 +89,9 @@ public final class HttpDoubles {
 		/** Whether the filter chain was invoked. */
 		public boolean chainInvoked;
 
+		/** The request attributes the code under test set, by name. */
+		public final Map<String, Object> requestAttributes = new HashMap<>();
+
 		/**
 		 * The response header of the given name, ignoring case as HTTP does.
 		 *
@@ -128,6 +131,14 @@ public final class HttpDoubles {
 					switch (method.getName()) {
 						case "getHeader":
 							return header(recorded.requestHeaders, (String) args[0]);
+						case "getAttribute":
+							return recorded.requestAttributes.get(args[0]);
+						case "setAttribute":
+							recorded.requestAttributes.put((String) args[0], args[1]);
+							return null;
+						case "removeAttribute":
+							recorded.requestAttributes.remove(args[0]);
+							return null;
 						case "getMethod":
 							return recorded.method;
 						case "getRequestURI":

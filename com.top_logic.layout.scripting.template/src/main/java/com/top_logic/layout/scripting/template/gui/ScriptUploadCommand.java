@@ -8,6 +8,7 @@ package com.top_logic.layout.scripting.template.gui;
 import java.util.Map;
 
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -70,7 +71,8 @@ public class ScriptUploadCommand extends PreconditionCommandHandler {
 		try {
 			scriptContainer = ScriptingGuiUtil.toScriptContainer(binaryData);
 		} catch (RuntimeException exception) {
-			return new Failure(I18NConstants.UPLOAD_DIALOG_SCRIPT_NOT_VALID__ERROR.fill(exception.getMessage()));
+			return new Failure(I18NConstants.UPLOAD_DIALOG_SCRIPT_NOT_VALID__ERROR
+				.fill(ExceptionUtil.reasonKey(exception)));
 		}
 		return FunctionalSuccess.toSuccess(ignored -> acceptScriptAndCloseDialog(component, scriptContainer));
 	}

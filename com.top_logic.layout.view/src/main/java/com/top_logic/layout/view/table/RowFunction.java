@@ -69,6 +69,17 @@ public final class RowFunction<T> {
 	}
 
 	/**
+	 * Compiles the function computing the key identifying a row.
+	 *
+	 * @param config
+	 *        The configuration of the table, holding no row key function for none.
+	 * @return The compiled function, never {@code null}.
+	 */
+	public static RowFunction<Object> rowKey(RowKeyConfig config) {
+		return compile(config, RowKeyConfig.ROW_KEY, Function.identity());
+	}
+
+	/**
 	 * Compiles the row function in the given property of the given configuration.
 	 *
 	 * @param config

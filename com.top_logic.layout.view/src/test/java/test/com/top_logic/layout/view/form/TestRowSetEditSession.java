@@ -437,7 +437,7 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 		AttributeRowSetBinding binding = new AttributeRowSetBinding(SUBSTEPS);
 		assertTrue(binding.resolve(step));
 		RowSetEditSession session =
-			new RowSetEditSession(RowSetOwner.ofRow(form, step), binding, steps.session().level());
+			new RowSetEditSession(RowSetOwner.ofRow(RowSetOwner.ofForm(form), step), binding, steps.session().level());
 		session.start();
 		assertTrue(session.isNested());
 		assertTrue(session.isRunning());

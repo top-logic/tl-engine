@@ -21,6 +21,7 @@ import test.com.top_logic.element.util.ElementWebTestSetup;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
+import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.element.accesstoken.I18NConstants;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -204,6 +205,65 @@ public class TestAccessTokens extends BasicTestCase {
 		assertRefused(I18NConstants.ERROR_NO_PERMISSION, () -> create("none", null, List.of(), null));
 		assertRefused(I18NConstants.ERROR_UNKNOWN_PERMISSION__NAME.fill("test-unknown"),
 			() -> create("unknown", null, List.of(A, "test-unknown"), null));
+	}
+
+	/**
+	 * A contributed permission is offered next to the configured ones, with its presentation; a
+	 * configured permission wins over a contributed one of the same name.
+	 */
+	public void testContributedPermissionsAreOffered() {
+		AccessTokenPermissions offered = AccessTokenPermissions.getInstance();
+
+		List<String> names = new ArrayList<>();
+		for (PermissionConfig permission : offered.getPermissions()) {
+			names.add(permission.getName());
+		}
+		assertEquals(List.of(A, B, C, OBSERVE, ACT, TestingPermissionContributor.GRANTED,
+			TestingPermissionContributor.WITHHELD, TestingPermissionContributor.SESSION), names);
+
+		PermissionConfig granted = offered.getPermission(TestingPermissionContributor.GRANTED);
+		assertEquals(TestingPermissionContributor.CATEGORY, granted.getCategory());
+		assertNotNull(granted.getDescription());
+		assertTrue(granted.isPreselected());
+		assertNull("The configured permission wins over the contributed one of the same name.",
+			offered.getPermission(TestingPermissionContributor.CONFIGURED).getCategory());
+	}
+
+	/** A configured permission states whether it is chosen in advance; by default it is not. */
+	public void testPreselected() {
+		AccessTokenPermissions offered = AccessTokenPermissions.getInstance();
+
+		assertTrue(offered.getPermission(B).isPreselected());
+		assertFalse(offered.getPermission(A).isPreselected());
+	}
+
+	/** Only the permissions available to the owner are offered, and only those can be granted. */
+	public void testOnlyAvailablePermissionsCanBeGranted() {
+		AccessTokenPermissions offered = AccessTokenPermissions.getInstance();
+
+		List<String> available = new ArrayList<>();
+		for (PermissionConfig permission : offered.getPermissions(root())) {
+			available.add(permission.getName());
+		}
+		assertTrue(available.contains(TestingPermissionContributor.GRANTED));
+		assertFalse(available.contains(TestingPermissionContributor.WITHHELD));
+		assertTrue(available.contains(A));
+
+		AccessToken token = create("contributed", null, List.of(TestingPermissionContributor.GRANTED), null).token();
+		assertTrue(AccessTokens.hasPermission(token, TestingPermissionContributor.GRANTED));
+
+		assertRefused(I18NConstants.ERROR_PERMISSION_NOT_AVAILABLE__NAME.fill(TestingPermissionContributor.WITHHELD),
+			() -> create("withheld", null, List.of(TestingPermissionContributor.WITHHELD), null));
+	}
+
+	/** A contributed permission binds to the session through its own session binding. */
+	public void testContributedSessionBinding() {
+		AccessTokenPermissions offered = AccessTokenPermissions.getInstance();
+
+		assertTrue(offered.isBindingSession(List.of(TestingPermissionContributor.SESSION)));
+		assertFalse(offered.isBindingSession(List.of(TestingPermissionContributor.GRANTED)));
+		assertSame(offered.getSessionBinding(TestingPermissionContributor.SESSION),
+			offered.getSessionBinding(TestingPermissionContributor.SESSION));
 	}
 
 	/** The session key is stored only for a token with a permission that binds to the session. */

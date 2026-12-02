@@ -328,15 +328,14 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		 * <p>
 		 * Configure at least one, or the endpoint refuses every request: it serves nothing it cannot
 		 * attribute to an account. A personal access token is one a person created for their own
-		 * account, HTTP basic authenticates against the account's own password database, an API key
-		 * maps a key to a named account, and a bearer token is validated against the authorization
-		 * server the deployment runs. A caller may present any one of the configured schemes.
+		 * account, an API key maps a key to a named account, and a bearer token is validated against
+		 * the authorization server the deployment runs. A caller may present any one of the
+		 * configured schemes.
 		 * </p>
 		 *
 		 * <p>
-		 * Prefer personal access tokens where people connect their own client, and an API key for a
-		 * service account, over the password of a real person: both are revocable on their own, and
-		 * they keep a login out of a client configuration file.
+		 * HTTP basic is not accepted: the service does not start with it, because it would put the
+		 * password of a person into a client configuration.
 		 * </p>
 		 */
 		@Override
@@ -363,8 +362,9 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		 * Nothing is published that is not listed here, so an empty list publishes no tool. An entry
 		 * names a single tool - and may give it the name, title and description an external model
 		 * reads - or a whole tool group. A tool that is not listed is unknown to an MCP client. A
-		 * listed tool is still authorized per call against the caller's roles and the background
-		 * allowlist, and a caller sees in {@code tools/list} only the listed tools it may call.
+		 * listed tool is still authorized per call against the caller's roles and the tool groups its
+		 * credential grants, and a caller sees in {@code tools/list} only the listed tools it may
+		 * call.
 		 * </p>
 		 */
 		@Name(EXPOSED_TOOLS)
@@ -652,8 +652,8 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			+ " and accepting the browser origins " + getConfig().getAllowedOrigins() + ". Every"
 			+ " request is authenticated and acts as the account it authenticated: resource reads are"
 			+ " filtered by that account's model access rights, and tool calls are authorized against"
-			+ " its roles, bounded by the <background-allowlist> because an MCP caller has no human to"
-			+ " answer an approval prompt. tools/list shows a caller only the published tools it may"
+			+ " its roles, bounded by the tool groups its credential grants because an MCP caller has no"
+			+ " human to answer an approval prompt. tools/list shows a caller only the published tools it may"
 			+ " call. See the developer article ai/security/mcp-endpoint.",
 			MCPServerService.class);
 	}

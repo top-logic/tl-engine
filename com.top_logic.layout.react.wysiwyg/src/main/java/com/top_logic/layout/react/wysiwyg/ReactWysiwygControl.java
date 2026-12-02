@@ -7,7 +7,6 @@ package com.top_logic.layout.react.wysiwyg;
 
 import java.io.IOException;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -32,6 +31,7 @@ import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -105,7 +105,8 @@ import de.haumacher.msgbuf.data.DataObject;
  *
  * <p>
  * A text received from the client is stored only if it passes the application's HTML safety check
- * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}.
+ * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}. A stored text that the check refuses is
+ * shown as plain text.
  * </p>
  *
  * <p>
@@ -247,17 +248,11 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** The attribute of an {@link #IMG} naming its source. */
 	private static final String SRC = "src";
 
-	/** Path of the download URLs the images are served under by {@link #getDownloadData(String)}. */
-	private static final String DATA_PATH = "/react-api/data?";
-
 	/** Parameter of a download URL naming the image, the last parameter of the URL. */
-	private static final String KEY_PARAM = "&key=";
+	private static final String KEY_PARAM = "&" + DataProvider.KEY_PARAM + "=";
 
 	/** Start of every download URL of this editor, up to the query parameters. */
 	private final String _dataUrlBase;
-
-	/** Start of the download URL of an image, followed by the image key. */
-	private final String _imageUrlPrefix;
 
 	private StructuredText _shadowCopy;
 
@@ -273,8 +268,14 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** Whether the model holds the HTML source as {@link String}, see {@link #setTextOnly(boolean)}. */
 	private boolean _textOnly;
 
-	/** Whether the text received from the client is checked, see {@link #setCheckHtml(boolean)}. */
+	/** Whether the editor applies the HTML safety check, see {@link #setCheckHtml(boolean)}. */
 	private boolean _checkHtml = true;
+
+	/**
+	 * Whether the next stored text that the HTML safety check refuses is reported as a warning.
+	 * Further refusals of this editor are logged at the debug level, see {@link #reportRefusal()}.
+	 */
+	private boolean _warnRefusal = true;
 
 	/** The mentions the editor offers by their trigger characters, see {@link #setMentions(List)}. */
 	private Map<String, Mention> _mentions = Map.of();
@@ -356,12 +357,10 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			List<ViewCommand.Config> commandConfigs, String insertChannel) {
 		super(context, model, "TLWysiwygEditor");
 
-		_dataUrlBase = context.getContextPath() + DATA_PATH;
-		_imageUrlPrefix = _dataUrlBase + "controlId=" + getID()
-			+ "&windowName=" + context.getWindowName() + KEY_PARAM;
+		_dataUrlBase = DataProvider.dataUrlBase(context);
 
 		initShadowCopy();
-		putState(FieldState.VALUE__PROP, toClientHtml(extractHtml(_shadowCopy)));
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 
 		_insertChannel = insertChannel == null ? null : new DefaultViewChannel(insertChannel);
 		if (_insertChannel != null) {
@@ -482,7 +481,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Whether a text received from the client is stored only if it passes the application's HTML
-	 * safety check ({@link SafeHTML}).
+	 * safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as plain
+	 * text.
 	 */
 	public boolean isCheckHtml() {
 		return _checkHtml;
@@ -490,7 +490,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Sets whether a text received from the client is stored only if it passes the application's
-	 * HTML safety check ({@link SafeHTML}).
+	 * HTML safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as
+	 * plain text.
 	 *
 	 * <p>
 	 * A text the check rejects is not stored: the field reports the problem the check finds and
@@ -498,11 +499,20 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * </p>
 	 *
 	 * <p>
+	 * An editor without the check trusts the writers of its texts: it shows each stored text as
+	 * HTML. The value the client shows follows a change of this setting.
+	 * </p>
+	 *
+	 * <p>
 	 * An editor checks the text unless told otherwise.
 	 * </p>
 	 */
 	public void setCheckHtml(boolean checkHtml) {
+		if (checkHtml == _checkHtml) {
+			return;
+		}
 		_checkHtml = checkHtml;
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 	}
 
 	/**
@@ -633,7 +643,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			_maskedLinks.forget();
 		}
 		_shadowCopy = toStructuredText(newValue);
-		putState(FieldState.VALUE__PROP, toClientHtml(extractHtml(_shadowCopy)));
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 	}
 
 	/**
@@ -773,7 +783,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * {@link #getDownloadData(String)}.
 	 */
 	private String imageUrl(String key) {
-		return _imageUrlPrefix + URLEncoder.encode(key, StandardCharsets.UTF_8);
+		return DataProvider.dataUrl(getReactContext(), getID(), key);
 	}
 
 	/**
@@ -831,6 +841,49 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			}
 		}
 		return doc.body().html();
+	}
+
+	/**
+	 * The value the client shows for the given HTML of the stored text.
+	 *
+	 * <p>
+	 * The client puts the value into the page as HTML. A stored text can come from another source
+	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
+	 * Therefore, the HTML that the client receives is checked again, unless the editor applies no
+	 * check, see {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain
+	 * text: the reader sees its characters, and the browser builds no element from it. A link to an
+	 * object that the reader may not discover is masked also in the plain text.
+	 * </p>
+	 *
+	 * @see #toClientHtml(String)
+	 */
+	private String clientValue(String html) {
+		String clientHtml = toClientHtml(html);
+		if (!_checkHtml) {
+			return clientHtml;
+		}
+		try {
+			SafeHTML.getInstance().check(clientHtml);
+			return clientHtml;
+		} catch (I18NException ex) {
+			reportRefusal();
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
+		}
+	}
+
+	/**
+	 * Logs that the stored text is shown as plain text, without the text.
+	 */
+	private void reportRefusal() {
+		Object object = editedObject();
+		String message = "The HTML safety check refuses the stored text of the editor '" + getID() + "'"
+			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.";
+		if (_warnRefusal) {
+			_warnRefusal = false;
+			Logger.warn(message, ReactWysiwygControl.class);
+		} else {
+			Logger.debug(message, ReactWysiwygControl.class);
+		}
 	}
 
 	/**

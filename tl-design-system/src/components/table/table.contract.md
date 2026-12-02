@@ -208,7 +208,10 @@ Kopfzelle isoliert ihren Stapel (`isolation: isolate`): die Einfügemarke eines 
 `drag.css`) bleibt in ihrer Zelle und malt nicht über fixierte Kopfzellen, unter die die Überschrift
 gerollt ist. Fixierte und angeheftete Kopfzellen sind deckend: sie erben die Fläche der Kopfzeile. Kopf und
 Körper scrollen waagerecht gemeinsam: das TSX überträgt `scrollLeft` des Körpers auf den Kopf
-(`overflow: hidden`).
+(`overflow: hidden`). Solange Spalten fixiert sind, setzt das TSX am Körper `scroll-padding-inline-start`
+(Inline-Stil) auf die Breite der fixierten Spalten (mit der Auswahlspalte): eine Zelle, die Tab oder der Sprung
+in die Nachbarzeile einblendet, hält vor den fixierten Spalten, nicht unter ihnen. Das Einblenden der
+Cursorzeile ändert nur die senkrechte Lage; die waagerechte bleibt, wie der Benutzer sie gerollt hat.
 
 ## Tokens
 
@@ -290,6 +293,7 @@ Klassen:
 | `tl-table` | die Wurzel; Ziel, wenn auf der Tabelle als Ganzem abgelegt wird |
 | `tl-table__filter-bar` | die Filterleiste über dem Rahmen |
 | `tl-table__more` | der Chip „+ n weitere“ in der Filterleiste: ein `tl-chip` (`tl-chip__toggle`, `aria-haspopup="menu"`), der die übrigen benannten Filter als Menü öffnet; die Klasse gibt ihm nur `flex: none`, die Form liefert `tl-chip` |
+| `tl-table__preset` | ein benannter Filter: sein `tl-chip` in der Filterleiste und sein Eintrag im Menü „+ n weitere“ (die Zeile `tl-stack` aus `tl-menu__item` und Entfernen-Knopf, ohne Entfernen der `tl-menu__item` selbst); höchstens `--tl-size-filter-preset-max` breit, ein längerer Name endet mit Ellipse (`tl-chip__label`, `tl-menu__label`), der volle Name steht im Tooltip; der Entfernen-Knopf schrumpft nicht und bleibt sichtbar |
 | `tl-table__search` | die `tl-field-group` der Suche, am rechten Ende |
 | `tl-table__save` | Speichern der Kriterien (Name, Speichern, Abbrechen) |
 | `tl-table__frame` | der Rahmen um Raster, Spaltenwahl und Fixiergrenze |

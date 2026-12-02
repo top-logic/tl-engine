@@ -37,5 +37,11 @@ import com.nimbusds.oauth2.sdk.pkce.CodeChallenge;
  */
 public record ValidatedAuthorization(OAuthClientInfo client, URI redirectUri, CodeChallenge codeChallenge,
 		URI resource, Scope scope, State state) {
-	// Pure value.
+
+	/**
+	 * The same authorization with the given scope in place of the requested one.
+	 */
+	public ValidatedAuthorization withScope(Scope granted) {
+		return new ValidatedAuthorization(client, redirectUri, codeChallenge, resource, granted, state);
+	}
 }

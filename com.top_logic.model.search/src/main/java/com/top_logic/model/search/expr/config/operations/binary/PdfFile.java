@@ -17,6 +17,7 @@ import org.xhtmlrenderer.pdf.ITextRenderer;
 import com.lowagie.text.DocumentException;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.StreamUtilities;
@@ -262,7 +263,8 @@ public class PdfFile extends GenericMethod {
 		try {
 			html = toHtmlString(htmlArg, contentWidth, contentHeight);
 		} catch (IOException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_HTML_RENDER_FAILED__MSG.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_HTML_RENDER_FAILED__MSG
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 
 		// Return null if HTML is empty after conversion
@@ -285,7 +287,8 @@ public class PdfFile extends GenericMethod {
 
 		} catch (DocumentException | IOException ex) {
 			// Log error and return null on conversion failure
-			throw new TopLogicException(I18NConstants.ERROR_PDF_GENERATION_FAILED__MSG.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_PDF_GENERATION_FAILED__MSG
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

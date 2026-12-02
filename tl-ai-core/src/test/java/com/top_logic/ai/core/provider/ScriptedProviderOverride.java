@@ -44,10 +44,10 @@ public final class ScriptedProviderOverride {
 
 	private final LLMProviderService.ModelCatalogConfig _catalog;
 
-	private final String _defaultModel;
+	private final ModelRef _defaultModel;
 
 	private ScriptedProviderOverride(Map<String, LLMProviderConfig.Config> providers,
-			LLMProviderService.ModelCatalogConfig catalog, String defaultModel) {
+			LLMProviderService.ModelCatalogConfig catalog, ModelRef defaultModel) {
 		_providers = providers;
 		_catalog = catalog;
 		_defaultModel = defaultModel;
@@ -73,7 +73,7 @@ public final class ScriptedProviderOverride {
 
 		set(providers, LLMProviderService.Config.PROVIDERS, Map.of(PROVIDER, scriptedProvider(models)));
 		set(providers, LLMProviderService.Config.MODEL_CATALOG, null);
-		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, defaultModel);
+		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
 		try {
 			ModuleUtil.INSTANCE.restart(LLMProviderService.Module.INSTANCE);
 		} catch (RestartException | RuntimeException ex) {

@@ -55,11 +55,11 @@ public class ResearchE2e {
 	/** System property overriding the repeats of the file. */
 	public static final String REPEATS_PROPERTY = "tl.ai.research.repeats";
 
-	/** System property naming another judge model than the pinned one. */
+	/**
+	 * System property naming another judge model than the pinned one, written
+	 * {@code provider/model} or only {@code model}.
+	 */
 	public static final String JUDGE_PROPERTY = "tl.ai.research.judge";
-
-	/** System property naming the provider of {@link #JUDGE_PROPERTY}'s model. */
-	public static final String JUDGE_PROVIDER_PROPERTY = "tl.ai.research.judge-provider";
 
 	private ResearchE2e() {
 		// Static utility.

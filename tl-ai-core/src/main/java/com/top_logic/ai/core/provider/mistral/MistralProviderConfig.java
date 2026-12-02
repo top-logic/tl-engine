@@ -16,6 +16,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -69,11 +70,14 @@ public class MistralProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public MistralProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
@@ -82,16 +86,21 @@ public class MistralProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
 	public LLMProvider createProvider() {
 		return new MistralProvider(
-			_credentials, ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()),
+			_credentials, _tls, ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders());
 	}
 
 	@Override
 	public List<String> discoverModels() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
-		return ModelDiscoveryHelper.fetchModels(_credentials, baseUrl);
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, baseUrl);
 	}
 
 	@Override

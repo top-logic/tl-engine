@@ -47,9 +47,12 @@
   box-sizing: border-box;
   /* Die Grenze hängt am Viewport, nicht an einer Box darüber: zwischen Scrim und Fläche kann ein Behälter der
      Anwendung liegen (Prozent liefen dann gegen dessen Inhaltshöhe), und absolut nach dem Ziehen wäre der Bezug
-     ein anderer als im Fluss. */
-  max-width: calc(var(--tl-size-viewport-width) - 2 * var(--tl-space-lg));
-  max-height: calc(var(--tl-size-viewport-height) - 2 * var(--tl-space-lg));
+     ein anderer als im Fluss. Der Rand ist mindestens so breit wie der sichere Bereich (viewport-fit=cover): eine
+     breite Fläche reicht im Querformat nicht unter die Notch. Ohne sichere Bereiche ist env() 0. */
+  max-width: calc(var(--tl-size-viewport-width)
+    - 2 * max(var(--tl-space-lg), env(safe-area-inset-left), env(safe-area-inset-right)));
+  max-height: calc(var(--tl-size-viewport-height)
+    - 2 * max(var(--tl-space-lg), env(safe-area-inset-top), env(safe-area-inset-bottom)));
   border: var(--tl-border-width-sm) solid var(--tl-border-separator);
   border-radius: var(--tl-radius-md);
   background: var(--tl-surface-overlay);
@@ -63,6 +66,9 @@
   max-width: none;
   max-height: none;
   border-radius: 0;
+  /* Sicherer Bereich (viewport-fit=cover): die Fläche reicht bis an den Rand; Kopf, Körper und Fuß bleiben unter der
+     Notch, über dem Home-Balken und im Querformat neben der Notch. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 /* Am Kopf wird das Fenster gezogen; maximiert nicht. */

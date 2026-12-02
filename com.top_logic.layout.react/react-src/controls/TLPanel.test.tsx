@@ -153,3 +153,46 @@ describe('the explanation of a panel', () => {
     expect(helpText()).toBeNull();
   });
 });
+
+/** The name of the button maximizing the panel, the fallback of its translation. */
+const MAXIMIZE_NAME = 'Maximize';
+
+/** The name of the button restoring a maximized panel, the fallback of its translation. */
+const RESTORE_NAME = 'Restore';
+
+/** Makes the window one of the given display class. */
+function displayClass(compact: boolean): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: compact, media: query, addEventListener: () => {}, removeEventListener: () => {},
+  }));
+}
+
+function headButton(name: string): HTMLElement | null {
+  return root().querySelector<HTMLElement>(`.tl-titlebar__buttons [aria-label="${name}"]`);
+}
+
+describe('maximizing a panel', () => {
+  afterEach(() => displayClass(false));
+
+  it('is offered in the regular display class', async () => {
+    displayClass(false);
+    await mountPanel({ title: 'Preview', showMaximize: true });
+
+    expect(headButton(MAXIMIZE_NAME)).not.toBeNull();
+  });
+
+  it('is not offered in the compact display class, where the panel fills the screen anyway', async () => {
+    displayClass(true);
+    await mountPanel({ title: 'Preview', showMaximize: true });
+
+    expect(headButton(MAXIMIZE_NAME)).toBeNull();
+    expect(root().querySelector('.tl-titlebar__buttons')).toBeNull();
+  });
+
+  it('can be undone in the compact display class', async () => {
+    displayClass(true);
+    await mountPanel({ title: 'Preview', showMaximize: true, expansionState: 'MAXIMIZED' });
+
+    expect(headButton(RESTORE_NAME)).not.toBeNull();
+  });
+});

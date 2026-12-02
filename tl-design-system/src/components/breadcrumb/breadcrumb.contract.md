@@ -10,7 +10,7 @@ das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `entries` | Liste | Die Stufen von der Wurzel bis zur Seite davor; je Stufe `id`, `label`. |
 | `current` | string | Beschriftung der aktuellen Seite; sie ist kein Sprung. |
 
-Leser: `TLBreadcrumb` und die Leiste von `tl-adaptive-detail` (Darstellungsteil `Breadcrumb`).
+Leser: `TLBreadcrumb`.
 
 ## Aktionen
 
@@ -35,6 +35,12 @@ die aktuelle Seite ist kein Ziel.
 | Abstand zwischen Stufe, Trenner und Stufe | `--tl-space-2xs` |
 | Trenner | `--tl-icon-secondary` |
 | Aktuelle Seite | `--tl-text-primary` |
+
+Der Pfad bricht nicht um und wird nie breiter als sein Behälter. Reicht die Breite nicht, schrumpfen
+Stufen und aktuelle Seite, jede auf einer Zeile mit Ellipse (`tl-button__label` an der Stufe,
+`tl-breadcrumb__current` an der aktuellen Seite), eine lange am meisten; die Trenner behalten ihre
+Größe. Die aktuelle Seite trägt ihre Beschriftung als einziges Element, so zeigt der Tooltip
+abgeschnittenen Texts sie ungekürzt.
 
 Die Stufen sind `tl-button--link` und tragen dessen Tokens; Text liefert `tl-type-body` an Stufe und
 aktueller Seite. Das Breadcrumb hat keine eigene Schrift und keine eigene Fokusregel; den Ring liefert

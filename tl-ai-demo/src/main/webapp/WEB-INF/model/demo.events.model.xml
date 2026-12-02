@@ -273,6 +273,34 @@
 				<generalization type="Named"/>
 				<generalization type="Documented"/>
 			</generalizations>
+			<annotations>
+				<!--
+					What the agent sees of an event: its key figures, its programme with sessions, rooms
+					and speakers, and its sponsors - each linked object with its id.
+				-->
+				<agent-representation>
+					<full><![CDATA[e -> {{{<h2>{$e.label()}</h2>
+<ul>
+<li>Status: {$e.get(`demo.events:Event#status`)}</li>
+<li>Dates: {$e.get(`demo.events:Event#startDate`)}{$e.get(`demo.events:Event#endDate`) == null ? null : {{{ to {$e.get(`demo.events:Event#endDate`)} }}} }</li>
+<li>Venue: {agentRef($e.get(`demo.events:Event#venue`))}</li>
+<li>Organizer: {agentRef($e.get(`demo.events:Event#organizer`))}</li>
+<li>Manager: {agentRef($e.get(`demo.events:Event#manager`))}</li>
+<li>Registrations: {$e.get(`demo.events:Event#registrationCount`)}{$e.get(`demo.events:Event#maxParticipants`) == null ? null : {{{ of {$e.get(`demo.events:Event#maxParticipants`)} places }}} }</li>
+{$e.get(`demo.events:Event#ticketPrice`) == null ? null : {{{<li>Ticket price: {$e.get(`demo.events:Event#ticketPrice`)} {$e.get(`demo.events:Event#currency`)}</li>}}} }
+<li>Revenue: {$e.get(`demo.events:Event#revenue`)}, expenses: {$e.get(`demo.events:Event#totalExpenses`)}, balance: {$e.get(`demo.events:Event#balance`)}</li>
+</ul>
+{$e.get(`demo.events:Event#sessions`).isEmpty() ? null : {{{<h3>Sessions</h3>
+<table>
+<tr><th>Session</th><th>Format</th><th>Start</th><th>Minutes</th><th>Room</th><th>Speakers</th></tr>
+{$e.get(`demo.events:Event#sessions`).map(s -> {{{<tr><td>{agentRef($s)}</td><td>{$s.get(`demo.events:Session#format`)}</td><td>{$s.get(`demo.events:Session#startTime`)}</td><td>{$s.get(`demo.events:Session#durationMinutes`)}</td><td>{agentRef($s.get(`demo.events:Session#room`))}</td><td>{$s.get(`demo.events:Session#speakers`).map(a -> {{{<span>{agentRef($a.get(`demo.events:SpeakerAssignment#person`))} ({$a.get(`demo.events:SpeakerAssignment#role`)}) </span>}}})}</td></tr>}}})}
+</table>}}} }
+{$e.get(`demo.events:Event#sponsorships`).isEmpty() ? null : {{{<h3>Sponsors</h3>
+<ul>{$e.get(`demo.events:Event#sponsorships`).map(p -> {{{<li>{agentRef($p.get(`demo.events:Sponsorship#sponsor`))}: {$p.get(`demo.events:Sponsorship#level`)}, {$p.get(`demo.events:Sponsorship#amount`)}</li>}}})}</ul>}}} }
+}}}]]></full>
+					<brief><![CDATA[e -> $e.label() + " (" + $e.get(`demo.events:Event#status`) + ", " + $e.get(`demo.events:Event#startDate`) + ")"]]></brief>
+				</agent-representation>
+			</annotations>
 			<attributes>
 				<property name="startDate"
 					mandatory="true"

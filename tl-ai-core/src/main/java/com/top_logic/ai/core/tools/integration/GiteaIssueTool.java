@@ -28,7 +28,10 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.RequestAuthentication;
@@ -78,7 +81,7 @@ public class GiteaIssueTool {
 	/**
 	 * Configuration options for {@link GiteaIssueTool}.
 	 */
-	public interface Config extends PolymorphicConfiguration<GiteaIssueTool> {
+	public interface Config extends PolymorphicConfiguration<GiteaIssueTool>, ClientTLSConfig {
 
 		/** Configuration property name for {@link #getCredentials()}. */
 		String CREDENTIALS = "credentials";
@@ -134,7 +137,7 @@ public class GiteaIssueTool {
 	 * Creates a {@link GiteaIssueTool} from configuration.
 	 *
 	 * @param context
-	 *        The context for instantiating the credentials.
+	 *        The context for instantiating the credentials and the client TLS.
 	 * @param config
 	 *        The configuration.
 	 */
@@ -145,9 +148,8 @@ public class GiteaIssueTool {
 			credentials = defaultCredentials();
 		}
 		_credentials = context.getInstance(credentials);
-		HttpClient.Builder clientBuilder = HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT);
-		_credentials.configure(clientBuilder);
-		_httpClient = clientBuilder.build();
+		ClientTLS tls = context.getInstance(config.getTls());
+		_httpClient = HttpClients.newBuilder(tls).connectTimeout(HTTP_TIMEOUT).build();
 	}
 
 	/**

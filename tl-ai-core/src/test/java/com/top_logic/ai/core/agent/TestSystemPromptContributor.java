@@ -15,6 +15,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 
@@ -34,8 +35,8 @@ public class TestSystemPromptContributor extends TestCase {
 	private static final AgentDefinition AGENT = new AgentDefinition("albert", null, "", null,
 		"You are Albert.", List.of(), List.of(), List.of(), List.of(), AgentSource.CONFIG);
 
-	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment("test-model",
-		null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment(new ModelRef(null, "test-model"),
+		null, null, null, null, null, null, null, null, null, null, null, null, null);
 
 	/**
 	 * An installation that configures no contributor gets the prompt it had before the seam existed.

@@ -11,6 +11,11 @@
 	
 	Read-only like every panel of this view. Cancelling a run is the single write, and it is a
 	command on the table rather than a field here, because it goes through AgentExecutionStore.
+	
+	"Gestartet von" shows the stored initiator (kind:name, for example task:DailyEventBriefing), as
+	the group shows the stop reason and the provider: a form of this template shows attributes of the
+	run only. The table of the runs shows it with the kind in the language of the reader, beside the
+	account of the run.
 -->
 <config:template-call
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
@@ -37,6 +42,11 @@
 						<field
 							attribute="agentName"
 							fullQualifiedName="tl.ai.execution:AgentExecution#agentName"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="initiator"
+							fullQualifiedName="tl.ai.execution:AgentExecution#initiator"
 							type="tl.core:String"
 						/>
 						<field

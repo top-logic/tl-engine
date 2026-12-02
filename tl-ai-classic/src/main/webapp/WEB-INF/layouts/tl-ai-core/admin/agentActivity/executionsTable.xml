@@ -22,11 +22,10 @@
 	every count at once is a row nobody reads. They are one click away in the column chooser.
 	
 	"Konto" is the account the run acts as: the owner of its session, since a run has no account of
-	its own. "Agentenkonto" marks an account that no person signs in to. "Gestartet von" is who or
-	what started the run, from its stored initiator (kind:name): the kind in the language of the
-	reader, then the name. A run of a scheduled task acts as an agent account, but the task started
-	it. The stored value itself stays out of the table, because it is the same column with the kind
-	as a token; it is in the detail of the run.
+	its own. "Agentenkonto" marks an account that no person signs in to. "Gestartet von" is the
+	attribute initiator: who or what started the run, shown by the column-info of the attribute with
+	the kind in the language of the reader, then the name. A run of a scheduled task acts as an agent
+	account, but the task started it.
 -->
 <tableView name="aiExecutionsTable"
 	objectType="tl.ai.execution:AgentExecution"
@@ -41,7 +40,7 @@
 		<supportsElement>element -&gt; $element.instanceOf(`tl.ai.execution:AgentExecution`)</supportsElement>
 	</modelBuilder>
 	<table
-		defaultColumns="displayName,status,session,account,agentAccount,startedBy,model,startedAt,durationSeconds,tokenCount,displayCost,displayCurrency"
+		defaultColumns="displayName,status,session,account,agentAccount,initiator,model,startedAt,durationSeconds,tokenCount,displayCost,displayCurrency"
 		defaultSortOrder="startedAt:descending"
 		fixedColumns="1"
 	>
@@ -119,9 +118,6 @@
 			<column name="response"
 				visibility="excluded"
 			/>
-			<column name="initiator"
-				visibility="excluded"
-			/>
 			<!--
 				The computed columns are declared here for their width only; their label, type and
 				accessor come from the configuration providers below. Without the declaration they
@@ -146,8 +142,8 @@
 			<column name="agentAccount"
 				columnWidth="120px"
 			/>
-			<column name="startedBy"
-				columnWidth="230px"
+			<column name="initiator"
+				columnWidth="250px"
 			/>
 		</columns>
 		<configurationProviders>
@@ -215,30 +211,6 @@
 					e -> $e.get(`tl.ai.execution:AgentExecution#session`)
 						.get(`tl.ai.execution:AgentSession#owner`)
 						.get(`tl.accounts:Person#agentAccount`)
-				]]></accessor>
-			</configurationProvider>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="startedBy"
-				columnLabel="admin.ai.agentActivity.executions.startedBy"
-				columnType="tl.core:String"
-			>
-				<accessor><![CDATA[
-					e -> {
-						initiator = $e.get(`tl.ai.execution:AgentExecution#initiator`);
-						isEmpty($initiator) ? null : {
-							parts = $initiator.split(":", trim: false, limit: 2);
-							name = ifElse($parts.size() > 1, $parts[1], "");
-							labels = {
-								'person': #('Person: {0}'@en, 'Person: {0}'@de),
-								'task': #('Scheduled task: {0}'@en, 'Geplante Aufgabe: {0}'@de),
-								'mcp': #('MCP request'@en, 'MCP-Anfrage'@de),
-								'a2a': #('A2A request'@en, 'A2A-Anfrage'@de),
-								'script': #('Script'@en, 'Skript'@de)
-							};
-							label = $labels[$parts[0]];
-							isEmpty($label) ? $initiator : $label.fill($name).localize();
-						};
-					}
 				]]></accessor>
 			</configurationProvider>
 		</configurationProviders>

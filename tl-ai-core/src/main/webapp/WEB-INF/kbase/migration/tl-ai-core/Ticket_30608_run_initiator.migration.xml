@@ -42,7 +42,20 @@
 	<processors>
 		<create-property name="tl.ai.execution:AgentExecution#initiator"
 			type="tl.core:String"
-		/>
+		>
+			<annotations>
+				<column-info>
+					<labelProvider class="com.top_logic.ai.core.security.RunInitiatorLabelProvider"/>
+				</column-info>
+				<field-provider>
+					<impl class="com.top_logic.element.meta.form.fieldprovider.ValueDisplayFieldProvider">
+						<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
+							<labelProvider class="com.top_logic.ai.core.security.RunInitiatorLabelProvider"/>
+						</renderer>
+					</impl>
+				</field-provider>
+			</annotations>
+		</create-property>
 		<reorder-part name="tl.ai.execution:AgentExecution#initiator"/>
 	</processors>
 	<post-processors/>

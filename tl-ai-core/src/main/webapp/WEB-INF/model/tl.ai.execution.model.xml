@@ -562,10 +562,27 @@
 						scheduled task acts as an agent account, but the task started the run. A
 						delegated run and a subagent have the value of the run that started them. Empty
 						for a run recorded before the attribute existed.
+
+						The value stays the string, which a script filters on. A table and a form show
+						it with the kind in the language of the reader (RunInitiatorLabelProvider), for
+						example "Geplante Aufgabe: DailyEventBriefing". Display only: nobody edits it.
 					-->
 					<property name="initiator"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<column-info>
+								<labelProvider class="com.top_logic.ai.core.security.RunInitiatorLabelProvider"/>
+							</column-info>
+							<field-provider>
+								<impl class="com.top_logic.element.meta.form.fieldprovider.ValueDisplayFieldProvider">
+									<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
+										<labelProvider class="com.top_logic.ai.core.security.RunInitiatorLabelProvider"/>
+									</renderer>
+								</impl>
+							</field-provider>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 

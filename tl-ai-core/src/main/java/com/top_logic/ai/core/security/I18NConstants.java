@@ -148,6 +148,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey NO_AGENT_AVAILABLE;
 
 	/**
+	 * Label of the stored initiator of a run, with the kind in the language of the reader.
+	 *
+	 * @see RunInitiatorLabelProvider
+	 *
+	 * @en {0}: {1}
+	 * @de {0}: {1}
+	 */
+	public static ResKey2 RUN_INITIATOR__KIND_NAME;
+
+	/**
 	 * The refusal of one decision, in the acting user's language.
 	 *
 	 * @param dimension

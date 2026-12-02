@@ -120,8 +120,33 @@ public record RunInitiator(Kind kind, String name) {
 
 	/**
 	 * The stored form: the token of the kind, and a colon and the name for a kind with a name.
+	 *
+	 * @see #parse(String)
 	 */
 	public String storedForm() {
 		return name == null ? kind.token() : kind.token() + ':' + name;
+	}
+
+	/**
+	 * The initiator of the given {@link #storedForm() stored form}.
+	 *
+	 * @param storedForm
+	 *        The stored form, or <code>null</code>.
+	 * @return The initiator, or <code>null</code> for <code>null</code> and for a value whose kind is
+	 *         none of {@link Kind}.
+	 */
+	public static RunInitiator parse(String storedForm) {
+		if (storedForm == null) {
+			return null;
+		}
+		int separator = storedForm.indexOf(':');
+		String token = separator < 0 ? storedForm : storedForm.substring(0, separator);
+		String name = separator < 0 ? null : storedForm.substring(separator + 1);
+		for (Kind kind : Kind.values()) {
+			if (kind.token().equals(token)) {
+				return new RunInitiator(kind, name);
+			}
+		}
+		return null;
 	}
 }

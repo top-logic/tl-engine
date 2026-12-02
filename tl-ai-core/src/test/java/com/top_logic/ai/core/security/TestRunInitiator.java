@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
@@ -85,6 +87,21 @@ public class TestRunInitiator extends BasicTestCase {
 		}
 		assertEquals("Outside a run, the script names its calling person.", RunInitiator.person(anna),
 			ToolContext.forCurrentUser().initiator());
+	}
+
+	/**
+	 * The stored form reads back to the same initiator, so that tables and forms show its label. A
+	 * value of an unknown kind has no initiator, and its label is the value as it is.
+	 */
+	public void testTheStoredFormReadsBack() {
+		for (RunInitiator initiator : List.of(RunInitiator.person(anna), RunInitiator.task("NightlySummary"),
+			RunInitiator.MCP, RunInitiator.A2A, RunInitiator.SCRIPT)) {
+			assertEquals(initiator, RunInitiator.parse(initiator.storedForm()));
+		}
+		assertEquals("A name may contain the separator.", RunInitiator.task("a:b"), RunInitiator.parse("task:a:b"));
+		assertNull(RunInitiator.parse("robot:x"));
+		assertNull(RunInitiator.parse(null));
+		assertEquals("robot:x", RunInitiatorLabelProvider.INSTANCE.getLabel("robot:x"));
 	}
 
 	/** Each run states who or what started it. */

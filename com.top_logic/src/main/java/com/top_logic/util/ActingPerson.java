@@ -20,7 +20,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * A {@link CredentialProvider#isPersonal() personal credential provider} asks {@link #require()}
- * for the person whose credentials it sends. The engine names an acting person in two cases only:
+ * for the person whose credentials it sends. The engine names an acting person in three cases only:
  * </p>
  * <ul>
  * <li>The person is present: a request from the browser window of a signed-in person, that is a
@@ -32,12 +32,16 @@ import com.top_logic.util.error.TopLogicException;
  * task of the progress dialog of the classic user interface), a detached subagent of such a run,
  * and the turn that a finished subagent starts for its lead if each subagent whose news it reads was
  * started for the person.</li>
+ * <li>A connector of the application proved the person for this message: a run that the connector
+ * started for the person with <code>com.top_logic.ai.core.connector.ConnectorRun</code> of
+ * <code>tl-ai-core</code>, and a detached subagent of such a run. The engine trusts the proof of the
+ * connector.</li>
  * </ul>
  *
  * <p>
- * A run takes over the acting person of the place that starts it. The second case ends with the end
- * of the run, and earlier when the account of the person is locked or deleted. Sign-out, a closed
- * window or the timeout of a session do not end it.
+ * A run takes over the acting person of the place that starts it. The second and the third case end
+ * with the end of the run, and earlier when the account of the person is locked or deleted. Sign-out,
+ * a closed window or the timeout of a session do not end them.
  * </p>
  *
  * <p>

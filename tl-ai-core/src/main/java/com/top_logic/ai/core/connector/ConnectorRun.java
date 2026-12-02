@@ -71,6 +71,7 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.json.JsonTree;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -80,6 +81,7 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.ActingPerson;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -98,7 +100,14 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * her. The engine trusts that proof: the run acts as the person, with her rights, and asks her
  * before each tool call that needs an approval, as the chat with manual approval does. It is no
  * background run, because the person approves, so the {@code <background-allowlist>} does not bound
- * it. The entry point of the run is {@link RunEntryPoint#CONNECTOR}.
+ * it. The entry point of the run is {@link RunEntryPoint#CONNECTOR}. The person is the
+ * {@link ActingPerson} of the run and of its detached subagents, so her personal credentials apply in
+ * it as in her browser window.
+ * </p>
+ *
+ * <p>
+ * The connector proves the person for each message, and never takes an identity from the text of a
+ * message: a wrong proof lets a message that is not from the person use her rights.
  * </p>
  *
  * <p>
@@ -580,8 +589,13 @@ public final class ConnectorRun {
 		ToolContext context = toolContext(person, ExecutionRecorder.conversationIdOf(_session), _request.subject(),
 			new Approval(new StoredApprovalCallback(questions)), _token, approvedTools());
 		_context = context;
-		try (AgentEnvironment env = AgentEnvironment.open(logListener, new TaskStore(), questions,
-				Collections.synchronizedSet(new LinkedHashSet<>()), _token)) {
+		// The connector proved the person for this message, so the run acts for her in other systems
+		// (her personal credentials), as a run that she started in her window does. The contract binds
+		// her and no connector does: the binding is for the entry points of the engine, and a
+		// connector that bound a person itself could bind another one than the person of the run.
+		try (ThreadLocalBinding<Person>.Handle acting = ActingPerson.bind(person);
+				AgentEnvironment env = AgentEnvironment.open(logListener, new TaskStore(), questions,
+					Collections.synchronizedSet(new LinkedHashSet<>()), _token)) {
 			AgentRunner.RecordedRun run = AgentRunner.run(_agent, conversation, null, context,
 				new CompositeAgentEventListener(logListener, new Events()), null, log, _session, null);
 			AgentResult result = run.result();

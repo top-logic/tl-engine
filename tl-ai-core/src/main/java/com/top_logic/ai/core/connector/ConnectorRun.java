@@ -94,17 +94,17 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * <p>
  * A connector is code of the application that takes a message from a channel - a view of the
  * application, or another chat system - proves the person for this message, and starts a run for
- * her. The engine trusts that proof: the run acts as the person, with her rights, and asks her
- * before each tool call that needs an approval, as the chat with manual approval does. It is no
- * background run, because the person approves, so the {@code <background-allowlist>} does not bound
- * it. The entry point of the run is {@link RunEntryPoint#CONNECTOR}. The person is the
- * {@link ActingPerson} of the run and of its detached subagents, so her personal credentials apply in
- * it as in her browser window.
+ * them. The engine trusts that proof: the run acts as the person, with their rights, and asks
+ * them before each tool call that needs an approval, as the chat with manual approval does. It is
+ * no background run, because the person approves, so the {@code <background-allowlist>} does not
+ * bound it. The entry point of the run is {@link RunEntryPoint#CONNECTOR}. The person is the
+ * {@link ActingPerson} of the run and of its detached subagents, so their personal credentials
+ * apply in it as in their browser window.
  * </p>
  *
  * <p>
  * The connector proves the person for each message, and never takes an identity from the text of a
- * message: a wrong proof lets a message that is not from the person use her rights.
+ * message: a wrong proof lets a message that is not from the person use their rights.
  * </p>
  *
  * <p>
@@ -400,9 +400,9 @@ public final class ConnectorRun {
 		} else {
 			run = reserve(request, listener, agent, key);
 		}
-		// The run acts for the person on the word of the connector, with her personal credentials:
-		// each start is named in the log, without the text of the message, before the first line
-		// of the run itself.
+		// The run acts for the person on the word of the connector, with their personal
+		// credentials: each start is named in the log, without the text of the message, before the
+		// first line of the run itself.
 		Logger.info("Connector run started: connector=" + request.connector() + " user="
 			+ request.person().getName() + " agent=" + agent + " session=" + run._handle, ConnectorRun.class);
 		try {
@@ -519,7 +519,7 @@ public final class ConnectorRun {
 	 *
 	 * <p>
 	 * The same check as the chat makes before a message: the person knows the agent, and the agent
-	 * policy lets her run it with what it uses. The run checks it again when it starts.
+	 * policy lets the person run it with what it uses. The run checks it again when it starts.
 	 * </p>
 	 */
 	private static String agentOf(Person person, String named) {
@@ -665,10 +665,11 @@ public final class ConnectorRun {
 		ToolContext context = toolContext(person, ExecutionRecorder.conversationIdOf(_session), _request.subject(),
 			new Approval(new StoredApprovalCallback(questions)), _token, approvedTools());
 		_context = context;
-		// The connector proved the person for this message, so the run acts for her in other systems
-		// (her personal credentials), as a run that she started in her window does. The contract binds
-		// her and no connector does: the binding is for the entry points of the engine, and a
-		// connector that bound a person itself could bind another one than the person of the run.
+		// The connector proved the person for this message, so the run acts for them in other
+		// systems (their personal credentials), as a run that they started in their window does.
+		// The contract binds them and no connector does: the binding is for the entry points of the
+		// engine, and a connector that bound a person itself could bind another one than the
+		// person of the run.
 		try (ThreadLocalBinding<Person>.Handle acting = ActingPerson.bind(person);
 				AgentEnvironment env = AgentEnvironment.open(logListener, new TaskStore(), questions,
 					Collections.synchronizedSet(new LinkedHashSet<>()), _token)) {

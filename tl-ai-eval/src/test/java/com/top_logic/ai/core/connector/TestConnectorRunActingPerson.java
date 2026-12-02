@@ -51,8 +51,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * A run that a connector starts acts in other systems for the person whom the connector proved, as
- * a run that the person started in her window does: also in its detached subagent, and until her
- * account is locked.
+ * a run that the person started in their window does: also in its detached subagent, and until
+ * their account is locked.
  */
 public class TestConnectorRunActingPerson extends BasicTestCase {
 
@@ -83,8 +83,8 @@ public class TestConnectorRunActingPerson extends BasicTestCase {
 	}
 
 	/**
-	 * Once the account of the person is locked, the run acts for nobody, and her answer to a request
-	 * of the run is refused.
+	 * Once the account of the person is locked, the run acts for nobody, and their answer to a
+	 * request of the run is refused.
 	 *
 	 * <p>
 	 * The model locks the account in its second call, after the person answered the first question,

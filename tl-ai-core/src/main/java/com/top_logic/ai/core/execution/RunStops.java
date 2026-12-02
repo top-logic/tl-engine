@@ -50,7 +50,7 @@ public final class RunStops {
 	 * itself, and every run for an administrator.</li>
 	 * <li>It is the responsible person of the agent account that owns the session of the run, and it
 	 * may read the run. Nobody signs in as an agent account, so the responsible person answers what
-	 * its runs ask, and she stops them too.</li>
+	 * its runs ask, and stops them too.</li>
 	 * </ul>
 	 *
 	 * <p>

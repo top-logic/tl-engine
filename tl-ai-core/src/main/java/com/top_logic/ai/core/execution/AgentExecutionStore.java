@@ -401,17 +401,26 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Cancels every interaction request still marked {@link InteractionState#PENDING} at startup.
+	 * Cancels at startup each interaction request still marked {@link InteractionState#PENDING}
+	 * whose run does not run any more.
 	 *
 	 * <p>
-	 * No agent run survives a process restart, so a request left pending — e.g. the server was
-	 * stopped or the provider service was reconfigured while a user approval was open — is
+	 * Such a request - for example, the run ended without the cancel of its requests - is
 	 * orphaned: nothing will ever answer it. Left in place it would be re-surfaced to the user on
 	 * every visit to that chat and block the composer. Best-effort: a failure here must never
 	 * prevent startup.
 	 * </p>
+	 *
+	 * <p>
+	 * A request of a run that is still {@link ExecutionStatus#RUNNING} is left alone: in a cluster
+	 * the run can wait on another node, where its person can answer it. The requests of a run that a
+	 * previous process left running end with that run
+	 * ({@link #failOrphanedRunningExecutions(Date)}).
+	 * </p>
+	 *
+	 * @return How many requests were cancelled, {@code 0} also when the sweep itself failed.
 	 */
-	private void cancelOrphanedPendingInteractions() {
+	int cancelOrphanedPendingInteractions() {
 		try {
 			int cancelled = write(() -> {
 				try (Transaction tx = beginTx("Cancel orphaned pending interaction requests")) {
@@ -421,7 +430,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					int count = 0;
 					for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
 						InteractionRequest request = (InteractionRequest) obj;
-						if (pending.equals(request.getState())) {
+						AgentExecution execution = request.getExecution();
+						if (pending.equals(request.getState())
+							&& (execution == null || isTerminal(execution))) {
 							request.setState(cancelledState);
 							request.setResolvedAt(now);
 							count++;
@@ -436,9 +447,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					+ " orphaned pending interaction request(s) left by a previous run at startup.",
 					AgentExecutionStore.class);
 			}
+			return cancelled;
 		} catch (RuntimeException ex) {
 			Logger.warn("Could not cancel orphaned pending interaction requests at startup: "
 				+ ex.getMessage(), ex, AgentExecutionStore.class);
+			return 0;
 		}
 	}
 
@@ -464,8 +477,13 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * </p>
 	 *
 	 * <p>
+	 * The pending requests of each failed run are cancelled with it: nothing answers them any more.
+	 * </p>
+	 *
+	 * <p>
 	 * Single-node assumption: with several nodes on one database, a booting node cannot tell a
-	 * ghost from a run another node is serving right now, and would end the latter's row too.
+	 * ghost from a run another node is serving right now, and would end the latter's row too, and
+	 * the requests that the person of that run could still answer.
 	 * </p>
 	 *
 	 * @param bootTime
@@ -494,6 +512,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 						execution.setErrorMessage(ORPHANED_RUN_ERROR);
 						execution.setEndedAt(now);
 						closeInterruptedTranscript(execution);
+						cancelPendingInteractions(execution);
 						count++;
 					}
 					tx.commit();
@@ -2248,9 +2267,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	private void cancelPendingInteractions(AgentExecution execution) {
 		TLClassifier pending = interactionStateClassifier(InteractionState.PENDING);
 		Date now = new Date();
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
+		for (TLObject obj : execution.tReferers(TlAiExecutionFactory.getExecutionInteractionRequestAttr())) {
 			InteractionRequest request = (InteractionRequest) obj;
-			if (execution.equals(request.getExecution()) && pending.equals(request.getState())) {
+			if (pending.equals(request.getState())) {
 				request.setState(interactionStateClassifier(InteractionState.CANCELLED));
 				request.setResolvedAt(now);
 			}

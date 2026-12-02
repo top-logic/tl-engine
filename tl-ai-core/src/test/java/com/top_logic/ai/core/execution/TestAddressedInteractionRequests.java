@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.execution;
 
 import java.time.Duration;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,12 +23,15 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -212,6 +216,47 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 			assertEquals(StopReason.COMPLETE, run.await(SHORT_WAIT).result().stopReason());
 			assertEquals("The approved call of the delegate must have run.", 1, run.toolCalls());
 		}
+	}
+
+	/**
+	 * The start of a node leaves a request of a run that runs alone: in a cluster the run can wait on
+	 * another node. It cancels a request of a run that ended, and the requests of each run that it
+	 * ends as cut off by the end of a previous process.
+	 */
+	public void testTheStartupSweepLeavesTheRequestsOfARunningRun() throws Exception {
+		AgentSession session = _store.createSession(SessionKind.CHAT, anna, "startup-sweep");
+		AgentExecution running = _store.beginExecution(session, "run-sweep-running", "worker", null, null, null);
+		AgentExecution ended = _store.beginExecution(session, "run-sweep-ended", "worker", null, null, null);
+		_store.createInteraction(running, question("sweep-running"));
+		_store.createInteraction(ended, question("sweep-ended"));
+		// The run ended without the cancel of its requests that the end of a run brings.
+		inOwnTransaction(() -> ended.setStatus(TlAiExecutionFactory.getCOMPLETEExecutionStatusClassifier()));
+
+		_store.cancelOrphanedPendingInteractions();
+
+		assertEquals(InteractionState.PENDING.name(), WaitingRun.rowById("sweep-running").getState().getName());
+		assertEquals(InteractionState.CANCELLED.name(), WaitingRun.rowById("sweep-ended").getState().getName());
+
+		HistoryUtils.updateSessionRevision();
+		_store.failOrphanedRunningExecutions(new Date(running.getStartedAt().getTime() + 1));
+
+		assertEquals(InteractionState.CANCELLED.name(), WaitingRun.rowById("sweep-running").getState().getName());
+	}
+
+	private static NewInteraction question(String requestId) {
+		return new NewInteraction(InteractionType.QUESTION, requestId, "Asked", "Which one?", null, null, false,
+			InteractionResponderKind.PERSON, null);
+	}
+
+	/** Runs the given change in a transaction of a system interaction at the current state. */
+	private static void inOwnTransaction(Runnable change) {
+		ThreadContext.inSystemContext(TestAddressedInteractionRequests.class, () -> {
+			HistoryUtils.updateSessionRevision();
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				change.run();
+				tx.commit();
+			}
+		});
 	}
 
 	/** The id of a request that is stored for the given person and was not stored before. */

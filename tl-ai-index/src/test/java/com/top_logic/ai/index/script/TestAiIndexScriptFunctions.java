@@ -7,23 +7,80 @@ package com.top_logic.ai.index.script;
 
 import static com.top_logic.ai.index.config.IndexTestModel.*;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
-import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.SecurityContextProxy;
+import com.top_logic.ai.index.AiIndex;
+import com.top_logic.ai.index.lucene.IndexFixture;
+import com.top_logic.ai.index.query.SearchFixture;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.util.model.ModelService;
 
 /**
- * The options of {@code aiIndexSearch} become the request the index understands.
+ * The options of {@code aiIndexSearch} become the request the index understands, and the search
+ * functions read with the model access of the run they are called in.
  */
 public class TestAiIndexScriptFunctions extends BasicTestCase {
+
+	private static final String CONFIG = """
+		<index>
+			<types>
+				<type name="test.aiindex:Statement">
+					<text attribute="text"/>
+				</type>
+			</types>
+		</index>
+		""";
+
+	/** Found by {@link #QUERY}; every reader of this test may read it. */
+	private static TLObject shown;
+
+	/** Found by {@link #QUERY}; only the account may read it, not the run. */
+	private static TLObject hidden;
+
+	private static final String QUERY = "sigma valve";
+
+	private Path _dir;
+
+	private AiIndex _index;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		if (shown == null) {
+			committed(() -> {
+				shown = create(STATEMENT, Map.of("text", "The sigma valve needs a gasket."));
+				hidden = create(STATEMENT, Map.of("text", "The sigma valve of the hidden plant leaks."));
+				return null;
+			});
+		}
+		_dir = IndexFixture.tempDir("tl-ai-index-script");
+		_index = SearchFixture.start(CONFIG, _dir);
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_index.stop();
+		IndexFixture.deleteRecursively(_dir);
+		super.tearDown();
+	}
 
 	/** An enumeration value filters by its name, as the index stores a keyword. */
 	public void testClassifierFiltersByItsName() {
@@ -33,10 +90,58 @@ public class TestAiIndexScriptFunctions extends BasicTestCase {
 			AiIndexScriptFunctions.request("pump", Map.of("filters", filters)).filters());
 	}
 
-	/** The knowledge base with the test model. */
+	/**
+	 * In a run, {@code aiIndexSearch} does not return an object that the run may not read, also where
+	 * the account may read it. Outside a run, it reads with the rights of the account, as before.
+	 */
+	public void testSearchReadsWithTheModelAccessOfTheRun() {
+		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.search(_index, QUERY, null)));
+		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.search(_index, QUERY, null));
+
+		assertEquals(List.of(shown), inRun);
+		assertEquals(Set.of(shown, hidden), Set.copyOf(outside));
+	}
+
+	/**
+	 * In a run, {@code aiIndexSimilar} does not return an object that the run may not read. Outside a
+	 * run, it reads with the rights of the account, as before.
+	 */
+	public void testSimilarReadsWithTheModelAccessOfTheRun() {
+		List<TLObject> inRun = asRoot(() -> inRun(() -> AiIndexScriptFunctions.similar(_index, shown, null)));
+		List<TLObject> outside = asRoot(() -> AiIndexScriptFunctions.similar(_index, shown, null));
+
+		assertFalse(inRun.contains(hidden));
+		assertTrue(outside.contains(hidden));
+	}
+
+	/**
+	 * Runs the given search as the administrator, who may read every object: what it does not
+	 * return, it left out for the run, not for the account.
+	 */
+	private static List<TLObject> asRoot(Callable<List<TLObject>> search) {
+		Person root = PersonManager.getManager().getRoot();
+		return SearchFixture.asUser(root, search);
+	}
+
+	/** Runs the given search in a run that may read {@link #shown} and not {@link #hidden}. */
+	private static List<TLObject> inRun(Callable<List<TLObject>> search) throws Exception {
+		ModelSecurity runRights = new SearchFixture.Rights().read(List.of(shown));
+		SecurityContext run = new SecurityContextProxy(SecurityContext.UNRESTRICTED) {
+			@Override
+			public ModelSecurity modelSecurity() {
+				return runRights;
+			}
+		};
+		try (RunSecurityBinding.Binding bound = RunSecurityBinding.bind(run)) {
+			return search.call();
+		}
+	}
+
+	/** The knowledge base with the test model, the accounts and the model access rights. */
 	public static Test suite() {
-		return KBSetup.getSingleKBTest(
-			ServiceTestSetup.createSetup(new TestSuite(TestAiIndexScriptFunctions.class), ModelService.Module.INSTANCE));
+		return PersonManagerSetup.createPersonManagerSetup(
+			ServiceTestSetup.createSetup(new TestSuite(TestAiIndexScriptFunctions.class),
+				ModelService.Module.INSTANCE, SecurityConfigurationService.Module.INSTANCE));
 	}
 
 }

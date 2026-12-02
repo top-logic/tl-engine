@@ -15,12 +15,12 @@ import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
-import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.index.AiIndex;
 import com.top_logic.ai.index.AiIndexService;
 import com.top_logic.ai.index.config.IndexedType;
 import com.top_logic.ai.index.query.Hit;
@@ -28,13 +28,14 @@ import com.top_logic.ai.index.query.Hits;
 import com.top_logic.ai.index.query.SearchMode;
 import com.top_logic.ai.index.query.SearchRequest;
 import com.top_logic.ai.index.sync.IndexStatus;
-import com.top_logic.util.TLContext;
 
 /**
  * TL-Script functions of the AI index.
  *
  * <p>
- * A search runs with the rights of the session's user and is refused in a system context.
+ * In an agent run, a search reads with the model access of the run, which the application can make
+ * narrower than the rights of the account (see {@link RunSecurityBinding#modelSecurity()}). Outside a
+ * run, it reads with the rights of the session's user. It is refused in a system context.
  * </p>
  */
 @ScriptPrefix("aiIndex")
@@ -44,8 +45,9 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 * Searches the application's index by words and meaning.
 	 *
 	 * <p>
-	 * Answers the objects the current user may read, best first. A German query finds an English
-	 * text. Example: <code>aiIndexSearch("Grundplatte", {"types": ["my:Statement"], "limit": 5})</code>.
+	 * Answers the objects the current user may read, best first; in an agent run, the objects the run
+	 * may read. A German query finds an English text. Example:
+	 * <code>aiIndexSearch("Grundplatte", {"types": ["my:Statement"], "limit": 5})</code>.
 	 * </p>
 	 *
 	 * @param query
@@ -57,8 +59,14 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 * @return The objects found, best first.
 	 */
 	public static List<TLObject> search(@Mandatory String query, Map<String, Object> options) {
-		Hits hits = AiIndexService.getInstance().index().search(request(query, options), security());
-		return objects(hits);
+		return search(AiIndexService.getInstance().index(), query, options);
+	}
+
+	/**
+	 * {@link #search(String, Map)} in the given index.
+	 */
+	static List<TLObject> search(AiIndex index, String query, Map<String, Object> options) {
+		return objects(index.search(request(query, options), RunSecurityBinding.modelSecurity()));
 	}
 
 	/**
@@ -75,8 +83,14 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 * @return The objects found, best first, without the given one.
 	 */
 	public static List<TLObject> similar(@Mandatory TLObject object, Map<String, Object> options) {
-		Hits hits = AiIndexService.getInstance().index().similar(object, request(null, options), security());
-		return objects(hits);
+		return similar(AiIndexService.getInstance().index(), object, options);
+	}
+
+	/**
+	 * {@link #similar(TLObject, Map)} in the given index.
+	 */
+	static List<TLObject> similar(AiIndex index, TLObject object, Map<String, Object> options) {
+		return objects(index.similar(object, request(null, options), RunSecurityBinding.modelSecurity()));
 	}
 
 	/**
@@ -101,11 +115,6 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 		result.put("lastError", status.lastError());
 		result.put("embedderProblem", service.embedderProblem());
 		return result;
-	}
-
-	private static ModelAccessRightsSecurity security() {
-		Person user = TLContext.currentUser();
-		return new ModelAccessRightsSecurity(user);
 	}
 
 	private static List<TLObject> objects(Hits hits) {

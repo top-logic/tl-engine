@@ -69,7 +69,7 @@
 		</config>
 
 		<!--
-			The role-to-tool policy. Empty as shipped, which is not the same as unenforced: the policy is
+			The role-to-tool policy. As shipped it grants nothing, which is not the same as unenforced: the policy is
 			evaluated for every run, and an empty one grants each user only the implicit "interaction" and
 			"introspection" capabilities plus the read-only default baseline - model.read and data.read -
 			so that an application which has configured nothing still has a working, read-only agent
@@ -81,12 +81,130 @@
 			than replaced by it. Resolving it in Java keeps "an application that writes <baseline>
 			replaces the default" exactly true, and lets <baseline/> mean "grant nothing to everyone".
 
+			The <tool-groups> entries give the groups of the framework their label, their description and
+			whether a person connecting an application finds them preselected; they assign no tools, the
+			tools state their group themselves. An application overrides a property of such an entry by
+			writing an entry of the same name, and adds entries for groups of its own.
+
 			An application authors its own policy with a <tool-access> block; see
 			the developer articles ai/security/tool-access-configuration for a minimal working example and
 			ai/security/administration for the full specification.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
-			<instance class="com.top_logic.ai.core.security.AiToolAccessService"/>
+			<instance class="com.top_logic.ai.core.security.AiToolAccessService">
+				<tool-groups>
+					<group name="model.read" preselected="true">
+						<label>
+							<en>Read the model</en>
+							<de>Modell lesen</de>
+						</label>
+						<description>
+							<en>Inspect the application model, its layouts and the configuration schema, read-only. The model, not the data in it.</en>
+							<de>Das Anwendungsmodell, seine Layouts und das Konfigurationsschema einsehen, nur lesend. Das Modell, nicht die darin enthaltenen Daten.</de>
+						</description>
+					</group>
+					<group name="data.read" preselected="true">
+						<label>
+							<en>Read data</en>
+							<de>Daten lesen</de>
+						</label>
+						<description>
+							<en>Read business data: browse instances, search the model for them, search semantically.</en>
+							<de>Geschäftsdaten lesen: Instanzen durchsuchen, im Modell danach suchen, semantisch suchen.</de>
+						</description>
+					</group>
+					<group name="data.write">
+						<label>
+							<en>Change data</en>
+							<de>Daten ändern</de>
+						</label>
+						<description>
+							<en>Change business data. Every call still asks the acting user to approve it.</en>
+							<de>Geschäftsdaten ändern. Jeder Aufruf bleibt für den handelnden Benutzer bestätigungspflichtig.</de>
+						</description>
+					</group>
+					<group name="script">
+						<label>
+							<en>Execute TL-Script</en>
+							<de>TL-Script ausführen</de>
+						</label>
+						<description>
+							<en>Privileged: execute TL-Script, which can express any data operation, and read its function reference.</en>
+							<de>Mit Sonderrechten: TL-Script ausführen, womit sich jede beliebige Datenoperation ausdrücken lässt, und dessen Funktionsreferenz lesen.</de>
+						</description>
+					</group>
+					<group name="model.structure">
+						<label>
+							<en>Change the model</en>
+							<de>Modell ändern</de>
+						</label>
+						<description>
+							<en>Privileged: create and change modules, types, attributes, enumerations, annotations and layouts. That is the shape the access policy itself is written against.</en>
+							<de>Mit Sonderrechten: Module, Typen, Attribute, Aufzählungen, Annotationen und Layouts erstellen und ändern. Das sind genau die Elemente, auf deren Grundlage die Zugriffsrichtlinie selbst definiert ist.</de>
+						</description>
+					</group>
+					<group name="agent.authoring">
+						<label>
+							<en>Author agents</en>
+							<de>Agenten erstellen</de>
+						</label>
+						<description>
+							<en>Privileged: create and rewire agents, skills and TL-Script tools. The data model is a different group, model.structure.</en>
+							<de>Mit Sonderrechten: Agenten, Fähigkeiten und TL-Script-Tools anlegen und neu verknüpfen. Das Datenmodell ist eine andere Gruppe, model.structure.</de>
+						</description>
+					</group>
+					<group name="agent.meta">
+						<label>
+							<en>Inspect agents</en>
+							<de>Agenten einsehen</de>
+						</label>
+						<description>
+							<en>List which agents, skills and tools the application has, read-only.</en>
+							<de>Auflisten, über welche Agenten, Fähigkeiten und Tools die Anwendung verfügt, nur lesend.</de>
+						</description>
+					</group>
+					<group name="interaction">
+						<label>
+							<en>Converse</en>
+							<de>Interagieren</de>
+						</label>
+						<description>
+							<en>Ask the user a question, load a skill, delegate to a sub-agent. An agent without it cannot even ask what it should do.</en>
+							<de>Dem Nutzer eine Frage stellen, eine Fähigkeit laden, an einen Unteragenten delegieren. Ohne diese Gruppe kann ein Agent nicht einmal fragen, was er tun soll.</de>
+						</description>
+					</group>
+					<group name="introspection">
+						<label>
+							<en>Inspect itself</en>
+							<de>Sich selbst einsehen</de>
+						</label>
+						<description>
+							<en>List the tools and skills this agent itself carries, and why one of them is unusable for the acting account. Granted implicitly, so an agent can always say what it carries.</en>
+							<de>Auflisten, über welche Tools und Fähigkeiten dieser Agent selbst verfügt und warum eines davon für das handelnde Konto nicht nutzbar ist. Wird implizit gewährt, damit ein Agent immer sagen kann, was er mitbringt.</de>
+						</description>
+					</group>
+					<group name="workspace">
+						<label>
+							<en>Use the workspace</en>
+							<de>Arbeitsbereich nutzen</de>
+						</label>
+						<description>
+							<en>The acting user's own tasks and published pages, scoped to that user.</en>
+							<de>Die eigenen Aufgaben und veröffentlichten Seiten des aktuellen Benutzers, beschränkt auf diesen Benutzer.</de>
+						</description>
+					</group>
+					<group name="egress">
+						<label>
+							<en>Send data out</en>
+							<de>Daten nach außen senden</de>
+						</label>
+						<description>
+							<en>Reach outside the application: web fetch and search, issue trackers, remote MCP servers. This is how data leaves the application.</en>
+							<de>Über die Anwendung hinausgreifen: Web-Abruf und -Suche, Issue-Tracker, entfernte MCP-Server. Auf diesem Weg verlassen Daten die Anwendung.</de>
+						</description>
+					</group>
+				</tool-groups>
+			</instance>
 		</config>
 
 		<!--

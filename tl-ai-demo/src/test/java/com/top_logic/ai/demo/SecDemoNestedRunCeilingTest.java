@@ -8,6 +8,7 @@ package com.top_logic.ai.demo;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -28,13 +29,16 @@ import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.tool.api.ToolGroups;
 
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * TL-Script that a tool of a background run executes calls {@code aiCallTool} in a background run of
- * the same account: the {@code <background-allowlist>} bounds the nested call as it bounds the run.
+ * the same account: the limit of the run bounds the nested call as it bounds the run - the
+ * {@code <background-allowlist>} for a run the application starts itself, the credential for a run of
+ * an MCP client.
  *
  * <p>
  * The carrier is {@code script-exec.changeData}, the shipped tool that runs a script with an effect.
@@ -45,8 +49,9 @@ import io.modelcontextprotocol.spec.McpSchema;
  * </p>
  *
  * <p>
- * An MCP resource template computes its content with a script of its own, also for a request with
- * nobody to approve: its nested call is bounded in the same way.
+ * A run of an MCP client is a background run too, but its limit is the credential of the client, not
+ * the allowlist: a nested call of a tool the client calls, and of the script of an MCP resource
+ * template, is bounded by the tool groups of that credential.
  * </p>
  */
 public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
@@ -63,7 +68,14 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 	/** What each refusal by the ceiling says. */
 	private static final String ALLOWLIST = "background allowlist";
 
-	/** The address of the MCP resource of {@link #testANestedCallOfAnMcpResourceIsBoundedByTheAllowlist()}. */
+	/** What each refusal by the credential of an MCP client says. */
+	private static final String CREDENTIAL = "credential of this client";
+
+	/** The tool groups of an MCP credential that lets {@code changeData} change data, but not {@code agent.meta}. */
+	private static final Set<String> CHANGING =
+		Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT, ToolGroups.DATA_WRITE);
+
+	/** The address of the MCP resource of {@link #testANestedCallOfAnMcpResourceIsBoundedByTheCredential()}. */
 	private static final String RESOURCE_URI = "secdemo://nested";
 
 	/**
@@ -94,45 +106,45 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 
 	/**
 	 * An MCP client that calls {@code changeData} directly starts a background run, too: the MCP
-	 * adapter runs the tool without the agent loop.
+	 * adapter runs the tool without the agent loop. The nested call is bounded by the credential of
+	 * the client, which does not grant {@code agent.meta}; the roles of an administrator bound
+	 * nothing.
 	 */
-	public void testANestedCallOverMcpIsBoundedByTheAllowlist() throws Exception {
+	public void testANestedCallOverMcpIsBoundedByTheCredential() throws Exception {
 		Person administrator = anyAdministrator();
 		actAs(administrator);
-		withDataWriteOnTheAllowlist(() -> {
-			ExposedTool entry = TypedConfiguration.newConfigItem(ExposedTool.class);
-			entry.setTool(SCRIPT_TOOL);
-			List<McpExposure.Published> published = McpExposure.resolve(List.of(entry));
-			assertEquals("The live registry publishes " + SCRIPT_TOOL, 1, published.size());
-			Map<String, Object> args = new HashMap<>();
-			args.put("script", NESTED_CALL);
+		ExposedTool entry = TypedConfiguration.newConfigItem(ExposedTool.class);
+		entry.setTool(SCRIPT_TOOL);
+		List<McpExposure.Published> published = McpExposure.resolve(List.of(entry));
+		assertEquals("The live registry publishes " + SCRIPT_TOOL, 1, published.size());
+		Map<String, Object> args = new HashMap<>();
+		args.put("script", NESTED_CALL);
 
-			McpSchema.CallToolResult result = McpCallerContext.withCaller(administrator,
-				() -> McpToolAdapter.adapt(published.get(0)).callHandler()
-					.apply(null, McpSchema.CallToolRequest.builder(SCRIPT_TOOL).arguments(args).build()));
+		McpSchema.CallToolResult result = McpCallerContext.withCaller(administrator, CHANGING,
+			() -> McpToolAdapter.adapt(published.get(0)).callHandler()
+				.apply(null, McpSchema.CallToolRequest.builder(SCRIPT_TOOL).arguments(args).build()));
 
-			assertRefusedByTheAllowlist(((McpSchema.TextContent) result.content().get(0)).text());
-		});
+		assertRefusedBy(CREDENTIAL, ((McpSchema.TextContent) result.content().get(0)).text());
 	}
 
 	/**
 	 * The content of an MCP resource is computed for a request with nobody to approve, as an MCP tool
-	 * call is: a nested call of its script is bounded by the allowlist, too.
+	 * call is: a nested call of its script is bounded by the credential of the client, too.
 	 */
-	public void testANestedCallOfAnMcpResourceIsBoundedByTheAllowlist() throws Exception {
+	public void testANestedCallOfAnMcpResourceIsBoundedByTheCredential() throws Exception {
 		Person administrator = anyAdministrator();
 		actAs(administrator);
 		McpServerFeatures.SyncResourceTemplateSpecification resource = new ConfigurableResourceTemplate(
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, resourceTemplate(NESTED_CALL))
 				.createSpecification();
 
-		McpSchema.ReadResourceResult result = McpCallerContext.withCaller(administrator,
+		McpSchema.ReadResourceResult result = McpCallerContext.withCaller(administrator, CHANGING,
 			() -> resource.readHandler().apply(null, new McpSchema.ReadResourceRequest(RESOURCE_URI)));
 
 		String content = ((McpSchema.TextResourceContents) result.contents().get(0)).text();
 		assertFalse("The nested call must not run the agent.meta tool: " + content, content.contains(TOOL_ANSWER));
 		assertTrue("The nested call must be refused: " + content, content.contains(NESTED_REFUSAL));
-		assertTrue("The refusal must name the allowlist: " + content, content.contains(ALLOWLIST));
+		assertTrue("The refusal must name the credential: " + content, content.contains(CREDENTIAL));
 	}
 
 	/**
@@ -174,10 +186,14 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 	}
 
 	private static void assertRefusedByTheAllowlist(String result) {
+		assertRefusedBy(ALLOWLIST, result);
+	}
+
+	private static void assertRefusedBy(String limit, String result) {
 		assertFalse("The nested call must not run the agent.meta tool: " + result, result.contains(TOOL_ANSWER));
 		assertTrue("changeData must run the script, and the nested call must be refused: " + result,
 			result.contains(NESTED_REFUSAL));
-		assertTrue("The refusal must name the allowlist: " + result, result.contains(ALLOWLIST));
+		assertTrue("The refusal must name the " + limit + ": " + result, result.contains(limit));
 	}
 
 	/**

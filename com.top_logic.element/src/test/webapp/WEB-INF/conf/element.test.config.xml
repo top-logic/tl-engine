@@ -24,6 +24,7 @@
 					/>
 					<permission name="test-b"
 						label="test.accesstoken.permission.b"
+						preselected="true"
 					/>
 					<permission name="test-c"
 						label="test.accesstoken.permission.c"
@@ -40,6 +41,9 @@
 						<session-binding class="test.com.top_logic.element.accesstoken.TestingSessionBinding"/>
 					</permission>
 				</permissions>
+				<contributors>
+					<contributor class="test.com.top_logic.element.accesstoken.TestingPermissionContributor"/>
+				</contributors>
 			</instance>
 		</config>
 

@@ -16,6 +16,7 @@ import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.func.misc.AlwaysFalse;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
@@ -72,6 +73,26 @@ public class OAuthAccessTokenAuthentication
 		String getResource();
 
 		/**
+		 * Configuration name of {@link #getScopePrefix()}.
+		 */
+		String SCOPE_PREFIX = "scope-prefix";
+
+		/**
+		 * The scopes a client may be granted at the resource: the access token permissions whose
+		 * names start with this prefix.
+		 *
+		 * <p>
+		 * The person who signs a client in chooses on the consent page which of them the client may
+		 * use, among those available to their account, preselected as the permissions say. The
+		 * endpoint receives the chosen scopes with every request. Empty for a resource without
+		 * scopes: its consent page offers no choice, and its grants carry no scope.
+		 * </p>
+		 */
+		@Name(SCOPE_PREFIX)
+		@Nullable
+		String getScopePrefix();
+
+		/**
 		 * Never: the tokens are issued by the application itself, not configured.
 		 */
 		@Override
@@ -114,7 +135,7 @@ public class OAuthAccessTokenAuthentication
 	@Override
 	public Authenticator createAuthenticator(List<? extends SecretConfiguration> availableSecrets) {
 		String resource = getConfig().getResource();
-		ProtectedResources.register(resource);
+		ProtectedResources.register(resource, getConfig().getScopePrefix());
 		return new OAuthAccessTokenAuthenticator(resource);
 	}
 

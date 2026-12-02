@@ -2,7 +2,7 @@
 
 <!--
 	Personal settings of the logged-in user: the window, whose content is the tabs.
-
+	
 	The tabs are a view of their own so that a module contributes one with a same-path overlay of
 	settings-tabs.view.xml alone: at the root of that view the tab bar is the single content, which
 	the ViewLoader merges, so the overlay names neither this window nor anything else in it. See
@@ -14,7 +14,8 @@
 		own button, so the two read as the pair of a form dialog. On a tab holding actions rather
 		than fields, Cancel merely closes.
 	-->
-	<window resizable="false"
+	<window
+		resizable="true"
 		width="560px"
 	>
 		<title>

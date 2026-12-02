@@ -8,7 +8,9 @@ package com.top_logic.ai.core.execution;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
@@ -45,6 +47,7 @@ import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolStubs;
+import com.top_logic.ai.core.tools.interaction.DelegationTool;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -74,6 +77,9 @@ public final class WaitingRun implements AutoCloseable {
 	/** The reason the security context gives for the approval. */
 	public static final String REASON = "Creates an invoice.";
 
+	/** The tool of the lead that delegates the work, in a run started by {@link #startDelegating}. */
+	public static final String DELEGATION = "delegate_to_worker";
+
 	private final CancellationToken _token = new CancellationToken();
 
 	private final AtomicInteger _toolCalls = new AtomicInteger();
@@ -87,7 +93,7 @@ public final class WaitingRun implements AutoCloseable {
 	private final Thread _thread;
 
 	private WaitingRun(AgentSession session, AgentExecution execution, ApprovalCallback approval,
-			AgentEventListener listener) {
+			AgentEventListener listener, boolean delegating) {
 		_model = new ScriptedModel(Script.of(List.of(
 			Reply.of(List.<ContentPart> of(new ToolCall("call-1", TOOL, "{\"amount\":500}"))),
 			Reply.of(List.<ContentPart> of(new TextContent("Done."))))));
@@ -97,8 +103,8 @@ public final class WaitingRun implements AutoCloseable {
 			return ToolResult.of("Invoice created.");
 		}).build());
 		tools.freeze();
-		AgentLoop loop = new AgentLoop(new AgentParams("test-model", "You are a test assistant.",
-			AgentParams.DEFAULT_MAX_TURNS, AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), _model, tools);
+		AgentLoop worker = new AgentLoop(params(), _model, tools);
+		AgentLoop loop = delegating ? delegatingTo(worker) : worker;
 		ToolContext context = new ToolContext(approvingSecurity(), approval, TransactionScope.NOOP, _token);
 		AgentEventListener recording = event -> {
 			_events.add(event);
@@ -137,9 +143,46 @@ public final class WaitingRun implements AutoCloseable {
 	 *        Hears every event of the run on its thread; may be <code>null</code>.
 	 */
 	public static WaitingRun start(AgentSession session, ApprovalCallback approval, AgentEventListener listener) {
-		WaitingRun run = new WaitingRun(session, null, approval, listener);
+		WaitingRun run = new WaitingRun(session, null, approval, listener, false);
 		run._thread.start();
 		return run;
+	}
+
+	/**
+	 * Starts a run recorded under the given session whose lead delegates the work synchronously
+	 * ({@link DelegationTool}): the write tool and its approval belong to the delegate, which runs on
+	 * an execution of its own, the child of the execution of the lead.
+	 *
+	 * <p>
+	 * {@link #events()} are the events of the lead; {@link #toolCalls()} counts the calls of the
+	 * delegate.
+	 * </p>
+	 *
+	 * @param approval
+	 *        What the delegate asks for its approval.
+	 */
+	public static WaitingRun startDelegating(AgentSession session, ApprovalCallback approval) {
+		WaitingRun run = new WaitingRun(session, null, approval, null, true);
+		run._thread.start();
+		return run;
+	}
+
+	private static AgentParams params() {
+		return new AgentParams("test-model", "You are a test assistant.", AgentParams.DEFAULT_MAX_TURNS,
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS);
+	}
+
+	/** A lead that hands the work to the given delegate and then answers. */
+	private static AgentLoop delegatingTo(AgentLoop worker) {
+		ScriptedModel lead = new ScriptedModel(Script.of(List.of(
+			Reply.of(List.<ContentPart> of(
+				new ToolCall("call-delegate", DELEGATION, "{\"task\":\"Create the invoice.\"}"))),
+			Reply.of(List.<ContentPart> of(new TextContent("The worker did it."))))));
+		ToolCatalog tools = new ToolCatalog();
+		tools.register(new DelegationTool(DELEGATION, "Creates invoices.", "worker", "lead",
+			(name, security) -> worker));
+		tools.freeze();
+		return new AgentLoop(params(), lead, tools);
 	}
 
 	/**
@@ -154,7 +197,7 @@ public final class WaitingRun implements AutoCloseable {
 	 *        What the run asks for its approval.
 	 */
 	public static WaitingRun startUnobserved(AgentExecution execution, ApprovalCallback approval) {
-		WaitingRun run = new WaitingRun(null, execution, approval, null);
+		WaitingRun run = new WaitingRun(null, execution, approval, null, false);
 		run._thread.start();
 		return run;
 	}
@@ -224,16 +267,24 @@ public final class WaitingRun implements AutoCloseable {
 	 * own, as another request of the application reads it.
 	 */
 	public static boolean isPendingFor(Person responder, String requestId) {
-		CompletableFuture<Boolean> result = new CompletableFuture<>();
+		return pendingIdsFor(responder).contains(requestId);
+	}
+
+	/**
+	 * The ids of the requests stored and pending for the given person, read on a thread of its own,
+	 * as another request of the application reads them.
+	 */
+	public static Set<String> pendingIdsFor(Person responder) {
+		CompletableFuture<Set<String>> result = new CompletableFuture<>();
 		Thread reader = new Thread(() -> {
 			try {
 				ThreadContext.inSystemContext(WaitingRun.class, () -> {
 					HistoryUtils.updateSessionRevision();
-					boolean found = false;
+					Set<String> ids = new HashSet<>();
 					for (InteractionRequest row : AgentExecutionStore.getInstance().pendingInteractionsFor(responder)) {
-						found |= requestId.equals(row.getRequestId());
+						ids.add(row.getRequestId());
 					}
-					result.complete(Boolean.valueOf(found));
+					result.complete(ids);
 				});
 			} catch (Throwable ex) {
 				result.completeExceptionally(ex);
@@ -241,7 +292,7 @@ public final class WaitingRun implements AutoCloseable {
 		}, "WaitingRun-reader");
 		reader.start();
 		try {
-			return result.get(10, TimeUnit.SECONDS).booleanValue();
+			return result.get(10, TimeUnit.SECONDS);
 		} catch (Exception ex) {
 			throw new AssertionError("Could not read the stored requests.", ex);
 		}

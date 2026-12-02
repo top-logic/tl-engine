@@ -162,6 +162,22 @@ public class UserInteractionStore {
 	}
 
 	/**
+	 * Drops a question without completing its future.
+	 *
+	 * <p>
+	 * For the caller of {@link #createRequest(String, String, String, String, String, boolean)} to
+	 * call when it stops waiting, on every path. An answer that reached the wait has removed it
+	 * already ({@link #completeWait(String, String, String)}), so this is a no-op then.
+	 * </p>
+	 *
+	 * @param requestId The ID the question was created under.
+	 */
+	public void discardRequest(String requestId) {
+		_pending.remove(requestId);
+		WAITS.remove(requestId, this);
+	}
+
+	/**
 	 * Resolves a pending interaction request or approval with the given response.
 	 *
 	 * <p>

@@ -29,10 +29,12 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistryBinding;
 import com.top_logic.ai.core.agent.subagent.SubagentResultDelivery;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.RunRecording;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -225,20 +227,28 @@ public class DelegationTool implements Tool {
 			AgentSession parentSession =
 				parentExecution == null || !AgentExecutionStore.Module.INSTANCE.isActive() ? null
 					: AgentExecutionStore.getInstance().sessionOf(parentExecution);
-			RunRecording recording = RunRecording.open(_targetAgentName, parentSession, parentExecution,
-				childContext.executionHandle(), (Supplier<String>) null, childListener);
-
+			// The delegate asks on its own execution: an answer that a person gives on another node is
+			// stored in a request of that execution, and only an observer of it hands the answer to the
+			// wait of this node - as AgentRunner attaches one to each run it starts. Its token is the
+			// token of the lead, so a stop by the marker of either execution stops both.
+			RunRecording recording;
 			AgentResult result;
-			try {
-				// The delegate's conversation is its own and may outgrow its model's window: it
-				// compacts like a chat run instead of ending in an overflow.
-				result = targetLoop.run(conversation, CompactionStrategies.forDefaultModel(), childContext,
-					recording);
-			} catch (RuntimeException e) {
-				recording.fail(e);
-				throw e;
+			try (CancelSignalObserver observer =
+				new CancelSignalObserver(childContext.executionHandle(), childContext.cancellationToken())) {
+				recording = RunRecording.open(_targetAgentName, parentSession, parentExecution,
+					childContext.executionHandle(), (Supplier<String>) null,
+					new CompositeAgentEventListener(childListener, observer));
+				try {
+					// The delegate's conversation is its own and may outgrow its model's window: it
+					// compacts like a chat run instead of ending in an overflow.
+					result = targetLoop.run(conversation, CompactionStrategies.forDefaultModel(), childContext,
+						recording);
+				} catch (RuntimeException e) {
+					recording.fail(e);
+					throw e;
+				}
+				recording.finish(null);
 			}
-			recording.finish(null);
 			String childRunId = recording.runId();
 			// The child's answer is now the parent's to use, and so is what that answer rested on.
 			toolContext.readingList().addAll(childContext.readingList());

@@ -7,6 +7,7 @@ package com.top_logic.ai.core.execution;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import junit.framework.Test;
@@ -189,6 +190,43 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 			assertTrue("The run must go on long before its deadline.", awaitEnd(run, BEFORE_THE_DEADLINE));
 			assertEquals(StopReason.COMPLETE, run.await(SHORT_WAIT).result().stopReason());
 			assertEquals("The approved call must have run.", 1, run.toolCalls());
+		}
+	}
+
+	/**
+	 * A request of a synchronous delegate that a person answered on another node lets the run go on:
+	 * the delegate waits on an execution of its own, and the observer of that execution hands the
+	 * answer to its wait.
+	 */
+	public void testARequestOfADelegateAnsweredOnAnotherNodeLetsTheRunGoOn() throws Exception {
+		AgentSession session = _store.createSession(SessionKind.CHAT, anna, "delegate-answered-elsewhere");
+		Set<String> before = WaitingRun.pendingIdsFor(anna);
+		try (WaitingRun run = WaitingRun.startDelegating(session,
+			WaitingRun.waitingIn(new UserInteractionStore(), LONG_WAIT))) {
+			String requestId = awaitNewRequestFor(anna, before);
+			assertNotNull("Precondition: the delegate asks on its own execution.",
+				WaitingRun.rowById(requestId).getExecution().getParentExecution());
+
+			assertTrue(answerAsAnotherNode(requestId, "APPROVED"));
+
+			assertTrue("The run must go on long before its deadline.", awaitEnd(run, BEFORE_THE_DEADLINE));
+			assertEquals(StopReason.COMPLETE, run.await(SHORT_WAIT).result().stopReason());
+			assertEquals("The approved call of the delegate must have run.", 1, run.toolCalls());
+		}
+	}
+
+	/** The id of a request that is stored for the given person and was not stored before. */
+	private static String awaitNewRequestFor(Person responder, Set<String> before) throws Exception {
+		long deadline = System.currentTimeMillis() + LONG_WAIT.toMillis();
+		while (true) {
+			for (String id : WaitingRun.pendingIdsFor(responder)) {
+				if (!before.contains(id)) {
+					return id;
+				}
+			}
+			assertTrue("No new request was stored for " + responder.getName() + ".",
+				System.currentTimeMillis() < deadline);
+			Thread.sleep(20);
 		}
 	}
 

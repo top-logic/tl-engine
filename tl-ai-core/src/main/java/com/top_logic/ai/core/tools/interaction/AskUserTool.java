@@ -214,7 +214,6 @@ public class AskUserTool {
 			}
 			return answered(interactionId, question, type, response, request.getOwnWords());
 		} catch (TimeoutException e) {
-			UserInteractionStore.completeWait(request.getId(), "timeout", null);
 			// The stored request is the one truth: a reply that it took just before the deadline
 			// counts, also when it reaches this wait only now. The stored reply is the text the model
 			// is told, with the own words of a choice in it.
@@ -243,6 +242,9 @@ public class AskUserTool {
 			return "error: " + ExceptionUtil.reason(e);
 		} finally {
 			cancelHook.close();
+			// No wait outlives the question, whatever ended it: an interrupt or a failure leaves no
+			// waiting entry in the process and no question in the store that nobody waits for.
+			store.discardRequest(request.getId());
 		}
 	}
 

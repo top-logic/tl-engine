@@ -149,6 +149,54 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 		assertEquals("Every month.", row.getResolution());
 	}
 
+	/**
+	 * An interrupt of the asking thread ends the question: no wait stays in the process, and the store
+	 * holds no question that nobody waits for.
+	 */
+	public void testAnInterruptLeavesNoWaitBehind() throws Exception {
+		AgentExecution execution = executionOf(anna);
+		UserInteractionStore store = new UserInteractionStore();
+		CompletableFuture<String> asked = new CompletableFuture<>();
+		Thread asking = askingThread(execution, store, asked);
+		asking.start();
+		String requestId = awaitWait(execution);
+
+		asking.interrupt();
+
+		assertTrue(answerOf(asked), answerOf(asked).startsWith("The user cancelled this request."));
+		assertFalse(UserInteractionStore.isWaiting(requestId));
+		assertFalse(store.hasPending());
+	}
+
+	/**
+	 * A wait that fails ends the question as well: no wait stays in the process, and the store holds
+	 * no question that nobody waits for.
+	 */
+	public void testAFailedWaitLeavesNoWaitBehind() throws Exception {
+		AgentExecution execution = executionOf(anna);
+		UserInteractionStore store = new UserInteractionStore();
+		CompletableFuture<String> asked = new CompletableFuture<>();
+		askingThread(execution, store, asked).start();
+		String requestId = awaitWait(execution);
+
+		store.getPendingRequests().get(0).getFuture().completeExceptionally(new IllegalStateException("Broken."));
+
+		assertTrue(answerOf(asked), answerOf(asked).startsWith("error: "));
+		assertFalse(UserInteractionStore.isWaiting(requestId));
+		assertFalse(store.hasPending());
+	}
+
+	/** The id of the stored question of the given run, once a store of this process waits for it. */
+	private static String awaitWait(AgentExecution execution) throws InterruptedException {
+		String requestId = WaitingRun.awaitRowOf(execution, WAIT).getRequestId();
+		long deadline = System.currentTimeMillis() + WAIT.toMillis();
+		while (!UserInteractionStore.isWaiting(requestId)) {
+			assertTrue("Nothing waits for the question.", System.currentTimeMillis() < deadline);
+			Thread.sleep(10);
+		}
+		return requestId;
+	}
+
 	/** A recorded run in a conversation of the given owner. */
 	private static AgentExecution executionOf(Person owner) {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
@@ -172,16 +220,36 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 	 */
 	private static CompletableFuture<String> startAsking(AgentExecution execution, UserInteractionStore store,
 			String type, String options, boolean multiSelect) {
+		CompletableFuture<String> answer = new CompletableFuture<>();
+		askingThread(execution, store, answer, type, options, multiSelect).start();
+		return answer;
+	}
+
+	/** The thread that asks a free-text question, not started yet. */
+	private static Thread askingThread(AgentExecution execution, UserInteractionStore store,
+			CompletableFuture<String> answer) {
+		return askingThread(execution, store, answer, "text", null, false);
+	}
+
+	/**
+	 * The thread that asks as a tool call of the run does, with the given store bound, not started
+	 * yet; it completes {@code answer} with what the model is told.
+	 */
+	private static Thread askingThread(AgentExecution execution, UserInteractionStore store,
+			CompletableFuture<String> answer, String type, String options, boolean multiSelect) {
 		ToolContext context = new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE);
 		context.executionHandle().set(execution);
 		AskUserTool tool = new AskUserTool(() -> WAIT);
-		CompletableFuture<String> answer = new CompletableFuture<>();
 		Thread asking = new Thread(() -> {
 			try {
 				ThreadContext.inSystemContext(TestAskUserStoredRequest.class, () -> {
 					try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
-						answer.complete(tool.askUser("How often?", "Schedule", type, options,
-							Boolean.valueOf(multiSelect), context));
+						String told = tool.askUser("How often?", "Schedule", type, options,
+							Boolean.valueOf(multiSelect), context);
+						// askUser keeps an interrupt set; it is cleared before the interaction of this
+						// thread ends, because an interrupt during database work closes the database.
+						Thread.interrupted();
+						answer.complete(told);
 					}
 				});
 			} catch (Throwable ex) {
@@ -189,8 +257,7 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 			}
 		}, "TestAskUserStoredRequest-agent");
 		asking.setDaemon(true);
-		asking.start();
-		return answer;
+		return asking;
 	}
 
 	/** What the model is told, once the question ended. */

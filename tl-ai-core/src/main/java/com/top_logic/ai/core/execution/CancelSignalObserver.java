@@ -63,9 +63,10 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
  * </p>
  *
  * <p>
- * {@link AgentRunner} attaches one observer to each run it starts, and
- * {@code com.top_logic.ai.chat.backend.BackendRun} one to each chat run of an external backend.
- * Both close it with the run.
+ * {@link AgentRunner} attaches one observer to each run it starts,
+ * {@link com.top_logic.ai.core.tools.interaction.DelegationTool} one to the execution of each
+ * synchronous delegate, and {@code com.top_logic.ai.chat.backend.BackendRun} one to each chat run of
+ * an external backend. Each closes it with the run.
  * </p>
  */
 public final class CancelSignalObserver implements AgentEventListener, AutoCloseable {

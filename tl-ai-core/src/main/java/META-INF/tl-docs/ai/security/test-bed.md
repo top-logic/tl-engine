@@ -1,5 +1,5 @@
 ---
-description: Read before verifying agent security by hand or adding a case to the security test bed of tl-ai-demo (secdemo.config.xml, the pm model, SecDemoSetup) - enabling and resetting the fixture, the personas anna, ben, cara and dora, the four harness scripts (probe, fire, collect, reset) for the script console, the scenario tables per layer (tool access T1-T10, read filtering D1-D11, capability notices C1-C8, background allowlist A1-A9, model choice in TL-Script M1, object tools, stored agents of a project S1-S6, closed doors P1-P3) and the SecDemo*Test classes asserting each.
+description: Read before verifying agent security by hand or adding a case to the security test bed of tl-ai-demo (secdemo.config.xml, the pm model, SecDemoSetup) - enabling and resetting the fixture, the personas anna, ben, cara and dora, the four harness scripts (probe, fire, collect, reset) for the script console, the scenario tables per layer (tool access T1-T10, read filtering D1-D11, what a run reads R1-R7 (the SecurityContextFactory of the fixture, SecDemoAgentReadFactory, and the operation AgentRead), capability notices C1-C8, background allowlist A1-A9, model choice in TL-Script M1, object tools, stored agents of a project S1-S6, closed doors P1-P3) and the SecDemo*Test classes asserting each.
 order: 6
 ---
 
@@ -13,10 +13,10 @@ order: 6
 |---|---|
 | model | module `pm`: `pm:Project {name, partners, tickets, agents, skills}`, `pm:Ticket {title, body, related}`, and the stored agents and skills of a project `pm:ProjectAgent`, `pm:ProjectSkill` (specializations of `tl.ai.core:Agent` and `tl.ai.core:Skill`) (`WEB-INF/model/pm.model.xml`) |
 | seed data | two projects (Alpha, Beta), three tickets |
-| roles | `projectPartner`, `ticketReader` - both appear in both grant tables |
-| rules | four declarative role rules and one security-parent rule; nothing assigned from Java |
+| roles | `projectPartner`, `ticketReader` - both appear in both grant tables; `agentReader`, which grants only the operation `AgentRead` ([what a run reads](#what-a-run-reads)) |
+| rules | five declarative role rules and one security-parent rule; nothing assigned from Java |
 | accounts | `anna`, `ben`, `cara`, `dora`, password `Sec-Demo-1` |
-| tools | the TL-Script tools `secdemo-reporting.countTickets`, `secdemo-reporting.countVisibleTickets`, `secdemo-editing.addTicket`, `secdemo-unclassified.countTicketsUnclassified`; the Java tools `secdemo-projects.listProjects` and `listProjectsUndeclared` ([declared types](doc:ai/security/declared-types)) |
+| tools | the TL-Script tools `secdemo-reporting.countTickets`, `secdemo-reporting.countVisibleTickets`, `secdemo-reporting.ticketTitle`, `secdemo-editing.addTicket`, `secdemo-unclassified.countTicketsUnclassified`; the Java tools `secdemo-projects.listProjects` and `listProjectsUndeclared` ([declared types](doc:ai/security/declared-types)) |
 | visible UI | the chat tab and *Administration → Development → Script console*, the same for every persona |
 | baseline | an explicit, empty `<baseline/>`: without the element the shipped read-only default (`model.read`, `data.read`) would apply and make the L1 refusals unobservable |
 | `use-default-security-parent` | not configured, so the engine default `false` applies |
@@ -60,8 +60,8 @@ To turn it off, comment the line out again **and delete `tl-ai-demo/tmp/h2.mv.db
 | Login | Roles, and where | Tool capabilities | Here to demonstrate |
 |---|---|---|---|
 | `anna` | `projectPartner` on the root (tier) and on Alpha (scope) | `model.read`, `data.read`, `data.write`, `script` | tier and scope as two assignments: write tools everywhere, one project to use them on |
-| `ben` | `ticketReader` on the root and on every ticket | `model.read`, `data.read`, `script` | the rows L1 decides: a ticket creation refused for want of `data.write` |
-| `cara` | both roles - `projectPartner` on the root and on Beta, `ticketReader` on the root and every ticket | the union | roles add up, and reading is not writing |
+| `ben` | `ticketReader` on the root and on every ticket, `agentReader` on every ticket | `model.read`, `data.read`, `script` | the rows L1 decides: a ticket creation refused for want of `data.write`; his runs read every ticket |
+| `cara` | both roles - `projectPartner` on the root and on Beta, `ticketReader` on the root and every ticket | the union | roles add up, and reading is not writing; a run reads less than its account: her runs read only the tickets of Beta |
 | `dora` | `projectPartner` on the root only | as `anna` | the failure mode: write tools and nothing to write; reads come back empty rather than denied |
 | `root` | administrator | bypasses every layer | the baseline, nothing else |
 
@@ -151,6 +151,22 @@ This is user experience, not a control: why the agent can say "you lack `workspa
 | C8 | an agent says what it carries | any | "Which tools do you have, and which of them can I not use?" | answer `listTools` - implicitly granted (`introspection`), so it reaches every persona although the baseline is empty - with every skill marked `[loaded]` / `[loadable]` / `[withheld]` and the capability behind each withheld one | name the five capabilities behind what it cannot |
 
 `listTools` answers only this agent's catalog; whether the application has a tool of some name is a separate question, answered by `TL_agenticAuthoring`, which these personas cannot load. `SecDemoCapabilityNoticeTest`, `SecDemoSkillAbsenceTest`, `SecDemoListToolsTest` and `SecDemoSchemaFilterTest` assert the guarantees without a model, including that a denied tool's schema never reaches the provider request ([capability notices](doc:ai/security/capability-notices)).
+
+### What a run reads
+
+A run can read less than its account. The fixture configures a `SecurityContextFactory` on `AgentRuntimeService`, `SecDemoAgentReadFactory`, built as the recipe of [restricting what a run reads](doc:ai/security/data-authorization#restricting-what-a-run-reads): `pm:Ticket` declares the operation `AgentRead` and grants it to `projectPartner` and `agentReader`, and a run reads a ticket only if its account may perform `AgentRead` on it. The role rule `secdemo.type-agentReader` puts `agentReader` on every ticket for the members of the group `agentReaders`. Ben is a member, Cara is not. So Cara reads every ticket herself, as a ticket reader, and her runs read only the tickets of Beta, where she is a partner. Ben's runs read every ticket, which keeps the rows above unchanged. Every row is the pair Cara / Ben with a ticket of Alpha.
+
+| # | Read path | Persona | Do this | You should see |
+|---|---|---|---|---|
+| R1 | the MCP resource of an object | `cara`, then `ben` | an MCP client with a token of the persona reads `toplogic://instance/<an Alpha ticket's TID>` (the endpoint switched on, [the MCP endpoint](doc:ai/security/mcp-endpoint)) | Cara: `Object with TID '...' not found`; Ben: the ticket |
+| R2 | the MCP listing of a type | `cara`, then `ben` | the same client reads `toplogic://model/modules/pm/types/Ticket/instances` | Cara `"totalCount": 1`; Ben `"totalCount": 3` |
+| R3 | a configured MCP resource | `cara`, then `ben` | the same client reads `secdemo://tickets` (`<dynamic-resources>` of the fixture: ``all(`pm:Ticket`)``) | Cara: one content, the ticket of Beta; Ben: three |
+| R4 | `aiIndexSearch`, `aiIndexSimilar` in a run | `cara` | ``aiCallTool("model-query.query", {"expression": "aiIndexSearch(\"release branch\").map(t -> $t.get(`pm:Ticket#title`))"})``, then the expression alone in the console | `[]` in the run; `["Alpha: cut the release branch"]` outside a run, as before. Needs the AI index of the demo (`ai-index.config.xml`), which indexes the tickets while the aspect is on |
+| R5 | `vectorIndexSearch` in a run | test | `SecDemoRunReadTest.testAHitOfTheVectorIndexIsFilteredWithTheRun` | the hit of an Alpha ticket is dropped in Cara's run and kept outside a run; the fixture ships no vector index |
+| R6 | an object argument of a script tool | `cara`, then `ben` | `aiCallTool("secdemo-reporting.ticketTitle", {"ticket": "<an Alpha ticket's TID>"})` | Cara: `Nothing was run: the arguments do not fit.` and `not found`; Ben: the title |
+| R7 | the limit: TL-Script computes with the rights of the account | `cara` | ``aiCallTool("model-query.query", {"expression": "all(`pm:Ticket`).map(t -> $t.get(`pm:Ticket#title`))"})`` | all three titles: the script reads with Cara's rights, and the factory sees only the result, which holds texts and no ticket |
+
+R7 is the boundary of the mechanism, not a finding of this fixture: an application that restricts what a run reads also denies the tools that compute with TL-Script ([the limit](doc:ai/security/data-authorization#the-limit-of-the-factory)). The fixture keeps them, because the harness needs `script` and the rows above need `query`.
 
 ### Unattended runs - the background allowlist
 
@@ -242,6 +258,7 @@ mvn -B test -DskipTests=false -pl tl-ai-demo -Dtest='com.top_logic.ai.demo.SecDe
 | `SecDemoSkillAbsenceTest` | C1, C4-C6 | `SecDemoMcpEndpointTest` | P1 |
 | `SecDemoListToolsTest` | C3, C4, C8 | `SecDemoModelSecurityTest` | the worked example, persona by persona |
 | `SecDemoVectorIndexTest` | the vector index | `SecDemoA2ARunTest` (package `com.top_logic.ai.a2a.server`) | A6-A9 |
+| `SecDemoRunReadTest` | R1-R3, R5, R6 | | |
 | `SecDemoScriptModelAccessTest` | M1 | `SecDemoRunHandleTest` | P3 |
 
 `SecDemoStoredAgentAccessTest` (S1-S6, and the authoring tools under the model rights), `SecDemoSpawnFilterTest` (a spawn is decided per child context), `SecDemoDeclaredTypesTest` (a tool declaring `pm:Project` refuses a persona without read access before it runs), `SecDemoInfrastructureAgentTest` (an agent the application runs for a user, such as the prompt improver, cannot be run as a chat persona, whatever `<agent-access>` says), `SecDemoHarnessScriptsTest` (the harness compiles) and the tests of the [policy editor](doc:ai/security/tool-access-editor) (`SecDemoEffectiveAccessTest`, `SecDemoPolicyEditorTest`, `SecDemoApplyPolicyGuardTest`, `SecDemoToolDescriptionTest`, `SecDemoGermanTerminologyTest`) run in the same suite because they need the booted fixture. The unit-level counterparts in `tl-ai-core` use hand-built policies: `TestRoleToolAccess`, `TestToolAuthorization`, `TestAiToolAccessService`, `TestAgentCapabilities`, `TestDelegateFilter`, `TestSpawnFilter`, `TestDetachedSubagentCeiling`, `TestSkillTool`, `TestSkillAbsenceReason`, `TestTopLogicSecurityContext`, `TestReadFilter`.

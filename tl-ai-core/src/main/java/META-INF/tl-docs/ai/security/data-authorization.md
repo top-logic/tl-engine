@@ -1,5 +1,5 @@
 ---
-description: Read before writing a tool that reads or discloses model objects, or when an agent sees too much or nothing - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (filterSecurity), which tools disclose what, and how tool RBAC on the security root and per-object rights combine.
+description: Read before writing a tool that reads or discloses model objects, when an agent sees too much or nothing, or when an agent run is to read less than its account - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (filterSecurity), which tools disclose what, restricting what a run reads (an operation in <security-config>, a SecurityContextFactory that narrows modelSecurity() with canPerform, the script tools denied, RunSecurityBinding.modelSecurity() for aiIndexSearch, aiIndexSimilar, vectorIndexSearch and AgentObjectFormat, the MCP resources) and its limit (TL-Script in a tool computes with the rights of the account), and how tool RBAC on the security root and per-object rights combine.
 order: 30
 ---
 
@@ -108,13 +108,89 @@ The cheat sheet of the query language (`QueryLanguage`, which a failing query is
 | `InstanceBrowserTool.listInstances` | Filters the instance list through `readable(...)` **before** the count is taken and before the page is cut, so `totalCount` is the number of instances the user may see. An unfiltered `totalCount` leaks cardinality; a page cut before the filter leaks it through short pages. |
 | `InstanceBrowserTool.getInstance` | Resolves the TID through the read check, then serializes only the attributes `canRead(obj, attr)` allows. The container is another object's identity and is disclosed only when that object is readable too. |
 | `QueryTool.query`, `ChangeDataTool.changeData` | The result is disclosed through `ReadFilter`: an unreadable object is left out, so a script whose whole result is one hidden object reports `null`. `changeData`'s report of what changed names an attribute the principal may not read without its values, and an object it may not read without its label. Inside TL-Script the engine enforces the model access rights itself; `changeData` and its dry run refuse a system context. |
-| `ScriptToolExecutor` (every TL-Script tool) | The result is disclosed as JSON through `ReadFilter.markedJson(...)`, every object in it as its identity. Object *arguments* are read-checked when the arguments are bound to the declared parameters (`DeclaredParameters`, `AgentObjectFormat`), so a script body cannot be handed an object the principal may not read. |
+| `ScriptToolExecutor` (every TL-Script tool) | The result is disclosed as JSON through `ReadFilter.markedJson(...)`, every object in it as its identity. Object *arguments* are read-checked with the model access of the run when the arguments are bound to the declared parameters (`DeclaredParameters`, `AgentObjectFormat`), so a script body cannot be handed an object the run may not read. |
 | `ViewDocumentTool.viewDocument` | Uses the resolver's check, so "no such object" and "not yours" are one answer. |
 | `VectorIndexSearchTool`, `index.search` | Filtered per hit at query time, see [result filtering](doc:ai/security/result-filtering#the-vector-index). |
-| The MCP resources `InstanceResource`, `TypeInstancesResource`, `<dynamic-resources>` | Read as the authenticated account and disclosed through the same filter: "not found" for an unreadable object, unreadable attributes left out, listings filtered before they are counted and paginated. |
+| The MCP resources `InstanceResource`, `TypeInstancesResource`, `<dynamic-resources>` | Read with the model access of the request - the security context that the tools of the endpoint get - and disclosed through the same filter: "not found" for an unreadable object, unreadable attributes left out, listings filtered before they are counted and paginated. |
+| The TL-Script functions `aiIndexSearch`, `aiIndexSimilar`, `vectorIndexSearch` | In a run, they return only what the run may read (`RunSecurityBinding.modelSecurity()`); outside a run, what the account may read. |
 | `ModelSearchTool.searchModel`, `ModelBrowserTool.listModules` / `listTypes` / `listTypeParts` / `listClassifiers`, `TypeAnalysisTool.*`, the MCP model-metadata resources | Disclose model *structure* - types, attributes, labels - not business data, so the read filter has nothing to filter. `outlineModel`, which hands over the whole model in one call, is bounded by `accessibleTypes(READ)` ([the model digest](doc:ai/security/result-filtering#the-model-digest)); these tools enumerate the same information a type at a time and are not bounded by it. |
 | `ModelEditorTool.*`, `ModelAnnotationEditorTool.*` | Structural: gated by the `model.structure` group at L1, which is their only check - they ask no per-object model right. |
 | `McpTool` (remote tools), `ScriptToolExecutor` | Declare no group, so they are denied until an administrator classifies them in `<tool-groups>`. |
+
+## Restricting what a run reads
+
+A run reads with the `modelSecurity()` of its `SecurityContext`. The shipped factory gives it the model access rights of the account. An application can make it narrower: a person reads every ticket, and an agent that acts for this person reads only some of them. The `SecurityContextFactory` on `AgentRuntimeService` ([approval decided from the call](doc:ai/security/administration#approval-decided-from-the-call)) builds the context of each run, and every read path of the AI modules reads with its model access:
+
+| Read path | Where it gets the model access of the run |
+|---|---|
+| a tool | `ReadFilter.of(context)`, `context.modelSecurity()` |
+| an object argument of a script tool or a page command (`AgentObjectFormat`) | the rights that the tool binds for the read; without them, `RunSecurityBinding.modelSecurity()` |
+| the MCP resources `toplogic://instance/{tid}`, `toplogic://model/.../instances` and `<dynamic-resources>` | the security context that the tools of the endpoint get for the request (`ToolContext.forBackgroundRun`) |
+| `aiIndexSearch`, `aiIndexSimilar`, `vectorIndexSearch` | in a run, the context that the engine binds to the thread of the run (`RunSecurityBinding.modelSecurity()`); outside a run, for example in a view, the rights of the account, as before |
+| the subject of a run | `RunSecurity.contextFor` checks Read with the context the factory returns |
+
+With the shipped factory, each of them reads exactly what the account may read.
+
+### The recipe
+
+1. **An operation.** Declare an operation of the application on the types whose objects a run reads only with it, and grant it to the roles whose runs may read them. An operation is a command group of `CommandGroupRegistry` with the labels `commandGroup.<Name>` and `commandGroup.<Name>.tooltip` ([operations](doc:access-configuration#operations-which-operations-apply-to-a-type)). A type that does not declare it stays as it is.
+
+   ```xml
+   <config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+       <instance class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+           <group name="AgentRead" type="read"/>
+       </instance>
+   </config>
+   <config service-class="com.top_logic.model.security.SecurityConfigurationService">
+       <instance>
+           <security-config>
+               <class name="pm:Ticket">
+                   <operations>
+                       <operation name="AgentRead"/>
+                   </operations>
+                   <grant operation="AgentRead" roles="projectPartner, agentReader"/>
+               </class>
+           </security-config>
+       </instance>
+   </config>
+   ```
+
+2. **A factory that narrows `modelSecurity()` with `canPerform`.** Build the shipped context, and wrap its model access: an object of a type that declares the operation is read, changed and deleted only if the account may also perform the operation on it.
+
+   ```java
+   @Override
+   public SecurityContext createSecurityContext(RunPrincipal run) {
+       return new AgentReadContext(DefaultSecurityContextFactory.defaultContext(run), agentRead);
+   }
+
+   // AgentReadContext extends SecurityContextProxy: modelSecurity() answers the restricted access,
+   // copy(SecurityContext) wraps the narrowed delegate again, so that the restriction survives
+   // withBackgroundCeiling(). The restricted access asks in canRead, canWrite, canDelete,
+   // canPerform and filterReadable, after the account's own answer:
+   boolean reaches(TLObject obj) {
+       return !ModelAccessRights.getInstance().getObjectOperations(obj).appliesTo(_operation)
+           || _account.canPerform(obj, _operation);
+   }
+   ```
+
+   Configure it with `<security-context class="..."/>` on `AgentRuntimeService`. `SecDemoAgentReadFactory` of `tl-ai-demo` is the complete class ([the test bed](doc:ai/security/test-bed#what-a-run-reads)).
+
+3. **The script tools denied.** Deny the tools that compute with TL-Script to the roles whose runs read less than the account, see the limit below:
+
+   ```xml
+   <role name="ticketReader">
+       <denies>
+           <deny group="script"/>
+           <deny tools="model-query.query"/>
+       </denies>
+   </role>
+   ```
+
+   A script tool of the application whose script reads a restricted type belongs in the same `<deny>`.
+
+### The limit of the factory
+
+TL-Script in a tool - `query`, `changeData`, a script tool of the application, the script of a `<dynamic-resources>` entry - computes with the rights of the account: `all(...)`, references and attribute values deliver what the account may read. The factory sees only the result. The read filter removes from the result each object that the run may not read, but a value computed from such an object - a title, a count, a label - is a text or a number by then. In the test bed, ``all(`pm:Ticket`).map(t -> $t.get(`pm:Ticket#title`))`` in a run of Cara answers the titles of the tickets of Alpha, which her run may not read (row R7). Step 3 is therefore part of the recipe: the factory restricts what a run reads, not what a script of the run computes.
 
 ## How the two layers combine
 

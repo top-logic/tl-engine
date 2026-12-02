@@ -79,10 +79,12 @@ public final class RunSecurityBinding {
 	 * <p>
 	 * For code that reads the model for a run and gets no tool context, for example a TL-Script
 	 * function such as {@code aiIndexSearch}. In a run, it is the {@link SecurityContext#modelSecurity()
-	 * model access} of the run, which the {@code SecurityContextFactory} of the application can make
-	 * narrower than the rights of the account. Outside a run, it is the rights of the account of the
-	 * current thread, as for every other script of that account. A tool reads with
-	 * {@code ReadFilter.of(context)} instead, which names the same rights.
+	 * model access} of the run, which the {@link com.top_logic.ai.core.security.SecurityContextFactory}
+	 * of the application can make narrower than the rights of the account. Outside a run, it is the
+	 * rights of the account of the current thread, as for every other script of that account. A tool
+	 * reads with
+	 * {@link com.top_logic.ai.core.security.ReadFilter#of(com.top_logic.ai.tool.api.ToolExecutionContext)}
+	 * instead, which names the same rights.
 	 * </p>
 	 *
 	 * @return The model access; never <code>null</code>.

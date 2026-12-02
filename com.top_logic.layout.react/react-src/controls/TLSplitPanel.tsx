@@ -141,8 +141,9 @@ function resized(children: ChildDescriptor[], pixels: number[]): ChildDescriptor
  * exactly that height, and scrolls what does not fit into it.
  *
  * A horizontal split panel whose own width is less than its open panes need side by side (their minimum sizes and the
- * handles between them) stacks its panes (`data-tl-state~="stacked"`): each pane spans the full width and is as high as
- * its content, the split panel scrolls vertically, and there are no handles. A collapsed pane stays collapsed. The
+ * handles between them) stacks its panes (`data-tl-state~="stacked"`): each pane spans the full width, the split panel
+ * scrolls vertically from pane to pane, and there are no handles. A pane whose content fills (tl-fill) is exactly as
+ * high as the visible area of the split panel, any other pane as high as its content. A collapsed pane stays collapsed. The
  * sizes of the panes stay as they are: the panes get them back as soon as the room suffices again.
  */
 const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
@@ -202,8 +203,9 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
 
   const computeChildStyle = (child: ChildDescriptor): React.CSSProperties => {
     if (stacked) {
-      // Full width (the stretch of the column) and the height of the content.
-      return { overflow: child.scrolling || 'auto', flex: '0 0 auto' };
+      // The height comes from the design system (split.css): the visible height of the split panel for a pane with
+      // filling content, the height of the content otherwise.
+      return { overflow: child.scrolling || 'auto' };
     }
     const style: React.CSSProperties = {
       overflow: child.scrolling || 'auto',

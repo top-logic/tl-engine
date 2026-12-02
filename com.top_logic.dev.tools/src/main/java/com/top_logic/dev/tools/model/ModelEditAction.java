@@ -44,8 +44,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * {@link ViewAction} that mutates the application model from the model editor: creates a module,
- * type (class or enumeration) or attribute, adds or removes a generalization of a class, or deletes a
- * model part or generalization link.
+ * type (class or enumeration) or attribute, adds or removes a generalization of a class, stores the
+ * label and description of a model part, or deletes a model part or generalization link.
  *
  * <p>
  * The mutating operations create their result through the {@link TLModelUtil} primitives and return
@@ -53,14 +53,15 @@ import com.top_logic.util.model.ModelService;
  * editor's selection channel. The created element's name and label (and, for an attribute, its value
  * type and cardinality) come from the transient object the action processes (the result of an
  * enclosing {@code <store-form-state>} in the dialog form); the container to create the element in
- * comes from the configured {@link Config#getContainer() container channel}. All operations must run
- * inside a transaction (wrap the action in {@code <with-transaction>}).
+ * comes from the configured {@link Config#getContainer() container channel}. All operations changing
+ * the model must run inside a transaction (wrap the action in {@code <with-transaction>}).
  * </p>
  *
  * <p>
  * The label of a created part is stored in the application resources, as the model editor of the
  * classic UI does. A label left empty stores the label derived from the name, as does the opposite
- * reference created with a new reference.
+ * reference created with a new reference. {@link Mode#UPDATE_I18N} stores the label and description
+ * edited for an existing part there.
  * </p>
  *
  * @see TLMetaModelUtil#saveI18NForPart(TLNamedPart, Internationalized, ResourceTransaction)
@@ -144,6 +145,19 @@ public class ModelEditAction implements ViewAction {
 		REMOVE_GENERALIZATION,
 
 		/**
+		 * Store the label and description passed as the action input (an {@link Internationalized},
+		 * e.g. the working copy of a {@code <config-form>} over the texts read by
+		 * {@link ModelPartFunctions}) in the application resources as those of the container model
+		 * part.
+		 *
+		 * <p>
+		 * The result is the container part. The resources are not part of the knowledge base, so
+		 * this operation needs no transaction.
+		 * </p>
+		 */
+		UPDATE_I18N,
+
+		/**
 		 * Delete the model part passed as the action input, or remove the generalization link a
 		 * {@code tl.devtools:Generalization} input stands for.
 		 *
@@ -188,8 +202,9 @@ public class ModelEditAction implements ViewAction {
 		 * Name of the channel holding the container the new element is created in: the target module for
 		 * {@link Mode#CREATE_TYPE}, the owner type (or one of its parts) for
 		 * {@link Mode#CREATE_ATTRIBUTE}, the enumeration for {@link Mode#CREATE_CLASSIFIER}, the
-		 * specialized class for {@link Mode#ADD_GENERALIZATION} and {@link Mode#REMOVE_GENERALIZATION}.
-		 * Unused by {@link Mode#CREATE_MODULE} and {@link Mode#DELETE}.
+		 * specialized class for {@link Mode#ADD_GENERALIZATION} and {@link Mode#REMOVE_GENERALIZATION},
+		 * the model part whose texts are stored for {@link Mode#UPDATE_I18N}. Unused by
+		 * {@link Mode#CREATE_MODULE} and {@link Mode#DELETE}.
 		 */
 		@Name(CONTAINER)
 		@Nullable
@@ -224,6 +239,8 @@ public class ModelEditAction implements ViewAction {
 				return addGeneralization(context, input);
 			case REMOVE_GENERALIZATION:
 				return removeGeneralization(context, input);
+			case UPDATE_I18N:
+				return updateI18N(context, input);
 			case DELETE:
 				return delete(input);
 		}
@@ -512,11 +529,33 @@ public class ModelEditAction implements ViewAction {
 	private static <T extends TLNamedPart> T withLabel(T part, ResKey label) {
 		Internationalized i18n = TypedConfiguration.newConfigItem(Internationalized.class);
 		i18n.setLabel(label);
+		return withI18N(part, i18n);
+	}
+
+	/**
+	 * Stores the given label and description of the given part in the application resources.
+	 *
+	 * @return The given part.
+	 */
+	private static <T extends TLNamedPart> T withI18N(T part, Internationalized i18n) {
 		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
 			TLMetaModelUtil.saveI18NForPart(part, i18n, tx);
 			tx.commit();
 		}
 		return part;
+	}
+
+	/**
+	 * Stores the label and description given as input for the container model part.
+	 */
+	private TLNamedPart updateI18N(ReactContext context, Object input) {
+		if (!(container(context) instanceof TLNamedPart part)) {
+			throw new TopLogicException(I18NConstants.ERROR_NO_TARGET);
+		}
+		if (!(input instanceof Internationalized i18n)) {
+			throw new IllegalArgumentException("Expected the label and description of a model part, got: " + input);
+		}
+		return withI18N(part, i18n);
 	}
 
 	/**

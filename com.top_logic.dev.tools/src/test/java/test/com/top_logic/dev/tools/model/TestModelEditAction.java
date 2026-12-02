@@ -14,6 +14,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.base.config.i18n.Internationalized;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -27,7 +28,9 @@ import com.top_logic.dev.tools.model.I18NConstants;
 import com.top_logic.dev.tools.model.LabelFromNameListener;
 import com.top_logic.dev.tools.model.ModelEditAction;
 import com.top_logic.dev.tools.model.ModelEditAction.Mode;
+import com.top_logic.dev.tools.model.ModelPartFunctions;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -40,6 +43,7 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLNamedPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLReference;
@@ -61,7 +65,8 @@ import com.top_logic.util.model.ModelService;
 /**
  * Test of {@link ModelEditAction} creating references of a given kind with an opposite reference,
  * adding and removing generalizations of a class (also by deleting a generalization link),
- * deleting model parts, storing the label of a created model part, and of the visibility of the
+ * deleting model parts, storing the label of a created model part, reading and storing the label
+ * and description of an existing model part, and of the visibility of the
  * reference kind and opposite fields and the label following the name in the dialogs.
  */
 @SuppressWarnings("javadoc")
@@ -98,6 +103,12 @@ public class TestModelEditAction extends TestCase {
 
 	/** The German label entered in a dialog. */
 	private static final String EXAMPLE_DE = "Beispiel";
+
+	/** The English description entered in the detail panel. */
+	private static final String DESCRIPTION_EN = "<p>An example.</p>";
+
+	/** The German description entered in the detail panel. */
+	private static final String DESCRIPTION_DE = "<p>Ein Beispiel.</p>";
 
 	private static final String GENERALIZATION = "generalization";
 
@@ -365,6 +376,54 @@ public class TestModelEditAction extends TestCase {
 	}
 
 	/**
+	 * The texts shown in the detail panel of each kind of model part are those stored for it, and
+	 * an edited copy is stored as its label and description.
+	 */
+	public void testUpdateI18N() {
+		inTestModule((owner, target, enumeration) -> {
+			TLModule module = owner.getModule();
+			TLProperty property = TLModelUtil.addProperty(owner, "prop", TLModelUtil.findType("tl.core:String"));
+			TLReference reference = createReference(owner, target, KIND_NORMAL, null);
+			TLClassifier classifier = TLModelUtil.addClassifier(enumeration, "first");
+			for (TLNamedPart part : List.of(module, owner, enumeration, property, reference, classifier)) {
+				Internationalized i18n = ModelPartFunctions.i18n(part);
+				i18n.setLabel(example());
+				i18n.setDescription(new DefaultHtmlResKey(description()));
+
+				assertSame(part, execute(Mode.UPDATE_I18N, part, i18n));
+				assertLabel(part, EXAMPLE_EN, EXAMPLE_DE);
+				assertDescription(part, DESCRIPTION_EN, DESCRIPTION_DE);
+
+				Internationalized reloaded = ModelPartFunctions.i18n(part);
+				assertTranslations(part.getName(), reloaded.getLabel(), EXAMPLE_EN, EXAMPLE_DE);
+				assertTranslations(part.getName(), ((DefaultHtmlResKey) reloaded.getDescription()).content(),
+					DESCRIPTION_EN, DESCRIPTION_DE);
+
+				// Clearing the description removes it from the resources.
+				reloaded.setDescription(new DefaultHtmlResKey(emptyLabel()));
+				execute(Mode.UPDATE_I18N, part, reloaded);
+				assertDescription(part, null, null);
+				assertLabel(part, EXAMPLE_EN, EXAMPLE_DE);
+			}
+		});
+	}
+
+	/**
+	 * The texts of a part read for its detail panel are the stored ones in each language, without
+	 * the label derived from the name in a language without a text.
+	 */
+	public void testLoadI18NWithoutFallback() {
+		inTestModule((owner, target, enumeration) -> {
+			TLType type = (TLType) execute(Mode.CREATE_TYPE, owner.getModule(),
+				input(NEW_TYPE, "PartlyLabelled", ResKey.builder().add(Locale.GERMAN, EXAMPLE_DE).build()));
+			Internationalized i18n = ModelPartFunctions.i18n(type);
+			assertTranslations(type.getName(), i18n.getLabel(), null, EXAMPLE_DE);
+			assertTranslations(type.getName(), ((DefaultHtmlResKey) i18n.getDescription()).content(), null, null);
+			assertNull("Not a model part.", ModelPartFunctions.i18n("no part"));
+		});
+	}
+
+	/**
 	 * The label of each dialog follows the entered name until another label is entered, see
 	 * {@link LabelFromNameListener}.
 	 */
@@ -413,6 +472,19 @@ public class TestModelEditAction extends TestCase {
 	}
 
 	/**
+	 * Asserts the texts stored in the application resources for the description of the given
+	 * part.
+	 */
+	private static void assertDescription(TLModelPart part, String en, String de) {
+		assertTranslations(part.toString(), labelKey(part).tooltip(), en, de);
+	}
+
+	private static void assertTranslations(String message, ResKey key, String en, String de) {
+		assertEquals(message, en, ResKeyUtil.translateWithoutFallback(Locale.ENGLISH, key));
+		assertEquals(message, de, ResKeyUtil.translateWithoutFallback(Locale.GERMAN, key));
+	}
+
+	/**
 	 * Asserts the texts stored in the application resources for the label of the given part.
 	 */
 	private static void assertLabel(TLModelPart part, String en, String de) {
@@ -437,6 +509,11 @@ public class TestModelEditAction extends TestCase {
 	/** The label entered in a dialog in English and German. */
 	private static ResKey example() {
 		return ResKey.builder().add(Locale.ENGLISH, EXAMPLE_EN).add(Locale.GERMAN, EXAMPLE_DE).build();
+	}
+
+	/** The description entered in English and German. */
+	private static ResKey description() {
+		return ResKey.builder().add(Locale.ENGLISH, DESCRIPTION_EN).add(Locale.GERMAN, DESCRIPTION_DE).build();
 	}
 
 	/** A label field the user cleared. */

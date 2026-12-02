@@ -9,10 +9,13 @@
 	which tools they may use come from the role "eventReporter", which it holds through the group
 	"eventReporters".
 
-	  * The role reads the event data that the tasks summarise: events, their sessions, rooms, venues,
-	    registrations, speakers, sponsorships and invoices, and the contacts that these name. Each type
-	    gets the role from the group through a type rule, because a role on the security root reaches
-	    no object.
+	  * The role reads the event data that the tasks summarise: events, venues, registrations,
+	    sponsorships and invoices, and the contacts that these name. Each of these types gets the role
+	    from the group through a type rule, because a role on the security root reaches no object.
+	    The sessions with their speaker assignments, the rooms and the invoice lines are read through
+	    their container, as for every other account: they have it as access parent, the default of a
+	    composition part (demo.events.security.config.xml). They get no rule: a rule on a composition
+	    part switches this default off, and then only the roles of the rule reach the part.
 	  * The same role on the security root gives the tools that the tasks use: model.read and data.read.
 	    The default demo grants them to every account anyway; the security test bed grants nothing to
 	    everyone, so the role names them.
@@ -71,24 +74,6 @@
 								<group-with-name name="eventReporters"/>
 							</path>
 						</rule>
-						<rule id="demo.type-eventReporter-Session"
-							meta-element="demo.events:Session"
-							role="eventReporter"
-							type="reference"
-						>
-							<path>
-								<group-with-name name="eventReporters"/>
-							</path>
-						</rule>
-						<rule id="demo.type-eventReporter-Room"
-							meta-element="demo.events:Room"
-							role="eventReporter"
-							type="reference"
-						>
-							<path>
-								<group-with-name name="eventReporters"/>
-							</path>
-						</rule>
 						<rule id="demo.type-eventReporter-Venue"
 							meta-element="demo.events:Venue"
 							role="eventReporter"
@@ -107,15 +92,6 @@
 								<group-with-name name="eventReporters"/>
 							</path>
 						</rule>
-						<rule id="demo.type-eventReporter-SpeakerAssignment"
-							meta-element="demo.events:SpeakerAssignment"
-							role="eventReporter"
-							type="reference"
-						>
-							<path>
-								<group-with-name name="eventReporters"/>
-							</path>
-						</rule>
 						<rule id="demo.type-eventReporter-Sponsorship"
 							meta-element="demo.events:Sponsorship"
 							role="eventReporter"
@@ -127,15 +103,6 @@
 						</rule>
 						<rule id="demo.type-eventReporter-Invoice"
 							meta-element="demo.events:Invoice"
-							role="eventReporter"
-							type="reference"
-						>
-							<path>
-								<group-with-name name="eventReporters"/>
-							</path>
-						</rule>
-						<rule id="demo.type-eventReporter-InvoiceLine"
-							meta-element="demo.events:InvoiceLine"
 							role="eventReporter"
 							type="reference"
 						>
@@ -175,18 +142,6 @@
 							roles="eventReporter"
 						/>
 					</class>
-					<class name="demo.events:Session">
-						<grant
-							operation="Read"
-							roles="eventReporter"
-						/>
-					</class>
-					<class name="demo.events:Room">
-						<grant
-							operation="Read"
-							roles="eventReporter"
-						/>
-					</class>
 					<class name="demo.events:Venue">
 						<grant
 							operation="Read"
@@ -199,12 +154,6 @@
 							roles="eventReporter"
 						/>
 					</class>
-					<class name="demo.events:SpeakerAssignment">
-						<grant
-							operation="Read"
-							roles="eventReporter"
-						/>
-					</class>
 					<class name="demo.events:Sponsorship">
 						<grant
 							operation="Read"
@@ -212,12 +161,6 @@
 						/>
 					</class>
 					<class name="demo.events:Invoice">
-						<grant
-							operation="Read"
-							roles="eventReporter"
-						/>
-					</class>
-					<class name="demo.events:InvoiceLine">
 						<grant
 							operation="Read"
 							roles="eventReporter"

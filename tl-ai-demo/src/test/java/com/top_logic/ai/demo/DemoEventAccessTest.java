@@ -50,8 +50,9 @@ import io.modelcontextprotocol.spec.McpSchema;
  * the rules of its own model {@code pm} and replaces the tool access policy; the access definition
  * of {@code demo.events} is the one of the regular configuration. The test creates its own accounts -
  * the anonymous account, an ordinary account, the manager of one event and of another, a member of
- * the organizing unit of the first event, a member of the groups {@code masterData} and
- * {@code accounting} - and the events, venue and invoices they are checked on.
+ * the organizing unit of the first event, a member of the groups {@code masterData},
+ * {@code accounting} and {@code eventReporters} - and the events, venue and invoices they are
+ * checked on.
  * </p>
  */
 public class DemoEventAccessTest extends SecDemoPersonaTest {
@@ -79,6 +80,15 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 
 	/** The group whose members manage the invoices. */
 	private static final String ACCOUNTING_GROUP = "accounting";
+
+	/** A member of the group {@link #REPORTER_GROUP}. */
+	private static final String REPORTER = "evtreporter";
+
+	/**
+	 * The group of the agent account of the scheduled agent tasks, whose members read the event data
+	 * ({@code WEB-INF/conf/scheduled-agents.config.xml}).
+	 */
+	private static final String REPORTER_GROUP = "eventReporters";
 
 	/** The event managed by {@link #MANAGER} and organized by the unit of {@link #ORGANIZER}. */
 	private static final String EVENT_A = "Access test event A";
@@ -381,6 +391,22 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 		assertDenied(account, registration(EVENT_A), READ);
 	}
 
+	// --- The agent account of the scheduled tasks --------------------------------------------------
+
+	/**
+	 * A member of "eventReporters" reads the events with their programme, registrations, sponsorships
+	 * and invoices, and the venues with their rooms. It reads the parts through their containers, as
+	 * every other account does.
+	 */
+	public void testEventReporterReads() {
+		Person account = person(REPORTER);
+		for (TLObject object : List.of(event(EVENT_A), session(EVENT_A), speakerAssignment(EVENT_A),
+			registration(EVENT_A), sponsorship(EVENT_A), invoice(EVENT_A), invoiceLine(EVENT_A), venue(), room(),
+			address())) {
+			assertAllowed(account, object, READ);
+		}
+	}
+
 	// --- Over MCP ----------------------------------------------------------------------------------
 
 	/**
@@ -577,7 +603,8 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 			return;
 		}
 		try (Transaction tx = kb().beginTransaction()) {
-			for (String login : List.of(ORDINARY, MANAGER, OTHER_MANAGER, ORGANIZER, MASTER_DATA, ACCOUNTING)) {
+			for (String login : List.of(ORDINARY, MANAGER, OTHER_MANAGER, ORGANIZER, MASTER_DATA, ACCOUNTING,
+				REPORTER)) {
 				if (Person.byName(login) == null) {
 					Person.create(kb(), login, null);
 				}
@@ -587,6 +614,7 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 		try (Transaction tx = kb().beginTransaction()) {
 			Group.getGroupByName(MASTER_DATA_GROUP).addMember(person(MASTER_DATA));
 			Group.getGroupByName(ACCOUNTING_GROUP).addMember(person(ACCOUNTING));
+			Group.getGroupByName(REPORTER_GROUP).addMember(person(REPORTER));
 
 			TLObject speaker = create("Contacts:PersonContact");
 			speaker.tUpdateByName("name", "Speaker");

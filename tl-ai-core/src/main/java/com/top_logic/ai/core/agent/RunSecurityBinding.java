@@ -5,8 +5,10 @@
  */
 package com.top_logic.ai.core.agent;
 
+import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.thread.ThreadLocalBinding;
+import com.top_logic.util.TLContext;
 
 /**
  * Thread-local binding of the {@link SecurityContext} of the run that executes code on the current
@@ -20,6 +22,11 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * context of the run that executes the script, so that the nested run has every limit of that run:
  * the {@code <background-allowlist>} of a background run, and each narrowing that the entry point of
  * the run added. A nested run is therefore never wider than the run that executes it.
+ * </p>
+ *
+ * <p>
+ * The same script can read the model without a tool, for example with {@code aiIndexSearch}. Such a
+ * read uses {@link #modelSecurity()}: the model access of the run, not all rights of the account.
  * </p>
  *
  * <p>
@@ -64,6 +71,28 @@ public final class RunSecurityBinding {
 	 */
 	public static SecurityContext current() {
 		return SECURITY.get();
+	}
+
+	/**
+	 * What the code on the current thread may read and change of the model.
+	 *
+	 * <p>
+	 * For code that reads the model for a run and gets no tool context, for example a TL-Script
+	 * function such as {@code aiIndexSearch}. In a run, it is the {@link SecurityContext#modelSecurity()
+	 * model access} of the run, which the {@code SecurityContextFactory} of the application can make
+	 * narrower than the rights of the account. Outside a run, it is the rights of the account of the
+	 * current thread, as for every other script of that account. A tool reads with
+	 * {@code ReadFilter.of(context)} instead, which names the same rights.
+	 * </p>
+	 *
+	 * @return The model access; never <code>null</code>.
+	 */
+	public static ModelSecurity modelSecurity() {
+		SecurityContext run = SECURITY.get();
+		if (run != null) {
+			return run.modelSecurity();
+		}
+		return ModelSecurity.forAccount(TLContext.currentUser());
 	}
 
 	/**

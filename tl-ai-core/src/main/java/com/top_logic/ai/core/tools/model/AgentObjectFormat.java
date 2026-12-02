@@ -15,10 +15,9 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.format.ObjectType;
-import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.util.TLContext;
 
 /**
  * Format of a {@link TLObject}-valued configuration property whose value an agent supplies.
@@ -33,8 +32,9 @@ import com.top_logic.util.TLContext;
  * <p>
  * Whose rights apply is said by the caller reading the value: a tool binds the rights of its run
  * with {@link #withSecurity(ModelSecurity)} for the duration of the read. Without a bound
- * {@link ModelSecurity}, the value is resolved with the read rights of the user of the current
- * thread ({@link TLContext#currentUser()}).
+ * {@link ModelSecurity}, the value is resolved with {@link RunSecurityBinding#modelSecurity()}: in a
+ * run with the model access of the run, outside a run with the read rights of the user of the
+ * current thread.
  * </p>
  *
  * <p>
@@ -91,14 +91,14 @@ public class AgentObjectFormat extends AbstractConfigurationValueProvider<TLObje
 
 	/**
 	 * The rights an identifier is resolved with: the ones {@link #withSecurity(ModelSecurity)
-	 * bound}, otherwise the read rights of the current user.
+	 * bound}, otherwise the model access of the run or, outside a run, of the current user.
 	 */
 	private static ModelSecurity security() {
 		ModelSecurity bound = SECURITY.get();
 		if (bound != null) {
 			return bound;
 		}
-		return new ModelAccessRightsSecurity(TLContext.currentUser());
+		return RunSecurityBinding.modelSecurity();
 	}
 
 	@Override

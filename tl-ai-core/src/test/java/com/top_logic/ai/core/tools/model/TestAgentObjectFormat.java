@@ -38,9 +38,12 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.format.I18NConstants;
 import com.top_logic.model.format.ObjectType;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -115,6 +118,30 @@ public class TestAgentObjectFormat extends BasicTestCase {
 		ResKey missing = refusal(ModelSecurity.UNCHECKED, tid);
 
 		assertEquals(missing, hidden);
+	}
+
+	/**
+	 * In a run, a value that no tool bound rights for is resolved with the model access of the run:
+	 * an object the run may not read is refused like a missing one, also where the account may read
+	 * it.
+	 */
+	public void testInARunTheModelAccessOfTheRunDecides() {
+		TLObject agent = createAgent("format-run");
+		String tid = ReadFilter.idOf(agent);
+		SecurityContext run = new SecurityContextProxy(SecurityContext.UNRESTRICTED) {
+			@Override
+			public ModelSecurity modelSecurity() {
+				return new TestTidResolverDiagnostics.NoRead();
+			}
+		};
+
+		ResKey inRun;
+		try (RunSecurityBinding.Binding bound = RunSecurityBinding.bind(run)) {
+			inRun = refusal(tid);
+		}
+		ResKey hidden = refusal(new TestTidResolverDiagnostics.NoRead(), tid);
+
+		assertEquals(hidden, inRun);
 	}
 
 	/** An object of another type is reported with the expected type. */
@@ -222,6 +249,13 @@ public class TestAgentObjectFormat extends BasicTestCase {
 
 	private static ResKey refusal(ModelSecurity security, String tid) {
 		try (var binding = AgentObjectFormat.withSecurity(security)) {
+			return refusal(tid);
+		}
+	}
+
+	/** The refusal of the given identifier with the rights that apply on the current thread. */
+	private static ResKey refusal(String tid) {
+		try {
 			AgentObjectFormat.INSTANCE.getValue(SkillArgument.OBJECT, tid);
 			throw new AssertionError("'" + tid + "' must not resolve.");
 		} catch (ConfigurationException expected) {

@@ -32,6 +32,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -75,6 +76,12 @@ public class TestScheduledRunCancelMarker extends BasicTestCase {
 	/** How long the model call waits for the stop. The run reads its marker every second. */
 	private static final long STOP_SECONDS = 10;
 
+	/** The agent account that the test application links to {@code TestChatPlanner}. */
+	private static final String AGENT_ACCOUNT = "test-chat-planner-account";
+
+	/** The name of the task that is stopped, which is also the title of the session of its sitting. */
+	private static final String STOPPED_TASK = "CancelMarker";
+
 	private Person _owner;
 
 	private Person _previousPerson;
@@ -85,9 +92,9 @@ public class TestScheduledRunCancelMarker extends BasicTestCase {
 		// The task runs as the agent account that the test application links to TestChatPlanner.
 		ThreadContext.inSystemContext(TestScheduledRunCancelMarker.class, () -> {
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				Person agentAccount = Person.byName("test-chat-planner-account");
+				Person agentAccount = Person.byName(AGENT_ACCOUNT);
 				if (agentAccount == null) {
-					agentAccount = Person.create(PersistencyLayer.getKnowledgeBase(), "test-chat-planner-account", null);
+					agentAccount = Person.create(PersistencyLayer.getKnowledgeBase(), AGENT_ACCOUNT, null);
 				}
 				agentAccount.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true);
 				tx.commit();
@@ -121,7 +128,7 @@ public class TestScheduledRunCancelMarker extends BasicTestCase {
 		});
 
 		ProbeTask task = new ProbeTask(new DefaultInstantiationContext(TestScheduledRunCancelMarker.class),
-			config("<task %s name='CancelMarker' agent='TestChatPlanner'><prompt>Work on it.</prompt></task>"));
+			config("<task %s name='" + STOPPED_TASK + "' agent='TestChatPlanner'><prompt>Work on it.</prompt></task>"));
 		Thread sitting = new Thread(
 			() -> ThreadContext.inSystemContext(TestScheduledRunCancelMarker.class, task::drive),
 			"TestScheduledRunCancelMarker-sitting");
@@ -132,8 +139,13 @@ public class TestScheduledRunCancelMarker extends BasicTestCase {
 		try {
 			assertTrue("The run did not reach its model call.", modelWorks.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 			HistoryUtils.updateSessionRevision();
-			session = (AgentSession) ChatHistoryService.getSessionsForUser(_owner).get(0);
-			assertEquals("The sitting was not recorded as a session.", "CancelMarker", session.tValueByName("title"));
+			// Other tests of the suite leave sessions of the agent account and of root: the title
+			// finds the session of this sitting.
+			List<TLObject> sittings = ChatHistoryService.getSessionsForUser(Person.byName(AGENT_ACCOUNT)).stream()
+				.filter(candidate -> STOPPED_TASK.equals(candidate.tValueByName("title")))
+				.toList();
+			assertEquals("The sitting was not recorded as a session of the agent account.", 1, sittings.size());
+			session = (AgentSession) sittings.get(0);
 			assertTrue("aiAgentRunCancel found no running execution of the sitting.",
 				AIScriptFunctions.agentRunCancel(session, false));
 		} finally {

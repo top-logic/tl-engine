@@ -12,6 +12,7 @@ import java.lang.ProcessBuilder.Redirect;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
@@ -171,7 +172,7 @@ public class Pdf2Txt extends GenericMethod implements WithFlatMapSemantics<Objec
 			return buffer.toString();
 		} catch (IOException | InterruptedException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR.fill(ex.getMessage(), this));
+				I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR.fill(ExceptionUtil.reasonKey(ex), this));
 		}
 	}
 

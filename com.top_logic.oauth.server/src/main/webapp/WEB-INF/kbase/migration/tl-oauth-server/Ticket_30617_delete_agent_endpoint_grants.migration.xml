@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The endpoints /mcp and /a2a declare scopes (Ticket #30617): a person chooses on the consent page
+	what a client may do there, and the grant stores the choice. A grant made before for one of these
+	endpoints stores no choice; it is deleted together with its tokens, and the client signs in again.
+
+	The first migration of the migration module tl-oauth-server. A module without a stored version
+	counts as new and without data (MigrationUtil.getNewVersions): on an existing database this
+	migration only runs if the application lists tl-oauth-server in the minimum-modules of the
+	MigrationService.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30617_delete_agent_endpoint_grants"
+		module="tl-oauth-server"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30617_create_connection"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+	</dependencies>
+	<processors>
+		<add-class-generalizations name="tl.oauth.server:OAuthGrant">
+			<generalizations>
+				<generalization type="tl.accounts:Connection"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.oauth.server:OAuthGrant#connectionName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<query expr="g -> if($g.get(`tl.oauth.server:OAuthGrant#clientName`) == null, $g.get(`tl.oauth.server:OAuthGrant#clientId`), $g.get(`tl.oauth.server:OAuthGrant#clientName`))"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.oauth.server:OAuthGrant#connectionName"
+			definition="tl.accounts:Connection#connectionName"
+		/>
+		<create-property name="tl.oauth.server:OAuthGrant#connectionCreated"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<query expr="g -> $g.get(`tl.oauth.server:OAuthGrant#createdAt`)"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.oauth.server:OAuthGrant#connectionCreated"
+			definition="tl.accounts:Connection#connectionCreated"
+		/>
+		<create-property name="tl.oauth.server:OAuthGrant#connectionKind"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<query expr="g -> #(&quot;Sign-in&quot;@en, &quot;Anmeldung&quot;@de)"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.oauth.server:OAuthGrant#connectionKind"
+			definition="tl.accounts:Connection#connectionKind"
+		/>
+		<create-property name="tl.oauth.server:OAuthGrant#connectionPermissions"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<query expr="g -> $g.get(`tl.oauth.server:OAuthGrant#scope`)"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.oauth.server:OAuthGrant#connectionPermissions"
+			definition="tl.accounts:Connection#connectionPermissions"
+		/>
+		<create-reference name="tl.oauth.server:OAuthGrant#connectionOwner"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<query expr="g -> $g.get(`tl.oauth.server:OAuthGrant#owner`)"/>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<mark-override name="tl.oauth.server:OAuthGrant#connectionOwner"
+			definition="tl.accounts:Connection#connectionOwner"
+		/>
+		<reorder-part name="tl.oauth.server:OAuthGrant#connectionName"/>
+		<reorder-part name="tl.oauth.server:OAuthGrant#connectionOwner"/>
+		<reorder-part name="tl.oauth.server:OAuthGrant#connectionCreated"/>
+		<reorder-part name="tl.oauth.server:OAuthGrant#connectionKind"/>
+		<reorder-part name="tl.oauth.server:OAuthGrant#connectionPermissions"/>
+	</processors>
+	<post-processors>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			attribute="resource"
+			pattern="/(mcp|a2a)/?$"
+			table="OAuthGrant"
+		/>
+	</post-processors>
+</migration>

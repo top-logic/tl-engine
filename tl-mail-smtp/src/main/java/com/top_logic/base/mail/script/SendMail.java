@@ -37,6 +37,7 @@ import jakarta.mail.util.StreamProvider.EncoderTypes;
 
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -113,7 +114,8 @@ public class SendMail extends GenericMethod {
 			
 			return mailService.send(message, new ArrayList<>(), false);
 		} catch (MessagingException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_SENDING_MAIL__TO_MSG.fill(to, ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_SENDING_MAIL__TO_MSG
+				.fill(to, ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 
@@ -303,7 +305,8 @@ public class SendMail extends GenericMethod {
 		try {
 			return new InternetAddress(email);
 		} catch (AddressException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_INVALID_ADDRESS__VAL_MSG.fill(email, ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_INVALID_ADDRESS__VAL_MSG
+				.fill(email, ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

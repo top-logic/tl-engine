@@ -196,7 +196,7 @@ A research run changes no data, so two expectations grade its **answer**:
 | `<citations min-sources min-domains max-unread-links>` | the answer cites enough read pages, from enough hosts, and links nothing nobody read | deterministic: the footnotes the citation check kept, and the web links of the model's own text that did not become one |
 | `<judge>` with `<rubric>` and an optional `<reference>` | the answer meets the rubric | the judge model named by `judge-model` on `<eval>` decides each criterion; the expectation holds when the share met reaches `pass-ratio` (default: all) |
 
-The judge is **pinned**: `claude-sonnet-4-6`, of another family than the arm (`gpt-5.6-luna`). Rows
+The judge is **pinned**: `anthropic/claude-sonnet-4-6`, of another family than the arm (`gpt-5.6-luna`). Rows
 graded by another judge compare with nothing graded by the pinned one. A judge that cannot be asked
 or answers something unreadable fails the expectation; it never passes it.
 
@@ -208,8 +208,8 @@ mvn -pl tl-ai-eval test -DskipTests=false -Dtl.ai.research.e2e=true -Dtest=TestR
 ```
 
 `-Dtl.ai.research.scenarios=id,id` runs a sample, `-Dtl.ai.research.repeats=1` one run per question,
-`-Dtl.ai.research.judge=<model>` (and `-Dtl.ai.research.judge-provider=<provider>`) another judge. The
-CSV lands in `target/eval/research-<timestamp>.csv`, and every verdict is printed with its detail.
+`-Dtl.ai.research.judge=<provider>/<model>` (or only `<model>`) another judge. The CSV lands in
+`target/eval/research-<timestamp>.csv`, and every verdict is printed with its detail.
 Without `-Dtl.ai.research.e2e=true` the test reports as skipped. `TestResearchPlumbing` runs one of
 the questions in every build, on a scripted model and a scripted judge, with the near-misses each
 expectation exists for.
@@ -221,11 +221,15 @@ request at a time:
 ```xml
 <arm name="albert-gpt-worker-qwen" agent="TL_SingleAgent" model="gpt-5.6-luna" subagent-workers="1">
     <agent-models>
-        <agent-model agent="TL_ResearchWorker" model="qwen3.8-27b" provider="qwen"/>
+        <agent-model agent="TL_ResearchWorker" model="qwen/qwen3.8-27b"/>
     </agent-models>
 </arm>
 ```
 
+Every model of an eval - `model` of an `<arm>` and of an `<agent-model>`, `judge-model` - is a
+model reference, `provider/model` or only `model`, where the provider is the name of a provider
+entry of the application; a model two providers expose needs the provider
+(section "Model references" of the developer article `ai/providers`).
 `TestResearchEval` assigns them before the arm's runs and removes them afterwards.
 `-Dtl.ai.research.arms=name,name` runs some of the arms. The local arm needs `tl_qwen_api_key` and
 the company network.

@@ -171,6 +171,11 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	String TYPE_ATTR = "type";
 
 	/**
+	 * Name of the table storing {@link #INTERACTION_REQUEST_TYPE} objects.
+	 */
+	String TABLE_NAME = "AgentInteractionRequest";
+
+	/**
 	 * Getter for part {@link #ASKED_BY_AGENT_ATTR}.
 	 */
 	default String getAskedByAgent() {

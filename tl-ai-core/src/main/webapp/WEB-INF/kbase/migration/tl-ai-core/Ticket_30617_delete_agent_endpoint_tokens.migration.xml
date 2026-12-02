@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The agent endpoints (MCP, A2A) accept an access token for the tool groups its owner chose
+	(Ticket #30617): a token names them as permissions "agent-endpoints:<group>". A token with the
+	permission "agent-endpoints" says nothing about the groups; it is deleted, and its owner creates a
+	new one. Tokens for other endpoints stay.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30617_delete_agent_endpoint_tokens"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30600_rebuild_security_storage"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30419_tl_layout_view_migration_module"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30419_create_ai_models"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<post-processors>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			attribute="permissions"
+			pattern="(^| )agent-endpoints( |$)"
+			table="PersonalAccessToken"
+		/>
+	</post-processors>
+</migration>

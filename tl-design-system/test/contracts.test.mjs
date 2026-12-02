@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { componentCssFiles, namedInContract } from './lib/component.mjs';
-import { expandRoles } from '../tools/generate.mjs';
+import { expandMarkers } from '../tools/generate.mjs';
 
 const TOKENS = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url), 'utf8'));
 const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -37,7 +37,7 @@ test('der Vertrag jeder Komponentendatei nennt jedes Token, das ihr CSS liest', 
     if (!existsSync(contract)) { problems.push(`${name}: kein Vertrag ${base}.contract.md`); continue; }
     const md = readFileSync(contract, 'utf8');
     const own = tokensOf(css);
-    const missing = [...tokensOf(expandRoles(css, TOKENS))].filter((t) => !named(md, t, !own.has(t))).sort();
+    const missing = [...tokensOf(expandMarkers(css, TOKENS))].filter((t) => !named(md, t, !own.has(t))).sort();
     if (missing.length) problems.push(`${name}: ${missing.map((t) => t.slice(5)).join(', ')}`);
   }
   assert.ok(problems.length === 0, `Der Vertrag nennt nicht jedes gelesene Token:\n${problems.join('\n')}`);

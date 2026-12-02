@@ -63,6 +63,11 @@ public interface ResearchFindingBase extends com.top_logic.model.TLObject {
 	String SOURCE_ATTR = "source";
 
 	/**
+	 * Name of the table storing {@link #RESEARCH_FINDING_TYPE} objects.
+	 */
+	String TABLE_NAME = "GenericObject";
+
+	/**
 	 * Getter for part {@link #CLAIM_ATTR}.
 	 */
 	default String getClaim() {

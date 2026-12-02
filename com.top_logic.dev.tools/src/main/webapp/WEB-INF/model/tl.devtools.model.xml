@@ -20,8 +20,8 @@
 		</enum>
 
 		<!--
-			Transient-only type holding the input of the "new module" dialog: the name of the model
-			module to create. Instances are created with new(`tl.devtools:NewModule`, transient: true)
+			Transient-only type holding the input of the "new module" dialog: the name and label of the
+			model module to create. Instances are created with new(`tl.devtools:NewModule`, transient: true)
 			and are never persisted (the action creates the module directly), so no table is declared.
 		-->
 		<class name="NewModule">
@@ -31,13 +31,26 @@
 			<attributes>
 				<property name="name"
 					type="tl.core:String"
+				>
+					<annotations>
+						<value-listeners>
+							<label-from-name label="label"/>
+						</value-listeners>
+					</annotations>
+				</property>
+				<!--
+					The label of the element to create, filled with the label derived from the name until
+					another label is entered. Left empty, the derived label is stored.
+				-->
+				<property name="label"
+					type="tl.model.i18n:I18NString"
 				/>
 			</attributes>
 		</class>
 
 		<!--
-			Transient-only type holding the input of the "new type" dialog: the name and kind (class or
-			enumeration) of the type to create in the selected module. Instances are created with
+			Transient-only type holding the input of the "new type" dialog: the name, label and kind
+			(class or enumeration) of the type to create in the selected module. Instances are created with
 			new(`tl.devtools:NewType`, transient: true) and are never persisted (the action creates the
 			type directly), so no table is declared.
 		-->
@@ -48,6 +61,19 @@
 			<attributes>
 				<property name="name"
 					type="tl.core:String"
+				>
+					<annotations>
+						<value-listeners>
+							<label-from-name label="label"/>
+						</value-listeners>
+					</annotations>
+				</property>
+				<!--
+					The label of the element to create, filled with the label derived from the name until
+					another label is entered. Left empty, the derived label is stored.
+				-->
+				<property name="label"
+					type="tl.model.i18n:I18NString"
 				/>
 				<reference name="kind"
 					kind="forwards"
@@ -63,8 +89,8 @@
 		</class>
 
 		<!--
-			Transient-only type holding the input of the "new classifier" dialog: the name of the
-			classifier to add to the selected enumeration. Instances are created with
+			Transient-only type holding the input of the "new classifier" dialog: the name and label of
+			the classifier to add to the selected enumeration. Instances are created with
 			new(`tl.devtools:NewClassifier`, transient: true) and are never persisted (the action adds the
 			classifier directly), so no table is declared.
 		-->
@@ -75,13 +101,26 @@
 			<attributes>
 				<property name="name"
 					type="tl.core:String"
+				>
+					<annotations>
+						<value-listeners>
+							<label-from-name label="label"/>
+						</value-listeners>
+					</annotations>
+				</property>
+				<!--
+					The label of the element to create, filled with the label derived from the name until
+					another label is entered. Left empty, the derived label is stored.
+				-->
+				<property name="label"
+					type="tl.model.i18n:I18NString"
 				/>
 			</attributes>
 		</class>
 
 		<!--
-			Transient-only type holding the input of the "new attribute" dialog: the name, value type and
-			cardinality of the attribute to add to the selected type (a property for a primitive value
+			Transient-only type holding the input of the "new attribute" dialog: the name, label, value
+			type and cardinality of the attribute to add to the selected type (a property for a primitive value
 			type, a reference for a class or enumeration), and for a reference its kind and the name of
 			its navigable opposite in the target type. Instances are created with
 			new(`tl.devtools:NewAttribute`, transient: true) and are never persisted (the action adds the
@@ -94,6 +133,19 @@
 			<attributes>
 				<property name="name"
 					type="tl.core:String"
+				>
+					<annotations>
+						<value-listeners>
+							<label-from-name label="label"/>
+						</value-listeners>
+					</annotations>
+				</property>
+				<!--
+					The label of the element to create, filled with the label derived from the name until
+					another label is entered. Left empty, the derived label is stored.
+				-->
+				<property name="label"
+					type="tl.model.i18n:I18NString"
 				/>
 				<!--
 					Offers the types an attribute can have: primitives, classes and enumerations declared in a

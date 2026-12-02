@@ -138,8 +138,8 @@ public final class AccessTokens {
 	 *        session}, and required then.
 	 * @throws TopLogicException
 	 *         If the owner is an {@link Person#isAgentAccount() agent account}, the name is empty,
-	 *         the validity is not positive, no permission is given or a permission is not offered
-	 *         by the application.
+	 *         the validity is not positive, no permission is given, or a permission is not offered
+	 *         by the application or not available to the owner.
 	 */
 	public static Created create(Person owner, String name, Integer validForDays, Collection<String> permissions,
 			String sessionKey) {
@@ -152,7 +152,7 @@ public final class AccessTokens {
 		if (validForDays != null && validForDays.intValue() < 1) {
 			throw new TopLogicException(I18NConstants.ERROR_TOKEN_VALIDITY_NOT_POSITIVE);
 		}
-		Set<String> granted = checkPermissions(permissions);
+		Set<String> granted = checkPermissions(owner, permissions);
 		boolean bindsSession = AccessTokenPermissions.getInstance().isBindingSession(granted);
 		if (bindsSession && (sessionKey == null || sessionKey.isEmpty())) {
 			throw new IllegalArgumentException("A token with a permission that binds to the session needs a session.");
@@ -182,13 +182,16 @@ public final class AccessTokens {
 		}
 	}
 
-	private static Set<String> checkPermissions(Collection<String> permissions) {
+	private static Set<String> checkPermissions(Person owner, Collection<String> permissions) {
 		Set<String> result = new LinkedHashSet<>();
 		if (permissions != null) {
 			AccessTokenPermissions offered = AccessTokenPermissions.getInstance();
 			for (String permission : permissions) {
 				if (offered.getPermission(permission) == null) {
 					throw new TopLogicException(I18NConstants.ERROR_UNKNOWN_PERMISSION__NAME.fill(permission));
+				}
+				if (!offered.isAvailable(permission, owner)) {
+					throw new TopLogicException(I18NConstants.ERROR_PERMISSION_NOT_AVAILABLE__NAME.fill(permission));
 				}
 				result.add(permission);
 			}

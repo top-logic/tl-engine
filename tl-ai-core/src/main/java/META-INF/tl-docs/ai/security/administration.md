@@ -1,5 +1,5 @@
 ---
-description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups>, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner, and AiAgentAccountResponsible for the responsible person of an agent account), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
+description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description and preselected, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner, and AiAgentAccountResponsible for the responsible person of an agent account), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
 order: 70
 ---
 
@@ -17,11 +17,19 @@ This article is the precise reference of the configuration; the [tool access con
 
         <!-- Group membership is declared on the tool (@ToolMethod(group=...)).
              This section only *overrides* it, or assigns a group to tools that
-             cannot be annotated (MCP tools, TL-Script tools authored at runtime). -->
+             cannot be annotated (MCP tools, TL-Script tools authored at runtime),
+             and says how a group is shown to people: label, description, and
+             whether it is checked in advance when a person connects an application. -->
         <tool-groups>
             <group name="egress"
+                preselected="false"
                 tools="mcp__jira__createIssue, mcp__jira__addComment"
-            />
+            >
+                <label>
+                    <en>Send data out</en>
+                    <de>Daten nach außen senden</de>
+                </label>
+            </group>
             <group name="data.read"
                 tools="script-tools.findOverdueInvoices"
             />
@@ -71,7 +79,9 @@ This article is the precise reference of the configuration; the [tool access con
             <grant group="workspace"/>
         </baseline>
 
-        <!-- Ceiling for runs with no human to approve (aiAgentChatAsync, scheduler, MCP, A2A).
+        <!-- Ceiling for the runs the application starts with no human to approve
+             (aiAgentChatAsync, scheduler, detached subagents). An MCP or A2A client is
+             bounded by the tool groups of its credential instead.
              Mandatory as soon as a role is named; all="true" opts out explicitly,
              an empty element forbids unattended runs every tool. -->
         <background-allowlist>
@@ -104,6 +114,9 @@ The `<grants>` / `<denies>` and `<tools>` wrappers come from the typed-configura
 | `<background-allowlist all="true"/>` | Unattended runs are bounded only by the acting user's grants |
 | `<background-allowlist>` and administrators | Applies to them too - its reason is the missing approval prompt, not the principal's authority |
 | `<background-allowlist>` and subagents | Applies to a detached one, not to a synchronous delegation, which completes inside the attended parent turn |
+| `<background-allowlist>` and MCP / A2A | Does not apply: a client's run carries the `CredentialScope` of its credential - the tool groups of its access token or OAuth grant, or none for an API key or external bearer, leaving the roles as the bound ([what a client may do](doc:ai/security/mcp-endpoint#what-a-client-may-do-the-tool-groups-of-its-credential)) |
+| `<tool-groups>` entry with `label`, `description` | How the group is shown in the policy editor and to a person choosing what a connected application may use; without a label, the technical name. `tl-ai-core` ships an entry for every group of `ToolGroups`; an entry of the same name in the application overrides single properties |
+| `preselected="true"` | The group is checked in advance when a person creates an access token or allows an OAuth sign-in (`model.read`, `data.read` as shipped); grants nothing by itself |
 
 Design decisions worth knowing:
 
@@ -277,7 +290,7 @@ Stored agents and skills (`tl.ai.core:Agent`, `tl.ai.core:Skill`) are under the 
 
 `Create`, `Write` and `Delete` of the two base types are granted to nobody. Who may create an agent where is a model right that each application writes into its own security configuration. Administrators and code in a system context bypass the check as everywhere.
 
-Nothing is inherited, on purpose. **A specialization starts closed**: without rules of the application, nobody but an administrator reads it. **A specialization in a composition follows its container**: a composition part with no rule of its own takes its container as access parent ([access configuration](doc:access-configuration#access-parent-delegating-the-decision)), so whoever reads the container reads its agents, and whoever writes the container creates, changes and deletes them. An inherited role source would switch that default off. The `<part>` grants apply to the specializations as well; an application gives `Write` on `mcpServers` and `infrastructure` to another role with a `<grant>` of its own on the same `<part>`. It gives `Write` on `account` to no role.
+Nothing is inherited, on purpose. **A specialization starts closed**: without rules of the application, nobody but an administrator reads it. **A specialization in a composition follows its container once the application says so**: with `<access-parent><container/></access-parent>` in its `<class>` entry ([access configuration](doc:access-configuration#access-parent-delegating-the-decision)), whoever reads the container reads its agents, and whoever writes the container creates, changes and deletes them. The `<part>` grants apply to the specializations as well; an application gives `Write` on `mcpServers` and `infrastructure` to another role with a `<grant>` of its own on the same `<part>`. It gives `Write` on `account` to no role.
 
 The `Read` grant makes the instructions of a stored agent (`systemPrompt`) and the text of a skill (`content`) readable for the group `user`, also with TL-Script and with a data tool of an agent. An application that hides them adds a `<part>` grant; a run of the agent still gets its instructions, since the engine reads them without the rights of the account, and the authoring tools of an agent hand out only the attributes its run may read:
 

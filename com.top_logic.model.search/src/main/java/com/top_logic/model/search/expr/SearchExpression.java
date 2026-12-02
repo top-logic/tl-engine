@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Predicate;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.config.XmlDateTimeFormat;
@@ -982,7 +983,8 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 				return (Date) XmlDateTimeFormat.INSTANCE.parseObject(self.toString());
 			} catch (ParseException ex) {
 				throw new TopLogicException(
-					I18NConstants.ERROR_INVALID_DATE_FORMAT__VAL_EXPR_MSG.fill(self, this, ex.getMessage()));
+					I18NConstants.ERROR_INVALID_DATE_FORMAT__VAL_EXPR_MSG
+						.fill(self, this, ExceptionUtil.reasonKey(ex)));
 			}
 		} else {
 			throw new TopLogicException(I18NConstants.ERROR_NOT_A_DATE__VAL_EXPR.fill(self, this));

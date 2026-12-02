@@ -135,8 +135,10 @@ export function TooltipPopover(props: TooltipPopoverProps) {
         className="tl-tooltip"
         data-tl-state={stateAttr(data.interactive && 'interactive')}
         {...getFloatingProps()}
-        onPointerEnter={onEnter}
-        onPointerLeave={onLeave}
+        // A finger touching the tooltip is no pointer resting on it: the tooltip of a tap keeps its own
+        // close rules, also an interactive one.
+        onPointerEnter={(event) => { if (event.pointerType !== 'touch') onEnter(); }}
+        onPointerLeave={(event) => { if (event.pointerType !== 'touch') onLeave(); }}
       >
         {fullText ? <div className="tl-tooltip__full-text tl-type-label-strong">{fullText}</div> : null}
         {data.caption ? <div className="tl-tooltip__caption tl-type-label-strong">{data.caption}</div> : null}

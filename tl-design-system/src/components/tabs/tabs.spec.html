@@ -26,13 +26,13 @@
       <span class="tl-type-label">drei Reiter, einer gewählt</span>
       <div class="tl-tabs">
         <div class="tl-tabs__strip">
-        <button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost tl-tabs__scroll" data-tl-edge="start" tabindex="-1" aria-label="Reiter davor zeigen" hidden><i class="tl-icon-sm bi bi-chevron-left" aria-hidden="true"></i></button>
         <div class="tl-tabs__list" role="tablist" aria-label="Bereiche">
           <button type="button" class="tl-tabs__tab tl-type-body" role="tab" id="tab-1" aria-selected="true" aria-controls="panel-1" tabindex="0">Übersicht</button>
           <button type="button" class="tl-tabs__tab tl-type-body" role="tab" id="tab-2" aria-selected="false" aria-controls="panel-2" tabindex="-1">Details</button>
           <button type="button" class="tl-tabs__tab tl-type-body" role="tab" id="tab-3" aria-selected="false" aria-controls="panel-3" tabindex="-1">Verlauf</button>
         </div>
-        <button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost tl-tabs__scroll" data-tl-edge="end" tabindex="-1" aria-label="Reiter dahinter zeigen" hidden><i class="tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+        <div class="tl-overlay__action tl-tabs__scroll" data-tl-edge="start" hidden><button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost" tabindex="-1" aria-label="Reiter davor zeigen"><i class="tl-icon-sm bi bi-chevron-left" aria-hidden="true"></i></button></div>
+        <div class="tl-overlay__action tl-tabs__scroll" data-tl-edge="end" hidden><button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost" tabindex="-1" aria-label="Reiter dahinter zeigen"><i class="tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button></div>
         </div>
         <div class="tl-tabs__panel tl-type-body" role="tabpanel" id="panel-1" aria-labelledby="tab-1"><p>Inhalt des gewählten Reiters.</p></div>
         <div class="tl-tabs__panel tl-type-body" role="tabpanel" id="panel-2" aria-labelledby="tab-2" hidden><p>Details (nicht gewählt, hidden).</p></div>
@@ -40,10 +40,9 @@
       </div>
     </div>
     <div class="specimen__row specimen__row--top specimen__row--narrow">
-      <span class="tl-type-label">Überlauf: zwölf Reiter, die Reiterreihe scrollt, Knöpfe nur in verdeckter Richtung</span>
+      <span class="tl-type-label">Überlauf: zwölf Reiter, die Reiterreihe scrollt, ein Knopf über jedem Rand mit verdeckten Reitern</span>
       <div class="tl-tabs">
         <div class="tl-tabs__strip">
-        <button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost tl-tabs__scroll" data-tl-edge="start" tabindex="-1" aria-label="Reiter davor zeigen" disabled><i class="tl-icon-sm bi bi-chevron-left" aria-hidden="true"></i></button>
         <div class="tl-tabs__list" role="tablist" aria-label="Viele Bereiche">
           <button type="button" class="tl-tabs__tab tl-type-body" role="tab" id="tab-ov-1" aria-selected="true" aria-controls="panel-ov" tabindex="0">Übersicht</button>
           <button type="button" class="tl-tabs__tab tl-type-body" role="tab" id="tab-ov-2" aria-selected="false" aria-controls="panel-ov" tabindex="-1">Stammdaten</button>
@@ -58,7 +57,8 @@
           <button type="button" class="tl-tabs__tab tl-type-body" role="tab" id="tab-ov-11" aria-selected="false" aria-controls="panel-ov" tabindex="-1">Berechtigungen</button>
           <button type="button" class="tl-tabs__tab tl-type-body" role="tab" id="tab-ov-12" aria-selected="false" aria-controls="panel-ov" tabindex="-1">Einstellungen</button>
         </div>
-        <button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost tl-tabs__scroll" data-tl-edge="end" tabindex="-1" aria-label="Reiter dahinter zeigen"><i class="tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+        <div class="tl-overlay__action tl-tabs__scroll" data-tl-edge="start" hidden><button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost" tabindex="-1" aria-label="Reiter davor zeigen"><i class="tl-icon-sm bi bi-chevron-left" aria-hidden="true"></i></button></div>
+        <div class="tl-overlay__action tl-tabs__scroll" data-tl-edge="end"><button type="button" class="tl-button tl-button--icon tl-button--sm tl-button--ghost" tabindex="-1" aria-label="Reiter dahinter zeigen"><i class="tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button></div>
         </div>
         <div class="tl-tabs__panel tl-type-body" role="tabpanel" id="panel-ov" aria-labelledby="tab-ov-1"><p>Ein Panel für alle Reiter.</p></div>
       </div>
@@ -78,28 +78,31 @@
       for (const a of ['aria-controls', 'aria-labelledby']) if (el.hasAttribute(a)) el.setAttribute(a, el.getAttribute(a) + '-' + id);
     document.getElementById(id).append(rows);
   }
-  // Die Knöpfe der Leiste wie in der Engine (useScrollStrip): da, solange die Reiter überlaufen; disabled (unsichtbar,
-  // Platz bleibt), solange in ihrer Richtung nichts verdeckt ist. Das Mausrad wie in der Engine (useWheelScroll):
+  // Die Scrollknöpfe wie in der Engine (TabStrip, useScrollStrip): über dem Rand, solange in ihrer Richtung Reiter
+  // verdeckt sind, sonst hidden; ein Druck scrollt um 0.8 der sichtbaren Breite. Das Mausrad wie in der Engine (useWheelScroll):
   // bei Überlauf scrollt eine senkrechte Drehung die Reiterreihe seitlich und wird abgefangen, auch am Ende; Strg (Zoom)
   // und waagerechte Bewegungen bleiben dem Browser.
   for (const list of document.querySelectorAll('.tl-tabs__list')) {
     const strip = list.parentElement;
     const start = strip.querySelector('[data-tl-edge="start"]'), end = strip.querySelector('[data-tl-edge="end"]');
+    // Von rechts nach links zählt scrollLeft vom Anfang (0) ins Negative; sign ist die Richtung zum Ende.
+    const sign = () => (getComputedStyle(list).direction === 'rtl' ? -1 : 1);
     const update = () => {
-      const spare = start.getBoundingClientRect().width + end.getBoundingClientRect().width;
-      start.hidden = end.hidden = list.scrollWidth <= list.clientWidth + spare + 0.5;
-      start.disabled = list.scrollLeft <= 0.5;
-      end.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 0.5;
+      const offset = sign() * list.scrollLeft;
+      start.hidden = offset <= 0.5;
+      end.hidden = offset + list.clientWidth >= list.scrollWidth - 0.5;
     };
     list.addEventListener('scroll', update);
     new ResizeObserver(update).observe(list);
-    start.addEventListener('click', () => list.scrollBy({ left: -list.clientWidth * 0.8, behavior: 'smooth' }));
-    end.addEventListener('click', () => list.scrollBy({ left: list.clientWidth * 0.8, behavior: 'smooth' }));
+    const page = (dir) => list.scrollBy({ left: dir * sign() * list.clientWidth * 0.8, behavior: 'smooth' });
+    start.firstElementChild.addEventListener('click', () => page(-1));
+    end.firstElementChild.addEventListener('click', () => page(1));
+    for (const b of [start, end]) b.firstElementChild.addEventListener('mousedown', (e) => e.preventDefault());
     list.addEventListener('wheel', (e) => {
       if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || list.scrollWidth <= list.clientWidth + 0.5) return;
       e.preventDefault();
       const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? list.clientWidth : 1;
-      list.scrollLeft += e.deltaY * unit;
+      list.scrollLeft += sign() * e.deltaY * unit;
     }, { passive: false });
   }
   const html = document.documentElement;

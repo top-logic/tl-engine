@@ -26,6 +26,10 @@
   white-space: nowrap;
 }
 
+/* Auf reinen Finger-Geräten bleibt die Trefffläche eines Icon-Knopfs im Kopf (size-bar, Review !2588): sie reicht nicht in
+   den Inhalt darunter. */
+/* @tl-touch-target: .tl-titlebar .tl-button--icon within calc((var(--tl-size-bar) - 100%) / 2) none */
+
 /* Alles außer dem Titel schrumpft nicht: Kopfknöpfe behalten ihre Maße bei langem Titel. */
 .tl-titlebar > .tl-button { flex: none; }
 

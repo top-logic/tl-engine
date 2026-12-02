@@ -30,7 +30,7 @@ import com.top_logic.ai.core.memory.CompactionStrategies;
 import com.top_logic.ai.core.memory.CompactionStrategy;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.provider.LLMProviderService;
-import com.top_logic.ai.core.provider.health.ModelTarget;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -1004,7 +1004,7 @@ public class ChatSessionManager {
 		if (registry == null || runtime == null) {
 			return DEFAULT_CONTEXT_WINDOW_TOKENS;
 		}
-		ModelTarget target;
+		ModelRef target;
 		try {
 			target = runtime.defaultTarget();
 		} catch (TopLogicException ex) {

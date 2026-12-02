@@ -640,7 +640,7 @@ public class BrowserTool {
 		}
 		// Only claim the scope the pool actually has: a shared save marks it shared, and an update of
 		// an already shared pool keeps that flag even when this save did not ask for it.
-		String scope = Boolean.TRUE.equals(pool.getShared())
+		String scope = pool.getShared()
 			? "encrypted, and SHARED - every user and every agent session of this installation can select it"
 			: "encrypted, private to you";
 		return "Saved this session's login into cookie pool \"" + name + "\" (" + scope + "). "

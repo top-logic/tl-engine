@@ -17,465 +17,295 @@ package com.top_logic.ai.core.execution.model;
 public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.AbstractElementFactory {
 
 	/**
+	 * Name of the module <code>tl.ai.execution</code> defined by {@link TlAiExecutionFactory}.
+	 */
+	public static final String TL_AI_EXECUTION_MODULE = "tl.ai.execution";
+
+	/**
 	 * Name of the structure <code>tl.ai.execution</code> defined by {@link TlAiExecutionFactory}.
+	 * 
+	 * @deprecated Use {@link #TL_AI_EXECUTION_MODULE}.
 	 */
-	public static final String TL_AI_EXECUTION_STRUCTURE = "tl.ai.execution";
+	@Deprecated
+	public static final String TL_AI_EXECUTION_STRUCTURE = TL_AI_EXECUTION_MODULE;
 
 	/**
-	 * Name of the enumeration <code>SessionKind</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the enumeration <code>SessionKind</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link SessionKind#TYPE_NAME}.
 	 */
-	public static final String SESSION_KIND_ENUM = "SessionKind";
+	@Deprecated
+	public static final String SESSION_KIND_ENUM = SessionKind.TYPE_NAME;
 
 	/**
-	 * Name of the classifier <code>BACKGROUND</code> in enumeration {@value #SESSION_KIND_ENUM}.
+	 * Name of the classifier <code>BACKGROUND</code> in enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#BACKGROUND_CLASSIFIER}.
 	 */
-	public static final String BACKGROUND_SESSION_KIND_CLASSIFIER = "BACKGROUND";
+	@Deprecated
+	public static final String BACKGROUND_SESSION_KIND_CLASSIFIER = SessionKind.BACKGROUND_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>CHAT</code> in enumeration {@value #SESSION_KIND_ENUM}.
+	 * Name of the classifier <code>CHAT</code> in enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#CHAT_CLASSIFIER}.
 	 */
-	public static final String CHAT_SESSION_KIND_CLASSIFIER = "CHAT";
+	@Deprecated
+	public static final String CHAT_SESSION_KIND_CLASSIFIER = SessionKind.CHAT_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>SCHEDULED</code> in enumeration {@value #SESSION_KIND_ENUM}.
+	 * Name of the classifier <code>SCHEDULED</code> in enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#SCHEDULED_CLASSIFIER}.
 	 */
-	public static final String SCHEDULED_SESSION_KIND_CLASSIFIER = "SCHEDULED";
+	@Deprecated
+	public static final String SCHEDULED_SESSION_KIND_CLASSIFIER = SessionKind.SCHEDULED_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>SCRIPT</code> in enumeration {@value #SESSION_KIND_ENUM}.
+	 * Name of the classifier <code>SCRIPT</code> in enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#SCRIPT_CLASSIFIER}.
 	 */
-	public static final String SCRIPT_SESSION_KIND_CLASSIFIER = "SCRIPT";
+	@Deprecated
+	public static final String SCRIPT_SESSION_KIND_CLASSIFIER = SessionKind.SCRIPT_CLASSIFIER;
 
 	/**
-	 * Name of the enumeration <code>ExecutionStatus</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the enumeration <code>ExecutionStatus</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#TYPE_NAME}.
 	 */
-	public static final String EXECUTION_STATUS_ENUM = "ExecutionStatus";
+	@Deprecated
+	public static final String EXECUTION_STATUS_ENUM = ExecutionStatus.TYPE_NAME;
 
 	/**
-	 * Name of the classifier <code>CANCELLED</code> in enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Name of the classifier <code>CANCELLED</code> in enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#CANCELLED_CLASSIFIER}.
 	 */
-	public static final String CANCELLED_EXECUTION_STATUS_CLASSIFIER = "CANCELLED";
+	@Deprecated
+	public static final String CANCELLED_EXECUTION_STATUS_CLASSIFIER = ExecutionStatus.CANCELLED_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>COMPLETE</code> in enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Name of the classifier <code>COMPLETE</code> in enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#COMPLETE_CLASSIFIER}.
 	 */
-	public static final String COMPLETE_EXECUTION_STATUS_CLASSIFIER = "COMPLETE";
+	@Deprecated
+	public static final String COMPLETE_EXECUTION_STATUS_CLASSIFIER = ExecutionStatus.COMPLETE_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>ERROR</code> in enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Name of the classifier <code>ERROR</code> in enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#ERROR_CLASSIFIER}.
 	 */
-	public static final String ERROR_EXECUTION_STATUS_CLASSIFIER = "ERROR";
+	@Deprecated
+	public static final String ERROR_EXECUTION_STATUS_CLASSIFIER = ExecutionStatus.ERROR_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>REJECTED</code> in enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Name of the classifier <code>REJECTED</code> in enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#REJECTED_CLASSIFIER}.
 	 */
-	public static final String REJECTED_EXECUTION_STATUS_CLASSIFIER = "REJECTED";
+	@Deprecated
+	public static final String REJECTED_EXECUTION_STATUS_CLASSIFIER = ExecutionStatus.REJECTED_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>RUNNING</code> in enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Name of the classifier <code>RUNNING</code> in enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#RUNNING_CLASSIFIER}.
 	 */
-	public static final String RUNNING_EXECUTION_STATUS_CLASSIFIER = "RUNNING";
+	@Deprecated
+	public static final String RUNNING_EXECUTION_STATUS_CLASSIFIER = ExecutionStatus.RUNNING_CLASSIFIER;
 
 	/**
-	 * Name of the enumeration <code>InteractionType</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the enumeration <code>InteractionType</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link InteractionType#TYPE_NAME}.
 	 */
-	public static final String INTERACTION_TYPE_ENUM = "InteractionType";
+	@Deprecated
+	public static final String INTERACTION_TYPE_ENUM = InteractionType.TYPE_NAME;
 
 	/**
-	 * Name of the classifier <code>APPROVAL</code> in enumeration {@value #INTERACTION_TYPE_ENUM}.
+	 * Name of the classifier <code>APPROVAL</code> in enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#APPROVAL_CLASSIFIER}.
 	 */
-	public static final String APPROVAL_INTERACTION_TYPE_CLASSIFIER = "APPROVAL";
+	@Deprecated
+	public static final String APPROVAL_INTERACTION_TYPE_CLASSIFIER = InteractionType.APPROVAL_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>CHOICE</code> in enumeration {@value #INTERACTION_TYPE_ENUM}.
+	 * Name of the classifier <code>CHOICE</code> in enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#CHOICE_CLASSIFIER}.
 	 */
-	public static final String CHOICE_INTERACTION_TYPE_CLASSIFIER = "CHOICE";
+	@Deprecated
+	public static final String CHOICE_INTERACTION_TYPE_CLASSIFIER = InteractionType.CHOICE_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>QUESTION</code> in enumeration {@value #INTERACTION_TYPE_ENUM}.
+	 * Name of the classifier <code>QUESTION</code> in enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#QUESTION_CLASSIFIER}.
 	 */
-	public static final String QUESTION_INTERACTION_TYPE_CLASSIFIER = "QUESTION";
+	@Deprecated
+	public static final String QUESTION_INTERACTION_TYPE_CLASSIFIER = InteractionType.QUESTION_CLASSIFIER;
 
 	/**
-	 * Name of the enumeration <code>InteractionState</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the enumeration <code>MemoryKind</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link MemoryKind#TYPE_NAME}.
 	 */
-	public static final String INTERACTION_STATE_ENUM = "InteractionState";
+	@Deprecated
+	public static final String MEMORY_KIND_ENUM = MemoryKind.TYPE_NAME;
 
 	/**
-	 * Name of the classifier <code>CANCELLED</code> in enumeration {@value #INTERACTION_STATE_ENUM}.
+	 * Name of the classifier <code>FACT</code> in enumeration <code>MemoryKind</code>.
+	 * 
+	 * @deprecated Use {@link MemoryKind#FACT_CLASSIFIER}.
 	 */
-	public static final String CANCELLED_INTERACTION_STATE_CLASSIFIER = "CANCELLED";
+	@Deprecated
+	public static final String FACT_MEMORY_KIND_CLASSIFIER = MemoryKind.FACT_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>PENDING</code> in enumeration {@value #INTERACTION_STATE_ENUM}.
+	 * Name of the classifier <code>FEEDBACK</code> in enumeration <code>MemoryKind</code>.
+	 * 
+	 * @deprecated Use {@link MemoryKind#FEEDBACK_CLASSIFIER}.
 	 */
-	public static final String PENDING_INTERACTION_STATE_CLASSIFIER = "PENDING";
+	@Deprecated
+	public static final String FEEDBACK_MEMORY_KIND_CLASSIFIER = MemoryKind.FEEDBACK_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>RESOLVED</code> in enumeration {@value #INTERACTION_STATE_ENUM}.
+	 * Name of the classifier <code>PREFERENCE</code> in enumeration <code>MemoryKind</code>.
+	 * 
+	 * @deprecated Use {@link MemoryKind#PREFERENCE_CLASSIFIER}.
 	 */
-	public static final String RESOLVED_INTERACTION_STATE_CLASSIFIER = "RESOLVED";
+	@Deprecated
+	public static final String PREFERENCE_MEMORY_KIND_CLASSIFIER = MemoryKind.PREFERENCE_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>TIMED_OUT</code> in enumeration {@value #INTERACTION_STATE_ENUM}.
+	 * Name of the enumeration <code>ResearchEffort</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#TYPE_NAME}.
 	 */
-	public static final String TIMED_OUT_INTERACTION_STATE_CLASSIFIER = "TIMED_OUT";
+	@Deprecated
+	public static final String RESEARCH_EFFORT_ENUM = ResearchEffort.TYPE_NAME;
 
 	/**
-	 * Name of the enumeration <code>InteractionResponderKind</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the classifier <code>DEEP</code> in enumeration <code>ResearchEffort</code>.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#DEEP_CLASSIFIER}.
 	 */
-	public static final String INTERACTION_RESPONDER_KIND_ENUM = "InteractionResponderKind";
+	@Deprecated
+	public static final String DEEP_RESEARCH_EFFORT_CLASSIFIER = ResearchEffort.DEEP_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>A2A_CALLER</code> in enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
+	 * Name of the classifier <code>QUICK</code> in enumeration <code>ResearchEffort</code>.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#QUICK_CLASSIFIER}.
 	 */
-	public static final String A2A_CALLER_INTERACTION_RESPONDER_KIND_CLASSIFIER = "A2A_CALLER";
+	@Deprecated
+	public static final String QUICK_RESEARCH_EFFORT_CLASSIFIER = ResearchEffort.QUICK_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>PERSON</code> in enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
+	 * Name of the classifier <code>STANDARD</code> in enumeration <code>ResearchEffort</code>.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#STANDARD_CLASSIFIER}.
 	 */
-	public static final String PERSON_INTERACTION_RESPONDER_KIND_CLASSIFIER = "PERSON";
+	@Deprecated
+	public static final String STANDARD_RESEARCH_EFFORT_CLASSIFIER = ResearchEffort.STANDARD_CLASSIFIER;
 
 	/**
-	 * Name of the enumeration <code>MemoryKind</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the enumeration <code>ResearchStatus</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ResearchStatus#TYPE_NAME}.
 	 */
-	public static final String MEMORY_KIND_ENUM = "MemoryKind";
+	@Deprecated
+	public static final String RESEARCH_STATUS_ENUM = ResearchStatus.TYPE_NAME;
 
 	/**
-	 * Name of the classifier <code>FACT</code> in enumeration {@value #MEMORY_KIND_ENUM}.
+	 * Name of the classifier <code>COMPLETE</code> in enumeration <code>ResearchStatus</code>.
+	 * 
+	 * @deprecated Use {@link ResearchStatus#COMPLETE_CLASSIFIER}.
 	 */
-	public static final String FACT_MEMORY_KIND_CLASSIFIER = "FACT";
+	@Deprecated
+	public static final String COMPLETE_RESEARCH_STATUS_CLASSIFIER = ResearchStatus.COMPLETE_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>FEEDBACK</code> in enumeration {@value #MEMORY_KIND_ENUM}.
+	 * Name of the classifier <code>PARTIAL</code> in enumeration <code>ResearchStatus</code>.
+	 * 
+	 * @deprecated Use {@link ResearchStatus#PARTIAL_CLASSIFIER}.
 	 */
-	public static final String FEEDBACK_MEMORY_KIND_CLASSIFIER = "FEEDBACK";
+	@Deprecated
+	public static final String PARTIAL_RESEARCH_STATUS_CLASSIFIER = ResearchStatus.PARTIAL_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>PREFERENCE</code> in enumeration {@value #MEMORY_KIND_ENUM}.
+	 * Name of the enumeration <code>InteractionState</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link InteractionState#TYPE_NAME}.
 	 */
-	public static final String PREFERENCE_MEMORY_KIND_CLASSIFIER = "PREFERENCE";
+	@Deprecated
+	public static final String INTERACTION_STATE_ENUM = InteractionState.TYPE_NAME;
 
 	/**
-	 * Name of the enumeration <code>ResearchEffort</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the classifier <code>CANCELLED</code> in enumeration <code>InteractionState</code>.
+	 * 
+	 * @deprecated Use {@link InteractionState#CANCELLED_CLASSIFIER}.
 	 */
-	public static final String RESEARCH_EFFORT_ENUM = "ResearchEffort";
+	@Deprecated
+	public static final String CANCELLED_INTERACTION_STATE_CLASSIFIER = InteractionState.CANCELLED_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>DEEP</code> in enumeration {@value #RESEARCH_EFFORT_ENUM}.
+	 * Name of the classifier <code>PENDING</code> in enumeration <code>InteractionState</code>.
+	 * 
+	 * @deprecated Use {@link InteractionState#PENDING_CLASSIFIER}.
 	 */
-	public static final String DEEP_RESEARCH_EFFORT_CLASSIFIER = "DEEP";
+	@Deprecated
+	public static final String PENDING_INTERACTION_STATE_CLASSIFIER = InteractionState.PENDING_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>QUICK</code> in enumeration {@value #RESEARCH_EFFORT_ENUM}.
+	 * Name of the classifier <code>RESOLVED</code> in enumeration <code>InteractionState</code>.
+	 * 
+	 * @deprecated Use {@link InteractionState#RESOLVED_CLASSIFIER}.
 	 */
-	public static final String QUICK_RESEARCH_EFFORT_CLASSIFIER = "QUICK";
+	@Deprecated
+	public static final String RESOLVED_INTERACTION_STATE_CLASSIFIER = InteractionState.RESOLVED_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>STANDARD</code> in enumeration {@value #RESEARCH_EFFORT_ENUM}.
+	 * Name of the classifier <code>TIMED_OUT</code> in enumeration <code>InteractionState</code>.
+	 * 
+	 * @deprecated Use {@link InteractionState#TIMED_OUT_CLASSIFIER}.
 	 */
-	public static final String STANDARD_RESEARCH_EFFORT_CLASSIFIER = "STANDARD";
+	@Deprecated
+	public static final String TIMED_OUT_INTERACTION_STATE_CLASSIFIER = InteractionState.TIMED_OUT_CLASSIFIER;
 
 	/**
-	 * Name of the enumeration <code>ResearchStatus</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of the enumeration <code>InteractionResponderKind</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link InteractionResponderKind#TYPE_NAME}.
 	 */
-	public static final String RESEARCH_STATUS_ENUM = "ResearchStatus";
+	@Deprecated
+	public static final String INTERACTION_RESPONDER_KIND_ENUM = InteractionResponderKind.TYPE_NAME;
 
 	/**
-	 * Name of the classifier <code>COMPLETE</code> in enumeration {@value #RESEARCH_STATUS_ENUM}.
+	 * Name of the classifier <code>A2A_CALLER</code> in enumeration <code>InteractionResponderKind</code>.
+	 * 
+	 * @deprecated Use {@link InteractionResponderKind#A2A_CALLER_CLASSIFIER}.
 	 */
-	public static final String COMPLETE_RESEARCH_STATUS_CLASSIFIER = "COMPLETE";
+	@Deprecated
+	public static final String A2A_CALLER_INTERACTION_RESPONDER_KIND_CLASSIFIER = InteractionResponderKind.A2A_CALLER_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>PARTIAL</code> in enumeration {@value #RESEARCH_STATUS_ENUM}.
+	 * Name of the classifier <code>PERSON</code> in enumeration <code>InteractionResponderKind</code>.
+	 * 
+	 * @deprecated Use {@link InteractionResponderKind#PERSON_CLASSIFIER}.
 	 */
-	public static final String PARTIAL_RESEARCH_STATUS_CLASSIFIER = "PARTIAL";
-
-	/**
-	 * Lookup {@link ArchivedPage} type.
-	 */
-	public static com.top_logic.model.TLClass getArchivedPageType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(ArchivedPage.ARCHIVED_PAGE_TYPE);
-	}
-
-	/**
-	 * Lookup {@link ArchivedPage#CONTENT_ATTR} of {@link ArchivedPage}.
-	 */
-	public static com.top_logic.model.TLProperty getContentArchivedPageAttr() {
-		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.CONTENT_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ArchivedPage#CONTENT_HASH_ATTR} of {@link ArchivedPage}.
-	 */
-	public static com.top_logic.model.TLProperty getContentHashArchivedPageAttr() {
-		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.CONTENT_HASH_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ArchivedPage#FETCHED_AT_ATTR} of {@link ArchivedPage}.
-	 */
-	public static com.top_logic.model.TLProperty getFetchedAtArchivedPageAttr() {
-		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.FETCHED_AT_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ArchivedPage#HANDLE_ATTR} of {@link ArchivedPage}.
-	 */
-	public static com.top_logic.model.TLProperty getHandleArchivedPageAttr() {
-		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.HANDLE_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ArchivedPage#OWNER_ATTR} of {@link ArchivedPage}.
-	 */
-	public static com.top_logic.model.TLReference getOwnerArchivedPageAttr() {
-		return (com.top_logic.model.TLReference) getArchivedPageType().getPart(ArchivedPage.OWNER_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ArchivedPage#TITLE_ATTR} of {@link ArchivedPage}.
-	 */
-	public static com.top_logic.model.TLProperty getTitleArchivedPageAttr() {
-		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.TITLE_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ArchivedPage#URL_ATTR} of {@link ArchivedPage}.
-	 */
-	public static com.top_logic.model.TLProperty getUrlArchivedPageAttr() {
-		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.URL_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun} type.
-	 */
-	public static com.top_logic.model.TLClass getResearchRunType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(ResearchRun.RESEARCH_RUN_TYPE);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#ALSO_READ_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getAlsoReadResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.ALSO_READ_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#CITED_SOURCES_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getCitedSourcesResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.CITED_SOURCES_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#DOCUMENT_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLProperty getDocumentResearchRunAttr() {
-		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.DOCUMENT_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#EFFORT_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getEffortResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.EFFORT_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#EXECUTION_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getExecutionResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.EXECUTION_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#FINDINGS_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getFindingsResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.FINDINGS_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#FINISHED_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLProperty getFinishedResearchRunAttr() {
-		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.FINISHED_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#OWNER_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getOwnerResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.OWNER_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#PLAN_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLProperty getPlanResearchRunAttr() {
-		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.PLAN_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#QUESTION_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLProperty getQuestionResearchRunAttr() {
-		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.QUESTION_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#REPORT_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLProperty getReportResearchRunAttr() {
-		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.REPORT_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#SOURCES_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getSourcesResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.SOURCES_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#STARTED_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLProperty getStartedResearchRunAttr() {
-		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.STARTED_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#STATUS_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLReference getStatusResearchRunAttr() {
-		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.STATUS_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchRun#TOKENS_ATTR} of {@link ResearchRun}.
-	 */
-	public static com.top_logic.model.TLProperty getTokensResearchRunAttr() {
-		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.TOKENS_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource} type.
-	 */
-	public static com.top_logic.model.TLClass getResearchSourceType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(ResearchSource.RESEARCH_SOURCE_TYPE);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#CITED_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLProperty getCitedResearchSourceAttr() {
-		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.CITED_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#FOOTNOTE_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLProperty getFootnoteResearchSourceAttr() {
-		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.FOOTNOTE_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#KIND_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLProperty getKindResearchSourceAttr() {
-		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.KIND_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#DISPLAY_NAME_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLProperty getDisplayNameResearchSourceAttr() {
-		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.DISPLAY_NAME_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#OBJECT_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLReference getObjectResearchSourceAttr() {
-		return (com.top_logic.model.TLReference) getResearchSourceType().getPart(ResearchSource.OBJECT_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#PAGE_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLReference getPageResearchSourceAttr() {
-		return (com.top_logic.model.TLReference) getResearchSourceType().getPart(ResearchSource.PAGE_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#READ_AT_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLProperty getReadAtResearchSourceAttr() {
-		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.READ_AT_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#TITLE_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLProperty getTitleResearchSourceAttr() {
-		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.TITLE_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchSource#URL_ATTR} of {@link ResearchSource}.
-	 */
-	public static com.top_logic.model.TLProperty getUrlResearchSourceAttr() {
-		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.URL_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchFinding} type.
-	 */
-	public static com.top_logic.model.TLClass getResearchFindingType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(ResearchFinding.RESEARCH_FINDING_TYPE);
-	}
-
-	/**
-	 * Lookup {@link ResearchFinding#CLAIM_ATTR} of {@link ResearchFinding}.
-	 */
-	public static com.top_logic.model.TLProperty getClaimResearchFindingAttr() {
-		return (com.top_logic.model.TLProperty) getResearchFindingType().getPart(ResearchFinding.CLAIM_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchFinding#FINDING_ID_ATTR} of {@link ResearchFinding}.
-	 */
-	public static com.top_logic.model.TLProperty getFindingIdResearchFindingAttr() {
-		return (com.top_logic.model.TLProperty) getResearchFindingType().getPart(ResearchFinding.FINDING_ID_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchFinding#QUOTE_ATTR} of {@link ResearchFinding}.
-	 */
-	public static com.top_logic.model.TLProperty getQuoteResearchFindingAttr() {
-		return (com.top_logic.model.TLProperty) getResearchFindingType().getPart(ResearchFinding.QUOTE_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchFinding#RECORDED_BY_ATTR} of {@link ResearchFinding}.
-	 */
-	public static com.top_logic.model.TLReference getRecordedByResearchFindingAttr() {
-		return (com.top_logic.model.TLReference) getResearchFindingType().getPart(ResearchFinding.RECORDED_BY_ATTR);
-	}
-
-	/**
-	 * Lookup {@link ResearchFinding#SOURCE_ATTR} of {@link ResearchFinding}.
-	 */
-	public static com.top_logic.model.TLReference getSourceResearchFindingAttr() {
-		return (com.top_logic.model.TLReference) getResearchFindingType().getPart(ResearchFinding.SOURCE_ATTR);
-	}
+	@Deprecated
+	public static final String PERSON_INTERACTION_RESPONDER_KIND_CLASSIFIER = InteractionResponderKind.PERSON_CLASSIFIER;
 
 	/**
 	 * Lookup {@link AgentSession} type.
 	 */
 	public static com.top_logic.model.TLClass getAgentSessionType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(AgentSession.AGENT_SESSION_TYPE);
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(AgentSession.AGENT_SESSION_TYPE);
 	}
 
 	/**
@@ -552,7 +382,7 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 * Lookup {@link AgentExecution} type.
 	 */
 	public static com.top_logic.model.TLClass getAgentExecutionType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(AgentExecution.AGENT_EXECUTION_TYPE);
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(AgentExecution.AGENT_EXECUTION_TYPE);
 	}
 
 	/**
@@ -584,6 +414,27 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentExecution#COST_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getCostAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.COST_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#DISPLAY_COST_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getDisplayCostAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.DISPLAY_COST_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#DISPLAY_CURRENCY_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getDisplayCurrencyAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.DISPLAY_CURRENCY_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentExecution#DISPLAY_NAME_ATTR} of {@link AgentExecution}.
 	 */
 	public static com.top_logic.model.TLProperty getDisplayNameAgentExecutionAttr() {
@@ -595,6 +446,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getEndedAtAgentExecutionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.ENDED_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#ENVIRONMENT_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getEnvironmentAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.ENVIRONMENT_ATTR);
 	}
 
 	/**
@@ -689,27 +547,6 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
-	 * Lookup {@link AgentExecution#COST_ATTR} of {@link AgentExecution}.
-	 */
-	public static com.top_logic.model.TLProperty getCostAgentExecutionAttr() {
-		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.COST_ATTR);
-	}
-
-	/**
-	 * Lookup {@link AgentExecution#DISPLAY_COST_ATTR} of {@link AgentExecution}.
-	 */
-	public static com.top_logic.model.TLProperty getDisplayCostAgentExecutionAttr() {
-		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.DISPLAY_COST_ATTR);
-	}
-
-	/**
-	 * Lookup {@link AgentExecution#DISPLAY_CURRENCY_ATTR} of {@link AgentExecution}.
-	 */
-	public static com.top_logic.model.TLProperty getDisplayCurrencyAgentExecutionAttr() {
-		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.DISPLAY_CURRENCY_ATTR);
-	}
-
-	/**
 	 * Lookup {@link AgentExecution#TRANSCRIPT_ATTR} of {@link AgentExecution}.
 	 */
 	public static com.top_logic.model.TLProperty getTranscriptAgentExecutionAttr() {
@@ -717,10 +554,17 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentExecution#TRANSCRIPT_HTML_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getTranscriptHtmlAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.TRANSCRIPT_HTML_ATTR);
+	}
+
+	/**
 	 * Lookup {@link InteractionRequest} type.
 	 */
 	public static com.top_logic.model.TLClass getInteractionRequestType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(InteractionRequest.INTERACTION_REQUEST_TYPE);
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(InteractionRequest.INTERACTION_REQUEST_TYPE);
 	}
 
 	/**
@@ -846,7 +690,7 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 * Lookup {@link AgentTask} type.
 	 */
 	public static com.top_logic.model.TLClass getAgentTaskType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(AgentTask.AGENT_TASK_TYPE);
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(AgentTask.AGENT_TASK_TYPE);
 	}
 
 	/**
@@ -909,7 +753,7 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 * Lookup {@link UserMemory} type.
 	 */
 	public static com.top_logic.model.TLClass getUserMemoryType() {
-		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(UserMemory.USER_MEMORY_TYPE);
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(UserMemory.USER_MEMORY_TYPE);
 	}
 
 	/**
@@ -962,297 +806,627 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
-	 * Lookup {@value #SESSION_KIND_ENUM} enumeration.
+	 * Lookup {@link ArchivedPage} type.
 	 */
+	public static com.top_logic.model.TLClass getArchivedPageType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(ArchivedPage.ARCHIVED_PAGE_TYPE);
+	}
+
+	/**
+	 * Lookup {@link ArchivedPage#CONTENT_ATTR} of {@link ArchivedPage}.
+	 */
+	public static com.top_logic.model.TLProperty getContentArchivedPageAttr() {
+		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.CONTENT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ArchivedPage#CONTENT_HASH_ATTR} of {@link ArchivedPage}.
+	 */
+	public static com.top_logic.model.TLProperty getContentHashArchivedPageAttr() {
+		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.CONTENT_HASH_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ArchivedPage#FETCHED_AT_ATTR} of {@link ArchivedPage}.
+	 */
+	public static com.top_logic.model.TLProperty getFetchedAtArchivedPageAttr() {
+		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.FETCHED_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ArchivedPage#HANDLE_ATTR} of {@link ArchivedPage}.
+	 */
+	public static com.top_logic.model.TLProperty getHandleArchivedPageAttr() {
+		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.HANDLE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ArchivedPage#OWNER_ATTR} of {@link ArchivedPage}.
+	 */
+	public static com.top_logic.model.TLReference getOwnerArchivedPageAttr() {
+		return (com.top_logic.model.TLReference) getArchivedPageType().getPart(ArchivedPage.OWNER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ArchivedPage#TITLE_ATTR} of {@link ArchivedPage}.
+	 */
+	public static com.top_logic.model.TLProperty getTitleArchivedPageAttr() {
+		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.TITLE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ArchivedPage#URL_ATTR} of {@link ArchivedPage}.
+	 */
+	public static com.top_logic.model.TLProperty getUrlArchivedPageAttr() {
+		return (com.top_logic.model.TLProperty) getArchivedPageType().getPart(ArchivedPage.URL_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun} type.
+	 */
+	public static com.top_logic.model.TLClass getResearchRunType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(ResearchRun.RESEARCH_RUN_TYPE);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#ALSO_READ_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getAlsoReadResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.ALSO_READ_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#CITED_SOURCES_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getCitedSourcesResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.CITED_SOURCES_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#DOCUMENT_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLProperty getDocumentResearchRunAttr() {
+		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.DOCUMENT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#EFFORT_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getEffortResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.EFFORT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#EXECUTION_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getExecutionResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.EXECUTION_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#FINDINGS_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getFindingsResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.FINDINGS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#FINISHED_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLProperty getFinishedResearchRunAttr() {
+		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.FINISHED_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#OWNER_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getOwnerResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.OWNER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#PLAN_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLProperty getPlanResearchRunAttr() {
+		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.PLAN_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#QUESTION_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLProperty getQuestionResearchRunAttr() {
+		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.QUESTION_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#REPORT_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLProperty getReportResearchRunAttr() {
+		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.REPORT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#SOURCES_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getSourcesResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.SOURCES_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#STARTED_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLProperty getStartedResearchRunAttr() {
+		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.STARTED_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#STATUS_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLReference getStatusResearchRunAttr() {
+		return (com.top_logic.model.TLReference) getResearchRunType().getPart(ResearchRun.STATUS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchRun#TOKENS_ATTR} of {@link ResearchRun}.
+	 */
+	public static com.top_logic.model.TLProperty getTokensResearchRunAttr() {
+		return (com.top_logic.model.TLProperty) getResearchRunType().getPart(ResearchRun.TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource} type.
+	 */
+	public static com.top_logic.model.TLClass getResearchSourceType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(ResearchSource.RESEARCH_SOURCE_TYPE);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#CITED_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLProperty getCitedResearchSourceAttr() {
+		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.CITED_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#DISPLAY_NAME_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLProperty getDisplayNameResearchSourceAttr() {
+		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.DISPLAY_NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#FOOTNOTE_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLProperty getFootnoteResearchSourceAttr() {
+		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.FOOTNOTE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#KIND_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLProperty getKindResearchSourceAttr() {
+		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.KIND_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#OBJECT_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLReference getObjectResearchSourceAttr() {
+		return (com.top_logic.model.TLReference) getResearchSourceType().getPart(ResearchSource.OBJECT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#PAGE_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLReference getPageResearchSourceAttr() {
+		return (com.top_logic.model.TLReference) getResearchSourceType().getPart(ResearchSource.PAGE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#READ_AT_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLProperty getReadAtResearchSourceAttr() {
+		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.READ_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#TITLE_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLProperty getTitleResearchSourceAttr() {
+		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.TITLE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchSource#URL_ATTR} of {@link ResearchSource}.
+	 */
+	public static com.top_logic.model.TLProperty getUrlResearchSourceAttr() {
+		return (com.top_logic.model.TLProperty) getResearchSourceType().getPart(ResearchSource.URL_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchFinding} type.
+	 */
+	public static com.top_logic.model.TLClass getResearchFindingType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(ResearchFinding.RESEARCH_FINDING_TYPE);
+	}
+
+	/**
+	 * Lookup {@link ResearchFinding#CLAIM_ATTR} of {@link ResearchFinding}.
+	 */
+	public static com.top_logic.model.TLProperty getClaimResearchFindingAttr() {
+		return (com.top_logic.model.TLProperty) getResearchFindingType().getPart(ResearchFinding.CLAIM_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchFinding#FINDING_ID_ATTR} of {@link ResearchFinding}.
+	 */
+	public static com.top_logic.model.TLProperty getFindingIdResearchFindingAttr() {
+		return (com.top_logic.model.TLProperty) getResearchFindingType().getPart(ResearchFinding.FINDING_ID_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchFinding#QUOTE_ATTR} of {@link ResearchFinding}.
+	 */
+	public static com.top_logic.model.TLProperty getQuoteResearchFindingAttr() {
+		return (com.top_logic.model.TLProperty) getResearchFindingType().getPart(ResearchFinding.QUOTE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchFinding#RECORDED_BY_ATTR} of {@link ResearchFinding}.
+	 */
+	public static com.top_logic.model.TLReference getRecordedByResearchFindingAttr() {
+		return (com.top_logic.model.TLReference) getResearchFindingType().getPart(ResearchFinding.RECORDED_BY_ATTR);
+	}
+
+	/**
+	 * Lookup {@link ResearchFinding#SOURCE_ATTR} of {@link ResearchFinding}.
+	 */
+	public static com.top_logic.model.TLReference getSourceResearchFindingAttr() {
+		return (com.top_logic.model.TLReference) getResearchFindingType().getPart(ResearchFinding.SOURCE_ATTR);
+	}
+
+	/**
+	 * Lookup the enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#type()}.
+	 */
+	@Deprecated
 	public static com.top_logic.model.TLEnumeration getSessionKindEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(SESSION_KIND_ENUM);
+		return SessionKind.type();
 	}
 
 	/**
-	 * Lookup classifier {@value #BACKGROUND_SESSION_KIND_CLASSIFIER} of enumeration {@value #SESSION_KIND_ENUM}.
+	 * Lookup classifier <code>BACKGROUND</code> of enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#backgroundClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getBACKGROUNDSessionKindClassifier() {
-		return getSessionKindEnum().getClassifier(BACKGROUND_SESSION_KIND_CLASSIFIER);
+		return SessionKind.backgroundClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #CHAT_SESSION_KIND_CLASSIFIER} of enumeration {@value #SESSION_KIND_ENUM}.
+	 * Lookup classifier <code>CHAT</code> of enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#chatClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getCHATSessionKindClassifier() {
-		return getSessionKindEnum().getClassifier(CHAT_SESSION_KIND_CLASSIFIER);
+		return SessionKind.chatClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #SCHEDULED_SESSION_KIND_CLASSIFIER} of enumeration {@value #SESSION_KIND_ENUM}.
+	 * Lookup classifier <code>SCHEDULED</code> of enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#scheduledClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getSCHEDULEDSessionKindClassifier() {
-		return getSessionKindEnum().getClassifier(SCHEDULED_SESSION_KIND_CLASSIFIER);
+		return SessionKind.scheduledClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #SCRIPT_SESSION_KIND_CLASSIFIER} of enumeration {@value #SESSION_KIND_ENUM}.
+	 * Lookup classifier <code>SCRIPT</code> of enumeration <code>SessionKind</code>.
+	 * 
+	 * @deprecated Use {@link SessionKind#scriptClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getSCRIPTSessionKindClassifier() {
-		return getSessionKindEnum().getClassifier(SCRIPT_SESSION_KIND_CLASSIFIER);
+		return SessionKind.scriptClassifier();
 	}
 
 	/**
-	 * Lookup {@value #EXECUTION_STATUS_ENUM} enumeration.
+	 * Lookup the enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#type()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLEnumeration getExecutionStatusEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(EXECUTION_STATUS_ENUM);
+		return ExecutionStatus.type();
 	}
 
 	/**
-	 * Lookup classifier {@value #CANCELLED_EXECUTION_STATUS_CLASSIFIER} of enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Lookup classifier <code>CANCELLED</code> of enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#cancelledClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getCANCELLEDExecutionStatusClassifier() {
-		return getExecutionStatusEnum().getClassifier(CANCELLED_EXECUTION_STATUS_CLASSIFIER);
+		return ExecutionStatus.cancelledClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #COMPLETE_EXECUTION_STATUS_CLASSIFIER} of enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Lookup classifier <code>COMPLETE</code> of enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#completeClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getCOMPLETEExecutionStatusClassifier() {
-		return getExecutionStatusEnum().getClassifier(COMPLETE_EXECUTION_STATUS_CLASSIFIER);
+		return ExecutionStatus.completeClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #ERROR_EXECUTION_STATUS_CLASSIFIER} of enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Lookup classifier <code>ERROR</code> of enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#errorClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getERRORExecutionStatusClassifier() {
-		return getExecutionStatusEnum().getClassifier(ERROR_EXECUTION_STATUS_CLASSIFIER);
+		return ExecutionStatus.errorClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #REJECTED_EXECUTION_STATUS_CLASSIFIER} of enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Lookup classifier <code>REJECTED</code> of enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#rejectedClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getREJECTEDExecutionStatusClassifier() {
-		return getExecutionStatusEnum().getClassifier(REJECTED_EXECUTION_STATUS_CLASSIFIER);
+		return ExecutionStatus.rejectedClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #RUNNING_EXECUTION_STATUS_CLASSIFIER} of enumeration {@value #EXECUTION_STATUS_ENUM}.
+	 * Lookup classifier <code>RUNNING</code> of enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#runningClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getRUNNINGExecutionStatusClassifier() {
-		return getExecutionStatusEnum().getClassifier(RUNNING_EXECUTION_STATUS_CLASSIFIER);
+		return ExecutionStatus.runningClassifier();
 	}
 
 	/**
-	 * Lookup {@value #INTERACTION_TYPE_ENUM} enumeration.
+	 * Lookup the enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#type()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLEnumeration getInteractionTypeEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(INTERACTION_TYPE_ENUM);
+		return InteractionType.type();
 	}
 
 	/**
-	 * Lookup classifier {@value #APPROVAL_INTERACTION_TYPE_CLASSIFIER} of enumeration {@value #INTERACTION_TYPE_ENUM}.
+	 * Lookup classifier <code>APPROVAL</code> of enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#approvalClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getAPPROVALInteractionTypeClassifier() {
-		return getInteractionTypeEnum().getClassifier(APPROVAL_INTERACTION_TYPE_CLASSIFIER);
+		return InteractionType.approvalClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #CHOICE_INTERACTION_TYPE_CLASSIFIER} of enumeration {@value #INTERACTION_TYPE_ENUM}.
+	 * Lookup classifier <code>CHOICE</code> of enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#choiceClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getCHOICEInteractionTypeClassifier() {
-		return getInteractionTypeEnum().getClassifier(CHOICE_INTERACTION_TYPE_CLASSIFIER);
+		return InteractionType.choiceClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #QUESTION_INTERACTION_TYPE_CLASSIFIER} of enumeration {@value #INTERACTION_TYPE_ENUM}.
+	 * Lookup classifier <code>QUESTION</code> of enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#questionClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getQUESTIONInteractionTypeClassifier() {
-		return getInteractionTypeEnum().getClassifier(QUESTION_INTERACTION_TYPE_CLASSIFIER);
+		return InteractionType.questionClassifier();
 	}
 
 	/**
-	 * Lookup {@value #INTERACTION_STATE_ENUM} enumeration.
+	 * Lookup the enumeration <code>MemoryKind</code>.
+	 * 
+	 * @deprecated Use {@link MemoryKind#type()}.
 	 */
-	public static com.top_logic.model.TLEnumeration getInteractionStateEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(INTERACTION_STATE_ENUM);
-	}
-
-	/**
-	 * Lookup classifier {@value #CANCELLED_INTERACTION_STATE_CLASSIFIER} of enumeration {@value #INTERACTION_STATE_ENUM}.
-	 */
-	public static com.top_logic.model.TLClassifier getCANCELLEDInteractionStateClassifier() {
-		return getInteractionStateEnum().getClassifier(CANCELLED_INTERACTION_STATE_CLASSIFIER);
-	}
-
-	/**
-	 * Lookup classifier {@value #PENDING_INTERACTION_STATE_CLASSIFIER} of enumeration {@value #INTERACTION_STATE_ENUM}.
-	 */
-	public static com.top_logic.model.TLClassifier getPENDINGInteractionStateClassifier() {
-		return getInteractionStateEnum().getClassifier(PENDING_INTERACTION_STATE_CLASSIFIER);
-	}
-
-	/**
-	 * Lookup classifier {@value #RESOLVED_INTERACTION_STATE_CLASSIFIER} of enumeration {@value #INTERACTION_STATE_ENUM}.
-	 */
-	public static com.top_logic.model.TLClassifier getRESOLVEDInteractionStateClassifier() {
-		return getInteractionStateEnum().getClassifier(RESOLVED_INTERACTION_STATE_CLASSIFIER);
-	}
-
-	/**
-	 * Lookup classifier {@value #TIMED_OUT_INTERACTION_STATE_CLASSIFIER} of enumeration {@value #INTERACTION_STATE_ENUM}.
-	 */
-	public static com.top_logic.model.TLClassifier getTIMEDOUTInteractionStateClassifier() {
-		return getInteractionStateEnum().getClassifier(TIMED_OUT_INTERACTION_STATE_CLASSIFIER);
-	}
-
-	/**
-	 * Lookup {@value #INTERACTION_RESPONDER_KIND_ENUM} enumeration.
-	 */
-	public static com.top_logic.model.TLEnumeration getInteractionResponderKindEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(INTERACTION_RESPONDER_KIND_ENUM);
-	}
-
-	/**
-	 * Lookup classifier {@value #A2A_CALLER_INTERACTION_RESPONDER_KIND_CLASSIFIER} of enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
-	 */
-	public static com.top_logic.model.TLClassifier getA2ACALLERInteractionResponderKindClassifier() {
-		return getInteractionResponderKindEnum().getClassifier(A2A_CALLER_INTERACTION_RESPONDER_KIND_CLASSIFIER);
-	}
-
-	/**
-	 * Lookup classifier {@value #PERSON_INTERACTION_RESPONDER_KIND_CLASSIFIER} of enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
-	 */
-	public static com.top_logic.model.TLClassifier getPERSONInteractionResponderKindClassifier() {
-		return getInteractionResponderKindEnum().getClassifier(PERSON_INTERACTION_RESPONDER_KIND_CLASSIFIER);
-	}
-
-	/**
-	 * Lookup {@value #MEMORY_KIND_ENUM} enumeration.
-	 */
+	@Deprecated
 	public static com.top_logic.model.TLEnumeration getMemoryKindEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(MEMORY_KIND_ENUM);
+		return MemoryKind.type();
 	}
 
 	/**
-	 * Lookup classifier {@value #FACT_MEMORY_KIND_CLASSIFIER} of enumeration {@value #MEMORY_KIND_ENUM}.
+	 * Lookup classifier <code>FACT</code> of enumeration <code>MemoryKind</code>.
+	 * 
+	 * @deprecated Use {@link MemoryKind#factClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getFACTMemoryKindClassifier() {
-		return getMemoryKindEnum().getClassifier(FACT_MEMORY_KIND_CLASSIFIER);
+		return MemoryKind.factClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #FEEDBACK_MEMORY_KIND_CLASSIFIER} of enumeration {@value #MEMORY_KIND_ENUM}.
+	 * Lookup classifier <code>FEEDBACK</code> of enumeration <code>MemoryKind</code>.
+	 * 
+	 * @deprecated Use {@link MemoryKind#feedbackClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getFEEDBACKMemoryKindClassifier() {
-		return getMemoryKindEnum().getClassifier(FEEDBACK_MEMORY_KIND_CLASSIFIER);
+		return MemoryKind.feedbackClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #PREFERENCE_MEMORY_KIND_CLASSIFIER} of enumeration {@value #MEMORY_KIND_ENUM}.
+	 * Lookup classifier <code>PREFERENCE</code> of enumeration <code>MemoryKind</code>.
+	 * 
+	 * @deprecated Use {@link MemoryKind#preferenceClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getPREFERENCEMemoryKindClassifier() {
-		return getMemoryKindEnum().getClassifier(PREFERENCE_MEMORY_KIND_CLASSIFIER);
+		return MemoryKind.preferenceClassifier();
 	}
 
 	/**
-	 * Lookup {@value #RESEARCH_EFFORT_ENUM} enumeration.
+	 * Lookup the enumeration <code>ResearchEffort</code>.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#type()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLEnumeration getResearchEffortEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(RESEARCH_EFFORT_ENUM);
+		return ResearchEffort.type();
 	}
 
 	/**
-	 * Lookup classifier {@value #DEEP_RESEARCH_EFFORT_CLASSIFIER} of enumeration {@value #RESEARCH_EFFORT_ENUM}.
+	 * Lookup classifier <code>DEEP</code> of enumeration <code>ResearchEffort</code>.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#deepClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getDEEPResearchEffortClassifier() {
-		return getResearchEffortEnum().getClassifier(DEEP_RESEARCH_EFFORT_CLASSIFIER);
+		return ResearchEffort.deepClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #QUICK_RESEARCH_EFFORT_CLASSIFIER} of enumeration {@value #RESEARCH_EFFORT_ENUM}.
+	 * Lookup classifier <code>QUICK</code> of enumeration <code>ResearchEffort</code>.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#quickClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getQUICKResearchEffortClassifier() {
-		return getResearchEffortEnum().getClassifier(QUICK_RESEARCH_EFFORT_CLASSIFIER);
+		return ResearchEffort.quickClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #STANDARD_RESEARCH_EFFORT_CLASSIFIER} of enumeration {@value #RESEARCH_EFFORT_ENUM}.
+	 * Lookup classifier <code>STANDARD</code> of enumeration <code>ResearchEffort</code>.
+	 * 
+	 * @deprecated Use {@link ResearchEffort#standardClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getSTANDARDResearchEffortClassifier() {
-		return getResearchEffortEnum().getClassifier(STANDARD_RESEARCH_EFFORT_CLASSIFIER);
+		return ResearchEffort.standardClassifier();
 	}
 
 	/**
-	 * Lookup {@value #RESEARCH_STATUS_ENUM} enumeration.
+	 * Lookup the enumeration <code>ResearchStatus</code>.
+	 * 
+	 * @deprecated Use {@link ResearchStatus#type()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLEnumeration getResearchStatusEnum() {
-		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(RESEARCH_STATUS_ENUM);
+		return ResearchStatus.type();
 	}
 
 	/**
-	 * Lookup classifier {@value #COMPLETE_RESEARCH_STATUS_CLASSIFIER} of enumeration {@value #RESEARCH_STATUS_ENUM}.
+	 * Lookup classifier <code>COMPLETE</code> of enumeration <code>ResearchStatus</code>.
+	 * 
+	 * @deprecated Use {@link ResearchStatus#completeClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getCOMPLETEResearchStatusClassifier() {
-		return getResearchStatusEnum().getClassifier(COMPLETE_RESEARCH_STATUS_CLASSIFIER);
+		return ResearchStatus.completeClassifier();
 	}
 
 	/**
-	 * Lookup classifier {@value #PARTIAL_RESEARCH_STATUS_CLASSIFIER} of enumeration {@value #RESEARCH_STATUS_ENUM}.
+	 * Lookup classifier <code>PARTIAL</code> of enumeration <code>ResearchStatus</code>.
+	 * 
+	 * @deprecated Use {@link ResearchStatus#partialClassifier()}.
 	 */
+	@Deprecated
 	public static com.top_logic.model.TLClassifier getPARTIALResearchStatusClassifier() {
-		return getResearchStatusEnum().getClassifier(PARTIAL_RESEARCH_STATUS_CLASSIFIER);
+		return ResearchStatus.partialClassifier();
 	}
 
 	/**
-	 * Name of type <code>ArchivedPage</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Lookup the enumeration <code>InteractionState</code>.
 	 * 
-	 * @deprecated Use {@link ArchivedPage#ARCHIVED_PAGE_TYPE}.
+	 * @deprecated Use {@link InteractionState#type()}.
 	 */
 	@Deprecated
-	public static final String ARCHIVED_PAGE_NODE = ArchivedPage.ARCHIVED_PAGE_TYPE;
+	public static com.top_logic.model.TLEnumeration getInteractionStateEnum() {
+		return InteractionState.type();
+	}
 
 	/**
-	 * Storage table name of {@link #ARCHIVED_PAGE_NODE} objects.
-	 */
-	public static final String KO_NAME_ARCHIVED_PAGE = "ArchivedPage";
-
-	/**
-	 * Name of type <code>ResearchRun</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Lookup classifier <code>CANCELLED</code> of enumeration <code>InteractionState</code>.
 	 * 
-	 * @deprecated Use {@link ResearchRun#RESEARCH_RUN_TYPE}.
+	 * @deprecated Use {@link InteractionState#cancelledClassifier()}.
 	 */
 	@Deprecated
-	public static final String RESEARCH_RUN_NODE = ResearchRun.RESEARCH_RUN_TYPE;
+	public static com.top_logic.model.TLClassifier getCANCELLEDInteractionStateClassifier() {
+		return InteractionState.cancelledClassifier();
+	}
 
 	/**
-	 * Storage table name of {@link #RESEARCH_RUN_NODE} objects.
-	 */
-	public static final String KO_NAME_RESEARCH_RUN = "GenericObject";
-
-	/**
-	 * Name of type <code>ResearchSource</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Lookup classifier <code>PENDING</code> of enumeration <code>InteractionState</code>.
 	 * 
-	 * @deprecated Use {@link ResearchSource#RESEARCH_SOURCE_TYPE}.
+	 * @deprecated Use {@link InteractionState#pendingClassifier()}.
 	 */
 	@Deprecated
-	public static final String RESEARCH_SOURCE_NODE = ResearchSource.RESEARCH_SOURCE_TYPE;
+	public static com.top_logic.model.TLClassifier getPENDINGInteractionStateClassifier() {
+		return InteractionState.pendingClassifier();
+	}
 
 	/**
-	 * Storage table name of {@link #RESEARCH_SOURCE_NODE} objects.
-	 */
-	public static final String KO_NAME_RESEARCH_SOURCE = "GenericObject";
-
-	/**
-	 * Name of type <code>ResearchFinding</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Lookup classifier <code>RESOLVED</code> of enumeration <code>InteractionState</code>.
 	 * 
-	 * @deprecated Use {@link ResearchFinding#RESEARCH_FINDING_TYPE}.
+	 * @deprecated Use {@link InteractionState#resolvedClassifier()}.
 	 */
 	@Deprecated
-	public static final String RESEARCH_FINDING_NODE = ResearchFinding.RESEARCH_FINDING_TYPE;
+	public static com.top_logic.model.TLClassifier getRESOLVEDInteractionStateClassifier() {
+		return InteractionState.resolvedClassifier();
+	}
 
 	/**
-	 * Storage table name of {@link #RESEARCH_FINDING_NODE} objects.
+	 * Lookup classifier <code>TIMED_OUT</code> of enumeration <code>InteractionState</code>.
+	 * 
+	 * @deprecated Use {@link InteractionState#timedoutClassifier()}.
 	 */
-	public static final String KO_NAME_RESEARCH_FINDING = "GenericObject";
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getTIMEDOUTInteractionStateClassifier() {
+		return InteractionState.timedoutClassifier();
+	}
 
 	/**
-	 * Name of type <code>AgentSession</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Lookup the enumeration <code>InteractionResponderKind</code>.
+	 * 
+	 * @deprecated Use {@link InteractionResponderKind#type()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLEnumeration getInteractionResponderKindEnum() {
+		return InteractionResponderKind.type();
+	}
+
+	/**
+	 * Lookup classifier <code>A2A_CALLER</code> of enumeration <code>InteractionResponderKind</code>.
+	 * 
+	 * @deprecated Use {@link InteractionResponderKind#a2acallerClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getA2ACALLERInteractionResponderKindClassifier() {
+		return InteractionResponderKind.a2acallerClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>PERSON</code> of enumeration <code>InteractionResponderKind</code>.
+	 * 
+	 * @deprecated Use {@link InteractionResponderKind#personClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getPERSONInteractionResponderKindClassifier() {
+		return InteractionResponderKind.personClassifier();
+	}
+
+	/**
+	 * Name of type <code>AgentSession</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link AgentSession#AGENT_SESSION_TYPE}.
 	 */
@@ -1261,11 +1435,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 
 	/**
 	 * Storage table name of {@link #AGENT_SESSION_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.AgentSessionBase#TABLE_NAME}.
 	 */
-	public static final String KO_NAME_AGENT_SESSION = "AgentSession";
+	@Deprecated
+	public static final String KO_NAME_AGENT_SESSION = com.top_logic.ai.core.execution.model.impl.AgentSessionBase.TABLE_NAME;
 
 	/**
-	 * Name of type <code>AgentExecution</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of type <code>AgentExecution</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link AgentExecution#AGENT_EXECUTION_TYPE}.
 	 */
@@ -1274,11 +1451,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 
 	/**
 	 * Storage table name of {@link #AGENT_EXECUTION_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.AgentExecutionBase#TABLE_NAME}.
 	 */
-	public static final String KO_NAME_AGENT_EXECUTION = "AgentExecution";
+	@Deprecated
+	public static final String KO_NAME_AGENT_EXECUTION = com.top_logic.ai.core.execution.model.impl.AgentExecutionBase.TABLE_NAME;
 
 	/**
-	 * Name of type <code>InteractionRequest</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of type <code>InteractionRequest</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link InteractionRequest#INTERACTION_REQUEST_TYPE}.
 	 */
@@ -1287,11 +1467,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 
 	/**
 	 * Storage table name of {@link #INTERACTION_REQUEST_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.InteractionRequestBase#TABLE_NAME}.
 	 */
-	public static final String KO_NAME_INTERACTION_REQUEST = "AgentInteractionRequest";
+	@Deprecated
+	public static final String KO_NAME_INTERACTION_REQUEST = com.top_logic.ai.core.execution.model.impl.InteractionRequestBase.TABLE_NAME;
 
 	/**
-	 * Name of type <code>AgentTask</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of type <code>AgentTask</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link AgentTask#AGENT_TASK_TYPE}.
 	 */
@@ -1300,11 +1483,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 
 	/**
 	 * Storage table name of {@link #AGENT_TASK_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.AgentTaskBase#TABLE_NAME}.
 	 */
-	public static final String KO_NAME_AGENT_TASK = "AgentTask";
+	@Deprecated
+	public static final String KO_NAME_AGENT_TASK = com.top_logic.ai.core.execution.model.impl.AgentTaskBase.TABLE_NAME;
 
 	/**
-	 * Name of type <code>UserMemory</code> in structure {@link #TL_AI_EXECUTION_STRUCTURE}.
+	 * Name of type <code>UserMemory</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link UserMemory#USER_MEMORY_TYPE}.
 	 */
@@ -1313,65 +1499,76 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 
 	/**
 	 * Storage table name of {@link #USER_MEMORY_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.UserMemoryBase#TABLE_NAME}.
 	 */
-	public static final String KO_NAME_USER_MEMORY = "UserMemory";
-
-
-	/**
-	 * Create an instance of {@link ArchivedPage} type.
-	 */
-	public final ArchivedPage createArchivedPage(com.top_logic.model.TLObject context) {
-		return (ArchivedPage) createObject(getArchivedPageType(), context);
-	}
+	@Deprecated
+	public static final String KO_NAME_USER_MEMORY = com.top_logic.ai.core.execution.model.impl.UserMemoryBase.TABLE_NAME;
 
 	/**
-	 * Create an instance of {@link ArchivedPage} type.
+	 * Name of type <code>ArchivedPage</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ArchivedPage#ARCHIVED_PAGE_TYPE}.
 	 */
-	public final ArchivedPage createArchivedPage() {
-		return createArchivedPage(null);
-	}
+	@Deprecated
+	public static final String ARCHIVED_PAGE_NODE = ArchivedPage.ARCHIVED_PAGE_TYPE;
 
 	/**
-	 * Create an instance of {@link ResearchRun} type.
+	 * Storage table name of {@link #ARCHIVED_PAGE_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.ArchivedPageBase#TABLE_NAME}.
 	 */
-	public final ResearchRun createResearchRun(com.top_logic.model.TLObject context) {
-		return (ResearchRun) createObject(getResearchRunType(), context);
-	}
+	@Deprecated
+	public static final String KO_NAME_ARCHIVED_PAGE = com.top_logic.ai.core.execution.model.impl.ArchivedPageBase.TABLE_NAME;
 
 	/**
-	 * Create an instance of {@link ResearchRun} type.
+	 * Name of type <code>ResearchRun</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ResearchRun#RESEARCH_RUN_TYPE}.
 	 */
-	public final ResearchRun createResearchRun() {
-		return createResearchRun(null);
-	}
+	@Deprecated
+	public static final String RESEARCH_RUN_NODE = ResearchRun.RESEARCH_RUN_TYPE;
 
 	/**
-	 * Create an instance of {@link ResearchSource} type.
+	 * Storage table name of {@link #RESEARCH_RUN_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.ResearchRunBase#TABLE_NAME}.
 	 */
-	public final ResearchSource createResearchSource(com.top_logic.model.TLObject context) {
-		return (ResearchSource) createObject(getResearchSourceType(), context);
-	}
+	@Deprecated
+	public static final String KO_NAME_RESEARCH_RUN = com.top_logic.ai.core.execution.model.impl.ResearchRunBase.TABLE_NAME;
 
 	/**
-	 * Create an instance of {@link ResearchSource} type.
+	 * Name of type <code>ResearchSource</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ResearchSource#RESEARCH_SOURCE_TYPE}.
 	 */
-	public final ResearchSource createResearchSource() {
-		return createResearchSource(null);
-	}
+	@Deprecated
+	public static final String RESEARCH_SOURCE_NODE = ResearchSource.RESEARCH_SOURCE_TYPE;
 
 	/**
-	 * Create an instance of {@link ResearchFinding} type.
+	 * Storage table name of {@link #RESEARCH_SOURCE_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.ResearchSourceBase#TABLE_NAME}.
 	 */
-	public final ResearchFinding createResearchFinding(com.top_logic.model.TLObject context) {
-		return (ResearchFinding) createObject(getResearchFindingType(), context);
-	}
+	@Deprecated
+	public static final String KO_NAME_RESEARCH_SOURCE = com.top_logic.ai.core.execution.model.impl.ResearchSourceBase.TABLE_NAME;
 
 	/**
-	 * Create an instance of {@link ResearchFinding} type.
+	 * Name of type <code>ResearchFinding</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ResearchFinding#RESEARCH_FINDING_TYPE}.
 	 */
-	public final ResearchFinding createResearchFinding() {
-		return createResearchFinding(null);
-	}
+	@Deprecated
+	public static final String RESEARCH_FINDING_NODE = ResearchFinding.RESEARCH_FINDING_TYPE;
+
+	/**
+	 * Storage table name of {@link #RESEARCH_FINDING_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.ResearchFindingBase#TABLE_NAME}.
+	 */
+	@Deprecated
+	public static final String KO_NAME_RESEARCH_FINDING = com.top_logic.ai.core.execution.model.impl.ResearchFindingBase.TABLE_NAME;
+
 
 	/**
 	 * Create an instance of {@link AgentSession} type.
@@ -1444,9 +1641,65 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Create an instance of {@link ArchivedPage} type.
+	 */
+	public final ArchivedPage createArchivedPage(com.top_logic.model.TLObject context) {
+		return (ArchivedPage) createObject(getArchivedPageType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link ArchivedPage} type.
+	 */
+	public final ArchivedPage createArchivedPage() {
+		return createArchivedPage(null);
+	}
+
+	/**
+	 * Create an instance of {@link ResearchRun} type.
+	 */
+	public final ResearchRun createResearchRun(com.top_logic.model.TLObject context) {
+		return (ResearchRun) createObject(getResearchRunType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link ResearchRun} type.
+	 */
+	public final ResearchRun createResearchRun() {
+		return createResearchRun(null);
+	}
+
+	/**
+	 * Create an instance of {@link ResearchSource} type.
+	 */
+	public final ResearchSource createResearchSource(com.top_logic.model.TLObject context) {
+		return (ResearchSource) createObject(getResearchSourceType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link ResearchSource} type.
+	 */
+	public final ResearchSource createResearchSource() {
+		return createResearchSource(null);
+	}
+
+	/**
+	 * Create an instance of {@link ResearchFinding} type.
+	 */
+	public final ResearchFinding createResearchFinding(com.top_logic.model.TLObject context) {
+		return (ResearchFinding) createObject(getResearchFindingType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link ResearchFinding} type.
+	 */
+	public final ResearchFinding createResearchFinding() {
+		return createResearchFinding(null);
+	}
+
+	/**
 	 * The singleton instance of {@link TlAiExecutionFactory}.
 	 */
 	public static TlAiExecutionFactory getInstance() {
-		return (TlAiExecutionFactory) com.top_logic.element.model.DynamicModelService.getFactoryFor(TL_AI_EXECUTION_STRUCTURE);
+		return (TlAiExecutionFactory) com.top_logic.element.model.DynamicModelService.getFactoryFor(TL_AI_EXECUTION_MODULE);
 	}
 }

@@ -54,6 +54,22 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_AGENT_ACCOUNT_TOKEN;
 
+	/**
+	 * A token was to grant a permission that is not available to its owner.
+	 *
+	 * @en The permission "{0}" is not available to your account.
+	 * @de Die Berechtigung "{0}" steht Ihrem Konto nicht zur Verfügung.
+	 */
+	public static ResKey1 ERROR_PERMISSION_NOT_AVAILABLE__NAME;
+
+	/**
+	 * The kind of connection of an access token, see {@link AccessToken}.
+	 *
+	 * @en Access token
+	 * @de Zugriffstoken
+	 */
+	public static ResKey CONNECTION_KIND_ACCESS_TOKEN;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -15,8 +15,9 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.util.AbstractBasicTestAll;
 
-import com.top_logic.basic.docs.DevDoc;
 import com.top_logic.basic.docs.DevDocs;
+import com.top_logic.basic.docs.DocNode;
+import com.top_logic.basic.docs.DocTree;
 
 /**
  * Test that checks the developer documentation of the module ({@link DevDocs}).
@@ -29,7 +30,7 @@ import com.top_logic.basic.docs.DevDocs;
  * ships with no module.
  * </p>
  *
- * @see DevDocs#check(java.util.Collection, DevDoc)
+ * @see DocTree#check(java.util.Collection)
  */
 @DeactivatedTest("Prevent duplicate execution: This is a test that should be run for every project. Such Tests are run via the TestAll, which explizitly calls such tests.")
 public class TestDocumentation extends TestCase {
@@ -43,16 +44,16 @@ public class TestDocumentation extends TestCase {
 	 * Checks the chapters and articles of the module.
 	 */
 	public void testDocumentation() {
-		DevDoc root = DevDocs.load(TestDocumentation.class.getClassLoader());
+		DocTree tree = DevDocs.load(TestDocumentation.class.getClassLoader());
 		String module = AbstractBasicTestAll.MODULE_LAYOUT.getModuleDir().getName();
-		List<DevDoc> own = new ArrayList<>();
-		for (DevDoc doc : DevDocs.entries(root)) {
+		List<DocNode> own = new ArrayList<>();
+		for (DocNode doc : tree.entries()) {
 			if (module.equals(doc.getModule())) {
 				own.add(doc);
 			}
 		}
 		assertEquals("Problems in the developer documentation of " + module + ".", List.of(),
-			DevDocs.check(own, root));
+			tree.check(own));
 	}
 
 	/**

@@ -196,7 +196,7 @@ A write is checked by the tool that makes it, and the turn commits what its tool
 
 ### Stored agents of a project
 
-The agents and skills of a project are parts of the project ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)): no rule of the fixture names `pm:ProjectAgent` or `pm:ProjectSkill`, they follow their project as composition parts. Create one as `root` in the script console with *execute and save changes*:
+The agents and skills of a project are parts of the project ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)): no rule of the fixture names `pm:ProjectAgent` or `pm:ProjectSkill`, they follow their project as composition parts with the container as access parent. Create one as `root` in the script console with *execute and save changes*:
 
 ```
 all(`pm:Project`).filter(p -> $p.get(`pm:Project#name`) == "Alpha").firstElement()

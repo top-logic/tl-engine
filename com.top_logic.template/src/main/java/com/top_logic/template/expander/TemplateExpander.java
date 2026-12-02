@@ -17,6 +17,7 @@ import java.util.Stack;
 
 import javax.xml.stream.XMLStreamException;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.dob.data.Function;
@@ -478,7 +479,7 @@ public class TemplateExpander implements TemplateVisitor<Void, TemplateWriter> {
 					int colBegin = node.getColBegin();
 					_problems.add(new TemplateProblem(
 						I18NConstants.ERROR_TEMPLATE_EXPANSION_FAILED__NAME_ROW_COL_ERROR.fill(name, rowBegin, colBegin,
-							ex.getMessage()),
+							ExceptionUtil.reasonKey(ex)),
 						name, Type.SYNTAX_ERROR, rowBegin, colBegin, node.getRowEnd(), node.getColEnd()));
 				}
 				outerWriter.writeLiteral(expansion);

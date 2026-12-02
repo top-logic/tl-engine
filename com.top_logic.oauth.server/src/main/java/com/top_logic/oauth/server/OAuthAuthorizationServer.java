@@ -62,6 +62,7 @@ import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.DateUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LRUCache;
 import com.top_logic.basic.config.InstantiationContext;
@@ -662,7 +663,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			metadata = ClientMetadata.parse(JSONObjectUtils.parse(registered.getMetadata()));
 		} catch (ParseException ex) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill(clientId, ex.getMessage()));
+				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM
+					.fill(clientId, ExceptionUtil.reasonKey(ex)));
 		}
 		return new OAuthClientInfo(clientId, metadata.getName(), metadata.getRedirectionURIs());
 	}
@@ -744,7 +746,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			information = ClientInformation.parse(json);
 		} catch (ParseException ex) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill(clientId, ex.getMessage()));
+				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM
+					.fill(clientId, ExceptionUtil.reasonKey(ex)));
 		}
 		if (!clientId.equals(information.getID().getValue())) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,

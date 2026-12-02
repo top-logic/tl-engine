@@ -152,6 +152,34 @@
 				</resources>
 			</instance>
 		</config>
+		<!--
+			The parts of an event, decided by the object holding them. Registrations, sponsorships and
+			invoices decide by their own grants (demo.events.security.config.xml).
+		-->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="demo.events:Address">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Attachment">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:InvoiceLine">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Room">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Session">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:SpeakerAssignment">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
+			</instance>
+		</config>
 
 		<!--
 			What every account of the demo may do with the agent tools, and what an unattended run may

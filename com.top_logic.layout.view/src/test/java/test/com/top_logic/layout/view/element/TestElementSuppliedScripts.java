@@ -29,31 +29,43 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
+import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.calendar.CalendarEvent;
 import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
+import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.AdaptiveDetailElement;
 import com.top_logic.layout.view.element.CalendarElement;
 import com.top_logic.layout.view.element.ExpressionCalendarModel;
+import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeElement;
 import com.top_logic.layout.view.element.TreeFunctions;
 import com.top_logic.layout.view.element.TreeStructureConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
+import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.list.KanbanBoardElement;
 import com.top_logic.layout.view.list.ObjectListElement;
 import com.top_logic.layout.view.list.ObjectListScope;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.layout.view.table.RowAsConfig;
+import com.top_logic.layout.view.table.RowKeyConfig;
 import com.top_logic.layout.view.wizard.DynamicStepsSource;
 import com.top_logic.layout.view.wizard.WizardStep;
 import com.top_logic.layout.view.wizard.WizardStepSource;
@@ -63,10 +75,11 @@ import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests the scripts of trees, object lists, kanban boards, calendars and dynamic wizard steps,
- * which see the inputs of their element as variables and the values the element supplies - the
- * node, the element, the column, the calendar entry, the values of an edit and the element of a
- * step - under their default names or the names the element gives them.
+ * Tests the scripts of trees, object lists, kanban boards, calendars, dynamic wizard steps,
+ * master-detail elements and the row key of tables, which see the inputs of their element as
+ * variables and the values the element supplies - the node, the element, the column, the calendar
+ * entry, the values of an edit, the element of a step, the selected object and the row - under
+ * their default names or the names the element gives them.
  */
 public class TestElementSuppliedScripts extends BasicTestCase {
 
@@ -81,6 +94,13 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 	private static final String CALENDAR = "calendar";
 
 	private static final String DYNAMIC_STEPS = "dynamic-steps";
+
+	private static final String ADAPTIVE_DETAIL = "adaptive-detail";
+
+	private static final String TABLE = "table";
+
+	/** The key of the selected dictionaries the label scripts of the master-detail tests read. */
+	private static final String NAME = "name";
 
 	private ViewContext _context;
 
@@ -316,6 +336,102 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertEquals("The source follows its inputs.", List.of(questions, _factor), source.observedChannels(_context));
 	}
 
+	/**
+	 * Tests that the label script of a master-detail element sees its inputs and the selected
+	 * object, names a value by the text it computes, and leaves a value it yields nothing for to
+	 * the value's own label.
+	 */
+	public void testAdaptiveDetailLabel() throws Exception {
+		AdaptiveDetailElement.Config config = (AdaptiveDetailElement.Config) parse(ADAPTIVE_DETAIL,
+			"<adaptive-detail selection='selected' label=\"$entry['" + NAME + "']\"><selector/><detail/></adaptive-detail>");
+		assertScope(List.of(AdaptiveDetailElement.Config.ENTRY), config, AdaptiveDetailElement.Config.LABEL);
+
+		AdaptiveDetailElement element = (AdaptiveDetailElement) instantiate(config);
+		assertEquals("Alpha", element.label(Map.of(NAME, "Alpha", "other", "x")));
+		Map<String, String> unnamed = Map.of("other", "y");
+		assertEquals(MetaLabelProvider.INSTANCE.getLabel(unnamed), element.label(unnamed));
+
+		AdaptiveDetailElement plain = (AdaptiveDetailElement) instantiate((AdaptiveDetailElement.Config) parse(ADAPTIVE_DETAIL,
+			"<adaptive-detail selection='selected'><selector/><detail/></adaptive-detail>"));
+		assertEquals("Without a script, a value is named by its own label.",
+			MetaLabelProvider.INSTANCE.getLabel(unnamed), plain.label(unnamed));
+	}
+
+	/**
+	 * Tests that the crumb of the compact breadcrumb and the title of the drawer name the selected
+	 * object by the label script of their level.
+	 */
+	public void testAdaptiveDetailNamesSelection() throws Exception {
+		ViewChannel selected = new DefaultViewChannel("selected");
+		_context.registerChannel("selected", selected);
+		ViewChannel nested = new DefaultViewChannel("nested");
+		_context.registerChannel("nested", nested);
+
+		DisplayClassModel display = DisplayClassModel.forCurrentSubSession();
+		DisplayClass displayBefore = display.getDisplayClass();
+		try {
+			display.setDisplayClass(DisplayClass.COMPACT);
+			ReactControl compact = (ReactControl) instantiate((AdaptiveDetailElement.Config) parse(ADAPTIVE_DETAIL,
+				"<adaptive-detail selection='selected' label=\"'outer:' + $entry['" + NAME + "']\">"
+					+ "<selector/><detail>"
+					+ "<adaptive-detail selection='nested' label=\"'inner:' + $entry['" + NAME + "']\">"
+					+ "<selector/><detail/></adaptive-detail>"
+					+ "</detail></adaptive-detail>")).createControl(_context);
+			selected.set(Map.of(NAME, "a", "other", "x"));
+			nested.set(Map.of(NAME, "b", "other", "x"));
+			String state = compact.stateAsJSON();
+			assertTrue("The outer crumb is named by the outer label: " + state, state.contains("\"outer:a\""));
+			assertTrue("The inner crumb is named by the inner label: " + state, state.contains("\"inner:b\""));
+			assertFalse("No crumb lists a dictionary: " + state, state.contains("other="));
+			compact.cleanupTree();
+
+			display.setDisplayClass(DisplayClass.REGULAR);
+			selected.set(null);
+			ReactControl drawer = (ReactControl) instantiate((AdaptiveDetailElement.Config) parse(ADAPTIVE_DETAIL,
+				"<adaptive-detail detail-display='drawer' selection='selected' label=\"$entry['" + NAME + "']\">"
+					+ "<selector/><detail/></adaptive-detail>")).createControl(_context);
+			selected.set(Map.of(NAME, "Beta", "other", "x"));
+			state = drawer.stateAsJSON();
+			assertTrue("The drawer is titled by the label: " + state, state.contains("\"Beta\""));
+			assertFalse("The title does not list the dictionary: " + state, state.contains("other="));
+			drawer.cleanupTree();
+		} finally {
+			display.setDisplayClass(displayBefore);
+		}
+	}
+
+	/**
+	 * Tests that a table whose rows are computed anew keeps a selected row by its row key: the
+	 * selection channel receives the new row of the same key, and gives up a row whose key no row
+	 * has any more.
+	 */
+	public void testTableRowKey() throws Exception {
+		ViewChannel selected = new DefaultViewChannel("selected");
+		_context.registerChannel("selected", selected);
+		TableElement.Config config = (TableElement.Config) parse(TABLE,
+			"<table inputs='factor as f' selection='selected' row-key=\"$row['id']\">"
+				+ "<columns><computed-column name='v' type='tl.core:String'><value>$row['v']</value></computed-column></columns>"
+				+ "<rows>if($f == 'gone', [{'id': 'b', 'v': 'x'}], [{'id': 'a', 'v': $f}, {'id': 'b', 'v': 'x'}])</rows>"
+				+ "</table>");
+		assertScope(List.of("f", RowAsConfig.DEFAULT_ROW_AS), config, RowKeyConfig.ROW_KEY);
+
+		ReactControl control = (ReactControl) instantiate(config).createControl(_context);
+		control.attach();
+		try {
+			selected.set(Map.of("id", "a", "v", "f"));
+			assertEquals(Map.of("id", "a", "v", "f"), selected.get());
+
+			_factor.set("g");
+			assertEquals("The selection follows the row of the same key.", Map.of("id", "a", "v", "g"),
+				selected.get());
+
+			_factor.set("gone");
+			assertNull("A row whose key is gone leaves the selection.", selected.get());
+		} finally {
+			control.cleanupTree();
+		}
+	}
+
 	private static UIElement instantiate(PolymorphicConfiguration<? extends UIElement> config)
 			throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestElementSuppliedScripts.class);
@@ -353,7 +469,9 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 			OBJECT_LIST, TypedConfiguration.getConfigurationDescriptor(ObjectListElement.Config.class),
 			KANBAN_BOARD, TypedConfiguration.getConfigurationDescriptor(KanbanBoardElement.Config.class),
 			CALENDAR, TypedConfiguration.getConfigurationDescriptor(CalendarElement.Config.class),
-			DYNAMIC_STEPS, TypedConfiguration.getConfigurationDescriptor(DynamicStepsSource.Config.class));
+			DYNAMIC_STEPS, TypedConfiguration.getConfigurationDescriptor(DynamicStepsSource.Config.class),
+			ADAPTIVE_DETAIL, TypedConfiguration.getConfigurationDescriptor(AdaptiveDetailElement.Config.class),
+			TABLE, TypedConfiguration.getConfigurationDescriptor(TableElement.Config.class));
 		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(tag, descriptors.get(tag)));
 		reader.setSource(CharacterContents.newContent(xml));
 		ConfigurationItem result = reader.read();
@@ -365,11 +483,14 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 	 * The suite of tests.
 	 *
 	 * @implNote The scripts are compiled and evaluated against the application model and the
-	 *           knowledge base.
+	 *           knowledge base; a table builds its columns and their cells with the services of
+	 *           columns, fields and labels.
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestElementSuppliedScripts.class,
 			ServiceTestSetup.createStarterFactoryForModules(
-				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE));
+				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+				ColumnProviderService.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 }

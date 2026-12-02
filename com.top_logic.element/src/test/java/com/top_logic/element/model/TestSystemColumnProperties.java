@@ -9,16 +9,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 import junit.framework.Test;
+import junit.framework.TestSuite;
 
+import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.meta.TestWithModelExtension;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.config.AttributeConfig;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.layout.meta.TLPropertyFormBuilder;
+import com.top_logic.element.layout.meta.TLStructuredTypePartApplyHandler;
+import com.top_logic.element.layout.meta.TLStructuredTypePartCreateHandler;
+import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
 import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
 import com.top_logic.element.meta.AttributeWithFallbackStorage;
 import com.top_logic.element.meta.kbbased.storage.I18NConstants;
@@ -29,14 +35,19 @@ import com.top_logic.element.model.diff.config.DiffElement;
 import com.top_logic.element.model.diff.config.RenamePart;
 import com.top_logic.element.model.diff.config.UpdatePartType;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.form.component.AbstractCreateCommandHandler;
+import com.top_logic.layout.form.declarative.DeclarativeApplyHandler;
 import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLProperty;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.config.annotation.TableName;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.execution.ExecutabilityRuleManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -301,21 +312,87 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 		assertEquals(List.of(), editorErrors(SYSTEM_COLUMN, primitiveStorage(SYSTEM_COLUMN)));
 	}
 
+	/**
+	 * The classic model editor refuses an override of an abstract property that stores its values in
+	 * a system column. The form checks only the name of a new property.
+	 */
+	public void testClassicEditorRefusesOverrideOfAbstractProperty() {
+		TLClass specialization = abstractPropertyAndSpecialization(STRING);
+		PartModel override = newPartModel(specialization, SYSTEM_COLUMN);
+		override.setOverride(true);
+		try (Transaction tx = beginTX()) {
+			new ClassicCreateHandler().create(specialization, override);
+			fail("The classic model editor must refuse an override of the abstract property '" + SYSTEM_COLUMN
+				+ "'.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_SYSTEM_COLUMN_NAME__COLUMN.fill(SYSTEM_COLUMN), ex.getErrorKey());
+		}
+	}
+
+	/**
+	 * The classic model editor refuses to remove the explicit storage attribute of a property with
+	 * the name of a system column. A property that already stored its values in a system column
+	 * keeps its other changes.
+	 */
+	public void testClassicEditorRefusesRemovedStorageAnnotation() {
+		TLProperty bound;
+		TLProperty unbound;
+		try (Transaction tx = beginTX()) {
+			TLType string = TLModelUtil.findType(STRING);
+			bound = TLModelUtil.addProperty(_type, SYSTEM_COLUMN, string);
+			bound.setAnnotation(primitiveStorage(SYSTEM_COLUMN));
+			unbound = TLModelUtil.addProperty(_type, "modifier", string);
+			tx.commit();
+		}
+
+		EditModel removeStorage = editModel(bound);
+		removeStorage.getPartModel().getAnnotations().removeIf(TLStorage.class::isInstance);
+		try (Transaction tx = beginTX()) {
+			new ClassicApplyHandler().apply(removeStorage, bound);
+			fail("The classic model editor must refuse to remove the explicit storage attribute of '"
+				+ SYSTEM_COLUMN + "'.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_SYSTEM_COLUMN_NAME__COLUMN.fill(SYSTEM_COLUMN), ex.getErrorKey());
+		}
+		assertNotNull(bound.getAnnotation(TLStorage.class));
+
+		EditModel makeMandatory = editModel(unbound);
+		makeMandatory.getPartModel().setMandatory(true);
+		try (Transaction tx = beginTX()) {
+			new ClassicApplyHandler().apply(makeMandatory, unbound);
+			tx.commit();
+		}
+		assertTrue(unbound.isMandatory());
+	}
+
 	private List<String> editorErrors(String name, TLStorage... annotations) {
-		TLPropertyFormBuilder.EditModel editModel =
-			TypedConfiguration.newConfigItem(TLPropertyFormBuilder.EditModel.class);
-		editModel.setCreating(true);
-		editModel.setContextType(_type);
-		PartModel part = editModel.getPartModel();
-		part.setName(name);
-		part.setTypeSpec(STRING);
+		PartModel part = newPartModel(_type, name);
 		for (TLStorage annotation : annotations) {
 			part.getAnnotations().add(annotation);
 		}
 
 		BufferingProtocol log = new BufferingProtocol();
-		new ConstraintChecker().check(log, editModel);
+		new ConstraintChecker().check(log, part.getEditModel());
 		return log.getErrors();
+	}
+
+	private static PartModel newPartModel(TLStructuredType contextType, String name) {
+		TLPropertyFormBuilder.EditModel editModel =
+			TypedConfiguration.newConfigItem(TLPropertyFormBuilder.EditModel.class);
+		editModel.setCreating(true);
+		editModel.setContextType(contextType);
+		PartModel part = editModel.getPartModel();
+		part.setName(name);
+		part.setTypeSpec(STRING);
+		return part;
+	}
+
+	private static EditModel editModel(TLProperty property) {
+		TLPropertyFormBuilder.EditModel editModel =
+			TypedConfiguration.newConfigItem(TLPropertyFormBuilder.EditModel.class);
+		editModel.setContextType(property.getOwner());
+		TLPropertyFormBuilder.initWithProperty(editModel, property);
+		return editModel;
 	}
 
 	/**
@@ -390,7 +467,41 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 		return annotation;
 	}
 
+	/**
+	 * Access to the step of the classic model editor that creates an attribute.
+	 */
+	private static final class ClassicCreateHandler extends TLStructuredTypePartCreateHandler {
+
+		ClassicCreateHandler() {
+			super(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+				TypedConfiguration.newConfigItem(AbstractCreateCommandHandler.Config.class));
+		}
+
+		TLStructuredTypePart create(TLStructuredType owner, PartModel partModel) {
+			return createAttribute(owner, partModel);
+		}
+
+	}
+
+	/**
+	 * Access to the step of the classic model editor that stores the changes of an attribute.
+	 */
+	private static final class ClassicApplyHandler extends TLStructuredTypePartApplyHandler {
+
+		ClassicApplyHandler() {
+			super(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+				TypedConfiguration.newConfigItem(DeclarativeApplyHandler.Config.class));
+		}
+
+		void apply(EditModel editModel, TLStructuredTypePart part) {
+			storeValues(null, editModel, part);
+		}
+
+	}
+
 	public static Test suite() {
-		return suite(TestSystemColumnProperties.class);
+		// The classic create handler needs the executability rules.
+		return suite(ServiceTestSetup.createSetup(new TestSuite(TestSystemColumnProperties.class),
+			ExecutabilityRuleManager.Module.INSTANCE));
 	}
 }

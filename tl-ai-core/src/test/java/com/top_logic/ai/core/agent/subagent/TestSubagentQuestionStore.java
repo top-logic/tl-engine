@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.agent.subagent;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
@@ -28,7 +29,9 @@ import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.WaitingRun;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.interaction.Answer;
 import com.top_logic.ai.core.interaction.Interactions;
@@ -94,6 +97,28 @@ public class TestSubagentQuestionStore extends BasicTestCase {
 		awaitTerminal(job);
 		assertEquals(SubagentJobStatus.DONE, job.status());
 		assertEquals("done with Nordics", job.result().finalText());
+	}
+
+	/**
+	 * A child of a run whose questions the calling agent of an A2A run answers has nobody to ask: the
+	 * calling agent answers only through the task of the lead run, which the detached child cannot
+	 * reach. Its question is answered at once and stored for nobody.
+	 */
+	public void testAChildOfAnA2ARunAsksNobody() throws Exception {
+		UserInteractionStore callerStore = new UserInteractionStore() {
+			@Override
+			public InteractionResponderKind responderKind() {
+				return InteractionResponderKind.A2A_CALLER;
+			}
+		};
+		Set<String> pendingBefore = WaitingRun.pendingIdsFor(anna);
+		SubagentJob job = spawnAskingChild(callerStore);
+
+		awaitTerminal(job);
+		assertEquals(SubagentJobStatus.DONE, job.status());
+		assertEquals("done", job.result().finalText());
+		assertFalse(job.interactionStore().hasPending());
+		assertEquals("Nothing waits for the account of the run.", pendingBefore, WaitingRun.pendingIdsFor(anna));
 	}
 
 	/** Cancelling the child still ends its wait, as before. */

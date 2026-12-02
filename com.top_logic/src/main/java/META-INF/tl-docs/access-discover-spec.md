@@ -320,11 +320,12 @@ TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.comp
 Not masked: the full-text index is the same for every user. It holds the text of a formatted text
 with the label of each object link (`StructuredText.generateFullText`), so a full-text search can
 find a text by the label of a link that the user sees only as the placeholder. A cell of a table
-of the classic UI shows the text of a formatted text with the label of each object link
-(`HTMLTextExtractor`). `htmlSource()` and the JSON form of a formatted text
-(`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored source. When a
-view, for example with the view element `<html>`, or a REST service gives this source to a
-reader, its configuration is responsible for the links in it.
+of the classic UI shows the first line of the text of a formatted text with the label of each
+object link in it (`FirstLineLabelProvider` with `HTMLTextExtractor`, or `I18NHTMLTextExtractor`
+for an `I18NHtml` value); only the tooltip of the cell masks. `htmlSource()` and the JSON form of
+a formatted text (`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored
+source. When a view, for example with the view element `<html>`, or a REST service gives this
+source to a reader, its configuration is responsible for the links in it.
 
 Not yet covered: an object link that a save brings into a text, both a link that a client writes
 by hand into the text of an editor (#30518) and a link that a save without an editor brings in,

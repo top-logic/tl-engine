@@ -20,7 +20,7 @@
 		<dependency name="Ticket_30419_changelog_storage_algorithms"
 			module="tl-model-search"
 		/>
-		<dependency name="Ticket_29741_hide_anonymous_in_options"
+		<dependency name="Ticket_30608_responsible_person_options"
 			module="tl-contact"
 		/>
 		<dependency name="Ticket_30419_instance_resolvers_and_admin_visibility"

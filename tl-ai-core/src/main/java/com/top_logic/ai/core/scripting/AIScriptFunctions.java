@@ -1266,12 +1266,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <b>Who stops a run.</b> A script that applies the access rights of the current account stops
 	 * only a run on whose attribute {@code cancelRequested} this account has the right
 	 * {@code Write}, or a run of an agent account whose responsible person this account is. With the
-	 * shipped access policy, these are the runs of the account
-	 * itself, the runs of the agent accounts it is responsible for, and every run for an
-	 * administrator. A restricted account, which may only read, cannot stop even its own run. For
-	 * another run, the result is {@code false}, as for an unknown handle, and the run continues. A
-	 * script without access checks, such as a scheduler task, stops every run. The application log
-	 * names the account that stopped a run.
+	 * shipped access policy, these are the runs of the account itself, the runs of the agent
+	 * accounts it is responsible for, and every run for an administrator. A restricted account,
+	 * which may only read, cannot stop even its own run. For another run, the result is
+	 * {@code false}, as for an unknown handle, and the run continues. A script without access
+	 * checks, such as a scheduler task, stops every run. The application log names the account that
+	 * stopped a run.
 	 * </p>
 	 *
 	 * @param handle
@@ -1791,8 +1791,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        Whether the calling script is evaluated with the access rights of the current account.
 	 *        Without them, as in a scheduler task, every run resolves.
 	 * @param operation
-	 *        {@link SimpleBoundCommandGroup#READ} to read the run,
-	 *        {@link SimpleBoundCommandGroup#WRITE} to stop it.
+	 *        The operation the function performs on the run: {@link SimpleBoundCommandGroup#READ}
+	 *        for the functions that read it. A stop asks the rule of every recorded run instead
+	 *        ({@link RunStops#mayStop}).
 	 * @param function
 	 *        The name of the calling TL-Script function, for the log of a denial.
 	 * @param attributes

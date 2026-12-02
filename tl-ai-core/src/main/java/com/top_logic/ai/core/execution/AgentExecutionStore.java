@@ -1233,9 +1233,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Each newly signalled run is logged at <code>INFO</code> with the account that asked for the
 	 * stop. Each stop that sets the cancel marker comes through here (TL-Script, the command of
 	 * the agent activity, an A2A cancel, the stop of a connector run, the delete of a session), so
-	 * the log names the account for each of them. This method checks no right: the caller asks
-	 * {@link RunStops#mayStop} first where an account stops a run. The stop button of the chat does not set the marker: it cancels the run through
-	 * the window that runs it and writes no such line.
+	 * the log names the account for each of them. This method checks no right: where an account
+	 * stops a run, the caller asks {@link RunStops#mayStop} first. The stop button of the chat does
+	 * not set the marker: it cancels the run through the window that runs it and writes no such
+	 * line.
 	 * </p>
 	 *
 	 * @param execution

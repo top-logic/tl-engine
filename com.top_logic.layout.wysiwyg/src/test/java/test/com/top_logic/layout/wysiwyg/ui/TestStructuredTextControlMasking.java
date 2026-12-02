@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,6 +45,7 @@ import com.top_logic.layout.basic.component.ControlSupport;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.layout.wysiwyg.ui.ObjectLinkViews;
 import com.top_logic.layout.wysiwyg.ui.OpenTLObjectLink;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.StructuredTextConfigService;
@@ -63,6 +65,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
 import com.top_logic.tool.boundsec.commandhandlers.SetComponentModelCommand;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -72,15 +75,17 @@ import com.top_logic.util.model.ModelService;
  * Tests that {@link StructuredTextControl} of the classic UI applies the rule for a masked element
  * to the object links of a formatted text: a reader who may not discover the linked object
  * receives a placeholder, and no label, no link, no identity and no type icon of the object.
- * Saving the text keeps each hidden link that the reader did not delete. The display offers a
- * link only to a reader who may read its object. Following a link to an object that the reader
- * may not read gets the answer of a link to an object that does not exist.
+ * Saving the text keeps each hidden link that the reader did not delete. Following a link to such
+ * an object gets the answer of a link to an object that does not exist. The display offers a link
+ * only if the goto check of the view that would show its object allows it, whatever the Read right
+ * of the reader on the object is.
  *
  * <p>
  * The test model {@value #MODULE} and its access rights are installed from the configuration next
- * to this class: a topic may be read, and thereby discovered, by its reader only, and discovered,
- * but not read, by its finder. The {@link #_reader} is reader of {@link #_shown}, finder of
- * {@link #_found}, and neither of {@link #_hidden}.
+ * to this class: a topic may be read, and thereby discovered, by its reader and its navigator, and
+ * discovered, but not read, by its finder. The view of a topic shows it to its reader and its
+ * finder only, see {@link #setUp()}. The {@link #_reader} is reader of {@link #_shown}, finder of
+ * {@link #_found}, navigator of {@link #_navigated}, and nothing of {@link #_hidden}.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -98,6 +103,15 @@ public class TestStructuredTextControlMasking extends TestControl {
 	/** Name of the reference to the person holding the finder role on a topic. */
 	private static final String FINDER = "finder";
 
+	/** Name of the reference to the person holding the navigator role on a topic. */
+	private static final String NAVIGATOR = "navigator";
+
+	/** The role that may read a topic and see it in its view. */
+	private static final String READER_ROLE = MODULE + ".Reader";
+
+	/** The role that may discover, but not read a topic, and see it in its view. */
+	private static final String FINDER_ROLE = MODULE + ".Finder";
+
 	/** The CSS class of the type icon of a topic, see the test model. */
 	private static final String TYPE_ICON = "fa-flask";
 
@@ -109,6 +123,9 @@ public class TestStructuredTextControlMasking extends TestControl {
 
 	/** The label of {@link #_found}, which the stored text gives the link to it. */
 	private static final String FOUND_LABEL = "foundTopic";
+
+	/** The label of {@link #_navigated}, which the stored text gives the link to it. */
+	private static final String NAVIGATED_LABEL = "navigatedTopic";
 
 	/** The message of {@link RefusingOpenCommand}. */
 	private static final String REFUSAL = "Opening refused by the view.";
@@ -134,14 +151,20 @@ public class TestStructuredTextControlMasking extends TestControl {
 	 */
 	private static final String CONFIG_FILE = "TestStructuredTextControlMasking.xml";
 
-	/** May read {@link #_shown}, discover {@link #_found}, and not discover {@link #_hidden}. */
+	/**
+	 * May read {@link #_shown} and {@link #_navigated}, discover {@link #_found}, and not discover
+	 * {@link #_hidden}.
+	 */
 	private Person _reader;
 
-	/** A topic {@link #_reader} may read. */
+	/** A topic {@link #_reader} may read and see in its view. */
 	private TLObject _shown;
 
-	/** A topic {@link #_reader} may discover, but not read. */
+	/** A topic {@link #_reader} may discover, but not read, and may see in its view. */
 	private TLObject _found;
+
+	/** A topic {@link #_reader} may read, but may not see in its view. */
+	private TLObject _navigated;
 
 	/** A topic {@link #_reader} may not discover. */
 	private TLObject _hidden;
@@ -158,12 +181,23 @@ public class TestStructuredTextControlMasking extends TestControl {
 		_reader = TestPerson.createPerson("structuredTextMaskingReader");
 		_shown = newTopic(SHOWN_LABEL);
 		_found = newTopic(FOUND_LABEL);
+		_navigated = newTopic(NAVIGATED_LABEL);
 		_hidden = newTopic(HIDDEN_LABEL);
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			_shown.tUpdateByName(READER, _reader);
 			_found.tUpdateByName(FINDER, _reader);
+			_navigated.tUpdateByName(NAVIGATOR, _reader);
 			tx.commit();
 		}
+		// The component that shows the texts names the view of a topic as its goto target. The view
+		// has access rights of its own, which differ from the Read right of the model: its reader
+		// and its finder may see a topic in it, its navigator may not.
+		ObjectLinkViews.View topicView = ObjectLinkViews.viewFor(
+			Set.of(BoundedRole.getRoleByName(READER_ROLE), BoundedRole.getRoleByName(FINDER_ROLE)));
+		LayoutComponent departure =
+			ObjectLinkViews.addDeparture(component().getMainLayout(), TLModelUtil.findType(TOPIC), topicView);
+		// As the dispatcher of a command does, for the display and for a click on a link.
+		LayoutUtils.setContextComponent(displayContext(), departure);
 		_openRequests = new ArrayList<>();
 	}
 
@@ -173,6 +207,7 @@ public class TestStructuredTextControlMasking extends TestControl {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			_shown.tDelete();
 			_found.tDelete();
+			_navigated.tDelete();
 			_hidden.tDelete();
 			tx.commit();
 		}
@@ -180,6 +215,7 @@ public class TestStructuredTextControlMasking extends TestControl {
 		_reader = null;
 		_shown = null;
 		_found = null;
+		_navigated = null;
 		_hidden = null;
 		super.tearDown();
 	}
@@ -274,16 +310,25 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
-	 * A linked object the reader may read is shown as before, with its label, its link and the
-	 * icon of its type.
+	 * A linked object that the view shows to the reader is shown as before, with its label, its
+	 * link and the icon of its type.
 	 */
-	public void testReadableLinkIsShown() {
+	public void testOpenableLinkIsShown() {
 		becomeUser(_reader);
 		String html = writeControl(control(field(textWith(link(_shown, SHOWN_LABEL)), false)));
 
-		assertTrue(html, html.contains(">" + SHOWN_LABEL + "<"));
-		assertTrue(html, html.contains(idArgument(_shown)));
-		assertTrue(html, html.contains(TYPE_ICON));
+		assertLinked(html, _shown, SHOWN_LABEL);
+	}
+
+	/**
+	 * A linked object that the view shows to the reader is offered as a link, also if the reader
+	 * may discover, but not read it: the goto check of the view decides, not the Read right.
+	 */
+	public void testLinkThatTheViewOpensIsShownWithoutReadRight() {
+		becomeUser(_reader);
+		String html = writeControl(control(field(textWith(link(_found, FOUND_LABEL)), false)));
+
+		assertLinked(html, _found, FOUND_LABEL);
 	}
 
 	/**
@@ -317,10 +362,10 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
-	 * Following a link to an object the reader may read opens it with the open command of its
-	 * type.
+	 * Following a link to an object that the view shows to the reader opens it with the open
+	 * command of its type.
 	 */
-	public void testFollowingLinkToReadableObjectOpensIt() {
+	public void testFollowingLinkToOpenableObjectOpensIt() {
 		becomeUser(_reader);
 		StructuredTextControl display = displayFollowingLinks(textWith(link(_shown, SHOWN_LABEL)));
 
@@ -331,61 +376,76 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
-	 * The read-only display offers no link to an object the reader may discover, but not read: it
-	 * shows the label as text, without the identity of the object and without a link to follow.
+	 * Following a link to an object that the view shows to the reader opens it, also if the reader
+	 * may discover, but not read it.
 	 */
-	public void testDisplayShowsLabelOfUnreadableObjectAsText() {
+	public void testFollowingLinkThatTheViewOpensOpensItWithoutReadRight() {
 		becomeUser(_reader);
-		String html = writeControl(control(field(textWith(link(_found, FOUND_LABEL)), false)));
+		StructuredTextControl display = displayFollowingLinks(textWith(link(_found, FOUND_LABEL)));
 
-		assertNotLinked(html, _found, FOUND_LABEL);
+		String answer = follow(display, href(_found));
+
+		assertEquals(List.of(_found.tType()), _openRequests);
+		assertEquals("no message", answer);
+	}
+
+	/**
+	 * The read-only display offers no link to an object that the view does not show to the reader,
+	 * also if the reader may read it: it shows the label as text, without the identity of the
+	 * object and without a link to follow.
+	 */
+	public void testDisplayShowsLabelOfObjectThatTheViewRefusesAsText() {
+		becomeUser(_reader);
+		String html = writeControl(control(field(textWith(link(_navigated, NAVIGATED_LABEL)), false)));
+
+		assertNotLinked(html, _navigated, NAVIGATED_LABEL);
 	}
 
 	/**
 	 * A link in a CDATA section, which only the browser reads as a link, is no link either in the
-	 * display of a reader who may discover, but not read its object.
+	 * display, if the view does not show its object to the reader.
 	 */
-	public void testLinkToUnreadableObjectInCdataSectionIsNoLink() {
+	public void testLinkThatTheViewRefusesInCdataSectionIsNoLink() {
 		becomeUser(_reader);
-		String text = "<p>See <![CDATA[>" + link(_found, FOUND_LABEL) + "]]> for details.</p>";
+		String text = "<p>See <![CDATA[>" + link(_navigated, NAVIGATED_LABEL) + "]]> for details.</p>";
 		String html = writeControl(control(field(new StructuredText(text), false)));
 
-		assertNotLinked(html, _found, FOUND_LABEL);
+		assertNotLinked(html, _navigated, NAVIGATED_LABEL);
 	}
 
 	/**
-	 * The editor keeps the link to an object the reader may discover, but not read, so that saving
-	 * the text keeps it.
+	 * The editor keeps the link to an object that the view does not show to the reader, so that
+	 * saving the text keeps it.
 	 */
-	public void testEditorKeepsLinkToUnreadableObject() {
+	public void testEditorKeepsLinkThatTheViewRefuses() {
 		becomeUser(_reader);
-		String link = link(_found, FOUND_LABEL);
+		String link = link(_navigated, NAVIGATED_LABEL);
 		FormField field = field(textWith(link), true);
 		StructuredTextControl editor = control(field);
 
 		String clientText = clientText(writeControl(editor));
-		assertTrue(clientText, clientText.contains(">" + FOUND_LABEL + "<"));
-		assertTrue(clientText, clientText.contains(idArgument(_found)));
+		assertTrue(clientText, clientText.contains(">" + NAVIGATED_LABEL + "<"));
+		assertTrue(clientText, clientText.contains(idArgument(_navigated)));
 
 		send(editor, clientText);
 		assertEquals("<p>See " + link + " for details.</p>", storedSource(field));
 	}
 
 	/**
-	 * Following a link to an object the reader may discover, but not read, does not ask for the
-	 * open command, and the reader gets the message of a link to an object that does not exist.
+	 * Following a link to an object that the view does not show to the reader, for example from a
+	 * page shown before the access rights changed, does not ask for the open command, also if the
+	 * reader may read the object. The reader is told that the object cannot be opened.
 	 */
-	public void testFollowingLinkToUnreadableObjectIsRefused() {
+	public void testFollowingLinkThatTheViewRefusesIsRefused() {
 		becomeUser(_reader);
-		StructuredTextControl display = displayFollowingLinks(textWith(link(_found, FOUND_LABEL)));
+		StructuredTextControl display = displayFollowingLinks(textWith(link(_navigated, NAVIGATED_LABEL)));
 
-		String foundAnswer = follow(display, href(_found));
-		String goneAnswer = follow(display, GONE_HREF);
+		String answer = follow(display, href(_navigated));
 
-		assertEquals("The open command of an object the reader may not read is asked for.", List.of(),
+		assertEquals("The open command of an object that the view does not show is asked for.", List.of(),
 			_openRequests);
-		assertTrue(foundAnswer, foundAnswer.startsWith("error"));
-		assertEquals(goneAnswer, foundAnswer);
+		assertEquals("error: " + Resources.getInstance().getString(
+			com.top_logic.layout.wysiwyg.ui.I18NConstants.ERROR_LINKED_OBJECT_NOT_OPENABLE), answer);
 	}
 
 	/**
@@ -397,7 +457,6 @@ public class TestStructuredTextControlMasking extends TestControl {
 		OpenTLObjectLink.annotateCommandId(field, type -> RefusingOpenCommand.Config.ID);
 		StructuredTextControl display = control(field);
 		writeControl(display);
-		LayoutUtils.setContextComponent(displayContext(), component());
 
 		String answer = follow(display, href(_shown));
 
@@ -494,15 +553,28 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * Asserts that the given output of a display holds a link to the given object, with its label
+	 * and the icon of its type.
+	 */
+	private static void assertLinked(String output, TLObject object, String label) {
+		assertTrue("The display does not show the label of the link: " + output,
+			output.contains(">" + label + "<"));
+		assertTrue("The display gives no link to an object that the view shows: " + output,
+			output.contains(idArgument(object)));
+		assertTrue("The display gives no type icon of an object that the view shows: " + output,
+			output.contains(TYPE_ICON));
+	}
+
+	/**
 	 * Asserts that the given output of a display holds the label of the given object as text, but
 	 * no identity of it and no link to it.
 	 */
 	private static void assertNotLinked(String output, TLObject object, String label) {
 		assertTrue("The display does not show the label of an object the reader may discover: " + output,
 			output.contains(label));
-		assertFalse("The display gives the identity of an object the reader may not read: " + output,
+		assertFalse("The display gives the identity of an object that the view does not show: " + output,
 			output.contains(idArgument(object)));
-		assertFalse("The display offers a link to an object the reader may not read: " + output,
+		assertFalse("The display offers a link to an object that the view does not show: " + output,
 			output.contains("class=\"" + TLObjectLinkUtil.TL_OBJECT + "\""));
 		assertFalse("The display masks an object the reader may discover: " + output,
 			output.contains(MaskedValues.placeholder()));
@@ -520,8 +592,6 @@ public class TestStructuredTextControlMasking extends TestControl {
 		});
 		StructuredTextControl display = control(field);
 		writeControl(display);
-		// As the dispatcher of a command does.
-		LayoutUtils.setContextComponent(displayContext(), component());
 		return display;
 	}
 

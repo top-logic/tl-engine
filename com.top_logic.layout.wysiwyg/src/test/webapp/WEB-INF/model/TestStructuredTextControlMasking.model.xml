@@ -22,6 +22,9 @@
 						<reference name="finder"
 							type="tl.accounts:Person"
 						/>
+						<reference name="navigator"
+							type="tl.accounts:Person"
+						/>
 					</attributes>
 				</class>
 			</types>

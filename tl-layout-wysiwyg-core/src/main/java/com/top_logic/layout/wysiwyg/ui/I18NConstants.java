@@ -59,6 +59,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_LINKED_OBJECT_NOT_FOUND;
 
+	/**
+	 * @en You may not open the linked object.
+	 */
+	public static ResKey ERROR_LINKED_OBJECT_NOT_OPENABLE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

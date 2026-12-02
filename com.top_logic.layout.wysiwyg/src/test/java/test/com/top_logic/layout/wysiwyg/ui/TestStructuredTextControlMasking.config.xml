@@ -15,6 +15,7 @@
 				<roles>
 					<role name="TestStructuredTextControlMasking.Reader"/>
 					<role name="TestStructuredTextControlMasking.Finder"/>
+					<role name="TestStructuredTextControlMasking.Navigator"/>
 				</roles>
 			</instance>
 		</config>
@@ -22,12 +23,12 @@
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
 				<security-config>
-					<!-- A topic may be read, and thereby discovered, by its reader only. Its finder may
-						discover it, but not read it. -->
+					<!-- A topic may be read, and thereby discovered, by its reader and its navigator. Its
+						finder may discover it, but not read it. -->
 					<class name="TestStructuredTextControlMasking:Topic">
 						<grant
 							operation="Read"
-							roles="TestStructuredTextControlMasking.Reader"
+							roles="TestStructuredTextControlMasking.Reader, TestStructuredTextControlMasking.Navigator"
 						/>
 						<grant
 							operation="Discover"
@@ -56,6 +57,14 @@
 						>
 							<path>
 								<step attribute="TestStructuredTextControlMasking:Topic#finder"/>
+							</path>
+						</rule>
+						<rule id="TestStructuredTextControlMasking_Topic_Navigator"
+							meta-element="TestStructuredTextControlMasking:Topic"
+							role="TestStructuredTextControlMasking.Navigator"
+						>
+							<path>
+								<step attribute="TestStructuredTextControlMasking:Topic#navigator"/>
 							</path>
 						</rule>
 					</rules>

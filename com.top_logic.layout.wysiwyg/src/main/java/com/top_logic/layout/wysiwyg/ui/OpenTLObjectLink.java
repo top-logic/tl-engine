@@ -27,6 +27,7 @@ import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormHandler;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
@@ -39,10 +40,12 @@ import com.top_logic.util.error.TopLogicException;
  * Handler to open a top-logic object link in a Popup Dialog.
  *
  * <p>
- * A link is followed only to an object that the user may read. A link to another object gets the
- * answer of a link to an object that does not exist, see
- * {@link TLObjectLinkUtil#getReadableObject(String)}. When the open command refuses the object, the
- * user gets its message.
+ * A link to an object that the user may not discover gets the answer of a link to an object that
+ * does not exist, see {@link TLObjectLinkUtil#getDiscoverableObject(String)}. A link to an object
+ * that the goto check of its view refuses gets a message of its own, see
+ * {@link TLObjectLinkUtil#canOpen(TLObject, LayoutComponent)}: the display of the classic UI offers
+ * no such link, but a page shown before can still have one. When the open command refuses the
+ * object, the user gets its message.
  * </p>
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
@@ -85,11 +88,15 @@ public class OpenTLObjectLink extends ControlCommand {
 	@Override
 	protected HandlerResult execute(DisplayContext commandContext, Control control, Map<String, Object> arguments) {
 		String objectArgument = (String) arguments.get(OBJECT_ARGUMENT);
-		Wrapper object = TLObjectLinkUtil.getReadableObject(objectArgument);
+		Wrapper object = TLObjectLinkUtil.getDiscoverableObject(objectArgument);
 		if (object == null) {
 			throw new TopLogicException(I18NConstants.ERROR_LINKED_OBJECT_NOT_FOUND);
 		}
-		HandlerResult opened = goToObject(commandContext, control, object);
+		LayoutComponent departureComponent = getDepartureComponent(commandContext, control);
+		if (!TLObjectLinkUtil.canOpen(object, departureComponent)) {
+			throw new TopLogicException(I18NConstants.ERROR_LINKED_OBJECT_NOT_OPENABLE);
+		}
+		HandlerResult opened = goToObject(commandContext, departureComponent, control, object);
 		if (!opened.isSuccess()) {
 			// The view did not open the object: there is no section to jump to.
 			return opened;
@@ -114,30 +121,37 @@ public class OpenTLObjectLink extends ControlCommand {
 		return HandlerResult.DEFAULT_RESULT;
 	}
 
-	private HandlerResult goToObject(DisplayContext commandContext, Control control, Wrapper object) {
-		LayoutComponent departureComponent = getComponent(commandContext, control);
+	private HandlerResult goToObject(DisplayContext commandContext, LayoutComponent departureComponent,
+			Control control, Wrapper object) {
 		CommandHandler command = getCommand(departureComponent, control, object.tType());
 		return command.handleCommand(commandContext, departureComponent, object, emptyMap());
 	}
 
 	/**
-	 * Tries to retrieve the {@link LayoutComponent} in which this {@link Control} is displayed.
+	 * Tries to retrieve the {@link LayoutComponent} in which the given {@link Control} is
+	 * displayed.
+	 * 
+	 * <p>
+	 * A link in the control is followed from this component. The display asks the same component
+	 * whether a click can open the object of a link, see
+	 * {@link TLObjectLinkUtil#canOpen(TLObject, LayoutComponent)}.
+	 * </p>
 	 * 
 	 * @return Null, if none is found.
 	 */
-	private LayoutComponent getComponent(DisplayContext commandContext, Control control) {
+	static LayoutComponent getDepartureComponent(DisplayContext context, Control control) {
 		LayoutComponent componentFromControl = getComponent(control);
 		if (componentFromControl != null) {
 			return componentFromControl;
 		}
-		LayoutComponent contextComponent = MainLayout.getComponent(commandContext);
+		LayoutComponent contextComponent = MainLayout.getComponent(context);
 		if (contextComponent != null) {
 			return contextComponent;
 		}
-		return MainLayout.getMainLayout(commandContext);
+		return MainLayout.getMainLayout(context);
 	}
 
-	private LayoutComponent getComponent(Control control) {
+	private static LayoutComponent getComponent(Control control) {
 		FormField field = getField(control);
 		if (field == null) {
 			return null;
@@ -185,7 +199,7 @@ public class OpenTLObjectLink extends ControlCommand {
 	 * 
 	 * @return Null, if none is found.
 	 */
-	private FormField getField(Control control) {
+	private static FormField getField(Control control) {
 		Object controlModel = control.getModel();
 		if (!(controlModel instanceof FormField)) {
 			return null;

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Swimlane board demo, a <data-grid> with rows: the tickets in the columns of their status and the
+	rows of their category.
+	
+	The columns are the classifiers of the status enumeration, in their declaration order; columns
+	without any ticket are left out (hide-empty-columns). The rows are the categories the tickets
+	have, sorted, without the empty one - a ticket without a category is not shown. Each row header
+	shows the category and the number of its tickets, each column header the status and the number
+	of its tickets over all rows. The cards are those of the board.
+	
+	A card dropped into a cell takes the status of the cell's column and the category of the cell's
+	row, both set in one transaction by the <drop>, which names them $column and $row. Within a
+	cell, the cards are reordered by dragging them before or after another card: the on-reorder
+	function numbers the tickets of the cell in their new order, and the tickets are sorted by that
+	number (tickets without one at the end, by name). A ticket dropped into another cell lands where
+	it was dropped: status and category are set first, then the cell is renumbered.
+	
+	Clicking a card selects its ticket, and the form beside the grid edits it: saving another status
+	or category moves the card into the cell of these values.
+	
+	The tickets of the demo data (WEB-INF/data/Z11-swimlane-demo.objects.xml) fall into three
+	categories with tickets in several statuses; "Generate samples" on the object list page adds
+	more.
+-->
+<view>
+	<channels>
+		<channel name="selected"/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="320"
+				size="70"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Swimlanes</en>
+						<de>Schwimmbahnen</de>
+					</title>
+					<data-grid
+						column="$ticket.get(`demo.tickets:Ticket#status`)"
+						columns="all(`demo.tickets:TicketStatus`)"
+						element-as="ticket"
+						element-channel="ticket"
+						hide-empty-columns="true"
+						items="all(`demo.tickets:Ticket`).sort(x -> y -> { ox = $x.get(`demo.tickets:Ticket#order`); oy = $y.get(`demo.tickets:Ticket#order`); c = compare(if($ox == null, 1000000, $ox), if($oy == null, 1000000, $oy)); if($c != 0, $c, compare($x.get(`demo.tickets:Ticket#name`), $y.get(`demo.tickets:Ticket#name`))); })"
+						observed-types="demo.tickets:Ticket"
+						on-reorder="count($objects.size()).foreach(i -> $objects[$i].set(`demo.tickets:Ticket#order`, $i))"
+						row="$ticket.get(`demo.tickets:Ticket#category`)"
+						rows="all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`)).filter(c -> $c != null).toSet().sort()"
+						selection="selected"
+					>
+						<card>
+							<view-ref view="board/ticket-card.view.xml">
+								<bind
+									channel="ticket"
+									to="ticket"
+								/>
+							</view-ref>
+						</card>
+						<drag kind="ticket"/>
+						<drop
+							accept="ticket"
+							as="tickets"
+						>
+							<with-transaction>
+								<execute-script function="$tickets.foreach(t -> { $t.set(`demo.tickets:Ticket#status`, $column); $t.set(`demo.tickets:Ticket#category`, $row); })"/>
+							</with-transaction>
+						</drop>
+					</data-grid>
+				</panel>
+			</pane>
+			<pane
+				size="30"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Ticket</en>
+						<de>Ticket</de>
+					</title>
+					<form
+						input="selected"
+						with-inset="true"
+					>
+						<field attribute="name"/>
+						<field attribute="status"/>
+						<field attribute="category"/>
+					</form>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

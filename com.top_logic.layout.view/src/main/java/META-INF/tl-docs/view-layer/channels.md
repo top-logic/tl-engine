@@ -81,8 +81,8 @@ Every script of the view layer sees the values of its inputs (the `inputs` or `i
 | column `<aggregate>` / `<comparator>` | `members` / `left`, `right` | — |
 | `<match>` of a scripted filter | `params`, `value`, `row` | `value-as`, `row-as` |
 | `<tree>` / `<tree-table>` `children`, `parents` | `node` | `node-as` on the tree |
-| `<object-list>` `link`, `remove`; `<data-grid>` `column` | `element` | `element-as` on the list / grid |
-| `<data-grid>` `column-label` / `on-reorder` | `column` / `column`, `objects` | `column-as` on the grid |
+| `<object-list>` `link`, `remove`; `<data-grid>` `column`, `row` | `element` | `element-as` on the list / grid |
+| `<data-grid>` `column-label` / `row-label` / `on-reorder` | `column` / `row` / `column`, `row`, `objects` | `column-as`, `row-as` on the grid |
 | `<calendar>` event `start`, `end`, `all-day`, `title`, `tooltip`, `category`, `color`, `movable`, `resizable` | `entry` | `entry-as` on the calendar |
 | `<calendar>` `on-move` / `on-resize` / `on-create` | `entry`, `start`, `end` / `entry`, `end` / `start`, `end`, `allDay`, `title` | `entry-as` on the calendar |
 | `<dynamic-steps>` `label`, `icon`, `auto-advance` | `step` | `step-as` on the dynamic steps |

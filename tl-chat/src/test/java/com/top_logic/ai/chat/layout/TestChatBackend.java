@@ -175,6 +175,20 @@ public class TestChatBackend extends BasicTestCase {
 		assertFalse(_window.hasActiveProcessingStateFor(_sessionId));
 	}
 
+	/**
+	 * A run that states who started it, as the run of a scheduled task in the conversation of its
+	 * agent account, records that and not the owner of the conversation.
+	 */
+	public void testTheStatedInitiatorIsRecorded() throws Exception {
+		claim((turn, sink, cancel) -> answer(sink, "Done."));
+		_window.setInitiator("task:NightlySummary");
+
+		ChatProcessor.AIProcessingState run = send("Summarize the night.");
+		assertNull("The run failed: " + run.getError(), run.getError());
+
+		assertEquals("task:NightlySummary", onlyExecution().getInitiator());
+	}
+
 	/** The window showing the chat receives the run's events and the final answer. */
 	public void testWindowReceivesTheStream() throws Exception {
 		claim((turn, sink, cancel) -> answer(sink, "Streamed."));

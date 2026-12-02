@@ -311,7 +311,7 @@ public class ChatProcessor {
 			} else if (backend != null) {
 				BackendTurn turn = new BackendTurn(state.getSessionId(), agentSession,
 					taskTracker.getSessionOwner(), userMessage != null ? userMessage.trim() : "", attachments);
-				result = BackendRun.run(backend, turn, convLog, logListener, listener,
+				result = BackendRun.run(backend, turn, initiatorOf(taskTracker), convLog, logListener, listener,
 					state.getCancellationToken());
 			} else {
 				Answer answer = runInternal(taskTracker, state, chatState, convLog, logListener, interactionStore,

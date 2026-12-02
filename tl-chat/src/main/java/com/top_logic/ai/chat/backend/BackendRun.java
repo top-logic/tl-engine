@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.backend;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
@@ -24,7 +25,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  * execution of the conversation and delivered to the chat's listener.
  *
  * <p>
- * The chat calls {@link #run(ConversationBackend, BackendTurn, ConversationLog,
+ * The chat calls {@link #run(ConversationBackend, BackendTurn, String, ConversationLog,
  * ConversationLogListener, AgentEventListener, CancellationToken)} on its worker thread, inside the
  * frame it sets up for every run (send lock, processing state, the windows' stream). What this adds
  * is the recording through {@link RunRecording}, the stop by the cancel marker of the recorded
@@ -41,12 +42,35 @@ public final class BackendRun {
 	}
 
 	/**
+	 * Lets the backend answer one message and records the run, started by the owner of the
+	 * conversation.
+	 *
+	 * <p>
+	 * A run in a conversation of an agent account records no initiator: the turn does not say which
+	 * task sent the message.
+	 * </p>
+	 *
+	 * @see #run(ConversationBackend, BackendTurn, String, ConversationLog, ConversationLogListener,
+	 *      AgentEventListener, CancellationToken)
+	 */
+	public static String run(ConversationBackend backend, BackendTurn turn, ConversationLog log,
+			ConversationLogListener logListener, AgentEventListener listener, CancellationToken cancel)
+			throws Exception {
+		return run(backend, turn, initiatorOf(turn), log, logListener, listener, cancel);
+	}
+
+	/**
 	 * Lets the backend answer one message and records the run.
 	 *
 	 * @param backend
 	 *        What answers.
 	 * @param turn
 	 *        The message and its conversation.
+	 * @param initiator
+	 *        Who or what started the run, in the stored form of
+	 *        <code>tl.ai.execution:AgentExecution#initiator</code>, for example the scheduled task
+	 *        that sent the message into the conversation of its agent account; <code>null</code>
+	 *        to record none.
 	 * @param log
 	 *        The chat's conversation log, whose open turn holds the user's message.
 	 * @param logListener
@@ -60,7 +84,8 @@ public final class BackendRun {
 	 * @throws Exception
 	 *         When the run failed; it is recorded as failed.
 	 */
-	public static String run(ConversationBackend backend, BackendTurn turn, ConversationLog log,
+	@FrameworkInternal
+	public static String run(ConversationBackend backend, BackendTurn turn, String initiator, ConversationLog log,
 			ConversationLogListener logListener, AgentEventListener listener, CancellationToken cancel)
 			throws Exception {
 		// The log listener is bound, so that the recording takes it as the transcript's recorder
@@ -74,8 +99,8 @@ public final class BackendRun {
 			String agentName = backend.agentName();
 			Logger.info("Chat " + turn.sessionId() + " is answered by the backend '" + agentName + "'.",
 				BackendRun.class);
-			RunRecording recording = RunRecording.open(agentName, turn.session(), null, handle, initiatorOf(turn),
-				log, new CompositeAgentEventListener(listener, cancelObserver));
+			RunRecording recording = RunRecording.open(agentName, turn.session(), null, handle, initiator, log,
+				new CompositeAgentEventListener(listener, cancelObserver));
 			Sink sink = new Sink(recording, Thread.currentThread());
 			String answer;
 			try {
@@ -97,13 +122,9 @@ public final class BackendRun {
 	}
 
 	/**
-	 * Who started the run of the given turn: the owner of the conversation, who sent the message in
-	 * the window.
-	 *
-	 * <p>
-	 * <code>null</code> for a conversation of an agent account, which no person sends into: the turn
-	 * does not say which task sent the message.
-	 * </p>
+	 * Who started the run of the given turn, as far as the turn tells: the owner of the
+	 * conversation, who sent the message in the window; <code>null</code> for a conversation of an
+	 * agent account, which no person sends into.
 	 */
 	private static String initiatorOf(BackendTurn turn) {
 		Person owner = turn.owner();

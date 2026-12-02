@@ -199,11 +199,12 @@
 
 						<!--
 							AGENT READ. Members of "agentReaders" hold agentReader on every ticket, in the
-							shape of the rule above. The role grants a person nothing: the <security-config>
-							grants it only the operation AgentRead, which decides which tickets an agent run
-							of the account may read (SecDemoAgentReadFactory). Ben is a member, Cara is not:
-							she reads every ticket herself, and her runs read only the tickets of Beta,
-							where she is a partner.
+							shape of the rule above. The <security-config> grants the role only the
+							operation AgentRead, which decides which tickets an agent run of the account may
+							read (SecDemoAgentReadFactory). Like every right on an object, AgentRead gives
+							Discover on it: a member discovers every ticket, which Ben, the one member, does
+							as a ticket reader anyway. Cara is not a member: she reads every ticket herself,
+							and her runs read only the tickets of Beta, where she is a partner.
 						-->
 						<rule id="secdemo.type-agentReader"
 							meta-element="pm:Ticket"
@@ -401,6 +402,58 @@
 									</parameters>
 									<implementation>$ticket.get(`pm:Ticket#title`)</implementation>
 								</tool>
+								<!--
+									The search functions of the AI index in a run: the tool computes with the rights of the
+									account, but aiIndexSearch and aiIndexSimilar find only what the run may read, so a
+									run of Cara gets no title of a ticket of Alpha. Script tools, because the tool query
+									runs only expressions without effects, and these functions are not marked so.
+								-->
+								<tool name="searchTickets"
+									mode="READ"
+								>
+									<description>
+										<en>Answers the titles of the tickets the AI index finds for the given words. Named in tool-groups, which puts it in data.read.</en>
+										<de>Liefert die Titel der Tickets, die der KI-Index zu den angegebenen Wörtern findet. Ist in tool-groups eingetragen und gehört damit zur Gruppe data.read.</de>
+									</description>
+									<parameters>
+										<property name="query"
+											type="String"
+										>
+											<label>
+												<en>Query</en>
+												<tooltip>
+													<en>The words to search for.</en>
+												</tooltip>
+											</label>
+											<mandatory/>
+										</property>
+									</parameters>
+									<implementation>aiIndexSearch($query, {"types": ["pm:Ticket"]}).map(t -> $t.get(`pm:Ticket#title`))</implementation>
+								</tool>
+								<tool name="similarTickets"
+									mode="READ"
+								>
+									<description>
+										<en>Answers the titles of the tickets the AI index finds close to the given ticket. Named in tool-groups, which puts it in data.read.</en>
+										<de>Liefert die Titel der Tickets, die der KI-Index nahe dem angegebenen Ticket findet. Ist in tool-groups eingetragen und gehört damit zur Gruppe data.read.</de>
+									</description>
+									<parameters>
+										<property name="ticket"
+											type="com.top_logic.model.TLObject"
+										>
+											<label>
+												<en>Ticket</en>
+												<tooltip>
+													<en>The ticket to start from.</en>
+												</tooltip>
+											</label>
+											<mandatory/>
+											<format value="com.top_logic.ai.core.tools.model.AgentObjectFormat"/>
+											<object-type value="pm:Ticket"/>
+										</property>
+									</parameters>
+									<implementation>aiIndexSimilar($ticket, {"types": ["pm:Ticket"]}).map(t -> $t.get(`pm:Ticket#title`))</implementation>
+								</tool>
 							</tools>
 						</implementation>
 					</factory>
@@ -525,7 +578,7 @@
 				-->
 				<tool-groups>
 					<group name="data.read"
-						tools="secdemo-reporting.countTickets, secdemo-reporting.countVisibleTickets, secdemo-reporting.ticketTitle"
+						tools="secdemo-reporting.countTickets, secdemo-reporting.countVisibleTickets, secdemo-reporting.ticketTitle, secdemo-reporting.searchTickets, secdemo-reporting.similarTickets"
 					/>
 					<group name="data.write"
 						tools="secdemo-editing.addTicket"
@@ -646,11 +699,13 @@
 
 		<!--
 			What an agent run may read, as opposed to what its account may read: every entry point of a
-			run asks this factory for the security context of the run (RunSecurity.contextFor), and every
-			read path of the AI modules reads with its model access - the tools, the MCP resources, the
-			functions aiIndexSearch, aiIndexSimilar and vectorIndexSearch in a run, and an object argument
-			of a script tool. The factory keeps everything the shipped one decides and narrows one thing:
-			a ticket is reached only with the operation AgentRead (see the <security-config> above).
+			run asks this factory for the security context of the run (RunSecurity.contextFor), and these
+			read paths read with its model access - the tools, the MCP resources, the functions
+			aiIndexSearch, aiIndexSimilar and vectorIndexSearch in a run, and an object argument of a
+			script tool. TL-Script computes with the rights of the account, see the developer article
+			ai/security/data-authorization, section "The limit of the factory". The factory keeps
+			everything the shipped one decides and narrows one thing: a ticket is reached only with the
+			operation AgentRead (see the <security-config> above).
 		-->
 		<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
 			<instance>

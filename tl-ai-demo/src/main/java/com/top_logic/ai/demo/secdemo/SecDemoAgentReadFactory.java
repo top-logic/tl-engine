@@ -62,7 +62,7 @@ public class SecDemoAgentReadFactory extends AbstractConfiguredInstance<SecDemoA
 		 * The operation a run needs on an object of a type the operation applies to.
 		 *
 		 * <p>
-		 * The name of a command group of the {@code CommandGroupRegistry}, declared in the
+		 * The name of one of the {@link CommandGroupRegistry command groups}, declared in the
 		 * {@code <operations>} of the restricted types.
 		 * </p>
 		 */

@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.CDataNode;
 import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
@@ -29,6 +30,7 @@ import org.jsoup.select.Elements;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.Flavor;
@@ -378,6 +380,14 @@ public class TLObjectLinkUtil {
 	 * the same way.
 	 * </p>
 	 *
+	 * <p>
+	 * The characters must be written as text, with each <code>&lt;</code> escaped, for example as
+	 * plain text: a change of characters that a browser reads as markup can change the elements
+	 * that it builds. In a parsed text, the character data whose characters the browser reads as
+	 * markup, a comment or the content of a script, a style or another raw text element, is
+	 * replaced as a whole by the placeholder, see {@link #maskLinks(String, Function)}.
+	 * </p>
+	 *
 	 * @param characters
 	 *        The characters that a client gets. May be <code>null</code>.
 	 * @param linked
@@ -395,7 +405,18 @@ public class TLObjectLinkUtil {
 
 	/**
 	 * Masks the markup of object links in each character data of the given document: the text,
-	 * the content of a comment, a script and a style, and the value of each attribute.
+	 * a CDATA section, the content of a comment, a script and a style, and the value of each
+	 * attribute.
+	 *
+	 * <p>
+	 * The output escapes a text and an attribute value, so only the characters of the link change
+	 * there. The browser reads the characters of other character data as markup: a comment ends at
+	 * <code>--&gt;</code>, a script at <code>&lt;/script</code>, and both can depend on the
+	 * characters before. A change of a part could end such character data at another place and
+	 * build an element that no check has seen. So such character data is replaced as a whole by the
+	 * placeholder when it holds the markup of a link to change, also of a link whose label could
+	 * stay.
+	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)
 	 */
@@ -412,32 +433,57 @@ public class TLObjectLinkUtil {
 				}
 			}
 			for (Node child : element.childNodes()) {
-				// A CDATA section is a text node as well.
-				if (child instanceof TextNode text) {
-					String value = text.getWholeText();
-					String masked = maskLinkMarkup(value, shown, linked);
-					if (!masked.equals(value)) {
-						text.text(masked);
-						changed = true;
-					}
-				} else if (child instanceof DataNode data) {
-					String value = data.getWholeData();
-					String masked = maskLinkMarkup(value, shown, linked);
-					if (!masked.equals(value)) {
-						data.setWholeData(masked);
-						changed = true;
-					}
-				} else if (child instanceof Comment comment) {
-					String value = comment.getData();
-					String masked = maskLinkMarkup(value, shown, linked);
-					if (!masked.equals(value)) {
-						comment.setData(masked);
-						changed = true;
-					}
+				String data = characterData(child);
+				if (data == null) {
+					continue;
+				}
+				String masked = maskLinkMarkup(data, shown, linked);
+				if (!masked.equals(data)) {
+					setCharacterData(child, isRaw(child) ? MaskedValues.placeholder() : masked);
+					changed = true;
 				}
 			}
 		}
 		return changed;
+	}
+
+	/**
+	 * The characters of the given node, if it is character data; <code>null</code> otherwise.
+	 */
+	private static String characterData(Node node) {
+		if (node instanceof TextNode text) {
+			// A CDATA section is a text node as well.
+			return text.getWholeText();
+		}
+		if (node instanceof DataNode data) {
+			return data.getWholeData();
+		}
+		if (node instanceof Comment comment) {
+			return comment.getData();
+		}
+		return null;
+	}
+
+	private static void setCharacterData(Node node, String data) {
+		if (node instanceof TextNode text) {
+			text.text(data);
+		} else if (node instanceof DataNode dataNode) {
+			dataNode.setWholeData(data);
+		} else {
+			((Comment) node).setData(data);
+		}
+	}
+
+	/**
+	 * Whether the browser can read the characters of the given character data as markup, so that
+	 * they must not change in part.
+	 */
+	private static boolean isRaw(Node node) {
+		if (node instanceof CDataNode || node instanceof DataNode || node instanceof Comment) {
+			return true;
+		}
+		Node parent = node.parentNode();
+		return parent instanceof Element element && SafeHTML.RAW_TEXT_ELEMENTS.contains(element.normalName());
 	}
 
 	private static String maskLinkMarkup(String characters, Predicate<? super TLObject> shown,

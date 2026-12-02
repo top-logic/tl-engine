@@ -504,15 +504,23 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * from a text than the browser. Therefore, the check reads the text in the form that the display
 	 * writes, before the download URLs of the images and the icons of the links are added.
 	 * </p>
+	 *
+	 * <p>
+	 * The display then changes the checked text: it masks object links, adds the download URLs and
+	 * the icons. Code that changes a checked text must check the text that it writes. So the
+	 * written text is checked as well, and shown as plain text when the check refuses it.
+	 * </p>
 	 */
 	private String displayedSourceCode(DisplayContext context, String sourceCode) {
 		try {
 			SafeHTML.getInstance().check(formatDocument(parseDocument(sourceCode)));
+			String displayed = resolveSourceCode(context, sourceCode);
+			SafeHTML.getInstance().check(displayed);
+			return displayed;
 		} catch (I18NException ex) {
 			reportRefusal();
 			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinksInText(sourceCode, linked(context)));
 		}
-		return resolveSourceCode(context, sourceCode);
 	}
 
 	/**

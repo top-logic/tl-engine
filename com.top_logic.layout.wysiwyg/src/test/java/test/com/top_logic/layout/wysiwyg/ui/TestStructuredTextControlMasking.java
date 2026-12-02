@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
 
 import junit.framework.Test;
 
+import org.jsoup.Jsoup;
+
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
@@ -303,17 +305,38 @@ public class TestStructuredTextControlMasking extends TestControl {
 	public void testLinkInCdataSectionOfRefusedTextIsMasked() {
 		becomeUser(_reader);
 		String text = REFUSED + "<p>See <![CDATA[" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
-		// The refusal logs a warning, which writeControl(..) does not accept.
-		StringWriter buffer = new StringWriter();
-		try {
-			control(field(new StructuredText(text), false)).write(displayContext(), new TagWriter(buffer));
-		} catch (IOException ex) {
-			throw new AssertionError(ex);
-		}
-		String html = buffer.toString();
+		String html = writeAcceptingWarnings(control(field(new StructuredText(text), false)));
 
 		assertTrue("The text is not shown as plain text: " + html, html.contains("&lt;![CDATA["));
 		assertMasked(html, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * A comment in a script in which the start of another script keeps the end tag of the script in
+	 * the script for the browser. Masking only the link markup in the comment would remove this
+	 * start, end the script early and build the image with the event attribute after it, for every
+	 * user, as the link names no object. The display and the editor build no element that the
+	 * stored text does not have.
+	 */
+	public void testMaskingInScriptCommentBuildsNoElement() {
+		becomeUser(_reader);
+		String text = "<p>a</p><script type=\"text/tlscript\"><!--" + anchor(GONE_HREF, GONE_LABEL).replace(GONE_LABEL, "<script>")
+			+ "</script><img src=x onerror=\"window.tlProbe=1\">--></script>";
+
+		assertNoImage(writeAcceptingWarnings(control(field(new StructuredText(text), false))));
+		assertNoImage(writeAcceptingWarnings(control(field(new StructuredText(text), true))));
+	}
+
+	/**
+	 * A comment that starts with a hyphen before a link whose label is a hyphen. Keeping only the
+	 * label of the link, for a reader who may discover its object but whose click cannot open it,
+	 * would end the comment early and build the image with the event attribute after it.
+	 */
+	public void testUnlinkingInCommentBuildsNoElement() {
+		becomeUser(_reader);
+		String text = "<p><!---" + link(_navigated, "-") + "><img src=x onerror=\"window.tlProbe=1\">--></p>";
+
+		assertNoImage(writeAcceptingWarnings(control(field(new StructuredText(text), false))));
 	}
 
 	/**
@@ -674,6 +697,28 @@ public class TestStructuredTextControlMasking extends TestControl {
 		send(editor, formerText);
 
 		assertEquals("<p>See  for details.</p>", storedSource(field));
+	}
+
+	/**
+	 * Asserts that the given output, read as the browser reads it, has no image.
+	 */
+	private static void assertNoImage(String output) {
+		assertEquals("The output builds an image: " + output, 0, Jsoup.parse(output).select("img").size());
+	}
+
+	/**
+	 * The output of the given control, also if writing it logs a warning, for example the refusal
+	 * of a text by the HTML check, which {@link #writeControl(com.top_logic.layout.Control)} does
+	 * not accept.
+	 */
+	private String writeAcceptingWarnings(StructuredTextControl control) {
+		StringWriter buffer = new StringWriter();
+		try {
+			control.write(displayContext(), new TagWriter(buffer));
+		} catch (IOException ex) {
+			throw new AssertionError(ex);
+		}
+		return buffer.toString();
 	}
 
 	/**

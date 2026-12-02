@@ -63,9 +63,7 @@ import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
-import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
-import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.json.JsonTree;
@@ -575,7 +573,7 @@ public final class ConnectorRun {
 		// revision.
 		HistoryUtils.updateSessionRevision();
 		Conversation conversation = new Conversation();
-		replay(conversation);
+		AgentRunner.replayRecordedRuns(_session, conversation);
 		String text = _request.message();
 		conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
 			List.<ContentPart> of(new TextContent(text))));
@@ -623,23 +621,6 @@ public final class ConnectorRun {
 		SecurityContext security = RunSecurity.contextFor(
 			new RunPrincipal(person, RunEntryPoint.CONNECTOR, false, conversationId, subject));
 		return new ToolContext(security, approval, new TransactionScope(token), approvedTools, token);
-	}
-
-	/** Puts the recorded runs of the session into the conversation, oldest first. */
-	private void replay(Conversation conversation) {
-		for (AgentExecution execution : AgentExecutionStore.getInstance().executionsOf(_session)) {
-			String transcript = execution.getTranscript();
-			// A delegate has a transcript of its own, which is not this conversation.
-			if (execution.getParentExecution() != null || transcript == null || transcript.isBlank()) {
-				continue;
-			}
-			try {
-				ConversationLogReplay.rebuildMemory(ConversationLogSerializer.fromJson(transcript), conversation);
-			} catch (RuntimeException ex) {
-				Logger.warn("Skipped an unreadable transcript of connector session " + _handle + ": "
-					+ ex.getMessage(), ex, ConnectorRun.class);
-			}
-		}
 	}
 
 	/** The tools that the person approved for this conversation in its earlier runs. */

@@ -25,8 +25,10 @@ import com.top_logic.ai.core.memory.CompactionStrategies;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.ToolRegistry;
 
 /**
@@ -216,6 +218,39 @@ public final class AgentRunner {
 			}
 			recording.finish(null);
 			return new RecordedRun(null, null, result, recording.execution());
+		}
+	}
+
+	/**
+	 * Puts the recorded runs of the given session into the given conversation, oldest first, so that
+	 * a new run continues the conversation of the session.
+	 *
+	 * <p>
+	 * The counterpart of the recording: each top-level run leaves its transcript, and the replay
+	 * rebuilds from them what the model read and wrote. A delegated run has a transcript of its own,
+	 * which is not this conversation, and is left out. An unreadable transcript is logged and
+	 * skipped. For an entry point that keeps no conversation in memory between its runs, so that a
+	 * next message continues the conversation also on another node and after a restart.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session whose runs are replayed. The calling thread reads it at a revision that
+	 *        holds its runs.
+	 * @param conversation
+	 *        The conversation that receives the messages of the runs.
+	 */
+	public static void replayRecordedRuns(AgentSession session, Conversation conversation) {
+		for (AgentExecution execution : AgentExecutionStore.getInstance().executionsOf(session)) {
+			String transcript = execution.getTranscript();
+			if (execution.getParentExecution() != null || transcript == null || transcript.isBlank()) {
+				continue;
+			}
+			try {
+				ConversationLogReplay.rebuildMemory(ConversationLogSerializer.fromJson(transcript), conversation);
+			} catch (RuntimeException ex) {
+				Logger.warn("Skipped an unreadable transcript of run " + execution.getRunId() + " of session "
+					+ ExecutionRecorder.conversationIdOf(session) + ": " + ex.getMessage(), ex, AgentRunner.class);
+			}
 		}
 	}
 

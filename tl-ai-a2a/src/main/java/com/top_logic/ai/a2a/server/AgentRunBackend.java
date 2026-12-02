@@ -60,9 +60,7 @@ import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
-import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
-import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
 import com.top_logic.ai.core.tools.model.TidResolver;
@@ -511,19 +509,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			if (a2a == null || !context._contextId.equals(Json.str(a2a, "contextId"))) {
 				continue;
 			}
-			for (AgentExecution execution : store.executionsOf(session)) {
-				String transcript = execution.getTranscript();
-				// A sub-agent's run has a transcript of its own, which is not this conversation.
-				if (execution.getParentExecution() == null && transcript != null && !transcript.isBlank()) {
-					try {
-						ConversationLogReplay.rebuildMemory(ConversationLogSerializer.fromJson(transcript),
-							context._conversation);
-					} catch (RuntimeException ex) {
-						Logger.warn("Skipped an unreadable transcript of A2A context " + context._contextId + ": "
-							+ ex.getMessage(), ex, AgentRunBackend.class);
-					}
-				}
-			}
+			AgentRunner.replayRecordedRuns(session, context._conversation);
 			context._metadata = a2a;
 			bind(context, session, restoredSubject(person, a2a));
 			return;

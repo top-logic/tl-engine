@@ -12,9 +12,14 @@
 	The sensor table observes the sites as well, so it follows a changed unit of its site at once;
 	the sensor form shows the changed unit when it is displayed again.
 	
-	"New Sensor" creates a sensor in the selected site through a dialog. The sensor being created
-	belongs to no site yet, so its temperatures are entered in degrees Celsius unless typed with
-	another unit.
+	"New Site" in the table of the sites creates a site through a dialog asking for its name and
+	temperature unit, and selects it. "New Sensor" creates a sensor in the selected site through a
+	dialog. The sensor being created belongs to no site yet, so its temperatures are entered in
+	degrees Celsius unless typed with another unit. "Delete" beside "New Sensor" deletes the
+	selected site with its sensors, "Delete" in the panel of a sensor the selected sensor, both
+	after a confirmation. The model access rights of the user decide whether these commands are
+	offered: <create-transient> and <delete-object> check the creation and the deletion they
+	perform.
 -->
 <view>
 	<channels>
@@ -39,6 +44,30 @@
 						<en>Sites</en>
 						<de>Standorte</de>
 					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New Site</en>
+								<de>Neuer Standort</de>
+							</label>
+							<create-transient type="demo.temperature:DemoSite">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-site.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="site"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+					</commands>
 					<inset>
 						<text>
 							<label>
@@ -105,6 +134,24 @@
 											</open-dialog>
 										</with-result>
 									</create-transient>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="site"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<confirm expr="#('Delete site &quot;{0}&quot; with its sensors?'@en, 'Standort „{0}“ mit seinen Sensoren löschen?'@de).fill($site.get(`demo.temperature:DemoSite#name`))"/>
+									<delete-object/>
+									<write-channel name="site"
+										clear="true"
+									/>
 								</generic-command>
 							</commands>
 							<form
@@ -173,6 +220,26 @@
 								<en>Sensor</en>
 								<de>Sensor</de>
 							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="sensor"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<confirm expr="#('Delete sensor &quot;{0}&quot;?'@en, 'Sensor „{0}“ löschen?'@de).fill($sensor.get(`demo.temperature:DemoSensor#name`))"/>
+									<delete-object/>
+									<write-channel name="sensor"
+										clear="true"
+									/>
+								</generic-command>
+							</commands>
 							<form
 								input="sensor"
 								with-inset="true"

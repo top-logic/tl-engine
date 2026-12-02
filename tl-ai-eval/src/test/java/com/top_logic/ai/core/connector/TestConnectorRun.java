@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -317,6 +318,31 @@ public class TestConnectorRun extends BasicTestCase {
 			run.stop(_root);
 			listener.outcome();
 		}
+	}
+
+	/**
+	 * A start whose thread does not start fails, frees the conversation again, and keeps no session:
+	 * a next message of the conversation starts.
+	 */
+	public void testAStartThatCannotRunLeavesNothingBehind() throws Exception {
+		Person anna = TestPerson.createPerson("connector-no-thread-" + UUID.randomUUID());
+		String key = "no-thread-" + UUID.randomUUID();
+		try {
+			ConnectorRun.start(request(anna, key, "Hello."), new RecordingListener(), job -> {
+				throw new RejectedExecutionException("No thread is free.");
+			});
+			fail("The start must fail when its thread does not start.");
+		} catch (RejectedExecutionException expected) {
+			// The connector is told.
+		}
+		HistoryUtils.updateSessionRevision();
+		assertEquals("The failed start keeps no session.", List.of(),
+			AgentExecutionStore.getInstance().sessionsForOwner(anna, SessionKind.BACKGROUND));
+
+		ScriptedProvider.install((request, turn) -> Reply.text("Hello."));
+		RecordingListener listener = new RecordingListener();
+		ConnectorRun.start(request(anna, key, "Hello again."), listener);
+		assertEquals("The conversation is free again.", ExecutionStatus.COMPLETE, listener.outcome().status());
 	}
 
 	/** Who and what a connector run cannot be started for, each with its reason. */

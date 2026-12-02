@@ -1289,8 +1289,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 		if (usesSecurity && !(execution.tValid() && RunStops.mayStop(TLContext.currentUser(), execution))) {
 			// DEBUG, as for the other handle functions: a denial is a normal result of the rights.
-			Logger.debug(() -> "Run handle denied: function=" + RUN_CANCEL_FUNCTION + " run=" + runName(execution)
-				+ " user=" + actorName(), AIScriptFunctions.class);
+			Logger.debug(() -> "Run handle denied: function=" + RUN_CANCEL_FUNCTION + " operation="
+				+ SimpleBoundCommandGroup.WRITE.getID() + " on="
+				+ TLModelUtil.qualifiedName(TlAiExecutionFactory.getCancelRequestedAgentExecutionAttr()) + " run="
+				+ runName(execution) + " user=" + actorName(), AIScriptFunctions.class);
 			return false;
 		}
 		return AgentExecutionStore.getInstance().requestCancel(execution);

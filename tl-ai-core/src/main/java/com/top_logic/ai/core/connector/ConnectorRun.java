@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -123,6 +124,14 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * the object. Each run states the subject again, and {@link RunSecurity} keeps it only if the
  * person may read it.
  * </p>
+ *
+ * <p>
+ * One run of a conversation works at a time. A node refuses a next message of a conversation while
+ * a run of it works, on this node or, once that run is recorded, on another node. Limit: two messages
+ * of one conversation that reach two nodes at the same moment, before the first run is recorded,
+ * can both start, in one session or in two sessions of the key. A connector that serves a
+ * conversation from several nodes sends its messages to one node.
+ * </p>
  */
 public final class ConnectorRun {
 
@@ -158,7 +167,14 @@ public final class ConnectorRun {
 	 * <p>
 	 * Called one at a time and in order, on a thread of the run: its own thread, or the thread of a
 	 * tool call that runs in parallel to others. A method must return quickly, because the run waits
-	 * for it. An exception is logged, and the run goes on.
+	 * for it. An exception or error of the listener is logged, and the run goes on.
+	 * </p>
+	 *
+	 * <p>
+	 * The listener hears of the requests of the agent of the run and of the agents it delegates to
+	 * synchronously. A request of a background subagent of the run reaches the list of the waiting
+	 * requests of the person only, also while the run works: such a subagent asks on a thread of its
+	 * own and through a store of its own.
 	 * </p>
 	 *
 	 * <p>
@@ -181,8 +197,9 @@ public final class ConnectorRun {
 		 * A request of the run is stored and waits for the person.
 		 *
 		 * <p>
-		 * The requests of the agent of the run and of the agents it delegates to. A request of a
-		 * background subagent of the run reaches the list of the waiting requests of the person only.
+		 * The requests of the agent of the run and of the agents it delegates to synchronously. A
+		 * request of a background subagent of the run reaches the list of the waiting requests of the
+		 * person only.
 		 * </p>
 		 */
 		void requestWaiting(WaitingRequest request);
@@ -298,22 +315,30 @@ public final class ConnectorRun {
 	/** The context of the run, once its thread built it. */
 	private volatile ToolContext _context;
 
-	/** Lets one call of the listener happen at a time; guards the two fields below. */
+	/** Whether this start created the session, which a failed start then deletes. */
+	private final boolean _newSession;
+
+	/** Lets one call of the listener happen at a time; guards the set below and the writes of the flag. */
 	private final Object _lock = new Object();
 
 	/** The requests announced to the listener that have not ended. */
 	private final Set<String> _waiting = new LinkedHashSet<>();
 
-	/** Whether {@link Listener#ended} was called. */
-	private boolean _ended;
+	/**
+	 * Whether {@link Listener#ended} was called. Read without the lock, so that a stop does not wait
+	 * for a listener that is slow to return.
+	 */
+	private volatile boolean _ended;
 
-	private ConnectorRun(Request request, Listener listener, String agent, AgentSession session, String key) {
+	private ConnectorRun(Request request, Listener listener, String agent, AgentSession session, String key,
+			boolean newSession) {
 		_request = request;
 		_listener = listener;
 		_agent = agent;
 		_session = session;
 		_handle = KBUtils.getWrappedObjectName(session).toString();
 		_key = key;
+		_newSession = newSession;
 	}
 
 	/**
@@ -334,6 +359,18 @@ public final class ConnectorRun {
 	 *         not exist, or the person may not run it; a run of the conversation still works.
 	 */
 	public static ConnectorRun start(Request request, Listener listener) {
+		return start(request, listener, RUNS);
+	}
+
+	/**
+	 * {@link #start(Request, Listener)} on the given threads.
+	 *
+	 * <p>
+	 * Package-visible so that a test can let the threads refuse the run; it has one production
+	 * caller, {@link #start(Request, Listener)}.
+	 * </p>
+	 */
+	static ConnectorRun start(Request request, Listener listener, Executor runs) {
 		if (request == null || listener == null) {
 			throw new IllegalArgumentException("A connector run needs a request and a listener.");
 		}
@@ -353,12 +390,39 @@ public final class ConnectorRun {
 		String key = isBlank(request.conversation()) ? null : key(request);
 		ConnectorRun run;
 		if (key == null) {
-			run = new ConnectorRun(request, listener, agent, createSession(request), null);
+			run = new ConnectorRun(request, listener, agent, createSession(request), null, true);
 		} else {
 			run = reserve(request, listener, agent, key);
 		}
-		RUNS.execute(run::work);
+		try {
+			runs.execute(run::work);
+		} catch (RuntimeException ex) {
+			run.abandon();
+			throw ex;
+		}
+		// The run acts for the person on the word of the connector, with her personal credentials:
+		// each start is named in the log, without the text of the message.
+		Logger.info("Connector run started: connector=" + request.connector() + " user="
+			+ request.person().getName() + " agent=" + agent + " session=" + run._handle, ConnectorRun.class);
 		return run;
+	}
+
+	/**
+	 * Forgets a run whose thread did not start: the conversation is free again, and a session that
+	 * this start created is deleted, because no run of it was recorded.
+	 */
+	private void abandon() {
+		if (_key != null) {
+			WORKING.remove(_key, this);
+		}
+		if (_newSession) {
+			try {
+				AgentExecutionStore.getInstance().deleteSession(_session);
+			} catch (RuntimeException ex) {
+				Logger.warn("Could not delete the session " + _handle + " of a connector run that did not start: "
+					+ ex.getMessage(), ex, ConnectorRun.class);
+			}
+		}
 	}
 
 	/**
@@ -385,6 +449,12 @@ public final class ConnectorRun {
 	 * {@link InteractionState#CANCELLED}. Before the run has recorded its execution, its session
 	 * decides by the same rule ({@link RunStops#mayStop(Person, AgentSession)}), and the run is
 	 * stopped before it starts.
+	 * </p>
+	 *
+	 * <p>
+	 * Limit: a background subagent of the run that still works after the run ended is not stopped
+	 * here, because the run has ended. It ends by itself, or with {@code aiAgentRunCancel} and the
+	 * run id of its own execution; until then it acts for the person.
 	 * </p>
 	 *
 	 * @param actor
@@ -484,8 +554,9 @@ public final class ConnectorRun {
 			if (session != null && worksElsewhere(session)) {
 				throw new TopLogicException(I18NConstants.ERROR_CONVERSATION_BUSY);
 			}
-			ConnectorRun run = new ConnectorRun(request, listener, agent,
-				session != null ? session : createSession(request), key);
+			ConnectorRun run = session != null
+				? new ConnectorRun(request, listener, agent, session, key, false)
+				: new ConnectorRun(request, listener, agent, createSession(request), key, true);
 			WORKING.replace(key, placeholder, run);
 			return run;
 		} catch (RuntimeException ex) {
@@ -682,9 +753,7 @@ public final class ConnectorRun {
 	}
 
 	private boolean isEnded() {
-		synchronized (_lock) {
-			return _ended;
-		}
+		return _ended;
 	}
 
 	private void requestWaiting(WaitingRequest request) {
@@ -717,11 +786,21 @@ public final class ConnectorRun {
 		}
 	}
 
-	/** Calls the listener; a failure of it is logged and does not disturb the run. */
+	/**
+	 * Calls the listener; a failure of it is logged and does not disturb the run.
+	 *
+	 * <p>
+	 * Also an {@link Error} of the listener, for example a failed assertion of a test listener: it
+	 * would otherwise go into the event chain of the run and end it. Only an error of the virtual
+	 * machine goes on.
+	 * </p>
+	 */
 	private void tell(Consumer<Listener> call) {
 		try {
 			call.accept(_listener);
-		} catch (RuntimeException ex) {
+		} catch (VirtualMachineError ex) {
+			throw ex;
+		} catch (Throwable ex) {
 			Logger.error("The listener of connector run " + _handle + " failed: " + ex.getMessage(), ex,
 				ConnectorRun.class);
 		}
@@ -857,7 +936,8 @@ public final class ConnectorRun {
 			}
 			// askUser discards its wait when it has recorded the end of the question, and at the
 			// deadline once before: the stored request still waits then, and its end comes with
-			// the second discard.
+			// the second discard. Should askUser discard only before it records the end, the
+			// listener hears of the end with the end of the run, as CANCELLED.
 			InteractionRecorder.End end = InteractionRecorder.endOf(requestId);
 			if (end != null) {
 				requestEnded(requestId, end.state(), end.resolution());

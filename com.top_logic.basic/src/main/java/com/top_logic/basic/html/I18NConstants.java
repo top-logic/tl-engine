@@ -22,9 +22,9 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey1 INVALID_TAG_NAME;
 
-	public static ResKey1 UNEXPECTED_STRUCTURE;
+	public static ResKey1 MISSING_END_TAG;
 
-	public static ResKey1 INVALID_INPUT_STRUCTURE;
+	public static ResKey OPEN_END;
 
 	static {
 		initConstants(I18NConstants.class);

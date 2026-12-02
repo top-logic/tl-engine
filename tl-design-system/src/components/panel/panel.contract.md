@@ -54,7 +54,26 @@ Das Control ist `TLPanel` (`ReactPanelControl`).
 | `tl-button-bar` | um die Knopfleiste |
 | `data-tl-state~="minimized"`, `data-tl-state~="maximized"` | Zustand |
 
+## Maximierungswurzel
+
+Das Control ist `TLMaximizeRoot` (`ReactMaximizeRootControl`): der Bereich, den ein maximiertes Panel deckt — der
+Inhalt der AppShell, der Inhalt eines Eintrags der Sidebar. Ein Panel maximiert in die nächste Wurzel um es.
+
+| Schlüssel | Typ | Bedeutung |
+|---|---|---|
+| `child` | Kind | der Inhalt |
+| `maximized` | boolean | ein Panel darin ist maximiert: `data-tl-state~="maximized"` |
+
+| Attribut | Wann |
+|---|---|
+| `tl-maximize-root` | die Wurzel, eine begrenzte Region (`tl-region`), positioniert, rollt nicht |
+| `tl-maximize-root__content` | um den Inhalt, eine begrenzte Region, die rollt |
+
+Das maximierte Panel bleibt an seinem Platz im Dokument und deckt doch die Wurzel: solange es maximiert ist,
+positioniert kein Behälter zwischen beiden, auch nicht der Körper eines Panels, in dem es steht.
+
 ## Konformität
 
-Ein Panel besteht den Vertrag, wenn sein Kopf `size-bar` hoch ist, Minimieren `aria-expanded` meldet und
-Doppelklick, Escape und Kopfklick wie oben wirken, ohne einen Kopfknopf doppelt auszulösen.
+Ein Panel besteht den Vertrag, wenn sein Kopf `size-bar` hoch ist, Minimieren `aria-expanded` meldet,
+Doppelklick, Escape und Kopfklick wie oben wirken, ohne einen Kopfknopf doppelt auszulösen, und es maximiert genau
+die Fläche seiner Maximierungswurzel deckt, wie tief es auch in ihr steht.

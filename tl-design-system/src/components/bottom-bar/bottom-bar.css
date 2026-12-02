@@ -7,7 +7,10 @@
   flex: none;
   align-items: stretch;
   box-sizing: border-box;
-  height: var(--tl-size-shell-bar);
+  /* Sicherer Bereich (viewport-fit=cover): die Fläche reicht bis an den Rand, die Einträge bleiben über dem Home-Balken
+     und im Querformat neben der Notch. */
+  height: calc(var(--tl-size-shell-bar) + env(safe-area-inset-bottom));
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   border-top: var(--tl-border-width-sm) solid var(--tl-border-separator);
   background: var(--tl-surface-layer);
 }

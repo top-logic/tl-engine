@@ -14,9 +14,8 @@ package com.top_logic.ai.core.provider;
  * definition only carries identity and capabilities; all operational tuning lives here.
  * </p>
  *
- * @param model              the resolved model identifier (never {@code null})
- * @param provider           the name of the provider serving the model, or {@code null} to let the
- *                           model's only provider serve it
+ * @param model              the model reference, {@link LLMProviderService#resolve(ModelRef) resolved}
+ *                           where it resolves (never {@code null})
  * @param maxTokens          max output tokens per LLM call, or {@code null} for catalog default
  * @param contextWindow      context window size override, or {@code null} for catalog default
  * @param maxTurns           max agent loop turns, or {@code null} for default
@@ -34,8 +33,7 @@ package com.top_logic.ai.core.provider;
  * @see com.top_logic.ai.core.agent.AgentRuntimeService#resolveModelAssignment(String)
  */
 public record AgentModelAssignment(
-		String model,
-		String provider,
+		ModelRef model,
 		Integer maxTokens,
 		Integer contextWindow,
 		Integer maxTurns,
@@ -53,8 +51,8 @@ public record AgentModelAssignment(
 	/**
 	 * Returns a copy of this assignment using a different model, keeping all tuning parameters.
 	 */
-	public AgentModelAssignment withModel(String newModel) {
-		return new AgentModelAssignment(newModel, provider, maxTokens, contextWindow, maxTurns, temperature, topP,
+	public AgentModelAssignment withModel(ModelRef newModel) {
+		return new AgentModelAssignment(newModel, maxTokens, contextWindow, maxTurns, temperature, topP,
 			thinkingEffort, topK, reasoningEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries,
 			maxToolResultChars);
 	}
@@ -66,7 +64,7 @@ public record AgentModelAssignment(
 	 *        one of {@link EffortLevels#THINKING}, or {@code null} for the catalog default
 	 */
 	public AgentModelAssignment withThinkingEffort(String newEffort) {
-		return new AgentModelAssignment(model, provider, maxTokens, contextWindow, maxTurns, temperature, topP,
+		return new AgentModelAssignment(model, maxTokens, contextWindow, maxTurns, temperature, topP,
 			newEffort, topK, reasoningEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries,
 			maxToolResultChars);
 	}
@@ -78,7 +76,7 @@ public record AgentModelAssignment(
 	 *        one of {@link EffortLevels#REASONING}, or {@code null} for the catalog default
 	 */
 	public AgentModelAssignment withReasoningEffort(String newEffort) {
-		return new AgentModelAssignment(model, provider, maxTokens, contextWindow, maxTurns, temperature, topP,
+		return new AgentModelAssignment(model, maxTokens, contextWindow, maxTurns, temperature, topP,
 			thinkingEffort, topK, newEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries,
 			maxToolResultChars);
 	}

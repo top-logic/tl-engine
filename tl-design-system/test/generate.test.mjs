@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { generate, componentSources } from '../tools/generate.mjs';
+import { generate, componentSources, expandTouchTargets, touchTarget } from '../tools/generate.mjs';
 import { rulesOf, aufgeloest } from './lib/component.mjs';
 
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
@@ -179,4 +179,85 @@ test('#30477: auf dem Handy haben Felder 16 px Schrift, sonst zoomt iOS-Safari b
   // die vor ihr steht.
   assert.match(m[1], /:is\(input, textarea, select, \[contenteditable\]:not\(\[contenteditable="false"\]\), \.tl-field\) \{\s*font-size: var\(--tl-font-size-field-touch\);\s*\}/);
   assert.ok(base.indexOf(m[0]) > base.indexOf('.tl-type-body {'), 'Handy-Regel muss nach den Typo-Klassen stehen');
+});
+
+test('#30630: auf reinen Finger-Geräten trägt tl-touch-target eine Trefffläche von mindestens 44 px', () => {
+  // 44 px nach WCAG 2.5.5, 24 px nach WCAG 2.5.8 als untere Grenze; beide aus Primitiven.
+  assert.equal(T.measure['size-touch-target'], '{height-6}');
+  assert.equal(parseFloat(P.measure['height-6']) * 16, 44);
+  assert.equal(T.measure['size-touch-target-min'], '{height-1}');
+  assert.equal(parseFloat(P.measure['height-1']) * 16, 24);
+  assert.match(tok, /--tl-size-touch-target: var\(--tl-height-6\);/);
+  assert.match(tok, /--tl-size-touch-target-min: var\(--tl-height-1\);/);
+  // Nur reine Finger-Geräte, wie #30477: die Klasse steht in der Handy-Regel und nirgends außerhalb.
+  const touch = [...base.matchAll(/@media \(hover: none\) and \(pointer: coarse\) \{\n([\s\S]*?)\n\}/g)].map((m) => m[0]);
+  const regel = touch.find((t) => t.includes('.tl-touch-target'));
+  assert.ok(regel, 'Trefffläche fehlt in der Handy-Regel von base.css');
+  const aussen = touch.reduce((css, t) => css.replace(t, ''), base).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!aussen.includes('.tl-touch-target'), 'tl-touch-target steht außerhalb der Handy-Regel');
+  // Die Lage ohne Spezifität: ein schon positioniertes Element bleibt es.
+  assert.match(regel, /:where\(\.tl-touch-target\) \{\s*position: relative;\s*\}/);
+  // Unsichtbar, über dem Element, je Achse um die fehlende Hälfte gewachsen; ein größeres Element wächst nicht.
+  assert.match(regel, /\.tl-touch-target::after \{\s*content: "";\s*position: absolute;\s*inset: min\(0px, calc\(\(100% - var\(--tl-size-touch-target\)\) \/ 2\)\);\s*\}/);
+});
+
+test('#30630: der Marker @tl-touch-target erzeugt die Trefffläche nur in der Handy-Regel', () => {
+  const css = expandTouchTargets('.tl-x { }\n/* @tl-touch-target: .tl-x__y > .tl-button */\n/* @tl-touch-target: .tl-z ::before */\n');
+  const touch = [...css.matchAll(/@media \(hover: none\) and \(pointer: coarse\) \{\n([\s\S]*?)\n\}/g)];
+  assert.equal(touch.length, 2, css);
+  assert.match(touch[0][1], /^  :where\(\.tl-x__y > \.tl-button\) \{\s*position: relative;\s*\}\s*\.tl-x__y > \.tl-button::after \{\s*content: "";\s*position: absolute;\s*inset: min\(0px, calc\(\(100% - var\(--tl-size-touch-target\)\) \/ 2\)\);\s*\}/);
+  assert.match(touch[1][1], /\.tl-z::before \{\s*content: "";/, 'ein Element mit eigenem ::after nennt ::before');
+  // Außerhalb der Handy-Regel bleibt nur, was vorher dort stand.
+  assert.equal(touch.reduce((rest, m) => rest.replace(m[0], ''), css), '.tl-x { }\n\n\n');
+  assert.throws(() => expandTouchTargets('/* @tl-touch-target: .tl-a, .tl-b */'), /Liste/);
+  // Eine Liste in :is() ist ein Selektor.
+  assert.doesNotThrow(() => expandTouchTargets('/* @tl-touch-target: :is(.tl-a > .tl-button, .tl-b) */'));
+});
+
+// Review !2588: Nachbarn überlappen nicht. Zur Seite eines Geschwisters des Elements oder eines seiner Vorfahren bis drei
+// Ebenen hinauf wächst die Fläche nicht; die Seiten sind logisch.
+test('#30630: die Trefffläche wächst nicht zur Seite eines Nachbarn', () => {
+  const regel = touchTarget('.tl-q');
+  const seite = (kante) => {
+    const m = new RegExp(`((?:  [^\\n]+,\\n)*  [^\\n]+) \\{\\s*inset-inline-${kante}: 0;\\s*\\}`).exec(regel);
+    assert.ok(m, `keine Regel für inset-inline-${kante}: ${regel}`);
+    return m[1].split(',\n').map((x) => x.trim());
+  };
+  assert.deepEqual(seite('start'), ['.tl-q:not(:first-child)::after', ':not(:first-child) > .tl-q::after',
+    ':not(:first-child) > * > .tl-q::after', ':not(:first-child) > * > * > .tl-q::after']);
+  assert.deepEqual(seite('end'), ['.tl-q:not(:last-child)::after', ':not(:last-child) > .tl-q::after',
+    ':not(:last-child) > * > .tl-q::after', ':not(:last-child) > * > * > .tl-q::after']);
+  assert.doesNotMatch(regel, /\b(left|right|top|bottom):/);
+});
+
+// Review !2588: ein Behälter, dessen Rand die Fläche nicht überschreiten darf, nennt den Abstand mit `within`: ein bis
+// vier Maße wie bei inset (Blockanfang, Inline-Ende, Blockende, Inline-Anfang), `none` lässt eine Seite frei, `0`
+// nimmt ihr das Wachsen.
+test('#30630: within begrenzt die Trefffläche je Seite', () => {
+  const grow = 'min(0px, calc((100% - var(--tl-size-touch-target)) / 2))';
+  const max = (r) => `max(${grow}, calc(-1 * ${r}))`;
+  const insets = (marker) => {
+    const css = expandTouchTargets(`/* @tl-touch-target: .tl-q ${marker} */`);
+    return /\.tl-q::after \{\s*content: "";\s*position: absolute;\s*([\s\S]*?)\s*\}/.exec(css)[1];
+  };
+  const r = 'calc(var(--tl-space-2xs) + var(--tl-border-width-sm))';
+  assert.equal(insets(`within ${r}`), `inset: ${max(r)};`);
+  assert.equal(insets('within 0'), 'inset: 0;');
+  const bar = 'calc((var(--tl-size-bar) - 100%) / 2)';
+  assert.equal(insets(`within ${bar} none`), `inset-block: ${max(bar)} ${max(bar)};\n    inset-inline: ${grow} ${grow};`);
+  assert.equal(insets(`within ${bar} none ${bar} 0`), `inset-block: ${max(bar)} ${max(bar)};\n    inset-inline: 0 ${grow};`);
+  assert.equal(insets('within var(--tl-space-xs) none none'), `inset-block: ${max('var(--tl-space-xs)')} ${grow};\n    inset-inline: ${grow} ${grow};`);
+  assert.throws(() => expandTouchTargets('/* @tl-touch-target: .tl-q within 1 2 3 4 5 */'), /ein bis vier/);
+});
+
+test('#30630: Icon-Knopf, Toggle, sortierbare Spaltenbeschriftung und Brotkrumenglied tragen die Trefffläche', () => {
+  const comps = generate(P, T, componentSources(new URL('../src/components/', import.meta.url)))['components.css'];
+  for (const sel of ['.tl-button--icon', '.tl-toggle', '.tl-table__sort', '.tl-breadcrumb__entry > .tl-button']) {
+    const regel = `@media (hover: none) and (pointer: coarse) {\n  :where(${sel}) {\n    position: relative;\n  }\n  ${sel}::after {`;
+    assert.ok(comps.includes(regel), `${sel}: Trefffläche fehlt`);
+  }
+  // Der Griff der Spaltenbreite: 24 px über die volle Höhe, nur auf Finger-Geräten.
+  assert.match(comps, /@media \(hover: none\) and \(pointer: coarse\) \{\s*\.tl-table__resize \{\s*width: var\(--tl-size-touch-target-min\);\s*\}\s*\}/);
+  // Kein Marker bleibt stehen.
+  assert.ok(!comps.includes('@tl-touch-target:'), 'Marker nicht ersetzt');
 });

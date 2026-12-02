@@ -40,6 +40,7 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.tools.web.WebToolsService;
 import com.top_logic.util.TLContextManager;
@@ -171,11 +172,11 @@ public class TestResearchEval extends BasicTestCase {
 	}
 
 	private static Judge judge(EvalConfig config) {
-		String model = System.getProperty(ResearchE2e.JUDGE_PROPERTY, "").strip();
-		if (model.isEmpty()) {
+		ModelRef model = ModelRef.parse(System.getProperty(ResearchE2e.JUDGE_PROPERTY));
+		if (model == null) {
 			return Judge.of(config);
 		}
-		return new Judge(model, System.getProperty(ResearchE2e.JUDGE_PROVIDER_PROPERTY, "").strip());
+		return new Judge(model);
 	}
 
 	/**
@@ -190,11 +191,7 @@ public class TestResearchEval extends BasicTestCase {
 		StringBuilder overrides = new StringBuilder();
 		for (EvalConfig.AgentModel agentModel : arm.getAgentModels()) {
 			overrides.append("<agent name=\"").append(agentModel.getAgent()).append("\" model=\"")
-				.append(agentModel.getModel()).append('"');
-			if (agentModel.getProvider() != null && !agentModel.getProvider().isBlank()) {
-				overrides.append(" provider=\"").append(agentModel.getProvider()).append('"');
-			}
-			overrides.append("/>");
+				.append(agentModel.getModel()).append("\"/>");
 		}
 		String capacity = arm.getSubagentWorkers() > 0
 			? "<capacity subagent-workers=\"" + arm.getSubagentWorkers() + "\"/>"
@@ -222,7 +219,8 @@ public class TestResearchEval extends BasicTestCase {
 		restartRuntime();
 		assertEquals(arm.getModel(), AgentRuntimeService.getInstance().getDefaultModel());
 		for (EvalConfig.AgentModel agentModel : arm.getAgentModels()) {
-			assertEquals(agentModel.getModel(), AgentRuntimeService.getInstance().resolveModel(agentModel.getAgent()));
+			assertEquals(LLMProviderService.getInstance().resolve(agentModel.getModel()),
+				AgentRuntimeService.getInstance().resolveModelAssignment(agentModel.getAgent()).model());
 		}
 	}
 

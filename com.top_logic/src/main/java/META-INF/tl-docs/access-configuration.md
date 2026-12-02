@@ -48,7 +48,8 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    `ThreadContext.withoutSecurityChecks(job)`, which keeps the person of the current context, e.g. as
    author of the changes the job commits. `TLContextManager.inPersonContext(person, job)` runs a job
    for the given person with checked security; without a person, every access is denied. An object that is not yet committed is not checked (its
-   roles are computed at commit time).
+   roles are computed at commit time). A check in a transaction with uncommitted changes decides in
+   the committed state, see [Checks in a running transaction](#checks-in-a-running-transaction).
 2. The decision for the person, object and operation is answered from the memo of the current
    interaction, if it was made before (see [Caching](#caching-of-decisions)).
 3. A type marked `without-security` is not checked at all.
@@ -741,7 +742,9 @@ stored on the `InteractionContext`, keyed by person, object and operation. A com
 two hundred rows that all delegate to one container costs one real check of the container. The
 memo is replaced when the knowledge base has a newer revision than the one it was created for, so
 a command that commits and then renders does not reuse decisions from before its change; outside
-an interaction a memo serves a single check and its delegations. The memo also detects cycles: a
+an interaction a memo serves a single check and its delegations. Uncommitted changes of the running
+transaction do not invalidate the memo, since every decision is made in the committed state, see
+[Checks in a running transaction](#checks-in-a-running-transaction). The memo also detects cycles: a
 decision is marked while it is being computed, and a chain of access parents that reaches the mark
 again is denied. A denial computed while a mark was reached relies on the decision marked being a
 denial: it is kept provisionally, answers further checks reaching it, and becomes final when the
@@ -750,6 +753,27 @@ always stored. So even a dense graph of access parents referring to each other (
 pointing to every other one) is decided with each object checked a few times, not once per path
 through the graph. The attribute checks, the initial values, the role holders and the admitting
 roles follow the chains of access parents the same way.
+
+### Checks in a running transaction
+
+The roles a person holds are computed when a transaction commits. A check in a transaction with
+uncommitted changes therefore decides in the committed state: the access parents and the role
+parents of a committed object are navigated as they were committed, and the roles come from the
+committed role assignments. A command that moves an object under another access parent or role
+parent, or sets the reference a role rule follows, sees the effect of the change on access only
+after the commit; until then, the object is decided as before the change. A rolled back change
+never counts.
+
+Two things are settled in the state of the transaction before:
+
+- An object deleted in the running transaction is accessible for nobody.
+- An object created in the running transaction is not checked (it has no roles yet). For the
+  initial attribute values of such an object, its access parents are followed in the state of the
+  transaction up to the first committed object; from there on, the check decides in the committed
+  state.
+
+The same holds for `AccessManager.hasRole` on a committed object, which the checks of the classic
+UI use.
 
 ## Role sources: which roles a user holds on an object
 

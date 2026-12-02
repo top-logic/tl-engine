@@ -12,6 +12,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -136,11 +137,14 @@ public class A2ARequestHandler {
 	 *        The {@code A2A-Version} header, or <code>null</code>.
 	 * @param caller
 	 *        The authenticated account name.
+	 * @param toolGroups
+	 *        The tool groups the credential of the caller grants, the limit of a run the request
+	 *        starts; <code>null</code> for a credential that names none.
 	 * @param agent
 	 *        The agent path from the URL.
 	 */
-	public void handle(String body, String version, String caller, String agent, Transport transport)
-			throws IOException {
+	public void handle(String body, String version, String caller, Set<String> toolGroups, String agent,
+			Transport transport) throws IOException {
 		Object id = null;
 		try {
 			Object request;
@@ -166,8 +170,8 @@ public class A2ARequestHandler {
 				params = Json.map();
 			}
 			switch (method) {
-				case "SendMessage" -> sendResult(transport, id, Json.map("task", send(caller, agent, params)));
-				case "SendStreamingMessage" -> stream(transport, id, startOrContinue(caller, agent, params));
+				case "SendMessage" -> sendResult(transport, id, Json.map("task", send(caller, toolGroups, agent, params)));
+				case "SendStreamingMessage" -> stream(transport, id, startOrContinue(caller, toolGroups, agent, params));
 				case "GetTask" -> sendResult(transport, id,
 					ownTask(caller, agent, Json.str(params, "id")).toJson(Json.integer(params, "historyLength")));
 				case "CancelTask" -> sendResult(transport, id, cancel(caller, agent, Json.str(params, "id")));
@@ -198,8 +202,9 @@ public class A2ARequestHandler {
 		return response;
 	}
 
-	private Map<String, Object> send(String caller, String agent, Map<String, Object> params) {
-		A2ATask task = startOrContinue(caller, agent, params);
+	private Map<String, Object> send(String caller, Set<String> toolGroups, String agent,
+			Map<String, Object> params) {
+		A2ATask task = startOrContinue(caller, toolGroups, agent, params);
 		Map<String, Object> configuration = Json.obj(params, "configuration");
 		if (!Json.bool(configuration, "returnImmediately", false)) {
 			task.awaitEndOfWait(_maxBlockingMillis);
@@ -210,7 +215,8 @@ public class A2ARequestHandler {
 	/**
 	 * Starts a new task for the message, or delivers the message to the task that waits for it.
 	 */
-	private A2ATask startOrContinue(String caller, String agent, Map<String, Object> params) {
+	private A2ATask startOrContinue(String caller, Set<String> toolGroups, String agent,
+			Map<String, Object> params) {
 		Map<String, Object> message = Json.obj(params, "message");
 		if (message == null || A2AJson.parts(message).isEmpty()) {
 			throw new A2AError(A2AError.INVALID_PARAMS, "params.message with at least one part is required.");
@@ -263,7 +269,7 @@ public class A2ARequestHandler {
 				throw new A2AError(A2AError.UNSUPPORTED_OPERATION, "Context " + contextId
 					+ " is busy with another task; try again when it has finished, or use another context id.");
 			}
-			task = new A2ATask(A2AJson.newId(), contextId, agent, caller);
+			task = new A2ATask(A2AJson.newId(), contextId, agent, caller, toolGroups);
 			if (peer != null) {
 				task.putMetadata(A2ATask.PEER, peer);
 			}

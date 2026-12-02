@@ -149,7 +149,7 @@ Klassen:
 | `tl-form-field__info` | das Info-Icon eines Felds ohne sichtbare Beschriftung; steht am Ende von `tl-form-field__input--explained` |
 | `tl-form-field__reset` | der Knopf, der den eingegebenen Wert entfernt; steht am Ende von `tl-form-field__input--resettable` |
 | `tl-form-field__help-text` | der Hilfetext |
-| `tl-form-field__marker` | die Marke des kompakten Felds, ein Icon-Knopf auf der oberen Ecke am Ende |
+| `tl-form-field__marker` | die Marke des kompakten Felds, ein Icon-Knopf auf der oberen Ecke am Ende; auf reinen Finger-Geräten ohne vergrößerte Trefffläche (`within 0`): jede größere läge über der Eingabe oder dem, was über dem Feld steht |
 | `tl-form-field__messages` | das Popover der Marke mit je einem `tl-form-field__message` |
 | `tl-form-group` | Wurzel der Gruppe; `--separator`, `--outlined`, `--full` |
 | `tl-form-group__header`, `__title`, `__actions`, `__body` | Kopfzeile (darin der Einklappknopf `tl-toggle`), Überschrift, Knöpfe, Körper; die Felder stehen unmittelbar im Körper, Gruppe und Körper sind Subgrids und behalten die Spalten des Layouts |

@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.access;
 
 import java.time.Instant;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -18,6 +19,7 @@ import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.GrantedScopes;
 
 /**
  * Resolves {@code Authorization: Bearer <token>} to the person who created the token.
@@ -36,9 +38,11 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  * </p>
  *
  * <p>
- * Only a token with the permission {@value #AGENT_ENDPOINTS_PERMISSION} is accepted. A token
- * created for other endpoints only - to drive the user interface, say - is refused exactly like
- * an unknown one, so a client learns nothing about tokens it may not use here.
+ * Only a token with at least one permission for a tool group, see {@link AgentEndpointPermissions},
+ * is accepted, and its permissions are reported as the scopes of the client, see
+ * {@link GrantedScopes} and {@link EndpointAuthentication#toolGroups(Set)}. A token created for
+ * other endpoints only - to drive the user interface, say - is refused exactly like an unknown one,
+ * so a client learns nothing about tokens it may not use here.
  * </p>
  *
  * <p>
@@ -47,12 +51,6 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  * </p>
  */
 public class AccessTokenAuthenticator implements Authenticator {
-
-	/**
-	 * Name of the {@link com.top_logic.element.accesstoken.AccessTokenPermissions access token
-	 * permission} for the agent endpoints, MCP and A2A, which this module contributes.
-	 */
-	public static final String AGENT_ENDPOINTS_PERMISSION = "agent-endpoints";
 
 	private static final String BEARER = AccessTokenAuthentication.BEARER_SCHEME + ' ';
 
@@ -68,7 +66,8 @@ public class AccessTokenAuthenticator implements Authenticator {
 		}
 
 		AccessToken token = AccessTokens.find(presented);
-		if (token == null || !AccessTokens.hasPermission(token, AGENT_ENDPOINTS_PERMISSION)) {
+		Set<String> groups = token == null ? Set.of() : AgentEndpointPermissions.groups(token);
+		if (groups.isEmpty()) {
 			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_UNKNOWN, "invalid_token");
 		}
 		Instant now = Instant.now();
@@ -87,6 +86,7 @@ public class AccessTokenAuthenticator implements Authenticator {
 			Logger.warn("Could not record the use of personal access token '" + token.getName() + "' of '"
 				+ token.getOwner().getName() + "'.", ex, AccessTokenAuthenticator.class);
 		}
+		GrantedScopes.report(req, AccessTokens.permissions(token));
 		return token.getOwner();
 	}
 

@@ -9,7 +9,9 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -38,6 +40,7 @@ import com.top_logic.oauth.server.ProtectedResources;
 import com.top_logic.oauth.server.model.OAuthGrant;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.GrantedScopes;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
@@ -58,6 +61,18 @@ public class TestOAuthAccessTokenAuthentication extends AbstractOAuthServerTest 
 		Person person = authenticator(RESOURCE_PATH)
 			.authenticate(request(tokens.getBearerAccessToken()), response(new LinkedHashMap<>()));
 		assertEquals(root(), person);
+	}
+
+	/**
+	 * An accepted token reports the scope of its grant: empty for a grant without scope.
+	 */
+	public void testValidTokenReportsTheScopeOfItsGrant() throws Exception {
+		Tokens tokens = signIn(register(REDIRECT_URI));
+		HttpServletRequest request = request(tokens.getBearerAccessToken());
+
+		authenticator(RESOURCE_PATH).authenticate(request, response(new LinkedHashMap<>()));
+
+		assertEquals(Set.of(), GrantedScopes.reported(request));
 	}
 
 	/**
@@ -267,9 +282,16 @@ public class TestOAuthAccessTokenAuthentication extends AbstractOAuthServerTest 
 	 */
 	private HttpServletRequest request(BearerAccessToken token) throws Exception {
 		URI application = URI.create(context().applicationUrl());
+		Map<String, Object> attributes = new HashMap<>();
 		return (HttpServletRequest) Proxy.newProxyInstance(TestOAuthAccessTokenAuthentication.class.getClassLoader(),
 			new Class<?>[] { HttpServletRequest.class }, (proxy, method, args) -> {
 				switch (method.getName()) {
+					case "getAttribute":
+						return attributes.get(args[0]);
+					case "setAttribute":
+						return attributes.put((String) args[0], args[1]);
+					case "removeAttribute":
+						return attributes.remove(args[0]);
 					case "getHeader":
 						return AuthorizationUtil.AUTHORIZATION_HEADER_NAME.equalsIgnoreCase((String) args[0])
 							&& token != null ? token.toAuthorizationHeader() : null;

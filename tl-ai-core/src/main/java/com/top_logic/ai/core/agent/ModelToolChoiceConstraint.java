@@ -8,10 +8,11 @@ package com.top_logic.ai.core.agent;
 import java.util.List;
 import java.util.Set;
 
-import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency2;
+import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ToolChoice;
 
 /**
@@ -20,21 +21,20 @@ import com.top_logic.ai.core.provider.ToolChoice;
  * {@link LLMProviderConfig#getToolChoices(String) accept}.
  *
  * <p>
- * The arguments are the model and the provider of the agent. Without a model, the agent runs the
- * default model of the {@link AgentRuntimeService}, served by its default provider.
+ * The argument is the {@link ModelRef model reference} of the agent. Without one, the agent runs
+ * the default model of the {@link AgentRuntimeService}.
  * </p>
  */
-public class ModelToolChoiceConstraint extends GenericValueDependency2<String, String, String> {
+public class ModelToolChoiceConstraint extends GenericValueDependency<String, ModelRef> {
 
 	/** */
 	@SuppressWarnings("unused")
 	public ModelToolChoiceConstraint() {
-		super(String.class, String.class, String.class);
+		super(String.class, ModelRef.class);
 	}
 
 	@Override
-	protected void checkValue(PropertyModel<String> toolChoiceProperty, PropertyModel<String> modelProperty,
-			PropertyModel<String> providerProperty) {
+	protected void checkValue(PropertyModel<String> toolChoiceProperty, PropertyModel<ModelRef> modelProperty) {
 		if (ToolChoice.parse(toolChoiceProperty.getValue()) != ToolChoice.REQUIRED) {
 			return;
 		}
@@ -42,26 +42,22 @@ public class ModelToolChoiceConstraint extends GenericValueDependency2<String, S
 		if (registry == null) {
 			return;
 		}
-
-		String model = modelProperty.getValue();
-		String provider = providerProperty.getValue();
-		if (model == null || model.isBlank()) {
+		ModelRef model = modelProperty.getValue();
+		if (model == null) {
 			AgentRuntimeService runtime = AgentRuntimeService.getInstance();
 			if (runtime == null) {
 				return;
 			}
 			model = runtime.getDefaultModel();
-			provider = runtime.getDefaultProvider();
 		}
-		if (model == null || model.isBlank()) {
+		if (model == null) {
 			return;
 		}
-
-		Set<ToolChoice> accepted = registry.getToolChoices(model, provider);
+		Set<ToolChoice> accepted = registry.getToolChoices(model);
 		if (accepted.contains(ToolChoice.REQUIRED)) {
 			return;
 		}
 		toolChoiceProperty.setProblemDescription(I18NConstants.WARNING_TOOL_CHOICE_NOT_ACCEPTED__MODEL_CHOICES
-			.fill(model, ToolChoice.ListFormat.INSTANCE.getSpecification(List.copyOf(accepted))));
+			.fill(model.toString(), ToolChoice.ListFormat.INSTANCE.getSpecification(List.copyOf(accepted))));
 	}
 }

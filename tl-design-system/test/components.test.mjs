@@ -450,8 +450,11 @@ test('Tabs: die Scrollknöpfe liegen über den Enden der Reiterreihe', () => {
   assert.match(knopf, /position:\s*absolute/);
   assert.match(knopf, /margin-block:\s*auto/);
   assert.doesNotMatch(knopf, /flex-shrink/);
-  assert.match(declarationsOf(tabs, '.tl-tabs__scroll[data-tl-edge="start"]') ?? '', /left:\s*0/);
-  assert.match(declarationsOf(tabs, '.tl-tabs__scroll[data-tl-edge="end"]') ?? '', /right:\s*0/);
+  // Logisch (Review !2588): von rechts nach links liegt der Anfang rechts; der Chevron zeigt gespiegelt dorthin.
+  assert.match(declarationsOf(tabs, '.tl-tabs__scroll[data-tl-edge="start"]') ?? '', /^\s*inset-inline-start:\s*0;?\s*$/);
+  assert.match(declarationsOf(tabs, '.tl-tabs__scroll[data-tl-edge="end"]') ?? '', /^\s*inset-inline-end:\s*0;?\s*$/);
+  assert.doesNotMatch(tabs.replace(/\/\*[\s\S]*?\*\//g, ''), /(^|[\s;{])(left|right):/);
+  assert.match(declarationsOf(tabs, '.tl-tabs__scroll:dir(rtl) .tl-icon-sm') ?? '', /scale:\s*-1 1/);
   // Die Fläche ist der Knopf über einer Fläche des Overlays; die Leiste malt keine eigene und blendet nichts aus.
   assert.doesNotMatch(tabs, /mask|--tl-surface-overlay|--tl-shadow/);
   const md = readFileSync(new URL('../src/components/tabs/tabs.contract.md', import.meta.url), 'utf8');

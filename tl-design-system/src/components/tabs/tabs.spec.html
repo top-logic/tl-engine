@@ -85,13 +85,16 @@
   for (const list of document.querySelectorAll('.tl-tabs__list')) {
     const strip = list.parentElement;
     const start = strip.querySelector('[data-tl-edge="start"]'), end = strip.querySelector('[data-tl-edge="end"]');
+    // Von rechts nach links zählt scrollLeft vom Anfang (0) ins Negative; sign ist die Richtung zum Ende.
+    const sign = () => (getComputedStyle(list).direction === 'rtl' ? -1 : 1);
     const update = () => {
-      start.hidden = list.scrollLeft <= 0.5;
-      end.hidden = list.scrollLeft + list.clientWidth >= list.scrollWidth - 0.5;
+      const offset = sign() * list.scrollLeft;
+      start.hidden = offset <= 0.5;
+      end.hidden = offset + list.clientWidth >= list.scrollWidth - 0.5;
     };
     list.addEventListener('scroll', update);
     new ResizeObserver(update).observe(list);
-    const page = (sign) => list.scrollBy({ left: sign * list.clientWidth * 0.8, behavior: 'smooth' });
+    const page = (dir) => list.scrollBy({ left: dir * sign() * list.clientWidth * 0.8, behavior: 'smooth' });
     start.firstElementChild.addEventListener('click', () => page(-1));
     end.firstElementChild.addEventListener('click', () => page(1));
     for (const b of [start, end]) b.firstElementChild.addEventListener('mousedown', (e) => e.preventDefault());
@@ -99,7 +102,7 @@
       if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || list.scrollWidth <= list.clientWidth + 0.5) return;
       e.preventDefault();
       const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? list.clientWidth : 1;
-      list.scrollLeft += e.deltaY * unit;
+      list.scrollLeft += sign() * e.deltaY * unit;
     }, { passive: false });
   }
   const html = document.documentElement;

@@ -345,6 +345,12 @@
   background: transparent;
 }
 
+/* Auf reinen Finger-Geräten wächst die Trefffläche der Spaltenwahl nicht zu ihrem Anfang (Review !2588): dort liegt der
+   Kopf mit dem Griff der Breite der Spalte, die unter ihr endet. Oben und unten bleibt sie in der Kopfzeile (size-bar).
+   Im Streifen der Engine ist der Knopf sein einziges Kind; der Marker trifft ihn dort und im Specimen, wo der Knopf
+   selbst tl-table__columns trägt. */
+/* @tl-touch-target: :is(.tl-button.tl-table__columns, .tl-table__columns > .tl-button) within calc((var(--tl-size-bar) - 100%) / 2) none calc((var(--tl-size-bar) - 100%) / 2) 0 */
+
 /* Laufen Spalten unter der Spaltenwahl weiter (Kopf data-tl-state~="covered": breiter als sein Fenster und
    nicht ganz nach rechts gescrollt), blenden die Überschriften vor ihr aus: die dort abgeschnittene
    Überschrift — ihr Trichter zumal — liest sich als hinausgescrollt, nicht als Bruchstück, das der Knopf

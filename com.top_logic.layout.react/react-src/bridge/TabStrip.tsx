@@ -3,7 +3,7 @@ import { useI18N } from './i18n';
 import { ThemeIcon } from './ThemeIcon';
 import { ICON_NEXT, ICON_PREVIOUS } from './icons';
 import { tooltipProps } from './tooltip-host';
-import { EDGE_END, EDGE_START, useScrollStrip } from './scroll-strip';
+import { EDGE_END, EDGE_START, isRightToLeft, useScrollStrip } from './scroll-strip';
 import type { StripEdge, StripInsets } from './scroll-strip';
 
 /** I18N key of the label of the button scrolling to the tabs before the visible ones. */
@@ -26,14 +26,18 @@ function selectedTab(list: HTMLElement): Element | null {
   return list.querySelector('[role="tab"][aria-selected="true"]');
 }
 
-/** The width the given overlay covers at its end of the given tab list: none while it is hidden. */
+/**
+ * The width the given overlay covers at its end of the given tab list: none while it is hidden. The
+ * end {@link EDGE_START} is the left one, from right to left the right one.
+ */
 function coveredWidth(list: HTMLElement, overlay: HTMLElement | null, edge: StripEdge): number {
   if (!overlay || overlay.hidden) {
     return 0;
   }
   const listBox = list.getBoundingClientRect();
   const box = overlay.getBoundingClientRect();
-  return Math.max(0, edge === EDGE_START ? box.right - listBox.left : listBox.right - box.left);
+  const atLeft = (edge === EDGE_START) !== isRightToLeft(list);
+  return Math.max(0, atLeft ? box.right - listBox.left : listBox.right - box.left);
 }
 
 /** Keeps the focus where it is: a scroll button is a pointer affordance, never a focus target. */

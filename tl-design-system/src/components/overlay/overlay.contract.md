@@ -45,6 +45,7 @@ sie stünde im Dunkelmodus helle Schrift auf dem weißen Dokument (`--tl-surface
 | Schatten | `--tl-shadow-popover` |
 | Innenabstand | `--tl-space-2xs` |
 | Außenabstand | `--tl-space-xs` |
+| Trefffläche des Knopfs auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), begrenzt auf die Fläche `tl-overlay__action`: höchstens ihr Innenabstand `--tl-space-2xs` plus ihre Linie `--tl-border-width-sm` über den Knopf hinaus, nie in das, worüber sie schwebt |
 
 ## Attribute
 

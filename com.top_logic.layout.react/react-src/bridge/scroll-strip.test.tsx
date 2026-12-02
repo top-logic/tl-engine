@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  EDGE_END, EDGE_START, PAGE_FRACTION, WHEEL_LINE_WIDTH, pageScrollLeft, revealScrollLeft, stripOverflow, wheelScrollDelta,
+  EDGE_END, EDGE_START, PAGE_FRACTION, WHEEL_LINE_WIDTH, pageScrollStart, revealScrollStart, stripOverflow, wheelScrollDelta,
 } from './scroll-strip';
 import { TabStrip } from './TabStrip';
 
@@ -17,98 +17,98 @@ declare global {
 
 describe('stripOverflow', () => {
   it('reports no hidden content when the content fits', () => {
-    expect(stripOverflow({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 }))
+    expect(stripOverflow({ scrollStart: 0, clientWidth: 300, scrollWidth: 300 }))
       .toEqual({ overflows: false, canScrollStart: false, canScrollEnd: false });
-    expect(stripOverflow({ scrollLeft: 0, clientWidth: 300, scrollWidth: 120 }))
+    expect(stripOverflow({ scrollStart: 0, clientWidth: 300, scrollWidth: 120 }))
       .toEqual({ overflows: false, canScrollStart: false, canScrollEnd: false });
   });
 
   it('reports hidden content in each direction separately', () => {
-    expect(stripOverflow({ scrollLeft: 0, clientWidth: 300, scrollWidth: 800 }))
+    expect(stripOverflow({ scrollStart: 0, clientWidth: 300, scrollWidth: 800 }))
       .toEqual({ overflows: true, canScrollStart: false, canScrollEnd: true });
-    expect(stripOverflow({ scrollLeft: 200, clientWidth: 300, scrollWidth: 800 }))
+    expect(stripOverflow({ scrollStart: 200, clientWidth: 300, scrollWidth: 800 }))
       .toEqual({ overflows: true, canScrollStart: true, canScrollEnd: true });
-    expect(stripOverflow({ scrollLeft: 500, clientWidth: 300, scrollWidth: 800 }))
+    expect(stripOverflow({ scrollStart: 500, clientWidth: 300, scrollWidth: 800 }))
       .toEqual({ overflows: true, canScrollStart: true, canScrollEnd: false });
   });
 
   it('ignores sub-pixel remainders at the ends', () => {
-    expect(stripOverflow({ scrollLeft: 0.3, clientWidth: 300, scrollWidth: 800.4 }))
+    expect(stripOverflow({ scrollStart: 0.3, clientWidth: 300, scrollWidth: 800.4 }))
       .toEqual({ overflows: true, canScrollStart: false, canScrollEnd: true });
-    expect(stripOverflow({ scrollLeft: 499.8, clientWidth: 300, scrollWidth: 800 }))
+    expect(stripOverflow({ scrollStart: 499.8, clientWidth: 300, scrollWidth: 800 }))
       .toEqual({ overflows: true, canScrollStart: true, canScrollEnd: false });
-    expect(stripOverflow({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300.4 }).overflows).toBe(false);
+    expect(stripOverflow({ scrollStart: 0, clientWidth: 300, scrollWidth: 300.4 }).overflows).toBe(false);
   });
 
 });
 
-describe('revealScrollLeft', () => {
-  const g = { scrollLeft: 200, clientWidth: 300, scrollWidth: 1000 };
+describe('revealScrollStart', () => {
+  const g = { scrollStart: 200, clientWidth: 300, scrollWidth: 1000 };
 
   it('keeps the offset for an element already in view', () => {
-    expect(revealScrollLeft(g, { start: 200, end: 300 })).toBe(200);
-    expect(revealScrollLeft(g, { start: 400, end: 500 })).toBe(200);
+    expect(revealScrollStart(g, { start: 200, end: 300 })).toBe(200);
+    expect(revealScrollStart(g, { start: 400, end: 500 })).toBe(200);
   });
 
   it('moves a hidden element to the edge it was hidden behind', () => {
-    expect(revealScrollLeft(g, { start: 50, end: 150 })).toBe(50);
-    expect(revealScrollLeft(g, { start: 150, end: 250 })).toBe(150);
-    expect(revealScrollLeft(g, { start: 600, end: 700 })).toBe(400);
-    expect(revealScrollLeft(g, { start: 450, end: 550 })).toBe(250);
+    expect(revealScrollStart(g, { start: 50, end: 150 })).toBe(50);
+    expect(revealScrollStart(g, { start: 150, end: 250 })).toBe(150);
+    expect(revealScrollStart(g, { start: 600, end: 700 })).toBe(400);
+    expect(revealScrollStart(g, { start: 450, end: 550 })).toBe(250);
   });
 
   it('shows an element wider than the strip from its start', () => {
-    expect(revealScrollLeft(g, { start: 300, end: 700 })).toBe(300);
+    expect(revealScrollStart(g, { start: 300, end: 700 })).toBe(300);
   });
 
   it('stays inside the scroll range', () => {
-    expect(revealScrollLeft(g, { start: 900, end: 1000 })).toBe(700);
-    expect(revealScrollLeft({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 }, { start: 0, end: 100 })).toBe(0);
+    expect(revealScrollStart(g, { start: 900, end: 1000 })).toBe(700);
+    expect(revealScrollStart({ scrollStart: 0, clientWidth: 300, scrollWidth: 300 }, { start: 0, end: 100 })).toBe(0);
   });
 
   describe('with ends covered by overlays', () => {
     const insets = { start: 30, end: 20 };
 
     it('keeps an element clear of the overlays in view', () => {
-      expect(revealScrollLeft(g, { start: 230, end: 330 }, insets)).toBe(200);
-      expect(revealScrollLeft(g, { start: 380, end: 480 }, insets)).toBe(200);
+      expect(revealScrollStart(g, { start: 230, end: 330 }, insets)).toBe(200);
+      expect(revealScrollStart(g, { start: 380, end: 480 }, insets)).toBe(200);
     });
 
     it('moves an element out from under an overlay', () => {
       // Under the start overlay (200..230).
-      expect(revealScrollLeft(g, { start: 210, end: 310 }, insets)).toBe(180);
+      expect(revealScrollStart(g, { start: 210, end: 310 }, insets)).toBe(180);
       // Under the end overlay (480..500).
-      expect(revealScrollLeft(g, { start: 400, end: 490 }, insets)).toBe(210);
+      expect(revealScrollStart(g, { start: 400, end: 490 }, insets)).toBe(210);
     });
 
     it('moves a hidden element next to the overlay of the edge it was hidden behind', () => {
-      expect(revealScrollLeft(g, { start: 50, end: 150 }, insets)).toBe(20);
-      expect(revealScrollLeft(g, { start: 600, end: 700 }, insets)).toBe(420);
+      expect(revealScrollStart(g, { start: 50, end: 150 }, insets)).toBe(20);
+      expect(revealScrollStart(g, { start: 600, end: 700 }, insets)).toBe(420);
     });
 
     it('goes no further than the scroll range at an end', () => {
-      expect(revealScrollLeft(g, { start: 0, end: 100 }, insets)).toBe(0);
-      expect(revealScrollLeft(g, { start: 900, end: 1000 }, insets)).toBe(700);
+      expect(revealScrollStart(g, { start: 0, end: 100 }, insets)).toBe(0);
+      expect(revealScrollStart(g, { start: 900, end: 1000 }, insets)).toBe(700);
     });
   });
 });
 
-describe('pageScrollLeft', () => {
-  const g = { scrollLeft: 500, clientWidth: 400, scrollWidth: 1500 };
+describe('pageScrollStart', () => {
+  const g = { scrollStart: 500, clientWidth: 400, scrollWidth: 1500 };
 
   it('moves by a share of the visible width', () => {
-    expect(pageScrollLeft(g, EDGE_END)).toBe(500 + 400 * PAGE_FRACTION);
-    expect(pageScrollLeft(g, EDGE_START)).toBe(500 - 400 * PAGE_FRACTION);
+    expect(pageScrollStart(g, EDGE_END)).toBe(500 + 400 * PAGE_FRACTION);
+    expect(pageScrollStart(g, EDGE_START)).toBe(500 - 400 * PAGE_FRACTION);
   });
 
   it('stops at the ends', () => {
-    expect(pageScrollLeft({ ...g, scrollLeft: 50 }, EDGE_START)).toBe(0);
-    expect(pageScrollLeft({ ...g, scrollLeft: 1000 }, EDGE_END)).toBe(1100);
+    expect(pageScrollStart({ ...g, scrollStart: 50 }, EDGE_START)).toBe(0);
+    expect(pageScrollStart({ ...g, scrollStart: 1000 }, EDGE_END)).toBe(1100);
   });
 });
 
 describe('wheelScrollDelta', () => {
-  const overflowing = { scrollLeft: 100, clientWidth: 300, scrollWidth: 800 };
+  const overflowing = { scrollStart: 100, clientWidth: 300, scrollWidth: 800 };
   const turn = (deltaY: number, more: Partial<WheelEvent> = {}) =>
     ({ deltaX: 0, deltaY, deltaMode: WheelEvent.DOM_DELTA_PIXEL, ctrlKey: false, ...more });
 
@@ -123,8 +123,8 @@ describe('wheelScrollDelta', () => {
   });
 
   it('takes a turn at an end as well', () => {
-    expect(wheelScrollDelta(turn(50), { ...overflowing, scrollLeft: 500 })).toBe(50);
-    expect(wheelScrollDelta(turn(-50), { ...overflowing, scrollLeft: 0 })).toBe(-50);
+    expect(wheelScrollDelta(turn(50), { ...overflowing, scrollStart: 500 })).toBe(50);
+    expect(wheelScrollDelta(turn(-50), { ...overflowing, scrollStart: 0 })).toBe(-50);
   });
 
   it('leaves zoom, horizontal movements and fitting content to the browser', () => {
@@ -132,7 +132,7 @@ describe('wheelScrollDelta', () => {
     expect(wheelScrollDelta(turn(50, { deltaX: 60 }), overflowing)).toBeNull();
     expect(wheelScrollDelta(turn(50, { deltaX: -50 }), overflowing)).toBeNull();
     expect(wheelScrollDelta(turn(0), overflowing)).toBeNull();
-    expect(wheelScrollDelta(turn(50), { scrollLeft: 0, clientWidth: 300, scrollWidth: 300 })).toBeNull();
+    expect(wheelScrollDelta(turn(50), { scrollStart: 0, clientWidth: 300, scrollWidth: 300 })).toBeNull();
   });
 });
 
@@ -140,7 +140,8 @@ describe('wheelScrollDelta', () => {
  * A layout for jsdom, which has none: the tab list is as wide as the strip, {@link stripWidth}. Each
  * tab is {@link TAB_WIDTH} wide, side by side from the start of the list. A scroll button not hidden
  * lies over its end of the list, {@link BUTTON_GAP} from the edge and {@link BUTTON_WIDTH} wide; it
- * takes no width of the list.
+ * takes no width of the list. With {@link rightToLeft} the start is the right end, and the scroll
+ * offset counts from 0 at the start down to negative values, as browsers report it.
  */
 const STRIP_WIDTH = 250;
 const TAB_WIDTH = 100;
@@ -152,6 +153,9 @@ const COVERED = BUTTON_GAP + BUTTON_WIDTH;
 
 /** The current width of the strip; a test changes it to imitate a resize of the container. */
 let stripWidth = STRIP_WIDTH;
+
+/** Whether the strip lays out from right to left; a test sets it together with the attribute dir="rtl". */
+let rightToLeft = false;
 
 /**
  * A resize observer for jsdom, which has none: delivers a resize of an element only when a test
@@ -228,11 +232,12 @@ beforeAll(() => {
       if (isList(this)) {
         width = listWidthOf();
       } else if (edgeOf(this) && !(this as HTMLElement).hidden) {
-        left = edgeOf(this) === EDGE_START ? BUTTON_GAP : listWidthOf() - COVERED;
+        left = (edgeOf(this) === EDGE_START) !== rightToLeft ? BUTTON_GAP : listWidthOf() - COVERED;
         width = BUTTON_WIDTH;
       } else if (this.getAttribute('role') === 'tab') {
         const list = this.parentElement!;
-        left = Array.from(list.children).indexOf(this) * TAB_WIDTH - list.scrollLeft;
+        const fromStart = Array.from(list.children).indexOf(this) * TAB_WIDTH;
+        left = rightToLeft ? listWidthOf() - fromStart - TAB_WIDTH - list.scrollLeft : fromStart - list.scrollLeft;
         width = TAB_WIDTH;
       }
       return { left, right: left + width, top: 0, bottom: 0, width, height: 0, x: left, y: 0, toJSON: () => ({}) };
@@ -294,6 +299,7 @@ describe('TabStrip', () => {
     container.remove();
     FakeResizeObserver.all.clear();
     stripWidth = STRIP_WIDTH;
+    rightToLeft = false;
   });
 
   it('shows no scroll button while the tabs fit', () => {
@@ -463,5 +469,68 @@ describe('TabStrip', () => {
     // Clear of the start button, which stays: tabs remain hidden before.
     expect(list().scrollLeft).toBe(TAB_WIDTH - COVERED);
     expect(shown()).toEqual([EDGE_START, EDGE_END]);
+  });
+
+  describe('from right to left', () => {
+    /** Mounts the strip in a container with dir="rtl": the start is the right end, the scroll offset negative. */
+    function mountRtl(): void {
+      rightToLeft = true;
+      mount();
+      container.setAttribute('dir', 'rtl');
+    }
+
+    /** Whether the selected tab lies completely inside the visible part, clear of the buttons (start right, end left). */
+    function selectedFullyVisibleRtl(): boolean {
+      const tab = list().querySelector('[aria-selected="true"]')!.getBoundingClientRect();
+      const box = list().getBoundingClientRect();
+      const right = scrollButton(EDGE_START).hidden ? box.right : scrollButton(EDGE_START).getBoundingClientRect().left;
+      const left = scrollButton(EDGE_END).hidden ? box.left : scrollButton(EDGE_END).getBoundingClientRect().right;
+      return tab.left >= left && tab.right <= right;
+    }
+
+    it('shows the button of the start over the right end once the tabs are scrolled towards the end', () => {
+      mountRtl();
+      render(6, 't0');
+      const max = 600 - STRIP_WIDTH;
+      expect(shown()).toEqual([EDGE_END]);
+
+      act(() => { list().scrollLeft = -150; });
+      expect(shown()).toEqual([EDGE_START, EDGE_END]);
+
+      act(() => { list().scrollLeft = -max; });
+      expect(shown()).toEqual([EDGE_START]);
+    });
+
+    it('pages towards the end into negative offsets', () => {
+      mountRtl();
+      render(6, 't0');
+      press(EDGE_END);
+      expect(list().scrollLeft).toBeCloseTo(-STRIP_WIDTH * PAGE_FRACTION);
+      press(EDGE_END);
+      expect(list().scrollLeft).toBe(-(600 - STRIP_WIDTH));
+      press(EDGE_START);
+      press(EDGE_START);
+      expect(list().scrollLeft).toBe(0);
+    });
+
+    it('keeps the selected tab clear of the buttons', () => {
+      mountRtl();
+      render(6, 't0');
+      render(6, 't4');
+      expect(list().scrollLeft).toBe(-(500 - STRIP_WIDTH + COVERED));
+      expect(selectedFullyVisibleRtl()).toBe(true);
+      render(6, 't3');
+      expect(list().scrollLeft).toBe(-(300 - COVERED));
+      expect(selectedFullyVisibleRtl()).toBe(true);
+    });
+
+    it('scrolls towards the end on a downward turn of the wheel', () => {
+      mountRtl();
+      render(6, 't0');
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 50 });
+      act(() => { list().dispatchEvent(event); });
+      expect(list().scrollLeft).toBe(-50);
+      expect(shown()).toEqual([EDGE_START, EDGE_END]);
+    });
   });
 });

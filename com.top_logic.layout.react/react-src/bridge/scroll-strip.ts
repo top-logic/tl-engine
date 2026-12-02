@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-/** An end of a scroll strip: `start` is the left end, `end` the right one. */
+/**
+ * An end of a scroll strip in its writing direction: `start` is the end the content begins at (the
+ * left one, from right to left the right one), `end` the other one.
+ */
 export type StripEdge = 'start' | 'end';
 
-/** The left end of a scroll strip, see {@link StripEdge}. */
+/** The end of a scroll strip its content begins at, see {@link StripEdge}. */
 export const EDGE_START: StripEdge = 'start';
 
-/** The right end of a scroll strip, see {@link StripEdge}. */
+/** The end of a scroll strip its content ends at, see {@link StripEdge}. */
 export const EDGE_END: StripEdge = 'end';
 
 /**
@@ -24,10 +27,13 @@ export const WHEEL_LINE_WIDTH = 16;
 /** Tolerance (px) against sub-pixel rounding when comparing scroll positions and extents. */
 const EPSILON = 0.5;
 
-/** The horizontal scroll geometry of a strip, as the element reports it. */
+/**
+ * The horizontal scroll geometry of a strip, in its writing direction: offsets count from the start of
+ * the content ({@link EDGE_START}), see {@link geometryOf}.
+ */
 export interface StripGeometry {
-  /** The current horizontal scroll offset. */
-  scrollLeft: number;
+  /** The current scroll offset: how far the content is scrolled from its start towards its end. */
+  scrollStart: number;
 
   /** The visible width of the strip. */
   clientWidth: number;
@@ -36,12 +42,12 @@ export interface StripGeometry {
   scrollWidth: number;
 }
 
-/** The horizontal extent of an element inside the scrolled content of a strip. */
+/** The horizontal extent of an element inside the scrolled content of a strip, in its writing direction. */
 export interface StripExtent {
-  /** Left edge, measured from the start of the content (not of the visible part). */
+  /** The edge towards the start, measured from the start of the content (not of the visible part). */
   start: number;
 
-  /** Right edge, measured from the start of the content. */
+  /** The edge towards the end, measured from the start of the content. */
   end: number;
 }
 
@@ -50,10 +56,10 @@ export interface StripExtent {
  * cover, e.g. its scroll buttons; 0 at an end without such an element.
  */
 export interface StripInsets {
-  /** The covered width at the left end. */
+  /** The covered width at the end {@link EDGE_START}. */
   start: number;
 
-  /** The covered width at the right end. */
+  /** The covered width at the end {@link EDGE_END}. */
   end: number;
 }
 
@@ -78,16 +84,16 @@ function maxScroll(g: StripGeometry): number {
 }
 
 /** Limits a scroll offset to the range the given geometry allows. */
-function clamp(g: StripGeometry, scrollLeft: number): number {
-  return Math.min(maxScroll(g), Math.max(0, scrollLeft));
+function clamp(g: StripGeometry, scrollStart: number): number {
+  return Math.min(maxScroll(g), Math.max(0, scrollStart));
 }
 
 /** Whether and in which directions the content of a strip with the given geometry is hidden. */
 export function stripOverflow(g: StripGeometry): StripOverflow {
   return {
     overflows: g.scrollWidth > g.clientWidth + EPSILON,
-    canScrollStart: g.scrollLeft > EPSILON,
-    canScrollEnd: g.scrollLeft < maxScroll(g) - EPSILON,
+    canScrollStart: g.scrollStart > EPSILON,
+    canScrollEnd: g.scrollStart < maxScroll(g) - EPSILON,
   };
 }
 
@@ -100,22 +106,22 @@ export function stripOverflow(g: StripGeometry): StripOverflow {
  * overlay at an end is moved out from under it. At an end of the scroll range the element goes as
  * far as the range allows; an overlay showing that more content follows is gone there.</p>
  */
-export function revealScrollLeft(g: StripGeometry, extent: StripExtent, insets: StripInsets = NO_INSETS): number {
-  const visibleStart = g.scrollLeft + insets.start;
-  const visibleEnd = g.scrollLeft + g.clientWidth - insets.end;
+export function revealScrollStart(g: StripGeometry, extent: StripExtent, insets: StripInsets = NO_INSETS): number {
+  const visibleStart = g.scrollStart + insets.start;
+  const visibleEnd = g.scrollStart + g.clientWidth - insets.end;
   if (extent.start < visibleStart - EPSILON || extent.end - extent.start > visibleEnd - visibleStart) {
     return clamp(g, extent.start - insets.start);
   }
   if (extent.end > visibleEnd + EPSILON) {
     return clamp(g, extent.end - g.clientWidth + insets.end);
   }
-  return g.scrollLeft;
+  return g.scrollStart;
 }
 
 /** The scroll offset one page towards the given edge, see {@link PAGE_FRACTION}. */
-export function pageScrollLeft(g: StripGeometry, edge: StripEdge): number {
+export function pageScrollStart(g: StripGeometry, edge: StripEdge): number {
   const step = g.clientWidth * PAGE_FRACTION;
-  return clamp(g, g.scrollLeft + (edge === EDGE_START ? -step : step));
+  return clamp(g, g.scrollStart + (edge === EDGE_START ? -step : step));
 }
 
 /** What {@link wheelScrollDelta} reads from a wheel event. */
@@ -131,7 +137,8 @@ export type WheelInput = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'c
  * wheel; the browser scrolls the strip itself), and any turn while the content fits.</p>
  *
  * <p>The distance follows the turn directly: lines count {@link WHEEL_LINE_WIDTH} each, pages the
- * visible width of the strip. The distance is not limited to the scroll range of the strip.</p>
+ * visible width of the strip; turning down moves towards the end. The distance is not limited to the
+ * scroll range of the strip.</p>
  */
 export function wheelScrollDelta(event: WheelInput, g: StripGeometry): number | null {
   if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
@@ -166,15 +173,15 @@ export function useWheelScroll(element: HTMLElement | null): void {
       return;
     }
     const onWheel = (event: WheelEvent) => {
-      const g = { scrollLeft: element.scrollLeft, clientWidth: element.clientWidth, scrollWidth: element.scrollWidth };
+      const g = geometryOf(element);
       const delta = wheelScrollDelta(event, g);
       if (delta === null) {
         return;
       }
       event.preventDefault();
-      const scrollLeft = clamp(g, g.scrollLeft + delta);
-      if (Math.abs(scrollLeft - g.scrollLeft) > EPSILON) {
-        element.scrollLeft = scrollLeft;
+      const scrollStart = clamp(g, g.scrollStart + delta);
+      if (Math.abs(scrollStart - g.scrollStart) > EPSILON) {
+        element.scrollLeft = scrollLeftOf(element, scrollStart);
       }
     };
     element.addEventListener('wheel', onWheel, { passive: false });
@@ -182,15 +189,35 @@ export function useWheelScroll(element: HTMLElement | null): void {
   }, [element]);
 }
 
-/** The geometry of the given strip element. */
+/** Whether the content of the given element runs from right to left: then its start is its right end. */
+export function isRightToLeft(element: Element): boolean {
+  return getComputedStyle(element).direction === 'rtl';
+}
+
+/**
+ * The geometry of the given strip element. From right to left the browser counts
+ * {@link Element.scrollLeft} from 0 at the start down to negative values; the offset from the start is
+ * its amount.
+ */
 function geometryOf(list: HTMLElement): StripGeometry {
-  return { scrollLeft: list.scrollLeft, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth };
+  const scrollStart = isRightToLeft(list) ? 0 - list.scrollLeft : list.scrollLeft;
+  return { scrollStart, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth };
+}
+
+/** The value of {@link Element.scrollLeft} of the given strip element for the given offset from the start. */
+function scrollLeftOf(list: HTMLElement, scrollStart: number): number {
+  return isRightToLeft(list) ? 0 - scrollStart : scrollStart;
 }
 
 /** The extent of the given element in the scrolled content of the given strip element. */
 function extentOf(list: HTMLElement, element: Element): StripExtent {
-  const origin = list.getBoundingClientRect().left + list.clientLeft - list.scrollLeft;
   const box = element.getBoundingClientRect();
+  const left = list.getBoundingClientRect().left + list.clientLeft;
+  if (isRightToLeft(list)) {
+    const origin = left + list.clientWidth - list.scrollLeft;
+    return { start: origin - box.right, end: origin - box.left };
+  }
+  const origin = left - list.scrollLeft;
   return { start: box.left - origin, end: box.right - origin };
 }
 
@@ -199,8 +226,12 @@ function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Scrolls the given strip element to the given offset, animated unless {@link prefersReducedMotion}. */
-function scrollStripTo(list: HTMLElement, scrollLeft: number, smooth: boolean): void {
+/**
+ * Scrolls the given strip element to the given offset from the start, animated unless
+ * {@link prefersReducedMotion}.
+ */
+function scrollStripTo(list: HTMLElement, scrollStart: number, smooth: boolean): void {
+  const scrollLeft = scrollLeftOf(list, scrollStart);
   if (Math.abs(scrollLeft - list.scrollLeft) <= EPSILON) {
     return;
   }
@@ -286,7 +317,7 @@ export function useScrollStrip({ revealKey, target, insets }: ScrollStripOptions
       return;
     }
     const covered = insetsRef.current?.(list) ?? NO_INSETS;
-    scrollStripTo(list, revealScrollLeft(geometryOf(list), extentOf(list, element), covered), smooth);
+    scrollStripTo(list, revealScrollStart(geometryOf(list), extentOf(list, element), covered), smooth);
     update(list);
   }, [list, update]);
 
@@ -345,7 +376,7 @@ export function useScrollStrip({ revealKey, target, insets }: ScrollStripOptions
 
   const scrollPage = useCallback((edge: StripEdge) => {
     if (list) {
-      scrollStripTo(list, pageScrollLeft(geometryOf(list), edge), true);
+      scrollStripTo(list, pageScrollStart(geometryOf(list), edge), true);
     }
   }, [list]);
 

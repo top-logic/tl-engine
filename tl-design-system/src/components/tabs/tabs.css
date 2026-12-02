@@ -45,16 +45,17 @@
    (sonst hidden, das TSX setzt es aus der Scrollposition): am Anschlag gibt er den ersten bzw. letzten Reiter frei.
    Die Fläche ist der Knopf über einer Fläche (tl-overlay__action, Vertrag Overlay), damit er über den Reitern als
    eigenes Element erkennbar ist; hier nur die Lage: senkrecht in der Mitte der Leiste, waagerecht mit dem Außenabstand
-   von tl-overlay__action am Rand. */
+   von tl-overlay__action am Rand. Die Ränder sind logisch: von rechts nach links liegt der Anfang rechts, und der
+   Chevron zeigt gespiegelt dorthin, wohin der Knopf scrollt. */
 .tl-tabs__strip > .tl-tabs__scroll {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  inset-block: 0;
   height: fit-content;
   margin-block: auto;
 }
-.tl-tabs__scroll[data-tl-edge="start"] { left: 0; }
-.tl-tabs__scroll[data-tl-edge="end"] { right: 0; }
+.tl-tabs__scroll[data-tl-edge="start"] { inset-inline-start: 0; }
+.tl-tabs__scroll[data-tl-edge="end"] { inset-inline-end: 0; }
+.tl-tabs__scroll:dir(rtl) .tl-icon-sm { scale: -1 1; }
 
 /* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */
 :where(.tl-tabs__tab) { font: inherit; }

@@ -8,6 +8,7 @@ package com.top_logic.ai.core.interaction;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionResponderKind;
@@ -70,7 +71,7 @@ public class InteractionScriptFunctions extends TLScriptFunctions {
 	@Label("Waiting requests")
 	public static List<InteractionRequest> interactionsWaiting() {
 		Person person = TLContext.currentUser();
-		if (person == null || Interactions.executesRunCode() || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (person == null || RunSecurityBinding.executesRunCode() || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return List.of();
 		}
 		List<InteractionRequest> result = new ArrayList<>();

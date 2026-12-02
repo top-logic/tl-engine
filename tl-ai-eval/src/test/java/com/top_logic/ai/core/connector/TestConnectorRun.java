@@ -29,7 +29,9 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.WaitingRun;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.interaction.Answer;
 import com.top_logic.ai.core.interaction.Interactions;
 import com.top_logic.ai.core.message.Message;
@@ -68,8 +70,9 @@ import com.top_logic.util.model.ModelService;
  * The agent {@code Eval_Connector} runs on the scripted model of the eval. Its write tool
  * {@code changeData} needs an approval; the test answers through
  * {@link Interactions#answer(String, Person, Answer)}, as a connector does after it proved the person
- * for the answer. The person of the runs is the administrator, who may use the write tool; a second
- * account, which is no administrator, plays the other account.
+ * for the answer. The runs that write have the administrator as their person, who may use the write
+ * tool; the rules that an administrator would pass anyway (the stop by the owner, the agent policy,
+ * the read check of the subject) are shown with accounts that are no administrators.
  * </p>
  */
 public class TestConnectorRun extends BasicTestCase {
@@ -77,6 +80,9 @@ public class TestConnectorRun extends BasicTestCase {
 	private static final String CONNECTOR = "test-chat";
 
 	private static final String AGENT = "Eval_Connector";
+
+	/** An agent the application runs for a person, which no person may talk to. */
+	private static final String INFRASTRUCTURE_AGENT = "TL_PromptImprover";
 
 	private static Person ben;
 
@@ -184,17 +190,35 @@ public class TestConnectorRun extends BasicTestCase {
 	}
 
 	/**
-	 * The person stops her run while it waits: the run ends as cancelled, and so does its request.
-	 * Another account cannot stop it.
+	 * The person stops her run while it waits for her answer, by the owner rule of the stop: the run
+	 * ends as cancelled, and so does its request. Another account cannot stop it.
 	 */
 	public void testThePersonStopsHerRun() throws Exception {
+		Person anna = TestPerson.createPerson("connector-anna-" + UUID.randomUUID());
+		ScriptedProvider.install(asks());
+		RecordingListener listener = new RecordingListener();
+		ConnectorRun run = ConnectorRun.start(request(anna, "stop-" + UUID.randomUUID(), "Open the project."), listener);
+		ConnectorRun.WaitingRequest asked = listener.nextWaiting();
+
+		assertFalse("Another account may not stop the run.", run.stop(ben));
+		assertTrue(run.stop(anna));
+
+		assertEquals(new RecordingListener.Ended(asked.requestId(), InteractionState.CANCELLED, null),
+			listener.nextEnded());
+		assertEquals(ExecutionStatus.CANCELLED, listener.outcome().status());
+		assertEquals("The stored request ends with the run.", InteractionState.CANCELLED.name(),
+			WaitingRun.rowById(asked.requestId()).getState().getName());
+		assertFalse("A stopped run is not told to stop again.", run.stop(anna));
+	}
+
+	/** A stop ends a waiting approval as cancelled, and the call never runs. */
+	public void testAStopEndsAWaitingApprovalAsCancelled() throws Exception {
 		String title = uniqueTitle();
 		ScriptedProvider.install(writesThenAnswers(title, "Done."));
 		RecordingListener listener = new RecordingListener();
 		ConnectorRun run = ConnectorRun.start(request(_root, "stop-" + title, "Create the ticket."), listener);
 		ConnectorRun.WaitingRequest asked = listener.nextWaiting();
 
-		assertFalse("Another account may not stop the run.", run.stop(ben));
 		assertTrue(run.stop(_root));
 
 		assertEquals(new RecordingListener.Ended(asked.requestId(), InteractionState.CANCELLED, null),
@@ -203,7 +227,6 @@ public class TestConnectorRun extends BasicTestCase {
 		assertEquals("The stored request ends with the run.", InteractionState.CANCELLED.name(),
 			WaitingRun.rowById(asked.requestId()).getState().getName());
 		assertFalse("A stopped run never runs the call.", ticketExists(title));
-		assertFalse("A stopped run is not told to stop again.", run.stop(_root));
 	}
 
 	/**
@@ -322,6 +345,33 @@ public class TestConnectorRun extends BasicTestCase {
 			request(locked, "refused", "Hello."));
 	}
 
+	/** An agent that the agent policy does not let the person run is refused with its reason. */
+	public void testAnAgentThePolicyDeniesIsRefused() {
+		Person anna = TestPerson.createPerson("connector-denied-" + UUID.randomUUID());
+		assertRefused(com.top_logic.ai.core.security.I18NConstants.AGENT_NOT_A_PERSONA__AGENT.fill(INFRASTRUCTURE_AGENT),
+			new ConnectorRun.Request(CONNECTOR, anna, INFRASTRUCTURE_AGENT, null, "denied", "Hello."));
+	}
+
+	/**
+	 * The run has a subject only if the person may read it: a conversation of another account is
+	 * dropped, one of her own is kept.
+	 */
+	public void testASubjectThePersonMayNotReadIsDropped() {
+		Person anna = TestPerson.createPerson("connector-subject-" + UUID.randomUUID());
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession foreign = store.createSession(SessionKind.CHAT, _root, "foreign subject");
+		AgentSession own = store.createSession(SessionKind.CHAT, anna, "own subject");
+		HistoryUtils.updateSessionRevision();
+
+		assertNull("The person may not read the subject.", subjectOf(anna, foreign));
+		assertEquals(own, subjectOf(anna, own));
+	}
+
+	private static TLObject subjectOf(Person person, TLObject subject) {
+		return ConnectorRun.toolContext(person, "conversation", subject, ApprovalCallback.AUTO_APPROVE,
+			new CancellationToken(), Set.of()).security().principal().subject();
+	}
+
 	/**
 	 * The run acts as the person, names the entry point {@link RunEntryPoint#CONNECTOR}, and is no
 	 * background run: the person answers what it asks.
@@ -346,6 +396,17 @@ public class TestConnectorRun extends BasicTestCase {
 		} catch (TopLogicException expected) {
 			assertEquals(expectedKey, expected.getErrorKey());
 		}
+	}
+
+	/** The model asks the person a question and waits. */
+	private static Script asks() {
+		return (request, turn) -> {
+			if (lastMessage(request) instanceof ToolResultMessage) {
+				return Reply.text("Thanks.");
+			}
+			return Reply.of(new ToolCall("call-ask-" + UUID.randomUUID(), "askUser",
+				"{\"question\": \"Which project?\", \"header\": \"Clarify\", \"type\": \"text\"}"));
+		};
 	}
 
 	private static ConnectorRun.Request request(Person person, String conversation, String message) {

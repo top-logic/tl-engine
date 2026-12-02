@@ -308,6 +308,39 @@ public class TestConnectorRun extends BasicTestCase {
 		assertTrue(ticketExists(title));
 	}
 
+	/**
+	 * The listener cannot stop the run: it is called on a thread of the run, and code of a run stops
+	 * no run. The person stops it through the connector, on a thread of the connector.
+	 */
+	public void testTheListenerCannotStop() throws Exception {
+		Person anna = TestPerson.createPerson("connector-anna-" + UUID.randomUUID());
+		ScriptedProvider.install(asks());
+		CompletableFuture<ConnectorRun> started = new CompletableFuture<>();
+		CompletableFuture<Boolean> stoppedByListener = new CompletableFuture<>();
+		RecordingListener listener = new RecordingListener() {
+			@Override
+			public void requestWaiting(ConnectorRun.WaitingRequest request) {
+				try {
+					stoppedByListener.complete(Boolean.valueOf(
+						started.get(RecordingListener.WAIT_SECONDS, TimeUnit.SECONDS).stop(anna)));
+				} catch (Exception ex) {
+					stoppedByListener.completeExceptionally(ex);
+				}
+				super.requestWaiting(request);
+			}
+		};
+
+		ConnectorRun run =
+			ConnectorRun.start(request(anna, "listener-stop-" + UUID.randomUUID(), "Open the project."), listener);
+		started.complete(run);
+		ConnectorRun.WaitingRequest asked = listener.nextWaiting();
+
+		assertEquals(Boolean.FALSE, stoppedByListener.get(RecordingListener.WAIT_SECONDS, TimeUnit.SECONDS));
+		assertTrue("The request still waits.", WaitingRun.isPendingFor(anna, asked.requestId()));
+		assertTrue(run.stop(anna));
+		assertEquals(ExecutionStatus.CANCELLED, listener.outcome().status());
+	}
+
 	/** A listener that fails does not stop the run, and the person still answers. */
 	public void testAFailingListenerDoesNotDisturbTheRun() throws Exception {
 		String title = uniqueTitle();

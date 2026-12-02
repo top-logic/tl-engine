@@ -9,6 +9,7 @@ import com.top_logic.ai.core.agent.AgentAccounts;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.interaction.Interactions;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.security.ModelAccessRights;
@@ -25,9 +26,20 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * </p>
  *
  * <p>
+ * A stop is the decision of a person through a channel, so code that an agent run or an endpoint
+ * executes stops no run ({@link Interactions#executesRunCode()}): not a tool or a script of a run,
+ * not a background run, not a request to the MCP endpoint, and not the listener of a connector run.
+ * Otherwise a run that a prompt steers could end the other conversations of its person. The
+ * engine's own stops do not ask this rule and stay as they are: a cancelled run cancels its
+ * background subagents through their tokens, a run stops its own subagent with the tool
+ * {@code cancel_subagent}, the scheduler stops the run of a stopped task through its token, and the
+ * observer of a run turns the marker into the cancel of its token.
+ * </p>
+ *
+ * <p>
  * Not here: the stop button of the chat stops the run of the window through its token and sets no
  * marker; the delete of a session stops its runs with the right to delete; the cancel of an A2A
- * task is the cancel of the calling account's own task.
+ * task is the cancel of the calling account's own task, on the thread of its request.
  * </p>
  */
 @FrameworkInternal
@@ -38,10 +50,25 @@ public final class RunStops {
 	}
 
 	/**
+	 * Whether a run may be stopped from the current thread at all: not from code that an agent run or
+	 * an endpoint executes.
+	 *
+	 * <p>
+	 * Asked by {@link #mayStop(Person, AgentExecution)} and {@link #mayStop(Person, AgentSession)},
+	 * and on its own by a stop that checks no right of an account, such as a script without access
+	 * checks.
+	 * </p>
+	 */
+	public static boolean mayStopOnThisThread() {
+		return !Interactions.executesRunCode();
+	}
+
+	/**
 	 * Whether the given account may stop the given run.
 	 *
 	 * <p>
-	 * It may in two cases:
+	 * Never from code of a run or of an endpoint ({@link #mayStopOnThisThread()}). Otherwise the
+	 * account may in two cases:
 	 * </p>
 	 * <ul>
 	 * <li>It has the right {@code Write} on the attribute {@code cancelRequested} of the run, as the
@@ -65,7 +92,7 @@ public final class RunStops {
 	 *        The recorded run.
 	 */
 	public static boolean mayStop(Person actor, AgentExecution run) {
-		if (actor == null) {
+		if (actor == null || !mayStopOnThisThread()) {
 			return false;
 		}
 		ModelAccessRights rights = ModelAccessRights.getInstance();
@@ -83,7 +110,8 @@ public final class RunStops {
 	 * <p>
 	 * Such a run has no attribute {@code cancelRequested} yet, so its session decides as a whole, as
 	 * the TL-Script functions check a queued run: the right {@code Write} on the session, or the
-	 * responsible person of the agent account that owns the session, who may read it.
+	 * responsible person of the agent account that owns the session, who may read it. Never from code
+	 * of a run or of an endpoint ({@link #mayStopOnThisThread()}).
 	 * </p>
 	 *
 	 * @param actor
@@ -92,7 +120,7 @@ public final class RunStops {
 	 *        The session of the run.
 	 */
 	public static boolean mayStop(Person actor, AgentSession session) {
-		if (actor == null) {
+		if (actor == null || !mayStopOnThisThread()) {
 			return false;
 		}
 		ModelAccessRights rights = ModelAccessRights.getInstance();

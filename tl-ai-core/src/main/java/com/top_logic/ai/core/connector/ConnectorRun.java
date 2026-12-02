@@ -183,9 +183,10 @@ public final class ConnectorRun {
 	 * </p>
 	 *
 	 * <p>
-	 * The listener does not answer a request. An answer comes from the person, on a thread of the
-	 * connector that received it, never from a thread of the run: there
-	 * {@link com.top_logic.ai.core.interaction.Interactions#answer} takes no answer.
+	 * The listener does not answer a request and does not stop the run. An answer and a stop come
+	 * from the person, on a thread of the connector that received them, never from a thread of the
+	 * run: there {@link com.top_logic.ai.core.interaction.Interactions#answer} takes no answer and
+	 * {@link ConnectorRun#stop(Person)} stops nothing.
 	 * </p>
 	 */
 	public interface Listener {
@@ -457,7 +458,9 @@ public final class ConnectorRun {
 	 * {@link ExecutionStatus#CANCELLED}, and its waiting requests end as
 	 * {@link InteractionState#CANCELLED}. Before the run has recorded its execution, its session
 	 * decides by the same rule ({@link RunStops#mayStop(Person, AgentSession)}), and the run is
-	 * stopped before it starts.
+	 * stopped before it starts. The rule stops nothing from a thread of a run, such as from the
+	 * listener: the connector calls this method on its own thread, when the person asked for the
+	 * stop.
 	 * </p>
 	 *
 	 * <p>

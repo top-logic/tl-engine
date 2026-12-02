@@ -40,11 +40,13 @@ operation)` per checked object.
 The unit is displayed as the check decides for the current user (`UnitAccess`, mapped like
 `ModelAccessPolicy` maps the decision of a command):
 
-- **Hidden** - the user can never hold the operation: no role is granted it (or an operation implying
-  it) on the `type`, its specializations or, for a type with an access parent, the parent types; or the
-  user is restricted. Without `object`, a refusal on the security root hides the unit as well. A hidden
-  unit is not built at all: the sidebar shows no entry, the tab bar no tab, the dashboard no tile, and
-  a hidden sidebar group or section withholds every item in it.
+- **Hidden** - the user currently holds the operation on no object: none of the roles granted it (or
+  an operation implying it) on the `type`, its specializations or, for a type with an access parent,
+  the parent types; or the user is restricted. Without `object`, a refusal on the security root hides
+  the unit as well. A hidden unit is left out of its container regardless of `denied` - the sidebar
+  shows no entry, the tab bar no tab, the accordion no section, the dashboard no tile, and a hidden
+  sidebar group or section withholds every item in it - and its content is neither created nor sent
+  to the client (see [following the rights of the session](#following-the-rights-of-the-session)).
 - **Empty** - the expression yields `null` or an empty collection (e.g. nothing is selected): the unit
   is shown without content.
 - **No access** - the operation is refused on a checked object, or a checked value is no object of the
@@ -53,8 +55,9 @@ The unit is displayed as the check decides for the current user (`UnitAccess`, m
   a "no access" placeholder naming the refused operation instead of its content.
 - **Content** - the operation is allowed on every checked object.
 
-The decision follows the inputs: it is made again when an input channel takes a new value, and when an
-object an input holds is changed. Content that is no longer allowed is disposed at once, so that the
+The decision follows the inputs: it is made again when an input channel takes a new value, when an
+object an input holds is changed, and after every commit (see
+[following the rights of the session](#following-the-rights-of-the-session)). Content that is no longer allowed is disposed at once, so that the
 channel notification in progress does not reach it anymore (`ContentControls.retire`); a content
 allowed again is built anew. A
 sidebar `<group>` or `<section>` with an `<access-control>` applies its check to the content of every `<nav-item>` in it, in
@@ -83,8 +86,28 @@ and `AccordionState.Section` in `state.proto`, the items of the sidebar and the 
 dashboard in their state maps (`ReactTabBarControl.setTabHidden`, `ReactAccordionControl.setSectionHidden`,
 `ReactSidebarControl.setItemWithheld`, `ReactDashboardControl.setTileWithheld`).
 
-A unit checked on the security root is decided once when it is built, and a unit whose expression
-yields no object is displayed empty with either setting.
+A unit whose expression yields no object is displayed empty with either setting.
+
+## Following the rights of the session
+
+Whether a unit is offered at all follows the rights of the user during the session, not only at
+login: every unit with an `<access-control>` is built, and whether it is hidden is part of its
+current display. After each commit - a role rule that now names the user (the user becomes the
+manager of an object, say), a new group membership, a direct role assignment - the decision is made
+again, and the unit appears without a new login, at the latest with the user's next interaction after
+the commit. A role the user loses hides the unit the same way. The same holds for the "no access"
+decision on the unit's object and for a unit checked on the security root.
+
+While a unit is hidden, nothing of it reaches the client but its entry with the `hidden` flag: its
+content is created only when it is displayed (`AccessGuardControl`), a hidden accordion section
+sends neither its header actions nor its content, and a withheld tile neither its content nor its
+action. An open navigation item whose unit becomes hidden shows nothing.
+
+Both `UnitHiding` and `AccessGuardControl` observe every change of the window's `ModelScope` while
+their control is attached (`AnyChangeObserver`), and decide again once when it is attached again.
+The answer of `AccessManager.hasRoleOnAnyObject` is memorized per revision of the knowledge base
+within an interaction (`InteractionRevisionMemo`), so the units of a page deciding again after a
+commit share the lookups of the user's roles.
 
 ## Showing a unit only for some objects: `<visibility>`
 

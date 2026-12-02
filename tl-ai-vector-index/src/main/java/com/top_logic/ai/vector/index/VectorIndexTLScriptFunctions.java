@@ -17,9 +17,8 @@ import com.top_logic.element.meta.PersistentClass;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
-import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.util.TLContext;
 
 import dev.langchain4j.data.segment.TextSegment;
 import opennlp.tools.cmdline.ArgumentParser.OptionalParameter;
@@ -42,10 +41,10 @@ public class VectorIndexTLScriptFunctions extends TLScriptFunctions {
 	 * Returns a list of results from the Vector database
 	 *
 	 * <p>
-	 * Only hits the executing account may read are returned. The index is filled by a background
-	 * daemon under system rights, so it holds every object of a configured type whoever may read it;
-	 * the account's own rights are applied here, at query time, and a hit that cannot be attributed to
-	 * a readable object is dropped rather than reported (issue #295).
+	 * Only hits the executing account may read are returned; in an agent run, only hits the run may
+	 * read. The index is filled by a background daemon under system rights, so it holds every object
+	 * of a configured type whoever may read it; the rights are applied here, at query time, and a hit
+	 * that cannot be attributed to a readable object is dropped rather than reported (issue #295).
 	 * </p>
 	 *
 	 * <p>
@@ -205,11 +204,11 @@ public class VectorIndexTLScriptFunctions extends TLScriptFunctions {
 			return results;
 		}
 
-		// The rights of whoever is executing this script. The index holds every object of a
-		// configured type, indexed under system rights, so without this the function would report
-		// objects - and their indexed text - to an account that may not read them (issue #295).
-		ReadFilter readFilter =
-			ReadFilter.forSecurity(new ModelAccessRightsSecurity(TLContext.currentUser()));
+		// The rights of whoever is executing this script, in an agent run the model access of the run.
+		// The index holds every object of a configured type, indexed under system rights, so without
+		// this the function would report objects - and their indexed text - to an account or a run
+		// that may not read them (issue #295).
+		ReadFilter readFilter = ReadFilter.forSecurity(RunSecurityBinding.modelSecurity());
 
 		VectorReadFilter.Hits hits =
 			VectorIndex.getInstance().searchVectorIndex(query, searchType, limit, scoreThreshold, readFilter);

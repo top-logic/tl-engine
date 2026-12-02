@@ -171,9 +171,11 @@ public final class DeliveryScope {
 	/**
 	 * Notes that the given queue received an event within this scope, so that it is settled when the
 	 * interaction completes.
+	 *
+	 * @return Whether this is the first event the queue received within this scope.
 	 */
-	void collect(SSEUpdateQueue queue) {
-		_touchedQueues.add(queue);
+	boolean collect(SSEUpdateQueue queue) {
+		return _touchedQueues.add(queue);
 	}
 
 	private void runAfterInteraction() {

@@ -317,11 +317,16 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		boolean getEditInPlace();
 
 		/**
-		 * Which rows are editable while the enclosing form is in edit mode.
+		 * Which rows are editable.
 		 *
 		 * <p>
-		 * When set, the table must be nested inside a form; cell edits buffer on row overlays and
-		 * are committed together with the form's save. By default the table is read-only.
+		 * Within a form, the rows are editable while the form is in edit mode: cell edits buffer on
+		 * row overlays and are committed together with the form's save, and the form locks as its
+		 * {@link #getLockHandler() lock handler} says. Without a form, the table edits its rows
+		 * itself, each row as an edit of its own: the object of a row is locked through the
+		 * {@link #getLockHandler() lock handler} of the table with the first input in the row, and
+		 * the row is saved in a transaction of its own when it is left or Enter is pressed, see
+		 * {@link com.top_logic.layout.view.form.RowByRowEdit}. By default the table is read-only.
 		 * </p>
 		 *
 		 * <p>
@@ -1030,14 +1035,19 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/**
 	 * The form a table with {@link Config#getRowEdit() row-edit} is edited in.
 	 *
+	 * @return The enclosing form, {@code null} for a table that is not nested in a form and edits
+	 *         its rows itself.
 	 * @throws IllegalStateException
-	 *         If the table is not nested in a form.
+	 *         If the table is nested in something editing that is no form.
 	 */
 	protected final FormControl rowEditForm(ViewContext context) {
 		FormModel formModel = context.getFormModel();
+		if (formModel == null) {
+			return null;
+		}
 		if (!(formModel instanceof FormControl formControl)) {
 			throw new IllegalStateException(
-				"A <" + tagName() + "> with '" + Config.ROW_EDIT + "' requires an enclosing <form>.");
+				"A <" + tagName() + "> with '" + Config.ROW_EDIT + "' is edited in a <form> or on its own.");
 		}
 		return formControl;
 	}
@@ -1054,7 +1064,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * </p>
 	 *
 	 * @param formControl
-	 *        The form the rows are edited in, see {@link #rowEditForm(ViewContext)}.
+	 *        The form the rows are edited in, see {@link #rowEditForm(ViewContext)}; {@code null} for
+	 *        a table editing its rows itself.
 	 * @param binding
 	 *        The semantics of the row set.
 	 * @param types
@@ -1083,8 +1094,14 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		List<ColumnDeclaration> declarations = columns(types, rowType);
 		List<String> declaredNames = ColumnDeclarations.declaredNames(declarations);
 		TableId tableId = tableId(types);
-		RowSetTableControl control =
-			new RowSetTableControl(context, formControl, binding, declarations, _config.getRowEdit());
+		RowSetTableControl control;
+		if (formControl != null) {
+			control = new RowSetTableControl(context, formControl, binding, declarations, _config.getRowEdit());
+		} else {
+			control = RowSetTableControl.forTable(context, LockHandlerOptions.createLockHandler(_config), binding,
+				declarations, _config.getRowEdit());
+			control.getRowEdit().setDirtyChannel(context.getDirtyChannel());
+		}
 		if (!types.isEmpty()) {
 			// Without configured types, the columns follow the type of the rows the binding creates.
 			control.setRowTypes(rowTypes);
@@ -1150,9 +1167,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * row-edit} to the enclosing command scope (next to the form's save and cancel commands): the
 	 * {@link RowSetTableControl#getAddRowCommand() add-row command}, when the table creates rows,
 	 * and the {@link RowSetTableControl#getRemoveSelectedRowsCommand() removal of the selected
-	 * rows}, when it removes rows and lets the user select several. The table itself renders
-	 * frameless, so it has no own toolbar to host them.
+	 * rows}, when it removes rows and lets the user select several. A table editing its rows itself
+	 * contributes the commands {@link RowSetTableControl#getSaveRowCommand() saving} and
+	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row as well. The
+	 * table itself renders frameless, so it has no own toolbar to host them.
 	 *
+	 * @param formControl
+	 *        The form the rows are edited in, {@code null} for a table editing its rows itself.
 	 * @param createsRows
 	 *        Whether the table creates rows, see {@link RowSetTableControl#setRowCreation}.
 	 */
@@ -1162,18 +1183,26 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (scope == null) {
 			return;
 		}
+		ReactControl lifetime = formControl != null ? formControl : control;
 		if (createsRows) {
-			contribute(scope, formControl, control.getAddRowCommand());
+			contribute(scope, lifetime, control.getAddRowCommand());
 		}
 		if (binding.getRemoveMode() != RowSetBinding.RemoveMode.NONE
 			&& _config.getSelectionMode() == SelectionMode.MULTI) {
-			contribute(scope, formControl, control.getRemoveSelectedRowsCommand());
+			contribute(scope, lifetime, control.getRemoveSelectedRowsCommand());
+		}
+		if (formControl == null) {
+			contribute(scope, lifetime, control.getSaveRowCommand());
+			contribute(scope, lifetime, control.getDiscardRowCommand());
 		}
 	}
 
-	private static void contribute(CommandScope scope, FormControl formControl, CommandModel command) {
+	/**
+	 * Adds the given command to the given scope for as long as the given control lives.
+	 */
+	private static void contribute(CommandScope scope, ReactControl lifetime, CommandModel command) {
 		scope.addCommand(command);
-		formControl.addCleanupAction(() -> scope.removeCommand(command));
+		lifetime.addCleanupAction(() -> scope.removeCommand(command));
 	}
 
 	/**

@@ -23,17 +23,11 @@
     <label class="tl-type-label"><input type="checkbox" id="density"> kompakt</label>
   </div>
 
-  <section class="specimen__base"><p class="tl-type-heading-sm">Kompakt: Leiste mit Breadcrumb, Detail im Drawer</p>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Kompakt: Leiste mit Link zurück, Detail im Drawer</p>
     <div class="stage">
       <div class="tl-adaptive-detail">
         <div class="tl-adaptive-detail__bar">
-          <nav class="tl-breadcrumb" aria-label="Navigationspfad">
-            <ol class="tl-breadcrumb__list">
-              <li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><span class="tl-button__label">Übersicht</span></button><i class="tl-breadcrumb__separator tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></li>
-              <li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><span class="tl-button__label">Projekte</span></button><i class="tl-breadcrumb__separator tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></li>
-              <li class="tl-breadcrumb__entry"><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Angebot 2026</span></li>
-            </ol>
-          </nav>
+          <button type="button" class="tl-button tl-button--link tl-type-body tl-adaptive-detail__back" aria-label="Zurück zu Projekte mit einem langen Namen, der nicht auf eine Zeile passt"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Projekte mit einem langen Namen, der nicht auf eine Zeile passt</span></button>
         </div>
         <div class="tl-adaptive-detail__content tl-region"><div class="tl-adaptive-detail__pane tl-region"><p class="tl-type-body">Die Auswahl bleibt hinter dem Detail stehen.</p></div></div>
         <aside class="tl-drawer tl-drawer--end tl-drawer--medium tl-drawer--container" data-tl-state="open" aria-labelledby="ad1-title" tabindex="-1">

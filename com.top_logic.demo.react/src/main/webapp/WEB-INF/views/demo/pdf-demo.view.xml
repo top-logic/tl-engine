@@ -6,7 +6,9 @@
 	the image element (<image>), a PDF in the PDF viewer (<pdf>), an HTML file as a document of its
 	own (<html display="document">) - chosen by a <switch> on the content type of the document that
 	stands directly in the split pane, so the panel shown spans the whole pane. Without a selected
-	document, a preview panel with a hint stands there instead. Above its viewer, each document panel
+	document, a preview panel with a hint stands there instead. The preview needs at least 560 pixels
+	beside the list; in a narrower window the list stands above the preview, and the preview is as
+	high as the visible area of the split. Above its viewer, each document panel
 	shows the file of the selected document in a read-only binary field
 	(<value-input type="tl.core:Binary">) with a download link. The toolbar of the list uploads
 	further documents and deletes the selected one; the button under the hint above the list
@@ -200,6 +202,7 @@
 				</split-panel>
 			</pane>
 			<pane
+				min-size="560"
 				size="70"
 				unit="%"
 			>

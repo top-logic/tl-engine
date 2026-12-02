@@ -128,7 +128,10 @@ export const ICON_MIRROR = 'css:fa-solid fa-left-right';
 /** Prints the document (the print button over an HTML document). */
 export const ICON_PRINT = 'css:fa-solid fa-print';
 
-/** The button moving to the previous period, e.g. of a calendar. */
+/**
+ * The button moving to the previous period, e.g. of a calendar, and the link back to the previous
+ * level or page (the bar of a compact drill-in, a page of a menu).
+ */
 export const ICON_PREVIOUS = 'css:fa-solid fa-chevron-left';
 
 /** The button moving to the next period, e.g. of a calendar. */

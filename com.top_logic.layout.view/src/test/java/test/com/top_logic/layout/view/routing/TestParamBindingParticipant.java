@@ -24,6 +24,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.routing.RouteChangeListener;
+import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
 import com.top_logic.layout.react.routing.RoutePattern;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -87,6 +88,53 @@ public class TestParamBindingParticipant extends TestCase {
 
 		// and the value the view established stands - and names itself in the address bar.
 		assertEquals("default-ticket", participant.activeRouteSegment().path());
+	}
+
+	/**
+	 * Tests that going back to a URL without the segment of the binding - the address the user left
+	 * by choosing a value - clears the channel, instead of the display composing the value into the
+	 * address bar again.
+	 */
+	public void testBackToUrlWithoutValueClearsChannel() {
+		RouteManager rm = new RouteManager();
+		ViewChannel channel = new DefaultViewChannel("doc");
+		ParamBindingParticipant participant = new ParamBindingParticipant("doc", "doc", channel);
+		rm.register(participant);
+		List<String> urls = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> urls.add(url));
+
+		channel.set("basics");
+		assertEquals("doc/basics", rm.currentUrl());
+
+		// The back button of the browser, returning to the start page.
+		rm.navigateToRoute("");
+		rm.finishAdoption();
+
+		assertNull("The URL without the segment describes the channel without a value.", channel.get());
+		assertEquals("", rm.currentUrl());
+		assertEquals("The address bar is not corrected back to the page the user left.",
+			List.of("doc/basics"), urls);
+	}
+
+	/**
+	 * Tests that a display built for a URL without the segment of the binding keeps the value it
+	 * establishes itself, and names it in the address bar.
+	 */
+	public void testDisplayBuiltForUrlKeepsDefault() {
+		RouteManager rm = new RouteManager();
+		ViewChannel channel = new DefaultViewChannel("doc");
+		ParamBindingParticipant participant = new ParamBindingParticipant("doc", "doc", channel);
+
+		// A window loading its page for the first time: the URL is adopted before the display is
+		// built, whose view establishes a value of its own.
+		rm.adoptUrl("");
+		channel.set("start");
+		rm.register(participant);
+		rm.resolvePending();
+		rm.finishAdoption();
+
+		assertEquals("start", channel.get());
+		assertEquals("doc/start", rm.currentUrl());
 	}
 
 	/**

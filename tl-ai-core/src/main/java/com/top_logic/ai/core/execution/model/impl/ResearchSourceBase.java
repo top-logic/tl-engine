@@ -27,6 +27,15 @@ public interface ResearchSourceBase extends com.top_logic.model.TLObject {
 	String CITED_ATTR = "cited";
 
 	/**
+	 * Part <code>displayName</code> of <code>ResearchSource</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String DISPLAY_NAME_ATTR = "displayName";
+
+	/**
 	 * Part <code>footnote</code> of <code>ResearchSource</code>
 	 * 
 	 * <p>
@@ -43,15 +52,6 @@ public interface ResearchSourceBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String KIND_ATTR = "kind";
-
-	/**
-	 * Part <code>displayName</code> of <code>ResearchSource</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
-	 * </p>
-	 */
-	String DISPLAY_NAME_ATTR = "displayName";
 
 	/**
 	 * Part <code>object</code> of <code>ResearchSource</code>
@@ -99,17 +99,29 @@ public interface ResearchSourceBase extends com.top_logic.model.TLObject {
 	String URL_ATTR = "url";
 
 	/**
+	 * Name of the table storing {@link #RESEARCH_SOURCE_TYPE} objects.
+	 */
+	String TABLE_NAME = "GenericObject";
+
+	/**
 	 * Getter for part {@link #CITED_ATTR}.
 	 */
-	default Boolean getCited() {
+	default boolean getCited() {
 		return (Boolean) tValueByName(CITED_ATTR);
 	}
 
 	/**
 	 * Setter for part {@link #CITED_ATTR}.
 	 */
-	default void setCited(Boolean newValue) {
+	default void setCited(boolean newValue) {
 		tUpdateByName(CITED_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #DISPLAY_NAME_ATTR}.
+	 */
+	default String getDisplayName() {
+		return (String) tValueByName(DISPLAY_NAME_ATTR);
 	}
 
 	/**
@@ -138,13 +150,6 @@ public interface ResearchSourceBase extends com.top_logic.model.TLObject {
 	 */
 	default void setKind(String newValue) {
 		tUpdateByName(KIND_ATTR, newValue);
-	}
-
-	/**
-	 * Getter for part {@link #DISPLAY_NAME_ATTR}.
-	 */
-	default String getDisplayName() {
-		return (String) tValueByName(DISPLAY_NAME_ATTR);
 	}
 
 	/**

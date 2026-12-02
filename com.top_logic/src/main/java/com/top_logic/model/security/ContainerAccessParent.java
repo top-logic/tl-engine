@@ -82,7 +82,7 @@ public class ContainerAccessParent extends AbstractConfiguredInstance<ContainerA
 		}
 		if (part instanceof TLReference reference && reference.isComposite()
 			&& TLModelUtil.isCompatibleType(reference.getType(), type)) {
-			return new ContainerRelation(reference, true);
+			return new ContainerRelation(reference);
 		}
 		context.error("The access reference " + ref + " of " + typeName
 			+ " is not a composition holding objects of the type.");

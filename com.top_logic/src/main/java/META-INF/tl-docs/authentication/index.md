@@ -238,7 +238,7 @@ A `LoginMethod` answers:
   `/servlet/openid?force_client=<client>&startPage=<returnTo>&loginWindow=<windowName>`; the
   identity provider authenticates the user, the callback logs the user in through
   `ExternalAuthenticationServlet` and returns to the page the visitor asked for. `<login-methods/>`
-  passes the window it is shown in and returns to that window (`/view/<windowName>/<route>`), so the
+  passes the window it is shown in and returns to that window (`/view/<route>?tl-window=<windowName>`), so the
   external login applies to that window only, like the password login: the servlet finds the
   window's sub-session by `ExternalAuthenticationServlet.WINDOW_PARAM` and calls
   `SessionService.loginUserInWindow`. Without the parameter, or for a window the session does not

@@ -135,10 +135,12 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 	public void testAReplyStoredBeforeTheDeadlineIsUsed() throws Exception {
 		AgentExecution execution = executionOf(anna);
 		CompletableFuture<String> asked = startAsking(execution, new UserInteractionStore(), "text", null, false);
-		String requestId = awaitRow(execution).getRequestId();
+		String requestId = WaitingRun.awaitRowOf(execution, WAIT).getRequestId();
 
 		assertTrue("The pending question must take the reply.",
-			AgentExecutionStore.getInstance().answerInteraction(requestId, anna, type -> "Every month."));
+			AgentExecutionStore.getInstance().answerInteraction(requestId, anna, type -> "Every month.", () -> {
+				// No delivery to the wait of this node.
+			}));
 		assertFalse("Precondition: the stored reply has not reached the wait.", asked.isDone());
 
 		assertEquals("Every month.", answerOf(asked));
@@ -194,19 +196,6 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 	/** What the model is told, once the question ended. */
 	private static String answerOf(CompletableFuture<String> asked) throws Exception {
 		return asked.get(WAIT.toMillis() + TimeUnit.SECONDS.toMillis(20), TimeUnit.MILLISECONDS);
-	}
-
-	/** The one stored request of the given run, once it is stored. */
-	private static InteractionRequest awaitRow(AgentExecution execution) throws InterruptedException {
-		long deadline = System.currentTimeMillis() + WAIT.toMillis();
-		while (System.currentTimeMillis() < deadline) {
-			List<InteractionRequest> rows = WaitingRun.rowsOf(execution);
-			if (!rows.isEmpty()) {
-				return rows.get(0);
-			}
-			Thread.sleep(20);
-		}
-		throw new AssertionError("The question was never stored.");
 	}
 
 	/** The suite, on a knowledge base with persons and the execution store. */

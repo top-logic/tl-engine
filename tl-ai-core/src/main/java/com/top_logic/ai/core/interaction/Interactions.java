@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.interaction;
 
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
+import com.top_logic.ai.core.agent.approval.StoredApprovalCallback;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
@@ -24,9 +25,6 @@ import com.top_logic.knowledge.wrap.person.Person;
  * </p>
  */
 public final class Interactions {
-
-	/** The resolution of a declined call, before its comment. */
-	private static final String REJECTED = ApprovalOutcome.REJECTED.name();
 
 	private Interactions() {
 		// Static utility.
@@ -60,12 +58,10 @@ public final class Interactions {
 			|| !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return false;
 		}
-		boolean taken = AgentExecutionStore.getInstance().answerInteraction(requestId, responder,
-			type -> resolution(type, answer));
-		if (taken) {
-			UserInteractionStore.completeWait(requestId, waitResponse(answer), ownWords(answer));
-		}
-		return taken;
+		// The wait of this node goes on before the channels are told.
+		return AgentExecutionStore.getInstance().answerInteraction(requestId, responder,
+			type -> resolution(type, answer),
+			() -> UserInteractionStore.completeWait(requestId, waitResponse(answer), ownWords(answer)));
 	}
 
 	/**
@@ -97,8 +93,7 @@ public final class Interactions {
 			return ApprovalOutcome.APPROVED_FOR_SESSION.name();
 		}
 		if (answer instanceof Answer.Decline decline) {
-			String comment = decline.comment();
-			return comment == null || comment.isBlank() ? REJECTED : REJECTED + ": " + comment.strip();
+			return StoredApprovalCallback.rejection(decline.comment());
 		}
 		return nonNull(((Answer.Reply) answer).text());
 	}

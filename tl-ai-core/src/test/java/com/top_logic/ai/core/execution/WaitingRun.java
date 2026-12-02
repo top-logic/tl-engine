@@ -261,6 +261,20 @@ public final class WaitingRun implements AutoCloseable {
 		return rows;
 	}
 
+	/** The first stored request of the given run, once it is stored within the given time. */
+	public static InteractionRequest awaitRowOf(AgentExecution execution, Duration within)
+			throws InterruptedException {
+		long deadline = System.currentTimeMillis() + within.toMillis();
+		while (System.currentTimeMillis() < deadline) {
+			List<InteractionRequest> rows = rowsOf(execution);
+			if (!rows.isEmpty()) {
+				return rows.get(0);
+			}
+			Thread.sleep(20);
+		}
+		throw new AssertionError("The run stored no request.");
+	}
+
 	/** The stored request with the given id, read at the current state of the database. */
 	public static InteractionRequest rowById(String requestId) {
 		HistoryUtils.updateSessionRevision();

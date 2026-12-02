@@ -5,7 +5,9 @@
  */
 package com.top_logic.ai.core.execution;
 
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.model.AgentExecution;
@@ -92,8 +94,8 @@ public final class InteractionRecorder {
 	 *
 	 * <p>
 	 * The stored request is the one truth: see
-	 * {@link AgentExecutionStore#timeOutInteraction(String)}. A failure is logged, and the wait then
-	 * counts as timed out.
+	 * {@link AgentExecutionStore#timeOutUnlessAnswered(String)}. A failure is logged, and the wait
+	 * then counts as timed out.
 	 * </p>
 	 *
 	 * @param requestId
@@ -106,7 +108,7 @@ public final class InteractionRecorder {
 			return null;
 		}
 		try {
-			return AgentExecutionStore.getInstance().timeOutInteraction(requestId);
+			return AgentExecutionStore.getInstance().timeOutUnlessAnswered(requestId);
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to time out interaction request " + requestId + ": "
 				+ ex.getMessage(), ex, InteractionRecorder.class);
@@ -117,6 +119,13 @@ public final class InteractionRecorder {
 	/**
 	 * Records the end of the wait for a stored interaction, located by the {@code requestId} handle
 	 * returned from {@link #begin}. No-op for a <code>null</code> handle.
+	 *
+	 * <p>
+	 * Internal to the engine: the run's own record of how its wait ended, never an answer. The one
+	 * way to answer is {@link com.top_logic.ai.core.interaction.Interactions}. So a request that a
+	 * wait of this process still waits for is never set to
+	 * {@link InteractionState#RESOLVED RESOLVED} here.
+	 * </p>
 	 *
 	 * <p>
 	 * Changes only a pending row: an answer that was stored before stays (see
@@ -137,8 +146,14 @@ public final class InteractionRecorder {
 	 * @param resolution
 	 *        The user's decision or answer; may be <code>null</code>.
 	 */
+	@FrameworkInternal
 	public static void resolve(String requestId, InteractionState state, String resolution) {
 		if (requestId == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return;
+		}
+		if (state == InteractionState.RESOLVED && UserInteractionStore.isWaiting(requestId)) {
+			Logger.warn("Interaction request " + requestId + " not resolved: a wait of this process still"
+				+ " waits for it, and only an answer through Interactions ends it.", InteractionRecorder.class);
 			return;
 		}
 		try {

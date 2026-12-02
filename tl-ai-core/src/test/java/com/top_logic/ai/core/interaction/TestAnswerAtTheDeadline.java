@@ -118,7 +118,9 @@ public class TestAnswerAtTheDeadline extends BasicTestCase {
 	 */
 	private static void storeAnswer(String requestId, String resolution) {
 		assertTrue("The pending request must take the answer.",
-			AgentExecutionStore.getInstance().answerInteraction(requestId, anna, type -> resolution));
+			AgentExecutionStore.getInstance().answerInteraction(requestId, anna, type -> resolution, () -> {
+				// No delivery to the wait of this node.
+			}));
 	}
 
 	/** What the run decided for each approval it asked for. */

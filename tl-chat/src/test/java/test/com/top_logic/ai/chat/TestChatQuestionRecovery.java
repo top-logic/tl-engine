@@ -26,19 +26,14 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
-import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
+import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.execution.model.InteractionRequest;
-import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
-import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.element.meta.MetaElementUtil;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -183,9 +178,12 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 	 * an answer would reach nothing.
 	 */
 	public void testAQuestionWhoseRunEndedIsNotOffered() throws Exception {
-		String requestId = ask("choice", "[\"Ja\", \"Nein\"]", true);
+		AgentExecution ending = AgentExecutionStore.getInstance().beginExecution((AgentSession) miasChat,
+			"run-" + UUID.randomUUID(), "orchestrator", "test-model", null, null);
+		String requestId = ask(ending, "choice", "[\"Ja\", \"Nein\"]", true);
 		runEnded();
-		AgentExecutionStore.getInstance().resolveInteraction(requestId, InteractionState.CANCELLED, null);
+		AgentExecutionStore.getInstance().finishExecution(ending, ExecutionStatus.CANCELLED, StopReason.ABORTED,
+			null, null, null);
 
 		String body = interactions();
 
@@ -200,15 +198,8 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 	public void testAQuestionOfARunOnAnotherNodeKeepsItsShape() throws Exception {
 		String requestId = UUID.randomUUID().toString();
 		AgentExecutionStore.getInstance().createInteraction(execution, new NewInteraction(InteractionType.CHOICE,
-			requestId, "Auswahl", "Was soll ich verschicken?", "[\"Rechnung 1\", \"Rechnung 2\"]", null, false, null,
+			requestId, "Auswahl", "Was soll ich verschicken?", "[\"Rechnung 1\", \"Rechnung 2\"]", null, true, null,
 			null));
-		HistoryUtils.updateSessionRevision();
-		ThreadContext.inSystemContext(TestChatQuestionRecovery.class, () -> {
-			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				storedRow(requestId).tUpdateByName("multiSelect", Boolean.TRUE);
-				tx.commit();
-			}
-		});
 
 		String body = interactions();
 
@@ -216,19 +207,6 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 		assertTrue("The card must offer the several answers the agent asked for: " + body,
 			body.contains("\"multiSelect\":true"));
 		assertTrue("The card must offer the options: " + body, body.contains("\"label\":\"Rechnung 2\""));
-	}
-
-	/** The stored request with the given id, read at the current state of the database. */
-	private static InteractionRequest storedRow(String requestId) {
-		HistoryUtils.updateSessionRevision();
-		for (TLObject obj : MetaElementUtil.getAllInstancesOf(
-				TlAiExecutionFactory.getInteractionRequestType(), TLObject.class)) {
-			InteractionRequest row = (InteractionRequest) obj;
-			if (requestId.equals(row.getRequestId())) {
-				return row;
-			}
-		}
-		throw new AssertionError("No stored request " + requestId + ".");
 	}
 
 	/**
@@ -243,8 +221,15 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 	 * @return The correlation id both halves are keyed by.
 	 */
 	private String ask(String type, String options, boolean multiSelect) {
+		return ask(execution, type, options, multiSelect);
+	}
+
+	/**
+	 * Asks the question as {@link #ask(String, String, boolean)} does, in the given run.
+	 */
+	private String ask(AgentExecution run, String type, String options, boolean multiSelect) {
 		String requestId = UUID.randomUUID().toString();
-		AgentExecutionStore.getInstance().createInteraction(execution, new NewInteraction(
+		AgentExecutionStore.getInstance().createInteraction(run, new NewInteraction(
 			"choice".equals(type) ? InteractionType.CHOICE : InteractionType.QUESTION,
 			requestId, "Auswahl", "Was soll ich verschicken?", options, null, multiSelect, null, null));
 		_store.createRequest(requestId, "Was soll ich verschicken?", "Auswahl", type, options, multiSelect);

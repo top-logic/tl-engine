@@ -121,8 +121,22 @@ public class StoredApprovalCallback implements ApprovalCallback {
 	}
 
 	/**
+	 * The stored resolution of a declined call: {@code REJECTED}, or {@code REJECTED: <comment>}.
+	 *
+	 * <p>
+	 * The one place of this format: {@link #result(String)} reads it back.
+	 * </p>
+	 *
+	 * @param comment
+	 *        Why the person declined; <code>null</code> or blank for no comment.
+	 */
+	public static String rejection(String comment) {
+		return comment == null || comment.isBlank() ? REJECTED : REJECTED + ": " + comment.strip();
+	}
+
+	/**
 	 * The decision of a stored approval resolution: {@code APPROVED}, {@code APPROVED_FOR_SESSION},
-	 * {@code REJECTED}, or {@code REJECTED: <comment>}.
+	 * or a {@link #rejection(String) rejection}.
 	 */
 	static ApprovalResult result(String response) {
 		if (response == null) {

@@ -323,7 +323,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		 *
 		 * <p>
 		 * Fires for each change of one request from {@link InteractionState#PENDING} through this
-		 * service: an answer, the end of the wait without an answer (timeout), a cancel of the wait.
+		 * service: an answer, the end of the wait without an answer (timeout), a cancel of the wait,
+		 * and the run's own record of a call that its approval callback approved on the calling
+		 * thread (automatic approval).
 		 * It does not fire for the requests that the end of a run cancels in bulk
 		 * nor for those that the start of the service cancels because no run survives a
 		 * restart: a channel learns of these through the end of the run or through its next read.
@@ -1746,6 +1748,12 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * {@code requestId}.
 	 *
 	 * <p>
+	 * The run's own record of how its wait ended, never an answer: the one way to answer is
+	 * {@link com.top_logic.ai.core.interaction.Interactions}. Only {@link InteractionRecorder} calls
+	 * it, after the wait has ended.
+	 * </p>
+	 *
+	 * <p>
 	 * Changes only a {@link InteractionState#PENDING} row: the first end counts. An answer that was
 	 * stored first stays, and a later timeout or cancel of the wait leaves it as it is.
 	 * </p>
@@ -1769,19 +1777,22 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @return Whether the row was pending and is changed now.
 	 * @see ChangeListener#onInteractionResolved(Person, String, String)
 	 */
-	public boolean resolveInteraction(String requestId, InteractionState state, String resolution) {
+	boolean resolveInteraction(String requestId, InteractionState state, String resolution) {
 		if (state == InteractionState.PENDING) {
 			throw new IllegalArgumentException("Resolution state must be terminal, not PENDING.");
 		}
-		Resolved resolved = write(() -> {
+		EndOfWait end = write(() -> {
 			InteractionRequest request = findInteractionByRequestId(requestId);
 			if (request == null || !isPending(request)) {
-				return null;
+				return EndOfWait.NOT_PENDING;
 			}
 			return endWait(request, state, resolution);
 		});
-		notifyInteractionResolved(resolved);
-		return resolved != null;
+		if (end.failure() != null && isStillPending(requestId)) {
+			throw end.failure();
+		}
+		notifyInteractionResolved(end.resolved());
+		return end.resolved() != null;
 	}
 
 	/**
@@ -1792,7 +1803,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * is the one truth. A pending request is timed out now, and nobody can answer it any more. A
 	 * request that took an answer before keeps it, and the run acts on that answer, as if it had
 	 * reached the wait in time: the answer can be stored a moment before the deadline and reach the
-	 * wait after it, for example from another node.
+	 * wait after it, for example from another node. When another node stores its answer at the same
+	 * moment, the knowledge base refuses the second commit, and this method reads the row again:
+	 * the row decides.
 	 * </p>
 	 *
 	 * @param requestId
@@ -1801,37 +1814,54 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *         <code>null</code> when the request is timed out now, or no answer is stored for it.
 	 */
 	@FrameworkInternal
-	public String timeOutInteraction(String requestId) {
+	public String timeOutUnlessAnswered(String requestId) {
 		if (requestId == null) {
 			return null;
 		}
-		TimeOut timeOut = write(() -> {
+		Deadline deadline = write(() -> {
 			InteractionRequest request = findInteractionByRequestId(requestId);
 			if (request == null) {
-				return new TimeOut(null, null);
+				return new Deadline(EndOfWait.NOT_PENDING, null);
 			}
 			if (isPending(request)) {
-				return new TimeOut(endWait(request, InteractionState.TIMED_OUT, null), null);
+				return new Deadline(endWait(request, InteractionState.TIMED_OUT, null), null);
 			}
-			if (interactionStateClassifier(InteractionState.RESOLVED).equals(request.getState())) {
-				return new TimeOut(null, request.getResolution());
-			}
-			return new TimeOut(null, null);
+			return new Deadline(EndOfWait.NOT_PENDING, answerOf(request));
 		});
-		notifyInteractionResolved(timeOut.timedOut());
-		return timeOut.answer();
+		EndOfWait end = deadline.end();
+		if (end.resolved() != null) {
+			notifyInteractionResolved(end.resolved());
+			return null;
+		}
+		if (end.failure() == null) {
+			return deadline.answer();
+		}
+		// Another node changed the row first: the row decides.
+		return write(() -> {
+			InteractionRequest request = findInteractionByRequestId(requestId);
+			if (request != null && isPending(request)) {
+				throw end.failure();
+			}
+			return request == null ? null : answerOf(request);
+		});
 	}
 
 	/**
-	 * What {@link #timeOutInteraction(String)} found on the writer thread.
+	 * What {@link #timeOutUnlessAnswered(String)} found on the writer thread.
 	 *
-	 * @param timedOut
-	 *        The request that is timed out now, or <code>null</code>.
+	 * @param end
+	 *        The timeout of a pending request.
 	 * @param answer
-	 *        The resolution of the answer the request took before, or <code>null</code>.
+	 *        The resolution of the answer that the request took before, or <code>null</code>.
 	 */
-	private record TimeOut(Resolved timedOut, String answer) {
+	private record Deadline(EndOfWait end, String answer) {
 		// Plain data.
+	}
+
+	/** The resolution of the answer the given row took, or <code>null</code> when it took none. */
+	private static String answerOf(InteractionRequest request) {
+		return interactionStateClassifier(InteractionState.RESOLVED).equals(request.getState())
+			? request.getResolution() : null;
 	}
 
 	/**
@@ -1848,7 +1878,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * addressed to the given person, is answered by a {@link InteractionResponderKind#PERSON}, its
 	 * run is still {@link ExecutionStatus#RUNNING}, and the answer fits the kind of the request. The
 	 * first answer counts. On several nodes, the knowledge base refuses the second of two commits
-	 * that change the same row at the same time.
+	 * that change the same row at the same time; the answer of the refused commit does not count,
+	 * and this method returns <code>false</code> for it, as for every other refusal.
 	 * </p>
 	 *
 	 * @param requestId
@@ -1858,33 +1889,43 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param resolutionOf
 	 *        What is stored as the resolution for a request of the given kind; <code>null</code>
 	 *        when the answer does not fit the kind.
+	 * @param whenTaken
+	 *        Called once the answer is stored, before the {@link ChangeListener}s are told, so that
+	 *        the waiting run goes on without waiting for the channels.
 	 * @return Whether the request took the answer. The same <code>false</code> for every refusal,
 	 *         so that an answer tells nobody which requests exist.
 	 */
 	@FrameworkInternal
 	public boolean answerInteraction(String requestId, Person responder,
-			Function<InteractionType, String> resolutionOf) {
+			Function<InteractionType, String> resolutionOf, Runnable whenTaken) {
 		if (requestId == null || responder == null) {
 			return false;
 		}
-		Resolved resolved = write(() -> {
+		EndOfWait end = write(() -> {
 			InteractionRequest request = findInteractionByRequestId(requestId);
 			if (request == null || !isPending(request) || !responder.equals(request.getResponder())
 				|| responderKindOf(request) != InteractionResponderKind.PERSON) {
-				return null;
+				return EndOfWait.NOT_PENDING;
 			}
 			AgentExecution execution = request.getExecution();
 			if (execution == null || isTerminal(execution)) {
-				return null;
+				return EndOfWait.NOT_PENDING;
 			}
 			String resolution = resolutionOf.apply(interactionTypeOf(request));
 			if (resolution == null) {
-				return null;
+				return EndOfWait.NOT_PENDING;
 			}
 			return endWait(request, InteractionState.RESOLVED, resolution);
 		});
-		notifyInteractionResolved(resolved);
-		return resolved != null;
+		if (end.resolved() == null) {
+			if (end.failure() != null && isStillPending(requestId)) {
+				throw end.failure();
+			}
+			return false;
+		}
+		whenTaken.run();
+		notifyInteractionResolved(end.resolved());
+		return true;
 	}
 
 	/**
@@ -1904,7 +1945,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		List<StoredAnswer> result = new ArrayList<>();
 		for (TLObject obj : execution.tReferers(TlAiExecutionFactory.getExecutionInteractionRequestAttr())) {
 			InteractionRequest request = (InteractionRequest) obj;
+			// Only what a person answered: the other ends of a wait are the run's own record.
 			if (resolved.equals(request.getState())
+				&& responderKindOf(request) == InteractionResponderKind.PERSON
 				&& UserInteractionStore.isWaiting(request.getRequestId())) {
 				result.add(new StoredAnswer(request.getRequestId(), request.getResolution()));
 			}
@@ -1936,16 +1979,51 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		// Plain data.
 	}
 
-	/** Sets a pending row to its end state. Runs on the writer thread. */
-	private Resolved endWait(InteractionRequest request, InteractionState state, String resolution) {
+	/**
+	 * Sets a pending row to its end state. Runs on the writer thread.
+	 *
+	 * <p>
+	 * The caller read the row as pending. When another node committed a change of the same row in
+	 * the meantime, the knowledge base refuses this commit: the change of the other node is the one
+	 * truth, and the caller reads the row again ({@link EndOfWait#failure()}).
+	 * </p>
+	 */
+	private EndOfWait endWait(InteractionRequest request, InteractionState state, String resolution) {
 		try (Transaction tx = beginTx("Resolve interaction request " + request.getRequestId())) {
 			request.setState(interactionStateClassifier(state));
 			request.setResolution(resolution);
 			request.setResolvedAt(new Date());
 			tx.commit();
+		} catch (RuntimeException ex) {
+			Logger.info("Interaction request " + request.getRequestId() + " not changed: " + ex.getMessage(),
+				AgentExecutionStore.class);
+			return new EndOfWait(null, ex);
 		}
-		return new Resolved(request.getResponder(), request.getRequestId(),
-			resolution != null ? resolution : state.name());
+		return new EndOfWait(new Resolved(request.getResponder(), request.getRequestId(),
+			resolution != null ? resolution : state.name()), null);
+	}
+
+	/**
+	 * What a compare and set on a row found on the writer thread.
+	 *
+	 * @param resolved
+	 *        The request that stopped waiting now, or <code>null</code>.
+	 * @param failure
+	 *        Why the commit failed, or <code>null</code>. A failed commit whose row is no longer
+	 *        pending lost against the commit of another node; else it is a failure of its own.
+	 */
+	private record EndOfWait(Resolved resolved, RuntimeException failure) {
+
+		/** The row was not pending, or did not take the change: nothing was written. */
+		static final EndOfWait NOT_PENDING = new EndOfWait(null, null);
+	}
+
+	/** Whether the given request is still pending, read in a fresh interaction at HEAD. */
+	private boolean isStillPending(String requestId) {
+		return write(() -> {
+			InteractionRequest request = findInteractionByRequestId(requestId);
+			return Boolean.valueOf(request != null && isPending(request));
+		}).booleanValue();
 	}
 
 	private static boolean isPending(InteractionRequest request) {

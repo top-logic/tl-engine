@@ -51,6 +51,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.approval.StoredApprovalCallback;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -2035,8 +2036,7 @@ public class AgentLoop {
 								+ rejected.userComment();
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED,
-							rejected.userComment().isBlank() ? ApprovalOutcome.REJECTED.name()
-								: ApprovalOutcome.REJECTED.name() + ": " + rejected.userComment());
+							StoredApprovalCallback.rejection(rejected.userComment()));
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
 							toolCall.id(), approvalRequestId, ApprovalOutcome.REJECTED));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));

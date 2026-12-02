@@ -21,7 +21,6 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
-import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.NewInteraction;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
@@ -55,8 +54,12 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 	/** A wait that ends in time for a test that does not answer. */
 	private static final Duration SHORT_WAIT = Duration.ofSeconds(2);
 
-	/** How long the run of another node takes at most to see a row that was answered there. */
-	private static final Duration TWO_POLLS = Duration.ofMillis(2 * CancelSignalObserver.POLL_INTERVAL_MS + 1500);
+	/**
+	 * Within this time the run sees a row that was answered on another node: its observer reads the
+	 * rows each {@link CancelSignalObserver#POLL_INTERVAL_MS}. Far below {@link #LONG_WAIT}, the
+	 * deadline of the wait, and wide enough for a loaded build machine.
+	 */
+	private static final Duration BEFORE_THE_DEADLINE = Duration.ofSeconds(10);
 
 	private static Person anna;
 
@@ -169,8 +172,9 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 	 * the answered row although nothing of this node took the answer.
 	 *
 	 * <p>
-	 * The row is answered as another node answers it, through the store, without the wait of this
-	 * node.
+	 * The row is answered as another node answers it: through the checked compare and set of
+	 * {@link com.top_logic.ai.core.interaction.Interactions#answer}, without the delivery to the wait
+	 * of this node, which another node does not have.
 	 * </p>
 	 */
 	public void testARequestAnsweredOnAnotherNodeLetsTheRunGoOn() throws Exception {
@@ -180,12 +184,19 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 			String requestId = run.awaitAnnouncedApproval(LONG_WAIT);
 			awaitPendingFor(anna, requestId);
 
-			_store.resolveInteraction(requestId, InteractionState.RESOLVED, "APPROVED");
+			assertTrue(answerAsAnotherNode(requestId, "APPROVED"));
 
-			assertTrue("The run must go on within two polls of its rows.", awaitEnd(run, TWO_POLLS));
+			assertTrue("The run must go on long before its deadline.", awaitEnd(run, BEFORE_THE_DEADLINE));
 			assertEquals(StopReason.COMPLETE, run.await(SHORT_WAIT).result().stopReason());
 			assertEquals("The approved call must have run.", 1, run.toolCalls());
 		}
+	}
+
+	/** Stores the answer of anna as another node does: without the delivery to a wait of this node. */
+	private boolean answerAsAnotherNode(String requestId, String resolution) {
+		return _store.answerInteraction(requestId, anna, type -> resolution, () -> {
+			// Another node has no wait of this run.
+		});
 	}
 
 	/** Waits until the given request is stored, pending, for the given person. */

@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -24,6 +25,8 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
+import com.top_logic.ai.core.agent.approval.StoredApprovalCallback;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -37,9 +40,12 @@ import com.top_logic.ai.core.execution.WaitingRun;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.tools.interaction.AskUserTool;
+import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -183,7 +189,7 @@ public class TestInteractionAnswer extends BasicTestCase {
 	public void testAReplyAnswersAQuestion() throws Exception {
 		AgentExecution execution = execution(anna);
 		CompletableFuture<String> asked = ask(execution);
-		String requestId = awaitRow(execution).getRequestId();
+		String requestId = WaitingRun.awaitRowOf(execution, LONG_WAIT).getRequestId();
 
 		assertTrue(Interactions.answer(requestId, anna, new Answer.Reply("Nordics", null)));
 
@@ -202,6 +208,85 @@ public class TestInteractionAnswer extends BasicTestCase {
 
 		assertFalse(Interactions.answer(requestId, anna, new Answer.Reply("This one.", null)));
 		assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+	}
+
+	/**
+	 * A reply never answers an approval: a reply with the text {@code APPROVED} is refused, the call
+	 * does not run, and the request still waits.
+	 */
+	public void testAReplyDoesNotAnswerAnApproval() throws Exception {
+		try (WaitingRun run = waitingRun(anna, LONG_WAIT)) {
+			String requestId = run.awaitAnnouncedApproval(LONG_WAIT);
+
+			assertFalse(Interactions.answer(requestId, anna, new Answer.Reply("APPROVED", null)));
+
+			Thread.sleep(500);
+			assertFalse("The run must still wait.", run.isDone());
+			assertEquals(0, run.toolCalls());
+			assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+			assertTrue(Interactions.answer(requestId, anna, new Answer.Decline(null)));
+			run.await(LONG_WAIT);
+			assertEquals(0, run.toolCalls());
+		}
+	}
+
+	/** An approval never answers a question: it is refused, and the question still waits. */
+	public void testAnApprovalDoesNotAnswerAQuestion() throws Exception {
+		AgentExecution execution = execution(anna);
+		CompletableFuture<String> asked = ask(execution);
+		String requestId = WaitingRun.awaitRowOf(execution, LONG_WAIT).getRequestId();
+
+		assertFalse(Interactions.answer(requestId, anna, new Answer.Approve()));
+		assertFalse(Interactions.answer(requestId, anna, new Answer.ApproveForConversation()));
+
+		assertFalse(asked.isDone());
+		assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+		assertTrue(Interactions.answer(requestId, anna, new Answer.Reply("Nordics", null)));
+		assertEquals("Nordics", asked.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS));
+	}
+
+	/**
+	 * A request of a run that does not run any more takes no answer, also when its row is still
+	 * pending: the answer would reach nobody.
+	 */
+	public void testARequestOfARunThatEndedIsRefused() throws Exception {
+		AgentExecution execution = execution(anna);
+		String requestId = "ended-" + UUID.randomUUID();
+		_store.createInteraction(execution, new NewInteraction(InteractionType.QUESTION, requestId, "Asked",
+			"Which one?", null, null, false, InteractionResponderKind.PERSON, null));
+		// The run ended without the cancel of its requests that the end of a run brings.
+		inOwnTransaction(() -> execution.setStatus(TlAiExecutionFactory.getCOMPLETEExecutionStatusClassifier()));
+
+		assertFalse(Interactions.answer(requestId, anna, new Answer.Reply("This one.", null)));
+		assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+	}
+
+	/**
+	 * Of two answers that two nodes store at the same moment, the one committed first counts. The
+	 * other is refused like every other refusal, with <code>false</code> and without an error, and the
+	 * row holds the first one.
+	 *
+	 * <p>
+	 * One node plays both: the other node commits its answer between the read of this answer and its
+	 * commit, so the knowledge base refuses the commit of this one.
+	 * </p>
+	 */
+	public void testTheAnswerThatLosesTheCommitIsRefused() throws Exception {
+		AgentExecution execution = execution(anna);
+		String requestId = "race-" + UUID.randomUUID();
+		_store.createInteraction(execution, new NewInteraction(InteractionType.APPROVAL, requestId,
+			WaitingRun.TOOL, WaitingRun.REASON, "{}", ToolMode.DATA_WRITE, false, InteractionResponderKind.PERSON,
+			null));
+		String otherAnswer = StoredApprovalCallback.rejection("Not this one.");
+
+		boolean taken = _store.answerInteraction(requestId, anna, type -> {
+			commitAsAnotherNode(requestId, otherAnswer);
+			return ApprovalOutcome.APPROVED.name();
+		}, () -> fail("A refused answer must not reach a wait."));
+
+		assertFalse(taken);
+		assertEquals(InteractionState.RESOLVED.name(), row(requestId).getState().getName());
+		assertEquals(otherAnswer, row(requestId).getResolution());
 	}
 
 	/** Each channel is told of the answer, so that it takes the request away. */
@@ -267,17 +352,46 @@ public class TestInteractionAnswer extends BasicTestCase {
 		return answer;
 	}
 
-	/** The one stored request of the given run, once it is stored. */
-	private static InteractionRequest awaitRow(AgentExecution execution) throws InterruptedException {
-		long deadline = System.currentTimeMillis() + LONG_WAIT.toMillis();
-		while (System.currentTimeMillis() < deadline) {
-			List<InteractionRequest> rows = WaitingRun.rowsOf(execution);
-			if (!rows.isEmpty()) {
-				return rows.get(0);
+	/** Runs the given change in a transaction of a system interaction at the current state. */
+	private static void inOwnTransaction(Runnable change) {
+		ThreadContext.inSystemContext(TestInteractionAnswer.class, () -> {
+			HistoryUtils.updateSessionRevision();
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				change.run();
+				tx.commit();
 			}
-			Thread.sleep(20);
+		});
+	}
+
+	/**
+	 * Stores the given answer as another node stores it: on a thread of its own, in a commit of its
+	 * own, and waits for that commit.
+	 */
+	private static void commitAsAnotherNode(String requestId, String resolution) {
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		Thread otherNode = new Thread(() -> {
+			try {
+				ThreadContext.inSystemContext(TestInteractionAnswer.class, () -> {
+					InteractionRequest stored = WaitingRun.rowById(requestId);
+					try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+						stored.setState(TlAiExecutionFactory.getRESOLVEDInteractionStateClassifier());
+						stored.setResolution(resolution);
+						tx.commit();
+					}
+				});
+			} catch (Throwable ex) {
+				failure.set(ex);
+			}
+		}, "TestInteractionAnswer-other-node");
+		otherNode.start();
+		try {
+			otherNode.join(LONG_WAIT.toMillis());
+		} catch (InterruptedException ex) {
+			throw new AssertionError(ex);
 		}
-		throw new AssertionError("The question was never stored.");
+		if (failure.get() != null) {
+			throw new AssertionError("The other node could not store its answer.", failure.get());
+		}
 	}
 
 	/** The stored request with the given id, read at the current state of the database. */

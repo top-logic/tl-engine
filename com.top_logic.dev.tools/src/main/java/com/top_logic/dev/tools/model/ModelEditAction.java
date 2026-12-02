@@ -5,14 +5,19 @@
  */
 package com.top_logic.dev.tools.model;
 
+import com.top_logic.base.config.i18n.Internationalized;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourceTransaction;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.layout.meta.TLMetaModelUtil;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
@@ -25,6 +30,7 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLNamedPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLProperty;
@@ -39,18 +45,28 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * {@link ViewAction} that mutates the application model from the model editor: creates a module,
- * type (class or enumeration) or attribute, adds or removes a generalization of a class, or deletes a
- * model part or generalization link.
+ * type (class or enumeration) or attribute, adds or removes a generalization of a class, stores the
+ * label and description of a model part, or deletes a model part or generalization link.
  *
  * <p>
  * The mutating operations create their result through the {@link TLModelUtil} primitives and return
  * the newly created part to its follow-up actions, so it can be written to the
- * editor's selection channel. The created element's name (and, for an attribute, its value type and
- * cardinality) come from the transient object the action processes (the result of an enclosing
- * {@code <store-form-state>} in the dialog form); the container to create the element in comes
- * from the configured {@link Config#getContainer() container channel}. All operations must run
- * inside a transaction (wrap the action in {@code <with-transaction>}).
+ * editor's selection channel. The created element's name and label (and, for an attribute, its value
+ * type and cardinality) come from the transient object the action processes (the result of an
+ * enclosing {@code <store-form-state>} in the dialog form); the container to create the element in
+ * comes from the configured {@link Config#getContainer() container channel}. All operations changing
+ * the model must run inside a transaction (wrap the action in {@code <with-transaction>}).
  * </p>
+ *
+ * <p>
+ * The label of a created part is stored in the application resources, as the model editor of the
+ * classic UI does. A label left empty stores the label derived from the name, as does the opposite
+ * reference created with a new reference. {@link Mode#UPDATE_I18N} stores the label and description
+ * edited for an existing part there.
+ * </p>
+ *
+ * @see TLMetaModelUtil#saveI18NForPart(TLNamedPart, Internationalized, ResourceTransaction)
+ * @see LabelFromNameListener#derivedLabel(String)
  */
 public class ModelEditAction implements ViewAction {
 
@@ -59,6 +75,12 @@ public class ModelEditAction implements ViewAction {
 
 	/** Transient input attribute holding the name of the element to create. */
 	private static final String NAME = "name";
+
+	/**
+	 * Transient input attribute holding the internationalized label of the element to create, see
+	 * {@link LabelFromNameListener}.
+	 */
+	private static final String LABEL = "label";
 
 	/** Transient input attribute holding the kind ({@code class}/{@code enumeration}) of a new type. */
 	private static final String KIND = "kind";
@@ -124,6 +146,19 @@ public class ModelEditAction implements ViewAction {
 		REMOVE_GENERALIZATION,
 
 		/**
+		 * Store the label and description passed as the action input (an {@link Internationalized},
+		 * e.g. the working copy of a {@code <config-form>} over the texts read by
+		 * {@link ModelPartFunctions}) in the application resources as those of the container model
+		 * part.
+		 *
+		 * <p>
+		 * The result is the container part. The resources are not part of the knowledge base, so
+		 * this operation needs no transaction.
+		 * </p>
+		 */
+		UPDATE_I18N,
+
+		/**
 		 * Delete the model part passed as the action input, or remove the generalization link a
 		 * {@code tl.devtools:Generalization} input stands for.
 		 *
@@ -168,8 +203,9 @@ public class ModelEditAction implements ViewAction {
 		 * Name of the channel holding the container the new element is created in: the target module for
 		 * {@link Mode#CREATE_TYPE}, the owner type (or one of its parts) for
 		 * {@link Mode#CREATE_ATTRIBUTE}, the enumeration for {@link Mode#CREATE_CLASSIFIER}, the
-		 * specialized class for {@link Mode#ADD_GENERALIZATION} and {@link Mode#REMOVE_GENERALIZATION}.
-		 * Unused by {@link Mode#CREATE_MODULE} and {@link Mode#DELETE}.
+		 * specialized class for {@link Mode#ADD_GENERALIZATION} and {@link Mode#REMOVE_GENERALIZATION},
+		 * the model part whose texts are stored for {@link Mode#UPDATE_I18N}. Unused by
+		 * {@link Mode#CREATE_MODULE} and {@link Mode#DELETE}.
 		 */
 		@Name(CONTAINER)
 		@Nullable
@@ -204,6 +240,8 @@ public class ModelEditAction implements ViewAction {
 				return addGeneralization(context, input);
 			case REMOVE_GENERALIZATION:
 				return removeGeneralization(context, input);
+			case UPDATE_I18N:
+				return updateI18N(context, input);
 			case DELETE:
 				return delete(input);
 		}
@@ -215,7 +253,7 @@ public class ModelEditAction implements ViewAction {
 	 */
 	private TLModule createModule(Object input) {
 		String name = requireName(input);
-		return TLModelUtil.addModule(ModelService.getApplicationModel(), name);
+		return withLabel(TLModelUtil.addModule(ModelService.getApplicationModel(), name), label(input, name));
 	}
 
 	/**
@@ -230,7 +268,8 @@ public class ModelEditAction implements ViewAction {
 		}
 		Object kind = model.tValueByName(KIND);
 		boolean enumeration = kind instanceof TLClassifier classifier && KIND_ENUMERATION.equals(classifier.getName());
-		return enumeration ? TLModelUtil.addEnumeration(module, name) : TLModelUtil.addClass(module, name);
+		TLType type = enumeration ? TLModelUtil.addEnumeration(module, name) : TLModelUtil.addClass(module, name);
+		return withLabel(type, label(model, name));
 	}
 
 	/**
@@ -276,7 +315,7 @@ public class ModelEditAction implements ViewAction {
 		if (multiple) {
 			part.setMultiple(true);
 		}
-		return part;
+		return withLabel(part, label(model, name));
 	}
 
 	/**
@@ -311,7 +350,8 @@ public class ModelEditAction implements ViewAction {
 		}
 		TLReference reference = TLModelUtil.addReference(owner, name, end);
 		if (targetClass != null) {
-			TLModelUtil.addReference(targetClass, opposite, ownerEnd);
+			withLabel(TLModelUtil.addReference(targetClass, opposite, ownerEnd),
+				LabelFromNameListener.derivedLabel(opposite));
 			ownerEnd.setNavigate(true);
 		}
 		return reference;
@@ -347,7 +387,8 @@ public class ModelEditAction implements ViewAction {
 	 * Adds a new classifier named by the input to the container enumeration.
 	 */
 	private TLClassifier createClassifier(ReactContext context, Object input) {
-		String name = requireName(asTransient(input));
+		TLObject model = asTransient(input);
+		String name = requireName(model);
 		Object container = container(context);
 		TLEnumeration enumeration;
 		if (container instanceof TLEnumeration e) {
@@ -357,7 +398,7 @@ public class ModelEditAction implements ViewAction {
 		} else {
 			throw new TopLogicException(I18NConstants.ERROR_NO_TARGET);
 		}
-		return TLModelUtil.addClassifier(enumeration, name);
+		return withLabel(TLModelUtil.addClassifier(enumeration, name), label(model, name));
 	}
 
 	/**
@@ -470,6 +511,56 @@ public class ModelEditAction implements ViewAction {
 			return null;
 		}
 		return viewContext.resolveChannel(new ChannelRef(_containerChannel)).get();
+	}
+
+	/**
+	 * The {@link #LABEL label} entered in the given input, or the
+	 * {@link LabelFromNameListener#derivedLabel(String) label derived from the name} when none is
+	 * entered.
+	 */
+	private static ResKey label(Object input, String name) {
+		if (input instanceof TLObject object && object.tValueByName(LABEL) instanceof ResKey label
+				&& !LabelFromNameListener.isEmpty(label)) {
+			return label;
+		}
+		return LabelFromNameListener.derivedLabel(name);
+	}
+
+	/**
+	 * Stores the given label of the given newly created part in the application resources.
+	 *
+	 * @return The given part.
+	 */
+	private static <T extends TLNamedPart> T withLabel(T part, ResKey label) {
+		Internationalized i18n = TypedConfiguration.newConfigItem(Internationalized.class);
+		i18n.setLabel(label);
+		return withI18N(part, i18n);
+	}
+
+	/**
+	 * Stores the given label and description of the given part in the application resources.
+	 *
+	 * @return The given part.
+	 */
+	private static <T extends TLNamedPart> T withI18N(T part, Internationalized i18n) {
+		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
+			TLMetaModelUtil.saveI18NForPart(part, i18n, tx);
+			tx.commit();
+		}
+		return part;
+	}
+
+	/**
+	 * Stores the label and description given as input for the container model part.
+	 */
+	private TLNamedPart updateI18N(ReactContext context, Object input) {
+		if (!(container(context) instanceof TLNamedPart part)) {
+			throw new TopLogicException(I18NConstants.ERROR_NO_TARGET);
+		}
+		if (!(input instanceof Internationalized i18n)) {
+			throw new IllegalArgumentException("Expected the label and description of a model part, got: " + input);
+		}
+		return withI18N(part, i18n);
 	}
 
 	/**

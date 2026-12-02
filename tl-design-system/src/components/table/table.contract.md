@@ -208,7 +208,10 @@ Kopfzelle isoliert ihren Stapel (`isolation: isolate`): die Einfügemarke eines 
 `drag.css`) bleibt in ihrer Zelle und malt nicht über fixierte Kopfzellen, unter die die Überschrift
 gerollt ist. Fixierte und angeheftete Kopfzellen sind deckend: sie erben die Fläche der Kopfzeile. Kopf und
 Körper scrollen waagerecht gemeinsam: das TSX überträgt `scrollLeft` des Körpers auf den Kopf
-(`overflow: hidden`).
+(`overflow: hidden`). Solange Spalten fixiert sind, setzt das TSX am Körper `scroll-padding-inline-start`
+(Inline-Stil) auf die Breite der fixierten Spalten (mit der Auswahlspalte): eine Zelle, die Tab oder der Sprung
+in die Nachbarzeile einblendet, hält vor den fixierten Spalten, nicht unter ihnen. Das Einblenden der
+Cursorzeile ändert nur die senkrechte Lage; die waagerechte bleibt, wie der Benutzer sie gerollt hat.
 
 ## Tokens
 

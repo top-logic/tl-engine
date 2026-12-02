@@ -14,6 +14,9 @@
 	further documents and deletes the selected one; the button under the hint above the list
 	(<button> with an upload command as action) uploads documents as well. An uploaded file becomes a
 	document named after the file and is selected right away.
+	The panels of the list, of the properties and of the preview can be maximized over the content
+	area beside the sidebar (maximizable="true"); list and properties can be minimized to their
+	title bars (minimizable="true"), which shrinks their pane.
 	
 	Below the list, the properties panel edits the selected document in a <form>. In edit mode, the
 	form's own upload command "Replace file" puts a picked file into the file field of the form
@@ -61,7 +64,10 @@
 							size="65"
 							unit="%"
 						>
-							<panel>
+							<panel
+								maximizable="true"
+								minimizable="true"
+							>
 								<title>
 									<en>Documents</en>
 									<de>Dokumente</de>
@@ -158,7 +164,10 @@
 							size="35"
 							unit="%"
 						>
-							<panel>
+							<panel
+								maximizable="true"
+								minimizable="true"
+							>
 								<title>
 									<en>Properties</en>
 									<de>Eigenschaften</de>
@@ -208,7 +217,7 @@
 			>
 				<switch input="document">
 					<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('image/')">
-						<panel>
+						<panel maximizable="true">
 							<title>
 								<en>Picture</en>
 								<de>Bild</de>
@@ -239,7 +248,7 @@
 						</panel>
 					</case>
 					<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('application/pdf')">
-						<panel>
+						<panel maximizable="true">
 							<title>
 								<en>PDF document</en>
 								<de>PDF-Dokument</de>
@@ -265,7 +274,7 @@
 						</panel>
 					</case>
 					<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('text/html')">
-						<panel>
+						<panel maximizable="true">
 							<title>
 								<en>HTML document</en>
 								<de>HTML-Dokument</de>
@@ -295,7 +304,7 @@
 						</panel>
 					</case>
 					<default>
-						<panel>
+						<panel maximizable="true">
 							<title>
 								<en>Preview</en>
 								<de>Vorschau</de>

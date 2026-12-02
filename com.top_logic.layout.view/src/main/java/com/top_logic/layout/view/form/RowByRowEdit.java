@@ -31,6 +31,7 @@ import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.DeleteObject;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -56,8 +57,8 @@ import com.top_logic.util.error.TopLogicException;
  * lock is released afterwards.</li>
  * <li><b>Discarding</b> ({@link #discardEditedRow()}) drops the changes of the row and releases
  * its lock.</li>
- * <li><b>Deleting</b> rows ({@link #delete(Collection)}) asks the user, then locks and deletes
- * them at once in a transaction of their own.</li>
+ * <li><b>Deleting</b> rows ({@link #delete(Collection)}) asks the user, then checks the user's
+ * right to delete them, locks and deletes them at once in a transaction of their own.</li>
  * </ul>
  *
  * <p>
@@ -476,9 +477,38 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
+	 * Whether the current user may delete the stored object of the given row.
+	 *
+	 * <p>
+	 * A new row, whose object is not created yet, may be deleted: it is dropped.
+	 * </p>
+	 *
+	 * @see DeleteObject#mayDelete(TLObject)
+	 */
+	public boolean mayDelete(Object row) {
+		if (!(row instanceof TLObject rowObject)) {
+			return true;
+		}
+		TLObject object = storedObject(rowObject);
+		return object == null || !object.tValid() || DeleteObject.mayDelete(object);
+	}
+
+	/**
 	 * Deletes the given rows without asking, see {@link #delete(Collection)}.
+	 *
+	 * <p>
+	 * Before anything changes, the user's right to delete the stored object of each row is
+	 * checked, see {@link DeleteObject#checkDeletePermission(TLObject)}: without it, no row is
+	 * deleted.
+	 * </p>
 	 */
 	public void deleteNow(List<? extends TLObject> rows) {
+		for (TLObject row : rows) {
+			TLObject object = storedObject(row);
+			if (object != null && object.tValid()) {
+				DeleteObject.checkDeletePermission(object);
+			}
+		}
 		if (_editedRow != null) {
 			if (rows.contains(_editedRow)) {
 				discardEditedRow();

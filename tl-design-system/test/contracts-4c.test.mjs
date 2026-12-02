@@ -8,7 +8,8 @@ const datei = (d, f) => readFileSync(new URL(`../src/components/${d}/${f}`, impo
 const SOLL = {
   'panel/panel.contract.md': ['tl-panel', 'tl-titlebar', 'tl-titlebar__buttons', 'tl-panel__body', 'tl-button-bar',
     'data-tl-state~="minimized"', 'data-tl-state~="maximized"', 'aria-expanded', 'aria-controls', 'tl-panel--hover-actions',
-    'tl-panel--full-line', '--tl-layer-raised', 'toggleMinimize', 'toggleMaximize', 'popOut', 'Escape'],
+    'tl-panel--full-line', '--tl-layer-raised', 'toggleMinimize', 'toggleMaximize', 'popOut', 'Escape', 'TLMaximizeRoot',
+    'tl-maximize-root', 'tl-maximize-root__content'],
   'card/card.contract.md': ['tl-card', 'tl-card--nested', 'tl-card--overlay', 'tl-card__body', '--tl-surface-layer',
     '--tl-surface-layer-nested', '--tl-surface-overlay', 'elevated', 'useSurface'],
   'accordion/accordion.contract.md': ['tl-accordion', 'tl-card', 'tl-accordion__trigger', 'aria-expanded',

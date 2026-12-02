@@ -63,20 +63,25 @@ public class ResponsiblePersonModeSelector implements ModeSelector {
 		if (!isAgentAccount(object) && object.tValue(attribute) == null) {
 			return FormVisibility.HIDDEN;
 		}
-		if (!editMode || AdministrativeAttributeModeSelector.isChangeable(object)) {
+		if (!editMode) {
 			return FormVisibility.DEFAULT;
 		}
-		return FormVisibility.DISABLED;
+		// While the account is edited, a mode that shows the field: a classic form keeps the
+		// settings of a field for DEFAULT, so that a field hidden in the same edit would stay hidden.
+		return AdministrativeAttributeModeSelector.isChangeable(object) ? FormVisibility.EDITABLE
+			: FormVisibility.DISABLED;
 	}
 
 	@Override
 	public void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode,
 			Sink<Pointer> trace, OverlayLookup overlays) {
+		// Not the attribute itself: a field does not disappear while its own value is removed, as
+		// in the forms of the view layer, which ignore a change of the field itself. It is hidden
+		// when the mode is computed again, for example after the save.
 		TLStructuredTypePart mark = object.tType().getPart(Person.AGENT_ACCOUNT_ATTR);
 		if (mark != null) {
 			trace.add(Pointer.create(object, mark));
 		}
-		trace.add(Pointer.create(object, attribute));
 	}
 
 	/**

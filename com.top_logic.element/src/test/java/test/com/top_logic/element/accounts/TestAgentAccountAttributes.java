@@ -198,7 +198,7 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 			assertEquals(FormVisibility.HIDDEN, responsibleMode(_member, false));
 			assertEquals(FormVisibility.HIDDEN, responsibleMode(_member, true));
 			assertEquals(FormVisibility.DEFAULT, responsibleMode(_agent, false));
-			assertEquals(FormVisibility.DEFAULT, responsibleMode(_agent, true));
+			assertEquals(FormVisibility.EDITABLE, responsibleMode(_agent, true));
 		});
 		TLContextManager.inPersonContext(_member, () -> {
 			assertEquals(FormVisibility.DEFAULT, responsibleMode(_agent, false));
@@ -220,12 +220,13 @@ public class TestAgentAccountAttributes extends BasicTestCase {
 			AttributeFormContext form = new AttributeFormContext(ResPrefix.forTest("TestAgentAccountAttributes"));
 
 			TLFormObject member = form.editObject(_member);
+			assertEquals(FormVisibility.HIDDEN, responsibleMode(member, true));
 			member.tUpdate(part(Person.AGENT_ACCOUNT_ATTR), Boolean.TRUE);
-			assertEquals(FormVisibility.DEFAULT, responsibleMode(member, true));
+			assertEquals(FormVisibility.EDITABLE, responsibleMode(member, true));
 
 			TLFormObject agent = form.editObject(_agent);
 			agent.tUpdate(part(Person.AGENT_ACCOUNT_ATTR), Boolean.FALSE);
-			assertEquals(FormVisibility.DEFAULT, responsibleMode(agent, true));
+			assertEquals(FormVisibility.EDITABLE, responsibleMode(agent, true));
 			agent.tUpdate(part(Person.RESPONSIBLE_PERSON_ATTR), null);
 			assertEquals(FormVisibility.HIDDEN, responsibleMode(agent, true));
 		});

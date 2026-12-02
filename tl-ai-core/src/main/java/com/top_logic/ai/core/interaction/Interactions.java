@@ -55,7 +55,8 @@ public final class Interactions {
 	 * <p>
 	 * An answer comes from a person through a channel, never from a run: called on a thread that
 	 * executes code of an agent run or of an endpoint (a tool call, a script of a run, a background
-	 * run, an MCP request), the request takes no answer.
+	 * run, an MCP request), the request takes no answer. A reply without text and without own words
+	 * is refused as well.
 	 * </p>
 	 *
 	 * @param requestId
@@ -68,7 +69,7 @@ public final class Interactions {
 	 *         that the answer tells nobody which requests exist.
 	 */
 	public static boolean answer(String requestId, Person responder, Answer answer) {
-		if (requestId == null || responder == null || answer == null || executesRunCode()
+		if (requestId == null || responder == null || answer == null || isEmpty(answer) || executesRunCode()
 			|| !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return false;
 		}
@@ -97,6 +98,19 @@ public final class Interactions {
 	 */
 	static boolean executesRunCode() {
 		return RunSecurityBinding.current() != null || RunInfoBinding.current().runId() != null;
+	}
+
+	/**
+	 * Whether the given answer says nothing: a reply without text and without own words. The chat
+	 * offers no such answer, and the first answer counts, so an empty one would take the question
+	 * away from the person.
+	 */
+	private static boolean isEmpty(Answer answer) {
+		return answer instanceof Answer.Reply reply && isBlank(reply.text()) && isBlank(reply.ownWords());
+	}
+
+	private static boolean isBlank(String text) {
+		return text == null || text.isBlank();
 	}
 
 	/**

@@ -267,6 +267,20 @@ public class TestInteractionAnswer extends BasicTestCase {
 		}
 	}
 
+	/** A reply without text and without own words says nothing and is refused; the question still waits. */
+	public void testAnEmptyReplyIsRefused() throws Exception {
+		AgentExecution execution = execution(anna);
+		CompletableFuture<String> asked = ask(execution);
+		String requestId = WaitingRun.awaitRowOf(execution, LONG_WAIT).getRequestId();
+
+		assertFalse(Interactions.answer(requestId, anna, new Answer.Reply("  ", null)));
+		assertFalse(Interactions.answer(requestId, anna, new Answer.Reply(null, " ")));
+		assertEquals(InteractionState.PENDING.name(), row(requestId).getState().getName());
+
+		assertTrue(Interactions.answer(requestId, anna, new Answer.Reply("", "Only in my own words.")));
+		assertTrue(asked.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS).contains("Only in my own words."));
+	}
+
 	/**
 	 * What a run asks its calling agent over A2A is answered by that agent, never by a person through
 	 * this way: an account that also signs in may not answer it here.

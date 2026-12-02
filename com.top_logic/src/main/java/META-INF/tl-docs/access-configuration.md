@@ -746,10 +746,11 @@ the `Delete` right on the part, as `delete()` does, in addition to the `Write` r
 composition. The check runs before the save changes anything: the save of a form, of a
 `<composition-table>` and of a row-editing `<table>` or `<tree-table>` with `on-remove="DELETE"`
 (also for the parts removed in the dialogs that edit the compositions of the rows, at any depth),
-and the save of a form of the classic layout UI (the composition field and the detail dialog of
-its rows). A refusal has the message of `delete()`, and nothing changes. For a part the user may
-not discover (a dialog sees only the parts the user may discover), the refusal names only the
-container and the composition, not the part. A row-editing `<table>` or `<tree-table>` with
+the delete of rows in a row-editing `<table>` without a form, which deletes them at once, and the
+save of a form of the classic layout UI (the composition field and the detail dialog of its rows).
+A refusal has the message of `delete()`, and nothing changes. For a part the user may not discover
+(a dialog sees only the parts the user may discover), the refusal names only the container and the
+composition, not the part. A row-editing `<table>` or `<tree-table>` with
 `on-remove="DELETE"` deletes each removed row, so it asks the `Delete` right also for a row that is
 no part of a composition.
 

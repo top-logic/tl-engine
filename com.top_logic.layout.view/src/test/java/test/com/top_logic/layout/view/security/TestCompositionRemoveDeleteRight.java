@@ -369,6 +369,22 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A table without a form deletes a removed row at once: it offers no remove of a stored row the
+	 * user may not delete, and refuses its delete before anything changes.
+	 */
+	public void testRowByRowDeleteRefused() throws Exception {
+		becomeUser(_responsible);
+		RowSetTableControl reports = deletingTable(REPORTS);
+		RowSetTableControl tasks = deletingTable(TASKS);
+		TLObject reportRow = reports.session().findRow(_report);
+
+		assertFalse(reports.isRemovable(reportRow));
+		assertTrue(tasks.isRemovable(tasks.session().findRow(_task)));
+		assertRemoveRefused(_report, () -> reports.removeRow(reportRow));
+		assertEquals(List.of(_report), _project.tValueByName(REPORTS));
+	}
+
+	/**
 	 * A row-editing table over the given composition of the project that deletes removed rows.
 	 */
 	private RowSetTableControl deletingTable(String composition) throws ConfigurationException {

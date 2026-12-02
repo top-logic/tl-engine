@@ -196,7 +196,10 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
   // Keine eigene Reveal-Regel in table.css: opacity, :focus-within und @media (hover: none) kommen aus layout.css;
   // table.css regelt nur die Breite des verborgenen Trichters (unten).
   assert.doesNotMatch(alleDeklarationen(css, '.tl-table__filter'), /opacity|transition/);
-  assert.doesNotMatch(ohneKommentar(css), /focus-within|hover: none/);
+  assert.doesNotMatch(ohneKommentar(css), /focus-within/);
+  // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
+  for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
+    assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
   const gefiltert = alleDeklarationen(css, '.tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter');
   assert.match(gefiltert, /opacity:\s*1/);
   assert.match(gefiltert, /color:\s*var\(--tl-text-link\)/); // Markenblau seit #29999

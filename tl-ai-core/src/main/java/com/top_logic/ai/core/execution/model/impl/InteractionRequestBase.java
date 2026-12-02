@@ -18,6 +18,24 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	String INTERACTION_REQUEST_TYPE = "InteractionRequest";
 
 	/**
+	 * Part <code>askedByAgent</code> of <code>InteractionRequest</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String ASKED_BY_AGENT_ATTR = "askedByAgent";
+
+	/**
+	 * Part <code>askedBySubagent</code> of <code>InteractionRequest</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String ASKED_BY_SUBAGENT_ATTR = "askedBySubagent";
+
+	/**
 	 * Part <code>createdAt</code> of <code>InteractionRequest</code>
 	 * 
 	 * <p>
@@ -52,6 +70,15 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String HEADER_ATTR = "header";
+
+	/**
+	 * Part <code>multiSelect</code> of <code>InteractionRequest</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Boolean</code> in configuration.
+	 * </p>
+	 */
+	String MULTI_SELECT_ATTR = "multiSelect";
 
 	/**
 	 * Part <code>payload</code> of <code>InteractionRequest</code>
@@ -108,6 +135,15 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	String RESPONDER_ATTR = "responder";
 
 	/**
+	 * Part <code>responderKind</code> of <code>InteractionRequest</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:InteractionResponderKind</code> in configuration.
+	 * </p>
+	 */
+	String RESPONDER_KIND_ATTR = "responderKind";
+
+	/**
 	 * Part <code>state</code> of <code>InteractionRequest</code>
 	 * 
 	 * <p>
@@ -117,6 +153,15 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	String STATE_ATTR = "state";
 
 	/**
+	 * Part <code>toolMode</code> of <code>InteractionRequest</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String TOOL_MODE_ATTR = "toolMode";
+
+	/**
 	 * Part <code>type</code> of <code>InteractionRequest</code>
 	 * 
 	 * <p>
@@ -124,6 +169,34 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String TYPE_ATTR = "type";
+
+	/**
+	 * Getter for part {@link #ASKED_BY_AGENT_ATTR}.
+	 */
+	default String getAskedByAgent() {
+		return (String) tValueByName(ASKED_BY_AGENT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #ASKED_BY_AGENT_ATTR}.
+	 */
+	default void setAskedByAgent(String newValue) {
+		tUpdateByName(ASKED_BY_AGENT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #ASKED_BY_SUBAGENT_ATTR}.
+	 */
+	default String getAskedBySubagent() {
+		return (String) tValueByName(ASKED_BY_SUBAGENT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #ASKED_BY_SUBAGENT_ATTR}.
+	 */
+	default void setAskedBySubagent(String newValue) {
+		tUpdateByName(ASKED_BY_SUBAGENT_ATTR, newValue);
+	}
 
 	/**
 	 * Getter for part {@link #CREATED_AT_ATTR}.
@@ -172,6 +245,20 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	 */
 	default void setHeader(String newValue) {
 		tUpdateByName(HEADER_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #MULTI_SELECT_ATTR}.
+	 */
+	default boolean getMultiSelect() {
+		return (Boolean) tValueByName(MULTI_SELECT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #MULTI_SELECT_ATTR}.
+	 */
+	default void setMultiSelect(boolean newValue) {
+		tUpdateByName(MULTI_SELECT_ATTR, newValue);
 	}
 
 	/**
@@ -259,6 +346,20 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #RESPONDER_KIND_ATTR}.
+	 */
+	default com.top_logic.model.TLClassifier getResponderKind() {
+		return (com.top_logic.model.TLClassifier) tValueByName(RESPONDER_KIND_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #RESPONDER_KIND_ATTR}.
+	 */
+	default void setResponderKind(com.top_logic.model.TLClassifier newValue) {
+		tUpdateByName(RESPONDER_KIND_ATTR, newValue);
+	}
+
+	/**
 	 * Getter for part {@link #STATE_ATTR}.
 	 */
 	default com.top_logic.model.TLClassifier getState() {
@@ -270,6 +371,20 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	 */
 	default void setState(com.top_logic.model.TLClassifier newValue) {
 		tUpdateByName(STATE_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #TOOL_MODE_ATTR}.
+	 */
+	default String getToolMode() {
+		return (String) tValueByName(TOOL_MODE_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #TOOL_MODE_ATTR}.
+	 */
+	default void setToolMode(String newValue) {
+		tUpdateByName(TOOL_MODE_ATTR, newValue);
 	}
 
 	/**

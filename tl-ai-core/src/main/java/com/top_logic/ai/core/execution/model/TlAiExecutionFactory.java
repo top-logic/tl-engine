@@ -122,6 +122,21 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String TIMED_OUT_INTERACTION_STATE_CLASSIFIER = "TIMED_OUT";
 
 	/**
+	 * Name of the enumeration <code>InteractionResponderKind</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
+	 */
+	public static final String INTERACTION_RESPONDER_KIND_ENUM = "InteractionResponderKind";
+
+	/**
+	 * Name of the classifier <code>A2A_CALLER</code> in enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
+	 */
+	public static final String A2A_CALLER_INTERACTION_RESPONDER_KIND_CLASSIFIER = "A2A_CALLER";
+
+	/**
+	 * Name of the classifier <code>PERSON</code> in enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
+	 */
+	public static final String PERSON_INTERACTION_RESPONDER_KIND_CLASSIFIER = "PERSON";
+
+	/**
 	 * Name of the enumeration <code>MemoryKind</code> in module {@value #TL_AI_EXECUTION_STRUCTURE}.
 	 */
 	public static final String MEMORY_KIND_ENUM = "MemoryKind";
@@ -709,6 +724,20 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link InteractionRequest#ASKED_BY_AGENT_ATTR} of {@link InteractionRequest}.
+	 */
+	public static com.top_logic.model.TLProperty getAskedByAgentInteractionRequestAttr() {
+		return (com.top_logic.model.TLProperty) getInteractionRequestType().getPart(InteractionRequest.ASKED_BY_AGENT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link InteractionRequest#ASKED_BY_SUBAGENT_ATTR} of {@link InteractionRequest}.
+	 */
+	public static com.top_logic.model.TLProperty getAskedBySubagentInteractionRequestAttr() {
+		return (com.top_logic.model.TLProperty) getInteractionRequestType().getPart(InteractionRequest.ASKED_BY_SUBAGENT_ATTR);
+	}
+
+	/**
 	 * Lookup {@link InteractionRequest#CREATED_AT_ATTR} of {@link InteractionRequest}.
 	 */
 	public static com.top_logic.model.TLProperty getCreatedAtInteractionRequestAttr() {
@@ -734,6 +763,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getHeaderInteractionRequestAttr() {
 		return (com.top_logic.model.TLProperty) getInteractionRequestType().getPart(InteractionRequest.HEADER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link InteractionRequest#MULTI_SELECT_ATTR} of {@link InteractionRequest}.
+	 */
+	public static com.top_logic.model.TLProperty getMultiSelectInteractionRequestAttr() {
+		return (com.top_logic.model.TLProperty) getInteractionRequestType().getPart(InteractionRequest.MULTI_SELECT_ATTR);
 	}
 
 	/**
@@ -779,10 +815,24 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link InteractionRequest#RESPONDER_KIND_ATTR} of {@link InteractionRequest}.
+	 */
+	public static com.top_logic.model.TLReference getResponderKindInteractionRequestAttr() {
+		return (com.top_logic.model.TLReference) getInteractionRequestType().getPart(InteractionRequest.RESPONDER_KIND_ATTR);
+	}
+
+	/**
 	 * Lookup {@link InteractionRequest#STATE_ATTR} of {@link InteractionRequest}.
 	 */
 	public static com.top_logic.model.TLReference getStateInteractionRequestAttr() {
 		return (com.top_logic.model.TLReference) getInteractionRequestType().getPart(InteractionRequest.STATE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link InteractionRequest#TOOL_MODE_ATTR} of {@link InteractionRequest}.
+	 */
+	public static com.top_logic.model.TLProperty getToolModeInteractionRequestAttr() {
+		return (com.top_logic.model.TLProperty) getInteractionRequestType().getPart(InteractionRequest.TOOL_MODE_ATTR);
 	}
 
 	/**
@@ -1049,6 +1099,27 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLClassifier getTIMEDOUTInteractionStateClassifier() {
 		return getInteractionStateEnum().getClassifier(TIMED_OUT_INTERACTION_STATE_CLASSIFIER);
+	}
+
+	/**
+	 * Lookup {@value #INTERACTION_RESPONDER_KIND_ENUM} enumeration.
+	 */
+	public static com.top_logic.model.TLEnumeration getInteractionResponderKindEnum() {
+		return (com.top_logic.model.TLEnumeration) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_STRUCTURE).getType(INTERACTION_RESPONDER_KIND_ENUM);
+	}
+
+	/**
+	 * Lookup classifier {@value #A2A_CALLER_INTERACTION_RESPONDER_KIND_CLASSIFIER} of enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
+	 */
+	public static com.top_logic.model.TLClassifier getA2ACALLERInteractionResponderKindClassifier() {
+		return getInteractionResponderKindEnum().getClassifier(A2A_CALLER_INTERACTION_RESPONDER_KIND_CLASSIFIER);
+	}
+
+	/**
+	 * Lookup classifier {@value #PERSON_INTERACTION_RESPONDER_KIND_CLASSIFIER} of enumeration {@value #INTERACTION_RESPONDER_KIND_ENUM}.
+	 */
+	public static com.top_logic.model.TLClassifier getPERSONInteractionResponderKindClassifier() {
+		return getInteractionResponderKindEnum().getClassifier(PERSON_INTERACTION_RESPONDER_KIND_CLASSIFIER);
 	}
 
 	/**

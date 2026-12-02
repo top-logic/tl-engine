@@ -1412,6 +1412,72 @@ Choosing `.` vs `..` - `..` returns the object it was called on:
 							<tool name="script-doc.listTLScriptFunctions"/>
 						</tools>
 						</skill>
+					<skill name="TL_queryingData"
+						description="Load before you answer a question about the application's data with query: how many, how much, which ones, the largest or the latest. Covers finding the qualified names, computing inside the expression, the format of the answer and its limit of 50 entries, and what the user's rights do to a count."
+					>
+						<content><![CDATA[<core_rules>
+- Find the model first. Take every qualified name - `module:Type`, `module:Type#attribute`, `module:Enum#VALUE` - from an answer of `model-browser.outlineModel` (the whole application model in one call) or `model-search.searchModel` (a type or attribute found by a word of its name, label or description). NEVER guess a name or write one you have not seen in such an answer.
+- One question, one expression. Filter, sort, count, sum and group INSIDE the expression and read only the result. Never fetch a list to count, compare or add it up yourself.
+- `model-query.query` only reads: an expression that creates, changes or deletes anything is refused.
+- A query that fails is answered with the error and the verified functions for reading. Fix the expression with them. For a function that is not on that list, `script-doc.listTLScriptFunctions` lists all functions and `script-doc.getTLScriptFunctionDocumentation` explains one - never assume a function or its parameters.
+</core_rules>
+
+<answer>
+The answer is JSON:
+- A number, a text or a truth value as itself, a date as an ISO 8601 text.
+- An object as `{"_tid": "...", "_type": "...", "_display": "..."}`. `_tid` identifies the object: pass it to other tools, or take the object into a new expression with `"<_tid>".objectResolveKey()`.
+- A list as an array, a dictionary as a JSON object. A dictionary key is written as text, so key by a text or a number: `toString(...)` of an object or enumeration value.
+- A list of more than 50 entries comes back as `{"items": [the first 50], "total": n}`, followed by a note that it was cut. Never treat `items` as the whole list.
+</answer>
+
+<more_than_50>
+- First ask whether the question needs the rows at all: a count is `.size()`, a sum `.sum()`, a distribution `.groupBy(...)`, the top entries `.sort(...)` with `.subList(0, n)`.
+- Otherwise narrow the expression with a stricter `filter`.
+- To read a long list completely, sort it by a stable key and fetch it page by page with `subList(start, stop)` - counted from 0, `stop` excluded: `.subList(0, 50)`, `.subList(50, 100)`, and so on until `total` is reached.
+</more_than_50>
+
+<rights>
+- The expression runs with the rights of the user you work for. `all(...)`, references and `referers` deliver only the objects the user may discover, and the answer leaves out every object the user may not read - so a page can have fewer entries than asked for.
+- A count, a sum or a label (`toString($x)`) is a plain value and is not filtered afterwards. It covers every object the user may discover, which includes objects the user may discover but not read. To count or label only what the user may read, filter first: `.filter(x -> $x.canRead())`.
+- `filterSecurity(...)` removes only objects the user may not discover. In a query the sources already did that, so it changes nothing here; it does not restrict to readable objects.
+- Never present a label computed in an expression as proof that the user may open that object.
+</rights>
+
+<examples>
+How many objects have a given state:
+```tlscript
+all(`my.module:MyType`).filter(x -> $x.canRead() && $x.get(`my.module:MyType#state`) == `my.module:State#OPEN`).size()
+```
+
+The five objects with the largest amount:
+```tlscript
+all(`my.module:MyType`).sort((x -> $x.get(`my.module:MyType#amount`)).comparator().desc()).subList(0, 5)
+```
+
+How many objects there are of each state:
+```tlscript
+all(`my.module:MyType`).filter(x -> $x.canRead()).groupBy(x -> toString($x.get(`my.module:MyType#state`)), g -> $g.size())
+```
+
+Several figures in one answer:
+```tlscript
+{ readable = all(`my.module:MyType`).filter(x -> $x.canRead()); {"count": $readable.size(), "sum": $readable.map(x -> $x.get(`my.module:MyType#amount`)).sum()} }
+```
+
+The second page of a long list:
+```tlscript
+all(`my.module:MyType`).sort((x -> $x.get(`my.module:MyType#name`)).comparator()).subList(50, 100)
+```
+</examples>
+]]></content>
+						<tools>
+							<tool name="model-query.query"/>
+							<tool name="model-browser.outlineModel"/>
+							<tool name="model-search.searchModel"/>
+							<tool name="script-doc.getTLScriptFunctionDocumentation"/>
+							<tool name="script-doc.listTLScriptFunctions"/>
+						</tools>
+						</skill>
 					<skill name="TL_modelExploration"
 						description="Load when you need to inspect the application model or read instances yourself - it carries the model browser, model search and instance tools. Covers exploration strategy, annotation discovery, framework type assessment, and output formatting."
 					>

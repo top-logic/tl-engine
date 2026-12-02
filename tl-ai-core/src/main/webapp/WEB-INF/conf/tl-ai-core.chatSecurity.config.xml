@@ -48,6 +48,10 @@
 	A memory decides through its own owner, not through its session: the session reference is
 	optional, and a memory outlives the conversation it came out of.
 
+	Who or what started a run (tl.ai.execution:AgentExecution#initiator) is written by nobody but an
+	administrator: the recording writes it in a system context when the run starts, and the record
+	must not be changed afterwards by the owner of the session or by a run of the account.
+
 	Administrators and code in a system context bypass the check above all of this
 	(SecurityConfigurationService.isAllowedBypass); nothing here grants them anything.
 
@@ -182,6 +186,14 @@
 							</any-of>
 						</access-parent>
 					</class>
+					<!--
+						A Write grant naming no role: who or what started a run is written once, by the
+						recording in a system context. Neither the owner of the session nor a run of the
+						account changes it.
+					-->
+					<part name="tl.ai.execution:AgentExecution#initiator">
+						<grant operation="Write"/>
+					</part>
 				</security-config>
 			</instance>
 		</config>

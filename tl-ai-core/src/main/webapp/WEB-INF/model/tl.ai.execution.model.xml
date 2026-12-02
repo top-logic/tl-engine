@@ -565,7 +565,8 @@
 
 						The value stays the string, which a script filters on. A table and a form show
 						it with the kind in the language of the reader (RunInitiatorLabelProvider), for
-						example "Geplante Aufgabe: DailyEventBriefing". Display only: nobody edits it.
+						example "Geplante Aufgabe: DailyEventBriefing". Display only: the model rights
+						let nobody but an administrator write it (tl-ai-core.chatSecurity.config.xml).
 					-->
 					<property name="initiator"
 						type="tl.core:String"

@@ -18,6 +18,8 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -78,7 +80,7 @@ public class TestAgentAccountEndpointAccess extends BasicTestCase {
 		AccessTokens.Created created;
 		try (Transaction tx = kb().beginTransaction()) {
 			created = AccessTokens.create(PersonManager.getManager().getRoot(), "endpoint", null,
-				List.of(AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION), null);
+				List.of(AgentEndpointPermissions.permissionName(ToolGroups.DATA_READ)), null);
 			created.token().setOwner(_agent);
 			tx.commit();
 		}
@@ -155,6 +157,7 @@ public class TestAgentAccountEndpointAccess extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestAgentAccountEndpointAccess.class),
 				ModelService.Module.INSTANCE,
+				AiToolAccessService.Module.INSTANCE,
 				AccessTokenPermissions.Module.INSTANCE));
 	}
 

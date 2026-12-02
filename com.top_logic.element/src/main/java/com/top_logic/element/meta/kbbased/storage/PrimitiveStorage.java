@@ -125,7 +125,8 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	}
 
 	/**
-	 * The error for a new property that would store its values in a system column.
+	 * The error for a new property that would store its values in a system column. The new property
+	 * overrides no part: for an override, see {@link #systemColumnError(TLStructuredTypePart)}.
 	 *
 	 * <p>
 	 * A property uses the storage of its {@link TLStorage} annotation. Without such an annotation,
@@ -164,8 +165,12 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	@FrameworkInternal
 	public static ResKey systemColumnError(TLStructuredType owner, String propertyName, TLType valueType,
 			boolean multiple, TLStorage storage) {
-		PolymorphicConfiguration<?> storageConfig = storage != null ? storage.getImplementation()
-			: StorageImplementationFactory.defaultPropertyStorage(valueType, multiple, () -> false);
+		return systemColumnError(owner, propertyName, storage != null ? storage.getImplementation()
+			: StorageImplementationFactory.defaultPropertyStorage(valueType, multiple, () -> false));
+	}
+
+	private static ResKey systemColumnError(TLStructuredType owner, String propertyName,
+			PolymorphicConfiguration<?> storageConfig) {
 		if (!(storageConfig instanceof Config<?> primitiveStorage) || primitiveStorage.getStorageAttribute() != null) {
 			return null;
 		}
@@ -190,14 +195,17 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	 * The check reads the storage configuration and does not create the storage: during a model
 	 * upgrade, the storage of a property can refer to parts that the upgrade creates later. The
 	 * check follows the storage selection of
-	 * {@link StorageImplementationFactory#createStorageImplementation(TLStructuredTypePart)}: an
-	 * override uses the storage of the part that it overrides, and an abstract property has no
-	 * storage.
+	 * {@link StorageImplementationFactory#createStorageImplementation(TLStructuredTypePart)} in the
+	 * same order: an abstract property has no storage. Else the {@link TLStorage} annotation of the
+	 * property decides. An override without such an annotation uses the storage of the part that it
+	 * overrides, see {@link StorageImplementationFactory#storageTemplate(TLStructuredTypePart)}. An
+	 * override that overrides only abstract parts has no such part: it uses the storage of its value
+	 * type, as a property that is no override.
 	 * </p>
 	 *
 	 * <p>
-	 * This check serves the model upgrade and the model load of the engine. An application must not
-	 * use it.
+	 * This check serves the model upgrade, the model load and the model editors of the engine. An
+	 * application must not use it.
 	 * </p>
 	 *
 	 * @return The error that names the column, or <code>null</code> if the given part does not
@@ -205,11 +213,28 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	 */
 	@FrameworkInternal
 	public static ResKey systemColumnError(TLStructuredTypePart part) {
-		if (!(part instanceof TLProperty) || part.isOverride() || part.isAbstract()) {
+		if (!(part instanceof TLProperty) || part.isAbstract()) {
 			return null;
 		}
-		return systemColumnError(part.getOwner(), part.getName(), part.getType(), part.isMultiple(),
-			part.getAnnotation(TLStorage.class));
+		return systemColumnError(part.getOwner(), part.getName(), storageConfig(part));
+	}
+
+	/**
+	 * The configuration of the storage that
+	 * {@link StorageImplementationFactory#createStorageImplementation(TLStructuredTypePart)} creates
+	 * for the given property that is not abstract.
+	 */
+	private static PolymorphicConfiguration<?> storageConfig(TLStructuredTypePart property) {
+		TLStorage storage = property.getAnnotation(TLStorage.class);
+		if (storage != null) {
+			return storage.getImplementation();
+		}
+		TLStructuredTypePart template = StorageImplementationFactory.storageTemplate(property);
+		if (template != null) {
+			return storageConfig(template);
+		}
+		return StorageImplementationFactory.defaultPropertyStorage(property.getType(), property.isMultiple(),
+			() -> false);
 	}
 
 	/**

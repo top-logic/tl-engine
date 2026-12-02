@@ -135,6 +135,39 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 	}
 
 	/**
+	 * An override that overrides only an abstract property has no storage to copy: it stores its
+	 * values in the column of its name, as a property that is no override. A model upgrade refuses
+	 * it.
+	 */
+	public void testUpgradeRefusesOverrideOfAbstractProperty() {
+		TLClass specialization = abstractPropertyAndSpecialization(STRING);
+		try (Transaction tx = beginTX()) {
+			applyCreateProperty(specialization, override(SYSTEM_COLUMN, STRING));
+			fail("A model upgrade must refuse an override of the abstract property '" + SYSTEM_COLUMN + "'.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_SYSTEM_COLUMN_NAME__COLUMN.fill(SYSTEM_COLUMN), ex.getErrorKey());
+		}
+	}
+
+	/**
+	 * The {@link TLStorage} annotation of an override decides before the storage of its value type.
+	 * The value type {@value #I18N_STRING} has a storage of its own, but a primitive storage without
+	 * a storage attribute uses the column of the name.
+	 */
+	public void testUpgradeRefusesOverrideWithPrimitiveStorage() {
+		TLClass specialization = abstractPropertyAndSpecialization(I18N_STRING);
+		AttributeConfig override = override(SYSTEM_COLUMN, I18N_STRING);
+		override.getAnnotations().add(primitiveStorage(null));
+		try (Transaction tx = beginTX()) {
+			applyCreateProperty(specialization, override);
+			fail("A model upgrade must refuse an override with a primitive storage in the system column '"
+				+ SYSTEM_COLUMN + "'.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_SYSTEM_COLUMN_NAME__COLUMN.fill(SYSTEM_COLUMN), ex.getErrorKey());
+		}
+	}
+
+	/**
 	 * A property that stored its values in a system column before the upgrade does not stop the
 	 * upgrade: the model load only reports it.
 	 */
@@ -177,7 +210,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 	public void testUpgradeAcceptsExplicitStorageAttribute() {
 		try (Transaction tx = beginTX()) {
 			AttributeConfig property = newProperty(SYSTEM_COLUMN, STRING);
-			property.getAnnotations().add(explicitStorage(SYSTEM_COLUMN));
+			property.getAnnotations().add(primitiveStorage(SYSTEM_COLUMN));
 			applyCreateProperty(_type, property);
 			assertNotNull(_type.getPart(SYSTEM_COLUMN));
 		}
@@ -265,7 +298,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 	public void testClassicEditorRefusesSystemColumnProperty() {
 		assertEquals(1, editorErrors(SYSTEM_COLUMN).size());
 		assertEquals(List.of(), editorErrors("createdAt"));
-		assertEquals(List.of(), editorErrors(SYSTEM_COLUMN, explicitStorage(SYSTEM_COLUMN)));
+		assertEquals(List.of(), editorErrors(SYSTEM_COLUMN, primitiveStorage(SYSTEM_COLUMN)));
 	}
 
 	private List<String> editorErrors(String name, TLStorage... annotations) {
@@ -283,6 +316,27 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 		BufferingProtocol log = new BufferingProtocol();
 		new ConstraintChecker().check(log, editModel);
 		return log.getErrors();
+	}
+
+	/**
+	 * Makes the test type abstract with the abstract property {@link #SYSTEM_COLUMN}, and creates a
+	 * specialization of it.
+	 */
+	private TLClass abstractPropertyAndSpecialization(String typeSpec) {
+		try (Transaction tx = beginTX()) {
+			_type.setAbstract(true);
+			TLModelUtil.addProperty(_type, SYSTEM_COLUMN, TLModelUtil.findType(typeSpec)).setAbstract(true);
+			TLClass specialization = TLModelUtil.addClass(_module, "Specialization");
+			specialization.getGeneralizations().add(_type);
+			tx.commit();
+			return specialization;
+		}
+	}
+
+	private static AttributeConfig override(String name, String typeSpec) {
+		AttributeConfig override = newProperty(name, typeSpec);
+		override.setOverride(true);
+		return override;
 	}
 
 	private static AttributeConfig newProperty(String name, String typeSpec) {
@@ -324,9 +378,13 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 		return annotation;
 	}
 
-	private static TLStorage explicitStorage(String column) {
+	/**
+	 * A primitive storage in the given column, or in the column of the name of the property for
+	 * <code>null</code>.
+	 */
+	private static TLStorage primitiveStorage(String storageAttribute) {
 		PrimitiveStorage.Config<?> storage = TypedConfiguration.newConfigItem(PrimitiveStorage.Config.class);
-		storage.setStorageAttribute(column);
+		storage.setStorageAttribute(storageAttribute);
 		TLStorage annotation = TypedConfiguration.newConfigItem(TLStorage.class);
 		annotation.setImplementation(storage);
 		return annotation;

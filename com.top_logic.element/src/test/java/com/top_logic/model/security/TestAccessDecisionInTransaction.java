@@ -5,6 +5,7 @@
 package com.top_logic.model.security;
 
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -24,7 +25,10 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.BoundObject;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -35,7 +39,8 @@ import com.top_logic.util.model.ModelService;
  * its owner. A {@code Linked} object has the {@code Covered} object it references as access
  * parent; a {@code ChildOfCovered} object has the {@code Covered} object holding it as role
  * parent. Moving such an object to another {@code Covered} object in a transaction changes the
- * decision of {@link ModelAccessRights} only when the transaction commits.
+ * decision only when the transaction commits, for {@link ModelAccessRights} as well as for a role
+ * check of the {@link AccessManager}.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -48,6 +53,8 @@ public class TestAccessDecisionInTransaction extends BasicTestCase {
 	private static final String LINKED = MODULE + ":Linked";
 
 	private static final String CHILD_OF_COVERED = MODULE + ":ChildOfCovered";
+
+	private static final String ROLE_READER = MODULE + ".Reader";
 
 	private static final String OWNER = "owner";
 
@@ -163,6 +170,19 @@ public class TestAccessDecisionInTransaction extends BasicTestCase {
 		assertTrue("A committed role parent counts.", readAllowed(_child));
 	}
 
+	public void testRoleCheckSeesCommittedRoleParent() {
+		assertFalse(hasReaderRole(_child));
+
+		try (Transaction tx = begin()) {
+			_foreign.tUpdateByName(CHILDREN, List.of());
+			_owned.tUpdateByName(CHILDREN, List.of(_child));
+			assertFalse("A role check does not navigate a role parent set in the running transaction.",
+				hasReaderRole(_child));
+			tx.commit();
+		}
+		assertTrue("A role check navigates a committed role parent.", hasReaderRole(_child));
+	}
+
 	public void testRolledBackChangeNeverCounts() {
 		try (Transaction tx = begin()) {
 			_linked.tUpdateByName(TARGET, _owned);
@@ -184,6 +204,11 @@ public class TestAccessDecisionInTransaction extends BasicTestCase {
 
 	private boolean readAllowed(TLObject object) {
 		return ModelAccessRights.getInstance().isAllowed(_person, object, SimpleBoundCommandGroup.READ);
+	}
+
+	private boolean hasReaderRole(TLObject object) {
+		return AccessManager.getInstance().hasRole(_person, (BoundObject) object,
+			Set.of(BoundedRole.getRoleByName(ROLE_READER)));
 	}
 
 	private static TLObject create(String qualifiedTypeName) {

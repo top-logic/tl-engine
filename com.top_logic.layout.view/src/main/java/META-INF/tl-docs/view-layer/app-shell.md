@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), and the state marks for transitions.
 order: 80
 ---
 
@@ -208,6 +208,24 @@ The dialog shows
 Everything comes from the version data the build writes into the application, `/license/version.json`, read once by `Version.getApplicationVersion()`. The build takes it from the project model (`pom.xml`) of the application and of each of its dependencies: `<name>` (the artifact ID where there is none), `<version>`, `<description>`, `<url>`, `<organization>` with its `<name>` and `<url>` (the reversed group ID where there is none), and `<licenses>` with the `<name>` and `<url>` of each license. An application that wants a meaningful dialog fills in these elements of its own `pom.xml`. An application built without version data shows a message saying so instead of name and version, and lists no libraries.
 
 `ApplicationInfo` and `LibraryTable` (package `com.top_logic.layout.view.version`) are elements of their own, written as `<child class="..."/>`, so that an application can show the same information on a page of its own.
+
+## The application help: `help` and the help window
+
+The app bar of the shell carries a help button (`<view-ref id="help" view="help-button.view.xml"/>`, icon `bi-question-circle`, also shown in the title bar of a dialog naming a help page) that opens the help of the application in a window of its own (`app-help.view.xml`): a tree of the chapters and pages beside the selected page, a search narrowing the tree to the pages containing every word typed, and a Back command. It opens on the page the most deeply nested displayed view - or the topmost open dialog - names with its attribute `help`, else on the start page; pressed while the help window is open, it moves that window to the page of the current display, which the user leaves again with Back or the back button of the browser. Writing the pages, attaching them to views, which view decides, moving or removing the button and the translation of the help are described in [the application help](doc:view-layer/application-help).
+
+How it is wired, for an application that offers the same for something else:
+
+- The view **anchors** the name of the page at its control (`ReactControl.anchorValue(key, value)`, the key `ViewElement.HELP_KEY`). Any element may anchor a value under a key of its own this way.
+- The window **looks up** the anchored value of its display: `SSEUpdateQueue.displayedValue(key)` walks the visible tree (`VisibleTree.lookup`) - the same walk that composes the URL of the window from its routing participants - and picks the most deeply nested value, the topmost dialog with a value first. A script asks the window it works for with `windowDisplayedValue("help")`.
+- The button is an `<open-window>` whose `<channel-values>` compute the page in the window the button is pressed in, and write it into the channel `doc` of the help window, see [the values of a window](doc:view-layer/channels):
+
+```xml
+<open-window view="app-help.view.xml" singleton-key="app-help">
+	<channel-values>
+		<channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/>
+	</channel-values>
+</open-window>
+```
 
 ## Login, anonymous sessions and the login view
 

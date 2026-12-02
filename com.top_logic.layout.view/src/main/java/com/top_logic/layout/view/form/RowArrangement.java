@@ -106,6 +106,22 @@ public interface RowArrangement {
 	}
 
 	/**
+	 * Lets the rows of the source {@link #createSource(List, RowSetEditSession, List) created} last
+	 * for a running edit session of a table that edits its rows itself (see {@link RowByRowEdit})
+	 * tell the given display when the model or the inputs changed what they are computed from.
+	 *
+	 * <p>
+	 * Called in addition to {@link #followSession(Display)}. Such a session runs for as long as the
+	 * table is displayed, so its rows follow the model and the inputs like those of a table that is
+	 * not edited: the display reads them anew in a new session, once no row holds unsaved changes.
+	 * {@link Display#rowsReplaced()} tells that the rows computed now may differ from the edited
+	 * ones; the rows of the source stay the edited ones. The observation takes effect while the
+	 * arrangement is {@link #attach(ModelScope) attached}.
+	 * </p>
+	 */
+	void followModel(Display display);
+
+	/**
 	 * The {@link Row#key() keys} of the rows to expand, from the top down, so that the row of the
 	 * given row object is displayed.
 	 *

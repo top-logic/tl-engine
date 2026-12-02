@@ -8,6 +8,7 @@ package com.top_logic.service.openapi.client.registry.impl;
 import java.util.Arrays;
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.model.TLType;
@@ -71,7 +72,7 @@ public class RPCMethod extends GenericMethodWithSecurity {
 		} catch (Exception ex) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_REQUEST_FAILED__METHOD_ARGS_MESSAGE.fill(getName(), Arrays.asList(arguments),
-					ex.getMessage()),
+					ExceptionUtil.reasonKey(ex)),
 				ex);
 		}
 	}

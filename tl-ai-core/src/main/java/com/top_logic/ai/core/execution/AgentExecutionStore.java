@@ -412,10 +412,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * </p>
 	 *
 	 * <p>
-	 * A request of a run that is still {@link ExecutionStatus#RUNNING} is left alone: in a cluster
-	 * the run can wait on another node, where its person can answer it. The requests of a run that a
-	 * previous process left running end with that run
-	 * ({@link #failOrphanedRunningExecutions(Date)}).
+	 * A request of a run that is still {@link ExecutionStatus#RUNNING} is left to the sweep of the
+	 * runs ({@link #failOrphanedRunningExecutions(Date)}), which ends it together with its run, so
+	 * that a request and its run end in one rule. That sweep has the single-node assumption: in a
+	 * cluster it also ends the runs that another node serves, and their requests with them.
 	 * </p>
 	 *
 	 * @return How many requests were cancelled, {@code 0} also when the sweep itself failed.

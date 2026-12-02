@@ -1533,11 +1533,12 @@ export class ChatStore {
         })
       })
       on('interaction_resolved', (e) => {
-        // A stored request addressed to this account stopped waiting: it was answered in any
-        // channel (this window, another window, another node), it timed out, or its wait was
-        // cancelled. Every window of the account gets this frame, also the window of the run,
-        // which hears the same news as `approval_resolved` from the run itself. Both message
-        // kinds are addressed by the same id, so the first one takes the card away.
+        // A stored request addressed to this account stopped waiting: it was answered (in this
+        // window or in another channel), it timed out, or its wait was cancelled. Each window of
+        // the account on the node where that happened gets this frame, also the window of the run;
+        // a window on another node shows the card until its next `run_state`. The window of the
+        // run also hears the news as `approval_resolved` from the run itself. Both message kinds
+        // are addressed by the same id, so the first one takes the card away.
         const data = frameData<{ requestId?: string; outcome?: string }>(e.data, {})
         if (!data.requestId) return
         const outcome = approvalOutcome(data.outcome)

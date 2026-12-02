@@ -215,6 +215,9 @@ public class AskUserTool {
 			}
 			return answered(interactionId, question, type, response, request.getOwnWords());
 		} catch (TimeoutException e) {
+			// The wait ends here, before the stored request is read: what follows is the run's own
+			// record of the end of its wait.
+			store.discardRequest(request.getId());
 			// The stored request is the one truth: a reply that it took just before the deadline
 			// counts, also when it reaches this wait only now. The stored reply is the text the model
 			// is told, with the own words of a choice in it.

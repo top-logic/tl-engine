@@ -337,11 +337,19 @@ every display of it masks. Only a computation on behalf of the system gets the s
 unsecured TL-Script evaluation, which sets this mode for its duration
 (`DiscoverRight.computeForUser`).
 
+Not masked: the full-text index is the same for every user. It holds the text of a formatted text
+with the label of each object link (`StructuredText.generateFullText`), so a full-text search can
+find a text by the label of a link that the user sees only as the placeholder. A cell of a table
+of the classic UI shows the text of a formatted text with the label of each object link
+(`HTMLTextExtractor`). `htmlSource()` and the JSON form of a formatted text
+(`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored source. When a
+view, for example with the view element `<html>`, or a REST service gives this source to a
+reader, its configuration is responsible for the links in it.
+
 Not yet covered: an object link that a save without an editor brings into a text, for example
-through a tool of an agent run or a REST service that writes a formatted text, the link to an
+through a tool of an agent run or a REST service that writes a formatted text, and the link to an
 object that the user may discover, but not read, in the display of the React UI, which offers and
-follows it, the full-text index and the tables of the classic UI (#30543), and the view element
-`<html>` and the REST services that give a formatted text that a script computes (#30544).
+follows it.
 
 ### R12 - secured and unsecured script kinds
 

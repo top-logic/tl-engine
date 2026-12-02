@@ -201,6 +201,8 @@
 						<columns>
 							<column attribute="name"/>
 							<column attribute="locked"/>
+							<!-- Marks an account that no person signs in to: the account of an agent. -->
+							<column attribute="agentAccount"/>
 							<computed-column name="lastLogin"
 								inputs="lastLogins"
 								type="tl.core:DateTime"
@@ -251,6 +253,8 @@
 							<field attribute="admin"/>
 							<field attribute="restrictedUser"/>
 							<field attribute="locked"/>
+							<field attribute="agentAccount"/>
+							<field attribute="responsiblePerson"/>
 							<field attribute="mfaRequirement"/>
 							<value-input
 								readonly="true"

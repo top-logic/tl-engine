@@ -43,6 +43,16 @@
 							fullQualifiedName="tl.accounts:Person#locked"
 							type="tl.core:Boolean"
 						/>
+						<field
+							attribute="agentAccount"
+							fullQualifiedName="tl.accounts:Person#agentAccount"
+							type="tl.core:Boolean"
+						/>
+						<field
+							attribute="responsiblePerson"
+							fullQualifiedName="tl.accounts:Person#responsiblePerson"
+							type="tl.accounts:Person"
+						/>
 						<field class="com.top_logic.element.layout.formeditor.implementation.additional.GroupsField"
 							attribute="groups"
 							fullQualifiedName="tl.accounts:Person#groups"

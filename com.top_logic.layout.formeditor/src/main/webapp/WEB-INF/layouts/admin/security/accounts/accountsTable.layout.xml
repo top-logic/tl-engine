@@ -5,7 +5,7 @@
 	template="com.top_logic/table.template.xml"
 >
 	<arguments
-		defaultColumns="name,firstname,ID_c5acf4ed_9e63_49d8_a1db_832698711c4a,accountLocked"
+		defaultColumns="name,firstname,ID_c5acf4ed_9e63_49d8_a1db_832698711c4a,accountLocked,agentAccount"
 		size="300px"
 		type="Contacts:PersonContact"
 	>
@@ -40,6 +40,13 @@
 				columnType="tl.core:Boolean"
 			>
 				<columnLabel key="model.tl.accounts.Person.locked"/>
+			</configurationProvider>
+			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
+				accessor="contact -> $contact.get(`Contacts:PersonContact#account`).get(`tl.accounts:Person#agentAccount`)"
+				columnId="agentAccount"
+				columnType="tl.core:Boolean"
+			>
+				<columnLabel key="model.tl.accounts.Person.agentAccount"/>
 			</configurationProvider>
 			<configurationProvider class="com.top_logic.layout.table.model.AllVisibleColumnsProvider"
 				columns="account"

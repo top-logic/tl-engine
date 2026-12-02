@@ -184,6 +184,13 @@
 					<label key="model.tl.accounts.Person.locked"/>
 					<value>$row.get(`Contacts:PersonContact#account`).get(`tl.accounts:Person#locked`)</value>
 				</computed-column>
+				<!-- Marks a login that no person signs in to: the account of an agent. -->
+				<computed-column name="agentAccount"
+					type="tl.core:Boolean"
+				>
+					<label key="model.tl.accounts.Person.agentAccount"/>
+					<value>$row.get(`Contacts:PersonContact#account`).get(`tl.accounts:Person#agentAccount`)</value>
+				</computed-column>
 			</columns>
 			<rows>all(`Contacts:PersonContact`)</rows>
 			<export download-name="#('People'@en, 'Personen'@de)">
@@ -248,6 +255,8 @@
 					<field attribute="admin"/>
 					<field attribute="restrictedUser"/>
 					<field attribute="locked"/>
+					<field attribute="agentAccount"/>
+					<field attribute="responsiblePerson"/>
 					<field attribute="mfaRequirement"/>
 					<value-input
 						readonly="true"

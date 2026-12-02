@@ -28,6 +28,7 @@ import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.WaitingRun;
 import com.top_logic.ai.core.execution.model.AgentExecution;
@@ -121,6 +122,31 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 		assertEquals(List.of(), WaitingRun.rowsOf(execution));
 	}
 
+	/**
+	 * A reply that is stored before the deadline of the question, but reaches the waiting question only
+	 * after it, is what {@code askUser} returns: the stored request and the run tell the same.
+	 *
+	 * <p>
+	 * The test thread stores the reply through the store, as a reply on another node is stored, and
+	 * does not give it to the wait of this node. The question is asked without a run around it, so no
+	 * observer of a run reads the stored reply either.
+	 * </p>
+	 */
+	public void testAReplyStoredBeforeTheDeadlineIsUsed() throws Exception {
+		AgentExecution execution = executionOf(anna);
+		CompletableFuture<String> asked = startAsking(execution, new UserInteractionStore(), "text", null, false);
+		String requestId = awaitRow(execution).getRequestId();
+
+		assertTrue("The pending question must take the reply.",
+			AgentExecutionStore.getInstance().answerInteraction(requestId, anna, type -> "Every month."));
+		assertFalse("Precondition: the stored reply has not reached the wait.", asked.isDone());
+
+		assertEquals("Every month.", answerOf(asked));
+		InteractionRequest row = WaitingRun.rowById(requestId);
+		assertEquals(InteractionState.RESOLVED.name(), row.getState().getName());
+		assertEquals("Every month.", row.getResolution());
+	}
+
 	/** A recorded run in a conversation of the given owner. */
 	private static AgentExecution executionOf(Person owner) {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
@@ -135,6 +161,15 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 	 */
 	private static String ask(AgentExecution execution, UserInteractionStore store, String type, String options,
 			boolean multiSelect) throws Exception {
+		return answerOf(startAsking(execution, store, type, options, multiSelect));
+	}
+
+	/**
+	 * Asks as {@link #ask(AgentExecution, UserInteractionStore, String, String, boolean)} does,
+	 * without waiting for the answer.
+	 */
+	private static CompletableFuture<String> startAsking(AgentExecution execution, UserInteractionStore store,
+			String type, String options, boolean multiSelect) {
 		ToolContext context = new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE);
 		context.executionHandle().set(execution);
 		AskUserTool tool = new AskUserTool(() -> WAIT);
@@ -153,7 +188,25 @@ public class TestAskUserStoredRequest extends BasicTestCase {
 		}, "TestAskUserStoredRequest-agent");
 		asking.setDaemon(true);
 		asking.start();
-		return answer.get(WAIT.toMillis() + TimeUnit.SECONDS.toMillis(20), TimeUnit.MILLISECONDS);
+		return answer;
+	}
+
+	/** What the model is told, once the question ended. */
+	private static String answerOf(CompletableFuture<String> asked) throws Exception {
+		return asked.get(WAIT.toMillis() + TimeUnit.SECONDS.toMillis(20), TimeUnit.MILLISECONDS);
+	}
+
+	/** The one stored request of the given run, once it is stored. */
+	private static InteractionRequest awaitRow(AgentExecution execution) throws InterruptedException {
+		long deadline = System.currentTimeMillis() + WAIT.toMillis();
+		while (System.currentTimeMillis() < deadline) {
+			List<InteractionRequest> rows = WaitingRun.rowsOf(execution);
+			if (!rows.isEmpty()) {
+				return rows.get(0);
+			}
+			Thread.sleep(20);
+		}
+		throw new AssertionError("The question was never stored.");
 	}
 
 	/** The suite, on a knowledge base with persons and the execution store. */

@@ -88,6 +88,33 @@ public final class InteractionRecorder {
 	}
 
 	/**
+	 * Ends the wait for a stored interaction at its deadline, unless an answer was stored first.
+	 *
+	 * <p>
+	 * The stored request is the one truth: see
+	 * {@link AgentExecutionStore#timeOutInteraction(String)}. A failure is logged, and the wait then
+	 * counts as timed out.
+	 * </p>
+	 *
+	 * @param requestId
+	 *        The handle returned by {@link #begin}; <code>null</code> when nothing was stored.
+	 * @return The resolution of the answer that was stored before the deadline, which the run acts
+	 *         on; <code>null</code> when the interaction is timed out.
+	 */
+	public static String timeOut(String requestId) {
+		if (requestId == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		try {
+			return AgentExecutionStore.getInstance().timeOutInteraction(requestId);
+		} catch (RuntimeException ex) {
+			Logger.warn("Failed to time out interaction request " + requestId + ": "
+				+ ex.getMessage(), ex, InteractionRecorder.class);
+			return null;
+		}
+	}
+
+	/**
 	 * Records the end of the wait for a stored interaction, located by the {@code requestId} handle
 	 * returned from {@link #begin}. No-op for a <code>null</code> handle.
 	 *

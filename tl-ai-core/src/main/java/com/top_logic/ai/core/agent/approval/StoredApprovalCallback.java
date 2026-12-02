@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.top_logic.ai.core.agent.RunCancellationBinding;
+import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.FrameworkInternal;
 
@@ -24,6 +25,12 @@ import com.top_logic.basic.annotation.FrameworkInternal;
  * The wait is registered in {@link #open(ApprovalRequest)}, which the agent loop calls before it
  * stores and announces the request, so an answer that comes the moment the request is shown finds
  * the run waiting (#944). Stopping the asking run ends the wait.
+ * </p>
+ *
+ * <p>
+ * At the deadline of the request the stored request decides: an answer that it took before counts,
+ * also when it reaches the wait only after the deadline. Else the request is timed out, and a later
+ * answer is refused.
  * </p>
  */
 @FrameworkInternal
@@ -89,6 +96,14 @@ public class StoredApprovalCallback implements ApprovalCallback {
 				+ "': " + response, StoredApprovalCallback.class);
 			return result(response);
 		} catch (TimeoutException e) {
+			// The stored request is the one truth: an answer that it took just before the deadline
+			// counts, also when it reaches this wait only now.
+			String stored = InteractionRecorder.timeOut(request.approvalRequestId());
+			if (stored != null) {
+				Logger.info("Approval for '" + request.toolName() + "' was answered before its deadline: "
+					+ stored, StoredApprovalCallback.class);
+				return result(stored);
+			}
 			Logger.warn("Approval timed out for tool '" + request.toolName() + "'.",
 				StoredApprovalCallback.class);
 			return new ApprovalResult.TimedOut();

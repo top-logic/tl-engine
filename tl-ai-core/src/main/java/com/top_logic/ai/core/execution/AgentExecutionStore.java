@@ -1783,6 +1783,56 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
+	 * Ends the wait for a request at its deadline, with the same compare and set as an answer.
+	 *
+	 * <p>
+	 * Internal to the engine: the run calls it when its wait ends at the deadline. The stored request
+	 * is the one truth. A pending request is timed out now, and nobody can answer it any more. A
+	 * request that took an answer before keeps it, and the run acts on that answer, as if it had
+	 * reached the wait in time: the answer can be stored a moment before the deadline and reach the
+	 * wait after it, for example from another node.
+	 * </p>
+	 *
+	 * @param requestId
+	 *        The id of the request.
+	 * @return The resolution of the answer that the request took before the deadline;
+	 *         <code>null</code> when the request is timed out now, or no answer is stored for it.
+	 */
+	@FrameworkInternal
+	public String timeOutInteraction(String requestId) {
+		if (requestId == null) {
+			return null;
+		}
+		TimeOut timeOut = write(() -> {
+			InteractionRequest request = findInteractionByRequestId(requestId);
+			if (request == null) {
+				return new TimeOut(null, null);
+			}
+			if (isPending(request)) {
+				return new TimeOut(endWait(request, InteractionState.TIMED_OUT, null), null);
+			}
+			if (interactionStateClassifier(InteractionState.RESOLVED).equals(request.getState())) {
+				return new TimeOut(null, request.getResolution());
+			}
+			return new TimeOut(null, null);
+		});
+		notifyInteractionResolved(timeOut.timedOut());
+		return timeOut.answer();
+	}
+
+	/**
+	 * What {@link #timeOutInteraction(String)} found on the writer thread.
+	 *
+	 * @param timedOut
+	 *        The request that is timed out now, or <code>null</code>.
+	 * @param answer
+	 *        The resolution of the answer the request took before, or <code>null</code>.
+	 */
+	private record TimeOut(Resolved timedOut, String answer) {
+		// Plain data.
+	}
+
+	/**
 	 * Stores the answer of a person to a request, if the request takes it.
 	 *
 	 * <p>

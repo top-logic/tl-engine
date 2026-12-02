@@ -62,7 +62,8 @@ import com.top_logic.model.TLObject;
  * <p>
  * The test thread plays the person: it waits for the run to ask, answers, and reads what the run did.
  * The run is recorded through {@link AgentRunner}, so it has an execution, a cancel observer and the
- * rows of its requests, as a run of every entry point has.
+ * rows of its requests, as a run of every entry point has. A test that must exclude the observer
+ * starts the run on an execution of its own ({@link #startUnobserved(AgentExecution, ApprovalCallback)}).
  * </p>
  */
 public final class WaitingRun implements AutoCloseable {
@@ -85,7 +86,8 @@ public final class WaitingRun implements AutoCloseable {
 
 	private final Thread _thread;
 
-	private WaitingRun(AgentSession session, ApprovalCallback approval, AgentEventListener listener) {
+	private WaitingRun(AgentSession session, AgentExecution execution, ApprovalCallback approval,
+			AgentEventListener listener) {
 		_model = new ScriptedModel(Script.of(List.of(
 			Reply.of(List.<ContentPart> of(new ToolCall("call-1", TOOL, "{\"amount\":500}"))),
 			Reply.of(List.<ContentPart> of(new TextContent("Done."))))));
@@ -110,8 +112,14 @@ public final class WaitingRun implements AutoCloseable {
 					Conversation conversation = new Conversation();
 					conversation.add(new UserMessage("u1", Instant.now(),
 						List.<ContentPart> of(new TextContent("Create the invoice."))));
-					_result.complete(AgentRunner.run(loop, "worker", conversation, context, recording,
-						new ConversationLog(), session, null));
+					if (execution == null) {
+						_result.complete(AgentRunner.run(loop, "worker", conversation, context, recording,
+							new ConversationLog(), session, null));
+					} else {
+						context.executionHandle().set(execution);
+						_result.complete(new AgentRunner.RecordedRun(null, null,
+							loop.run(conversation, context, recording), execution));
+					}
 				});
 			} catch (Throwable ex) {
 				_result.completeExceptionally(ex);
@@ -129,7 +137,24 @@ public final class WaitingRun implements AutoCloseable {
 	 *        Hears every event of the run on its thread; may be <code>null</code>.
 	 */
 	public static WaitingRun start(AgentSession session, ApprovalCallback approval, AgentEventListener listener) {
-		WaitingRun run = new WaitingRun(session, approval, listener);
+		WaitingRun run = new WaitingRun(session, null, approval, listener);
+		run._thread.start();
+		return run;
+	}
+
+	/**
+	 * Starts a run on the given recorded execution, without the recording of {@link AgentRunner}.
+	 *
+	 * <p>
+	 * The run has no observer: nothing reads its stored requests while it waits, so an answer that is
+	 * stored without the delivery to the wait of this node reaches the run only when its wait ends.
+	 * </p>
+	 *
+	 * @param approval
+	 *        What the run asks for its approval.
+	 */
+	public static WaitingRun startUnobserved(AgentExecution execution, ApprovalCallback approval) {
+		WaitingRun run = new WaitingRun(null, execution, approval, null);
 		run._thread.start();
 		return run;
 	}

@@ -212,28 +212,19 @@ public class AskUserTool {
 					+ "Instead, write your final answer acknowledging the cancellation and ask "
 					+ "the user how they would like to proceed (without using the askUser tool).";
 			}
-			String ownWords = request.getOwnWords();
-			String answer = answer(response, ownWords);
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.RESOLVED, answer);
-			// What the user answered is also the only thing that can agree to a memory being kept
-			// in this turn. Recorded here, where the question and the answer are both known, so
-			// that the remember tool asks a record built from what the user said rather than from
-			// what the model reports the user said. See MemoryConsent.
-			MemoryConsentBinding.recordAnswer(question, isBlank(ownWords) ? response
-				: isBlank(response) ? ownWords : response + "\n" + ownWords);
-			// An address the user wrote is given to this run, as one in the user's message is (URL
-			// provenance). The picked options of a choice are not the user's words but the model's.
-			if (!"choice".equals(type)) {
-				ReadingListBinding.givenAddressesIn(response);
-			}
-			ReadingListBinding.givenAddressesIn(ownWords);
-			return answer;
+			return answered(interactionId, question, type, response, request.getOwnWords());
 		} catch (TimeoutException e) {
-			Logger.warn("User interaction timed out (id: " + request.getId() + ")", AskUserTool.class);
 			UserInteractionStore.completeWait(request.getId(), "timeout", null);
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.TIMED_OUT, null);
+			// The stored request is the one truth: a reply that it took just before the deadline
+			// counts, also when it reaches this wait only now. The stored reply is the text the model
+			// is told, with the own words of a choice in it.
+			String stored = InteractionRecorder.timeOut(interactionId);
+			if (stored != null) {
+				Logger.info("User interaction " + request.getId() + " was answered before its deadline.",
+					AskUserTool.class);
+				return answered(interactionId, question, type, stored, null);
+			}
+			Logger.warn("User interaction timed out (id: " + request.getId() + ")", AskUserTool.class);
 			return timedOut(_timeout.get());
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -253,6 +244,35 @@ public class AskUserTool {
 		} finally {
 			cancelHook.close();
 		}
+	}
+
+	/**
+	 * Records the answer of the user and returns what the model is told.
+	 *
+	 * @param response
+	 *        The response the user sent: the picked labels of a choice, or the text of a text
+	 *        question.
+	 * @param ownWords
+	 *        What the user wrote in their own words for a choice question, or <code>null</code>.
+	 */
+	private static String answered(String interactionId, String question, String type, String response,
+			String ownWords) {
+		String answer = answer(response, ownWords);
+		InteractionRecorder.resolve(interactionId,
+			AgentExecutionStore.InteractionState.RESOLVED, answer);
+		// What the user answered is also the only thing that can agree to a memory being kept
+		// in this turn. Recorded here, where the question and the answer are both known, so
+		// that the remember tool asks a record built from what the user said rather than from
+		// what the model reports the user said. See MemoryConsent.
+		MemoryConsentBinding.recordAnswer(question, isBlank(ownWords) ? response
+			: isBlank(response) ? ownWords : response + "\n" + ownWords);
+		// An address the user wrote is given to this run, as one in the user's message is (URL
+		// provenance). The picked options of a choice are not the user's words but the model's.
+		if (!"choice".equals(type)) {
+			ReadingListBinding.givenAddressesIn(response);
+		}
+		ReadingListBinding.givenAddressesIn(ownWords);
+		return answer;
 	}
 
 	/**

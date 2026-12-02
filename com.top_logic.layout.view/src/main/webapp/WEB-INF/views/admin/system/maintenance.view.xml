@@ -11,7 +11,7 @@
 	MaintenanceModeAction directly. Each command rewrites the state channel, which re-renders the status.
 	A titled <panel> is used (not the chrome-less <full-page>) because the view carries toolbar commands.
 -->
-<view>
+<view help="admin/system/maintenance">
 	<channels>
 		<channel name="state"/>
 	</channels>

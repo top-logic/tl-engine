@@ -9,7 +9,7 @@
 
 	Ids for overlays: the panel "list-panel" and the table "table".
 -->
-<view>
+<view help="admin/access-control/invitations">
 	<channels>
 		<channel name="selectedInvitation"/>
 		<!--

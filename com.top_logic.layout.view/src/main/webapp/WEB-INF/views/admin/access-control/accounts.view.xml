@@ -7,7 +7,7 @@
 	list panel by their names (new-account, delete-account, reset-password, expire-password,
 	require-mfa, reset-mfa). The commands follow the account in the channel "selectedAccount".
 -->
-<view>
+<view help="admin/access-control/accounts">
 	<channels>
 		<channel name="selectedAccount"/>
 		<!--

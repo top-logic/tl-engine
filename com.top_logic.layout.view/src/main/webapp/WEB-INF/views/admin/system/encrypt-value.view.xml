@@ -11,7 +11,7 @@
 	explanation says which configuration properties accept which format. The dialog stays open, so
 	that further values can be encrypted.
 -->
-<view>
+<view help="admin/system/secrets">
 	<channels>
 		<channel name="value"/>
 		<channel name="format"

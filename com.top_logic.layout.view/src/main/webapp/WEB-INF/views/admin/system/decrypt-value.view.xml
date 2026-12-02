@@ -10,7 +10,7 @@
 	value that is not encrypted in the chosen format is reported as error of the command. The dialog
 	stays open, so that further values can be decrypted.
 -->
-<view>
+<view help="admin/system/secrets">
 	<channels>
 		<channel name="value"/>
 		<channel name="format"

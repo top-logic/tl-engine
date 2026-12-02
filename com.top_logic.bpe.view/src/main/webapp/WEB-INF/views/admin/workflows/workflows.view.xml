@@ -30,7 +30,7 @@
 	for a task without a step view (the channels token and process of the step-view contract and a
 	form showing the attributes of the participant's process type on process).
 -->
-<view>
+<view help="admin/workflows">
 	<channels>
 		<channel name="selectedWorkflow"/>
 		<channel name="selectedElement"/>

@@ -5,7 +5,7 @@
 	diagram under the name the user enters (bpmlCreate). The created workflow is written to the
 	selection channel bound to the selection of the administration.
 -->
-<view>
+<view help="admin/workflows">
 	<channels>
 		<channel name="name"/>
 		<channel name="selection"/>

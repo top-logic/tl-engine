@@ -7,7 +7,7 @@
 	the ModelEditAction in CREATE_MODULE mode inside a transaction, writes the new module to the
 	selection channel bound to the parent view, and closes the dialog.
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>

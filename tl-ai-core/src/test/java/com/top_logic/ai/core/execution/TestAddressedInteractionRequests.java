@@ -67,6 +67,9 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 
 	private static Person anna;
 
+	/** An agent account without a responsible person. */
+	private static Person robot;
+
 	private AgentExecutionStore _store;
 
 	@Override
@@ -74,6 +77,8 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 		super.setUp();
 		if (anna == null) {
 			anna = TestPerson.createPerson("anna-is-asked");
+			robot = TestPerson.createPerson("robot-without-responsible-person");
+			inOwnTransaction(() -> robot.tSetDataBoolean(Person.AGENT_ACCOUNT_ATTR, true));
 		}
 		_store = AgentExecutionStore.getInstance();
 	}
@@ -136,6 +141,24 @@ public class TestAddressedInteractionRequests extends BasicTestCase {
 			assertEquals("The call must not run without an approval.", 0, run.toolCalls());
 			assertEquals(1, run.events(AgentEvent.ToolCallDenied.class).size());
 			assertEquals(StopReason.COMPLETE, run.await(SHORT_WAIT).result().stopReason());
+		}
+	}
+
+	/**
+	 * A run of an agent account without a responsible person has nobody to ask: nobody signs in as
+	 * the agent account, so its approval is declined at once and nothing is stored for the account.
+	 */
+	public void testARunOfAnAgentAccountWithoutResponsiblePersonDoesNotWait() throws Exception {
+		AgentSession session = _store.createSession(SessionKind.CHAT, robot, "agent-account-alone");
+
+		try (WaitingRun run =
+			WaitingRun.start(session, WaitingRun.waitingIn(new UserInteractionStore(), LONG_WAIT), null)) {
+			boolean ended = awaitEnd(run, SHORT_WAIT);
+			assertTrue("The run must not wait for an answer nobody can give.", ended);
+			assertEquals("Nobody may be asked for the approval.", List.of(),
+				run.events(AgentEvent.ApprovalRequired.class));
+			assertEquals("The call must not run without an approval.", 0, run.toolCalls());
+			assertEquals(Set.of(), WaitingRun.pendingIdsFor(robot));
 		}
 	}
 

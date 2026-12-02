@@ -88,21 +88,22 @@ public final class AgentAccounts {
 	 * agent account, otherwise the account itself.
 	 *
 	 * <p>
-	 * Nobody signs in as an agent account, so an approval or a question of its run must reach the
-	 * windows of a person. An agent account without a responsible person answers itself, which means
-	 * that nobody answers: its runs are unattended.
+	 * Nobody signs in as an agent account, so an agent account never answers: an approval or a
+	 * question of its run must reach the windows of a person. An agent account without a responsible
+	 * person has nobody to answer, and its runs are not asked.
 	 * </p>
 	 *
 	 * @param account
 	 *        The account a run acts as; may be <code>null</code>.
-	 * @return The account that answers, <code>null</code> for <code>null</code>.
+	 * @return The account that answers; <code>null</code> when nobody answers: for
+	 *         <code>null</code>, and for an agent account without a responsible person.
 	 */
 	public static Person responderOf(Person account) {
 		if (account == null || !account.isAgentAccount()) {
 			return account;
 		}
 		Object responsible = account.tValueByName(Person.RESPONSIBLE_PERSON_ATTR);
-		return responsible instanceof Person person ? person : account;
+		return responsible instanceof Person person && !person.isAgentAccount() ? person : null;
 	}
 
 }

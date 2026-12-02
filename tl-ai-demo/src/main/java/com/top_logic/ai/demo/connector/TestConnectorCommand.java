@@ -23,10 +23,10 @@ import com.top_logic.util.TLContext;
  *
  * <p>
  * A connector of a real application receives the message from another system and proves the person
- * there, for example by a link that the person made with her sign-in. The demo has no other system:
- * the signed-in browser window is the proof. What the run asks appears in the list "Waiting requests"
- * of the person, where she answers it; the page shows the state and the answer of the run through its
- * conversation.
+ * there, for example by a link that the person made with their sign-in. The demo has no other
+ * system: the signed-in browser window is the proof. What the run asks appears in the list "Waiting
+ * requests" of the person, where the person answers it; the page shows the state and the answer of
+ * the run through its conversation.
  * </p>
  *
  * <p>

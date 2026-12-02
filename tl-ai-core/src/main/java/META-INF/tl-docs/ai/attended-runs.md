@@ -1,17 +1,17 @@
 ---
-description: Read before letting a person reach an agent outside the chat window - from a view of the application or from another chat system through a connector - or before showing a person the requests of agent runs that wait for her - the Java contract com.top_logic.ai.core.connector.ConnectorRun (start, Request, Listener with text, requestWaiting, requestEnded, ended, WaitingRequest, Outcome, handle, stop) and its entry point RunEntryPoint.CONNECTOR, the duty of a connector to prove the person for each message, who answers a request (Interactions.answer, the responsible person of an agent account, never over MCP or A2A), the TL-Script functions aiInteractionsWaiting and aiInteractionAnswer, the view tl-ai-core/waiting-requests.view.xml, the time limit of a request, who stops a run (RunStops), the test connector of tl-ai-demo, and the limits of the contract.
+description: Read before letting a person reach an agent outside the chat window - from a view of the application or from another chat system through a connector - or before showing a person the requests of agent runs that wait for the person - the Java contract com.top_logic.ai.core.connector.ConnectorRun (start, Request, Listener with text, requestWaiting, requestEnded, ended, WaitingRequest, Outcome, handle, stop) and its entry point RunEntryPoint.CONNECTOR, the duty of a connector to prove the person for each message, who answers a request (Interactions.answer, the responsible person of an agent account, never over MCP or A2A), the TL-Script functions aiInteractionsWaiting and aiInteractionAnswer, the view tl-ai-core/waiting-requests.view.xml, the time limit of a request, who stops a run (RunStops), the test connector of tl-ai-demo, and the limits of the contract.
 order: 70
 ---
 
 # Runs a person attends outside the chat window
 
-A person reaches an agent not only in the chat window. A view of the application can start a run for her, and a **connector** brings her messages from another chat system: code of the application that takes a message, proves the person for this message, and starts a run for her. Such a run acts as the person, with her rights. Before each tool call that needs an approval it asks her, as the chat with manual approval does, and it asks her questions (`askUser`). Because she approves, it is no background run: the `<background-allowlist>` does not bound it ([tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs)).
+A person reaches an agent not only in the chat window. A view of the application can start a run for them, and a **connector** brings their messages from another chat system: code of the application that takes a message, proves the person for this message, and starts a run for them. Such a run acts as the person, with their rights. Before each tool call that needs an approval it asks them, as the chat with manual approval does, and it asks them questions (`askUser`). Because the person approves, it is no background run: the `<background-allowlist>` does not bound it ([tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs)).
 
 The engine gives three parts for this:
 
 - the Java contract `ConnectorRun` (package `com.top_logic.ai.core.connector` of `tl-ai-core`), with which a connector starts and follows a run;
 - one way to answer a request of a run, for every channel and every node: `Interactions.answer` in Java, `aiInteractionAnswer` in TL-Script;
-- the list "Waiting requests" (`tl-ai-core/waiting-requests.view.xml`), in which a person sees and answers what runs ask her, from every channel.
+- the list "Waiting requests" (`tl-ai-core/waiting-requests.view.xml`), in which a person sees and answers what runs ask them, from every channel.
 
 ## The contract for connectors: `ConnectorRun`
 
@@ -47,20 +47,22 @@ The listener hears of the requests of the agent of the run and of the agents it 
 
 ### The duty of the connector: prove the person for each message
 
-The engine trusts the proof of the connector. The run acts as the person, with her rights and her personal credentials ([personal credentials](doc:credentials/credential-providers#personal-credentials-the-acting-person)): the person is the acting person of the run and of its detached subagents, until the run ends or her account is locked. The contract binds her; a connector never binds an acting person itself. So the connector:
+The engine trusts the proof of the connector. The run acts as the person, with their rights and their personal credentials ([personal credentials](doc:credentials/credential-providers#personal-credentials-the-acting-person)): the person is the acting person of the run and of its detached subagents, until the run ends or their account is locked. The contract binds the person; a connector never binds an acting person itself. So the connector:
 
-- proves the person for **each** message, for example by a link that the person made with her own sign-in, and never takes an identity from the text of a message;
+- proves the person for **each** message, for example by a link that the person made with their own sign-in, and never takes an identity from the text of a message;
 - proves the person again for each answer and each stop, and passes that person to `Interactions.answer` and `stop`.
 
-A fault in the proof lets a message that is not from the person use her rights and her tokens. For this reason `ConnectorRun.start` is Java only and is no TL-Script function: a script could otherwise start runs as any person. Each start writes one `INFO` line under `com.top_logic.ai.core.connector.ConnectorRun`, `Connector run started`, with the connector, the person, the agent and the session, never the text of the message ([audit](doc:ai/security/output-guard-and-audit#audit)).
+A fault in the proof lets a message that is not from the person use their rights and their tokens. For this reason `ConnectorRun.start` is Java only and is no TL-Script function: a script could otherwise start runs as any person. Each start writes one `INFO` line under `com.top_logic.ai.core.connector.ConnectorRun`, `Connector run started`, with the connector, the person, the agent and the session, never the text of the message ([audit](doc:ai/security/output-guard-and-audit#audit)).
 
 ## Who answers a request
 
 A run stores each request addressed to one account before it waits: the owner of the conversation, and for a run of an agent account its responsible person ([agents on a schedule](doc:ai/script-and-scheduled-runs#the-agent-account)). Without such an account the run is not asked: a call that needs an approval is declined at once, and `askUser` answers that nobody is there to ask.
 
-`Interactions.answer(requestId, person, answer)` (package `com.top_logic.ai.core.interaction`) is the one way to answer, for the chat, a connector and the list alike. The answers are `Answer.Approve`, `Answer.ApproveForConversation`, `Answer.Decline` with a comment the agent reads, and `Answer.Reply` for a question (with the own words of a choice). The request takes an answer only if it still waits, is addressed to that person, her account exists and is not locked, it is answered by a person, its run still works, and the answer fits its kind. The first answer counts; every refusal is the same `false`, so an answer tells nobody which requests exist. The answer is stored in the request, and the run goes on: at once on this node, and on another node once that node has read the commit, within one poll of the observer of the run (a second). Every chat window of the person on this node then takes the card away.
+`Interactions.answer(requestId, person, answer)` (package `com.top_logic.ai.core.interaction`) is the one way to answer, for the chat, a connector and the list alike. The answers are `Answer.Approve`, `Answer.ApproveForConversation`, `Answer.Decline` with a comment the agent reads, and `Answer.Reply` for a question (with the own words of a choice). The request takes an answer only if it still waits, is addressed to that person, their account exists and is not locked, it is answered by a person, its run still works, and the answer fits its kind. The first answer counts; every refusal is the same `false`, so an answer tells nobody which requests exist. The answer is stored in the request, and the run goes on: at once on this node, and on another node once that node has read the commit, within one poll of the observer of the run (a second). Every chat window of the person on this node then takes the card away.
 
 An answer comes from a person through a channel, never from a run. Code that an agent run or an endpoint executes - a tool or a script of a run, a background run, a request to the MCP endpoint - answers nothing: `Interactions.answer` refuses it, and `aiInteractionsWaiting` lists nothing there. So a run cannot approve its own calls, nor read or answer the requests of the other conversations of its person, also when a prompt or an external caller steers it. The listener of a connector is called on a thread of the run, so it does not answer either; the connector answers on its own thread, when the person has answered. A reply without text and without own words is refused, as the chat offers none.
+
+Code that the application writes itself - a hook of the A2A server, an OpenAPI operation, a scheduled script - is trusted code, and the engine cannot tell it from a request of the person. If it answers a request (`Interactions.answer`, `aiInteractionAnswer`), it is a channel of the application: like a connector, it must prove the person for each answer.
 
 Nobody answers over MCP or A2A. The calling agent of an A2A run answers the questions of that run over A2A, but it approves no tool call. A background subagent of an A2A run cannot reach the calling agent, which answers only through the task of its lead: its `askUser` answers at once that nobody is there to ask, and nothing is stored for a person.
 
@@ -87,7 +89,7 @@ A connector receives the text pieces through the listener of the contract, which
 
 ## The test connector of the demo
 
-`tl-ai-demo` has a page "Test connector", which plays another chat system: the signed-in person sends a message, and the Java command `TestConnectorCommand` starts a run for her through `ConnectorRun` (the signed-in window is the proof; there is no other system). Example: "Lege für die Veranstaltung Sommerfest eine Rechnung über 500 Euro an." The approval of the write appears under "Waiting requests"; after the approval there, the run creates the invoice, and the page shows the state and the answer of the run. `TestConnectorRun` of `tl-ai-eval` tests the contract with a test connector and a scripted model.
+`tl-ai-demo` has a page "Test connector", which plays another chat system: the signed-in person sends a message, and the Java command `TestConnectorCommand` starts a run for them through `ConnectorRun` (the signed-in window is the proof; there is no other system). Example: "Lege für die Veranstaltung Sommerfest eine Rechnung über 500 Euro an." The approval of the write appears under "Waiting requests"; after the approval there, the run creates the invoice, and the page shows the state and the answer of the run. `TestConnectorRun` of `tl-ai-eval` tests the contract with a test connector and a scripted model.
 
 ## Limits
 

@@ -2,12 +2,12 @@
 
 <!--
 	The test connector of the demo: a page that plays another chat system. The signed-in person sends
-	a message, and the Java command TestConnectorCommand starts an agent run for her through
+	a message, and the Java command TestConnectorCommand starts an agent run for them through
 	ConnectorRun, the contract for connectors of tl-ai-core. In the demo, the signed-in browser window
-	is the proof of the person; a connector of another system proves her there.
+	is the proof of the person; a connector of another system proves the person there.
 
 	What the run asks (the approval of a write, a question) appears under "Waiting requests", where
-	the person answers it. This page shows the state and the answer of the newest run of her
+	the person answers it. This page shows the state and the answer of the newest run of their
 	conversation with the test connector (aiAgentRunStatus and aiAgentRunResult take the session of
 	the conversation as handle), and follows the commits of the run.
 

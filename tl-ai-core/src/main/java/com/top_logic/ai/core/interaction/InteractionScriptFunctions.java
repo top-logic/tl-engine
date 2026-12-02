@@ -89,8 +89,8 @@ public class InteractionScriptFunctions extends TLScriptFunctions {
 	 * An approval takes {@code APPROVED} (approve the call once), {@code APPROVED_FOR_SESSION}
 	 * (approve the tool for the rest of the conversation) or {@code REJECTED} (decline the call,
 	 * with {@code comment} as the reason the agent reads). A question takes the answer as text; a
-	 * choice takes the picked options, and {@code comment} holds what the person wrote in her own
-	 * words. The request decides how the text is read: a question answered with the word
+	 * choice takes the picked options, and {@code comment} holds what the person wrote in their
+	 * own words. The request decides how the text is read: a question answered with the word
 	 * {@code APPROVED} gets that word as its answer.
 	 * </p>
 	 *

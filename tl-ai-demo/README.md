@@ -201,8 +201,8 @@ the signed-in window is the proof of the person. To try it:
    the invoice is under **Invoices**.
 
 The list **Waiting requests** is the view `tl-ai-core/waiting-requests.view.xml`: what agent runs ask
-the person, from every channel - the chat, the test connector, a run of an agent account she is
-responsible for. The developer article `ai/attended-runs` describes the contract, the list and their
+the person, from every channel - the chat, the test connector, a run of an agent account the person
+is responsible for. The developer article `ai/attended-runs` describes the contract, the list and their
 limits.
 
 ## What a run knows about an event

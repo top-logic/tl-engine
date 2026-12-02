@@ -248,7 +248,7 @@ public class TypeInstancesResource {
 					"Type '" + typeName + "' not found in module '" + moduleName + "'");
 			}
 
-			// Get the instances of this type the calling account may read. Filtered *before* the
+			// Get the instances of this type this request may read. Filtered *before* the
 			// count and the pagination: a total taken over the unfiltered list would disclose a
 			// cardinality the account may not see, and a page taken from it would come back short
 			// with no explanation.

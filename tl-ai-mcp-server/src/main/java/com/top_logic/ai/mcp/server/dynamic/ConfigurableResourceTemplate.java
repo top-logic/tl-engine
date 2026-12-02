@@ -29,6 +29,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.security.ReadFilter;
 
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -124,7 +125,8 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	 * Handles requests to read this resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readResource(McpSchema.ReadResourceRequest)}.
+	 * Establishes the calling account's TopLogic context and delegates to
+	 * {@link #readResource(McpSchema.ReadResourceRequest, ReadFilter)}.
 	 * </p>
 	 *
 	 * @param exchange
@@ -140,11 +142,12 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		// Evaluate as the account this request was authenticated as, not in system context: the
 		// expression reaches TopLogic services and whatever they can read. Nobody approves anything
 		// of an MCP request, as for its tool calls: a run that the expression starts has the limits
-		// of a background run of that account.
+		// of a background run of that account. The result is filtered with the model access of the
+		// same context, so the factory of the application is asked once and decides both.
 		return McpCallerContext.inCallerContext(() -> {
 			SecurityContext background = ToolContext.forBackgroundRun(McpCallerContext.requireCaller()).security();
 			try (RunSecurityBinding.Binding run = RunSecurityBinding.bind(background)) {
-				return readResource(request);
+				return readResource(request, ReadFilter.forSecurity(background.modelSecurity()));
 			}
 		});
 	}
@@ -158,9 +161,12 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	 *
 	 * @param request
 	 *        The read resource request containing the URI with parameters.
+	 * @param readFilter
+	 *        What this request may see of the model.
 	 * @return The resource content as text.
 	 */
-	private McpSchema.ReadResourceResult readResource(McpSchema.ReadResourceRequest request) {
+	private McpSchema.ReadResourceResult readResource(McpSchema.ReadResourceRequest request,
+			ReadFilter readFilter) {
 		String uri = request.uri();
 
 		// Extract parameters from URI
@@ -175,14 +181,14 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		}
 
 		// Execute compiled function with parameters as arguments, and remove from its result
-		// whatever the calling account may not read. The expression is administrator-authored, so it
+		// whatever this request may not read. The expression is administrator-authored, so it
 		// may reach anything at all; ReadFilter.visible is structure-preserving, so a filtered
 		// result renders exactly like an unfiltered one, minus what has to go.
 		//
 		// This covers identities, labels and attribute values. It does not cover an aggregate the
 		// expression computed itself - all(`X`).size() is a number by the time it arrives here - see
 		// ReadFilter and issue #291.
-		Object result = McpCallerContext.readFilter().visible(_compiledFunction.execute(arguments));
+		Object result = readFilter.visible(_compiledFunction.execute(arguments));
 
 		// Handle different result types
 		List<McpSchema.ResourceContents> contentsList = createResourceContentsList(uri, result);

@@ -175,7 +175,7 @@ public class InstanceResource {
 				return createErrorResult(request.uri(), "Object with TID '" + tid + "' not found");
 			}
 
-			// Build JSON response with the attributes the calling account may read
+			// Build JSON response with the attributes this request may read
 			String json = buildInstanceJson(readFilter, tlObject, tid);
 
 			McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), json)
@@ -190,10 +190,9 @@ public class InstanceResource {
 	}
 
 	/**
-	 * Builds a JSON representation of the instance including the attributes the calling account may
-	 * read.
+	 * Builds a JSON representation of the instance including the attributes this request may read.
 	 *
-	 * @param readFilter The read filter of the calling account
+	 * @param readFilter The read filter of this request
 	 * @param obj The TLObject to serialize
 	 * @param tid The original TID as string
 	 * @return JSON string with all instance information

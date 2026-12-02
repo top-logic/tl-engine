@@ -10,7 +10,8 @@ import java.util.Objects;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
+import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.util.TLContextManager;
 
@@ -118,22 +119,29 @@ public final class McpCallerContext {
 	}
 
 	/**
-	 * What the account this request acts as may see of the model.
+	 * What this request may see of the model.
 	 *
 	 * <p>
-	 * The one place a {@code TLObject} becomes something an MCP client gets to see. Establishing the
-	 * account's {@code TLContext} is <b>not</b> enough on its own: a {@code KnowledgeBase} read is not
-	 * access-right filtered by the engine, so a resource handler that only swapped the context would
-	 * still return every object it was asked for. The filtering is this object's job, and it is the
-	 * same one the model tools use.
+	 * The read filter of a resource handler. Establishing the account's {@code TLContext} is
+	 * <b>not</b> enough on its own: a {@code KnowledgeBase} read is not access-right filtered by the
+	 * engine, so a resource handler that only swapped the context would still return every object it
+	 * was asked for. The filtering is this object's job, and it is the same one the model tools use.
 	 * </p>
 	 *
-	 * @return A filter bound to this request's account, never <code>null</code>.
+	 * <p>
+	 * The rights are the model access of the security context that the tools of the endpoint get for
+	 * this request ({@link ToolContext#forBackgroundRun(Person)}). So the
+	 * {@code SecurityContextFactory} of the application decides for a resource as for a tool, also
+	 * where it makes the access of a run narrower than the rights of the account.
+	 * </p>
+	 *
+	 * @return A filter for this request, never <code>null</code>.
 	 * @throws IllegalStateException
 	 *         If no account is bound - see {@link #requireCaller()}.
 	 */
 	public static ReadFilter readFilter() {
-		return ReadFilter.forSecurity(new ModelAccessRightsSecurity(requireCaller()));
+		SecurityContext request = ToolContext.forBackgroundRun(requireCaller()).security();
+		return ReadFilter.forSecurity(request.modelSecurity());
 	}
 
 	/**

@@ -1900,9 +1900,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * answered by a {@link InteractionResponderKind#PERSON}, its run is still
 	 * {@link ExecutionStatus#RUNNING}, and the answer fits the kind of the request. The first answer
 	 * counts. The account is read at HEAD: a channel that proves the person by a link of another
-	 * system knows nothing of a lock, so the engine checks it here. On several nodes, the knowledge base refuses the second of two commits
-	 * that change the same row at the same time; the answer of the refused commit does not count,
-	 * and this method returns <code>false</code> for it, as for every other refusal.
+	 * system knows nothing of a lock, so the engine checks it here. On several nodes, the knowledge
+	 * base refuses the second of two commits that change the same row at the same time; the answer
+	 * of the refused commit does not count, and this method returns <code>false</code> for it, as
+	 * for every other refusal.
 	 * </p>
 	 *
 	 * @param requestId

@@ -32,7 +32,7 @@ Keine Server-Aktion. Ein Klick auf den Hintergrund (nicht auf den Inhalt) löst 
 | Teil | Token |
 |---|---|
 | Fläche | `--tl-surface-base` |
-| Rand der Wurzel | `--tl-space-lg` |
+| Rand der Wurzel | `--tl-space-lg`, mindestens der sichere Bereich (`safe-area-inset-*`) |
 | Abstand im Inhalt | `--tl-space-md` |
 | Platz für den Fokusring an der Kante der scrollenden Wurzel | `--tl-focus-width` und `--tl-focus-offset` |
 | Unterlage des Logos | `--tl-surface-layer`, Rand `--tl-border-separator` in `--tl-border-width-sm`, Radius `--tl-radius-md`, Innenabstand `--tl-space-sm` und `--tl-space-md` |

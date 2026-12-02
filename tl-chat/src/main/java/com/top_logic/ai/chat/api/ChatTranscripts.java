@@ -140,9 +140,12 @@ public final class ChatTranscripts {
 				messagesJson = ConversationLogSerializer.toJson(runLog);
 			}
 		}
-		if (messagesJson == null && open) {
+		if (messagesJson == null && open && !tracker.getSessionManager().isChangedElsewhere(sessionId)) {
 			// The live log of the open chat: this window's own, which holds the open turn when the
-			// run was started here.
+			// run was started here. Not a copy that the run of another window made old: a window
+			// that watched that run reads the finished turn back here, and its old copy would put
+			// back the request it answered, open, and drop the answer of the model. The database
+			// holds the turn; the next switch to the chat reads the copy back as well.
 			ConversationLog convLog = tracker.getSessionManager().getOrCreateConversationLog();
 			if (convLog.turnCount() > 0) {
 				messagesJson = ConversationLogSerializer.toJson(convLog);

@@ -443,6 +443,33 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			chatId(), windowB.getActiveSessionId());
 	}
 
+	/**
+	 * A window that watched the run, and answered its approval there, reads the ended turn back from
+	 * the database, not from its old copy.
+	 *
+	 * <p>
+	 * The read of the transcript after the end of the run (the data request of the window) does not
+	 * switch to the chat, so it does not read the copy back. It served the copy the window loaded
+	 * while the run waited: the answered approval came back open, with its buttons, and the answer of
+	 * the model was gone, until the chat was opened again.
+	 * </p>
+	 */
+	public void testAWatchingWindowReadsTheEndedTurnFromTheDatabase() throws Exception {
+		runEnded();
+		TaskProgressTracker windowB = new TaskProgressTracker();
+		assertTrue(windowB.getSessionManager().switchSession(chatId(), nina));
+		Turn stale = windowB.getSessionManager().getOrCreateConversationLog().startTurn();
+		stale.setUserParts(List.of(new Part.TextPart(
+			UUID.randomUUID().toString(), Instant.now(), "Nur in diesem Fenster")));
+		// The run of window A ended: window B holds an old copy of the chat.
+		windowB.getSessionManager().markChangedElsewhere(chatId());
+
+		String body = DtoMapper.toJson(ChatTranscripts.sessionDetail(windowB, nina, chatId()));
+
+		assertFalse("The chat is what the database holds, not the old copy of the window: " + body,
+			body.contains("Nur in diesem Fenster"));
+	}
+
 	/** Passes an event through the run's listeners in the order {@code ChatProcessor} chains them. */
 	private void stream(AgentEvent event) {
 		_listener.onEvent(event);

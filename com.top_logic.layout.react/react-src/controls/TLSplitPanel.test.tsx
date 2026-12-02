@@ -394,3 +394,28 @@ describe('a horizontal split panel the server lays out vertically for a compact 
     expect(panes().map(pane => pane.style.minHeight)).toEqual(['', '', '', '']);
   });
 });
+
+/** Panes that are all collapsed: the panels in them are minimized. */
+const ALL_COLLAPSED = CHILDREN.map(child => ({ ...child, size: 36, unit: 'px', collapsed: true }));
+
+describe('a split panel whose panes are all collapsed', () => {
+  it('places the panes of a vertical split panel one below the other, as the parts of a strip', () => {
+    mountSplit({ orientation: 'vertical', resizable: true, children: ALL_COLLAPSED });
+
+    expect(root().getAttribute('data-tl-state')).toBe('all-collapsed');
+    expect(root().classList.contains('tl-split--vertical')).toBe(true);
+    expect(handles()).toHaveLength(0);
+    expect(flexes()).toEqual(['1 0 0%', '1 0 0%', '1 0 0%', '1 0 0%']);
+    // Whether a title is turned depends on the pane the split panel is collapsed in, not on its own panes.
+    expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual([null, null, null, null]);
+  });
+
+  it('places the panes of a horizontal split panel one below the other as well', () => {
+    mountSplit({ orientation: 'horizontal', resizable: true, children: ALL_COLLAPSED });
+
+    expect(root().getAttribute('data-tl-state')).toBe('all-collapsed');
+    expect(handles()).toHaveLength(0);
+    expect(flexes()).toEqual(['1 0 0%', '1 0 0%', '1 0 0%', '1 0 0%']);
+    expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual([null, null, null, null]);
+  });
+});

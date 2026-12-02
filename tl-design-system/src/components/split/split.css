@@ -1,9 +1,12 @@
 /* Split — Spec 2026-10-16 Welle 4c §6 (Q17). Flächen nebeneinander oder untereinander, dazwischen ein Griff mit
    role=separator: fokussierbar, Pfeiltasten, Home und End (bridge/separator.ts, derselbe wie der Spaltengriff der
    Tabelle). In Ruhe eine Linie — Flächen brauchen eine Grenze —, unter dem Zeiger, beim Ziehen und mit Fokus kräftig.
-   Sind alle Flächen eingeklappt, kippt die Achse (data-tl-state~="all-collapsed"); eine eingeklappte Fläche im
-   waagrechten Split zeigt den Kopf ihres Panels als schmale Spalte mit senkrechtem Titel. Reicht die Breite des
-   waagrechten Splits nicht für die Mindestbreiten seiner Flächen, stehen sie untereinander (data-tl-state~="stacked"). */
+   Sind alle Flächen eingeklappt (data-tl-state~="all-collapsed"), ist der Split selbst in der Fläche um ihn
+   eingeklappt und stellt seine Flächen untereinander, gleich welcher Richtung. Eine eingeklappte Fläche im waagrechten
+   Split ist eine schmale Leiste: jedes Panel darin zeigt nur seinen um 90° gedrehten Titel und seinen Knopf zum
+   Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht die
+   Breite des waagrechten Splits nicht für die Mindestbreiten seiner Flächen, stehen sie untereinander
+   (data-tl-state~="stacked"). */
 
 .tl-split {
   display: flex;
@@ -14,8 +17,7 @@
 
 .tl-split--horizontal { flex-direction: row; }
 .tl-split--vertical { flex-direction: column; }
-.tl-split--horizontal[data-tl-state~="all-collapsed"] { flex-direction: column; }
-.tl-split--vertical[data-tl-state~="all-collapsed"] { flex-direction: row; }
+.tl-split[data-tl-state~="all-collapsed"] { flex-direction: column; }
 
 /* Zu schmal für die Mindestbreiten der Flächen nebeneinander (TLSplitPanel misst die eigene Breite): die Flächen
    stehen untereinander, jede in voller Breite und so hoch wie ihr Inhalt, der Split scrollt senkrecht; Griffe gibt es
@@ -83,7 +85,20 @@
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-/* Eingeklappt im waagrechten Split: der Kopf als schmale Spalte, Knöpfe oben, Titel senkrecht darunter. */
+/* Zwischen einer eingeklappten Fläche und ihrer Nachbarin steht kein Griff; die Linie grenzt sie trotzdem ab. Ebenso
+   zwischen den Teilen einer Leiste, deren Flächen alle eingeklappt sind. */
+.tl-split--horizontal > .tl-split__pane[data-tl-state~="collapsed"]:has(+ .tl-split__pane),
+.tl-split--horizontal > .tl-split__pane:has(+ .tl-split__pane[data-tl-state~="collapsed"]) {
+  border-inline-end: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
+.tl-split[data-tl-state~="all-collapsed"] > .tl-split__pane + .tl-split__pane {
+  border-block-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
+/* Eingeklappt im waagrechten Split: eine schmale Leiste. Der Kopf jedes Panels darin — auch der Panels eines darin
+   eingeklappten Splits — steht als Spalte, der Knopf zum Wiederherstellen oben, der Titel senkrecht darunter; Werkzeuge
+   und freier Inhalt des Kopfs kommen erst mit dem offenen Panel wieder. */
 .tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar {
   flex-direction: column-reverse;
   justify-content: start;
@@ -98,6 +113,10 @@
   writing-mode: vertical-rl;
 }
 
-.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-titlebar__actions, .tl-titlebar__buttons) {
+.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__buttons {
   flex-direction: column;
+}
+
+.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-titlebar__actions, .tl-titlebar__content) {
+  display: none;
 }

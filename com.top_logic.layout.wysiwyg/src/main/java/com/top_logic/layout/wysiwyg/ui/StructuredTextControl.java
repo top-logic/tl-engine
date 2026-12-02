@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletResponse;
@@ -576,9 +577,17 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 *
 	 * <p>
 	 * The text is parsed as XML, but the browser reads the result as HTML, which finds links where
-	 * the XML parser finds none, for example in a CDATA section, a comment or a processing
-	 * instruction. Therefore the result is masked again as HTML. A link that only the browser sees
-	 * is masked without a token, so that saving the text deletes it.
+	 * the XML parser finds none, for example in a comment of a script. Therefore the result is
+	 * masked again as HTML. A link that only the browser sees is masked without a token, so that
+	 * saving the text deletes it.
+	 * </p>
+	 *
+	 * <p>
+	 * A CDATA section reaches the client as text, see {@link #formatDocument(Document)}: the
+	 * client shows the markup in it as characters. Its object links are masked in these
+	 * characters, see {@link TLObjectLinkUtil#maskLinksInText(String, Predicate)}, so that the
+	 * client gets neither the label nor the identity of an object that the user may not discover.
+	 * Saving the text in the editor stores these characters, so it deletes such a link.
 	 * </p>
 	 *
 	 * @param context
@@ -597,10 +606,32 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		if (getFieldModel().isImmutable()) {
 			LayoutComponent departure = OpenTLObjectLink.getDepartureComponent(context, this);
 			TLObjectLinkUtil.unlinkUnopenable(document, departure);
+			maskLinksInCData(document, object -> TLObjectLinkUtil.canOpen(object, departure));
 			addTLObjectLinkIcons(context, document);
 			return TLObjectLinkUtil.maskLinksForDisplay(formatDocument(document), departure);
 		}
+		// The editor keeps the markup of each link to an object that the user may discover.
+		maskLinksInCData(document, object -> true);
 		return TLObjectLinkUtil.maskLinks(formatDocument(document), null);
+	}
+
+	/**
+	 * Masks the object links in the text of each CDATA section of the given document.
+	 *
+	 * @see TLObjectLinkUtil#maskLinksInText(String, Predicate)
+	 */
+	private static void maskLinksInCData(Document document, Predicate<? super TLObject> linked) {
+		for (Element element : document.getAllElements()) {
+			for (Node child : new ArrayList<>(element.childNodes())) {
+				if (child instanceof CDataNode cdata) {
+					String text = cdata.text();
+					String masked = TLObjectLinkUtil.maskLinksInText(text, linked);
+					if (!masked.equals(text)) {
+						child.replaceWith(new CDataNode(masked));
+					}
+				}
+			}
+		}
 	}
 
 	/**

@@ -268,13 +268,24 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
-	 * A link in a CDATA section is no element for the XML parser of the control, but the browser
-	 * reads it as a link: it is masked as well.
+	 * The control writes a CDATA section as text, so the client shows the markup of a link in it as
+	 * characters, with the label and the identity of the object: it is masked as well.
 	 */
 	public void testLinkInCdataSectionIsMasked() {
 		becomeUser(_reader);
 		String text = "<p>See <![CDATA[>" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
 		String html = writeControl(control(field(new StructuredText(text), false)));
+
+		assertMasked(html, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * The editor gets the text of a CDATA section with the markup of a link in it masked as well.
+	 */
+	public void testEditorMasksLinkInCdataSection() {
+		becomeUser(_reader);
+		String text = "<p>See <![CDATA[>" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
+		String html = writeControl(control(field(new StructuredText(text), true)));
 
 		assertMasked(html, _hidden, HIDDEN_LABEL);
 	}
@@ -402,8 +413,9 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
-	 * A link in a CDATA section, which only the browser reads as a link, is no link either in the
-	 * display, if the view does not show its object to the reader.
+	 * The markup of a link in a CDATA section, which the client shows as characters, gives no
+	 * identity of an object that the view does not show to the reader either: only its label
+	 * stays.
 	 */
 	public void testLinkThatTheViewRefusesInCdataSectionIsNoLink() {
 		becomeUser(_reader);

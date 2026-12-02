@@ -297,8 +297,12 @@ An object link follows the rules for a masked element (R11):
   editor did not hand out for the text it shows brings in no link. Markup that a command inserts at
   the cursor is masked in the same way, with fresh tokens.
 - The classic UI masks the text that it sends again in the form in which the browser reads it: a
-  link that only the browser finds, for example in a CDATA section, is masked without a token, so
-  that saving the text deletes it.
+  link that only the browser finds, for example after the end tag of a script in a comment of the
+  script, is masked without a token, so that saving the text deletes it. The classic UI writes a
+  CDATA section as text, so the browser shows the markup in it as characters. In these characters,
+  the markup of a link to an object that the user may not discover is replaced by the placeholder,
+  and in the display the markup of a link that the goto check refuses is reduced to its label.
+  Saving the text in the editor stores the characters, so it deletes such a link.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the
@@ -316,7 +320,8 @@ An object link follows the rules for a masked element (R11):
 One function applies the rule: `TLObjectLinkUtil.maskLinks` (with `restoreLinks` for the editor).
 The editors of the React UI and of the classic UI, which keep their tokens in `MaskedLinkTokens`,
 the derived outputs and the label of a formatted text (its label provider) call it. The display of
-the classic UI also calls `TLObjectLinkUtil.unlinkUnopenable`. Both UIs follow a link through
+the classic UI also calls `TLObjectLinkUtil.unlinkUnopenable`, and the classic UI masks the text of
+a CDATA section with `TLObjectLinkUtil.maskLinksInText`. Both UIs follow a link through
 `TLObjectLinkUtil.getDiscoverableObject`; the classic UI then checks `TLObjectLinkUtil.canOpen`,
 the same goto check as its display. The label masks by default, so that every display of it
 masks. Only a computation on behalf of the system gets the stored text: an unsecured

@@ -17,6 +17,8 @@ import java.util.function.Predicate;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Range;
+import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
@@ -363,6 +365,84 @@ public class TLObjectLinkUtil {
 			}
 		}
 		return unlinked;
+	}
+
+	/**
+	 * The given text, which a client shows as characters, with each object link in it masked.
+	 *
+	 * <p>
+	 * Serves an output that writes markup as text, for example the content of a CDATA section of a
+	 * stored formatted text, which the classic UI writes as text. Read as HTML, the text can hold
+	 * object links, and the reader sees the label and the identity of each of them as
+	 * characters. Each object link that the HTML parser finds in the text is changed in the
+	 * characters: a link to an object that the current user may not discover, or to no object, is
+	 * replaced by the placeholder, with its outermost {@link #TL_OBJECT_WRAPPER wrapper}, as
+	 * {@link #maskLinks(String, Function)} does. The tags of a link to an object that the given
+	 * test refuses are removed, so that its content stays without the identity of the object. All
+	 * other characters stay as they are.
+	 * </p>
+	 *
+	 * @param text
+	 *        The characters to show. May be <code>null</code>.
+	 * @param linked
+	 *        Whether the markup of a link to the given discoverable object may stay.
+	 * @return The masked text; the given text itself if it contains no link to change.
+	 */
+	@FrameworkInternal
+	public static String maskLinksInText(String text, Predicate<? super TLObject> linked) {
+		if (text == null || !mayContainLink(text)) {
+			return text;
+		}
+		Document document = Parser.htmlParser().setTrackPosition(true).parseInput(text, "");
+		StringBuilder result = new StringBuilder();
+		int copied = 0;
+		boolean changed = false;
+		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
+			Range start = link.sourceRange();
+			if (!start.isTracked() || start.startPos() < copied) {
+				// Inside markup that is replaced already.
+				continue;
+			}
+			Wrapper target = linkedObject(link.attr(HREF_ATTR));
+			if (target == null || !DiscoverRight.isDiscoverable(target)) {
+				Element hidden = link;
+				for (Element ancestor : link.parents()) {
+					if (ancestor.is(SPAN + "." + TL_OBJECT_WRAPPER) && ancestor.sourceRange().isTracked()) {
+						hidden = ancestor;
+					}
+				}
+				result.append(text, copied, Math.max(copied, hidden.sourceRange().startPos()));
+				result.append(MaskedValues.placeholder());
+				copied = endOfMarkup(hidden, text);
+				changed = true;
+			} else if (!linked.test(target)) {
+				result.append(text, copied, start.startPos());
+				copied = start.endPos();
+				Range end = link.endSourceRange();
+				if (end.isTracked() && !end.isImplicit()) {
+					result.append(text, copied, end.startPos());
+					copied = end.endPos();
+				}
+				changed = true;
+			}
+		}
+		if (!changed) {
+			return text;
+		}
+		return result.append(text, copied, text.length()).toString();
+	}
+
+	/**
+	 * The position in the given text after the end tag of the given element; the end of the text,
+	 * if the element has no end tag in the text.
+	 */
+	private static int endOfMarkup(Element element, String text) {
+		Range end = element.endSourceRange();
+		if (end.isTracked() && !end.isImplicit()) {
+			return end.endPos();
+		}
+		// The parser ended the element without an end tag: it may hold the rest of the text.
+		return text.length();
 	}
 
 	/**

@@ -67,7 +67,7 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * A report decides for itself: the responsible of a project reads, writes and creates the reports
  * of the project, but no role deletes a report. A task grants its Delete right to the responsible. A
- * milestone is decided by its container, the default access parent of a composition part: its
+ * milestone is decided by its container, configured as its access parent: its
  * Delete right is the Write right on the project. An archive entry decides for itself, and no role
  * may discover or delete it: a refusal must not name it.
  * </p>
@@ -397,10 +397,10 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A part decided by its container, the default access parent, is removed by a user who may
-	 * write the container, as before.
+	 * A part decided by its container, configured as its access parent, is removed by a user who
+	 * may write the container, as before.
 	 */
-	public void testDefaultAccessParentUnchanged() throws Exception {
+	public void testContainerAccessParentUnchanged() throws Exception {
 		becomeUser(_responsible);
 		TLObject other = newPart(_project, MILESTONES, MILESTONE);
 		FormControl form = newForm();

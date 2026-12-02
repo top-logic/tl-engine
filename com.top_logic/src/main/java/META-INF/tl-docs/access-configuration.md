@@ -753,8 +753,8 @@ container and the composition, not the part. A row-editing `<table>` or `<tree-t
 `on-remove="DELETE"` deletes each removed row, so it asks the `Delete` right also for a row that is
 no part of a composition.
 
-- A part with an access parent (the default for a composition part) needs `Write` on its parent
-  for `Delete`, see above. A user who writes the container and the composition removes its parts.
+- A part with an access parent (such as `<container/>`) needs `Write` on its parent for `Delete`,
+  see above. A user who writes the container and the composition removes its parts.
 - A part type that decides for itself (`<self/>`, or a role rule of its own) needs a `Delete`
   grant for each role that removes such parts in a user interface. The rule "a member adds, only
   an owner removes" is configuration: grant `Create` to the member and the owner, and `Delete` to

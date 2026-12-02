@@ -25,6 +25,7 @@ import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.basic.ControlCommand;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormHandler;
+import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.model.TLObject;
@@ -156,7 +157,12 @@ public class OpenTLObjectLink extends ControlCommand {
 		if (field == null) {
 			return null;
 		}
-		FormHandler formHandler = field.getFormContext().getOwningModel();
+		FormContext form = field.getFormContext();
+		if (form == null) {
+			// The field belongs to no form, so no component owns it.
+			return null;
+		}
+		FormHandler formHandler = form.getOwningModel();
 		if (formHandler instanceof LayoutComponent) {
 			return (LayoutComponent) formHandler;
 		}

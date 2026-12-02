@@ -1,17 +1,33 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Overlay contributing the section "AI models" of tl-ai-core to the administration defined by
-	tl-layout-view (WEB-INF/views/admin/admin.view.xml): the models the configured LLM providers
-	serve, with the metadata of the model catalog and the state of the remote catalog (ticket
-	#29954). A same-path overlay, merged onto the base in dependency order.
-	
-	A section of its own rather than tabs inside an existing section such as "Access control": a
-	tab's content is an unkeyed list, so an overlay naming that tab's inner tab bar appends a second
-	tab bar beside it instead of merging into it. The top-level tab list is keyed, which is where a
-	module adds a section - the way tl-model-search-react adds "Development".
+	Overlay contributing two views of tl-ai-core to the administration defined by tl-layout-view
+	(WEB-INF/views/admin/admin.view.xml). A same-path overlay, merged onto the base in dependency
+	order.
+	- The section "AI models": the models the configured LLM providers serve, with the metadata of
+	the model catalog and the state of the remote catalog (ticket #29954). The top-level tab list is
+	keyed, which is where a module adds a section - the way tl-model-search-react adds
+	"Development".
+	- The view "Agent accounts" in the section "Access control", after "Accounts" (ticket #30608):
+	agent accounts are accounts. The overlay addresses the inner tab bar of the section by its id
+	"access-control-views", as the base describes.
 -->
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<tab-bar config:ref="access-control-views">
+		<tabs>
+			<tab id="agent-accounts"
+				config:operation="add"
+				config:position="after"
+				config:reference="accounts"
+			>
+				<label>
+					<en>Agent accounts</en>
+					<de>Agentenkonten</de>
+				</label>
+				<view-ref view="tl-ai-core/admin/agent-accounts.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
 	<tab-bar config:ref="sections">
 		<tabs>
 			<tab id="model-catalog"

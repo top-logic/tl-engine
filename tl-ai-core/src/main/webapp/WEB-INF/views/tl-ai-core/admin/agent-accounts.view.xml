@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The agent accounts: the accounts with the mark tl.accounts:Person#agentAccount, which no person
+	signs in to and which the runs of an agent act as when no person starts them.
+	- The list shows each agent account with its responsible person, its lock and the stored agents
+	that link it (tl.ai.core:Agent#account). A configured agent names its agent account in its own
+	configuration (attribute "account"), which is no model object, so the list cannot show it.
+	- "New agent account" creates an account through the create-account action of the account
+	administration, without a password, and marks it as an agent account in the same transaction.
+	- The form edits the responsible person, the lock and the groups of the selected agent account.
+	The mark itself, and everything else of the account, is in the account administration.
+	The mark, the responsible person and the link of a stored agent are written by an administrator
+	only (the write grants of tl.accounts.config.xml and tl-ai-core.agentSecurity.config.xml).
+-->
+<view>
+	<channels>
+		<channel name="selectedAgentAccount"/>
+	</channels>
+	<split-panel id="main"
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane id="list"
+				min-size="200"
+				size="55"
+				unit="%"
+			>
+				<panel id="list-panel">
+					<title>
+						<en>Agent accounts</en>
+						<de>Agentenkonten</de>
+					</title>
+					<commands>
+						<generic-command name="new-agent-account"
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New agent account</en>
+								<de>Neues Agentenkonto</de>
+							</label>
+							<execute-script function="new(`tl.admin:NewAccount`, transient: true)">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="tl-ai-core/admin/create-agent-account.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="selectedAgentAccount"
+										/>
+									</open-dialog>
+								</with-result>
+							</execute-script>
+						</generic-command>
+					</commands>
+					<table id="table"
+						observed-types="tl.accounts:Person,tl.ai.core:Agent"
+						selection="selectedAgentAccount"
+						types="tl.accounts:Person"
+					>
+						<columns>
+							<column attribute="name"/>
+							<column attribute="responsiblePerson"/>
+							<column attribute="locked"/>
+							<computed-column name="agents"
+								multiple="true"
+								type="tl.ai.core:Agent"
+							>
+								<label>
+									<en>Stored agents</en>
+									<de>Gespeicherte Agenten</de>
+								</label>
+								<tooltip>#('The stored agents that link this agent account. A configured agent names its agent account in its own configuration.'@en, 'Die gespeicherten Agenten, die dieses Agentenkonto verknüpfen. Ein konfigurierter Agent nennt sein Agentenkonto in seiner eigenen Konfiguration.'@de)</tooltip>
+								<value>$row.referers(`tl.ai.core:Agent#account`)</value>
+							</computed-column>
+						</columns>
+						<rows>all(`tl.accounts:Person`).filter(account -> $account.get(`tl.accounts:Person#agentAccount`))</rows>
+					</table>
+				</panel>
+			</pane>
+			<pane id="detail"
+				size="45"
+				unit="%"
+			>
+				<panel id="detail-panel">
+					<title>
+						<en>Agent account</en>
+						<de>Agentenkonto</de>
+					</title>
+					<form id="form"
+						input="selectedAgentAccount"
+						with-inset="true"
+					>
+						<field attribute="name"/>
+						<field attribute="responsiblePerson"/>
+						<field attribute="locked"/>
+						<field attribute="groups"/>
+					</form>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

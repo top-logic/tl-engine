@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog creating an agent account (agent-accounts.view.xml). The channel "model" holds a transient
+	tl.admin:NewAccount. "Create" creates the account through the create-action of the account
+	administration, marks it as an agent account in the same transaction and writes it to
+	"selection". The dialog asks for no password: an agent account does not sign in.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="selection"/>
+	</channels>
+	<window width="500px">
+		<title>
+			<en>New agent account</en>
+			<de>Neues Agentenkonto</de>
+		</title>
+		<form id="form"
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="login"/>
+			<field attribute="language"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Erstellen</de>
+					</label>
+					<store-form-state>
+						<with-result>
+							<with-transaction>
+								<commitMessage>
+									<en>Created agent account {0}.</en>
+									<de>Agentenkonto {0} angelegt.</de>
+								</commitMessage>
+								<create-account/>
+								<with-result as="account">
+									<execute-script function="$account.set(`tl.accounts:Person#agentAccount`, true)"/>
+									<execute-script function="$account"/>
+									<with-result>
+										<write-channel name="selection"/>
+									</with-result>
+								</with-result>
+							</with-transaction>
+							<close-dialog/>
+						</with-result>
+					</store-form-state>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

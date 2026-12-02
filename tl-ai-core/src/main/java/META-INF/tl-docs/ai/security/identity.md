@@ -1,5 +1,5 @@
 ---
-description: Read before adding an entry point that starts agent runs, or when a run is refused for lack of an account - layer L0: TopLogicSecurityContext.forRun(Person, background), the principal of each entry point (chat, aiAgentChat, aiAgentChatAsync, delegation, /mcp/*, AgentTask), RunSecurity.contextFor, the test seams SecurityContext.UNRESTRICTED / ToolContext.EMPTY, and why every application needs a <security-config>.
+description: Read before adding an entry point that starts agent runs, or when a run is refused for lack of an account - layer L0: TopLogicSecurityContext.forRun(Person, background), the principal of each entry point (chat, aiAgentChat, aiAgentChatAsync, delegation, /mcp/*, AgentTask), RunSecurity.contextFor, who or what started a run (RunPrincipal#initiator, RunInitiator, tl.ai.execution:AgentExecution#initiator, "Started by" in the agent activity monitor), agent accounts (tl.accounts:Person#agentAccount, the responsible person, the link of an agent, the view Agent accounts of the administration, credentials in other systems), the test seams SecurityContext.UNRESTRICTED / ToolContext.EMPTY, and why every application needs a <security-config>.
 order: 10
 ---
 
@@ -11,16 +11,18 @@ order: 10
 
 `TopLogicSecurityContext.forRun(Person, boolean background)` is the single production constructor of a run's security context, and it throws when the principal is `null`. Every entry point reaches it through `RunSecurity.contextFor(RunPrincipal)`, which asks the installation's `<security-context>` factory ([approval decided from the call](doc:ai/security/administration#approval-decided-from-the-call)). Refusing where the context is built rather than at the first tool call is deliberate: a run without a principal cannot be authorized, and failing later wastes a provider round trip and produces a confusing half-run.
 
-| Entry point | Principal |
-|---|---|
-| `ChatProcessor` (the commands of the chat controls) | the logged-in chat user; the commands refuse a window nobody is signed in to |
-| `AIScriptFunctions.aiAgentChat` | the account that executed the script (`ToolContext.forCurrentUser()`, which throws when the thread has none) |
-| `AIScriptFunctions.aiAgentChatAsync` | the same account; the function refuses a sub-session without a `Person`, and the background run re-enters that sub-session |
-| `aiCallTool` | the calling account; the function applies the tool permission check itself, since it dispatches a tool directly and never passes the agent loop's gate |
-| Delegated child, detached subagent | the parent's principal, inherited unchanged |
-| `/mcp/*`, `/a2a/*` | the account the request's credential names. The authentication filter rejects a request it cannot attribute to one - and rejects a credential mapped to *no* account, which the engine would otherwise read as "run this in system context". The run is classified **background**, because a remote caller has nobody to answer an approval prompt ([the MCP endpoint](doc:ai/security/mcp-endpoint)) |
-| The scheduler task `AgentTask` | the agent account of its agent: an account that cannot sign in, holds real roles, is administered like any other, and is linked to the agent by an administrator. It binds that account to its sub-session, so the run acts, and is recorded, as that account, bounded by the `<background-allowlist>`. A task whose agent has no usable agent account does not start ([agents on a schedule](doc:ai/script-and-scheduled-runs#the-agent-account)) |
-| `aiResearch` in a system context | the agent account that the call names, or the agent account of the research agent; never the account of a person |
+| Entry point | Principal | Started by (`initiator`) |
+|---|---|---|
+| `ChatProcessor` (the commands of the chat controls) | the logged-in chat user; the commands refuse a window nobody is signed in to | the person who sent the message, `person:<login>` |
+| `AIScriptFunctions.aiAgentChat` | the account that executed the script (`ToolContext.forCurrentUser()`, which throws when the thread has none) | the person who executed the script, else `script` |
+| `AIScriptFunctions.aiAgentChatAsync` | the same account; the function refuses a sub-session without a `Person`, and the background run re-enters that sub-session | the same |
+| `aiCallTool` | the calling account; the function applies the tool permission check itself, since it dispatches a tool directly and never passes the agent loop's gate | no run is recorded |
+| Delegated child, detached subagent | the parent's principal, inherited unchanged | the initiator of the parent |
+| `/mcp/*`, `/a2a/*` | the account the request's credential names. The authentication filter rejects a request it cannot attribute to one - and rejects a credential mapped to *no* account, which the engine would otherwise read as "run this in system context". The run is classified **background**, because a remote caller has nobody to answer an approval prompt ([the MCP endpoint](doc:ai/security/mcp-endpoint)) | `mcp`, `a2a`. The MCP endpoint starts no agent run itself; a run that a script tool of the request starts has `mcp` |
+| The scheduler task `AgentTask` | the agent account of its agent: an account that cannot sign in, holds real roles, is administered like any other, and is linked to the agent by an administrator. It binds that account to its sub-session, so the run acts, and is recorded, as that account, bounded by the `<background-allowlist>`. A task whose agent has no usable agent account does not start ([agents on a schedule](doc:ai/script-and-scheduled-runs#the-agent-account)) | the task, `task:<name>`, also when an administrator starts it by hand |
+| `aiResearch` in a system context | the agent account that the call names, or the agent account of the research agent; never the account of a person | `script`; with a calling person the person |
+
+A run that the script of another run starts (for example `aiAgentChat` in a script tool) has the principal of that run, and so its initiator too.
 
 The resolved `Person` is captured on the `SecurityContext` at construction and is **not** re-read from `TLContext` per check: a concurrent tool batch runs on worker threads that re-establish the sub-session, and a design that re-reads thread state per check is one thread-local bug away from checking the wrong user.
 
@@ -29,6 +31,46 @@ There is no mode input at all - from the caller, the model or an agent definitio
 **Delegation and subagents.** A child run inherits its parent's `SecurityContext` unchanged, so it can never come out wider than its parent. A detached subagent additionally loses the approval prompt when the parent turn ends, so `ToolContext.forDetachedSubagent` narrows it by the `<background-allowlist>` - see [tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs). Two properties are separate from identity: `background` means that nobody approves a tool call of the run, and *attended* (`ToolContext.attended()`) means that somebody answers its questions. They are normally set together, but an A2A run is both background and attended: the calling agent answers its questions but approves no tool call.
 
 Genuine framework-internal bypasses - the security storage rebuild, migrations - use `ThreadContext.inSystemContext` in Java. That is where a bypass belongs, not in agent configuration.
+
+## Who started a run
+
+The account of a run says who the run acts as. It does not say who or what started it: a scheduled task acts as the agent account of its agent, but the task started the run. Each entry point therefore states the **initiator** in the `RunPrincipal` it builds (`RunPrincipal#initiator`, a `RunInitiator`), and the run records it once, when it starts, on `tl.ai.execution:AgentExecution#initiator`. The table above names the value of each entry point. A delegate and a subagent have the value of the run that started them.
+
+The stored form is the kind and, for a kind with a name, a colon and the name: `person:<login>`, `task:<name of the task>`, `mcp`, `a2a` or `script`. A run recorded before the attribute existed has no value. The table of the runs in the agent activity monitor (*Administration > Monitor > KI-Agenten > Läufe*) shows it as *Gestartet von* (Started by), with the kind in the language of the reader, for example *Geplante Aufgabe: DailyEventBriefing*, beside the account of the run (*Konto*, the owner of its session) and the mark *Agentenkonto*. The detail of a run shows the stored value.
+
+A new entry point states its initiator in its `RunPrincipal`; the constructor refuses `null`. A `SecurityContextFactory` reads it from the principal it is asked with, like the entry point.
+
+## Agent accounts
+
+A run that no person starts acts as an **agent account**: an account (`tl.accounts:Person`) with the mark `tl.accounts:Person#agentAccount` (`Person.isAgentAccount()`). The runs that act as an agent account:
+
+- a scheduled `AgentTask`: the agent account of its agent ([agents on a schedule](doc:ai/script-and-scheduled-runs#the-agent-account));
+- `aiResearch` in a system context: the agent account that the call names, or the agent account of the research agent ([deep research](doc:ai/deep-research));
+- a call over an endpoint whose credential names an agent account, for example an API key with `user-id`. Such a credential stays valid: the call acts as the agent account.
+
+**What an agent account is.** It is an account like any other: an administrator gives it groups and roles, and its roles decide the tools of its runs, its model rights the objects. It joins the default group as each new account. It cannot sign in on any login path, holds no personal access token, gives no OAuth consent, is never the acting person of a call and is never an administrator ([authentication](doc:authentication#agent-accounts)). A run of an agent account knows no stored skill, and of the stored agents only those that link its own account ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)).
+
+**Who creates and links it.** An administrator, only. The view *Administration > Zugriffskontrolle > Agentenkonten* (Agent accounts) lists the agent accounts with their responsible person, their lock and the stored agents that link them, and creates a new agent account without a password. The mark and the responsible person are also fields of the form of an account. A stored agent names its agent account with the reference `tl.ai.core:Agent#account`, which only an administrator writes; once it has one, only an administrator changes the agent ([administration](doc:ai/security/administration#the-shipped-access-definition-for-stored-agents-and-skills)). A configured agent names it with the attribute `account` (the login name) in its configuration:
+
+```xml
+<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+	<instance>
+		<agents>
+			<agent name="TL_SingleAgent" account="agent-TL_SingleAgent"/>
+		</agents>
+	</instance>
+</config>
+```
+
+The list of the agent accounts cannot show this link, because a configured agent is no model object.
+
+**Who controls the runs.** The prompt, the tools, the skills and the delegations of an agent decide what the runs of its agent account do with the rights of the account. For a stored agent with an agent account, only an administrator changes them. A configured agent is changed in its configuration, and at runtime by the framework wiring tool of the tool group `agent.authoring`. Give `agent.authoring` only to persons who may act with the rights of each agent account that a configured agent links.
+
+**The responsible person.** An agent account can name a responsible person (`tl.accounts:Person#responsiblePerson`), who is no agent account. She reads the runs of the agent account in her chat history and answers their approvals and questions ([administration](doc:ai/security/administration#the-shipped-access-policy-for-conversations)). A task with `approval-mode="MANUAL"` needs her.
+
+**Credentials in other systems.** A run of an agent account has no acting person, so a personal credential provider refuses its calls ([personal credentials](doc:credentials/credential-providers#personal-credentials-the-acting-person)). A provider that is not personal sends the credential of the application, the same for all agents and all persons, so the other system cannot tell the agents apart.
+
+**What an agent account does not limit.** The agent account decides who a run acts as, not what one task may do: each run of the account has all rights of the account. A task that needs fewer rights gets an agent of its own with an agent account of its own.
 
 ## Two engine behaviours the identity rests on
 

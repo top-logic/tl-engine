@@ -108,7 +108,7 @@ The task goes through the chat, not through `AgentRunner`, because what it leave
 
 ### The agent account
 
-At each start the task resolves the agent account of its agent, or of the entry-point agent for a task without `agent`. The roles of the agent account decide the tools and the agents of the run, its model rights the objects, and the session belongs to it. The run knows no stored skill and, of the stored agents, only those that link its own agent account ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)). The task does not start, and its result in the scheduler names the agent, when:
+At each start the task resolves the agent account of its agent, or of the entry-point agent for a task without `agent`. The roles of the agent account decide the tools and the agents of the run, its model rights the objects, and the session belongs to it. The record of the run names the task as what started it, `task:` and the name of the task, also for a start by hand ([who started a run](doc:ai/security/identity#who-started-a-run)). The run knows no stored skill and, of the stored agents, only those that link its own agent account ([run access](doc:ai/security/run-access#stored-agents-and-skills-under-model-rights)). The task does not start, and its result in the scheduler names the agent, when:
 
 - the agent has no agent account, the linked account does not exist, is no agent account or is locked;
 - the run of the agent account would not find an agent that links it, for example because the account may not read its stored agent;

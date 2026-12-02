@@ -189,7 +189,7 @@ public final class McpCallerContext {
 	 *
 	 * <p>
 	 * The rights are the model access of the security context that the tools of the endpoint get for
-	 * this request ({@link ToolContext#forBackgroundRun(Person)}). So the
+	 * this request ({@link ToolContext#forBackgroundRun(Person, CredentialScope)}). So the
 	 * {@link com.top_logic.ai.core.security.SecurityContextFactory} of the application decides for a
 	 * resource as for a tool, also where it makes the access of a run narrower than the rights of the
 	 * account.
@@ -205,7 +205,7 @@ public final class McpCallerContext {
 	 *         every request.
 	 */
 	public static ReadFilter readFilter() {
-		SecurityContext request = ToolContext.forBackgroundRun(requireCaller()).security();
+		SecurityContext request = ToolContext.forBackgroundRun(requireCaller(), credential()).security();
 		return ReadFilter.forSecurity(request.modelSecurity());
 	}
 

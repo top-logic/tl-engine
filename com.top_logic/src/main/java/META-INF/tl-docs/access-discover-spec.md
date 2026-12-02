@@ -275,12 +275,17 @@ An object link follows the rules for a masked element (R11):
 - Following a link to such an object gives the answer of a link to an object that does not exist,
   in the React UI and in the classic UI. So a link written by hand does not tell whether the object
   exists or where it is displayed.
-- A link is offered only to a user who may read its object. In the display of the classic UI, a
-  link to an object that the user may discover, but not read, shows its label as text, without the
-  link, the identity and the icon of its type. The editor keeps such a link, so that saving the text
-  keeps it. Following such a link in the classic UI gives the answer of a link to an object that
-  does not exist. When the open command refuses to open the object of a link, the user gets its
-  message.
+- The display of the classic UI offers a link only when a click can open its object: the goto
+  check of the view that would show the object must allow it (`GotoHandler.canShow`, with the goto
+  target of the component that shows the text, or else the views that are default for the type of
+  the object). This is the check by which a reference field of the classic UI shows a value as a
+  link. It can differ from the `Read` right: a view can have access rights of its own, and a type
+  can have no view. For an object that the user may discover, but that the goto check refuses, the
+  display shows the label of the link as text, without the link, the identity and the icon of its
+  type. The editor keeps such a link, so that saving the text keeps it. A click on such a link, for
+  example on a page that was shown before the rights changed, does not run the open command: the
+  user gets the message that the linked object cannot be opened. When the open command refuses to
+  open the object of a link, the user gets its message.
 - The stored text keeps its form. A user who edits the text keeps each masked link that the user
   does not delete: the editor gives each placeholder a token of its own and puts the stored link
   back when the text is saved. A token is a random value that no other editor hands out. It is
@@ -311,9 +316,9 @@ An object link follows the rules for a masked element (R11):
 One function applies the rule: `TLObjectLinkUtil.maskLinks` (with `restoreLinks` for the editor).
 The editors of the React UI and of the classic UI, which keep their tokens in `MaskedLinkTokens`,
 the derived outputs and the label of a formatted text (its label provider) call it. The display of
-the classic UI also calls `TLObjectLinkUtil.unlinkUnreadable`. The classic UI follows a link
-through `TLObjectLinkUtil.getReadableObject`, the React UI through
-`TLObjectLinkUtil.getDiscoverableObject`. The label masks by default, so that every display of it
+the classic UI also calls `TLObjectLinkUtil.unlinkUnopenable`. Both UIs follow a link through
+`TLObjectLinkUtil.getDiscoverableObject`; the classic UI then checks `TLObjectLinkUtil.canOpen`,
+the same goto check as its display. The label masks by default, so that every display of it
 masks. Only a computation on behalf of the system gets the stored text: an unsecured
 TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.computeForUser`).
 
@@ -330,8 +335,8 @@ source to a reader, its configuration is responsible for the links in it.
 Not yet covered: an object link that a save brings into a text, both a link that a client writes
 by hand into the text of an editor (#30518) and a link that a save without an editor brings in,
 for example through a tool of an agent run or a REST service that writes a formatted text. Also
-not covered: the link to an object that the user may discover, but not read, in the display of
-the React UI, which offers and follows it.
+not covered: the display of the React UI offers a link to each object that the user may discover;
+only a click checks whether a view of the React UI can show the object.
 
 ### R12 - secured and unsecured script kinds
 

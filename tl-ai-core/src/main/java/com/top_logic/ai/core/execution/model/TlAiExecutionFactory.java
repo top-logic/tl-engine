@@ -1415,11 +1415,11 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	/**
 	 * Lookup classifier <code>A2A_CALLER</code> of enumeration <code>InteractionResponderKind</code>.
 	 * 
-	 * @deprecated Use {@link InteractionResponderKind#a2acallerClassifier()}.
+	 * @deprecated Use {@link InteractionResponderKind#a2ACALLERClassifier()}.
 	 */
 	@Deprecated
 	public static com.top_logic.model.TLClassifier getA2ACALLERInteractionResponderKindClassifier() {
-		return InteractionResponderKind.a2acallerClassifier();
+		return InteractionResponderKind.a2ACALLERClassifier();
 	}
 
 	/**

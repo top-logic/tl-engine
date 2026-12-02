@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.ai.core.agent.AgentResult;
 import com.top_logic.ai.core.agent.StopReason;
@@ -416,7 +417,21 @@ public final class ExecutionRecorder implements AgentEventListener {
 		return _lastErrorMessage;
 	}
 
-	private static ExecutionStatus statusFor(StopReason stopReason, Throwable failure) {
+	/**
+	 * The status that a run with the given end is recorded with.
+	 *
+	 * <p>
+	 * Internal to the engine: an entry point that tells its caller how a run ended uses this
+	 * mapping, so that it says what the execution row says.
+	 * </p>
+	 *
+	 * @param stopReason
+	 *        Why the run stopped; <code>null</code> when the loop ended without a result.
+	 * @param failure
+	 *        The failure that ended the run, or <code>null</code>.
+	 */
+	@FrameworkInternal
+	public static ExecutionStatus statusFor(StopReason stopReason, Throwable failure) {
 		if (stopReason == null) {
 			return failure != null ? ExecutionStatus.ERROR : ExecutionStatus.COMPLETE;
 		}

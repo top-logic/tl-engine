@@ -2049,6 +2049,25 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		return interactionStateClassifier(InteractionState.PENDING).equals(request.getState());
 	}
 
+	/**
+	 * How the wait for the given request ended, read in a fresh interaction at HEAD, or
+	 * <code>null</code> while it waits or when no such request is stored.
+	 *
+	 * <p>
+	 * Only {@link InteractionRecorder#endOf(String)} calls it.
+	 * </p>
+	 */
+	InteractionRecorder.End interactionEnd(String requestId) {
+		return write(() -> {
+			InteractionRequest request = findInteractionByRequestId(requestId);
+			if (request == null || isPending(request) || request.getState() == null) {
+				return null;
+			}
+			return new InteractionRecorder.End(InteractionState.valueOf(request.getState().getName()),
+				request.getResolution());
+		});
+	}
+
 	/** The responder kind of the given row; an empty value is {@link InteractionResponderKind#PERSON}. */
 	private static InteractionResponderKind responderKindOf(InteractionRequest request) {
 		TLClassifier kind = request.getResponderKind();

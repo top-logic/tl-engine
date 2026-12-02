@@ -90,6 +90,46 @@ public final class InteractionRecorder {
 	}
 
 	/**
+	 * How the wait for a stored interaction ended.
+	 *
+	 * @param state
+	 *        The state the stored request ended in; never {@link InteractionState#PENDING}.
+	 * @param resolution
+	 *        The stored decision or answer, or <code>null</code>.
+	 */
+	public record End(InteractionState state, String resolution) {
+		// Plain data.
+	}
+
+	/**
+	 * How the wait for a stored interaction ended, read from the stored request.
+	 *
+	 * <p>
+	 * Internal to the engine: for the run's own thread, after the wait has ended, to tell its channel
+	 * what the stored request says. The read happens on the store's writer thread, because the run
+	 * reads the database at a revision that predates the stored request.
+	 * </p>
+	 *
+	 * @param requestId
+	 *        The handle returned by {@link #begin}; <code>null</code> when nothing was stored.
+	 * @return The end; <code>null</code> while the request waits, when nothing is stored, or when the
+	 *         read fails (logged).
+	 */
+	@FrameworkInternal
+	public static End endOf(String requestId) {
+		if (requestId == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		try {
+			return AgentExecutionStore.getInstance().interactionEnd(requestId);
+		} catch (RuntimeException ex) {
+			Logger.warn("Failed to read the end of interaction request " + requestId + ": "
+				+ ex.getMessage(), ex, InteractionRecorder.class);
+			return null;
+		}
+	}
+
+	/**
 	 * Ends the wait for a stored interaction at its deadline, unless an answer was stored first.
 	 *
 	 * <p>

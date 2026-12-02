@@ -2043,9 +2043,19 @@ public class AgentLoop {
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);
 					} else if (approvalResult instanceof ApprovalResult.TimedOut) {
-						String feedback = "Approval timed out for tool '" + toolCall.name() + "'.";
-						InteractionRecorder.resolve(interactionId,
-							AgentExecutionStore.InteractionState.TIMED_OUT, null);
+						// A stop of the run ends the wait the same way as the deadline. The stored
+						// request then says that the run was stopped, not that nobody answered.
+						boolean stopped = context.cancellationToken().isCancelled();
+						// Nobody approved in time: the model says so in its answer and does not try
+						// the call again, as for a question that nobody answered.
+						String feedback = stopped
+							? "The run was stopped, so tool '" + toolCall.name() + "' did not run."
+							: "Nobody approved the call of tool '" + toolCall.name() + "' in time, so it did"
+								+ " not run. Say in your answer that nobody approved it in time, and do not"
+								+ " call this tool again in this turn.";
+						InteractionRecorder.resolve(interactionId, stopped
+							? AgentExecutionStore.InteractionState.CANCELLED
+							: AgentExecutionStore.InteractionState.TIMED_OUT, null);
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
 							toolCall.id(), approvalRequestId, ApprovalOutcome.TIMED_OUT));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));

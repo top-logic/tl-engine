@@ -4,12 +4,15 @@
 
 .tl-snackbar {
   position: fixed;
-  inset-inline: 0;
-  bottom: var(--tl-space-md);
+  /* Sicherer Bereich (viewport-fit=cover): der Abstand gilt ab dem Home-Balken und ab der Notch im Querformat. */
+  right: env(safe-area-inset-right);
+  bottom: calc(var(--tl-space-md) + env(safe-area-inset-bottom));
+  left: env(safe-area-inset-left);
   z-index: var(--tl-layer-toast);
   box-sizing: border-box;
   width: fit-content;
-  max-width: min(var(--tl-size-toast-max), calc(100% - 2 * var(--tl-space-md)));
+  max-width: min(var(--tl-size-toast-max),
+    calc(100% - 2 * var(--tl-space-md) - env(safe-area-inset-left) - env(safe-area-inset-right)));
   margin-inline: auto;
   box-shadow: var(--tl-shadow-drag);
   animation: tl-snackbar-in var(--tl-duration-base) var(--tl-easing-entrance);

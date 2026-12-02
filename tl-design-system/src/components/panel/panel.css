@@ -18,6 +18,26 @@
   background: var(--tl-surface-base);
 }
 
+/* Die Maximierungswurzel (TLMaximizeRoot): der Bereich, den ein maximiertes Panel darin deckt — der Inhalt der AppShell,
+   der Inhalt eines Eintrags der Sidebar. Eine begrenzte Region (tl-region) in der Region um sie; ihr Inhalt steht in
+   einer eigenen Region, die rollt, was nicht hineinpasst. Die Wurzel selbst rollt nicht: ein maximiertes Panel deckt
+   sie, wie weit ihr Inhalt auch gerollt ist. */
+.tl-maximize-root {
+  position: relative;
+  overflow: hidden;
+}
+
+.tl-maximize-root__content {
+  overflow: auto;
+}
+
+/* Maximiert bleibt das Panel, wo es steht (sein Inhalt behält Auswahl, Rollstand, geladene Dokumente), und deckt
+   doch die Wurzel: kein Behälter zwischen beiden positioniert, solange es maximiert ist — auch nicht der Körper eines
+   Panels, in dem es steht. Eine innere Wurzel bleibt positioniert; sie deckt ein Panel, das in ihr maximiert ist. */
+.tl-maximize-root[data-tl-state~="maximized"] :not(.tl-maximize-root):has(.tl-panel[data-tl-state~="maximized"]) {
+  position: static;
+}
+
 /* Ein Doppelklick auf den Kopf maximiert; er soll den Titel nicht markieren. */
 .tl-panel > .tl-titlebar {
   user-select: none;

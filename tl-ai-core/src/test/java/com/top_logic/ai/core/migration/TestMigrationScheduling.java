@@ -72,6 +72,8 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 	private static final String TICKET_30419 = "Ticket_30419_create_ai_models";
 
+	private static final String TICKET_30617 = "Ticket_30617_delete_agent_endpoint_tokens";
+
 	private static final String TICKET_30608 = "Ticket_30608_agent_accounts";
 
 	private static final String TICKET_30608_TASKS = "Ticket_30608_agent_accounts_of_scheduled_tasks";
@@ -105,7 +107,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testApplicationMigrationOnIssue230() throws Exception {
 		List<String> pending = pending(ISSUE_230, ISSUE_230);
 
-		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30608, TICKET_30608_TASKS), pending);
+		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30608, TICKET_30608_TASKS), pending);
 	}
 
 	/**
@@ -117,7 +119,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testApplicationMovedToIssue487() throws Exception {
 		List<String> pending = pending(ISSUE_230, ISSUE_487);
 
-		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30608, TICKET_30608_TASKS), pending);
+		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30608, TICKET_30608_TASKS), pending);
 	}
 
 	/**
@@ -127,7 +129,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testNoApplicationMigration() throws Exception {
 		List<String> pending = pending(ISSUE_230, null);
 
-		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30608, TICKET_30608_TASKS), pending);
+		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30608, TICKET_30608_TASKS), pending);
 	}
 
 	/**
@@ -137,7 +139,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testIssue487Applied() throws Exception {
 		List<String> pending = pending(ISSUE_487, ISSUE_487);
 
-		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30608, TICKET_30608_TASKS), pending);
+		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30608, TICKET_30608_TASKS), pending);
 	}
 
 	/**
@@ -149,8 +151,8 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 * migration written on alpha8.
 	 */
 	public void testAlpha8DatabaseOnAlpha9() throws Exception {
-		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30608, TICKET_30608_TASKS), pending(ISSUE_594, null));
-		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30608, TICKET_30608_TASKS),
+		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30608, TICKET_30608_TASKS), pending(ISSUE_594, null));
+		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30608, TICKET_30608_TASKS),
 			pending(ISSUE_594, ISSUE_594));
 	}
 
@@ -167,7 +169,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 * </p>
 	 */
 	public void testTicket30054Applied() throws Exception {
-		assertEquals(List.of(TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30608, TICKET_30608_TASKS), pending(TICKET_30054, null));
+		assertEquals(List.of(TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30608, TICKET_30608_TASKS), pending(TICKET_30054, null));
 	}
 
 	/**

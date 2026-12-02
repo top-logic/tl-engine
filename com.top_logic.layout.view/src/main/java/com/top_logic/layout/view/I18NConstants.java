@@ -287,6 +287,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_UNKNOWN_COLOR_ROLE__VALUE_ROLES;
 
+	/**
+	 * @en The query parameter "{0}" is reserved for the name of the browser tab and cannot be bound
+	 *     to a channel, at {1}.
+	 */
+	public static ResKey2 ERROR_RESERVED_QUERY_PARAM__NAME_LOCATION;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -18,7 +18,7 @@ const NAVIGATE_COMMAND = 'navigate';
 const ITEM_ID_ARG = 'itemId';
 
 /** One entry of a trail: what it is called, and the id a jump back names it by. */
-export interface BreadcrumbEntry {
+interface BreadcrumbEntry {
   id: string;
   label: string;
 }
@@ -26,10 +26,8 @@ export interface BreadcrumbEntry {
 /**
  * The trail itself (tl-breadcrumb): every entry before the current page is a link button that jumps back to it; the
  * current page is plain text marked `aria-current="page"` and no jump target.
- *
- * Rendered by TLBreadcrumb and by the bar of TLAdaptiveDetail, which builds its trail from the levels it shows.
  */
-export const Breadcrumb: React.FC<{
+const Breadcrumb: React.FC<{
   id?: string;
   className: string;
   label: string;

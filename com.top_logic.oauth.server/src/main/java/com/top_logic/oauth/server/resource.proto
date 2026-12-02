@@ -29,6 +29,12 @@ message ProtectedResourceMetadata {
 	@Name("authorization_servers")
 	repeated string authorizationServers;
 
+	/**
+	 * The scopes a client may request at the resource. Empty for a resource without scopes.
+	 */
+	@Name("scopes_supported")
+	repeated string scopesSupported;
+
 	/** How a token is presented to the resource, here always <code>header</code>. */
 	@Name("bearer_methods_supported")
 	repeated string bearerMethodsSupported;

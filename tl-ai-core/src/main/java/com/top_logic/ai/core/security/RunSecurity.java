@@ -114,8 +114,8 @@ public final class RunSecurity {
 			// script is executed for the account of the thread.
 			run = new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, outer.isBackgroundRun());
 		}
-		RunPrincipal stated =
-			new RunPrincipal(run.account(), run.entryPoint(), run.background(), run.conversationId(), subject);
+		RunPrincipal stated = new RunPrincipal(run.account(), run.entryPoint(), run.background(),
+			run.conversationId(), subject, run.credential());
 		return new Described(outer, withReadableSubject(stated, outer));
 	}
 
@@ -127,7 +127,7 @@ public final class RunSecurity {
 		if (subject == null || mayRead(context, run, subject)) {
 			return run;
 		}
-		return new RunPrincipal(run.account(), run.entryPoint(), run.background(), run.conversationId(), null);
+		return run.withoutSubject();
 	}
 
 	private static boolean mayRead(SecurityContext context, RunPrincipal run, TLObject subject) {

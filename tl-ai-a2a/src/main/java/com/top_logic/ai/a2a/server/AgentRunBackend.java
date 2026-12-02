@@ -55,6 +55,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
@@ -79,7 +80,7 @@ import com.top_logic.util.TLContextManager;
  * <li>One task = one recorded run ({@link AgentRunner}), visible in the application's agent
  * activity.</li>
  * <li>The run acts as the calling account ({@link RunEntryPoint#A2A}), and it is a background run:
- * the grants of the account and the {@code <background-allowlist>} bound its tools, also for an
+ * the grants of the account and the credential of the caller bound its tools, also for an
  * administrator account. See {@link #toolContext}.</li>
  * <li>The subject of a context is what the {@link A2ASubjectResolver}s find, else the subject
  * remembered for the context. It is a statement, not yet a disclosure: each run states it, and
@@ -236,7 +237,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			AgentSession session = context._session != null ? context._session
 				: createSession(store, person, task, agent, context, metadata, text);
 
-			ToolContext toolContext = toolContext(person, agent.getAllowWrites(),
+			ToolContext toolContext = toolContext(person, task.toolGroups(), agent.getAllowWrites(),
 				ExecutionRecorder.conversationIdOf(session), context._subject, token);
 			TLObject subject = toolContext.security().principal().subject();
 			if (subject != null) {
@@ -284,10 +285,11 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 *
 	 * <p>
 	 * The run is a background run. The calling agent answers the questions of the run, but it
-	 * approves no tool call, and the person of the account is not present. So the
-	 * {@code <background-allowlist>} bounds the tools of the run in addition to the grants of the
-	 * account, as for an MCP request. Each tool call that the ceiling admits is approved
-	 * automatically.
+	 * approves no tool call, and the person of the account is not present. As for an MCP request,
+	 * the credential of the caller is the upper limit: the tool groups a personal access token or an
+	 * OAuth grant names, or the roles of the account for a credential that names none, see
+	 * {@link CredentialScope}. The {@code <background-allowlist>} of the application's own
+	 * unattended runs does not apply. Each tool call that the limit admits is approved automatically.
 	 * </p>
 	 *
 	 * <p>
@@ -299,8 +301,8 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 *
 	 * <p>
 	 * {@code allow-writes} of the served agent only narrows: without it, the run gets no tool that
-	 * changes the application ({@link WriteGuard}), and with it, a write tool also needs an entry in
-	 * the allowlist.
+	 * changes the application ({@link WriteGuard}), and with it, a write tool also needs what the
+	 * credential admits.
 	 * </p>
 	 *
 	 * <p>
@@ -313,10 +315,11 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 * production caller, {@link #run}.
 	 * </p>
 	 */
-	static ToolContext toolContext(Person person, boolean allowWrites, String conversationId,
-			TLObject subject, CancellationToken token) {
+	static ToolContext toolContext(Person person, Set<String> toolGroups, boolean allowWrites,
+			String conversationId, TLObject subject, CancellationToken token) {
 		SecurityContext security = RunSecurity.contextFor(
-			new RunPrincipal(person, RunEntryPoint.A2A, true, conversationId, subject));
+			new RunPrincipal(person, RunEntryPoint.A2A, true, conversationId, subject,
+				CredentialScope.of(toolGroups)));
 		return new ToolContext(allowWrites ? security : new WriteGuard(security),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(token), token);
 	}

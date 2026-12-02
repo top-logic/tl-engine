@@ -139,6 +139,7 @@ const MODIFIERS = {
   'tl-icon-badge': new Set([]),
   'tl-button-bar': new Set([]), // Leer verborgen über :has, kein Modifier.
   'tl-panel': new Set(['hover-actions', 'full-line']), // Minimiert, maximiert: data-tl-state.
+  'tl-maximize-root': new Set(), // Maximiert: data-tl-state.
   'tl-card': new Set(['nested', 'overlay']), // Die Stufe folgt der Verschachtelung (Weg B), keine Erscheinung.
   'tl-accordion': new Set([]), // Offen: aria-expanded am Auslöser.
   'tl-stack': new Set(['row', 'column', 'gap-compact', 'gap-default', 'gap-loose', 'align-start', 'align-center',
@@ -339,10 +340,10 @@ if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv
   const known = knownVariables(readFileSync(new URL('primitives.css', dist), 'utf8') + readFileSync(new URL('tokens.css', dist), 'utf8'));
   const files = [...readdirSync(dist).filter((f) => f.endsWith('.css') && f !== 'primitives.css' && f !== 'components.css').map((f) => [f, readFileSync(new URL(f, dist), 'utf8')])];
   if (existsSync(comps)) {
-    // Mit den erzeugten Rollenregeln (@tl-roles), sonst prüft das Gate sie nirgends.
-    const { componentSources, expandRoles } = await import('./generate.mjs');
+    // Mit den erzeugten Regeln der Marker (@tl-roles, @tl-touch-target), sonst prüft das Gate sie nirgends.
+    const { componentSources, expandMarkers } = await import('./generate.mjs');
     const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url), 'utf8'));
-    for (const c of componentSources(comps)) files.push([c.name, expandRoles(c.css, T)]);
+    for (const c of componentSources(comps)) files.push([c.name, expandMarkers(c.css, T)]);
   }
   const base = baseClasses(readFileSync(new URL('base.css', dist), 'utf8'));
   let n = 0;

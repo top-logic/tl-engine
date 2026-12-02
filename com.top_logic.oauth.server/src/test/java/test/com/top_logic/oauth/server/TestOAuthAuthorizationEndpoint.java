@@ -257,7 +257,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		String pending = pendingId(get(authorizePath(request(clientId, REDIRECT_URI, verifier, resource, state,
 			CodeChallengeMethod.S256))));
 
-		AuthorizationResponse response = AuthorizationResponse.parse(server().approve(pending, root()));
+		AuthorizationResponse response = AuthorizationResponse.parse(server().approve(pending, root(), List.of()));
 		assertTrue(response.indicatesSuccess());
 		AuthorizationSuccessResponse success = response.toSuccessResponse();
 		assertEquals(state, success.getState());
@@ -267,7 +267,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 			exchange(success.getAuthorizationCode().getValue(), clientId, REDIRECT_URI, verifier, resource);
 		assertTrue(String.valueOf(tokens), tokens.indicatesSuccess());
 
-		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().approve(pending, root()));
+		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().approve(pending, root(), List.of()));
 		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().deny(pending));
 	}
 
@@ -287,7 +287,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		assertEquals(OAuth2Error.ACCESS_DENIED.getCode(), error.getErrorObject().getCode());
 		assertEquals(state, error.getState());
 
-		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().approve(pending, root()));
+		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().approve(pending, root(), List.of()));
 	}
 
 	/**
@@ -298,7 +298,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		String pending = pendingId(get(authorizePath(request(clientId, REDIRECT_URI, new CodeVerifier(),
 			resource(RESOURCE_PATH), new State(), CodeChallengeMethod.S256))));
 
-		assertRefused(I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN, () -> server().approve(pending, null));
+		assertRefused(I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN, () -> server().approve(pending, null, List.of()));
 		// Still pending.
 		assertNotNull(server().pendingAuthorization(pending));
 	}
@@ -331,7 +331,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		expirePending(pending);
 
 		assertRefused(I18NConstants.ERROR_PENDING_AUTHORIZATION_EXPIRED, () -> server().pendingAuthorization(pending));
-		assertRefused(I18NConstants.ERROR_PENDING_AUTHORIZATION_EXPIRED, () -> server().approve(pending, root()));
+		assertRefused(I18NConstants.ERROR_PENDING_AUTHORIZATION_EXPIRED, () -> server().approve(pending, root(), List.of()));
 		assertRefused(I18NConstants.ERROR_PENDING_AUTHORIZATION_EXPIRED, () -> server().deny(pending));
 
 		OAuthAuthorizationServer.CleanUpResult result = server().cleanUp(Instant.now().plus(Duration.ofMinutes(1)));
@@ -345,7 +345,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 	public void testUnknownPendingAuthorization() throws Exception {
 		String unknown = OAuthAuthorizationServer.PENDING_AUTHORIZATION_PREFIX + "unknown";
 		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().pendingAuthorization(unknown));
-		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().approve(unknown, root()));
+		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().approve(unknown, root(), List.of()));
 		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().pendingAuthorization(null));
 	}
 

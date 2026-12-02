@@ -111,7 +111,7 @@ public class StorageImplementationFactory extends AnnotationsBasedCacheValueFact
 
 	/**
 	 * The configuration of the storage that a property uses, if it has no {@link TLStorage}
-	 * annotation of its own and is not an override.
+	 * annotation of its own and is not an override copying the storage of the part it overrides.
 	 *
 	 * @param valueType
 	 *        The value type of the property.

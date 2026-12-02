@@ -79,7 +79,7 @@ public class TestRunInitiator extends BasicTestCase {
 	 * script. A subject that the script states does not change this.
 	 */
 	public void testARunStartedByTheScriptOfARunHasItsInitiator() {
-		ToolContext mcpRun = ToolContext.forBackgroundRun(anna);
+		ToolContext mcpRun = ToolContext.forBackgroundRun(anna, CredentialScope.UNRESTRICTED);
 
 		try (RunSecurityBinding.Binding binding = RunSecurityBinding.bind(mcpRun.security())) {
 			assertEquals("mcp", ToolContext.forCurrentUser().initiator());

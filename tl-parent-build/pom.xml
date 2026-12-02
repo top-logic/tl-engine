@@ -145,6 +145,21 @@
 					</execution>
 					
 					<execution>
+						<id>translate-help</id>
+						
+						<goals>
+							<goal>translate-help</goal>
+						</goals>
+						<phase>generate-resources</phase>
+						
+						<configuration>
+							<skip>${tl.javadoc.skipTranslate}</skip>
+							<targetLanguages>${tl.javadoc.targetLanguages}</targetLanguages>
+							<glossaries>${tl.javadoc.glossaries}</glossaries>
+						</configuration>
+					</execution>
+					
+					<execution>
 						<id>check-web-resources</id>
 						
 						<goals>

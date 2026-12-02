@@ -40,6 +40,11 @@ Nach dem Verschieben hat die Karte den Fokus, und `tl-data-grid__live` sagt ihre
 die Zeile, Position). Lehnt
 der Server ab, kommt seine Warnung wie beim Ziehen, und der Fokus bleibt.
 
+Eine Karte, die den Tastaturfokus bekommt (Pfeiltasten, `Tab`, nach dem Verschieben), rollt an den nächsten Rand
+jedes Rollbereichs um sie (`scrollIntoView`, `nearest`); `scroll-padding` `--tl-space-xs` an `tl-data-grid`,
+`tl-data-grid__rows` und `tl-data-grid__cards` hält dabei ihren Fokusring im Sichtfeld. Eine Karte, die der Zeiger
+fokussiert, rollt nicht: das Rollen schöbe vor dem Ziehen eine andere Karte unter den Zeiger.
+
 ## Semantik
 
 | Element | Rolle und Attribute |
@@ -63,7 +68,7 @@ nicht und beginnt kein Ziehen.
 | `tl-data-grid` | die Wurzel: Spalten nebeneinander, rollt waagerecht |
 | `tl-data-grid__rows` | mit Zeilen das einzige Kind der Wurzel neben der Ansage: Spaltenköpfe und Zeilen untereinander im Abstand `--tl-space-md`; rollt als Ganzes |
 | `tl-data-grid__column` | eine Spalte ohne Zeilen, `section`; Breite von `--tl-size-12` bis `--tl-size-13` |
-| `tl-data-grid__heads` | mit Zeilen: die Spaltenköpfe, einmal oben; Spalten von `--tl-size-12` bis `--tl-size-13` |
+| `tl-data-grid__heads` | mit Zeilen: die Spaltenköpfe, einmal oben; Spalten von `--tl-size-12` bis `--tl-size-13`, die sich die Breite teilen; gerollt wird erst, wenn sie in `--tl-size-12` nicht mehr passen |
 | `tl-data-grid__header` | der Kopf der Spalte: Beschriftung und Zähler, `tl-type-body-strong` |
 | `tl-data-grid__row` | eine Zeile, `section`: ihr Kopf und darunter ihre Zellen; so breit wie die Spaltenköpfe |
 | `tl-data-grid__cells` | die Zellen einer Zeile, in denselben Spalten wie die Spaltenköpfe |

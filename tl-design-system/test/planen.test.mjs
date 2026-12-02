@@ -146,6 +146,24 @@ test('data-grid: Spalten und Karten aus Tokens', () => {
   assert.doesNotMatch(ohne, /#[0-9a-f]{3,8}\b/i);
 });
 
+test('data-grid: mit Zeilen teilen sich die Spalten die Breite und rollen erst unter size-12, wie ohne Zeilen', () => {
+  for (const sel of ['.tl-data-grid__heads', '.tl-data-grid__row']) {
+    const r = regel(DATA_GRID, sel);
+    assert.match(r, /width:\s*fit-content/, `${sel}: fit-content, nicht max-content (Sichtprüfung #30666)`);
+    assert.match(r, /min-width:\s*100%/, `${sel}: mindestens die Breite des Rollbereichs`);
+    assert.doesNotMatch(r, /max-content/, `${sel}: max-content setzte jede Spalte auf size-13`);
+  }
+  for (const sel of ['.tl-data-grid__heads', '.tl-data-grid__cells'])
+    assert.match(regel(DATA_GRID, sel), /grid-auto-columns:\s*minmax\(var\(--tl-size-12\), var\(--tl-size-13\)\)/,
+      `${sel}: dieselben Spaltengrenzen, damit Köpfe und Zellen übereinander stehen`);
+});
+
+test('data-grid: die Rollbereiche halten den Ring einer fokussierten Karte im Sichtfeld', () => {
+  for (const sel of ['.tl-data-grid', '.tl-data-grid__rows', '.tl-data-grid__cards'])
+    assert.match(regel(DATA_GRID, sel), /scroll-padding:\s*var\(--tl-space-xs\)/, `${sel}: scroll-padding space-xs`);
+  assert.match(vertrag('data-grid'), /scrollIntoView/, 'der Vertrag nennt das Rollen zur fokussierten Karte');
+});
+
 test('data-grid: Ziehen nur über drag.css', () => {
   assert.doesNotMatch(ohneKommentar(DATA_GRID), /drop-before|drop-after|drop-onto|drop-refused|dragging/);
   const md = vertrag('data-grid');

@@ -259,6 +259,20 @@ interface GridCellProps {
 }
 
 /**
+ * Scrolls a card that has the keyboard focus into view, at the nearest edge of each scroll area
+ * around it; the scroll padding of the grid's scroll areas (data-grid.css) keeps its focus ring in
+ * view. Chrome does not scroll a partly visible element on focus.
+ *
+ * A card focused by the pointer is left where it is: a press scrolling the grid would move another
+ * card under the pointer before a drag begins there.
+ */
+function revealFocusedCard(card: Element) {
+  if (card.matches(':focus-visible')) {
+    card.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+/**
  * A cell of the grid - a column of a grid without rows: its cards as the options of a list box -
  * one tab stop, the arrow keys moving the focus among the cards (useRovingFocus), the selection as
  * among any options (useOptionSelection).
@@ -274,6 +288,13 @@ const GridCellView: React.FC<GridCellProps> = ({
   const roving = useRovingFocus(listRef, CARD_SELECTOR, cards.length, firstSelected, { linear: true });
   const selection = useOptionSelection(listRef, select, multiSelect);
 
+  const handleFocus = (event: React.FocusEvent) => {
+    roving.onFocus(event);
+    if ((event.target as Element).parentElement === listRef.current) {
+      revealFocusedCard(event.target as Element);
+    }
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent) => {
     // Alt + arrow moves the card instead of the focus.
     if (!onMoveKey(cell, event)) {
@@ -285,7 +306,7 @@ const GridCellView: React.FC<GridCellProps> = ({
     <FillBarrier>
       <div ref={listRef} className="tl-data-grid__cards" role="listbox" aria-labelledby={labelledBy}
         aria-multiselectable={multiSelect || undefined}
-        onKeyDown={handleKeyDown} onFocus={roving.onFocus}>
+        onKeyDown={handleKeyDown} onFocus={handleFocus}>
         {cards.map((card, index) => {
           const isSelected = selected.has(card.key);
           const draggable = dragEnabled && card.draggable !== false;
@@ -607,6 +628,8 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     if (cell && element && (cell.key !== pending.cell || index !== pending.index)) {
       pendingMoveRef.current = null;
       element.focus();
+      // A card moved within its cell keeps the focus without a focus event.
+      revealFocusedCard(element);
       setAnnouncement(format(movedText, cell.label, String(index + 1), String(cell.cards.length)));
       return;
     }

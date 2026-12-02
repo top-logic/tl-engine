@@ -201,6 +201,12 @@
   </section>
 </main>
 <script>
+  // Eine Karte, die den Tastaturfokus bekommt, rollt an den nächsten Rand der Rollbereiche (im TSX:
+  // revealFocusedCard); Chrome rollt ein teilweise sichtbares Element beim Fokus nicht.
+  document.addEventListener('focusin', (e) => {
+    const card = e.target.closest?.('.tl-data-grid__card');
+    if (card && card.matches(':focus-visible')) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
   const html = document.documentElement;
   document.getElementById('mode').addEventListener('change', (e) => html.setAttribute('data-tl-mode', e.target.checked ? 'dark' : 'light'));
   document.getElementById('density').addEventListener('change', (e) => html.setAttribute('data-tl-density', e.target.checked ? 'compact' : 'normal'));

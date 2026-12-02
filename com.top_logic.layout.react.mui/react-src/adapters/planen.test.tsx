@@ -904,6 +904,73 @@ describe('the data grid (spec §5: tl-data-grid)', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  /**
+   * Records the cards scrolled into view; the focus counts as keyboard focus (`:focus-visible`) while
+   * {@link keyboardFocus} says so. jsdom has neither scrollIntoView nor the heuristics of :focus-visible.
+   */
+  function watchReveal(keyboardFocus: () => boolean) {
+    const revealed: [string | null, unknown][] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element, options: unknown) { revealed.push([this.getAttribute('data-tl-item'), options]); },
+    });
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? keyboardFocus() && document.activeElement === this : matches.call(this, selector);
+    });
+    return revealed;
+  }
+
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it('scrolls a card that gets the keyboard focus into view at the nearest edge', async () => {
+    const revealed = watchReveal(() => true);
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
+    await settle();
+
+    cardOf('a1').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    await settle();
+
+    expect(revealed).toEqual([
+      ['a1', { block: 'nearest', inline: 'nearest' }],
+      ['a2', { block: 'nearest', inline: 'nearest' }],
+    ]);
+  });
+
+  it('scrolls no card focused by the pointer, which would move another card under it before a drag', async () => {
+    const revealed = watchReveal(() => false);
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
+    await settle();
+
+    await userEvent.click(cardOf('a2'));
+    await settle();
+
+    expect(document.activeElement).toBe(cardOf('a2'));
+    expect(revealed).toEqual([]);
+  });
+
+  it('scrolls a card moved by Alt + arrow into view, within its cell and into another one', async () => {
+    const revealed = watchReveal(() => true);
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }));
+    await settle();
+
+    await altArrow('a1', 'ArrowDown');
+    revealed.length = 0;
+    patchState({ columns: columnsOf({ A: ['a2', 'a1'], B: ['b1'] }) });
+    await settle();
+    expect(revealed).toContainEqual(['a1', { block: 'nearest', inline: 'nearest' }]);
+
+    await altArrow('a1', 'ArrowRight');
+    revealed.length = 0;
+    patchState({ columns: columnsOf({ A: ['a2'], B: ['b1', 'a1'] }) });
+    await settle();
+    expect(document.activeElement).toBe(cardOf('a1'));
+    expect(revealed).toContainEqual(['a1', { block: 'nearest', inline: 'nearest' }]);
+  });
+
   it('selects a card by a click, toggles it with Ctrl, extends the selection with Shift and selects it by Enter', async () => {
     const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }, { multiSelect: true }));
     await settle();
@@ -1297,20 +1364,23 @@ describe('the data grid (spec §5: tl-data-grid)', () => {
      */
     function rowState(rows: Record<string, string[][]>, extra: Record<string, unknown> = {}) {
       const cards = (keys: string[]) => columnsOf({ x: keys })[0].cards;
-      return gridState({}, {
-        columns: COLUMNS.map((key, i) => ({
-          key,
-          label: 'Spalte ' + key,
-          count: Object.values(rows).reduce((sum, cells) => sum + cells[i].length, 0),
-        })),
-        rows: Object.entries(rows).map(([key, cells]) => ({
-          key,
-          label: 'Zeile ' + key,
-          count: cells.reduce((sum, cell) => sum + cell.length, 0),
-          cells: cells.map((cell, i) => ({ key: key + '-' + COLUMNS[i], cards: cards(cell) })),
-        })),
-        ...extra,
-      });
+      const rowList = Object.entries(rows).map(([key, cells]) => ({
+        key,
+        label: 'Zeile ' + key,
+        count: cells.reduce((sum, cell) => sum + cell.length, 0),
+        cells: cells.map((cell, i) => ({ key: key + '-' + COLUMNS[i], cards: cards(cell) })),
+      }));
+      return {
+        ...gridState({}, {
+          columns: COLUMNS.map((key, i) => ({
+            key,
+            label: 'Spalte ' + key,
+            count: Object.values(rows).reduce((sum, cells) => sum + cells[i].length, 0),
+          })),
+          ...extra,
+        }),
+        rows: rowList,
+      };
     }
 
     function rowElements() {
@@ -1434,6 +1504,44 @@ describe('the data grid (spec §5: tl-data-grid)', () => {
 
       expect(readDragPayload(data as unknown as DataTransfer))
         .toEqual({ source: CONTROL_ID, keys: ['a1', 'b1'], selection: false, kind: 'ticket' });
+    });
+
+    it('drags the card the drag starts on alone while another card is selected, and the selection from a selected card', async () => {
+      // The selected cards stand beside the dragged ones: in the neighbouring column of the same row.
+      mountAdapter(TLDataGrid,
+        rowState({ R1: [['a1'], ['a2']], R2: [['b1'], ['b2']] }, { multiSelect: true, selected: ['a2', 'b2'] }));
+      await settle();
+
+      const fromUnselected = transfer();
+      fireEvent.dragStart(cardOf('b1'), { dataTransfer: fromUnselected });
+      expect(readDragPayload(fromUnselected as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['b1'], selection: false, kind: 'ticket' });
+      const fromSameRow = transfer();
+      fireEvent.dragStart(cardOf('a1'), { dataTransfer: fromSameRow });
+      expect(readDragPayload(fromSameRow as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['a1'], selection: false, kind: 'ticket' });
+
+      const fromSelected = transfer();
+      fireEvent.dragStart(cardOf('a2'), { dataTransfer: fromSelected });
+      expect(readDragPayload(fromSelected as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['a2', 'b2'], selection: false, kind: 'ticket' });
+    });
+
+    it('drops the card the drag started on, not the selected one, into another cell', async () => {
+      const sent = mountAdapter(TLDataGrid,
+        rowState({ R1: [['a1'], ['a2']], R2: [[], []] }, { selected: ['a2'] }));
+      await settle();
+
+      const data = await startDrag('a1');
+      const target = cellElements(rowElements()[1])[1];
+      dragAt('dragOver', listOf(target), 10, data);
+      await settle();
+      dragAt('drop', listOf(target), 10, data);
+      await settle();
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a1'], selection: false, targetKey: 'R2-B', zone: 'none' }],
+      ]);
     });
   });
 });

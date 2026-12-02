@@ -10,6 +10,7 @@
   align-items: stretch;
   gap: var(--tl-space-md);
   padding: var(--tl-space-sm);
+  scroll-padding: var(--tl-space-xs); /* Fokus hält die Karte samt Ring im Sichtfeld (TSX: revealFocusedCard). */
   overflow-x: auto;
   overflow-y: hidden;
   min-height: 0;
@@ -58,6 +59,7 @@
   flex: 1 1 auto;
   min-height: 0;
   padding: var(--tl-space-sm);
+  scroll-padding: var(--tl-space-xs);
   overflow-y: auto;
 }
 .tl-data-grid__cards[hidden] { display: none; }
@@ -82,8 +84,10 @@
 
 /* Raster mit Zeilen: tl-data-grid__rows füllt die Wurzel und rollt als Ganzes. Die Spaltenköpfe stehen einmal oben,
    jede Zeile darunter ist ein Kopf über die ganze Breite und darunter je Spalte eine Zelle. Spaltenköpfe und Zellen
-   einer Zeile sind Raster mit Spalten fester Grenzen (size-12 bis size-13) und gleich breit (max-content, mindestens
-   die Breite des Rollbereichs): so stehen sie übereinander. Die Zellen wachsen mit ihren Karten. */
+   einer Zeile sind Raster mit Spalten fester Grenzen (size-12 bis size-13) und gleich breit: so stehen sie
+   übereinander. fit-content teilt die Breite des Rollbereichs unter die Spalten auf, wie die Spalten ohne Zeilen;
+   gerollt wird erst, wenn die Spalten in ihrer Mindestbreite nicht mehr passen (max-content setzte jede Spalte auf
+   size-13 und rollte schon, wo die Spalten schmaler passten). Die Zellen wachsen mit ihren Karten. */
 .tl-data-grid__rows {
   display: flex;
   flex-direction: column;
@@ -91,6 +95,7 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+  scroll-padding: var(--tl-space-xs);
   overflow: auto;
 }
 .tl-data-grid__rows[hidden] { display: none; }
@@ -98,7 +103,7 @@
 .tl-data-grid__heads,
 .tl-data-grid__row {
   flex: none;
-  width: max-content;
+  width: fit-content;
   min-width: 100%;
 }
 

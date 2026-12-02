@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<sidebar active-item="guarded">
+		<nav-item id="guarded"
+			label="Guarded"
+		>
+			<access-control
+				denied="placeholder"
+				inputs="object"
+				object="$object"
+				operation="Finish"
+				type="TestViewModelAccess:Project"
+			/>
+			<panel/>
+		</nav-item>
+		<group id="group"
+			label="Group"
+		>
+			<access-control
+				denied="placeholder"
+				inputs="object"
+				object="$object"
+				operation="Finish"
+				type="TestViewModelAccess:Project"
+			/>
+			<nav-item id="grouped"
+				label="Grouped"
+			>
+				<panel/>
+			</nav-item>
+		</group>
+		<section id="section"
+			label="Section"
+		>
+			<access-control
+				denied="placeholder"
+				inputs="object"
+				object="$object"
+				operation="Finish"
+				type="TestViewModelAccess:Project"
+			/>
+			<nav-item id="sectioned"
+				label="Sectioned"
+			>
+				<panel/>
+			</nav-item>
+		</section>
+		<nav-item id="open"
+			label="Open"
+		>
+			<panel/>
+		</nav-item>
+	</sidebar>
+</view>

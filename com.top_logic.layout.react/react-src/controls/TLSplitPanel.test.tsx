@@ -301,7 +301,8 @@ describe('a split panel too narrow for its panes side by side', () => {
 
     expect(root().getAttribute('data-tl-state')).toBe('stacked');
     expect(handles()).toHaveLength(0);
-    expect(flexes()).toEqual(['0 0 auto', '0 0 auto', '0 0 auto', '0 0 auto']);
+    // No sizing of their own: the design system (split.css) gives a stacked pane its height.
+    expect(flexes()).toEqual(['', '', '', '']);
     expect(panes().map(pane => pane.style.minWidth)).toEqual(['', '', '', '']);
   });
 
@@ -324,8 +325,8 @@ describe('a split panel too narrow for its panes side by side', () => {
     expect(panes()[3].getAttribute('data-tl-state')).toBe('collapsed');
 
     resize(300);
-    // Below the others with the height of its content, not a narrow column.
-    expect(panes()[3].style.flex).toBe('0 0 auto');
+    // Below the others like an open pane, not a narrow column.
+    expect(panes()[3].style.flex).toBe('');
     expect(panes()[3].getAttribute('data-tl-state')).toBeNull();
 
     resize(1000);

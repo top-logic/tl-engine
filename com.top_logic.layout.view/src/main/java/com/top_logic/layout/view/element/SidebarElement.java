@@ -250,8 +250,10 @@ public class SidebarElement implements UIElement {
 		 * @param site
 		 *        What the sidebar offers the item being built: the context of the item's content,
 		 *        and the bindings to the control that will display it.
-		 * @return The item, or {@code null} when the item must be omitted (e.g. because access is
-		 *         denied for the current user).
+		 * @return The item, or {@code null} when the item offers nothing to display (e.g. a command
+		 *         item without command). An item with an access check is always built; its entry is
+		 *         withheld while the check hides it, see
+		 *         {@link SidebarElement#withholdWhileHidden(SidebarItem, UnitAccess, ChannelCondition, ViewContext, ItemSite)}.
 		 */
 		SidebarItem createSidebarItem(ViewContext context, ItemSite site);
 
@@ -527,10 +529,6 @@ public class SidebarElement implements UIElement {
 
 		@Override
 		public SidebarItem createSidebarItem(ViewContext context, ItemSite site) {
-			if (!AccessChecks.isOffered(_access)) {
-				// Access denied for the current user: omit the navigation item entirely.
-				return null;
-			}
 			ViewContext itemContext = site.contentContext(context, _id);
 			ChannelCondition visible = both(site.visible(), UnitVisibility.bind(_visibility, context));
 			String label = Resources.getInstance().getString(_label);
@@ -563,13 +561,15 @@ public class SidebarElement implements UIElement {
 
 	/**
 	 * Leaves the entry of the given item out of the sidebar while its visibility condition does not
-	 * hold, or while its access check fails on its object, if the item is
+	 * hold, while the current user can perform the operation of its access check on no object, or
+	 * while its access check fails on its object, if the item is
 	 * {@link com.top_logic.layout.view.security.DeniedUnitDisplay#HIDE hidden} then.
 	 *
 	 * <p>
 	 * Used by navigation items, groups and sections alike. An open navigation item whose entry is
 	 * left out stays open: its content shows the "no access" placeholder while it is denied, and
-	 * nothing while its visibility condition does not hold.
+	 * nothing while its visibility condition does not hold or the user can perform its operation on
+	 * no object.
 	 * </p>
 	 *
 	 * @param item

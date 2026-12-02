@@ -164,7 +164,7 @@ public class TestResearchRuns extends BasicTestCase {
 
 		List<String> alsoRead = new ArrayList<>();
 		for (ResearchSource source : run.getAlsoRead()) {
-			assertEquals(Boolean.FALSE, source.getCited());
+			assertFalse(source.getCited());
 			assertNull(source.getFootnote());
 			alsoRead.add(source.getPage() != null ? source.getPage().getUrl() : ReadFilter.idOf(source.getObject()));
 		}
@@ -196,6 +196,24 @@ public class TestResearchRuns extends BasicTestCase {
 		assertTrue(run.getReport(), run.getReport().startsWith("Second"));
 		assertEquals(TlAiExecutionFactory.getPARTIALResearchStatusClassifier(), run.getStatus());
 		assertEquals("the parts of the first are deleted, not left behind", partsBefore, parts());
+	}
+
+	/**
+	 * The tokens of a run are read through the model: the tokens of its lead run and of every run
+	 * below it.
+	 */
+	public void testTheTokensAreThoseOfTheRunTree() throws Exception {
+		keep("Tokens?", "Storage grew [laut Bericht](" + CITED + ").");
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			store.findExecutionByRunId(_lead).setInputTokens(Long.valueOf(100));
+			store.findExecutionByRunId(_worker).setOutputTokens(Long.valueOf(20));
+			tx.commit();
+		}
+
+		ResearchRun run = newest();
+		Object tokens = run.tValueByName(ResearchRun.TOKENS_ATTR);
+		assertEquals(Long.valueOf(120), tokens);
 	}
 
 	/**

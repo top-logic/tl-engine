@@ -5,6 +5,16 @@
  */
 package com.top_logic.ai.core.execution.model;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
+
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.research.ResearchDocument;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.model.TLObject;
+
 /**
  * Interface for {@link #RESEARCH_RUN_TYPE} business objects.
  * 
@@ -12,6 +22,42 @@ package com.top_logic.ai.core.execution.model;
  */
 public interface ResearchRun extends com.top_logic.ai.core.execution.model.impl.ResearchRunBase {
 
-	// Wrapper functionality.
+	/**
+	 * The value of {@link #DOCUMENT_ATTR}: the report as an HTML document, rendered now for the
+	 * current user.
+	 *
+	 * @see ResearchDocument#of(ResearchRun)
+	 */
+	default BinaryData computeDocument() {
+		return ResearchDocument.of(this);
+	}
+
+	/**
+	 * The value of {@link #TOKENS_ATTR}: the tokens the lead run and every run below it consumed;
+	 * {@code null} when the lead run is not recorded any more.
+	 */
+	default Long computeTokens() {
+		AgentExecution lead = getExecution();
+		if (lead == null) {
+			return null;
+		}
+		long tokens = 0;
+		Set<AgentExecution> seen = new HashSet<>();
+		Deque<AgentExecution> open = new ArrayDeque<>();
+		open.add(lead);
+		while (!open.isEmpty()) {
+			AgentExecution execution = open.remove();
+			if (!seen.add(execution)) {
+				continue;
+			}
+			tokens += AgentExecutionStore.usageOf(execution).totalTokens();
+			for (TLObject child : execution.tReferers(TlAiExecutionFactory.getParentExecutionAgentExecutionAttr())) {
+				if (child instanceof AgentExecution childExecution) {
+					open.add(childExecution);
+				}
+			}
+		}
+		return Long.valueOf(tokens);
+	}
 
 }

@@ -24,10 +24,12 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.FaviconTag;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -58,6 +60,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
+import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.Resources;
@@ -609,6 +612,25 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
+	 * The title the pages of the given window are named after, following the label of the
+	 * displayed page in the title of the browser tab.
+	 *
+	 * <p>
+	 * A window opened with a {@link WindowOptions#getTitle() title} of its own - a help window, a
+	 * tool side-window - is that title; any other window is the application.
+	 * </p>
+	 */
+	private static ResKey applicationTitle(ReactContext context) {
+		ReactWindowRegistry registry = context.getWindowRegistry();
+		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
+		String title = window == null ? null : window.getOptions().getTitle();
+		if (StringServices.isEmpty(title)) {
+			return com.top_logic.layout.I18NConstants.APPLICATION_TITLE;
+		}
+		return ResKey.text(title);
+	}
+
+	/**
 	 * Creates the window-level snackbar that renders error and info notifications in windows whose
 	 * view does not embed an app shell (which carries its own snackbar), e.g. tool side-windows.
 	 */
@@ -953,7 +975,7 @@ public class ViewServlet extends TopLogicServlet {
 			routeManager.adoptUrl(requestedRoute);
 		}
 
-		routeManager.setApplicationTitle(com.top_logic.layout.I18NConstants.APPLICATION_TITLE);
+		routeManager.setApplicationTitle(applicationTitle(context));
 		if (fixedUrl) {
 			routeManager.setUrlChangeHandler(null);
 		} else {
@@ -1330,7 +1352,7 @@ public class ViewServlet extends TopLogicServlet {
 		out.endBeginTag();
 		// The application title: the page title the display composes is sent once the route of the
 		// page is adopted.
-		out.writeText(Resources.getInstance().getString(com.top_logic.layout.I18NConstants.APPLICATION_TITLE));
+		out.writeText(Resources.getInstance().getString(applicationTitle(context)));
 		out.endTag(HTMLConstants.TITLE);
 		// The application icon: without it the browser asks for /favicon.ico, which an application
 		// at the root of the server does not have.

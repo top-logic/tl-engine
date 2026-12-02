@@ -22,7 +22,7 @@ Tasten am Griff: Pfeile quer zum Griff um `--tl-space-md` (rechts-nach-links ges
 
 | Attribut | Wann |
 |---|---|
-| `tl-split` `tl-split--horizontal` \| `tl-split--vertical` | Wurzel; alle eingeklappt: `data-tl-state~="all-collapsed"` (Flächen untereinander, jede Richtung); waagrecht und schmaler als die Mindestbreiten der offenen Flächen samt Griffen: `data-tl-state~="stacked"` (Flächen untereinander, ohne Griffe) |
+| `tl-split` `tl-split--horizontal` \| `tl-split--vertical` | Wurzel; alle eingeklappt: `data-tl-state~="all-collapsed"` (Flächen untereinander, jede Richtung); waagrecht und schmaler als die Mindestbreiten der offenen Flächen samt Griffen: `data-tl-state~="stacked"` (Flächen untereinander, ohne Griffe; der Split scrollt senkrecht; eine Fläche mit füllendem Inhalt, `tl-fill`, ist so hoch wie der sichtbare Bereich des Splits, jede andere so hoch wie ihr Inhalt) |
 | `tl-split__pane` | je Fläche, mit `id`; eingeklappt im waagrechten Split `data-tl-state~="collapsed"`: eine schmale Leiste, in der jedes Panel nur seinen um 90° gedrehten Titel und seinen Knopf zum Wiederherstellen zeigt, auch die Panels eines darin eingeklappten Splits |
 | `tl-split__handle` | zwischen zwei offenen Flächen: `role="separator"`, `tabindex="0"`, `aria-orientation` (`vertical` zwischen Flächen nebeneinander), `aria-controls` auf die Fläche davor, `aria-valuenow` (Anteil der Fläche davor in Prozent), `aria-valuemin`, `aria-valuemax`, `aria-label` aus i18n |
 

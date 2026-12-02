@@ -210,6 +210,15 @@ test('tl-split: Richtung aus dem Modifier, Griff space-xs mit Linie; unter dem Z
   assert.match(decl('split', '.tl-split__handle:focus-visible'), /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
 });
 
+// #30628: gestapelt hat ein füllender Inhalt keine eigene Höhe; seine Fläche nimmt die sichtbare Höhe des Splits.
+test('tl-split gestapelt: scrollende Spalte; Fläche so hoch wie ihr Inhalt, mit füllendem Inhalt so hoch wie der Split', () => {
+  const stacked = '.tl-split--horizontal[data-tl-state~="stacked"]';
+  assert.match(decl('split', stacked), /flex-direction:\s*column/);
+  assert.match(decl('split', stacked), /overflow-y:\s*auto/);
+  assert.match(decl('split', `${stacked} > .tl-split__pane`), /flex:\s*0 0 auto/);
+  assert.match(decl('split', `${stacked} > .tl-split__pane:has(> .tl-fill)`), /flex:\s*0 0 100%/);
+});
+
 test('die kräftige Linie des Griffs steht im Kontrast-Gate auf Grund und Layer (Spec §9)', async () => {
   const { kontrastPaare } = await import('../tools/lib/pairs.mjs');
   const P = kontrastPaare(T).map((p) => `${p.fg}|${p.bg}`);

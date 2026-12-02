@@ -49,7 +49,7 @@
 					</types>
 				</class>
 
-				<!-- Composition part without any definition: delegates to its container by default. -->
+				<!-- Composition part with its container as access parent. -->
 				<class name="Item">
 					<attributes>
 						<property name="name"

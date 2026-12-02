@@ -20,7 +20,14 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * <p>
  * A run is stopped through its cancel marker ({@link AgentExecutionStore#requestCancel}), which the
  * node of the run reads. The marker itself checks nothing. Each place that stops a run for an
- * account asks this rule first, so that every channel stops by the same rule.
+ * account asks this rule first, so that every channel stops by the same rule: the TL-Script function
+ * {@code aiAgentRunCancel}, the stop of a connector run, and the command of the agent activity.
+ * </p>
+ *
+ * <p>
+ * Not here: the stop button of the chat stops the run of the window through its token and sets no
+ * marker; the delete of a session stops its runs with the right to delete; the cancel of an A2A
+ * task is the cancel of the calling account's own task.
  * </p>
  */
 @FrameworkInternal
@@ -69,9 +76,39 @@ public final class RunStops {
 		return isResponsibleFor(actor, run) && rights.isAllowed(actor, run, SimpleBoundCommandGroup.READ);
 	}
 
+	/**
+	 * Whether the given account may stop the run of the given session that has not recorded its
+	 * execution yet.
+	 *
+	 * <p>
+	 * Such a run has no attribute {@code cancelRequested} yet, so its session decides as a whole, as
+	 * the TL-Script functions check a queued run: the right {@code Write} on the session, or the
+	 * responsible person of the agent account that owns the session, who may read it.
+	 * </p>
+	 *
+	 * @param actor
+	 *        The account that asks to stop the run; <code>null</code> may not.
+	 * @param session
+	 *        The session of the run.
+	 */
+	public static boolean mayStop(Person actor, AgentSession session) {
+		if (actor == null) {
+			return false;
+		}
+		ModelAccessRights rights = ModelAccessRights.getInstance();
+		if (rights.isAllowed(actor, session, SimpleBoundCommandGroup.WRITE)) {
+			return true;
+		}
+		return isResponsibleFor(actor, session) && rights.isAllowed(actor, session, SimpleBoundCommandGroup.READ);
+	}
+
 	/** Whether the given account is the responsible person of the agent account that owns the run. */
 	private static boolean isResponsibleFor(Person actor, AgentExecution run) {
-		AgentSession session = run.getSession();
+		return isResponsibleFor(actor, run.getSession());
+	}
+
+	/** Whether the given account is the responsible person of the agent account that owns the session. */
+	private static boolean isResponsibleFor(Person actor, AgentSession session) {
 		Person owner = session == null ? null : session.getOwner();
 		return owner != null && owner.isAgentAccount() && actor.equals(AgentAccounts.responderOf(owner));
 	}

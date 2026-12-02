@@ -79,8 +79,6 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.security.ModelAccessRights;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.ActingPerson;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
@@ -386,8 +384,9 @@ public final class ConnectorRun {
 	 * access policy, the person of the run and an administrator. The stop sets the cancel marker of
 	 * the run, as {@code aiAgentRunCancel} does, which ends its waits: the run ends as
 	 * {@link ExecutionStatus#CANCELLED}, and its waiting requests end as
-	 * {@link InteractionState#CANCELLED}. Before the run has recorded its execution, the right
-	 * {@code Write} on its session decides, and the run is stopped before it starts.
+	 * {@link InteractionState#CANCELLED}. Before the run has recorded its execution, its session
+	 * decides by the same rule ({@link RunStops#mayStop(Person, AgentSession)}), and the run is
+	 * stopped before it starts.
 	 * </p>
 	 *
 	 * @param actor
@@ -406,9 +405,8 @@ public final class ConnectorRun {
 		// thread of the caller may read.
 		long newest = kb.getHistoryManager().getLastRevision();
 		if (execution == null) {
-			boolean allowed = kb.inRevision(newest, () -> Boolean.valueOf(
-				ModelAccessRights.getInstance().isAllowed(actor, _session, SimpleBoundCommandGroup.WRITE)))
-				.booleanValue();
+			boolean allowed =
+				kb.inRevision(newest, () -> Boolean.valueOf(RunStops.mayStop(actor, _session))).booleanValue();
 			if (!allowed || isEnded() || _token.isCancelled()) {
 				return false;
 			}

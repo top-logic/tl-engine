@@ -32,6 +32,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.RunStops;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
@@ -266,6 +267,28 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 			}
 		}
 		assertEquals(List.of(), stops);
+	}
+
+	/**
+	 * A run that has not recorded its execution yet is stopped by the same rule, decided on its
+	 * session: its owner, an administrator and the responsible person of its agent account stop it,
+	 * another account does not.
+	 */
+	public void testTheStopRuleOfAQueuedRun() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession ofOwner = store.createSession(SessionKind.BACKGROUND, owner, "queued-stop");
+		AgentSession ofAgentAccount = store.createSession(SessionKind.BACKGROUND, agentAccount, "queued-stop");
+		AgentSession ofRestricted = store.createSession(SessionKind.BACKGROUND, restrictedOwner, "queued-stop");
+		HistoryUtils.updateSessionRevision();
+
+		assertTrue(RunStops.mayStop(owner, ofOwner));
+		assertTrue(RunStops.mayStop(administrator, ofOwner));
+		assertFalse(RunStops.mayStop(stranger, ofOwner));
+		assertFalse(RunStops.mayStop(responsible, ofOwner));
+		assertFalse("Read only: no stop.", RunStops.mayStop(restrictedOwner, ofRestricted));
+		assertTrue(RunStops.mayStop(responsible, ofAgentAccount));
+		assertFalse(RunStops.mayStop(stranger, ofAgentAccount));
+		assertFalse(RunStops.mayStop(null, ofOwner));
 	}
 
 	private static void assertReadsAndStops(Person account, boolean withSecurity) {

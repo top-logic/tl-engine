@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.KBUtils;
@@ -263,8 +264,8 @@ public final class HeadlessResearch {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			AgentExecution execution =
 				store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
-			String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getName();
-			store.finishExecution(execution, ExecutionStatus.ERROR, StopReason.ERROR, message, null, null);
+			store.finishExecution(execution, ExecutionStatus.ERROR, StopReason.ERROR, ExceptionUtil.reason(ex), null,
+				null);
 		} catch (RuntimeException recordEx) {
 			Logger.error("Could not record the failure of a research run: " + recordEx.getMessage(), recordEx,
 				HeadlessResearch.class);

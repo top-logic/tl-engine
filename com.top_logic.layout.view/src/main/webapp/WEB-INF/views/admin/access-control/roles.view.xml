@@ -4,101 +4,98 @@
 	<channels>
 		<channel name="selectedRole"/>
 	</channels>
-	<split-panel id="main"
-		orientation="horizontal"
-		resizable="true"
+	<adaptive-detail id="main"
+		selection="selectedRole"
 	>
-		<panes>
-			<pane id="list"
-				min-size="200"
-				size="40"
-				unit="%"
-			>
-				<panel id="list-panel">
-					<title>
-						<en>Roles</en>
-						<de>Rollen</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-plus-lg"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>New</en>
-								<de>Neu</de>
-							</label>
-							<execute-script function="new(`tl.accounts:Role`, transient: true)">
-								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="admin/access-control/create-role.view.xml"
-									>
-										<bind
-											channel="selection"
-											to="selectedRole"
-										/>
-									</open-dialog>
-								</with-result>
-							</execute-script>
-						</generic-command>
-						<generic-command
-							clique="more"
-							image="css:bi bi-trash"
-							inputs="selectedRole"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Delete</en>
-								<de>Löschen</de>
-							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
-							<confirm expr="#('Delete role {0}?'@en, 'Rolle {0} löschen?'@de).fill($selectedRole.get(`tl.accounts:Role#name`))"/>
-							<with-transaction>
-								<commitMessage>
-									<en>Deleted role {0}.</en>
-									<de>Rolle {0} gelöscht.</de>
-								</commitMessage>
-								<execute-script function="$selectedRole.delete()"/>
-							</with-transaction>
-							<write-channel name="selectedRole"
-								clear="true"
-							/>
-						</generic-command>
-					</commands>
-					<table id="table"
-						observed-types="tl.accounts:Role"
-						selection="selectedRole"
-						types="tl.accounts:Role"
+		<home-label>
+			<en>Roles</en>
+			<de>Rollen</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="40"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Roles</en>
+					<de>Rollen</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
 					>
-						<columns>
-							<column attribute="name"/>
-						</columns>
-						<rows>all(`tl.accounts:Role`)</rows>
-					</table>
-				</panel>
-			</pane>
-			<pane id="detail"
-				size="60"
-				unit="%"
-			>
-				<panel id="detail-panel">
-					<title>
-						<en>Role</en>
-						<de>Rolle</de>
-					</title>
-					<form id="form"
-						input="selectedRole"
-						with-inset="true"
+						<label>
+							<en>New</en>
+							<de>Neu</de>
+						</label>
+						<execute-script function="new(`tl.accounts:Role`, transient: true)">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="admin/access-control/create-role.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selectedRole"
+									/>
+								</open-dialog>
+							</with-result>
+						</execute-script>
+					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="selectedRole"
+						placement="TOOLBAR"
 					>
-						<field attribute="name"/>
-						<field attribute="isSystem"/>
-						<field attribute="description"/>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete role {0}?'@en, 'Rolle {0} löschen?'@de).fill($selectedRole.get(`tl.accounts:Role#name`))"/>
+						<with-transaction>
+							<commitMessage>
+								<en>Deleted role {0}.</en>
+								<de>Rolle {0} gelöscht.</de>
+							</commitMessage>
+							<execute-script function="$selectedRole.delete()"/>
+						</with-transaction>
+						<write-channel name="selectedRole"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<table id="table"
+					observed-types="tl.accounts:Role"
+					selection="selectedRole"
+					types="tl.accounts:Role"
+				>
+					<columns>
+						<column attribute="name"/>
+					</columns>
+					<rows>all(`tl.accounts:Role`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail size="60">
+			<panel id="detail-panel">
+				<title>
+					<en>Role</en>
+					<de>Rolle</de>
+				</title>
+				<form id="form"
+					input="selectedRole"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="isSystem"/>
+					<field attribute="description"/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

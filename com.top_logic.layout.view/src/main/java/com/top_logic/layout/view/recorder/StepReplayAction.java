@@ -8,6 +8,7 @@ package com.top_logic.layout.view.recorder;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
@@ -85,7 +86,7 @@ public class StepReplayAction implements ViewAction {
 			ViewMessages.error(context, I18NConstants.ERROR_REPLAY_FAILED__MSG.fill(String.valueOf(step.getAddress())));
 			return input;
 		} catch (RuntimeException ex) {
-			ViewMessages.error(context, I18NConstants.ERROR_REPLAY_FAILED__MSG.fill(String.valueOf(ex.getMessage())));
+			ViewMessages.error(context, I18NConstants.ERROR_REPLAY_FAILED__MSG.fill(ExceptionUtil.reasonKey(ex)));
 			return input;
 		}
 

@@ -76,7 +76,7 @@
 		<jetty.version>12.1.15</jetty.version>
 		<poi.version>5.5.1</poi.version>
 		<kafka.version>3.9.2</kafka.version>
-		<zookeeper.version>3.9.7</zookeeper.version>
+		<zookeeper.version>3.10.0</zookeeper.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<log4j.version>2.26.1</log4j.version>
 		<fasterxml.version>2.23.0</fasterxml.version>
@@ -496,6 +496,18 @@
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-credential-oauth</artifactId>
 				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-credential-tls</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-credential-tls</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -1446,7 +1458,7 @@
 				<!-- Headless Chromium for the browser tools of tl-ai-browser. -->
 				<groupId>com.microsoft.playwright</groupId>
 				<artifactId>playwright</artifactId>
-				<version>1.65.1</version>
+				<version>1.65.2</version>
 			</dependency>
 			<dependency>
 				<!-- In-process embedder of tl-ai-index-onnx (MIT). -->
@@ -1638,7 +1650,7 @@
 			<dependency>
 				<groupId>com.nimbusds</groupId>
 				<artifactId>nimbus-jose-jwt</artifactId>
-				<version>10.10</version>
+				<version>10.11</version>
 			</dependency>
 			<dependency>
 				<groupId>net.minidev</groupId>

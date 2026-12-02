@@ -25,9 +25,11 @@ user inherits from the container.
 A type that needs neither has an **access parent** instead: its objects delegate the decision,
 grants and roles, to another object, or to several, any of which may allow the operation - the
 *whole* decision, unless the access parent is restricted to some operations or names the object
-itself as candidate, see [Access parent](#access-parent-delegating-the-decision). A composition part gets its container as
-access parent by default, so the rows of a composition table, the comments of a ticket or the
-attachments of a comment need no definition of their own. See
+itself as candidate, see [Access parent](#access-parent-delegating-the-decision). The rows of a
+composition table, the comments of a ticket or the attachments of a comment typically get their
+container as access parent (`<access-parent><container/></access-parent>`), so they need no grants
+and no roles of their own. An access parent is always configured: a composition part without one
+decides for itself like any other type. See
 [Access parent](#access-parent-delegating-the-decision).
 
 The check itself is `SecurityConfigurationService.isAllowed(Person, TLObject, BoundCommandGroup)`.
@@ -387,7 +389,7 @@ unambiguous:
 
 | `<access-parent>` content | Access parent |
 |---|---|
-| (no `<access-parent>` element) | inherited from the generalizations, else the default below |
+| (no `<access-parent>` element) | inherited from the generalizations, else none: the type decides for itself, a composition part as well |
 | `<container/>` | the container, whichever composition holds the object (`TLObject.tContainer()`) |
 | `<container reference="..."/>` with a composition holding the type | the container, only when it holds the object through that composition (navigated backwards) |
 | `<target reference="..."/>` with a reference of the type (mandatory) | the objects the reference points to (navigated forwards), each of a multi-valued reference |
@@ -420,8 +422,9 @@ all others itself:
   the roles the user holds on the object itself (assignments, role rules, role parents). Without a
   grant the operation is denied.
 - Grants of the type for an operation it delegates take no effect and are reported as ignored
-  (see above), whether the type declares them itself, inherits them with `inherit="true"` from a
-  generalization, or receives them from the entry of its module. To leave the operation to the
+  (see above), whether the type declares them itself or inherits them with `inherit="true"` from a
+  generalization. Grants it receives from the entry of a module only take no effect either, but
+  are not reported: a module grants to all of its types, the delegating ones included. To leave the operation to the
   access parent without a warning, revoke them (`<revoke operation="Read"/>`, also for a delegated
   operation); to let them decide beside the access parent, name the object itself as candidate.
 - Unknown or inapplicable operation names are configuration errors. `operations` is not allowed on
@@ -487,6 +490,13 @@ access-reference="X"` becomes `<access-parent><target reference="X"/></access-pa
 is dropped. Check the `WEB-INF/autoconf/com.top_logic.model.security.SecurityConfigurationService.config.xml`
 of the application, too: the access rights dialog of the coverage view writes there.
 
+**Upgrading: no implicit container for composition parts (#30641).** A composition part without a
+role rule, a role parent rule, a mark and an `<access-parent>` setting no longer delegates to its
+container implicitly. Before the update, the "Access parent" column of the coverage view shows
+"Container (default)" for each such type; give each of them (or a common generalization)
+`<access-parent><container/></access-parent>`. After the update, a type left out is reported as "no
+role source" and its objects are inaccessible to everybody but the technical admin.
+
 **Computed access parent (TL-Script).** Where none of the fixed relations fits - several steps, a
 backward navigation over a reference that is no composition, a multi-valued or derived attribute -
 a TL-Script function computes the access parent (`ScriptAccessParent`, module `tl-model-search`):
@@ -508,28 +518,32 @@ a TL-Script function computes the access parent (`ScriptAccessParent`, module `t
 - A failure of the function denies access and is logged as an error.
 - The function is evaluated without access checks: it can navigate through objects the user may
   not read, and it does not recurse into the check it is part of.
+- The function is evaluated once per object and interaction (request), whichever operations and
+  persons are checked; a `<referer>` searches the referring objects once as well
+  (`AccessParentMemo`). A new commit, uncommitted changes of the running transaction, or an object
+  not committed yet let it be evaluated again. A function must therefore depend on the object
+  only, never on the current user or the time.
 - A check that depends on no concrete object (the commands of a type) counts a type with a
   computed access parent as accessible, since the types of its parents are unknown; the check of
   each object follows the function.
 - The coverage view shows such a type as delegated, with the script text in the access parent
   column.
 
-**The default for composition parts.** A type held in a composition that has no role rule, no role
-parent rule, no marks and no `<access-parent>` setting (own or inherited) delegates to its container by
-default, whichever composition holds the object. Most helper types of an application therefore need
-no configuration at all. A role rule or a role parent rule applying to the type (inherited ones
-included), one of the marks, or any `<access-parent>` setting switches the default off.
+**Composition parts.** A type held in a composition has no access parent unless one is configured
+for it or for one of its generalizations. A composition part following its container states this
+with `<container/>`; configured on a common generalization (an interface, too), it covers all of its
+specializations. Without it, the type decides for itself: without a role rule or a role parent
+rule, no user can hold a role on its objects, and the coverage check reports it as "no role
+source", naming the compositions holding it.
 
-- `<container/>` without a reference states the default explicitly. It is needed for
-  a composition part that inherits a role rule but should delegate nevertheless; the coverage check
-  then reports the shadowed rules.
-- `<self/>` switches the default off for a composition part that decides for itself,
-  e.g. with its own grants and roles assigned directly on its objects (which do not count as a
-  role source for the default). It also stops a specialization from inheriting the access parent
-  of its generalization.
+- Whether a type has an access parent depends on the `<security-config>` alone. A role rule or a
+  role parent rule of the `AccessManager` never switches an access parent on or off; applying to a
+  type with an access parent delegating every operation, it has no effect, and the coverage check
+  reports it as shadowed.
+- `<self/>` stops a specialization from inheriting the access parent of its generalization.
 
 In Java, `ModelAccessRights.getAccessParent(TLClass)` returns the relation in effect as an
-`AccessParentFunction` (`ContainerRelation` - configured or default, any or one composition -,
+`AccessParentFunction` (`ContainerRelation` - any or one composition -,
 `TargetRelation`, `RefererRelation`, `ScriptAccessParent`, `AnyOfRelation`, wrapped in a
 `RestrictedRelation` where `operations` restricts it; `null` for a type deciding for itself).
 `AccessParentFunction.resolveAll(object, operation)` yields the access parents deciding an
@@ -537,7 +551,6 @@ operation, `ModelAccessRights.getRoleHolders(object, operation)` the objects at 
 chains, whose roles decide. The configured side is an `AccessParentDefinition`, resolved once per
 type at startup; an application can add its own implementation with a tag name of its own, see
 [Combining access parents in an application](#combining-access-parents-in-an-application).
-`AccessManager.hasRoleSource(TLClass)` is the hook the default consults.
 
 ### Several access parents (`<any-of>`, `<referer>`)
 
@@ -941,11 +954,11 @@ module not listed in its `excluded-modules` and reports, per type:
 
 | Finding | Meaning | Fix |
 |---|---|---|
-| no role source | neither a role rule nor a role parent rule applies and no composition holds the objects, so no user can hold a role and every access is denied (direct assignments do not count as a definition) | access parent through a reference, role parent rule, role rule, or mark internal |
+| no role source | neither a role rule nor a role parent rule applies and the type has no access parent, so no user can hold a role and every access is denied (direct assignments do not count as a definition); for a composition part, the message names the compositions holding it | access parent (`<container/>` for a composition part), role parent rule, role rule, or mark internal |
 | no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
 | dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
-| ignored grant | an operation is granted on the type (by the type, a generalization or its module), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |
+| ignored grant | an operation is granted on the type (by the type or a generalization; a grant of a module entry only is not reported), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |
 | ungranted operation | an operation declared for the type (not a built-in one) is held by no role there, neither by a grant nor through an implying operation, so every check of it on the type is refused | grant it to a role, or declare it `implied-by` an operation the roles hold |
 | inapplicable operation | a view unit, a command, a form or a privileged script checks an operation on the type that does not apply to it (a check on the security root is reported for the type of the root) | declare the operation for the type, or check another one |
 | unknown operation | such a place checks an operation that is no registered command group | register the command group, or check another one |
@@ -992,8 +1005,10 @@ granted, dead or unchecked grants),
   it from access control. Every edit is written to the
   `autoconf` files; "Apply configuration" reads the files again and restarts the access services,
   and only then does the table show the change. An access parent the underlying configuration
-  sets is dropped - by a mark, or by removing it in the dialog - by storing `<self/>`, written with
-  `config:override="true"`, since an access parent left out would leave that one in effect.
+  sets is dropped - by a mark, or by removing it in the dialog - by storing `<self/>`, since an
+  access parent left out would leave that one in effect. The stored `<access-parent>` replaces the
+  one of the underlying configuration; the rest of the `<class>` entry, e.g. the grants a module declares for the type,
+  is merged as usual.
 - The grants of a type are edited as a matrix in Administration → Access control → Grants: a row
   per role a user can hold on the type (`SecurityCoverageAnalysis.getHoldableRoles`) or holding a
   grant that takes effect (`SecurityCoverageAnalysis.isLiveGrant`, e.g. a `Create` grant to a role

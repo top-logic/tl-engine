@@ -11,6 +11,7 @@ import com.top_logic.layout.react.navigation.ObjectNavigator;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.model.listen.ModelScope;
 
 /**
@@ -97,5 +98,10 @@ public class ForwardingReactContext implements ReactContext {
 	@Override
 	public ObjectNavigator getObjectNavigator() {
 		return _delegate.getObjectNavigator();
+	}
+
+	@Override
+	public DisplayClassModel getDisplayClassModel() {
+		return _delegate.getDisplayClassModel();
 	}
 }

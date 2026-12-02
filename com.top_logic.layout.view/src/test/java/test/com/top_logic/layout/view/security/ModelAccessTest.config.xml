@@ -151,11 +151,17 @@
 							roles="TestViewModelAccess.Responsible"
 						/>
 					</class>
-					<!--
-						The milestones of a project and the notes of a category have no configuration:
-						as composition parts without a role source, they are decided by their
-						container.
-					-->
+					<!-- The milestones of a project and the notes of a category are decided by their container. -->
+					<class name="TestViewModelAccess:Milestone">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestViewModelAccess:Note">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
 					<!--
 						An annex delegates Read to its project and decides Write by its own grant, see
 						TestTypeLevelPolicy.

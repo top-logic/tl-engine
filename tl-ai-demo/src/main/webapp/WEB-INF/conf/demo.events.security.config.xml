@@ -1,0 +1,409 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Who may read, create, change and delete the objects of the event management (module demo.events).
+
+	The roles, by who holds them:
+
+	  eventReader        every visitor, the anonymous account included: reads the events, their
+	                     programme (sessions, speaker assignments, attachments) and the venues with
+	                     their rooms and addresses.
+	  eventPlanner       every account that logged in (the members of the default group "user", which
+	                     the anonymous account never joins): creates events and reads the contacts.
+	  eventManager       the account an event names as manager (Event#manager, the creator by
+	                     default): reads, changes and deletes that event, its programme, its
+	                     registrations and its sponsorships.
+	  eventOrganizer     the accounts of the members of the organizing unit (Event#organizer): the
+	                     same as eventManager.
+	  masterDataManager  the members of the group "masterData": create, change and delete venues and
+	                     contacts.
+	  accounting         the members of the group "accounting": read, create, change and delete the
+	                     invoices.
+
+	The groups "masterData" and "accounting" are created empty; an administrator adds the accounts.
+	The registrations and sponsorships of an event are read by its manager and organizer only, the
+	invoices by accounting only, and the revenue, expenses and balance of an event, computed from
+	them, by manager, organizer and accounting. The enumerations are part of the model and stay with the
+	administrator.
+
+	How the roles reach the objects. A role that does not depend on the object - the roles of the
+	visitors, the accounts, master data and accounting - is held on the security root, by a
+	<singleton-rule> on the group. The events, the venues and the invoices take the roles held on the
+	security root by a role parent rule, as the engine does for the contacts, the units and the
+	currencies. A role that depends on the event (manager, organizer) is computed on the event by a
+	role rule. The registrations and sponsorships take the roles of their event by a role parent rule
+	and grant them to manager and organizer only; every other part of an event, of a venue and of an
+	invoice has its container as access parent, the default of a composition part.
+
+	Creating an object without a container (the "New" buttons of the views) is decided on the
+	security root, where the creators hold their roles.
+-->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="eventReader"/>
+					<role name="eventPlanner"/>
+					<role name="eventManager"/>
+					<role name="eventOrganizer"/>
+					<role name="masterDataManager"/>
+					<role name="accounting"/>
+				</roles>
+			</instance>
+		</config>
+
+		<!--
+			Created at startup, without members. The default group "user", which every new account
+			except the anonymous one joins, comes from tl-element.
+		-->
+		<config service-class="com.top_logic.base.services.InitialGroupManager">
+			<instance>
+				<groups>
+					<group name="masterData"/>
+					<group name="accounting"/>
+				</groups>
+			</instance>
+		</config>
+
+		<!--
+			The operations deciding the tabs and the navigation item whose content only some readers
+			of an event may read (event-detail.view.xml, app.view.xml).
+		-->
+		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+			<instance class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+				<group name="ShowRegistrations"
+					type="read"
+				/>
+				<group name="ShowSponsorships"
+					type="read"
+				/>
+				<group name="ShowInvoices"
+					type="read"
+				/>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rules>
+					<rules>
+						<!--
+							The anonymous account is the only member of its representative group, which is
+							named after it.
+						-->
+						<singleton-rule id="demo.events.ReaderVisitor"
+							role="eventReader"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="anonymous"/>
+						</singleton-rule>
+						<singleton-rule id="demo.events.ReaderUser"
+							role="eventReader"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="user"/>
+						</singleton-rule>
+						<singleton-rule id="demo.events.PlannerUser"
+							role="eventPlanner"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="user"/>
+						</singleton-rule>
+						<singleton-rule id="demo.events.MasterData"
+							role="masterDataManager"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="masterData"/>
+						</singleton-rule>
+						<singleton-rule id="demo.events.Accounting"
+							role="accounting"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="accounting"/>
+						</singleton-rule>
+						<rule id="demo.events.EventManager"
+							meta-element="demo.events:Event"
+							role="eventManager"
+						>
+							<step attribute="demo.events:Event#manager"/>
+						</rule>
+						<!-- From the organizing unit over its member contacts to their accounts. -->
+						<rule id="demo.events.EventOrganizer"
+							meta-element="demo.events:Event"
+							role="eventOrganizer"
+						>
+							<step attribute="demo.events:Event#organizer"/>
+							<step attribute="orgStructure:OrgUnit.base#member"/>
+							<step attribute="tl.accounts:Person#contact"
+								inverse="true"
+							/>
+						</rule>
+					</rules>
+				</role-rules>
+				<security-parents>
+					<rules>
+						<rule id="demo.events.EventRoot"
+							meta-element="demo.events:Event"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+						<rule id="demo.events.VenueRoot"
+							meta-element="demo.events:Venue"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+						<rule id="demo.events.InvoiceRoot"
+							meta-element="demo.events:Invoice"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+						<rule id="demo.events.RegistrationEvent"
+							meta-element="demo.events:Registration"
+						>
+							<step attribute="demo.events:Event#registrations"
+								inverse="true"
+							/>
+						</rule>
+						<rule id="demo.events.SponsorshipEvent"
+							meta-element="demo.events:Sponsorship"
+						>
+							<step attribute="demo.events:Event#sponsorships"
+								inverse="true"
+							/>
+						</rule>
+						<!-- The organizer of an event is shown to its readers. -->
+						<rule id="demo.events.OrgUnitRoot"
+							inherit="true"
+							meta-element="orgStructure:OrgUnit.all"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+					</rules>
+				</security-parents>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<!--
+						The sessions, their speaker assignments and the attachments have the event as
+						access parent: reading one is reading the event, changing, creating or deleting
+						one is changing the event.
+					-->
+					<class name="demo.events:Event">
+						<operations>
+							<operation name="ShowRegistrations"/>
+							<operation name="ShowSponsorships"/>
+							<operation name="ShowInvoices"/>
+						</operations>
+						<grant operation="Read"
+							roles="eventReader, eventManager, eventOrganizer"
+						/>
+						<grant operation="Write"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="Delete"
+							roles="eventManager, eventOrganizer"
+						/>
+						<!-- Checked on the security root: an event is created without a container. -->
+						<grant operation="Create"
+							roles="eventPlanner"
+						/>
+						<grant operation="ShowRegistrations"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="ShowSponsorships"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="ShowInvoices"
+							roles="accounting"
+						/>
+					</class>
+					<part name="demo.events:Event#registrations">
+						<grant operation="Read"
+							roles="eventManager, eventOrganizer"
+						/>
+					</part>
+					<part name="demo.events:Event#sponsorships">
+						<grant operation="Read"
+							roles="eventManager, eventOrganizer"
+						/>
+					</part>
+					<!--
+						The figures computed from the registrations, sponsorships and invoices - revenue,
+						expenses and balance - are read where these are read: by manager, organizer and
+						accounting. The capacity figures (registrationCount, remainingCapacity) count the
+						registrations without naming anybody and stay readable for every reader of the
+						event.
+					-->
+					<part name="demo.events:Event#revenue">
+						<grant operation="Read"
+							roles="eventManager, eventOrganizer, accounting"
+						/>
+					</part>
+					<part name="demo.events:Event#totalExpenses">
+						<grant operation="Read"
+							roles="eventManager, eventOrganizer, accounting"
+						/>
+					</part>
+					<part name="demo.events:Event#balance">
+						<grant operation="Read"
+							roles="eventManager, eventOrganizer, accounting"
+						/>
+					</part>
+					<!--
+						Accounting files an invoice under an event, which writes this composition of the
+						event. Its role reaches every event from the security root.
+					-->
+					<part name="demo.events:Event#invoices">
+						<grant operation="Read"
+							roles="accounting"
+						/>
+						<grant operation="Write"
+							roles="accounting"
+						/>
+					</part>
+					<class name="demo.events:Registration">
+						<grant operation="Read"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="Write"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="Create"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="Delete"
+							roles="eventManager, eventOrganizer"
+						/>
+					</class>
+					<class name="demo.events:Sponsorship">
+						<grant operation="Read"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="Write"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="Create"
+							roles="eventManager, eventOrganizer"
+						/>
+						<grant operation="Delete"
+							roles="eventManager, eventOrganizer"
+						/>
+					</class>
+					<!--
+						An invoice decides for itself instead of through the event holding it, so that
+						the readers of the event do not read it. Its lines and attachments have the
+						invoice as access parent. Creating one without a container (the "New" buttons)
+						is decided on the security root, creating one in an event on the event.
+					-->
+					<class name="demo.events:Invoice">
+						<access-parent>
+							<self/>
+						</access-parent>
+						<grant operation="Read"
+							roles="accounting"
+						/>
+						<grant operation="Write"
+							roles="accounting"
+						/>
+						<grant operation="Create"
+							roles="accounting"
+						/>
+						<grant operation="Delete"
+							roles="accounting"
+						/>
+					</class>
+					<!-- The rooms and the address have the venue as access parent. -->
+					<class name="demo.events:Venue">
+						<grant operation="Read"
+							roles="eventReader, masterDataManager"
+						/>
+						<grant operation="Write"
+							roles="masterDataManager"
+						/>
+						<grant operation="Create"
+							roles="masterDataManager"
+						/>
+						<grant operation="Delete"
+							roles="masterDataManager"
+						/>
+					</class>
+					<!--
+						The contacts take the roles held on the security root (tl-contact). A visitor
+						discovers the speakers of the sessions it reads, by their names, and nothing else
+						of the contacts.
+					-->
+					<class name="Contacts:PersonContact">
+						<access-parent>
+							<any-of>
+								<self/>
+								<referer operations="Discover"
+									reference="demo.events:SpeakerAssignment#person"
+								/>
+							</any-of>
+						</access-parent>
+						<grant inherit="true"
+							operation="Read"
+							roles="eventPlanner, masterDataManager"
+						/>
+						<grant inherit="true"
+							operation="Write"
+							roles="masterDataManager"
+						/>
+						<grant inherit="true"
+							operation="Create"
+							roles="masterDataManager"
+						/>
+						<grant inherit="true"
+							operation="Delete"
+							roles="masterDataManager"
+						/>
+					</class>
+					<class name="Contacts:CompanyContact">
+						<grant inherit="true"
+							operation="Read"
+							roles="eventPlanner, masterDataManager"
+						/>
+						<grant inherit="true"
+							operation="Write"
+							roles="masterDataManager"
+						/>
+						<grant inherit="true"
+							operation="Create"
+							roles="masterDataManager"
+						/>
+						<grant inherit="true"
+							operation="Delete"
+							roles="masterDataManager"
+						/>
+					</class>
+					<!-- The organizing units and the currencies an event shows; maintained by the administrator. -->
+					<module name="orgStructure">
+						<grant inherit="true"
+							operation="Read"
+							roles="eventReader, eventPlanner"
+						/>
+					</module>
+					<module name="tl.units">
+						<grant inherit="true"
+							operation="Read"
+							roles="eventReader, eventPlanner"
+						/>
+					</module>
+					<!-- The navigation item of the invoices (app.view.xml). -->
+					<singleton name="SecurityStructure#ROOT">
+						<operations>
+							<operation name="ShowInvoices"/>
+						</operations>
+						<grant operation="ShowInvoices"
+							roles="accounting"
+						/>
+					</singleton>
+				</security-config>
+			</instance>
+		</config>
+	</services>
+</application>

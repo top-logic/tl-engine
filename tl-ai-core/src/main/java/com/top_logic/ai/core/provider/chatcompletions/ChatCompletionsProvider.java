@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -104,6 +105,9 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *
 	 * @param credentials
 	 *        Authentication of the requests to the provider API.
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param baseUrl
 	 *        The base URL of the provider API (without trailing slash).
 	 * @param connectTimeoutSeconds
@@ -113,9 +117,9 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 * @param customHeaders
 	 *        Additional headers applied after provider-specific headers, allowing overrides.
 	 */
-	public ChatCompletionsProvider(CredentialProvider credentials, String baseUrl,
+	public ChatCompletionsProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders) {
-		this(credentials, baseUrl, connectTimeoutSeconds, requestTimeoutSeconds, customHeaders,
+		this(credentials, tls, baseUrl, connectTimeoutSeconds, requestTimeoutSeconds, customHeaders,
 			DEFAULT_PATH, Map.of());
 	}
 
@@ -128,6 +132,9 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *
 	 * @param credentials
 	 *        Authentication of the requests to the provider API.
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param baseUrl
 	 *        The base URL of the provider API (without trailing slash).
 	 * @param connectTimeoutSeconds
@@ -144,10 +151,10 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *        Additional query parameters appended to the path, e.g.
 	 *        {@code Map.of("api-version", "2024-10-21")}. May be empty.
 	 */
-	public ChatCompletionsProvider(CredentialProvider credentials, String baseUrl,
+	public ChatCompletionsProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders,
 			String pathTemplate, Map<String, String> queryParams) {
-		this(credentials, baseUrl, connectTimeoutSeconds, requestTimeoutSeconds, customHeaders,
+		this(credentials, tls, baseUrl, connectTimeoutSeconds, requestTimeoutSeconds, customHeaders,
 			pathTemplate, queryParams, TokenLimitParam.MAX_TOKENS);
 	}
 
@@ -159,14 +166,17 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 * reasoning models, which require {@link TokenLimitParam#MAX_COMPLETION_TOKENS} instead of the
 	 * legacy {@code max_tokens} field.</p>
 	 *
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param tokenLimitParam
 	 *        Which JSON field the output-token limit is written under. See {@link TokenLimitParam}.
 	 *        Other parameters are as documented on the seven-argument constructor.
 	 */
-	public ChatCompletionsProvider(CredentialProvider credentials, String baseUrl,
+	public ChatCompletionsProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders,
 			String pathTemplate, Map<String, String> queryParams, TokenLimitParam tokenLimitParam) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, tls, baseUrl, connectTimeoutSeconds,
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 		_pathTemplate = Objects.requireNonNullElse(pathTemplate, DEFAULT_PATH);
 		_queryParams = Map.copyOf(Objects.requireNonNullElse(queryParams, Map.of()));

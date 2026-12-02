@@ -25,6 +25,7 @@ import com.azure.identity.ManagedIdentityCredentialBuilder;
 
 import reactor.core.publisher.Mono;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
@@ -38,7 +39,9 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ResKey;
 
 /**
  * {@link CredentialProvider} authenticating requests with an access token of the Azure managed
@@ -92,9 +95,16 @@ import com.top_logic.basic.exception.I18NRuntimeException;
  * delay. An endpoint that cannot be reached at all is reported at once, since the application then
  * does not run on Azure.
  * </p>
+ *
+ * <p>
+ * The provider is also a {@link SecretSource}, whose secret is the current access token. It can be
+ * used wherever a secret is expected, e.g. as password of a
+ * {@link com.top_logic.basic.credential.BasicCredentials} or as secret of a
+ * {@link com.top_logic.basic.credential.HeaderCredentials}.
+ * </p>
  */
 public class ManagedIdentityCredentials extends AbstractConfiguredInstance<ManagedIdentityCredentials.Config>
-		implements CredentialProvider {
+		implements CredentialProvider, SecretSource {
 
 	/**
 	 * Suffix of the scope requesting a token with the permissions granted to the identity for a
@@ -209,6 +219,12 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	private volatile TokenCredential _credential;
 
 	/**
+	 * The token obtained last, <code>null</code> before the first request and after
+	 * {@link #invalidate()}.
+	 */
+	private volatile AccessToken _lastToken;
+
+	/**
 	 * Creates a {@link ManagedIdentityCredentials} from configuration.
 	 *
 	 * @param context
@@ -243,6 +259,49 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	}
 
 	/**
+	 * The value of the current access token, without authentication scheme.
+	 *
+	 * <p>
+	 * The token is taken from the cache of the Azure Identity library, as the one sent by
+	 * {@link #authenticate(RequestAuthentication)}.
+	 * </p>
+	 */
+	@Override
+	public String getSecret() {
+		return fetchToken().getToken();
+	}
+
+	/**
+	 * The value of the token obtained last, without contacting the identity endpoint.
+	 *
+	 * @return The token, <code>null</code> if none has been obtained since the last
+	 *         {@link #invalidate()} or it has expired.
+	 */
+	@Override
+	public String lookup() {
+		AccessToken token = _lastToken;
+		if (token == null || token.isExpired()) {
+			return null;
+		}
+		return token.getToken();
+	}
+
+	/**
+	 * Whether a token can be requested, which is not known without contacting the identity
+	 * endpoint; a failure is reported by {@link #authenticate(RequestAuthentication)} and
+	 * {@link #getSecret()}.
+	 */
+	@Override
+	public boolean isAvailable() {
+		return true;
+	}
+
+	@Override
+	public ResKey reference() {
+		return CredentialProvider.super.reference();
+	}
+
+	/**
 	 * Drops the per-credential state of the Azure Identity library, such as the token of the
 	 * workload identity in AKS, so that the next request fetches a fresh one.
 	 *
@@ -256,13 +315,16 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	 */
 	@Override
 	public void invalidate() {
+		_lastToken = null;
 		_credential = createCredential();
 	}
 
 	private AccessToken fetchToken() {
 		_lastOutcome = null;
 		try {
-			return _credential.getTokenSync(_request);
+			AccessToken token = _credential.getTokenSync(_request);
+			_lastToken = token;
+			return token;
 		} catch (RuntimeException ex) {
 			throw error(ex);
 		}
@@ -283,7 +345,7 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 		if (outcome == null) {
 			// No request has been sent, the library itself refused the request.
 			return new I18NRuntimeException(
-				I18NConstants.ERROR_TOKEN_UNAVAILABLE__RESOURCE_DETAIL.fill(resource, ex.getMessage()), ex);
+				I18NConstants.ERROR_TOKEN_UNAVAILABLE__RESOURCE_DETAIL.fill(resource, ExceptionUtil.reasonKey(ex)), ex);
 		}
 		if (outcome.getFailure() != null) {
 			return new I18NRuntimeException(

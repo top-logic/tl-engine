@@ -22,6 +22,7 @@ import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 import com.top_logic.ai.tool.api.json.JsonTree;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLObject;
 
@@ -396,7 +397,7 @@ public final class AnnotatedTools {
 		if (value == null) {
 			if (targetType.isPrimitive()) {
 				throw new ToolArgumentCoercionException(
-					"Parameter '" + paramName + "' is required (type " + targetType.getSimpleName() + "), got null.");
+					I18NConstants.ERROR_ARGUMENT_REQUIRED__PARAMETER_TYPE.fill(paramName, targetType.getSimpleName()));
 			}
 			return null;
 		}
@@ -411,15 +412,13 @@ public final class AnnotatedTools {
 			// The model wrote the value as a text, and the text is no JSON either: the type of the
 			// value says nothing the model can act on, the place of the parse error does.
 			throw new ToolArgumentCoercionException(
-				"Parameter '" + paramName + "': expected " + targetType.getSimpleName()
-					+ " as a JSON value, got a text that is no valid JSON: " + e.getMessage()
-					+ ". Pass the value itself, not as a string. Inside a text, write a quotation mark as"
-					+ " \\\" or use typographic quotes on both sides.",
+				I18NConstants.ERROR_ARGUMENT_NOT_JSON__PARAMETER_TYPE_REASON.fill(paramName,
+					targetType.getSimpleName(), ExceptionUtil.reasonKey(e)),
 				e);
 		} catch (IllegalArgumentException e) {
 			throw new ToolArgumentCoercionException(
-				"Parameter '" + paramName + "': expected " + targetType.getSimpleName()
-					+ ", got '" + value + "' (" + value.getClass().getSimpleName() + ").",
+				I18NConstants.ERROR_ARGUMENT_TYPE_MISMATCH__PARAMETER_TYPE_VALUE_REASON.fill(paramName,
+					targetType.getSimpleName(), String.valueOf(value), ExceptionUtil.reasonKey(e)),
 				e);
 		}
 	}
@@ -521,11 +520,11 @@ public final class AnnotatedTools {
 		try {
 			resolved = context.resolveObject(id);
 		} catch (IllegalArgumentException e) {
-			throw new ToolArgumentCoercionException(e.getMessage(), e);
+			throw new ToolArgumentCoercionException(ExceptionUtil.reasonKey(e), e);
 		}
 		if (!targetType.isInstance(resolved)) {
-			throw new ToolArgumentCoercionException("'" + id + "' is not a "
-				+ targetType.getSimpleName() + ".");
+			throw new ToolArgumentCoercionException(
+				I18NConstants.ERROR_ARGUMENT_WRONG_OBJECT_TYPE__ID_TYPE.fill(id, targetType.getSimpleName()));
 		}
 		return resolved;
 	}
@@ -564,7 +563,9 @@ public final class AnnotatedTools {
 			return recordType.getDeclaredConstructor(paramTypes).newInstance(args);
 		} catch (ReflectiveOperationException e) {
 			throw new ToolArgumentCoercionException(
-				"Failed to construct record " + recordType.getSimpleName() + " from " + map, e);
+				I18NConstants.ERROR_ARGUMENT_RECORD__TYPE_VALUES_REASON.fill(recordType.getSimpleName(),
+					String.valueOf(map), ExceptionUtil.reasonKey(e)),
+				e);
 		}
 	}
 

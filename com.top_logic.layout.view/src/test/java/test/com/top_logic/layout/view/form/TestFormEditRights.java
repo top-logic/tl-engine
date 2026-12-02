@@ -137,6 +137,8 @@ public class TestFormEditRights extends AbstractModelAccessTest {
 		FormCommandModel edit = FormCommandModel.editCommand(form);
 		edit.attach();
 		form.setAutoEditMode(true);
+		// A form edits only while it is displayed.
+		form.attach();
 		assertFalse("Initial edit mode is refused.", form.enterEditMode());
 		assertFalse(form.isEditMode());
 		assertFalse(edit.isExecutable());

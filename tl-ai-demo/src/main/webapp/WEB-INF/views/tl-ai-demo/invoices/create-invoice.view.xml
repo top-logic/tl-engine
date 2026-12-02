@@ -65,16 +65,25 @@
 						<executability>
 							<null-input-disabled/>
 						</executability>
+						<!-- The lines read off the scan are created by script, so the command declares that creation. -->
+						<access>
+							<create type="demo.events:InvoiceLine"/>
+						</access>
 						<store-form-state/>
 						<with-transaction>
-							<execute-script>
-								<!--
-									A nested <function> element rather than an attribute: the script carries
-									quotes and line breaks, which an attribute would force into entities.
-								-->
-								<function><![CDATA[{
-    invoice = $draft.copy(transient: false);
-    $event.add(`demo.events:Event#invoices`, $invoice);
+							<!-- Files the invoice under the event, then fills it in from its scan. -->
+							<persist-transient
+								container="event"
+								reference="demo.events:Event#invoices"
+								value="draft"
+							>
+								<with-result as="invoice">
+									<execute-script>
+										<!--
+											A nested <function> element rather than an attribute: the script carries
+											quotes and line breaks, which an attribute would force into entities.
+										-->
+										<function><![CDATA[{
     $invoice.set(`demo.events:Invoice#currency`, $event.get(`demo.events:Event#currency`));
     scan = $invoice.get(`demo.events:Invoice#scan`);
 
@@ -161,10 +170,10 @@
         $line.set(`demo.events:InvoiceLine#unitPrice`, $number($l["unitPrice"]));
         $invoice.add(`demo.events:Invoice#lines`, $line);
     });
-
-    $invoice;
 }]]></function>
-							</execute-script>
+									</execute-script>
+								</with-result>
+							</persist-transient>
 							<with-result>
 								<write-channel name="selection"/>
 							</with-result>

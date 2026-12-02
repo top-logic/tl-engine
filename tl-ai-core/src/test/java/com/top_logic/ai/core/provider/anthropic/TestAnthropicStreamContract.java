@@ -28,7 +28,7 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 		}
 
 		TestableProvider(String catalogProviderId) {
-			super(FixedCredentials.NONE, "https://api.example.com", "2023-06-01", 10, 10, Map.of(),
+			super(FixedCredentials.NONE, null, "https://api.example.com", "2023-06-01", 10, 10, Map.of(),
 				catalogProviderId);
 		}
 

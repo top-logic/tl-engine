@@ -13,6 +13,7 @@ import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.annotation.SharedInstance;
 
 /**
@@ -676,8 +677,10 @@ public class DefaultConfigConstructorScheme {
 
 	static ConfigurationException toConfigurationException(ConfigurationItem context, Class<?> implClass, Throwable ex) {
 		return new ConfigurationException(
-			I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION.fill(
-				implClass.getName(), context == null ? "<unknown location>" : context.location()), null, null, ex);
+			I18NConstants.ERROR_INSTANTIATION_FAILED__CLASS_LOCATION_REASON.fill(
+				implClass.getName(), context == null ? "<unknown location>" : context.location(),
+				ExceptionUtil.reasonKey(ex)),
+			null, null, ex);
 	}
 
 }

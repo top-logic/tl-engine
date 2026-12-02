@@ -8,6 +8,7 @@ package com.top_logic.layout.form.component;
 import java.util.Iterator;
 import java.util.Map;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.util.ResKey;
@@ -140,7 +141,7 @@ public abstract class SaveDialogCommandHandler extends CloseModalDialogCommandHa
 	 *        The exception received.
 	 */
 	protected ResKey errorKeyApplyFailed(Exception ex) {
-		return I18NConstants.ERROR_APPLY_FAILED__MSG.fill(ex.getMessage());
+		return I18NConstants.ERROR_APPLY_FAILED__MSG.fill(ExceptionUtil.reasonKey(ex));
 	}
 
     /**

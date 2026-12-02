@@ -89,6 +89,12 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 	/** A sidebar with a section the user can never see beside an unguarded item. */
 	private static final String DENIED_SECTION_SIDEBAR = "sidebar-denied-section.view.xml";
 
+	/** A sidebar starting with an item checked on the security root, before a group. */
+	private static final String DENIED_START_SIDEBAR = "sidebar-denied-start.view.xml";
+
+	/** The ID of the first item in the group of {@link #DENIED_START_SIDEBAR}. */
+	private static final String INNER = "inner";
+
 	/** A tab bar whose selected tab is hidden while denied. */
 	private static final String HIDE_TABS = "tabs-hide.view.xml";
 
@@ -220,11 +226,11 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Tests that a unit on a composition part decided by its container, the access parent it gets
-	 * by default, is offered when its operation is grantable on a type of the container, and hidden
+	 * Tests that a unit on a composition part decided by its container, configured as its access
+	 * parent, is offered when its operation is grantable on a type of the container, and hidden
 	 * when it is grantable on none.
 	 */
-	public void testDefaultContainerAccessParent() throws ConfigurationException {
+	public void testContainerAccessParent() throws ConfigurationException {
 		UnitAccess deleteMilestone = access(on(DELETE, MILESTONE));
 		UnitAccess deleteNote = access(on(DELETE, NOTE));
 		UnitAccess readNote = access(on(READ, NOTE));
@@ -381,6 +387,20 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 		items = maps(state((ReactSidebarControl) sidebar.createControl(_context)).get(ITEMS));
 		assertEquals("Root sees the section: " + items, 2, items.size());
 		assertEquals(GUARDED, items.get(0).get(ID));
+	}
+
+	/**
+	 * Tests that a sidebar whose configured start item the user can never see opens the first item
+	 * the user sees, also within a group, and that the configured item opens for a user seeing it.
+	 */
+	public void testDeniedStartItem() throws ConfigurationException {
+		SidebarElement sidebar = (SidebarElement) content(DENIED_START_SIDEBAR);
+
+		becomeUser(_roleless);
+		assertEquals(INNER, ((ReactSidebarControl) sidebar.createControl(_context)).getActiveItemId());
+
+		becomeUser(_root);
+		assertEquals(GUARDED, ((ReactSidebarControl) sidebar.createControl(_context)).getActiveItemId());
 	}
 
 	/**

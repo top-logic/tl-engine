@@ -55,6 +55,10 @@ import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.security.AccessChecks;
+import com.top_logic.layout.view.security.SecuredObject;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.UnitAccess.Display;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -63,6 +67,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -252,6 +257,21 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	private final List<PromptSpec> _prompts = new ArrayList<>();
 
+	/**
+	 * State: the cards of the {@code <prompts>} the acting user is offered, in their order, each a
+	 * map of {@link #PROMPT_LABEL}, {@link #PROMPT_ICON} and {@link #PROMPT_TEXT}.
+	 */
+	public static final String STATE_PROMPTS = "prompts";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: what the card says. */
+	public static final String PROMPT_LABEL = "label";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: the encoded icon of the card. */
+	public static final String PROMPT_ICON = "icon";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: the text a click puts into the composer. */
+	public static final String PROMPT_TEXT = "text";
+
 	/** The channels whose values are the leading arguments of every prompt expression. */
 	private final List<ViewChannel> _promptInputs = new ArrayList<>();
 
@@ -281,7 +301,8 @@ public class ChatConversationControl extends ChatControl {
 		this(context, config,
 			ChatConversationElement.instantiateAgentCommands(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 				config),
-			HeaderCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
+			HeaderCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config),
+			ChatConversationElement.promptAccess(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
 	}
 
 	/**
@@ -291,9 +312,12 @@ public class ChatConversationControl extends ChatControl {
 	 *        The commands instantiated from {@link Config#getAgentCommands()}, in their order.
 	 * @param headerCommands
 	 *        The commands instantiated from {@link Config#getCommands()}, in their order.
+	 * @param promptAccess
+	 *        The access checks of the {@link Config#getPrompts() cards}, one per card in their order,
+	 *        {@code null} for a card without one.
 	 */
 	public ChatConversationControl(ViewContext context, Config config, List<ViewCommand> agentCommands,
-			HeaderCommands headerCommands) {
+			HeaderCommands headerCommands, List<UnitAccess> promptAccess) {
 		// The element's own chat-id when it has one, otherwise the enclosing <chat>'s, otherwise
 		// "default".
 		super(context, blankToDefault(config.getReactElement(), "TLChatConversation"),
@@ -354,7 +378,7 @@ public class ChatConversationControl extends ChatControl {
 		// The other direction: what this page offers the user to ask, evaluated the same way and for
 		// the same reason - a card that names the open invoice has to be re-evaluated when another
 		// one is opened.
-		setupPrompts(context, config.getPrompts());
+		setupPrompts(context, config.getPrompts(), promptAccess);
 		List<String> menuItems = config.getMenuItems();
 		putState("menuItems", menuItems == null ? List.of() : List.copyOf(menuItems));
 		Controls controls = config.getControls();
@@ -960,7 +984,10 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		for (Fact fact : facts.getFacts()) {
-			_facts.add(new FactSpec(fact.getName(), fact.getStable(), QueryExecutor.compile(fact.getValue())));
+			// Compiled here, so that an expression that does not compile fails the page.
+			AgentFact compiled =
+				new AgentFact(fact.getName(), fact.getStable(), QueryExecutor.compile(fact.getValue()));
+			_facts.add(compiled::evaluate);
 		}
 		for (ChannelRef ref : facts.getInputs()) {
 			_factInputs.add(context.resolveChannel(ref));
@@ -1035,15 +1062,18 @@ public class ChatConversationControl extends ChatControl {
 		}
 	}
 
-	/** Evaluates every fact as the page states it now. */
+	/** Evaluates every fact as the page states it now, without the facts that have no value. */
 	List<EnvironmentFact> currentFacts() {
 		Object[] arguments = new Object[_factInputs.size()];
 		for (int n = 0; n < arguments.length; n++) {
 			arguments[n] = _factInputs.get(n).get();
 		}
 		List<EnvironmentFact> out = new ArrayList<>(_facts.size());
-		for (ContextEntry fact : _facts) {
-			out.add(new EnvironmentFact(fact.name(), fact.evaluate(arguments), fact.stable()));
+		for (ContextEntry entry : _facts) {
+			EnvironmentFact fact = entry.evaluate(arguments);
+			if (fact != null) {
+				out.add(fact);
+			}
 		}
 		return List.copyOf(out);
 	}
@@ -1057,16 +1087,31 @@ public class ChatConversationControl extends ChatControl {
 	 * read. The browser then holds a finished sentence, so clicking a card costs no round trip -
 	 * the composer is filled in the same tick as the caret moves.
 	 * </p>
+	 *
+	 * <p>
+	 * A card with an {@link Prompt#getAccessControl() access control} is decided at the same
+	 * moments, for the acting user: the shared check is bound to this session's channels, and a
+	 * check over an object follows its own input channels too.
+	 * </p>
 	 */
-	private void setupPrompts(ViewContext context, Prompts prompts) {
+	private void setupPrompts(ViewContext context, Prompts prompts, List<UnitAccess> promptAccess) {
 		if (prompts == null || prompts.getCards().isEmpty()) {
 			// A <prompts> that offers no card wires no input either: the inputs exist to be the
 			// arguments of expressions there are none of.
 			return;
 		}
-		for (Prompt prompt : prompts.getCards()) {
+		List<Prompt> cards = prompts.getCards();
+		for (int n = 0; n < cards.size(); n++) {
+			Prompt prompt = cards.get(n);
+			UnitAccess access = n < promptAccess.size() ? promptAccess.get(n) : null;
+			SecuredObject secured = access == null ? null : access.bind(context);
+			if (access != null && access.isReactive()) {
+				Registration observation = secured.observe(this::serializePrompts);
+				addCleanupAction(observation::dispose);
+			}
 			_prompts.add(new PromptSpec(ChatViewBinding.resolveText(prompt.getLabel()),
-				ChatIcons.encode(context, prompt.getIcon()), QueryExecutor.compile(prompt.getValue())));
+				ChatIcons.encode(context, prompt.getIcon()), QueryExecutor.compile(prompt.getValue()), access,
+				secured));
 		}
 		for (ChannelRef ref : prompts.getInputs()) {
 			ViewChannel channel = context.resolveChannel(ref);
@@ -1129,26 +1174,56 @@ public class ChatConversationControl extends ChatControl {
 		}
 		List<Map<String, Object>> out = new ArrayList<>(_prompts.size());
 		for (PromptSpec prompt : _prompts) {
+			if (!prompt.isOffered()) {
+				continue;
+			}
 			Map<String, Object> entry = new LinkedHashMap<>();
-			entry.put("label", prompt.label());
-			entry.put("icon", prompt.icon());
-			entry.put("text", prompt.evaluate(arguments));
+			entry.put(PROMPT_LABEL, prompt.label());
+			entry.put(PROMPT_ICON, prompt.icon());
+			entry.put(PROMPT_TEXT, prompt.evaluate(arguments));
 			out.add(entry);
 		}
-		putState("prompts", out);
+		putState(STATE_PROMPTS, out);
 	}
 
 	/**
-	 * One compiled {@code <prompt>}: its label and icon, which the configuration fixed, and the
-	 * expression that says what clicking it puts into the composer.
+	 * One compiled {@code <prompt>}: its label and icon, which the configuration fixed, the
+	 * expression that says what clicking it puts into the composer, and the access check that
+	 * decides whether the acting user is offered it.
 	 *
 	 * <p>
 	 * A card whose expression throws is pushed with an empty text and the browser leaves it out -
 	 * the same trade the facts make. A mistyped expression costs the user one card; it does not
 	 * cost them the page they were reading.
 	 * </p>
+	 *
+	 * @param access
+	 *        The shared access check of the card, {@code null} for a card offered to everybody.
+	 * @param secured
+	 *        The object the check is decided on, bound to this session; {@code null} without check.
 	 */
-	private record PromptSpec(String label, String icon, QueryExecutor value) {
+	private record PromptSpec(String label, String icon, QueryExecutor value, UnitAccess access,
+			SecuredObject secured) {
+
+		/**
+		 * Whether the acting user is offered this card now: the operation is allowed on the
+		 * security root, or on the current object of the check.
+		 */
+		boolean isOffered() {
+			if (!AccessChecks.isOffered(access)) {
+				return false;
+			}
+			if (access == null) {
+				return true;
+			}
+			try {
+				return access.decide(secured) == Display.CONTENT;
+			} catch (RuntimeException ex) {
+				Logger.warn("Access to chat prompt card '" + label + "' could not be decided: " + ex.getMessage(),
+					ex, ChatConversationControl.class);
+				return false;
+			}
+		}
 
 		/**
 		 * The text as it stands now.
@@ -1172,48 +1247,21 @@ public class ChatConversationControl extends ChatControl {
 	 * One line this page states about the situation, whoever wrote it.
 	 *
 	 * <p>
-	 * Two implementations - a host's {@code <fact>} and the {@code <selection/>} - because they are
-	 * one thing to everything downstream: a message sent in the chat is told both, and the
-	 * harness sorts them into the system prompt or the turn by {@link #stable()} alone.
+	 * Two kinds - a host's {@code <fact>} and the {@code <selection/>} - because they are one thing
+	 * to everything downstream: a message sent in the chat is told both, and the harness sorts them
+	 * into the system prompt or the turn by {@link EnvironmentFact#stable()} alone.
 	 * </p>
 	 */
 	private interface ContextEntry {
 
-		/** What the fact is called in front of the model. */
-		String name();
-
-		/** Whether the value holds for the whole conversation. */
-		boolean stable();
-
 		/**
-		 * The value as it stands now.
+		 * The fact as it stands now, or <code>null</code> when it has no value: a line without a
+		 * value tells the model nothing.
 		 *
 		 * @param arguments
 		 *        The current values of the {@code <context>} inputs, in configured order.
 		 */
-		String evaluate(Object[] arguments);
-	}
-
-	/**
-	 * One compiled {@code <fact>}.
-	 *
-	 * <p>
-	 * A fact that throws is sent as an empty value rather than taking the page down: a mistyped
-	 * expression costs the agent one line of context, and the user is in the middle of a sentence.
-	 * </p>
-	 */
-	private record FactSpec(String name, boolean stable, QueryExecutor value) implements ContextEntry {
-
-		@Override
-		public String evaluate(Object[] arguments) {
-			try {
-				return label(value.execute(arguments));
-			} catch (RuntimeException ex) {
-				Logger.warn("Chat context fact '" + name + "' could not be evaluated: " + ex.getMessage(),
-					ex, ChatConversationControl.class);
-				return "";
-			}
-		}
+		EnvironmentFact evaluate(Object[] arguments);
 	}
 
 	/**
@@ -1224,27 +1272,31 @@ public class ChatConversationControl extends ChatControl {
 	 * of the {@code <context>} inputs - a page states a selection without writing a {@code <context>}
 	 * at all.
 	 * </p>
+	 *
+	 * <p>
+	 * Never stable: what the user has selected is the value that changes most often in a
+	 * conversation, and the environment block has to stay byte-identical across its turns.
+	 * </p>
 	 */
 	private record SelectionSpec(String name, ViewChannel channel, QueryExecutor naming)
 			implements ContextEntry {
 
 		@Override
-		public boolean stable() {
-			// Never. What the user has selected is the value that changes most often in a
-			// conversation, and the environment block has to stay byte-identical across its turns.
-			return false;
-		}
-
-		@Override
-		public String evaluate(Object[] arguments) {
+		public EnvironmentFact evaluate(Object[] arguments) {
+			String value;
 			try {
-				return ChatSelection.describe(channel.get(),
+				value = ChatSelection.describe(channel.get(),
 					naming == null ? null : object -> label(naming.execute(object)));
 			} catch (RuntimeException ex) {
-				Logger.warn("The chat could not state the selection '" + name + "': " + ex.getMessage(),
-					ex, ChatConversationControl.class);
-				return "";
+				// The same rule as for a fact: no value, no line. And only the class of the exception
+				// in the warning: its message can quote the data of the selected object.
+				Logger.warn("The chat could not state the selection '" + name + "' ("
+					+ ex.getClass().getName() + ").", ChatConversationControl.class);
+				Logger.debug("The chat could not state the selection '" + name + "'.", ex,
+					ChatConversationControl.class);
+				return null;
 			}
+			return new EnvironmentFact(name, value, false);
 		}
 	}
 

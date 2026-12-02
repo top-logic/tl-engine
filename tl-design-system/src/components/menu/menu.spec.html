@@ -15,6 +15,8 @@
   /* In der Anwendung setzt bridge/popover.ts die Lage (fixed); hier steht das Menü statisch geöffnet
      unter seinem Auslöser. */
   .specimen__anchor > .tl-popover { position: static; }
+  /* Schmale Hülle für den DOM-Test der Ellipse: das Benutzermenü selbst hat keine Maximalbreite. */
+  .specimen__narrow { max-width: 14rem; }
 </style>
 </head>
 <body>
@@ -57,6 +59,36 @@
         <hr class="tl-divider">
         <button type="button" class="tl-menu__item tl-menu__item--check tl-type-body" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="tl-menu__label">Streifen</span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"></span></button>
         <button type="button" class="tl-menu__item tl-menu__item--check tl-type-body" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="tl-menu__label">Spaltenlinien</span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"></span></button>
+      </div>
+    </div>
+    <div class="specimen__row specimen__row--top">
+      <span class="tl-type-label">Benutzermenü, erste Ebene (Einträge mit Icon; die Wahlzeilen mit Wert tragen ihr Icon wie jeder Eintrag; rechts eine lange Beschriftung in schmaler Hülle)</span>
+      <div class="tl-popover tl-menu" role="menu">
+        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="0"><i class="tl-menu__icon tl-icon-sm bi bi-gear" aria-hidden="true"></i><span class="tl-menu__label">Einstellungen</span></button>
+        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-box-arrow-right" aria-hidden="true"></i><span class="tl-menu__label">Abmelden</span></button>
+        <hr class="tl-divider">
+        <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-translate" aria-hidden="true"></i><span class="tl-menu__label">Sprache</span> <span class="tl-menu__value tl-type-body">Deutsch</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+        <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-palette" aria-hidden="true"></i><span class="tl-menu__label">Theme</span> <span class="tl-menu__value tl-type-body">System</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+        <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-display" aria-hidden="true"></i><span class="tl-menu__label">Darstellung</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <div class="tl-popover tl-menu specimen__narrow" role="menu">
+        <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="0"><span class="tl-menu__label">Eine Wahlzeile mit einer sehr langen Beschriftung, die mit Ellipse abschneidet</span> <span class="tl-menu__value tl-type-body">Normal</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <div class="specimen__row specimen__row--top">
+      <span class="tl-type-label">Benutzermenü, Seite „Darstellung“ (vorwärts; mit data-tl-state="backward" kommt sie von links)</span>
+      <div class="tl-popover tl-menu" role="menu">
+        <div class="tl-menu__page">
+          <button type="button" class="tl-menu__item tl-menu__item--back tl-type-body" role="menuitem" tabindex="0"><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-left" aria-hidden="true"></i><span class="tl-menu__label tl-type-body-strong">Darstellung</span></button>
+          <hr class="tl-divider">
+          <div class="tl-menu__header tl-type-label" role="presentation">Dichte</div>
+          <button type="button" class="tl-menu__item tl-type-body-strong" role="menuitem" tabindex="-1" aria-current="true"><span class="tl-menu__label">Normal</span></button>
+          <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><span class="tl-menu__label">Kompakt</span></button>
+          <hr class="tl-divider">
+          <div class="tl-menu__header tl-type-label" role="presentation">Tabellen</div>
+          <button type="button" class="tl-menu__item tl-menu__item--check tl-type-body" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="tl-menu__label">Zebrastreifen</span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"></span></button>
+          <button type="button" class="tl-menu__item tl-menu__item--check tl-type-body" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="tl-menu__label">Spaltenlinien</span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"></span></button>
+        </div>
       </div>
     </div>
   </template>

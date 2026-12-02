@@ -259,11 +259,48 @@ public class TestScriptAccessParent extends BasicTestCase {
 	}
 
 	public void testExceptionDeniesAndLogs() {
-		ScriptAccessParent failing = function("t -> throw('broken')");
-		assertNull(expectError(() -> failing.resolve(_task)));
-		assertEquals(List.of(), expectError(() -> list(failing.resolveAll(_task, SimpleBoundCommandGroup.READ))));
+		assertNull(expectError(() -> function("t -> throw('broken')").resolve(_task)));
+		assertEquals(List.of(), expectError(
+			() -> list(function("t -> throw('broken')").resolveAll(_task, SimpleBoundCommandGroup.READ))));
 		assertSame("Another object is still decided after a failure.", _project,
 			function("t -> " + project(_project)).resolve(_freeTask));
+	}
+
+	public void testScriptRunsOncePerObjectAndInteraction() {
+		ScriptAccessParent failing = function("t -> throw('broken')");
+		assertEquals("The parents of an object do not depend on the operation, the script runs once.", 1,
+			evaluations(() -> {
+				failing.resolveAll(_task, SimpleBoundCommandGroup.READ);
+				failing.resolveAll(_task, SimpleBoundCommandGroup.WRITE);
+				failing.resolveAll(_task, SimpleBoundCommandGroup.DELETE);
+				failing.resolve(_task);
+			}));
+		assertEquals("Another object is resolved on its own.", 1,
+			evaluations(() -> failing.resolveAll(_freeTask, SimpleBoundCommandGroup.READ)));
+	}
+
+	public void testScriptRunsAgainAfterCommit() {
+		ScriptAccessParent failing = function("t -> throw('broken')");
+		assertEquals(1, evaluations(() -> failing.resolveAll(_task, SimpleBoundCommandGroup.READ)));
+		try (Transaction tx = beginTx()) {
+			_task.tUpdateByName("name", "taskRenamed");
+			tx.commit();
+		}
+		assertEquals("A new revision may lead to other parents.", 1,
+			evaluations(() -> failing.resolveAll(_task, SimpleBoundCommandGroup.READ)));
+	}
+
+	public void testScriptRunsEachTimeWithUncommittedChanges() {
+		ScriptAccessParent failing = function("t -> throw('broken')");
+		try (Transaction tx = beginTx()) {
+			_task.tUpdateByName("name", "taskRenamed");
+			assertEquals("Uncommitted changes may lead to other parents, nothing is memoized.", 2,
+				evaluations(() -> {
+					failing.resolveAll(_task, SimpleBoundCommandGroup.READ);
+					failing.resolveAll(_task, SimpleBoundCommandGroup.READ);
+				}));
+			tx.rollback();
+		}
 	}
 
 	public void testTypeLevelCheckCountsScriptTypeAsAccessible() {
@@ -330,6 +367,20 @@ public class TestScriptAccessParent extends BasicTestCase {
 		List<LogEntry> errors = listener.getLogEntries();
 		assertFalse("An error is logged.", errors.isEmpty());
 		return result;
+	}
+
+	/**
+	 * How often the given action evaluates a failing access parent script, counted by the errors it
+	 * logs.
+	 */
+	private static int evaluations(Runnable action) {
+		CollectingLogListener listener = new CollectingLogListener(Set.of(Level.ERROR), true);
+		try {
+			action.run();
+		} finally {
+			listener.deactivate();
+		}
+		return listener.getLogEntries().size();
 	}
 
 	private static <T> T expectNoError(Supplier<T> action) {

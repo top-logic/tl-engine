@@ -24,6 +24,7 @@ import com.networknt.schema.keyword.NonValidationKeyword;
 import com.networknt.schema.path.PathType;
 import com.networknt.schema.serialization.JsonMapperFactory;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.service.openapi.common.document.ComponentsObject;
 import com.top_logic.service.openapi.common.document.OpenapiDocument;
 import com.top_logic.service.openapi.common.document.SchemaObject;
@@ -123,8 +124,7 @@ public class JsonSchemaCompiler {
 		if (ex instanceof SchemaException schemaProblem && schemaProblem.getError() != null) {
 			return schemaProblem.getError().toString();
 		}
-		String message = ex.getMessage();
-		return message != null ? message : ex.getClass().getName();
+		return ExceptionUtil.reason(ex);
 	}
 
 	/**

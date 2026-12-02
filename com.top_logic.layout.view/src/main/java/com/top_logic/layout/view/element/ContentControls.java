@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -55,14 +56,20 @@ public class ContentControls {
 	 *        The child elements to instantiate; may be empty (yields an empty
 	 *        {@link ReactStackControl}).
 	 * @param context
-	 *        The context each child is created in.
+	 *        The context the children are created in. Of several children, each extends its
+	 *        {@link ViewContext#getPersonalizationKey() personalization key} by its index, so that
+	 *        stateful elements in different children keep apart personalizations.
 	 * @return A single control: the sole child's control, or a {@link ReactStackControl} wrapping
 	 *         all of them.
 	 */
 	public static ReactControl toControl(List<UIElement> elements, ViewContext context) {
-		List<IReactControl> controls = elements.stream()
-			.map(element -> element.createControl(context))
-			.collect(Collectors.toList());
+		if (elements.size() == 1) {
+			return (ReactControl) elements.get(0).createControl(context);
+		}
+		List<IReactControl> controls = new ArrayList<>(elements.size());
+		for (int i = 0; i < elements.size(); i++) {
+			controls.add(elements.get(i).createControl(context.childContext(Integer.toString(i))));
+		}
 		return combine(context, controls);
 	}
 

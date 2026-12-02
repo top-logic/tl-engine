@@ -43,11 +43,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ACCESS_PARENT_IGNORES_GRANTED__PROPERTY_OPERATIONS;
 
 	/**
-	 * @en container (default)
-	 */
-	public static ResKey ACCESS_PARENT_CONTAINER_DEFAULT;
-
-	/**
 	 * @en container
 	 */
 	public static ResKey ACCESS_PARENT_CONTAINER;

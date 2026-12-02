@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<sidebar active-item="guarded">
+		<nav-item id="guarded"
+			label="Guarded"
+		>
+			<access-control operation="Administration"/>
+			<panel/>
+		</nav-item>
+		<group id="group"
+			label="Group"
+		>
+			<nav-item id="inner"
+				label="Inner"
+			>
+				<panel/>
+			</nav-item>
+		</group>
+		<nav-item id="open"
+			label="Open"
+		>
+			<panel/>
+		</nav-item>
+	</sidebar>
+</view>

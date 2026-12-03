@@ -50,7 +50,9 @@ import com.top_logic.knowledge.wrap.person.Person;
  * Each request to the MCP server carries the access token as bearer token. The application renews
  * it with the refresh token shortly before it expires, and after the server rejected it (HTTP
  * 401). A renewal that the authorization server refuses (<code>invalid_grant</code>) removes the
- * sign-in: the person signs in anew.
+ * sign-in: the person signs in anew. A renewal changes the stored sign-in only if it is still the
+ * one the renewal started from: a new sign-in of the person, or a renewal on another node,
+ * meanwhile stays and is used.
  * </p>
  *
  * <p>
@@ -243,6 +245,14 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 * renewal reads the newest tokens and stores the new ones at once, also when the caller stops
 	 * waiting.
 	 * </p>
+	 *
+	 * <p>
+	 * Only one renewal per person and server runs on this node. Nodes of a cluster renew on their
+	 * own: the store keeps the newer tokens when two renewals overlap, see
+	 * {@link McpSignInService#replaceTokens(Person, McpSignInTarget, McpSignInTokens, McpSignInTokens)}.
+	 * An authorization server that revokes all tokens of a sign-in when a used refresh token comes
+	 * again still ends the sign-in then.
+	 * </p>
 	 */
 	private String renew(Person person, McpUserContextServer server, String rejected) {
 		RenewalKey key = new RenewalKey(person.tId(), server.name());
@@ -285,6 +295,12 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	/**
 	 * Renews the access token with the refresh token, unless another connection of the person did
 	 * so meanwhile.
+	 *
+	 * <p>
+	 * The authorization server answers after a while. Meanwhile the person may sign in anew, or
+	 * another node renews the tokens. Then the newer tokens stay and are used: the renewed ones are
+	 * not stored, and a refusal of the old refresh token removes nothing.
+	 * </p>
 	 */
 	private String renewNow(Person person, McpUserContextServer server, String rejected) {
 		String name = server.name();
@@ -314,19 +330,27 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 			}
 			// The authorization server no longer accepts the refresh token, e.g. because the person
 			// revoked the access at the service. The sign-in is of no use any more.
+			McpSignInTokens newer = McpSignInService.getInstance().remove(person, target, tokens);
+			if (newer != null) {
+				Logger.info("The authorization server of MCP server '" + name + "' refused an old refresh token of '"
+					+ person.getName() + "', the newer sign-in stays.", OAuthSignIn.class);
+				return newer.accessToken();
+			}
 			Logger.info("The authorization server of MCP server '" + name + "' refused to renew the sign-in of '"
 				+ person.getName() + "', the sign-in is removed.", OAuthSignIn.class);
-			McpSignInService.getInstance().remove(person, name);
 			throw new McpSignInRequiredException(name, true);
 		}
 		McpSignInTokens renewed = tokensOf(issued, refreshToken);
-		if (!McpSignInService.getInstance().replaceTokens(person, target, renewed)) {
+		McpSignInTokens stored = McpSignInService.getInstance().replaceTokens(person, target, tokens, renewed);
+		if (stored == null) {
 			// The person removed the sign-in meanwhile.
 			throw new McpSignInRequiredException(name, false);
 		}
-		Logger.info("Renewed the sign-in of '" + person.getName() + "' at MCP server '" + name + "'.",
-			OAuthSignIn.class);
-		return renewed.accessToken();
+		if (stored.equals(renewed)) {
+			Logger.info("Renewed the sign-in of '" + person.getName() + "' at MCP server '" + name + "'.",
+				OAuthSignIn.class);
+		}
+		return stored.accessToken();
 	}
 
 	/**

@@ -158,20 +158,40 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * does not bring back a sign-in the person removed meanwhile.
 	 */
 	public void testReplaceTokens() {
-		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
-			McpSignInTokens.oauth(newToken(), newToken(), null));
+		McpSignInTokens first = McpSignInTokens.oauth(newToken(), newToken(), null);
+		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, first);
 		Date createdAt = signIn.getCreatedAt();
 
 		McpSignInTokens refreshed = McpSignInTokens.oauth(newToken(), newToken(), Instant.now());
-		assertTrue(_service.replaceTokens(_anna, GITEA_TARGET, refreshed));
+		assertEquals(refreshed, _service.replaceTokens(_anna, GITEA_TARGET, first, refreshed));
 		assertEquals(refreshed, _service.tokens(_anna, GITEA_TARGET));
 		assertEquals(createdAt, signIn.getCreatedAt());
 		assertEquals(McpSignInMethod.OAUTH, signIn.getMethod());
 
 		assertTrue(_service.remove(_anna, GITEA));
-		assertFalse(_service.replaceTokens(_anna, GITEA_TARGET, McpSignInTokens.token(newToken())));
+		assertNull(_service.replaceTokens(_anna, GITEA_TARGET, refreshed, McpSignInTokens.token(newToken())));
 		assertFalse(_service.isSignedIn(_anna, GITEA));
 		assertNull(_service.tokens(_anna, GITEA_TARGET));
+	}
+
+	/**
+	 * A renewal that started from tokens that changed meanwhile, by a new sign-in or another
+	 * renewal, neither replaces nor removes the newer tokens: it gets them back.
+	 */
+	public void testNewerTokensStay() {
+		McpSignInTokens old = McpSignInTokens.oauth(newToken(), newToken(), null);
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, old);
+		McpSignInTokens newer = McpSignInTokens.oauth(newToken(), newToken(), null);
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, newer);
+
+		assertEquals(newer, _service.replaceTokens(_anna, GITEA_TARGET, old, McpSignInTokens.oauth(newToken(), newToken(), null)));
+		assertEquals(newer, _service.tokens(_anna, GITEA_TARGET));
+		assertEquals(newer, _service.remove(_anna, GITEA_TARGET, old));
+		assertEquals(newer, _service.tokens(_anna, GITEA_TARGET));
+
+		assertNull(_service.remove(_anna, GITEA_TARGET, newer));
+		assertFalse(_service.isSignedIn(_anna, GITEA));
+		assertNull(_service.remove(_anna, GITEA_TARGET, newer));
 	}
 
 	public void testSignInsPerPersonAndServer() {
@@ -334,7 +354,7 @@ public class TestMcpSignInService extends BasicTestCase {
 			signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
 				McpSignInTokens.oauth(accessToken, refreshToken, Instant.now()));
 			tokens = _service.tokens(_anna, GITEA_TARGET);
-			_service.replaceTokens(_anna, GITEA_TARGET, McpSignInTokens.oauth(accessToken, refreshToken, null));
+			_service.replaceTokens(_anna, GITEA_TARGET, tokens, McpSignInTokens.oauth(accessToken, refreshToken, null));
 			McpSignInConnection other =
 				_service.signIn(_ben, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(otherToken));
 			writeCipherText(other, cipherText(signIn));

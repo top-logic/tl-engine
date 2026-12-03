@@ -491,6 +491,56 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	}
 
 	/**
+	 * The person signs in anew while a renewal waits for the authorization server: the new sign-in
+	 * stays, the renewed tokens are not stored over it.
+	 */
+	public void testNewSignInDuringARenewalStays() throws Exception {
+		McpServerRegistry registry = startRegistry();
+		signIn(registry, _anna);
+		assertEquals(ANSWERED, call(_anna));
+		revokeAccess(issued(0));
+		_refreshReceived = new CountDownLatch(1);
+		_refreshAnswered = new CountDownLatch(1);
+
+		Thread caller = callInBackground(_anna);
+		assertTrue("No renewal.", _refreshReceived.await(10, TimeUnit.SECONDS));
+		signIn(registry, _anna);
+		_refreshAnswered.countDown();
+		caller.join(TimeUnit.SECONDS.toMillis(10));
+
+		assertEquals(1, refreshRequests().size());
+		McpSignInTokens stored = storedTokens(_anna);
+		assertEquals("The new sign-in stays.", issued(1).access(), stored.accessToken());
+		assertEquals(issued(1).refresh(), stored.refreshToken());
+		assertEquals(ANSWERED, call(_anna));
+	}
+
+	/**
+	 * The authorization server refuses the old refresh token of a renewal after the person signed in
+	 * anew: the new sign-in stays.
+	 */
+	public void testRefusedOldRefreshTokenKeepsANewSignIn() throws Exception {
+		McpServerRegistry registry = startRegistry();
+		signIn(registry, _anna);
+		assertEquals(ANSWERED, call(_anna));
+		revokeAccess(issued(0));
+		revokeRefresh(issued(0));
+		_refreshReceived = new CountDownLatch(1);
+		_refreshAnswered = new CountDownLatch(1);
+
+		Thread caller = callInBackground(_anna);
+		assertTrue("No renewal.", _refreshReceived.await(10, TimeUnit.SECONDS));
+		signIn(registry, _anna);
+		_refreshAnswered.countDown();
+		caller.join(TimeUnit.SECONDS.toMillis(10));
+
+		McpSignInTokens stored = storedTokens(_anna);
+		assertNotNull("The new sign-in stays.", stored);
+		assertEquals(issued(1).refresh(), stored.refreshToken());
+		assertEquals(ANSWERED, call(_anna));
+	}
+
+	/**
 	 * A refresh token the authorization server no longer accepts (<code>invalid_grant</code>), e.g.
 	 * because the person revoked the access at the service, removes the sign-in, and the person is
 	 * asked to sign in again with OAuth.
@@ -600,6 +650,25 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		URI page = registry.startOAuthSignIn(person, SERVER, null);
 		assertEquals(OAuthOutcome.SIGNED_IN,
 			registry.completeOAuthSignIn(person, state(page), authorize(page), null, null).outcome());
+	}
+
+	/**
+	 * Calls the tool of the given person on a thread of its own.
+	 *
+	 * <p>
+	 * Its outcome is not checked: a new sign-in of the person meanwhile closes its connection.
+	 * </p>
+	 */
+	private Thread callInBackground(Person person) {
+		Thread caller = new Thread(() -> {
+			try {
+				call(person);
+			} catch (RuntimeException ex) {
+				// See above.
+			}
+		}, "caller");
+		caller.start();
+		return caller;
 	}
 
 	/**

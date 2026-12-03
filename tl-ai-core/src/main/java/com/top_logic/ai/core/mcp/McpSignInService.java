@@ -241,24 +241,74 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	/**
-	 * Replaces the tokens of the sign-in of the given person at the given target, e.g. after an
-	 * OAuth refresh. Method and time of the sign-in stay.
+	 * Replaces the tokens of the sign-in of the given person at the given target after an OAuth
+	 * renewal, if they are still the tokens the renewal started from. Method and time of the sign-in
+	 * stay.
 	 *
-	 * @return Whether the person is signed in there. If not, e.g. because the person removed the
-	 *         sign-in meanwhile, nothing is stored.
+	 * <p>
+	 * The renewal asks the authorization server between reading the tokens and storing the new ones.
+	 * Meanwhile the person may have signed in anew, or another node renewed the tokens: then the
+	 * stored tokens are newer than the renewed ones and stay. A commit of another node that this
+	 * node has not read yet makes the commit fail as a concurrent change.
+	 * </p>
+	 *
+	 * @param expected
+	 *        The tokens the renewal started from.
+	 * @param renewed
+	 *        The new tokens.
+	 * @return The tokens stored now: the renewed ones, or the newer ones that were stored meanwhile.
+	 *         <code>null</code> if the person is not signed in there any more, e.g. because the
+	 *         person removed the sign-in meanwhile; then nothing is stored.
 	 */
-	boolean replaceTokens(Person person, McpSignInTarget target, McpSignInTokens tokens) {
+	McpSignInTokens replaceTokens(Person person, McpSignInTarget target, McpSignInTokens expected,
+			McpSignInTokens renewed) {
 		String server = target.server();
 		return inOwnCommit(() -> {
 			KnowledgeBase kb = kb();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.REPLACED_TOKENS__SERVER_PERSON.fill(server, person.getName()))) {
 				McpSignInConnection signIn = lookup(person, server);
-				if (signIn == null) {
-					return false;
+				McpSignInTokens stored = signIn == null ? null : storedTokens(signIn, person, target);
+				if (stored == null || !stored.equals(expected)) {
+					return stored;
 				}
-				writeTokens(signIn, target, tokens);
+				writeTokens(signIn, target, renewed);
 				tx.commit();
-				return true;
+				return renewed;
+			}
+		});
+	}
+
+	/**
+	 * Removes the sign-in of the given person at the given target together with its tokens, if
+	 * its tokens are still the given ones, e.g. after the authorization server refused to renew
+	 * them.
+	 *
+	 * <p>
+	 * Newer tokens, of a new sign-in of the person or of a renewal on another node, stay, as for
+	 * {@link #replaceTokens(Person, McpSignInTarget, McpSignInTokens, McpSignInTokens)}.
+	 * </p>
+	 *
+	 * @param expected
+	 *        The tokens that are of no use any more.
+	 * @return The tokens stored now: <code>null</code> if the sign-in is removed or was removed
+	 *         before, else the newer tokens that stay.
+	 */
+	McpSignInTokens remove(Person person, McpSignInTarget target, McpSignInTokens expected) {
+		String server = target.server();
+		return inOwnCommit(() -> {
+			KnowledgeBase kb = kb();
+			try (Transaction tx = kb.beginTransaction(I18NConstants.REMOVED_SIGN_IN__SERVER_PERSON.fill(server, person.getName()))) {
+				McpSignInConnection signIn = lookup(person, server);
+				McpSignInTokens stored = signIn == null ? null : storedTokens(signIn, person, target);
+				if (stored != null && !stored.equals(expected)) {
+					return stored;
+				}
+				if (signIn != null) {
+					// The row of the tokens goes with it: its reference deletes its referer.
+					signIn.tDelete();
+					tx.commit();
+				}
+				return null;
 			}
 		});
 	}
@@ -277,16 +327,22 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	McpSignInTokens tokens(Person person, McpSignInTarget target) {
 		String cipherText = ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
 			McpSignInConnection signIn = lookup(person, target.server());
-			if (signIn == null) {
-				return null;
-			}
-			KnowledgeItem row = secretRow(signIn);
-			return row == null ? null : (String) row.getAttributeValue(CIPHER_TEXT_ATTR);
+			return signIn == null ? null : cipherText(signIn);
 		});
 		if (cipherText == null) {
 			return null;
 		}
 		return decrypt(person, target, cipherText);
+	}
+
+	private McpSignInTokens storedTokens(McpSignInConnection signIn, Person person, McpSignInTarget target) {
+		String cipherText = cipherText(signIn);
+		return cipherText == null ? null : decrypt(person, target, cipherText);
+	}
+
+	private String cipherText(McpSignInConnection signIn) {
+		KnowledgeItem row = secretRow(signIn);
+		return row == null ? null : (String) row.getAttributeValue(CIPHER_TEXT_ATTR);
 	}
 
 	/**

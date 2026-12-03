@@ -226,6 +226,11 @@
 				<storage-algorithm>
 					<query expr="e -> mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
 				</storage-algorithm>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(isEmpty(mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))), 'hidden', 'default')"
+					/>
+				</dynamic-visibility>
 			</annotations>
 		</create-property>
 		<create-property name="tl.ai.mcp:TokenEntry#token"
@@ -234,7 +239,7 @@
 			<annotations>
 				<dynamic-visibility>
 					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-						function="e -> { server = $e.get(`tl.ai.mcp:TokenEntry#server`); if($server == null || mcpSignInTakesToken($server), 'mandatory', 'hidden') }"
+						function="e -> if(mcpSignInTakesToken($e.get(`tl.ai.mcp:TokenEntry#server`)), 'mandatory', 'hidden')"
 					/>
 				</dynamic-visibility>
 				<input-control>

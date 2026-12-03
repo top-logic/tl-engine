@@ -3,11 +3,13 @@
 <!--
 	Dialog of the command "Sign in to service" of the connected applications (connections.view.xml,
 	overlay of tl-ai-core): signs the logged-in person in at an MCP server that runs in the context
-	of the person, the same sign-in as the card of the chat.
+	of the person, in the same way as the card of the chat.
 	
 	The form edits a transient tl.ai.mcp:TokenEntry. It offers the servers at which the person has no
-	usable sign-in (mcpSignInServers, by what the person calls them, mcpSignInLabel), preselects the
-	only one and shows the hint of the chosen one (the derived attribute hint).
+	usable sign-in (mcpSignInServers, by what the person calls them, mcpSignInLabel) and preselects the
+	only one. Until a server is chosen, the form shows only this choice. The hint of the chosen server
+	(the derived attribute hint) shows only when the server has one, and the token field only for a
+	server whose sign-in takes a token (the dynamic visibility of both attributes).
 	
 	For a server whose sign-in takes a token (mcpSignInTakesToken), the form takes the token in a
 	masked input that only the browser of the person fills (McpTokenInputControlProvider). Sign in
@@ -16,9 +18,9 @@
 	object and the form. A refused token, or a service that does not answer, is an error of the
 	command and leaves the dialog open with an empty token field.
 	
-	For a server with OAuth, the token field is hidden (the dynamic visibility of the attribute token),
-	and Sign in passes the object to mcp-sign-in-with-oauth, which opens the page of the service in a
-	window of its own. The return from that page stores the sign-in (McpSignInServlet).
+	For a server with OAuth, Sign in passes the object to mcp-sign-in-with-oauth, which opens the page
+	of the service in a window of its own, but only on a click that the browser of the person sent.
+	The return from that page stores the sign-in (McpSignInServlet).
 	
 	No TL-Script function stores a sign-in or starts one.
 -->

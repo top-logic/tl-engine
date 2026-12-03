@@ -173,7 +173,10 @@
 						</options>
 					</annotations>
 				</property>
-				<!-- The hint of the sign-in at the chosen server, e.g. where the person gets a token. -->
+				<!--
+					The hint of the sign-in at the chosen server, e.g. where the person gets a token. Shown only
+					when the chosen server has one.
+				-->
 				<property name="hint"
 					type="tl.model.i18n:I18NString"
 				>
@@ -181,16 +184,24 @@
 						<storage-algorithm>
 							<query expr="e -&gt; mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
 						</storage-algorithm>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -&gt; if(isEmpty(mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))), 'hidden', 'default')"
+							/>
+						</dynamic-visibility>
 					</annotations>
 				</property>
-				<!-- Only for a server whose sign-in takes a token, and then mandatory. -->
+				<!--
+					Only for a server whose sign-in takes a token, and then mandatory. Hidden while no server is
+					chosen.
+				-->
 				<property name="token"
 					type="tl.core:String"
 				>
 					<annotations>
 						<dynamic-visibility>
 							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-								function="e -&gt; { server = $e.get(`tl.ai.mcp:TokenEntry#server`); if($server == null || mcpSignInTakesToken($server), 'mandatory', 'hidden') }"
+								function="e -&gt; if(mcpSignInTakesToken($e.get(`tl.ai.mcp:TokenEntry#server`)), 'mandatory', 'hidden')"
 							/>
 						</dynamic-visibility>
 						<input-control>

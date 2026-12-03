@@ -55,6 +55,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.connection.ConnectionFunctions;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.DynamicVisibility;
+import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
@@ -66,9 +68,9 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * The sign-in of a person at an MCP server in the context of the person from the settings
- * ("Connected applications"): connecting with the {@link McpSignInWithTokenAction} of the dialog,
- * revoking the sign-in there with {@link ConnectionFunctions#revoke(Object)}, and that no script
- * stores a sign-in.
+ * ("Connected applications"): what the dialog shows for the chosen server, connecting with the
+ * {@link McpSignInWithTokenAction} of the dialog, revoking the sign-in there with
+ * {@link ConnectionFunctions#revoke(Object)}, and that no script stores a sign-in.
  *
  * <p>
  * A local HTTP server plays the MCP server: it accepts the token of Anna and refuses every other
@@ -83,6 +85,12 @@ public class TestMcpSignInSettings extends BasicTestCase {
 
 	/** What the person calls the server. */
 	private static final String LABEL = "Test service";
+
+	/** The attribute of the dialog that shows the hint of the chosen server. */
+	private static final String HINT_ATTR = "hint";
+
+	/** The name of a server with a sign-in by OAuth and without a hint, for the dialog only. */
+	private static final String OAUTH_SERVER = "settings-sign-in-oauth-test";
 
 	/** The secret holding the key of the sign-ins in the test configuration, a system property. */
 	private static final String KEY_SECRET = "test_mcp_sign_in_key";
@@ -165,7 +173,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 
 		TLObject entry = tokenEntry(SERVER, _annaToken);
 		assertEquals("The dialog shows the hint of the chosen server.", McpSignInFunctions.hint(SERVER),
-			entry.tValueByName("hint"));
+			entry.tValueByName(HINT_ATTR));
 		assertSame(entry, as(_anna, () -> signIn(entry)));
 
 		assertNull("The token is removed after the sign-in.", entry.tValueByName(McpSignInWithTokenAction.TOKEN_ATTR));
@@ -176,6 +184,27 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
 		assertEquals(LABEL, as(_anna, signIn::getConnectionName));
 		assertEquals(McpSignInMethod.TOKEN.getConnectionKind(), signIn.getConnectionKind());
+	}
+
+	/**
+	 * Until a server is chosen, the dialog shows only the choice. The hint shows only for a server
+	 * that has one, and the token field only for a server whose sign-in takes a token, where it is
+	 * mandatory.
+	 */
+	public void testDialogShowsWhatTheChosenServerNeeds() throws Exception {
+		useServers(Map.of(SERVER, tokenServer(), OAUTH_SERVER, oauthServer()));
+
+		TLObject nothingChosen = tokenEntry(null, null);
+		assertEquals(FormVisibility.HIDDEN, mode(nothingChosen, HINT_ATTR));
+		assertEquals(FormVisibility.HIDDEN, mode(nothingChosen, McpSignInWithTokenAction.TOKEN_ATTR));
+
+		TLObject tokenChosen = tokenEntry(SERVER, null);
+		assertEquals(FormVisibility.DEFAULT, mode(tokenChosen, HINT_ATTR));
+		assertEquals(FormVisibility.MANDATORY, mode(tokenChosen, McpSignInWithTokenAction.TOKEN_ATTR));
+
+		TLObject oauthChosen = tokenEntry(OAUTH_SERVER, null);
+		assertEquals(FormVisibility.HIDDEN, mode(oauthChosen, HINT_ATTR));
+		assertEquals(FormVisibility.HIDDEN, mode(oauthChosen, McpSignInWithTokenAction.TOKEN_ATTR));
 	}
 
 	/**
@@ -451,21 +480,54 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 * {@link #tearDown()}.
 	 */
 	private void startRegistry() throws Exception {
-		String xml = "<server xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + McpServerRegistry.McpServerConfig.class.getName() + "'"
-			+ " name='" + SERVER + "' tool-timeout-seconds='" + TOOL_TIMEOUT_SECONDS + "'>"
-			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='http://127.0.0.1:"
-			+ _server.getAddress().getPort() + "/mcp'>"
-			+ "<sign-in class='" + TokenSignIn.class.getName() + "' description='A test service.'>"
+		_serversBefore = new HashMap<>(registryConfig().getMcpServers());
+		useServers(Map.of(SERVER, tokenServer()));
+	}
+
+	/**
+	 * Restarts the registry with the given servers.
+	 */
+	private static void useServers(Map<String, McpServerRegistry.McpServerConfig> servers) throws Exception {
+		update(registryConfig(), McpServerRegistry.Config.MCP_SERVERS, servers);
+		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
+	}
+
+	/**
+	 * The server of the test: in the context of the person, with a sign-in by token that has a
+	 * label and a hint.
+	 */
+	private McpServerRegistry.McpServerConfig tokenServer() throws Exception {
+		return server(SERVER, "<sign-in class='" + TokenSignIn.class.getName() + "' description='A test service.'>"
 			+ "<label><en>" + LABEL + "</en><de>" + LABEL + "</de></label>"
 			+ "<hint><en>Create a token at the test service.</en><de>Erstellen Sie ein Token beim Testdienst.</de></hint>"
-			+ "</sign-in></transport></server>";
-		McpServerRegistry.McpServerConfig server =
-			(McpServerRegistry.McpServerConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
-		McpServerRegistry.Config<?> registry = registryConfig();
-		_serversBefore = new HashMap<>(registry.getMcpServers());
-		update(registry, McpServerRegistry.Config.MCP_SERVERS, Map.of(SERVER, server));
-		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
+			+ "</sign-in>");
+	}
+
+	/**
+	 * A server with a sign-in by OAuth and without a hint. Nobody signs in there: the address of
+	 * its authorization server is never asked.
+	 */
+	private McpServerRegistry.McpServerConfig oauthServer() throws Exception {
+		return server(OAUTH_SERVER, "<sign-in class='" + OAuthSignIn.class.getName() + "' description='A test service.'"
+			+ " client-id='settings-test' issuer='http://127.0.0.1:" + _server.getAddress().getPort() + "/realm'/>");
+	}
+
+	private McpServerRegistry.McpServerConfig server(String name, String signIn) throws Exception {
+		String xml = "<server xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+			+ " config:interface='" + McpServerRegistry.McpServerConfig.class.getName() + "'"
+			+ " name='" + name + "' tool-timeout-seconds='" + TOOL_TIMEOUT_SECONDS + "'>"
+			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='http://127.0.0.1:"
+			+ _server.getAddress().getPort() + "/mcp'>"
+			+ signIn
+			+ "</transport></server>";
+		return (McpServerRegistry.McpServerConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
+	}
+
+	/**
+	 * How the dialog shows the given attribute of the given entry, which it edits.
+	 */
+	private static FormVisibility mode(TLObject entry, String attribute) {
+		return DynamicVisibility.mode(entry, entry.tType().getPart(attribute), true);
 	}
 
 	private static McpServerRegistry.Config<?> registryConfig() throws Exception {

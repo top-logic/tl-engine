@@ -59,7 +59,7 @@ the file of the application has no class to configure, and the application does 
 | Property | Meaning |
 |--|--|
 | `label` | The name of the service for the person: on the card in the chat and under *Connected applications*. Without it, the person sees the name of the server. |
-| `hint` | Where the person gets the token. The sign-in dialog shows it. |
+| `hint` | Where the person gets the token or the account to sign in with. The card in the chat and the dialog *Sign in to service* show it. Optional. |
 | `description` | What the server offers, in one sentence for the language model. With it, the model knows the server also when the server lists its tools only after a sign-in. Mandatory. |
 
 ### Sign-in with OAuth
@@ -204,7 +204,8 @@ method and the time. *Revoke* deletes the sign-in in
 the application and closes the connection of the person. The command *Sign in to service* offers the
 servers in the context of the person at which the person has no usable sign-in, in a dialog of its
 own that signs in the same way as the card: the person picks the server, then enters the token or
-opens the page of the service.
+opens the page of the service. Until a server is picked, the dialog shows only this choice; the
+`hint` shows when the server has one, the token field only for a sign-in with a token.
 
 ### A rejected or expired sign-in
 

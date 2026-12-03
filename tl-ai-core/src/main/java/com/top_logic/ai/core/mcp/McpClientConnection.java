@@ -11,9 +11,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.mcp.HttpMcpTransport.CredentialHeaders;
@@ -88,6 +92,26 @@ class McpClientConnection {
 	private McpAsyncClient _client;
 
 	private volatile List<McpSchema.Tool> _tools = Collections.emptyList();
+
+	/**
+	 * The header with which a server says why it refused a request (RFC 6750).
+	 */
+	private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
+
+	/**
+	 * The <code>scope</code> parameter of a <code>WWW-Authenticate</code> challenge.
+	 */
+	private static final Pattern SCOPE_PARAMETER = Pattern.compile("\\bscope=\"([^\"]*)\"");
+
+	/**
+	 * A plain scope word, as servers name their permissions, e.g. <code>write:issue</code>.
+	 */
+	private static final Pattern SCOPE_WORD = Pattern.compile("[A-Za-z0-9:._/-]{1,64}");
+
+	/**
+	 * How many scopes {@link #missingScope(Throwable)} names at most.
+	 */
+	private static final int MAX_SCOPES = 5;
 
 	/**
 	 * Creates a new connection for the given transport configuration, whose requests carry the
@@ -344,12 +368,50 @@ class McpClientConnection {
 	 * or rejected credentials, HTTP 403 for missing rights, 0 for a failure of another kind.
 	 */
 	static int refusalStatus(Throwable failure) {
+		return refusal(failure)
+			.map(rejection -> rejection.getResponseInfo().statusCode())
+			.orElse(0);
+	}
+
+	/**
+	 * The scope that the server names as missing in the refusal of the given failure, from the
+	 * <code>scope</code> of its <code>WWW-Authenticate</code> header (RFC 6750, error
+	 * <code>insufficient_scope</code>), or <code>null</code> if it names none.
+	 *
+	 * <p>
+	 * Only plain scope words are kept, at most {@link #MAX_SCOPES} of them: the header is text of
+	 * the server, and the name of the scope goes on to the model.
+	 * </p>
+	 */
+	static String missingScope(Throwable failure) {
+		return refusal(failure)
+			.flatMap(rejection -> rejection.getResponseInfo().headers().firstValue(WWW_AUTHENTICATE))
+			.map(McpClientConnection::scopeOf)
+			.orElse(null);
+	}
+
+	/**
+	 * The words of the <code>scope</code> parameter of the given challenge, separated by a space;
+	 * <code>null</code> when it has none that is a plain scope word.
+	 */
+	static String scopeOf(String challenge) {
+		Matcher scope = SCOPE_PARAMETER.matcher(challenge);
+		if (!scope.find()) {
+			return null;
+		}
+		String words = Pattern.compile("\\s+").splitAsStream(scope.group(1))
+			.filter(word -> SCOPE_WORD.matcher(word).matches())
+			.limit(MAX_SCOPES)
+			.collect(Collectors.joining(" "));
+		return words.isEmpty() ? null : words;
+	}
+
+	private static Optional<McpHttpClientTransportAuthorizationException> refusal(Throwable failure) {
 		return ExceptionUtil.getCauseChain(failure).stream()
 			.filter(McpHttpClientTransportAuthorizationException.class::isInstance)
 			.map(McpHttpClientTransportAuthorizationException.class::cast)
-			.mapToInt(rejection -> rejection.getResponseInfo().statusCode())
-			.findFirst()
-			.orElse(0);
+			.filter(rejection -> rejection.getResponseInfo() != null)
+			.findFirst();
 	}
 
 	/**

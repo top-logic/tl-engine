@@ -57,6 +57,51 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SIGN_IN_REJECTED__SERVER;
 
 	/**
+	 * Error when an MCP server in the context of the person refuses a call because the account of
+	 * the person there lacks the permission for it.
+	 *
+	 * @en The MCP server "{0}" refused the call: your account there lacks the permission for it.
+	 * @de Der MCP-Server "{0}" hat den Aufruf abgelehnt: Ihrem Konto dort fehlt die Berechtigung
+	 *     dafür.
+	 */
+	public static ResKey1 ERROR_PERMISSION_DENIED__SERVER;
+
+	/**
+	 * Error when an MCP server in the context of the person refuses a call because the sign-in of
+	 * the person lacks a scope, and the server names it.
+	 *
+	 * @en The MCP server "{0}" refused the call: your sign-in there lacks the permission "{1}".
+	 * @de Der MCP-Server "{0}" hat den Aufruf abgelehnt: Ihrer Anmeldung dort fehlt die
+	 *     Berechtigung "{1}".
+	 */
+	public static ResKey2 ERROR_PERMISSION_DENIED__SERVER_SCOPE;
+
+	/**
+	 * The question of the card that asks the person to sign in at an MCP server, as the record of
+	 * the run keeps it.
+	 *
+	 * @en {0} wants to use {1}. Please sign in.
+	 * @de {0} möchte {1} nutzen. Bitte melden Sie sich an.
+	 */
+	public static ResKey2 SIGN_IN_QUESTION__AGENT_SERVICE;
+
+	/**
+	 * The short label of a request to sign in at an MCP server.
+	 *
+	 * @en Sign-in
+	 * @de Anmeldung
+	 */
+	public static ResKey SIGN_IN_HEADER;
+
+	/**
+	 * Where a person signs in at an MCP server without a chat, as the model passes it on.
+	 *
+	 * @en Settings › Connected applications › Sign in to service
+	 * @de Einstellungen › Verbundene Anwendungen › Dienst anmelden
+	 */
+	public static ResKey SIGN_IN_PATH;
+
+	/**
 	 * Error when all connections to MCP servers in the context of persons are in use.
 	 *
 	 * @en All {0} connections to MCP servers in the context of persons are in use. Try again in a

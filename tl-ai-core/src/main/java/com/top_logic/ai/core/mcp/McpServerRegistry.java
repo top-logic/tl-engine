@@ -376,6 +376,61 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
+	 * Signs the given person in at the named server with a token the person entered, if the server
+	 * accepts it.
+	 *
+	 * <p>
+	 * The token is tested with one connect to the server before anything is stored. Only an
+	 * accepted token is stored, and the connection of the person is closed then, so that the next
+	 * call starts a new MCP session with it. A rejected token changes nothing.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person who signs in.
+	 * @param serverName
+	 *        The name of a server in the context of the person whose sign-in takes a token.
+	 * @param token
+	 *        The token. It goes into no log line, no exception and no result.
+	 * @return How the server answered.
+	 * @throws IllegalArgumentException
+	 *         If the server does not run in the context of the person, or its sign-in takes no
+	 *         token.
+	 */
+	public TokenCheck signInWithToken(Person person, String serverName, String token) {
+		McpUserContextServer server = _userContextServers.get(serverName);
+		if (server == null || server.signIn().getMethod() != McpSignInMethod.TOKEN) {
+			throw new IllegalArgumentException(
+				"MCP server '" + serverName + "' takes no sign-in with a token.");
+		}
+		if (token == null || token.isBlank()) {
+			return TokenCheck.REJECTED;
+		}
+		TokenCheck check = server.checkToken(token.strip());
+		if (check == TokenCheck.ACCEPTED) {
+			McpSignInService.getInstance().signIn(person, serverName, McpSignInMethod.TOKEN,
+				McpSignInTokens.token(token.strip()));
+			disconnect(person, serverName);
+		}
+		return check;
+	}
+
+	/**
+	 * How a server answered the test of a token.
+	 *
+	 * @see McpServerRegistry#signInWithToken(Person, String, String)
+	 */
+	public enum TokenCheck {
+		/** The server accepted the token, and the sign-in is stored. */
+		ACCEPTED,
+
+		/** The server refused the token (HTTP 401 or 403). Nothing is stored. */
+		REJECTED,
+
+		/** The server gave no answer, e.g. it is not reachable. Nothing is stored. */
+		FAILED;
+	}
+
+	/**
 	 * Wraps one MCP tool definition as an {@link McpTool}.
 	 *
 	 * <p>
@@ -422,6 +477,9 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * @throws McpSignInRequiredException
 	 *         if the server runs in the context of the person, and the person has no usable sign-in
 	 *         there or the server rejected it; in the first case, nothing was sent
+	 * @throws McpPermissionDeniedException
+	 *         if the server runs in the context of the person and refused the call because the
+	 *         account of the person lacks the permission for it (HTTP 403)
 	 * @throws TopLogicException
 	 *         if all connections to servers in the context of the person are in use
 	 * @throws java.util.concurrent.CancellationException

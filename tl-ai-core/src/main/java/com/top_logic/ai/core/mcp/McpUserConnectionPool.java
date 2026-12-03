@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.mcp;
 
+import java.net.HttpURLConnection;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -128,10 +129,16 @@ final class McpUserConnectionPool {
 			} catch (CancellationException ex) {
 				throw ex;
 			} catch (RuntimeException ex) {
-				if (McpClientConnection.isUnauthorized(ex)) {
+				int status = McpClientConnection.refusalStatus(ex);
+				if (status == HttpURLConnection.HTTP_UNAUTHORIZED) {
 					discard(entry);
 					// Without the failure of the library as cause: it holds the token.
 					throw new McpSignInRequiredException(server.name(), true);
+				}
+				if (status == HttpURLConnection.HTTP_FORBIDDEN) {
+					// The sign-in is valid and the connection stays: the account lacks a permission.
+					// Without the failure of the library as cause, as above.
+					throw new McpPermissionDeniedException(server.name(), McpClientConnection.missingScope(ex));
 				}
 				throw ex;
 			} finally {

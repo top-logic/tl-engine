@@ -11,6 +11,7 @@ import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -29,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,7 +48,19 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalRequest;
+import com.top_logic.ai.core.agent.approval.ApprovalResult;
+import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
+import com.top_logic.ai.core.mcp.McpServerRegistry.TokenCheck;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -60,6 +75,8 @@ import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.Resources;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -75,6 +92,12 @@ import io.modelcontextprotocol.spec.McpSchema;
  * <code>initialize</code>, lists tools that depend on the token of the request, answers a tool call
  * with the owner of the token, and records each request. A request without a token is the request
  * of nobody: the server either refuses it or lists its tools without sign-in.
+ * </p>
+ *
+ * <p>
+ * A tool call of a person without a usable sign-in asks the person in the chat window of the run.
+ * The tests play that window: they wait for the card in the {@link UserInteractionStore} of the run
+ * and answer it as the chat does.
  * </p>
  */
 public class TestMcpUserContext extends BasicTestCase {
@@ -95,6 +118,9 @@ public class TestMcpUserContext extends BasicTestCase {
 		+ " description='The test server.'/>";
 
 	private static final String SESSION_HEADER = "Mcp-Session-Id";
+
+	/** How long a run waits for a sign-in, where the test does not wait for the timeout. */
+	private static final Duration LONG_WAIT = Duration.ofSeconds(30);
 
 	private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\"[^\"]*\"|\\d+)");
 
@@ -150,6 +176,15 @@ public class TestMcpUserContext extends BasicTestCase {
 	 * and says that the tools changed, <code>null</code> for none.
 	 */
 	private String _changeToolsOf;
+
+	/**
+	 * The permission the server says is missing when it refuses a <code>tools/call</code> (HTTP 403),
+	 * <code>null</code> to answer the call.
+	 */
+	private String _forbiddenScope;
+
+	/** Whether the server answers every request with an error (HTTP 503). */
+	private boolean _unavailable;
 
 	/** Opens when the server receives a <code>tools/call</code>. */
 	private volatile CountDownLatch _callReceived = new CountDownLatch(0);
@@ -515,6 +550,339 @@ public class TestMcpUserContext extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A person without a sign-in signs in while the run waits, and the same call is sent again,
+	 * with the new token. The token is in no sentence the run hands on and in no log line.
+	 */
+	public void testSignInDuringTheCallRepeatsTheCall() throws Exception {
+		McpServerRegistry registry = startRegistry(10, 300);
+		UserInteractionStore store = new UserInteractionStore();
+		List<UserInteractionRequest> cards = Collections.synchronizedList(new ArrayList<>());
+
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		ToolResult result;
+		try {
+			result = callAnswering(_anna, store, chat(new CancellationToken()), card -> {
+				cards.add(card);
+				signInInWindow(registry, store, card, _anna, _annaToken);
+			});
+		} finally {
+			log.deactivate();
+		}
+
+		assertFalse(result.text(), result.failed());
+		assertTrue(result.text(), result.text().contains("anna"));
+		assertTrue(registry.isSignedIn(_anna, SERVER));
+		assertEquals(1, cards.size());
+		UserInteractionRequest card = cards.get(0);
+		assertEquals(UserInteractionRequest.TYPE_SIGN_IN, card.getType());
+		assertEquals(SERVER, card.getSignIn().server());
+		for (String text : List.of(result.text(), card.getQuestion(), card.getHeader(), String.valueOf(card.getSignIn()))) {
+			assertNoSecret("sign-in card or tool result", text, _annaToken);
+		}
+		assertNoSecretLogged(log, _annaToken);
+		assertEquals("The call is sent once, with the new token.", 1, callsWith(bearer(_annaToken)));
+		assertFalse(store.isPending(card.getId()));
+	}
+
+	/**
+	 * A stored token the server rejects is removed before the person is asked, and the call that
+	 * follows the new sign-in carries the new token.
+	 */
+	public void testRejectedSignInIsRemovedBeforeThePersonIsAsked() throws Exception {
+		String revoked = newToken();
+		signIn(_anna, revoked);
+		McpServerRegistry registry = startRegistry(10, 300);
+		UserInteractionStore store = new UserInteractionStore();
+		List<Boolean> signedInWhenAsked = Collections.synchronizedList(new ArrayList<>());
+
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		ToolResult result;
+		try {
+			result = callAnswering(_anna, store, chat(new CancellationToken()), card -> {
+				signedInWhenAsked.add(McpSignInService.getInstance().isSignedIn(_anna, SERVER));
+				signInInWindow(registry, store, card, _anna, _annaToken);
+			});
+		} finally {
+			log.deactivate();
+		}
+
+		assertEquals(List.of(false), signedInWhenAsked);
+		assertFalse(result.text(), result.failed());
+		assertTrue(result.text(), result.text().contains("anna"));
+		assertNoSecret("tool result", result.text(), revoked);
+		assertNoSecretLogged(log, revoked);
+		assertNoSecretLogged(log, _annaToken);
+	}
+
+	/** A person who cancels the sign-in: the call fails, says why, and nothing is sent. */
+	public void testCancelledSignInNamesTheReason() throws Exception {
+		McpServerRegistry registry = startRegistry(10, 300);
+		UserInteractionStore store = new UserInteractionStore();
+
+		ToolResult result = callAnswering(_anna, store, chat(new CancellationToken()),
+			card -> store.resolve(card.getId(), UserInteractionRequest.CANCELLED));
+
+		assertTrue(result.failed());
+		assertTrue(result.text(), result.text().contains("cancelled"));
+		assertFalse(registry.isSignedIn(_anna, SERVER));
+		assertEquals(0, callsWith(null) + callsWith(bearer(_annaToken)));
+	}
+
+	/** A person who does not answer in time: the call fails and says so, and the card is gone. */
+	public void testUnansweredSignInTimesOut() throws Exception {
+		McpServerRegistry registry = startRegistry(10, 300);
+		UserInteractionStore store = new UserInteractionStore();
+		McpTool tool = tool(registry, Duration.ofMillis(200));
+
+		ToolResult result = execute(_anna, store, tool, chat(new CancellationToken()));
+
+		assertTrue(result.failed());
+		assertTrue(result.text(), result.text().contains("did not sign in"));
+		assertEquals(List.of(), store.getPendingRequests());
+	}
+
+	/** Stopping the run ends the wait for the sign-in at once, not at its timeout. */
+	public void testStoppingTheRunEndsTheWait() throws Exception {
+		startRegistry(10, 300);
+		UserInteractionStore store = new UserInteractionStore();
+		CancellationToken cancellation = new CancellationToken();
+
+		long start = System.nanoTime();
+		try {
+			callAnswering(_anna, store, chat(cancellation), card -> cancellation.cancel());
+			fail("A stopped run must end.");
+		} catch (CancellationException ex) {
+			// The stop of the run ends the run.
+		}
+
+		assertTrue("The wait ended only at its timeout.",
+			System.nanoTime() - start < LONG_WAIT.toNanos() / 2);
+		assertEquals(List.of(), store.getPendingRequests());
+	}
+
+	/**
+	 * A run nobody sees in a chat window - a run whose approvals are answered for it, and an
+	 * unattended one - gets no card. The call fails with a sentence that names where the person
+	 * signs in without a chat.
+	 */
+	public void testRunWithoutChatGetsNoCard() throws Exception {
+		McpServerRegistry registry = startRegistry(10, 300);
+		// In the language of the person: the model passes the path on to the person.
+		String settings = TLContextManager.inPersonContext(_anna,
+			() -> Resources.getInstance().getString(I18NConstants.SIGN_IN_PATH));
+		ToolContext autoApproved = new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE,
+			TransactionScope.NOOP, new CancellationToken());
+		ToolContext unattended = chat(new CancellationToken()).unattended();
+
+		for (ToolContext context : List.of(autoApproved, unattended)) {
+			UserInteractionStore store = new UserInteractionStore();
+			ToolResult result = execute(_anna, store, tool(registry, LONG_WAIT), context);
+
+			assertTrue(result.failed());
+			assertTrue(result.text(), result.text().contains(settings));
+			assertEquals(List.of(), store.getPendingRequests());
+		}
+	}
+
+	/**
+	 * The server refuses the call for a missing permission (HTTP 403): the call fails and names the
+	 * permission, the person is not asked to sign in again, and the sign-in stays.
+	 */
+	public void testRefusedPermissionIsNamed() throws Exception {
+		signIn(_anna, _annaToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+		synchronized (_lock) {
+			_forbiddenScope = "write:issue";
+		}
+		UserInteractionStore store = new UserInteractionStore();
+
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		ToolResult result;
+		try {
+			result = execute(_anna, store, tool(registry, LONG_WAIT), chat(new CancellationToken()));
+		} finally {
+			log.deactivate();
+		}
+
+		assertTrue(result.failed());
+		assertTrue(result.text(), result.text().contains("write:issue"));
+		assertNoSecret("tool result", result.text(), _annaToken);
+		assertNoSecretLogged(log, _annaToken);
+		assertEquals(List.of(), store.getPendingRequests());
+		assertTrue(registry.isSignedIn(_anna, SERVER));
+	}
+
+	/**
+	 * A token is stored only once the server has accepted it. A token the server refuses, and a
+	 * token that cannot be checked, are not stored, and no log line holds one.
+	 */
+	public void testSignInWithTokenStoresOnlyAnAcceptedToken() throws Exception {
+		McpServerRegistry registry = startRegistry(10, 300);
+		String unknown = newToken();
+
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		try {
+			assertEquals(TokenCheck.REJECTED, registry.signInWithToken(_bob, SERVER, unknown));
+			assertEquals(TokenCheck.REJECTED, registry.signInWithToken(_bob, SERVER, "  "));
+			assertFalse(registry.isSignedIn(_bob, SERVER));
+
+			synchronized (_lock) {
+				_unavailable = true;
+			}
+			assertEquals(TokenCheck.FAILED, registry.signInWithToken(_bob, SERVER, _bobToken));
+			assertFalse(registry.isSignedIn(_bob, SERVER));
+
+			synchronized (_lock) {
+				_unavailable = false;
+			}
+			assertEquals(TokenCheck.ACCEPTED, registry.signInWithToken(_bob, SERVER, " " + _bobToken + " "));
+			assertTrue(registry.isSignedIn(_bob, SERVER));
+		} finally {
+			log.deactivate();
+		}
+		assertEquals("bob", call(_bob));
+		assertNoSecretLogged(log, unknown);
+		assertNoSecretLogged(log, _bobToken);
+	}
+
+	/**
+	 * The tool that stands for a server that lists no tools without sign-in asks the person to
+	 * sign in, then hands the tools of the server for the person to the run. A person who is signed
+	 * in already gets the tools without a card.
+	 */
+	public void testPlaceholderHandsTheToolsToTheRun() throws Exception {
+		synchronized (_lock) {
+			_anonymousRefused = true;
+		}
+		signIn(_bob, _bobToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+		assertTrue(registry.isPlaceholder(SERVER));
+		List<String> added = Collections.synchronizedList(new ArrayList<>());
+		McpSignInTool placeholder = new McpSignInTool(SERVER, registry, new McpSignInPrompt(() -> LONG_WAIT),
+			tools -> tools.forEach(tool -> added.add(tool.name())));
+		assertEquals("mcp__" + SERVER, placeholder.name());
+
+		UserInteractionStore store = new UserInteractionStore();
+		ToolResult result = executeAnswering(_anna, store, placeholder, chat(new CancellationToken()),
+			card -> signInInWindow(registry, store, card, _anna, _annaToken));
+
+		assertFalse(result.text(), result.failed());
+		assertTrue(result.text(), result.text().contains("mcp__test__anna_tool"));
+		assertEquals(List.of("mcp__test__anna_tool"), added);
+		assertNoSecret("tool result", result.text(), _annaToken);
+
+		added.clear();
+		UserInteractionStore bobsStore = new UserInteractionStore();
+		ToolResult bobs = execute(_bob, bobsStore, placeholder, chat(new CancellationToken()));
+		assertFalse(bobs.text(), bobs.failed());
+		assertEquals(List.of("mcp__test__bob_tool"), added);
+		assertEquals(List.of(), bobsStore.getPendingRequests());
+	}
+
+	/** The tool that calls the tool <code>tool</code> of the test server, asking with the given wait. */
+	private static McpTool tool(McpServerRegistry registry, Duration wait) {
+		return new McpTool(SERVER, "tool", "Answers with the owner of the token.", "{}", registry,
+			new McpSignInPrompt(() -> wait));
+	}
+
+	/**
+	 * Calls the tool <code>tool</code> as the given person in a run with the given store, while a
+	 * window answers the sign-in card of the run.
+	 */
+	private ToolResult callAnswering(Person person, UserInteractionStore store, ToolContext context,
+			Consumer<UserInteractionRequest> answer) throws InterruptedException {
+		return executeAnswering(person, store, tool(_registry, LONG_WAIT), context, answer);
+	}
+
+	/**
+	 * Runs the given tool as the given person in a run with the given store, while a window answers
+	 * the sign-in card of the run.
+	 */
+	private static ToolResult executeAnswering(Person person, UserInteractionStore store, Tool tool,
+			ToolContext context, Consumer<UserInteractionRequest> answer) throws InterruptedException {
+		List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
+		Thread window = new Thread(() -> {
+			try {
+				answer.accept(awaitCard(store));
+			} catch (Throwable ex) {
+				failures.add(ex);
+			}
+		}, "window");
+		window.start();
+		try {
+			return execute(person, store, tool, context);
+		} finally {
+			window.join(TimeUnit.SECONDS.toMillis(10));
+			if (!failures.isEmpty()) {
+				throw new AssertionError("The window failed.", failures.get(0));
+			}
+		}
+	}
+
+	/** Runs the given tool as the given person in a run with the given store. */
+	private static ToolResult execute(Person person, UserInteractionStore store, Tool tool, ToolContext context) {
+		try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
+			return TLContextManager.inPersonContext(person, () -> tool.execute(Map.of(), context));
+		}
+	}
+
+	/** The sign-in card of the run, once it is there. */
+	private static UserInteractionRequest awaitCard(UserInteractionStore store) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (true) {
+			for (UserInteractionRequest request : store.getPendingRequests()) {
+				if (request.getSignIn() != null) {
+					return request;
+				}
+			}
+			if (System.nanoTime() > deadline) {
+				throw new AssertionError("No sign-in card.");
+			}
+			Thread.sleep(10);
+		}
+	}
+
+	/** Signs in with the given token at the server of the card, then answers the card, as the chat does. */
+	private static void signInInWindow(McpServerRegistry registry, UserInteractionStore store,
+			UserInteractionRequest card, Person person, String token) {
+		assertEquals(TokenCheck.ACCEPTED, registry.signInWithToken(person, card.getSignIn().server(), token));
+		store.resolve(card.getId(), UserInteractionRequest.SIGNED_IN);
+	}
+
+	/** The context of a run the person sees in a chat window. */
+	private static ToolContext chat(CancellationToken cancellation) {
+		ApprovalCallback window = new ApprovalCallback() {
+			@Override
+			public ApprovalResult requestApproval(ApprovalRequest request) {
+				return new ApprovalResult.Approved();
+			}
+
+			@Override
+			public boolean hasChat() {
+				return true;
+			}
+		};
+		return new ToolContext(SecurityContext.UNRESTRICTED, window, TransactionScope.NOOP, cancellation);
+	}
+
+	/** The number of <code>tools/call</code> requests with the given <code>Authorization</code> header. */
+	private int callsWith(String authorization) {
+		return (int) requests().stream()
+			.filter(request -> "tools/call".equals(request.method()))
+			.filter(request -> Objects.equals(authorization, request.authorization()))
+			.count();
+	}
+
+	private static void assertNoSecretLogged(CollectingLogListener log, String secret) {
+		for (LogEntry entry : log.getLogEntries()) {
+			assertNoSecret("log", entry.getMessage(), secret);
+			if (entry.getException().hasValue()) {
+				assertNoSecret("logged error", stackTrace(entry.getException().get()), secret);
+			}
+		}
+	}
+
 	private Thread caller(Person person, String expected, int rounds, CyclicBarrier start, List<String> failures) {
 		return new Thread(() -> {
 			try {
@@ -648,6 +1016,16 @@ public class TestMcpUserContext extends BasicTestCase {
 				exchange.getResponseHeaders().set(SESSION_HEADER, session);
 			}
 		}
+		boolean unavailable;
+		String forbiddenScope;
+		synchronized (_lock) {
+			unavailable = _unavailable;
+			forbiddenScope = _forbiddenScope;
+		}
+		if (unavailable) {
+			reply(exchange, HttpURLConnection.HTTP_UNAVAILABLE, null);
+			return;
+		}
 		if (owner == null) {
 			reply(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, null);
 			return;
@@ -685,6 +1063,12 @@ public class TestMcpUserContext extends BasicTestCase {
 				return;
 			}
 			case "tools/call": {
+				if (forbiddenScope != null) {
+					exchange.getResponseHeaders().set("WWW-Authenticate",
+						"Bearer error=\"insufficient_scope\", scope=\"" + forbiddenScope + "\"");
+					reply(exchange, HttpURLConnection.HTTP_FORBIDDEN, null);
+					return;
+				}
 				_callReceived.countDown();
 				try {
 					_callAnswered.await(10, TimeUnit.SECONDS);

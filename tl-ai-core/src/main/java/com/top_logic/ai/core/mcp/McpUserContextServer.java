@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.knowledge.wrap.person.Person;
 
 import io.modelcontextprotocol.spec.McpSchema;
@@ -99,6 +100,42 @@ final class McpUserContextServer {
 				_anonymousTools = probe();
 			}
 			return _anonymousTools;
+		}
+	}
+
+	/**
+	 * Asks the server with the given token whether it accepts it: one connect, which opens an MCP
+	 * session and lists the tools, then the connection is closed again.
+	 *
+	 * <p>
+	 * The token goes into no log line. A failure of the library may hold the request with its
+	 * headers, so only the kind of such a failure is logged.
+	 * </p>
+	 *
+	 * @param token
+	 *        The token the person entered.
+	 * @return How the server answered.
+	 */
+	McpServerRegistry.TokenCheck checkToken(String token) {
+		McpClientConnection connection = new McpClientConnection(_name, _transport, _toolTimeoutSeconds,
+			request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + token));
+		try {
+			connection.connect();
+			return McpServerRegistry.TokenCheck.ACCEPTED;
+		} catch (CancellationException ex) {
+			throw ex;
+		} catch (RuntimeException ex) {
+			int status = McpClientConnection.refusalStatus(ex);
+			if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {
+				Logger.info("MCP server '" + _name + "' did not accept a token (HTTP " + status + ").",
+					McpUserContextServer.class);
+				return McpServerRegistry.TokenCheck.REJECTED;
+			}
+			Logger.warn("Failed to check a token at MCP server '" + _name + "': " + ex.getClass().getName(),
+				McpUserContextServer.class);
+			return McpServerRegistry.TokenCheck.FAILED;
+		} finally {
+			connection.close();
 		}
 	}
 

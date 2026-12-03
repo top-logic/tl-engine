@@ -188,14 +188,14 @@ public class AskUserTool {
 		// waiting on a question actually stop it.
 		CancellationToken cancellation = context.cancellationToken();
 		CancellationToken.Registration cancelHook =
-			cancellation.onCancel(() -> store.resolve(request.getId(), "cancelled"));
+			cancellation.onCancel(() -> store.resolve(request.getId(), UserInteractionRequest.CANCELLED));
 
 		try {
 			String response = request.getFuture().get(
 				_timeout.get().toMillis(), TimeUnit.MILLISECONDS);
 			Logger.info("User responded to interaction " + request.getId() + ": " + response,
 				AskUserTool.class);
-			if ("cancelled".equals(response)) {
+			if (UserInteractionRequest.CANCELLED.equals(response)) {
 				InteractionRecorder.resolve(interactionId,
 					AgentExecutionStore.InteractionState.CANCELLED, null);
 				return "The user cancelled this request. Do not retry the same question. "
@@ -221,7 +221,7 @@ public class AskUserTool {
 			return answer;
 		} catch (TimeoutException e) {
 			Logger.warn("User interaction timed out (id: " + request.getId() + ")", AskUserTool.class);
-			store.resolve(request.getId(), "timeout");
+			store.resolve(request.getId(), UserInteractionRequest.TIMEOUT);
 			InteractionRecorder.resolve(interactionId,
 				AgentExecutionStore.InteractionState.TIMED_OUT, null);
 			return timedOut(_timeout.get());

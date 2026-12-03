@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.mcp.McpTool;
 import com.top_logic.ai.core.security.RoleToolAccess.Decision;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
@@ -427,6 +428,44 @@ public class TestRoleToolAccess extends TestCase {
 
 		assertEquals("gitea", identity.mcpServer());
 		assertEquals(ToolGroups.EGRESS, access(policy).groupOf(identity));
+	}
+
+	/**
+	 * The tool that asks for the sign-in at an MCP server in the context of the person converses
+	 * with the user: without a group of its server it needs no entry in the policy, like the other
+	 * tools that ask the user.
+	 */
+	public void testSignInPlaceholderNeedsNoEntry() {
+		RoleToolAccess access = access(policy(role("Clerk", grants(), grants())));
+
+		ToolIdentity placeholder = ToolIdentity.of(new McpSignInTool("gitea", null, tools -> {
+			// Never called: the tool is only identified.
+		}));
+
+		assertEquals("gitea", placeholder.mcpServer());
+		for (Set<String> heldRoles : List.of(Set.<String>of(), Set.of("Clerk"))) {
+			assertTrue(heldRoles.toString(), access.check(heldRoles, placeholder) instanceof Decision.Granted);
+		}
+	}
+
+	/**
+	 * In a group of its server, the tool that asks for the sign-in follows the group: a role that
+	 * may not use the tools of the server is not asked to sign in there either.
+	 */
+	public void testSignInPlaceholderFollowsTheGroupOfItsServer() {
+		ToolAccessPolicy policy = policy(
+			role("Developer", grants(group(ToolGroups.EGRESS)), grants()),
+			role("Clerk", grants(), grants()));
+		classifyServers(policy, ToolGroups.EGRESS, "gitea");
+		RoleToolAccess access = access(policy);
+
+		ToolIdentity placeholder = ToolIdentity.of(new McpSignInTool("gitea", null, tools -> {
+			// Never called: the tool is only identified.
+		}));
+
+		assertEquals(ToolGroups.EGRESS, access.groupOf(placeholder));
+		assertTrue(access.check(Set.of("Developer"), placeholder) instanceof Decision.Granted);
+		assertTrue(access.check(Set.of("Clerk"), placeholder) instanceof Decision.Denied);
 	}
 
 	/** A tool named in a group belongs to that group, not to the group of its server. */

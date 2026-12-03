@@ -17,6 +17,29 @@ import java.util.concurrent.CompletableFuture;
  */
 public class UserInteractionRequest {
 
+	/**
+	 * The {@link #getType() type} of a request that asks the person to sign in at an MCP server.
+	 *
+	 * @see #getSignIn()
+	 */
+	public static final String TYPE_SIGN_IN = "sign_in";
+
+	/**
+	 * The response that completes a {@link #TYPE_SIGN_IN sign-in request} once the person is signed
+	 * in. Every other response ends the request without a sign-in.
+	 */
+	public static final String SIGNED_IN = "signed_in";
+
+	/**
+	 * The response that ends a request because the person or the stop of the run cancelled it.
+	 */
+	public static final String CANCELLED = "cancelled";
+
+	/**
+	 * The response that ends a request whose time ran out.
+	 */
+	public static final String TIMEOUT = "timeout";
+
 	private final String _id;
 	private final String _question;
 	private final String _header;
@@ -26,6 +49,8 @@ public class UserInteractionRequest {
 	private final long _createdAt;
 	private final CompletableFuture<String> _future;
 	private final InteractionAsker _askedBy;
+
+	private final SignInRequest _signIn;
 
 	/**
 	 * What the user typed instead of, or beside, the offered options; see {@link #getOwnWords()}.
@@ -65,6 +90,13 @@ public class UserInteractionRequest {
 	public UserInteractionRequest(String id, String question, String header, String type,
 			String options, boolean multiSelect, long createdAt, CompletableFuture<String> future,
 			InteractionAsker askedBy) {
+		this(id, question, header, type, options, multiSelect, createdAt, future, askedBy, null);
+	}
+
+	private UserInteractionRequest(String id, String question, String header, String type,
+			String options, boolean multiSelect, long createdAt, CompletableFuture<String> future,
+			InteractionAsker askedBy, SignInRequest signIn) {
+		_signIn = signIn;
 		_askedBy = askedBy;
 		_id = id;
 		_question = question;
@@ -76,6 +108,17 @@ public class UserInteractionRequest {
 		_future = future;
 	}
 
+	/**
+	 * Creates a request that asks the person to sign in at an MCP server.
+	 *
+	 * @see UserInteractionStore#createSignInRequest(SignInRequest, String, String)
+	 */
+	static UserInteractionRequest signIn(String id, SignInRequest signIn, String question, String header,
+			long createdAt, CompletableFuture<String> future, InteractionAsker askedBy) {
+		return new UserInteractionRequest(id, question, header, TYPE_SIGN_IN, null, false, createdAt, future,
+			askedBy, signIn);
+	}
+
 	/** Unique request identifier. */
 	public String getId() { return _id; }
 
@@ -85,7 +128,7 @@ public class UserInteractionRequest {
 	/** Short label for the interaction. */
 	public String getHeader() { return _header; }
 
-	/** Interaction type: "approval", "text", or "choice". */
+	/** Interaction type: "text", "choice", or {@link #TYPE_SIGN_IN}. */
 	public String getType() { return _type; }
 
 	/** For "choice": JSON array of options. Null for other types. */
@@ -117,6 +160,12 @@ public class UserInteractionRequest {
 	 * </p>
 	 */
 	public String getOwnWords() { return _ownWords; }
+
+	/**
+	 * For a {@link #TYPE_SIGN_IN sign-in request}: the server and the texts of the card;
+	 * <code>null</code> for every other request.
+	 */
+	public SignInRequest getSignIn() { return _signIn; }
 
 	/** @see #getOwnWords() */
 	void setOwnWords(String ownWords) { _ownWords = ownWords; }

@@ -7,6 +7,7 @@ package com.top_logic.ai.core.tools;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +28,10 @@ import com.top_logic.ai.core.message.ToolResultMessage;
  *
  * <p>
  * Three layers, always advertised in this order: the frozen base catalog of the agent's own tools,
- * the framework overlays every agent gets ({@code loadSkill}, {@code listTools}), and the skill
- * overlays a run loaded. The first two are the catalog's <em>stable prefix</em>: they are fixed when
- * the agent is built and never change afterwards, whatever a run loads.
+ * the framework overlays every agent gets ({@code loadSkill}, {@code listTools}), and the appended
+ * overlays: the skills a run loaded and the tools of MCP servers the person signed in at while the
+ * agent ran, in the order they came. The first two are the catalog's <em>stable prefix</em>: they are
+ * fixed when the agent is built and never change afterwards, whatever a run loads.
  * </p>
  *
  * <p>
@@ -71,9 +73,20 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 */
 	public static final int DEFAULT_MAX_SKILL_OVERLAYS = 8;
 
-	/** One loaded skill and the tools it brought. */
-	private record SkillOverlay(String skillId, ToolCatalog tools) {
-		// Nothing to add.
+	/**
+	 * One appended overlay: a loaded skill and the tools it brought, or the tools of an MCP server.
+	 *
+	 * @param skillId
+	 *        The skill, <code>null</code> for the tools of a server.
+	 * @param tools
+	 *        The tools.
+	 * @param order
+	 *        When it was appended, by the ticks of {@link #_clock}.
+	 */
+	private record Appended(String skillId, ToolCatalog tools, long order) {
+		boolean isSkill() {
+			return skillId != null;
+		}
 	}
 
 	private final ToolCatalog _base;
@@ -83,14 +96,20 @@ public class DynamicToolCatalog implements ToolRegistry {
 
 	private final int _maxSkillOverlays;
 
-	/** Guards {@link #_skills}; readers use {@link #_skillSnapshot} instead. */
+	/** Guards {@link #_skills} and {@link #_servers}; readers use {@link #_snapshot} instead. */
 	private final Object _skillLock = new Object();
 
 	/** Loaded skills in load order. Guarded by {@link #_skillLock}. */
-	private final Map<String, SkillOverlay> _skills = new LinkedHashMap<>();
+	private final Map<String, Appended> _skills = new LinkedHashMap<>();
 
-	/** Immutable publication of {@link #_skills}, so a tool call never takes the lock. */
-	private volatile List<SkillOverlay> _skillSnapshot = List.of();
+	/** The tools of MCP servers the person signed in at, by server. Guarded by {@link #_skillLock}. */
+	private final Map<String, Appended> _servers = new LinkedHashMap<>();
+
+	/**
+	 * Immutable publication of {@link #_skills} and {@link #_servers} in the order they came, so a
+	 * tool call never takes the lock.
+	 */
+	private volatile List<Appended> _snapshot = List.of();
 
 	/** When each loaded skill's tools were last called, by the ticks of {@link #_clock}. */
 	private final Map<String, Long> _lastUse = new LinkedHashMap<>();
@@ -185,8 +204,9 @@ public class DynamicToolCatalog implements ToolRegistry {
 			if (_skills.containsKey(skillId)) {
 				return List.of();
 			}
-			_skills.put(skillId, new SkillOverlay(skillId, overlay));
-			_lastUse.put(skillId, _clock.incrementAndGet());
+			long now = _clock.incrementAndGet();
+			_skills.put(skillId, new Appended(skillId, overlay, now));
+			_lastUse.put(skillId, now);
 			while (_skills.size() > _maxSkillOverlays) {
 				String victim = leastRecentlyUsed(skillId);
 				if (victim == null) {
@@ -203,6 +223,32 @@ public class DynamicToolCatalog implements ToolRegistry {
 				+ skillId + "'; unloaded " + evicted, DynamicToolCatalog.class);
 		}
 		return evicted;
+	}
+
+	/**
+	 * Appends the tools an MCP server offers the person, after the person signed in there while the
+	 * agent ran.
+	 *
+	 * <p>
+	 * Not part of the stable prefix, and never evicted: the person signed in for this agent, and
+	 * the tools stay as long as the catalog. Appending the same server again replaces its tools, e.g.
+	 * after a new sign-in.
+	 * </p>
+	 *
+	 * @param server
+	 *        The name of the MCP server.
+	 * @param overlay
+	 *        The tools of the server for the person, frozen.
+	 */
+	public void addServerOverlay(String server, ToolCatalog overlay) {
+		if (!overlay.isFrozen()) {
+			throw new IllegalArgumentException("Overlay catalog must be frozen.");
+		}
+		synchronized (_skillLock) {
+			_servers.remove(server);
+			_servers.put(server, new Appended(null, overlay, _clock.incrementAndGet()));
+			publish();
+		}
 	}
 
 	/**
@@ -231,8 +277,10 @@ public class DynamicToolCatalog implements ToolRegistry {
 	@Override
 	public List<String> loadedSkills() {
 		List<String> ids = new ArrayList<>();
-		for (SkillOverlay overlay : _skillSnapshot) {
-			ids.add(overlay.skillId());
+		for (Appended overlay : _snapshot) {
+			if (overlay.isSkill()) {
+				ids.add(overlay.skillId());
+			}
 		}
 		return List.copyOf(ids);
 	}
@@ -249,7 +297,7 @@ public class DynamicToolCatalog implements ToolRegistry {
 				return tool;
 			}
 		}
-		for (SkillOverlay overlay : _skillSnapshot) {
+		for (Appended overlay : _snapshot) {
 			tool = overlay.tools().getTool(name);
 			if (tool != null) {
 				return tool;
@@ -261,7 +309,7 @@ public class DynamicToolCatalog implements ToolRegistry {
 	@Override
 	public List<ToolSchema> toolSchemas(Predicate<Tool> filter) {
 		Map<String, ToolSchema> merged = stablePrefix(filter);
-		for (SkillOverlay overlay : _skillSnapshot) {
+		for (Appended overlay : _snapshot) {
 			for (ToolSchema schema : overlay.tools().toolSchemas(filter)) {
 				merged.putIfAbsent(schema.name(), schema);
 			}
@@ -309,8 +357,8 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 * </p>
 	 */
 	private void touchOwner(String toolName) {
-		for (SkillOverlay overlay : _skillSnapshot) {
-			if (overlay.tools().getTool(toolName) != null) {
+		for (Appended overlay : _snapshot) {
+			if (overlay.isSkill() && overlay.tools().getTool(toolName) != null) {
 				synchronized (_skillLock) {
 					if (_skills.containsKey(overlay.skillId())) {
 						_lastUse.put(overlay.skillId(), _clock.incrementAndGet());
@@ -340,6 +388,9 @@ public class DynamicToolCatalog implements ToolRegistry {
 
 	/** Republishes the read-side snapshot. Call under the lock. */
 	private void publish() {
-		_skillSnapshot = List.copyOf(_skills.values());
+		List<Appended> appended = new ArrayList<>(_skills.values());
+		appended.addAll(_servers.values());
+		appended.sort(Comparator.comparingLong(Appended::order));
+		_snapshot = List.copyOf(appended);
 	}
 }

@@ -8,6 +8,7 @@ package com.top_logic.ai.core.security;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.mcp.McpTool;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
@@ -36,6 +37,7 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
  *        declares none. The policy's own {@code <tool-groups>} assignment overrides this.
  * @param mcpServer
  *        The name of the MCP server the tool comes from ({@link McpTool#getServerName()}), or
+ *        stands for until the person signs in ({@link McpSignInTool#getServerName()}), or
  *        <code>null</code> for a tool of this application. A {@code <tool-groups>} entry naming
  *        the server assigns the tool a group. Never derived from the name: a tool of one server can
  *        carry a name that starts like the names of another server.
@@ -100,7 +102,9 @@ public record ToolIdentity(String name, String qualifiedName, String declaredGro
 	 *        See {@link #qualifiedName()}.
 	 */
 	public static ToolIdentity of(Tool tool, String qualifiedName) {
-		String mcpServer = tool instanceof McpTool mcpTool ? mcpTool.getServerName() : null;
+		String mcpServer = tool instanceof McpTool mcpTool ? mcpTool.getServerName()
+			: tool instanceof McpSignInTool signInTool ? signInTool.getServerName()
+			: null;
 		return new ToolIdentity(tool.name(), qualifiedName, tool.group(), mcpServer);
 	}
 

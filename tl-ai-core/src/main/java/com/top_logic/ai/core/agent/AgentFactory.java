@@ -33,6 +33,7 @@ import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.agent.skills.Skill;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
@@ -280,7 +281,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// means an unrecorded run answers the question too - see ExecutionHandle#setAgentName.
 		context.executionHandle().setAgentName(agentDef.name());
 
-		boolean hasDynamicLoading = !agentDef.skills().isEmpty();
+		boolean hasDynamicLoading = growsWhileRunning(agentDef);
 		ToolRegistry registry = sessionRegistry != null && hasDynamicLoading
 			? sessionRegistry
 			: buildToolCatalog(agentDef, capabilities);
@@ -771,9 +772,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
 		LLMProvider provider = buildProvider(assignment.model());
 		// Full parity with the parent agent's toolset, minus the ability to spawn subagents.
-		ToolRegistry registry = agentDef.skills().isEmpty()
-			? buildStaticToolCatalog(agentDef, false, capabilities)
-			: buildDynamicToolCatalog(agentDef, false, capabilities);
+		ToolRegistry registry = growsWhileRunning(agentDef)
+			? buildDynamicToolCatalog(agentDef, false, capabilities)
+			: buildStaticToolCatalog(agentDef, false, capabilities);
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
 		return new AgentLoop(config, provider, registry, maxToolResultChars);
 	}
@@ -1133,9 +1134,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * Builds a {@link ToolRegistry} containing the tools assigned to the agent.
 	 *
 	 * <p>
-	 * When the agent has skills, returns a {@link DynamicToolCatalog} with only bootstrap
-	 * tools; skill tools are loaded on demand via {@code loadSkill}. Otherwise returns a
-	 * frozen {@link ToolCatalog} with all tools pre-registered.
+	 * When the agent has skills or uses an MCP server in the context of the person, returns a
+	 * {@link DynamicToolCatalog} with only bootstrap tools; skill tools are loaded on demand via
+	 * {@code loadSkill}, and the tools of such a server are added once the person signed in there.
+	 * Otherwise returns a frozen {@link ToolCatalog} with all tools pre-registered.
 	 * </p>
 	 *
 	 * <p>
@@ -1146,10 +1148,25 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	public ToolRegistry buildToolCatalog(AgentDefinition agent, AgentCapabilities capabilities) {
-		if (!agent.skills().isEmpty()) {
+		if (growsWhileRunning(agent)) {
 			return buildDynamicToolCatalog(agent, true, capabilities);
 		}
 		return buildStaticToolCatalog(agent, true, capabilities);
+	}
+
+	/**
+	 * Whether the tools of the agent may grow while it runs: it loads skills, or it uses an MCP
+	 * server in the context of the person, whose tools a person may get only after signing in.
+	 */
+	private static boolean growsWhileRunning(AgentDefinition agent) {
+		if (!agent.skills().isEmpty()) {
+			return true;
+		}
+		if (agent.mcpServers().isEmpty() || !McpServerRegistry.Module.INSTANCE.isActive()) {
+			return false;
+		}
+		McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
+		return agent.mcpServers().stream().anyMatch(mcpRegistry::isUserContext);
 	}
 
 	private ToolCatalog buildStaticToolCatalog(AgentDefinition agent, boolean includeDelegation,
@@ -1242,15 +1259,21 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// MCP tools go in the base (architectural, not skill-driven)
 		List<String> mcpServerNames = agent.mcpServers();
+		McpServerRegistry mcpRegistry = null;
+		// The servers that list no tools before the person signs in: they get a placeholder.
+		List<String> signInServers = new ArrayList<>();
 		if (!mcpServerNames.isEmpty()
 				&& McpServerRegistry.Module.INSTANCE.isActive()) {
-			McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
+			mcpRegistry = McpServerRegistry.getInstance();
 			for (String serverName : mcpServerNames) {
 				List<Tool> mcpTools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
 				if (mcpTools == null) {
 					Logger.warn("MCP server not found or not connected: " + serverName,
 						AgentFactory.class);
 					continue;
+				}
+				if (mcpTools.isEmpty() && mcpRegistry.isPlaceholder(serverName)) {
+					signInServers.add(serverName);
 				}
 				for (Tool mcpTool : mcpTools) {
 					baseCatalog.register(mcpTool);
@@ -1289,6 +1312,19 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			dynamicCatalog.setReachableBySkill(skillTool.declaredToolNames());
 		}
 
+		// A framework overlay, so that it is part of the stable prefix: the placeholder stays after the
+		// sign-in, and the tools of its server are appended behind everything.
+		if (!signInServers.isEmpty()) {
+			ToolCatalog signIns = new ToolCatalog();
+			for (String serverName : signInServers) {
+				Tool placeholder = new McpSignInTool(serverName, mcpRegistry,
+					tools -> dynamicCatalog.addServerOverlay(serverName, frozenCatalog(tools)));
+				signIns.register(placeholder);
+				ownTools.add(placeholder);
+			}
+			dynamicCatalog.addOverlay(signIns.freeze());
+		}
+
 		// Its own overlay rather than the base, because it has to be built after the SkillTool whose
 		// state it reports, and the base is frozen by then.
 		ToolCatalog selfInspection = new ToolCatalog();
@@ -1296,6 +1332,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		dynamicCatalog.addOverlay(selfInspection.freeze());
 
 		return dynamicCatalog;
+	}
+
+	private static ToolCatalog frozenCatalog(List<Tool> tools) {
+		ToolCatalog catalog = new ToolCatalog();
+		for (Tool tool : tools) {
+			catalog.register(tool);
+		}
+		return catalog.freeze();
 	}
 
 	/**

@@ -88,6 +88,30 @@ public class UserInteractionStore {
 	}
 
 	/**
+	 * Creates a new pending request that asks the person to sign in at an MCP server.
+	 *
+	 * <p>
+	 * It is answered with {@link UserInteractionRequest#SIGNED_IN} once a sign-in is stored, and
+	 * with anything else when the person cancels.
+	 * </p>
+	 *
+	 * @param signIn
+	 *        The server and the texts of the card.
+	 * @param question
+	 *        The request as a sentence, for the record of the interaction.
+	 * @param header
+	 *        Short label.
+	 * @return The created request with a fresh {@link CompletableFuture}.
+	 */
+	public UserInteractionRequest createSignInRequest(SignInRequest signIn, String question, String header) {
+		String id = "interaction-" + _storeId + "-" + _nextId.getAndIncrement();
+		UserInteractionRequest request = UserInteractionRequest.signIn(id, signIn, question, header,
+			System.currentTimeMillis(), new CompletableFuture<>(), _asker);
+		_pending.put(id, request);
+		return request;
+	}
+
+	/**
 	 * Registers a pending approval the agent thread is about to block on.
 	 *
 	 * <p>

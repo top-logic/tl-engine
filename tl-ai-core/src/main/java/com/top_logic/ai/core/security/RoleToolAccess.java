@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
@@ -201,6 +202,9 @@ public class RoleToolAccess {
 	/** Policy-configured group membership: qualified tool name to group. */
 	private final Map<String, String> _configuredGroups;
 
+	/** Policy-configured group membership of all tools of an MCP server: server name to group. */
+	private final Map<String, String> _serverGroups;
+
 	/**
 	 * Creates a {@link RoleToolAccess} for the given policy.
 	 *
@@ -213,14 +217,16 @@ public class RoleToolAccess {
 	public RoleToolAccess(ToolAccessPolicy policy, DeclaredGroups declaredGroups) {
 		_policy = policy;
 		_declaredGroups = declaredGroups;
-		_configuredGroups = indexConfiguredGroups(policy);
+		_configuredGroups = indexConfiguredGroups(policy, GroupMembership::getTools);
+		_serverGroups = indexConfiguredGroups(policy, GroupMembership::getServers);
 	}
 
-	private static Map<String, String> indexConfiguredGroups(ToolAccessPolicy policy) {
+	private static Map<String, String> indexConfiguredGroups(ToolAccessPolicy policy,
+			Function<GroupMembership, List<String>> members) {
 		Map<String, String> result = new HashMap<>();
 		for (Map.Entry<String, GroupMembership> entry : policy.getToolGroups().entrySet()) {
-			for (String toolName : entry.getValue().getTools()) {
-				result.put(toolName, entry.getKey());
+			for (String member : members.apply(entry.getValue())) {
+				result.put(member, entry.getKey());
 			}
 		}
 		return result;
@@ -249,7 +255,9 @@ public class RoleToolAccess {
 	 *
 	 * <p>
 	 * The policy's explicit assignment wins over the tool's own declaration, so an administrator can
-	 * reclassify a tool (typically into {@link ToolGroups#EGRESS}) without touching its code.
+	 * reclassify a tool (typically into {@link ToolGroups#EGRESS}) without touching its code. An
+	 * assignment of the tool by its name wins over an assignment of its whole MCP server, so an
+	 * administrator can take one tool of a server into another group.
 	 * </p>
 	 *
 	 * @param tool
@@ -258,13 +266,23 @@ public class RoleToolAccess {
 	 *         explicit per-tool grant can reach it.
 	 */
 	public String groupOf(ToolIdentity tool) {
+		String configured = configuredGroupOf(tool);
+		return configured != null ? configured : tool.declaredGroup();
+	}
+
+	/**
+	 * The group the policy assigns the given tool to, by its name or by its MCP server.
+	 *
+	 * @return The group, <code>null</code> if the policy assigns the tool none.
+	 */
+	private String configuredGroupOf(ToolIdentity tool) {
 		for (String name : tool.names()) {
 			String configured = _configuredGroups.get(name);
 			if (configured != null) {
 				return configured;
 			}
 		}
-		return tool.declaredGroup();
+		return tool.mcpServer() == null ? null : _serverGroups.get(tool.mcpServer());
 	}
 
 	/**
@@ -509,10 +527,8 @@ public class RoleToolAccess {
 	 * @return The source, never <code>null</code>.
 	 */
 	public GroupSource groupSourceOf(ToolIdentity tool) {
-		for (String name : tool.names()) {
-			if (_configuredGroups.containsKey(name)) {
-				return GroupSource.CONFIGURED;
-			}
+		if (configuredGroupOf(tool) != null) {
+			return GroupSource.CONFIGURED;
 		}
 		return tool.declaredGroup() != null ? GroupSource.DECLARED : GroupSource.NONE;
 	}

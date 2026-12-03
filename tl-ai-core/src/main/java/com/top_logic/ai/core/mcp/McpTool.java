@@ -83,6 +83,13 @@ public class McpTool implements Tool {
 	}
 
 	/**
+	 * The name of the MCP server of this tool, as configured in {@link McpServerRegistry}.
+	 */
+	public String getServerName() {
+		return _serverName;
+	}
+
+	/**
 	 * Sanitizes a name to match LLM provider tool name constraints ({@code [a-zA-Z0-9_-]}).
 	 */
 	private static String sanitize(String name) {

@@ -91,10 +91,13 @@ Remote MCP tools and TL-Script tools authored in the running application have no
     <group name="data.read"
         tools="reporting.listOpenTickets, reporting.countOverdue"
     />
+    <group name="data.write" servers="tickets"/>
 </tool-groups>
 ```
 
-A name matches **any** of a tool's names - the bare name the model calls, the `{factory}.{tool}` name written in configuration, and the provider-safe `factory__tool` form. A TL-Script tool is referenced as `{factory}.{name}`. There is deliberately no way for a tool to declare its own group in its configuration, and no way to say "everything from this factory" or "everything from this server": a tool that appears later - one a `createScriptTool` call adds, one a connected MCP server grows - is denied until it is named ([why](doc:ai/security/tool-authorization#why-a-tool-cannot-choose-its-own-group)).
+A name matches **any** of a tool's names - the bare name the model calls, the `{factory}.{tool}` name written in configuration, and the provider-safe `factory__tool` form. A TL-Script tool is referenced as `{factory}.{name}`. There is deliberately no way for a tool to declare its own group in its configuration, and no way to say "everything from this factory": a tool that appears later - one a `createScriptTool` call adds - is denied until it is named ([why](doc:ai/security/tool-authorization#why-a-tool-cannot-choose-its-own-group)).
+
+`servers` is the one entry for many tools: all tools of the named MCP server belong to the group, also those a server lists only after a person signed in, and those it adds later. Use it for a server whose tools all cost the same capability, and pick the group for the strongest tool of the server. A tool named in `tools` of an entry belongs to that entry's group instead, so one tool can be moved out of the group of its server.
 
 An ungrouped tool is also invisible to the agents whose skills reference it: a skill none of whose tools the acting user may use is not offered at all, and the drop is logged at INFO with the skill name and the reason. Classifying the tool brings the skill back.
 

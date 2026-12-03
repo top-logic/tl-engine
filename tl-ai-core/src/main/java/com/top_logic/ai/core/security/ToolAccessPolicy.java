@@ -144,8 +144,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 *
 	 * <p>
 	 * Assigning tools is needed for tools that appear only while the application runs: those of a
-	 * connected MCP server, and TL-Script tools. Such a tool is usable by nobody until it is listed
-	 * here, and an entry here also overrides the group a tool states itself.
+	 * connected MCP server, and TL-Script tools. Such a tool is usable by nobody until it or its MCP
+	 * server is listed here, and an entry here also overrides the group a tool states itself.
 	 * </p>
 	 */
 	@Name(TOOL_GROUPS)
@@ -390,6 +390,13 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String TOOLS = "tools";
 
 		/**
+		 * Configuration property name for {@link #getServers()}.
+		 *
+		 * @see #getServers()
+		 */
+		String SERVERS = "servers";
+
+		/**
 		 * Configuration property name for {@link #getLabel()}.
 		 *
 		 * @see #getLabel()
@@ -445,6 +452,26 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * Setter for {@link #getTools()}.
 		 */
 		void setTools(List<String> value);
+
+		/**
+		 * The MCP servers whose tools all belong to this group, by name.
+		 *
+		 * <p>
+		 * This includes the tools a server offers only after a person signed in. A tool that a group
+		 * lists by its own name belongs to that group instead.
+		 * </p>
+		 *
+		 * @see AllMcpServerNames
+		 */
+		@Name(SERVERS)
+		@Format(CommaSeparatedStrings.class)
+		@Options(fun = AllMcpServerNames.class)
+		List<String> getServers();
+
+		/**
+		 * Setter for {@link #getServers()}.
+		 */
+		void setServers(List<String> value);
 
 		/**
 		 * The name of this group in front of a person, in the person's language.

@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.ai.core.mcp.McpTool;
 import com.top_logic.ai.core.security.RoleToolAccess.Decision;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
@@ -400,6 +401,63 @@ public class TestRoleToolAccess extends TestCase {
 		assertTrue(access.check(Set.of("Clerk"), sibling) instanceof Decision.Denied);
 	}
 
+	/**
+	 * A server in a {@code <tool-groups>} entry puts all tools of that MCP server into the group,
+	 * also those it lists only after a person signed in.
+	 */
+	public void testServerGroupClassifiesAllToolsOfTheServer() {
+		ToolAccessPolicy policy = policy(role("Clerk", grants(group(ToolGroups.EGRESS)), grants()));
+		classifyServers(policy, ToolGroups.EGRESS, "gitea");
+
+		RoleToolAccess access = access(policy);
+		ToolIdentity tool = mcpTool("gitea", "create_issue");
+
+		assertEquals(ToolGroups.EGRESS, access.groupOf(tool));
+		assertEquals(RoleToolAccess.GroupSource.CONFIGURED, access.groupSourceOf(tool));
+		assertTrue(access.check(Set.of("Clerk"), tool) instanceof Decision.Granted);
+		assertNull("The tool of another server is not in the group.", access.groupOf(mcpTool("wiki", "create_issue")));
+	}
+
+	/** The identity of a tool of an MCP server names the server the tool came from. */
+	public void testIdentityOfMcpToolNamesItsServer() {
+		ToolAccessPolicy policy = policy();
+		classifyServers(policy, ToolGroups.EGRESS, "gitea");
+
+		ToolIdentity identity = ToolIdentity.of(new McpTool("gitea", "create_issue", "", "{}", null));
+
+		assertEquals("gitea", identity.mcpServer());
+		assertEquals(ToolGroups.EGRESS, access(policy).groupOf(identity));
+	}
+
+	/** A tool named in a group belongs to that group, not to the group of its server. */
+	public void testExactToolEntryWinsOverServerGroup() {
+		ToolAccessPolicy policy = policy(role("Reader", grants(group(ToolGroups.DATA_READ)), grants()));
+		classifyServers(policy, ToolGroups.EGRESS, "gitea");
+		classify(policy, ToolGroups.DATA_READ, "mcp__gitea__list_issues");
+
+		RoleToolAccess access = access(policy);
+
+		assertEquals(ToolGroups.DATA_READ, access.groupOf(mcpTool("gitea", "list_issues")));
+		assertTrue(access.check(Set.of("Reader"), mcpTool("gitea", "list_issues")) instanceof Decision.Granted);
+		assertEquals(ToolGroups.EGRESS, access.groupOf(mcpTool("gitea", "create_issue")));
+		assertTrue(access.check(Set.of("Reader"), mcpTool("gitea", "create_issue")) instanceof Decision.Denied);
+	}
+
+	/**
+	 * The server of a tool is the server it came from, never a part of its name: a tool that is only
+	 * named like a tool of the server is not in the group of the server.
+	 */
+	public void testServerGroupIsNotMatchedByName() {
+		ToolAccessPolicy policy = policy(role("Clerk", grants(group(ToolGroups.EGRESS)), grants()));
+		classifyServers(policy, ToolGroups.EGRESS, "gitea");
+
+		RoleToolAccess access = access(policy);
+		ToolIdentity lookalike = new ToolIdentity("mcp__gitea__create_issue", "gitea.create_issue", null);
+
+		assertNull(access.groupOf(lookalike));
+		assertTrue(access.check(Set.of("Clerk"), lookalike) instanceof Decision.Denied);
+	}
+
 	/** A denial says which capability is missing, so the model and an operator can both act on it. */
 	public void testDenialNamesTheMissingCapability() {
 		RoleToolAccess access = access(policy(
@@ -699,6 +757,19 @@ public class TestRoleToolAccess extends TestCase {
 		membership.setName(group);
 		membership.setTools(List.of(toolNames));
 		policy.getToolGroups().put(group, membership);
+	}
+
+	/** Puts all tools of the named MCP servers into the named group of the given policy. */
+	private static void classifyServers(ToolAccessPolicy policy, String group, String... servers) {
+		GroupMembership membership = TypedConfiguration.newConfigItem(GroupMembership.class);
+		membership.setName(group);
+		membership.setServers(List.of(servers));
+		policy.getToolGroups().put(group, membership);
+	}
+
+	/** A tool of an MCP server as the registry identifies it: no declared group, the server it came from. */
+	private static ToolIdentity mcpTool(String server, String toolName) {
+		return new ToolIdentity("mcp__" + server + "__" + toolName, null, null, server);
 	}
 
 	/** A tool with neither a declared nor a configured group has none. */

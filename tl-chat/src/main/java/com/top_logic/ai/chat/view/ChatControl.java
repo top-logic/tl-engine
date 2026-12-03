@@ -31,6 +31,7 @@ import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
+import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
 import com.top_logic.ai.chat.backend.BackendFeatures;
@@ -54,12 +55,14 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.react.DataProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
@@ -369,12 +372,38 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * <p>
 	 * A technical command: the script recorder does not record it, so the token never reaches a
-	 * script.
+	 * script. Only the browser of the person sends it: sent by a script or by an agent that
+	 * operates the page, it is refused, so that nobody but the person chooses the account the
+	 * person signs in with.
 	 * </p>
 	 *
 	 * @see AccountRuns#signIn(Person, String, String)
 	 */
 	public static final String CMD_SIGN_IN = "signIn";
+
+	/**
+	 * Command that starts the sign-in of the account at the page of an MCP server's service
+	 * (OAuth), for a sign-in a run of the account waits for.
+	 *
+	 * <p>
+	 * Takes {@link #ARG_REQUEST_ID}. The server is the one of the waiting request, never one the
+	 * browser names. Answered with a {@link SignInStartReply}: {@link #STATUS_OK} with the address
+	 * of the page of the service, which the browser opens in a window of its own;
+	 * {@link #STATUS_ERROR} with the reason when the sign-in cannot start; {@link #STATUS_IGNORED}
+	 * when no run of the account waits for such a request - which a request of another account is
+	 * answered with too. Once the person signed in there, the service sends the browser back to the
+	 * application, which stores the sign-in and lets the run go on. The sign-in is cancelled
+	 * through {@link #CMD_RESPOND}.
+	 * </p>
+	 *
+	 * <p>
+	 * A technical command, which only the browser of the person sends, like {@link #CMD_SIGN_IN}:
+	 * the address holds the state of the login, which no script and no agent gets.
+	 * </p>
+	 *
+	 * @see AccountRuns#startSignIn(Person, String)
+	 */
+	public static final String CMD_START_SIGN_IN = "startSignIn";
 
 	/**
 	 * Command that stops the run of a chat of the account, whichever of its windows started it
@@ -458,7 +487,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String CMD_CANCEL_SUBAGENT = "cancelSubagent";
 
-	/** Argument of {@link #CMD_RESPOND} and the prompt improvement: the id of the request. */
+	/**
+	 * Argument of {@link #CMD_RESPOND}, {@link #CMD_SIGN_IN}, {@link #CMD_START_SIGN_IN} and the
+	 * prompt improvement: the id of the request.
+	 */
 	public static final String ARG_REQUEST_ID = "requestId";
 
 	/** Argument of {@link #CMD_RESPOND}: the decision or the answer. */
@@ -513,6 +545,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** {@link ChatStatusReply#getStatus()} of {@link #CMD_IMPROVE_PROMPT}: the improvement runs. */
 	public static final String STATUS_STARTED = "started";
+
+	/**
+	 * Why a sign-in command that does not come from the browser of the person is refused, see
+	 * {@link #refuseUnlessFromBrowser()}.
+	 */
+	private static final ExecutableState SIGN_IN_ONLY_IN_BROWSER =
+		ExecutableState.createDisabledState(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER);
 
 	/** The title of a chat a send creates when the browser names none. */
 	private static final String DEFAULT_TITLE = "New Chat";
@@ -1063,6 +1102,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			description = "The token the user entered.")
 	})
 	public ChatStatusReply signIn(Map<String, Object> args) {
+		refuseUnlessFromBrowser();
 		Person person = actingPerson();
 		String requestId = stringArg(args, ARG_REQUEST_ID);
 		String refused = writeRefusal(chatOfRequest(person, requestId), person);
@@ -1083,6 +1123,55 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				return statusReply(STATUS_IGNORED);
 		}
 		throw new IllegalStateException("Unknown sign-in status.");
+	}
+
+	/**
+	 * Starts the sign-in of the account at the page of the service of a waiting sign-in request,
+	 * see {@link #CMD_START_SIGN_IN}.
+	 */
+	@ReactCommandHandler(value = CMD_START_SIGN_IN, technical = true, params = {
+		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
+			description = "The id of the sign-in request.")
+	})
+	public SignInStartReply startSignIn(Map<String, Object> args) {
+		refuseUnlessFromBrowser();
+		Person person = actingPerson();
+		String requestId = stringArg(args, ARG_REQUEST_ID);
+		String refused = writeRefusal(chatOfRequest(person, requestId), person);
+		if (refused != null) {
+			return SignInStartReply.create().setStatus(refused);
+		}
+		if (person == null) {
+			return SignInStartReply.create().setStatus(STATUS_IGNORED);
+		}
+		AccountRuns.SignInStart start = AccountRuns.startSignIn(person, requestId);
+		if (start.page() != null) {
+			return SignInStartReply.create().setStatus(STATUS_OK).setUrl(start.page().toString());
+		}
+		if (start.failure() != null) {
+			return SignInStartReply.create().setStatus(STATUS_ERROR)
+				.setReason(Resources.getInstance().getString(start.failure()));
+		}
+		return SignInStartReply.create().setStatus(STATUS_IGNORED);
+	}
+
+	/**
+	 * Refuses a sign-in command that does not come from the browser of the person, but from a
+	 * script or from an agent that operates the page.
+	 *
+	 * <p>
+	 * Such a consumer could otherwise sign the person in with a token of an account of its choice,
+	 * or get the address of a sign-in at the page of a service. The commands are technical, so a
+	 * consumer of the page is not offered them; this is the refusal for one that sends them anyway.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         The refusal, unless the command comes from the browser.
+	 */
+	private void refuseUnlessFromBrowser() {
+		if (!isClientDispatch()) {
+			throw CommandErrors.notExecutable(SIGN_IN_ONLY_IN_BROWSER);
+		}
 	}
 
 	/**

@@ -292,6 +292,15 @@ public class TestChatCancelOwnership extends BasicTestCase {
 			return _driver.command(_conversation, name, arguments);
 		}
 
+		/**
+		 * Runs a command of the conversation as the given account, sent by another consumer than
+		 * the browser, and answers with its reply.
+		 */
+		Map<String, Object> commandNotFromBrowser(Person caller, String name, Map<String, Object> arguments) {
+			_driver.actAs(caller);
+			return _driver.commandNotFromBrowser(_conversation, name, arguments);
+		}
+
 		void close() {
 			_conversation.cleanupTree();
 			_driver.close();

@@ -129,6 +129,15 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_CHAT_CONTENT__COUNT_LOCATION;
 
+	/**
+	 * A sign-in at a service from the chat is sent by a script or by an agent that operates the
+	 * page instead of the browser of the person.
+	 *
+	 * @en Only the person signs in at a service, in the own browser.
+	 * @de Nur die Person selbst meldet sich bei einem Dienst an, im eigenen Browser.
+	 */
+	public static ResKey ERROR_SIGN_IN_ONLY_IN_BROWSER;
+
 	// -- Client-side i18n keys of the presentation pane --
 
 	/**

@@ -7,9 +7,15 @@ package test.com.top_logic.ai.chat;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.Proxy;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -27,6 +33,9 @@ import java.util.regex.Pattern;
 
 import javax.crypto.KeyGenerator;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
@@ -36,14 +45,18 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.meterware.httpunit.GetMethodWebRequest;
+import com.meterware.servletunit.ServletRunner;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
+import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.view.ChatControl;
+import com.top_logic.ai.chat.view.I18NConstants;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.AgentResult;
@@ -68,8 +81,10 @@ import com.top_logic.ai.core.execution.model.InteractionType;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.mcp.HttpMcpTransport;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
+import com.top_logic.ai.core.mcp.McpSignInServlet;
 import com.top_logic.ai.core.mcp.McpSignInService;
 import com.top_logic.ai.core.mcp.McpSignInTool;
+import com.top_logic.ai.core.mcp.OAuthSignIn;
 import com.top_logic.ai.core.mcp.TokenSignIn;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -95,6 +110,7 @@ import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -107,23 +123,32 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
  * The sign-in at an MCP server in the context of the person, which a waiting run asks for and a
- * chat window answers with {@link ChatControl#CMD_SIGN_IN}.
+ * chat window answers with {@link ChatControl#CMD_SIGN_IN}, or starts at the page of the service
+ * with {@link ChatControl#CMD_START_SIGN_IN}.
  *
  * <p>
  * The run is set up as in {@link TestChatPendingInteraction}: a state, a store with the sign-in
  * card, and the registration that names the person the run acts for. A local HTTP server plays the
  * MCP server: it accepts the token of Anna, offers her one tool, and refuses every other request.
- * The registry is started with this one server, in the context of the person.
+ * It also plays the authorization server of a second MCP server, whose sign-in uses OAuth. The
+ * registry is started with these two servers, in the context of the person.
  * </p>
  */
 public class TestChatSignIn extends BasicTestCase {
 
 	/** The name of the MCP server of the test. */
 	private static final String SERVER = "chat-sign-in-test";
+
+	/** The name of the MCP server of the test whose sign-in uses OAuth. */
+	private static final String OAUTH_SERVER = "chat-oauth-test";
+
+	/** The path of the issuer of the authorization server of {@link #OAUTH_SERVER}. */
+	private static final String REALM_PATH = "/realm";
 
 	/** The secret holding the key of the sign-ins, delivered as system property. */
 	private static final String KEY_SECRET = "test_chat_mcp_sign_in_key";
@@ -172,6 +197,15 @@ public class TestChatSignIn extends BasicTestCase {
 	/** Whether the server answers every request with an error (HTTP 503). */
 	private volatile boolean _unavailable;
 
+	/** The forms of the token requests the authorization server received. */
+	private final List<Map<String, String>> _tokenRequests = Collections.synchronizedList(new ArrayList<>());
+
+	/** How often the metadata of the authorization server were read. */
+	private final AtomicInteger _metadataRequests = new AtomicInteger();
+
+	/** The PKCE challenge of the login the page of the service issued a code for. */
+	private volatile String _challenge;
+
 	private String _annaToken;
 
 	private Map<String, McpServerRegistry.McpServerConfig> _serversBefore;
@@ -197,6 +231,8 @@ public class TestChatSignIn extends BasicTestCase {
 		_annaToken = "token-" + UUID.randomUUID();
 		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		_server.createContext("/", this::handle);
+		_server.createContext("/.well-known/oauth-authorization-server" + REALM_PATH, this::handleMetadata);
+		_server.createContext("/token", this::handleToken);
 		_server.start();
 		startServices();
 
@@ -222,6 +258,7 @@ public class TestChatSignIn extends BasicTestCase {
 		_windows.clear();
 		McpSignInService.getInstance().remove(anna, SERVER);
 		McpSignInService.getInstance().remove(ben, SERVER);
+		McpSignInService.getInstance().remove(anna, OAUTH_SERVER);
 		update(registryConfig(), McpServerRegistry.Config.MCP_SERVERS, _serversBefore);
 		update(signInConfig(), McpSignInService.Config.KEY_SECRET, _keySecretBefore);
 		ModuleUtil.INSTANCE.restart(McpSignInService.Module.INSTANCE);
@@ -317,14 +354,160 @@ public class TestChatSignIn extends BasicTestCase {
 	}
 
 	/**
-	 * The command carries a token: the script recorder does not record it, and it is not offered to
-	 * an agent that operates the page.
+	 * The commands carry a token or answer the address of a login: the script recorder does not
+	 * record them, and they are not offered to an agent that operates the page.
 	 */
 	public void testSignInIsNeitherRecordedNorOffered() {
 		ChatControl control = _windowA.control();
 
-		assertFalse(control.isRecordable(ChatControl.CMD_SIGN_IN));
-		assertFalse(control.scriptingCommands().contains(ChatControl.CMD_SIGN_IN));
+		for (String command : List.of(ChatControl.CMD_SIGN_IN, ChatControl.CMD_START_SIGN_IN)) {
+			assertFalse(command, control.isRecordable(command));
+			assertFalse(command, control.scriptingCommands().contains(command));
+		}
+	}
+
+	/**
+	 * A sign-in that does not come from the browser of the person, e.g. from a script or an agent
+	 * that sends the command anyway, is refused: the service is not asked, nothing is stored, and
+	 * the card waits.
+	 */
+	public void testSignInNotFromTheBrowserIsRefused() throws Exception {
+		try {
+			_windowA.commandNotFromBrowser(anna, ChatControl.CMD_SIGN_IN, signingIn(_card.getId(), _annaToken));
+			fail("Only the browser of the person signs in.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER, ex.getDetails());
+		}
+
+		assertTrue(_store.isPending(_card.getId()));
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(anna, SERVER));
+		synchronized (_authorizations) {
+			assertFalse("The service was asked with the token.",
+				_authorizations.contains(CredentialProvider.BEARER + " " + _annaToken));
+		}
+	}
+
+	/**
+	 * The start of a sign-in at the page of the service that does not come from the browser of the
+	 * person is refused: it answers no address of a login.
+	 */
+	public void testStartSignInNotFromTheBrowserIsRefused() throws Exception {
+		UserInteractionRequest card = oauthCard();
+
+		try {
+			_windowA.commandNotFromBrowser(anna, ChatControl.CMD_START_SIGN_IN, starting(card.getId()));
+			fail("Only the browser of the person starts a sign-in.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER, ex.getDetails());
+		}
+
+		assertTrue(_store.isPending(card.getId()));
+		assertEquals("No login was started.", 0, _metadataRequests.get());
+	}
+
+	/**
+	 * The start of a sign-in with OAuth answers the address of the page of the service and answers
+	 * nothing yet. When the service sends the browser of the person back, the sign-in is stored and
+	 * the card is answered: the run goes on.
+	 */
+	public void testReturnFromThePageOfTheServiceAnswersTheCard() throws Exception {
+		UserInteractionRequest card = oauthCard();
+
+		Map<String, Object> reply = _windowA.command(anna, ChatControl.CMD_START_SIGN_IN, starting(card.getId()));
+
+		assertEquals(ChatControl.STATUS_OK, status(reply));
+		URI page = URI.create((String) reply.get(SignInStartReply.URL__PROP));
+		Map<String, String> query = parseForm(page.getRawQuery());
+		assertEquals("code", query.get("response_type"));
+		assertEquals("S256", query.get("code_challenge_method"));
+		assertTrue("Nothing is answered before the return.", _store.isPending(card.getId()));
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(anna, OAUTH_SERVER));
+
+		// The page of the service: Anna signs in there, and the service sends her browser back.
+		_challenge = query.get("code_challenge");
+		String code = "code-" + UUID.randomUUID();
+		int status = callback("http://localhost" + McpSignInServlet.CALLBACK_PATH + "?state=" + query.get("state")
+			+ "&code=" + code, anna);
+
+		assertEquals(HttpServletResponse.SC_OK, status);
+		assertEquals(UserInteractionRequest.SIGNED_IN, card.getFuture().get(5, TimeUnit.SECONDS));
+		HistoryUtils.updateSessionRevision();
+		assertTrue(McpServerRegistry.getInstance().isSignedIn(anna, OAUTH_SERVER));
+		assertEquals(1, _tokenRequests.size());
+		assertEquals(code, _tokenRequests.get(0).get("code"));
+	}
+
+	/**
+	 * A card for a token, and a card of another account, start no sign-in at the page of a
+	 * service.
+	 */
+	public void testStartSignInOnlyForAnOAuthCardOfTheAccount() throws Exception {
+		UserInteractionRequest card = oauthCard();
+
+		assertEquals(ChatControl.STATUS_IGNORED,
+			status(_windowA.command(anna, ChatControl.CMD_START_SIGN_IN, starting(_card.getId()))));
+		Map<String, Object> other = newWindow(ben).command(ben, ChatControl.CMD_START_SIGN_IN, starting(card.getId()));
+		assertEquals(ChatControl.STATUS_IGNORED, status(other));
+		assertNull(other.get(SignInStartReply.URL__PROP));
+
+		assertEquals("No login was started.", 0, _metadataRequests.get());
+		assertTrue(_store.isPending(card.getId()));
+		assertTrue(_store.isPending(_card.getId()));
+	}
+
+	/** A card in the store of the run that asks for the sign-in with OAuth. */
+	private UserInteractionRequest oauthCard() {
+		return _store.createSignInRequest(new SignInRequest(OAUTH_SERVER, ResKey.text("OAuth service"), null,
+			SignInRequest.METHOD_OAUTH, ResKey.text("Assistant")), "Assistant wants to use OAuth service.",
+			"Sign-in");
+	}
+
+	private static Map<String, Object> starting(String requestId) {
+		Map<String, Object> arguments = new HashMap<>();
+		arguments.put(ChatControl.ARG_REQUEST_ID, requestId);
+		return arguments;
+	}
+
+	/**
+	 * The return of the browser from the page of the service to the given address, in a session
+	 * logged in as the given person.
+	 *
+	 * @return The HTTP status of the answer.
+	 */
+	private static int callback(String url, Person person) throws Exception {
+		int[] status = { HttpServletResponse.SC_OK };
+		StringWriter body = new StringWriter();
+		HttpServletResponse response = (HttpServletResponse) Proxy.newProxyInstance(
+			HttpServletResponse.class.getClassLoader(), new Class<?>[] { HttpServletResponse.class },
+			(proxy, method, args) -> {
+				switch (method.getName()) {
+					case "sendError":
+					case "setStatus":
+						status[0] = ((Integer) args[0]).intValue();
+						return null;
+					case "getWriter":
+						return new PrintWriter(body, true);
+					default:
+						return null;
+				}
+			});
+		ServletRunner runner = new ServletRunner();
+		// Makes the path info of a request "/callback", as in the application.
+		runner.registerServlet("mcp-sign-in/*", McpSignInServlet.class.getName());
+		HttpServletRequest request = runner.newClient().newInvocation(new GetMethodWebRequest(url)).getRequest();
+		ThreadContext.withoutSecurityChecks(() -> {
+			SessionService.getInstance().loginUser(request, response, person);
+		});
+		new Callback().get(request, response);
+		return status[0];
+	}
+
+	/** The servlet of the return from the page of the service, its dispatch exposed to the test. */
+	static final class Callback extends McpSignInServlet {
+
+		void get(HttpServletRequest request, HttpServletResponse response) throws IOException {
+			doGet(request, response);
+		}
 	}
 
 	/**
@@ -499,9 +682,19 @@ public class TestChatSignIn extends BasicTestCase {
 			+ "</transport></server>";
 		McpServerRegistry.McpServerConfig server =
 			(McpServerRegistry.McpServerConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
+		String oauthXml = "<server xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+			+ " config:interface='" + McpServerRegistry.McpServerConfig.class.getName() + "'"
+			+ " name='" + OAUTH_SERVER + "'>"
+			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='http://127.0.0.1:"
+			+ _server.getAddress().getPort() + "/oauth-mcp'>"
+			+ "<sign-in class='" + OAuthSignIn.class.getName() + "' description='A test service with OAuth.'"
+			+ " client-id='tl-app' issuer='http://127.0.0.1:" + _server.getAddress().getPort() + REALM_PATH + "'/>"
+			+ "</transport></server>";
+		McpServerRegistry.McpServerConfig oauthServer =
+			(McpServerRegistry.McpServerConfig) TypedConfiguration.parse(CharacterContents.newContent(oauthXml));
 		McpServerRegistry.Config<?> registry = registryConfig();
 		_serversBefore = new HashMap<>(registry.getMcpServers());
-		update(registry, McpServerRegistry.Config.MCP_SERVERS, Map.of(SERVER, server));
+		update(registry, McpServerRegistry.Config.MCP_SERVERS, Map.of(SERVER, server, OAUTH_SERVER, oauthServer));
 
 		ModuleUtil.INSTANCE.restart(McpSignInService.Module.INSTANCE);
 		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
@@ -555,6 +748,62 @@ public class TestChatSignIn extends BasicTestCase {
 			reply(exchange, HttpURLConnection.HTTP_OK, "{\"jsonrpc\":\"2.0\",\"id\":" + id.group(1)
 				+ ",\"result\":{\"tools\":[{\"name\":\"" + SERVICE_TOOL + "\",\"description\":\"A tool of Anna.\","
 				+ "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}}");
+		}
+	}
+
+	/** Plays the metadata of the authorization server of {@link #OAUTH_SERVER} (RFC 8414). */
+	private void handleMetadata(HttpExchange exchange) throws IOException {
+		_metadataRequests.incrementAndGet();
+		String base = "http://127.0.0.1:" + _server.getAddress().getPort();
+		reply(exchange, HttpURLConnection.HTTP_OK, "{\"issuer\":\"" + base + REALM_PATH + "\","
+			+ "\"authorization_endpoint\":\"" + base + "/authorize\","
+			+ "\"token_endpoint\":\"" + base + "/token\","
+			+ "\"code_challenge_methods_supported\":[\"S256\"]}");
+	}
+
+	/**
+	 * Plays the token endpoint of the authorization server of {@link #OAUTH_SERVER}: exchanges a
+	 * code whose verifier belongs to the {@link #_challenge}.
+	 */
+	private void handleToken(HttpExchange exchange) throws IOException {
+		Map<String, String> form =
+			parseForm(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+		_tokenRequests.add(form);
+		String challenge = _challenge;
+		if (!"authorization_code".equals(form.get("grant_type")) || challenge == null
+			|| !challenge.equals(s256(form.get("code_verifier")))) {
+			reply(exchange, HttpURLConnection.HTTP_BAD_REQUEST, "{\"error\":\"invalid_grant\"}");
+			return;
+		}
+		reply(exchange, HttpURLConnection.HTTP_OK, "{\"access_token\":\"access-" + UUID.randomUUID()
+			+ "\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"refresh-"
+			+ UUID.randomUUID() + "\"}");
+	}
+
+	private static Map<String, String> parseForm(String encoded) {
+		Map<String, String> result = new HashMap<>();
+		if (encoded == null || encoded.isEmpty()) {
+			return result;
+		}
+		for (String pair : encoded.split("&")) {
+			int separator = pair.indexOf('=');
+			String name = separator < 0 ? pair : pair.substring(0, separator);
+			String value = separator < 0 ? "" : pair.substring(separator + 1);
+			result.put(URLDecoder.decode(name, StandardCharsets.UTF_8), URLDecoder.decode(value, StandardCharsets.UTF_8));
+		}
+		return result;
+	}
+
+	/** The PKCE challenge of the given verifier with the method S256. */
+	private static String s256(String verifier) {
+		if (verifier == null) {
+			return null;
+		}
+		try {
+			byte[] hash = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+			return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+		} catch (Exception ex) {
+			throw new AssertionError(ex);
 		}
 	}
 

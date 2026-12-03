@@ -247,7 +247,8 @@ message SignInDto {
 	string label;
 
 	/**
-	 * How the person signs in: "token".
+	 * How the person signs in: "token" for a token the person enters, "oauth" for the page of the
+	 * service in a window of its own.
 	 */
 	string method;
 
@@ -1382,6 +1383,27 @@ message ChatStatusReply {
 	string status;
 
 	/** Why the request was refused, a sentence in the user's language; absent unless it was. */
+	@Nullable
+	string reason;
+}
+
+/**
+ * Reply to the command of {@code ChatControl} that starts a sign-in at the page of a service
+ * (OAuth) for a sign-in request of a run.
+ */
+message SignInStartReply {
+	/** What became of the request, one of the status codes of {@code ChatControl}. */
+	string status;
+
+	/**
+	 * The address of the page of the service, which the browser opens in a window of its own; absent
+	 * unless the sign-in started. It holds the state of the login, which only the browser of the
+	 * person gets.
+	 */
+	@Nullable
+	string url;
+
+	/** Why the sign-in did not start, a sentence in the user's language; absent unless it failed. */
 	@Nullable
 	string reason;
 }

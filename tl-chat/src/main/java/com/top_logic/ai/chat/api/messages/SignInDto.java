@@ -91,7 +91,8 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 	}
 
 	/**
-	 * How the person signs in: "token".
+	 * How the person signs in: "token" for a token the person enters, "oauth" for the page of the
+	 * service in a window of its own.
 	 */
 	public final String getMethod() {
 		return _method;

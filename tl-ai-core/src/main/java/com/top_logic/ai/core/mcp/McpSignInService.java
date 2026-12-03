@@ -15,6 +15,10 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.config.InstantiationContext;
@@ -30,13 +34,17 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.secret.DatabaseSecretStore;
 import com.top_logic.knowledge.secret.EncryptionKeySecret;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
+import com.top_logic.knowledge.service.merge.MergeConflictException;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.util.TLModelUtil;
@@ -67,9 +75,14 @@ import com.top_logic.util.model.ModelService;
  * </p>
  *
  * <p>
- * Each write runs in a transaction of its own, nested in the transaction of the caller if there is
- * one. All methods may be called from a thread without context of the application, e.g. a thread
- * of the MCP client library.
+ * Each write of the MCP client commits on its own, also when the calling thread is inside a
+ * transaction, e.g. the turn of a run: a run that removes a sign-in the server rejected must not
+ * hold the removal back until its turn commits, nor roll it back with its turn. Meanwhile the
+ * person signs in anew in a window, and the run reads this new sign-in. So such a write runs on a
+ * thread of its own, which the caller waits for. Only the removal of a sign-in by a person or an
+ * administrator, {@link #remove(McpSignInConnection)}, is part of the transaction of the caller.
+ * All methods may be called from a thread without context of the application, e.g. a thread of
+ * the MCP client library.
  * </p>
  */
 @ServiceDependencies({
@@ -173,12 +186,13 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	/**
-	 * Removes the sign-in of the given person at the given server together with its tokens.
+	 * Removes the sign-in of the given person at the given server together with its tokens, in a
+	 * commit of its own.
 	 *
 	 * @return Whether the person was signed in there.
 	 */
 	public boolean remove(Person person, String server) {
-		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+		return inOwnCommit(() -> {
 			McpSignInConnection signIn = lookup(person, server);
 			if (signIn == null) {
 				return false;
@@ -189,7 +203,8 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	/**
-	 * Removes the given sign-in together with its tokens.
+	 * Removes the given sign-in together with its tokens, in the transaction of the caller if there
+	 * is one.
 	 *
 	 * <p>
 	 * The token stays valid at the service: only the person can revoke it there.
@@ -207,7 +222,7 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	 */
 	McpSignInConnection signIn(Person person, McpSignInTarget target, McpSignInMethod method, McpSignInTokens tokens) {
 		String server = target.server();
-		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+		return inOwnCommit(() -> {
 			KnowledgeBase kb = kb();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.SIGNED_IN__SERVER_PERSON.fill(server, person.getName()))) {
 				McpSignInConnection signIn = lookup(person, server);
@@ -234,7 +249,7 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	 */
 	boolean replaceTokens(Person person, McpSignInTarget target, McpSignInTokens tokens) {
 		String server = target.server();
-		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+		return inOwnCommit(() -> {
 			KnowledgeBase kb = kb();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.REPLACED_TOKENS__SERVER_PERSON.fill(server, person.getName()))) {
 				McpSignInConnection signIn = lookup(person, server);
@@ -272,6 +287,64 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 			return null;
 		}
 		return decrypt(person, target, cipherText);
+	}
+
+	/**
+	 * Runs the given write so that it commits on its own, see the class comment.
+	 *
+	 * <p>
+	 * On a thread inside a transaction, the write runs on a thread of its own in a system context,
+	 * and the caller waits for it: a nested transaction would commit only with the transaction of
+	 * the caller. Otherwise it runs on the calling thread, which first reads the newest commits, so
+	 * that the write starts from what other threads stored meanwhile.
+	 * </p>
+	 */
+	private static <T> T inOwnCommit(Supplier<T> write) {
+		if (!holdsTransaction()) {
+			return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+				catchUpWithCommits();
+				return write.get();
+			});
+		}
+		FutureTask<T> task = new FutureTask<>(() -> ThreadContext.inSystemContext(McpSignInService.class, write::get));
+		Thread thread = new Thread(task, "mcp-sign-in-store");
+		thread.setDaemon(true);
+		thread.start();
+		try {
+			// Not ended by the stop of a run: the write is short, and it is done either way.
+			return task.get();
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new CancellationException("Interrupted while a change of the MCP sign-ins was stored.");
+		} catch (ExecutionException ex) {
+			if (ex.getCause() instanceof RuntimeException failure) {
+				throw failure;
+			}
+			if (ex.getCause() instanceof Error error) {
+				throw error;
+			}
+			throw new IllegalStateException(ex.getCause());
+		}
+	}
+
+	/**
+	 * Whether the calling thread has a transaction of the knowledge base open.
+	 */
+	private static boolean holdsTransaction() {
+		return ThreadContextManager.getSubSession() != null && kb() instanceof DBKnowledgeBase db
+			&& db.getCurrentDBContext() != null;
+	}
+
+	/**
+	 * Moves the view of the calling thread to the newest commit. Only called without an open
+	 * transaction, so there is nothing to merge.
+	 */
+	private static void catchUpWithCommits() {
+		try {
+			HistoryUtils.updateSessionRevision();
+		} catch (MergeConflictException ex) {
+			throw new IllegalStateException("No transaction is open, so no change of it conflicts.", ex);
+		}
 	}
 
 	private McpSignInConnection lookup(Person person, String server) {

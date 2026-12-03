@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -76,6 +77,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
@@ -691,6 +693,51 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertNoSecretLogged(log, _annaToken);
 	}
 
+	/**
+	 * A run that wrote in its turn meets a sign-in the server rejects. The rejected sign-in is
+	 * removed in a commit of its own, the person signs in anew in a window, the call is sent again,
+	 * and the turn commits with what it wrote before.
+	 */
+	public void testSignInDuringATurnKeepsTheWritesOfTheTurn() throws Exception {
+		String revoked = newToken();
+		signIn(_anna, revoked);
+		McpServerRegistry registry = startRegistry(10, 300);
+		UserInteractionStore store = new UserInteractionStore();
+		CancellationToken cancellation = new CancellationToken();
+		TransactionScope turn = new TransactionScope(cancellation);
+		TimeZone written = TimeZone.getTimeZone("Pacific/Auckland");
+		List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
+		Thread window = new Thread(() -> {
+			try {
+				signInInWindow(registry, store, awaitCard(store), _anna, _annaToken);
+			} catch (Throwable ex) {
+				failures.add(ex);
+			}
+		}, "window");
+		window.start();
+
+		ToolResult result;
+		try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
+			result = TLContextManager.inPersonContext(_anna, () -> {
+				turn.begin();
+				_bob.setTimeZone(written);
+				ToolResult answer = tool(registry, LONG_WAIT).execute(Map.of(), chat(cancellation, turn));
+				turn.commit();
+				return answer;
+			});
+		} finally {
+			turn.close();
+			window.join(TimeUnit.SECONDS.toMillis(10));
+		}
+
+		assertEquals(List.of(), failures);
+		assertFalse(result.text(), result.failed());
+		assertTrue(result.text(), result.text().contains("anna"));
+		HistoryUtils.updateSessionRevision();
+		assertEquals("The write of the turn is committed.", written, _bob.getTimeZone());
+		assertTrue(registry.isSignedIn(_anna, SERVER));
+	}
+
 	/** A person who cancels the sign-in: the call fails, says why, and nothing is sent. */
 	public void testCancelledSignInNamesTheReason() throws Exception {
 		McpServerRegistry registry = startRegistry(10, 300);
@@ -928,6 +975,11 @@ public class TestMcpUserContext extends BasicTestCase {
 
 	/** The context of a run the person sees in a chat window. */
 	static ToolContext chat(CancellationToken cancellation) {
+		return chat(cancellation, TransactionScope.NOOP);
+	}
+
+	/** The context of a run the person sees in a chat window, in the given turn. */
+	static ToolContext chat(CancellationToken cancellation, TransactionScope turn) {
 		ApprovalCallback window = new ApprovalCallback() {
 			@Override
 			public ApprovalResult requestApproval(ApprovalRequest request) {
@@ -939,7 +991,7 @@ public class TestMcpUserContext extends BasicTestCase {
 				return true;
 			}
 		};
-		return new ToolContext(SecurityContext.UNRESTRICTED, window, TransactionScope.NOOP, cancellation);
+		return new ToolContext(SecurityContext.UNRESTRICTED, window, turn, cancellation);
 	}
 
 	/** The number of <code>tools/call</code> requests with the given <code>Authorization</code> header. */

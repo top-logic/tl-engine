@@ -6,13 +6,23 @@
  * The store's tests import modules that import it, so the run needs something under that name.
  *
  * `React` is the real one (a dev dependency), so a test may render a component with
- * `react-dom/server` and assert on what it produced. Everything else is the smallest stand-in that
- * behaves: the control state a test sets, a command sink it can read back, and a marker element in
- * place of a mounted child control - mounting one needs a module registry, an SSE subscription and
- * a store of its own, none of which exists outside a browser.
+ * `react-dom/server` and assert on what it produced. The keyboard scopes run on the bridge's own
+ * dispatcher (its source in `com.top_logic.layout.react`), so a test in a live DOM presses a key and
+ * sees which scope answers it. Everything else is the smallest stand-in that behaves: the control
+ * state a test sets, a command sink it can read back, and a marker element in place of a mounted
+ * child control - mounting one needs a module registry, an SSE subscription and a store of its own,
+ * none of which exists outside a browser.
  */
 
 import RealReact from 'react'
+import {
+  addBinding,
+  createScope,
+  initKeyboardDispatcher,
+  pageScope,
+  registerScope,
+  type KeyboardScope,
+} from '../../../com.top_logic.layout.react/react-src/bridge/keyboard-dispatcher'
 
 export const React = RealReact
 
@@ -52,20 +62,80 @@ export function isPageLeaving(): boolean {
   return pageLeaving
 }
 
-/** The check of the real bridge, which the key handlers of the chat depend on. */
 /** The `onClose` of every `EscapeToClose` rendered, in order: what Escape in its scope runs. */
 export const escapeHandlers: (() => void)[] = []
 
-/** Renders its children; the dispatcher's stack of scopes exists only in the browser. */
-export const KeyboardScopeProvider = ({ children }: { active?: () => boolean; modal?: boolean; children?: React.ReactNode }) =>
-  React.createElement(React.Fragment, null, children)
+/** The keyboard scope `KeyboardScopeProvider` opens for its children, as in the real bridge. */
+const KeyboardScopeContext = RealReact.createContext<KeyboardScope | null>(null)
 
-/** Records what Escape closes, see {@link escapeHandlers}. */
+/**
+ * The bridge's provider of a keyboard scope, on the bridge's own dispatcher: the scope is created
+ * when the provider first renders and is on the dispatcher's stack while it is mounted, so a test in
+ * a live DOM sees which scope a key press reaches. Rendered to markup only, it just renders its
+ * children.
+ */
+export const KeyboardScopeProvider = ({
+  active,
+  modal,
+  children,
+}: {
+  active?: () => boolean
+  modal?: boolean
+  children?: RealReact.ReactNode
+}) => {
+  const activeRef = RealReact.useRef(active)
+  activeRef.current = active
+  const scope = RealReact.useMemo(
+    () => createScope(() => (activeRef.current ? activeRef.current() : true), modal === true),
+    [],
+  )
+  RealReact.useEffect(() => {
+    initKeyboardDispatcher()
+    return registerScope(scope)
+  }, [scope])
+  return RealReact.createElement(KeyboardScopeContext.Provider, { value: scope }, children)
+}
+
+/**
+ * Binds Escape to `onClose` in the enclosing scope, as in the real bridge, and records it, see
+ * {@link escapeHandlers}.
+ */
 export const EscapeToClose = ({ onClose }: { onClose: () => void }) => {
   escapeHandlers.push(onClose)
+  const scope = RealReact.useContext(KeyboardScopeContext) ?? pageScope()
+  const onCloseRef = RealReact.useRef(onClose)
+  onCloseRef.current = onClose
+  RealReact.useEffect(
+    () =>
+      addBinding(scope, 'ESCAPE', () => {
+        onCloseRef.current()
+        return true
+      }),
+    [scope],
+  )
   return null
 }
 
+/**
+ * The bridge's keyboard scope of an overlay, on the bridge's own dispatcher: while `active`, a scope
+ * of its own binding `bindings`, opened when it becomes active and therefore above every scope
+ * already open.
+ */
+export function useStandaloneKeyboardScope(active: boolean, bindings: Record<string, () => boolean | void>): void {
+  const bindingsRef = RealReact.useRef(bindings)
+  bindingsRef.current = bindings
+  RealReact.useEffect(() => {
+    if (!active) return
+    initKeyboardDispatcher()
+    const scope = createScope(() => true)
+    for (const gesture of Object.keys(bindingsRef.current)) {
+      addBinding(scope, gesture, () => bindingsRef.current[gesture]?.())
+    }
+    return registerScope(scope)
+  }, [active])
+}
+
+/** The check of the real bridge, which the key handlers of the chat depend on. */
 export function isCompositionKey(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229
 }

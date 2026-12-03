@@ -98,6 +98,7 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 | Option | Höhe `--tl-size-row` (als `min-height`), Innenabstand `--tl-space-control-x`, Ecke `--tl-radius-sm`, Lücke `--tl-space-xs`; beim Zeigen `--tl-surface-interactive-hover` |
 | hervorgehobene Option (Tastaturposition) | Fläche `--tl-surface-interactive-strong`; den Fokusring innen zeichnet `base.css` am `::after` der Option (der eine Ring des Pakets, kein eigener); Zeigen bleibt `--tl-surface-interactive-hover`; Markenton und Kante heißen im Paket „gewählt“, die Wahl ist der Haken |
 | Status (Laden, keine Treffer, Ladefehler) | eine `tl-status`-Zeile, siehe `status.contract.md` |
+| Trefffläche im Chip auf Finger-Geräten | Griff und Entfernen tragen die Trefffläche `--tl-size-touch-target` (Vertrag des Buttons), aber nur bis an den Rand der Pille (`--tl-border-width-sm` plus `--tl-space-2xs` / 2) und nicht über die Beschriftung; ebenso das Entfernen der Filterkapsel (`tl-chip__remove`). Ein Tipp auf Beschriftung oder Feld entfernt keinen Wert |
 
 Schrift: Klasse `.tl-type-body` an Wurzel, Suchfeld und Liste, `.tl-type-label` an Pill und Wert-Chip, von
 außen gesetzt; `tl-select` hat keine Schriftregel. Laden, keine Treffer und Ladefehler sind eine

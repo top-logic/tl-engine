@@ -61,7 +61,7 @@ function share(before: ChildDescriptor, after: ChildDescriptor): number | null {
  */
 function paneFlex(child: ChildDescriptor, allCollapsed: boolean, effectiveHorizontal: boolean): string {
   if (child.collapsed) {
-    // Horizontal split, all collapsed -> flipped to rows: share the height equally.
+    // All collapsed, one below the other: the collapsed panes share the height equally.
     return allCollapsed && !effectiveHorizontal ? '1 0 0%' : '0 0 auto';
   }
   return child.unit === UNIT_PX ? `0 1 ${child.size}px` : `${child.size} 1 0%`;
@@ -145,6 +145,12 @@ function resized(children: ChildDescriptor[], pixels: number[]): ChildDescriptor
  * scrolls vertically from pane to pane, and there are no handles. A pane whose content fills (tl-fill) is exactly as
  * high as the visible area of the split panel, any other pane as high as its content. A collapsed pane stays collapsed. The
  * sizes of the panes stay as they are: the panes get them back as soon as the room suffices again.
+ *
+ * A split panel whose panes are all collapsed (`data-tl-state~="all-collapsed"`) is collapsed in the pane around it and
+ * places its panes one below the other, sharing the height. A collapsed pane of a horizontal split panel is a narrow
+ * strip (`data-tl-state~="collapsed"`): a minimized panel in it shows its title turned by 90 degrees and its restore
+ * button, and so does every panel of a split panel collapsed into the strip - the panels of a vertical split panel
+ * that are all minimized become the parts of one strip.
  */
 const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -157,7 +163,10 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const children = (state.children as ChildDescriptor[]) ?? [];
   const isHorizontal = orientation === 'horizontal';
   const allCollapsed = children.length > 0 && children.every(c => c.collapsed);
-  const effectiveHorizontal = allCollapsed ? !isHorizontal : isHorizontal;
+  // All collapsed, the split panel is itself collapsed in the pane around it: its panes stand one below the other,
+  // whatever its orientation. In the narrow strip of a horizontal split panel around it, each is a part of the strip
+  // with its title turned by 90 degrees (split.css); in the low row of a vertical one, each is its title bar.
+  const effectiveHorizontal = !allCollapsed && isHorizontal;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(containerRef);

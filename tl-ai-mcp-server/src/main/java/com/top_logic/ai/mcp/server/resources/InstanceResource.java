@@ -26,6 +26,9 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.visit.LabelVisitor;
+import com.top_logic.ai.core.representation.AgentRepresentation;
+import com.top_logic.ai.core.representation.AgentRepresentations;
+import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.util.Resources;
 
@@ -56,6 +59,12 @@ import io.modelcontextprotocol.spec.McpSchema;
  * <li><code>attributes</code> - A map of all attribute names and their values</li>
  * </ul>
  *
+ * <p>
+ * For an object whose type has an {@link AgentRepresentation}, the resource holds its full
+ * representation as <code>representation</code> instead of its attributes and metadata, as the tool
+ * <code>getInstance</code> does.
+ * </p>
+ *
  * @author jhu
  */
 public class InstanceResource {
@@ -65,6 +74,9 @@ public class InstanceResource {
 
 	/** Resource name. */
 	private static final String NAME = "instance";
+
+	/** The key of the {@link AgentRepresentation} of the object in the resource. */
+	static final String REPRESENTATION = "representation";
 
 	/** Resource description. */
 	private static final String DESCRIPTION = "Detailed information about a TopLogic instance by its TID";
@@ -214,25 +226,31 @@ public class InstanceResource {
 				writeTypeInfo(json, type);
 			}
 
-			// Attributes. ReadFilter is the one place a TLObject becomes something a client gets to
-			// see: it leaves out an attribute the account may not read, and it filters the value
-			// itself recursively, so a reference to an object the account may not read is dropped
-			// rather than disclosed as an identity.
-			json.name("attributes");
-			writeJsonData(json, readFilter.attributesOf(obj));
+			String representation = AgentRepresentations.represent(readFilter, obj, Level.FULL);
+			if (representation != null) {
+				// The description the application wrote for its agents, instead of the attributes.
+				json.name(REPRESENTATION).value(representation);
+			} else {
+				// Attributes. ReadFilter is the one place a TLObject becomes something a client gets to
+				// see: it leaves out an attribute the account may not read, and it filters the value
+				// itself recursively, so a reference to an object the account may not read is dropped
+				// rather than disclosed as an identity.
+				json.name("attributes");
+				writeJsonData(json, readFilter.attributesOf(obj));
 
-			// Additional metadata
-			json.name("metadata");
-			json.beginObject();
-			// The container is another object's identity, so it is disclosed only when that object is
-			// readable - and the reference it is held by goes with it, because naming the attribute
-			// while withholding the value says that there is a container the account may not see.
-			TLObject container = (TLObject) readFilter.visible(obj.tContainer());
-			json.name("container").value(container == null ? null : container.tId().toString());
-			json.name("containerReference").value(container == null || obj.tContainerReference() == null
-				? null : obj.tContainerReference().getName());
-			json.name("transient").value(obj.tTransient());
-			json.endObject(); // metadata
+				// Additional metadata
+				json.name("metadata");
+				json.beginObject();
+				// The container is another object's identity, so it is disclosed only when that object is
+				// readable - and the reference it is held by goes with it, because naming the attribute
+				// while withholding the value says that there is a container the account may not see.
+				TLObject container = (TLObject) readFilter.visible(obj.tContainer());
+				json.name("container").value(container == null ? null : container.tId().toString());
+				json.name("containerReference").value(container == null || obj.tContainerReference() == null
+					? null : obj.tContainerReference().getName());
+				json.name("transient").value(obj.tTransient());
+				json.endObject(); // metadata
+			}
 
 			json.endObject(); // root
 

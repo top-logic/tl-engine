@@ -10,9 +10,15 @@ import java.io.StringWriter;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.top_logic.ai.core.representation.AgentRepresentation;
+import com.top_logic.ai.core.representation.AgentRepresentations;
+import com.top_logic.ai.core.representation.AgentRepresentations.Level;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
 import com.top_logic.common.json.gstream.JsonWriter;
@@ -55,11 +61,16 @@ import io.modelcontextprotocol.spec.McpSchema;
  * <li><code>limit</code> - The page size used</li>
  * <li><code>offset</code> - The starting offset for this page</li>
  * <li><code>instances</code> - An array of TIDs for instances on this page</li>
+ * <li><code>briefs</code> - For the instances whose type has an {@link AgentRepresentation} with a
+ * brief description, this description by TID; absent if there is none</li>
  * <li><code>nextCursor</code> - Cursor for next page (null if last page)</li>
  * <li><code>hasMore</code> - Boolean indicating if more pages exist</li>
  * </ul>
  */
 public class TypeInstancesResource {
+
+	/** The key of the brief {@link AgentRepresentation}s of the instances in the resource. */
+	static final String BRIEFS = "briefs";
 
 	/** URI pattern for the type instances resource. */
 	public static final String URI_PATTERN = "toplogic://model/modules/{moduleName}/types/{typeName}/instances";
@@ -252,8 +263,9 @@ public class TypeInstancesResource {
 			// count and the pagination: a total taken over the unfiltered list would disclose a
 			// cardinality the account may not see, and a page taken from it would come back short
 			// with no explanation.
+			ReadFilter readFilter = McpCallerContext.readFilter();
 			List<TLObject> allInstances =
-				McpCallerContext.readFilter().readable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
+				readFilter.readable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
 			int totalCount = allInstances.size();
 
 			// Apply pagination
@@ -269,7 +281,7 @@ public class TypeInstancesResource {
 
 			// Build JSON response with paginated TIDs
 			String json = buildInstancesJson(moduleName, typeName, totalCount, effectiveLimit, offset,
-				pageInstances, nextCursor, hasMore);
+				pageInstances, nextCursor, hasMore, readFilter);
 
 			McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), json)
 				.mimeType(MIME_TYPE)
@@ -302,10 +314,12 @@ public class TypeInstancesResource {
 	 *        Cursor for next page (null if last page).
 	 * @param hasMore
 	 *        Whether more pages exist.
+	 * @param readFilter
+	 *        The read filter of the calling account, for the brief {@link AgentRepresentation}s.
 	 * @return JSON string with paginated instance TIDs and metadata.
 	 */
 	private static String buildInstancesJson(String moduleName, String typeName, int totalCount, int limit,
-			int offset, List<TLObject> pageInstances, String nextCursor, boolean hasMore) {
+			int offset, List<TLObject> pageInstances, String nextCursor, boolean hasMore, ReadFilter readFilter) {
 		StringWriter buffer = new StringWriter();
 		try (JsonWriter json = JsonResponseBuilder.createWriter(buffer)) {
 			json.beginObject();
@@ -320,10 +334,25 @@ public class TypeInstancesResource {
 			// Array of TIDs for this page
 			json.name("instances");
 			json.beginArray();
+			Map<String, String> briefs = new LinkedHashMap<>();
 			for (TLObject instance : pageInstances) {
-				json.value(instance.tId().asString());
+				String tid = instance.tId().asString();
+				json.value(tid);
+				String brief = AgentRepresentations.represent(readFilter, instance, Level.BRIEF);
+				if (brief != null) {
+					briefs.put(tid, brief);
+				}
 			}
 			json.endArray();
+
+			if (!briefs.isEmpty()) {
+				json.name(BRIEFS);
+				json.beginObject();
+				for (Map.Entry<String, String> brief : briefs.entrySet()) {
+					json.name(brief.getKey()).value(brief.getValue());
+				}
+				json.endObject();
+			}
 
 			// Pagination metadata
 			if (nextCursor != null) {

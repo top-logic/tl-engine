@@ -200,7 +200,8 @@ test('der Haken der Option und der des Kästchens sind gleich gebaut: rechter un
 
 test('tl-split: Richtung aus dem Modifier, Griff space-xs mit Linie; unter dem Zeiger, beim Ziehen, mit Fokus kräftig', () => {
   assert.match(decl('split', '.tl-split--horizontal'), /flex-direction:\s*row/);
-  assert.match(decl('split', '.tl-split--vertical[data-tl-state~="all-collapsed"]'), /flex-direction:\s*row/);
+  // Alle eingeklappt, stehen die Flächen untereinander, gleich welcher Richtung: Teile einer Leiste oder Köpfe.
+  assert.match(decl('split', '.tl-split[data-tl-state~="all-collapsed"]'), /flex-direction:\s*column/);
   assert.match(decl('split', '.tl-split--horizontal > .tl-split__handle'), /width:\s*var\(--tl-space-xs\)/);
   assert.match(decl('split', '.tl-split--horizontal > .tl-split__handle'), /cursor:\s*col-resize/);
   assert.match(decl('split', '.tl-split__handle::after'), /background:\s*var\(--tl-border-separator\)/);
@@ -274,7 +275,7 @@ test('Wizard: die Paare der Scheibe stehen im Kontrast-Gate', async () => {
     assert.ok(P.includes(p), p);
 });
 
-test('AdaptiveDetail: Behälter des Drawers, Leiste der Breadcrumb auf size-bar mit Linie', () => {
+test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () => {
   const r = decl('adaptive-detail', '.tl-adaptive-detail');
   assert.match(r, /position:\s*relative/);
   assert.match(r, /overflow:\s*clip/);

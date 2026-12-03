@@ -112,6 +112,11 @@
       <artifactId>commonmark-ext-heading-anchor</artifactId>
     </dependency>
 
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+    </dependency>
+
 	<!-- Testing -->    
 	<dependency>
 		<groupId>com.networknt</groupId>

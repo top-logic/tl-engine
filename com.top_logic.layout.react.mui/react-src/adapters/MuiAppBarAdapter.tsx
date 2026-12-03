@@ -16,8 +16,25 @@ const ELEVATION = 4;
  */
 const COLOR = 'default';
 
-/** The space between the parts of the bar, in units of the MUI spacing. */
-const TOOLBAR_SX: SxProps<Theme> = { gap: 1 };
+/**
+ * The safe area of the screen (the page has `viewport-fit=cover`): the bar reaches the edge, and its content stays
+ * below the notch. Without safe areas env() is 0 and nothing changes, as in app-bar.css of the design system.
+ */
+const APP_BAR_SX: SxProps<Theme> = { paddingTop: 'env(safe-area-inset-top)' };
+
+/**
+ * The space between the parts of the bar, in units of the MUI spacing. The gutters of the MUI `Toolbar` become at
+ * least the safe area at the sides, which is beside the notch in landscape.
+ */
+const TOOLBAR_SX: SxProps<Theme> = theme => ({
+  gap: 1,
+  paddingLeft: `max(${theme.spacing(2)}, env(safe-area-inset-left))`,
+  paddingRight: `max(${theme.spacing(2)}, env(safe-area-inset-right))`,
+  [theme.breakpoints.up('sm')]: {
+    paddingLeft: `max(${theme.spacing(3)}, env(safe-area-inset-left))`,
+    paddingRight: `max(${theme.spacing(3)}, env(safe-area-inset-right))`,
+  },
+});
 
 /** The slots of the bar, laid out by MUI: the actions take the room left and give way first, the title last. */
 const LEADING_SX: SxProps<Theme> = { display: 'flex', flex: 'none', alignItems: 'center' };
@@ -57,7 +74,7 @@ const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   return (
     <AppBar id={controlId} position="static" color={COLOR} className={rootClassName(state)}
-      elevation={state.variant === 'elevated' ? ELEVATION : 0}>
+      elevation={state.variant === 'elevated' ? ELEVATION : 0} sx={APP_BAR_SX}>
       <Toolbar sx={TOOLBAR_SX}>
         {!!state.leading && (
           <Box data-slot="leading" sx={LEADING_SX}>

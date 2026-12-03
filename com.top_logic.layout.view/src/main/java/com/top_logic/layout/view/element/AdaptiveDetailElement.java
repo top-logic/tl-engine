@@ -168,14 +168,13 @@ public class AdaptiveDetailElement implements UIElement {
 		List<ChannelRef> getResetOn();
 
 		/**
-		 * Label of the breadcrumb's home crumb (the one that returns to the empty selector). Without one, the first crumb reads "Overview".
+		 * Label of the first level, the selector without a selection. Without one, the first level reads "Overview".
 		 *
 		 * <p>
-		 * Only meaningful on the outermost {@code <adaptive-detail>}: in compact mode it renders a
-		 * single breadcrumb spanning all nested levels ({@code home > selected-master >
-		 * selected-detail ...}); tapping a crumb clears the selections from that level down. Nested
-		 * elements contribute their selected object's label and do not render a breadcrumb of their
-		 * own.
+		 * Only meaningful on the outermost {@code <adaptive-detail>}: in compact mode it shows one bar
+		 * above the detail for all nested levels, with a link back to the previous level. On the
+		 * first detail, the link names the first level with this label. Nested elements contribute
+		 * their selected object's label as the name of their level and show no bar of their own.
 		 * </p>
 		 */
 		@Name(HOME_LABEL)
@@ -208,8 +207,9 @@ public class AdaptiveDetailElement implements UIElement {
 		int getDrawerSize();
 
 		/**
-		 * TL-Script expression computing the text that names the selected object: its crumb in the
-		 * breadcrumb of a narrow viewport and the title of the {@link DetailDisplay#DRAWER drawer}.
+		 * TL-Script expression computing the text that names the selected object: the title of the
+		 * {@link DetailDisplay#DRAWER drawer} and, on a narrow viewport, the name in the link
+		 * back to the object, shown above the detail of a nested element.
 		 *
 		 * <p>
 		 * The expression sees the selected object as the variable {@value #ENTRY}, and no channel:
@@ -339,8 +339,8 @@ public class AdaptiveDetailElement implements UIElement {
 
 	/**
 	 * Whether this element is nested inside another {@code <adaptive-detail>}'s detail. Set by the
-	 * enclosing element; a nested element suppresses its own breadcrumb (the outermost element
-	 * renders one spanning all levels).
+	 * enclosing element; a nested element shows no bar of its own (the outermost element shows one
+	 * bar for all levels, with the link back to the previous level).
 	 */
 	private boolean _nested;
 
@@ -378,7 +378,8 @@ public class AdaptiveDetailElement implements UIElement {
 	 *
 	 * @param selected
 	 *        The object selected at the level of this element.
-	 * @return The text of its crumb and of the title of the drawer showing its detail.
+	 * @return The name in the link back to it on a narrow viewport and the title of the drawer
+	 *         showing its detail.
 	 */
 	public String label(Object selected) {
 		if (_label != null && selected != null) {

@@ -153,6 +153,15 @@ asks the server once for its tool list without a sign-in:
 - If the server refuses, the agent gets one placeholder tool for the server, named `mcp__<server>`,
   described by `description`. A call of the placeholder asks for the sign-in. After the sign-in the
   agent has the tools of the server for this person in the same run.
+- If the server gives no answer within the probe time (10 seconds, or the `tool-timeout-seconds` of
+  the server when that is shorter), the agent gets the placeholder too. A call of the placeholder asks
+  for the sign-in when the person has none, then asks the server for its tools again. The application
+  asks a server that gave no answer again after one minute at the earliest, so a silent server does
+  not hold up the next agent.
+
+A later turn of the same chat gets the tools that the first turn did not have: those of a server
+that answers again, and those of a server at which the person signed in meanwhile, e.g. under
+*Connected applications*.
 
 The placeholder is offered only to a person whom the tool access policy lets use a tool of the
 server: through the group of the server (see above), or through an entry that names a tool of the
@@ -177,7 +186,7 @@ the card.
   the window. The browser must allow the pop-up.
 - After the sign-in, the same call runs again.
 - *Cancel*, or the end of the wait: the call fails and names the reason. The agent answers without
-  the server.
+  the server. With OAuth, a refusal at the page of the service ends the card in the same way.
 
 ### Connected applications
 
@@ -193,8 +202,12 @@ the card.
   After the sign-in the same call runs again.
 - The server refuses the call (403): the call fails and says that the account lacks the permission.
 - OAuth: the application renews the access token with the refresh token shortly before it expires and
-  after a 401. One renewal at a time runs for each person and server. A new refresh token replaces
-  the old one. A renewal that the authorization server refuses (`invalid_grant`) deletes the sign-in.
+  after a 401. One renewal at a time runs for each person and server on a cluster node. A new refresh
+  token replaces the old one. A renewal that the authorization server refuses (`invalid_grant`)
+  deletes the sign-in.
+- A renewal changes the stored sign-in only while it is still the one the renewal started from. When
+  the person signed in again meanwhile, or another node renewed the tokens, the newer sign-in stays
+  and is used, also when the authorization server refuses the old refresh token.
 
 ## Runs without a chat
 
@@ -208,11 +221,19 @@ service*. A person who wants such runs signs in there once beforehand.
 - A sign-in is an object of the type `tl.ai.mcp:McpSignIn`, a kind of `tl.accounts:Connection`. It
   holds the person, the server, the method and the time. Deleting the person deletes the sign-in.
 - The token (with OAuth: access token, refresh token and expiry) is in the table `McpSignInSecret`,
-  outside the model, encrypted with AES-GCM. The encryption binds the value to the person and the
-  server: a copied value does not decrypt for another person or server.
+  outside the model, encrypted with AES-GCM. The encryption binds the value to the person, the server,
+  the address of the server (`url` of the transport, without its query) and, with OAuth, the `issuer`:
+  a copied value does not decrypt for another person or server.
+- A changed `url` or `issuer` makes the stored sign-ins of the server unusable. They count as missing:
+  each person signs in again, and the new sign-in replaces the old one. So a token never goes to
+  another address than the one the person signed in for.
 - The key is the named secret `key-secret` of `McpSignInService`, by default `tl_secret_store_key`, the
-  key of the database secret store ([secret stores](doc:credentials/secret-stores)). Without the key no
-  token decrypts, and every person signs in again.
+  key of the database secret store ([secret stores](doc:credentials/secret-stores)).
+- A missing key, or one that cannot be read, deletes no sign-in. A call of a server in the context of
+  the person then fails: the agent tells the person that an administrator has to fix it, and the log
+  names the secret. A new sign-in does not help. Once the key is back, the sign-ins work again.
+- A different key does not decrypt the stored tokens. They count as missing, and every person signs
+  in again.
 - No script, view, export, agent or administrator reads a token. `McpSignInService` lists and deletes
   sign-ins; no method returns a token. No TL-Script function stores a sign-in: a script runs as the
   person, also the script of an agent, which could then store a token of an account of its choice.
@@ -235,6 +256,10 @@ removes one, as *Revoke* does for the person. It shows no token.
 - A started OAuth sign-in waits in the memory of the cluster node that started it, for ten minutes.
   The return of the browser must reach the same node (sticky sessions). A restart in between loses
   it: the person starts the sign-in again.
+- Two cluster nodes can renew the tokens of one sign-in at the same time with the same refresh token.
+  The store keeps one result and both nodes use it. An authorization server that revokes all tokens
+  of a sign-in when a used refresh token comes again (refresh token reuse detection) still ends the
+  sign-in then: the person signs in again.
 - The token test asks the server with the token. A server that gives its tool list also without a
   token accepts a wrong token in the test. The first call that the server refuses (401) then deletes
   the sign-in and asks again.

@@ -35,7 +35,21 @@
 			module="tl-ai-core"
 		/>
 	</dependencies>
-	<processors/>
+	<processors>
+		<remove-annotations name="tl.ai.core:Skill#name">
+			<annotation class="com.top_logic.model.annotate.TLConstraints"/>
+		</remove-annotations>
+		<add-annotations name="tl.ai.core:Skill#name">
+			<annotations>
+				<constraints>
+					<constraint class="com.top_logic.ai.core.agent.ReservedPrefixConstraint"
+						prefix="tl-"
+					/>
+					<constraint class="com.top_logic.ai.core.agent.UniqueNameConstraint"/>
+				</constraints>
+			</annotations>
+		</add-annotations>
+	</processors>
 	<migration>
 		<type-mapping class=""/>
 	</migration>

@@ -186,14 +186,17 @@ For a calling service the HTTP header is better added by a credential provider t
 
 ### Generated tokens
 
-A secret the application itself defines - the key a client must present to an API of the application - is edited with the `TokenEditor`. For a literal source configured in place it offers a command generating a random token and, for an optional property, one clearing it; other sources show their reference fields:
+A secret the application itself defines - the key a client must present to an API of the application - is edited with the `TokenEditor`. The configuration holds only the name of the secret (a `NamedSecretSource`, the default source); the token itself lives in the [writable store](doc:credentials/secret-stores#secrets-written-by-the-application) of the installation:
 
 ```java
 @Name(API_KEY)
 @Format(SecretSourceFormat.class)
-@ImplementationClassDefault(LiteralSecretSource.class)
 @PropertyEditor(TokenEditor.class)
 PolymorphicConfiguration<? extends SecretSource> getApiKey();
 ```
+
+Beside the name of the secret, the editor offers a command that generates a random token, writes it through `SecretStoreService#getWritableStore()` under that name and shows it once in a dialog, so that it can be handed to the client. In the dialog the token can be replaced by a given one, e.g. the key a called service has issued. The command is disabled, with the reason as tooltip, while no name is entered, while the installation has no writable store, or while the name cannot be written: an override of the `SecretStoreService` delivers it, or a store in front of the writable store holds it (`SecretStoreService#storeProblem(String)`). Other sources show their reference fields, e.g. the name of an environment variable.
+
+An optional property is cleared by choosing no source. This removes only the reference; the stored token stays in the store, because another configuration may name the same secret.
 
 `APIKeySecret` of the OpenAPI server is an example.

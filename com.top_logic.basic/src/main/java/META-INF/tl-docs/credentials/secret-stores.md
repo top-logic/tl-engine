@@ -148,6 +148,7 @@ The writable store of a `ChainSecretStore` is looked for on each call, so a `Dir
 A feature writing secrets goes through the service, which applies all of these rules:
 
 - `SecretStoreService#canStore(name)` is `false` if an override is configured for the name, if there is no writable store, or if the writable store cannot store the name. A UI offers to set a secret only for such a name.
+- `SecretStoreService#storeProblem(name)` (static `storeSecretProblem(name)` for the started service) is the reason why `canStore(name)` is `false`, as message key, or `null`; a UI shows it as tooltip of its disabled command, e.g. the `TokenEditor` (see [generated tokens](doc:credentials/secret-sources#generated-tokens)).
 - `SecretStoreService#canRemove(name)` additionally requires the writable store to hold the secret. A secret delivered by a store behind the writable store (e.g. a value in the configuration behind a writable directory) can be overwritten but not removed. A UI offers to remove a secret only for such a name.
 - `SecretStoreService#store(name, secret)` and `remove(name)` refuse a name `canStore` rejects with an error naming the reason (override, no writable store, not storable), and otherwise write to the writable store.
 - The static accessors `SecretStoreService.canStoreSecret(name)`, `canRemoveSecret(name)`, `storeSecret(name, secret)` and `removeSecret(name)` do the same on the started service.

@@ -6,11 +6,15 @@
 package com.top_logic.demo.layout.form.declarative.config;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Encrypted;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.form.values.edit.editor.TokenEditor;
 
@@ -34,29 +38,31 @@ public interface SpecialEditors extends ConfigurationItem {
 	String TOKEN_MANDATORY = "token-mandatory";
 
 	/**
-	 * A mandatory token that is displayed only once in a dialog when edited.
+	 * A mandatory token that is displayed only once in a dialog when generated.
 	 *
 	 * <p>
-	 * The token editor ensures that sensitive token values are shown only during initial entry or
-	 * regeneration, not during subsequent edits.
+	 * The configuration holds only the name of the token. The generated token is written to the
+	 * secret storage of the installation under that name.
 	 * </p>
 	 */
 	@Mandatory
+	@Format(SecretSourceFormat.class)
 	@PropertyEditor(TokenEditor.class)
 	@Name(TOKEN_MANDATORY)
 	@Label("Token (mandatory)")
-	String getTokenMandatory();
+	PolymorphicConfiguration<? extends SecretSource> getTokenMandatory();
 
 	/**
-	 * An optional token that is displayed only once in a dialog when edited.
+	 * An optional token that is displayed only once in a dialog when generated.
 	 *
 	 * <p>
 	 * Similar to {@link #getTokenMandatory()}, but this property is optional.
 	 * </p>
 	 */
+	@Format(SecretSourceFormat.class)
 	@PropertyEditor(TokenEditor.class)
 	@Name(TOKEN)
-	String getToken();
+	PolymorphicConfiguration<? extends SecretSource> getToken();
 
 	/**
 	 * A password that is stored encrypted.

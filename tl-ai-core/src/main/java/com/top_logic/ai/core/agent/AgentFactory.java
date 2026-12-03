@@ -19,6 +19,8 @@ import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.TLID;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
 import com.top_logic.ai.core.agent.environment.AgentFact;
@@ -187,9 +189,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/**
 	 * Runs the named agent with an optional session-scoped tool registry.
 	 *
-	 * <p>When {@code sessionRegistry} is non-null and the agent has skills,
-	 * the existing registry is reused — tools loaded by previous runs in the same session
-	 * remain available without re-loading skills.</p>
+	 * <p>When {@code sessionRegistry} is non-null, the tools of the agent grow while it runs, and the
+	 * registry was built for a run of the same account, the existing registry is reused: tools loaded
+	 * by previous runs in the same session remain available without re-loading skills. A run of
+	 * another account builds its own registry.</p>
 	 *
 	 * @return a {@link RunResult} carrying the response text and the tool registry used
 	 */
@@ -284,12 +287,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		boolean hasDynamicLoading = growsWhileRunning(agentDef);
 		ToolRegistry registry;
-		if (sessionRegistry != null && hasDynamicLoading) {
-			registry = sessionRegistry;
-			if (sessionRegistry instanceof DynamicToolCatalog catalog) {
-				addMissingUserContextTools(agentDef, catalog);
-			}
+		if (hasDynamicLoading && sessionRegistry instanceof DynamicToolCatalog catalog
+			&& catalog.serves(accountOfRun())) {
+			registry = catalog;
+			addMissingUserContextTools(agentDef, catalog);
 		} else {
+			// Also for a run of another account than the one the catalog of the session was built for:
+			// the tools of a catalog are those its account may use.
 			registry = buildToolCatalog(agentDef, capabilities);
 		}
 
@@ -1177,6 +1181,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
+	 * The account of the run on this thread, <code>null</code> for a run of no account.
+	 */
+	private static TLID accountOfRun() {
+		Person person = TLContext.currentUser();
+		return person == null ? null : person.tIdLocal();
+	}
+
+	/**
 	 * Appends to the catalog of an earlier turn the tools of the MCP servers in the context of the
 	 * person that it lacks.
 	 *
@@ -1329,7 +1341,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			baseCatalog.register(new AskLeadTool());
 		}
 
-		DynamicToolCatalog dynamicCatalog = new DynamicToolCatalog(baseCatalog.freeze());
+		DynamicToolCatalog dynamicCatalog = new DynamicToolCatalog(baseCatalog.freeze(), accountOfRun());
 
 		// What is callable without loading anything, for the self-inspection tool below. The base plus
 		// loadSkill itself, which is a tool of this agent like any other.

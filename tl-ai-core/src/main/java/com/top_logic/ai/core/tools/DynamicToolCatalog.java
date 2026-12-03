@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
@@ -19,6 +20,7 @@ import java.util.function.Predicate;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.TLID;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
@@ -91,6 +93,12 @@ public class DynamicToolCatalog implements ToolRegistry {
 
 	private final ToolCatalog _base;
 
+	/**
+	 * The account whose run built the catalog, <code>null</code> for a catalog of no account. See
+	 * {@link #serves(TLID)}.
+	 */
+	private final TLID _account;
+
 	/** The framework's own overlays. Part of the stable prefix, so kept apart from the skills'. */
 	private final CopyOnWriteArrayList<ToolCatalog> _framework = new CopyOnWriteArrayList<>();
 
@@ -129,12 +137,27 @@ public class DynamicToolCatalog implements ToolRegistry {
 	}
 
 	/**
+	 * Creates a dynamic catalog for the run of the given account.
+	 *
+	 * @param account
+	 *        The account whose run builds the catalog, see {@link #serves(TLID)};
+	 *        <code>null</code> for no account.
+	 */
+	public DynamicToolCatalog(ToolCatalog base, TLID account) {
+		this(base, DEFAULT_MAX_SKILL_OVERLAYS, account);
+	}
+
+	/**
 	 * Creates a dynamic catalog with an explicit ceiling on loaded skill overlays.
 	 *
 	 * @param maxSkillOverlays
 	 *        How many skills may keep their tools loaded at once; must be positive.
 	 */
 	public DynamicToolCatalog(ToolCatalog base, int maxSkillOverlays) {
+		this(base, maxSkillOverlays, null);
+	}
+
+	private DynamicToolCatalog(ToolCatalog base, int maxSkillOverlays, TLID account) {
 		if (!base.isFrozen()) {
 			throw new IllegalArgumentException("Base catalog must be frozen.");
 		}
@@ -143,6 +166,23 @@ public class DynamicToolCatalog implements ToolRegistry {
 		}
 		_base = base;
 		_maxSkillOverlays = maxSkillOverlays;
+		_account = account;
+	}
+
+	/**
+	 * Whether the catalog may serve a later run of the given account.
+	 *
+	 * <p>
+	 * Only the account it was built for: its tools are those this account may use, among them the
+	 * tools that MCP servers in the context of the person offer this account. A run of another
+	 * account builds a catalog of its own.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account of the run, <code>null</code> for no account.
+	 */
+	public boolean serves(TLID account) {
+		return Objects.equals(_account, account);
 	}
 
 	/**

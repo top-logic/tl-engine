@@ -102,6 +102,7 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.tools.DynamicToolCatalog;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.tool.api.CancellationToken;
@@ -611,6 +612,31 @@ public class TestChatSignIn extends BasicTestCase {
 	 */
 	public void testSilentServerGetsAPlaceholder() throws Exception {
 		_unavailable = true;
+
+		ToolRegistry catalog = catalogOfRun(anna);
+
+		assertNotNull(catalog.getTool(new McpSignInTool(SERVER, McpServerRegistry.getInstance(), tools -> {
+			// Only its name is asked.
+		}).name()));
+	}
+
+	/**
+	 * The catalog of a run offers the tools that the account of the run may use. A run of another
+	 * account in the same conversation does not take it over.
+	 */
+	public void testCatalogServesOnlyTheAccountOfItsRun() throws Exception {
+		DynamicToolCatalog catalog = (DynamicToolCatalog) catalogOfRun(anna);
+
+		assertTrue(catalog.serves(anna.tIdLocal()));
+		assertFalse(catalog.serves(ben.tIdLocal()));
+		assertFalse(catalog.serves(null));
+	}
+
+	/**
+	 * The tool catalog that {@link AgentFactory} builds for a run of the given account with an agent
+	 * using {@link #SERVER}.
+	 */
+	private static ToolRegistry catalogOfRun(Person account) {
 		AgentDefinition agent = new AgentDefinition("sign-in-agent", null, "Uses the test service.", null, "",
 			List.of(), List.of(SERVER), List.of(), List.of(), AgentSource.CONFIG);
 		AgentCapabilities capabilities = new AgentCapabilities(name -> null, SecurityContext.UNRESTRICTED,
@@ -631,12 +657,8 @@ public class TestChatSignIn extends BasicTestCase {
 				}
 			});
 
-		ToolRegistry catalog = TLContextManager.<ToolRegistry, RuntimeException, RuntimeException> inPersonContext(
-			anna, () -> AgentFactory.getInstance().buildToolCatalog(agent, capabilities));
-
-		assertNotNull(catalog.getTool(new McpSignInTool(SERVER, McpServerRegistry.getInstance(), tools -> {
-			// Only its name is asked.
-		}).name()));
+		return TLContextManager.<ToolRegistry, RuntimeException, RuntimeException> inPersonContext(
+			account, () -> AgentFactory.getInstance().buildToolCatalog(agent, capabilities));
 	}
 
 	/**

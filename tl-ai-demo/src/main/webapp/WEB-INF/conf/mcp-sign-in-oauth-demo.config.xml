@@ -23,8 +23,9 @@
 -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
+		<!-- With its class: the service is declared in an autoconf file of tl-ai-core, which is read after this file. -->
 		<config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
-			<instance>
+			<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
 				<servers>
 					<server name="events-oauth">
 						<transport class="com.top_logic.ai.core.mcp.HttpMcpTransport"

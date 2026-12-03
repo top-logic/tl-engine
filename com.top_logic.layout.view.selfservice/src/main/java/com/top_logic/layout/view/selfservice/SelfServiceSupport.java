@@ -98,6 +98,25 @@ final class SelfServiceSupport {
 	 */
 	static void replaceTopDialog(ReactContext context, String view, Map<String, Object> channels) {
 		closeTopDialog(context);
+		openDialog(context, view, channels);
+	}
+
+	/**
+	 * Opens the given dialog view above the dialogs already open, which stay open below it.
+	 *
+	 * <p>
+	 * The dialog does not close on a click on the backdrop: an accidental click outside must not
+	 * abort the flow.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context of the action.
+	 * @param view
+	 *        The dialog view, relative to {@link ViewLoader#VIEW_BASE_PATH}.
+	 * @param channels
+	 *        The initial values of channels of the dialog, by channel name.
+	 */
+	static void openDialog(ReactContext context, String view, Map<String, Object> channels) {
 		OpenDialogAction.openDialog(context, ViewLoader.VIEW_BASE_PATH + view, false, channels,
 			Collections.emptyList());
 	}

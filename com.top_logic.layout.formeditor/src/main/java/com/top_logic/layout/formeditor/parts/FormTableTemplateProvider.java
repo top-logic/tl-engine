@@ -387,7 +387,7 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 
 	private ColumnDisplayVisitor<Void, ColumnConfiguration> adaptColumnVisitor(FormContext formContext,
 			FormContainer contentGroup, Map<TLObject, FormContainer> rowGroups) {
-		return new ColumnDisplayVisitor<Void, ColumnConfiguration>() {
+		return new ColumnDisplayVisitor<>() {
 
 			@Override
 			public Void visitAttributeColumn(AttributeColumn col, ColumnConfiguration arg) {
@@ -472,7 +472,7 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 	}
 
 	private ColumnDisplayVisitor<String, Void> columnNameProvider() {
-		return new ColumnDisplayVisitor<String, Void>() {
+		return new ColumnDisplayVisitor<>() {
 
 			@Override
 			public String visitAttributeColumn(AttributeColumn col, Void arg) {

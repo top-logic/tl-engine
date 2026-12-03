@@ -26,7 +26,7 @@
 		<dependency name="Ticket_27736_Upgrade_layout"
 			module="tl-monitoring"
 		/>
-		<dependency name="Ticket_30419_tl_layout_view_migration_module"
+		<dependency name="Ticket_30039_delete_password_reset_input"
 			module="tl-layout-view"
 		/>
 		<dependency name="Ticket_29741_hide_anonymous_in_options"
@@ -38,7 +38,7 @@
 		<dependency name="Ticket_29410_filename_binary"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30617_delete_agent_endpoint_tokens"
+		<dependency name="Ticket_30618_rename_shipped_skills"
 			module="tl-ai-core"
 		/>
 	</dependencies>

@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
 import de.haumacher.msgbuf.io.StringW;
@@ -329,7 +330,9 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * </p>
 	 *
 	 * @return <code>false</code> also for a server that does not run in the context of the person,
-	 *         and when the server gave no answer.
+	 *         and when the server gave no answer in time.
+	 * @throws CancellationException
+	 *         If the run was stopped while it waited for the answer of the server.
 	 */
 	public boolean isPlaceholder(String serverName) {
 		McpUserContextServer server = _userContextServers.get(serverName);
@@ -359,7 +362,9 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *        The server name as configured.
 	 * @return List of tools, empty if a server in the context of the person lists none without a
 	 *         sign-in (see {@link #isPlaceholder(String)}), or <code>null</code> if the server is
-	 *         not found or not connected.
+	 *         not found or not connected, or gave no answer in time.
+	 * @throws CancellationException
+	 *         If the run was stopped while it waited for the answer of the server.
 	 */
 	public List<Tool> getTools(Person person, String serverName) {
 		McpUserContextServer userContextServer = _userContextServers.get(serverName);

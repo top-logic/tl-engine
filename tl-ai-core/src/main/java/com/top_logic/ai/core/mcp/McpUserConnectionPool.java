@@ -11,11 +11,15 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.basic.TLID;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.error.TopLogicException;
@@ -284,6 +288,12 @@ final class McpUserConnectionPool {
 		/** The connection, <code>null</code> before it opened. Guarded by this entry. */
 		private McpClientConnection _connection;
 
+		/**
+		 * The opening of the connection by the first caller, <code>null</code> while none runs.
+		 * Guarded by this entry.
+		 */
+		private CompletableFuture<McpClientConnection> _opening;
+
 		Entry(Key key, Person person, McpUserContextServer server) {
 			_key = key;
 			_person = person;
@@ -293,36 +303,126 @@ final class McpUserConnectionPool {
 		/**
 		 * The open connection, opened first if needed.
 		 *
+		 * <p>
+		 * The first caller opens it on its own thread, because the credentials of the person need
+		 * the context of the caller. Callers that come meanwhile wait for this opening, and the stop
+		 * of the run of a caller ends its wait. No lock is held while the server is asked, so a
+		 * server without an answer holds up neither the close of the entry nor a stopped run.
+		 * </p>
+		 *
 		 * @return The connection, <code>null</code> when the entry left the pool.
 		 */
-		synchronized McpClientConnection connected() {
-			if (_closed) {
-				return null;
-			}
-			if (_connection != null) {
-				if (_connection.isConnected()) {
-					return _connection;
+		McpClientConnection connected() {
+			while (true) {
+				CompletableFuture<McpClientConnection> opening;
+				boolean opener = false;
+				McpClientConnection lost = null;
+				synchronized (this) {
+					if (_closed) {
+						return null;
+					}
+					if (_connection != null) {
+						if (_connection.isConnected()) {
+							return _connection;
+						}
+						// The session got lost and could not be started again.
+						lost = _connection;
+						_connection = null;
+					}
+					if (_opening == null) {
+						_opening = new CompletableFuture<>();
+						opener = true;
+					}
+					opening = _opening;
 				}
-				// The session got lost and could not be started again.
-				_connection.close();
-				_connection = null;
+				if (lost != null) {
+					lost.close();
+				}
+				if (opener) {
+					return open(opening);
+				}
+				McpClientConnection connection = awaitOpening(opening);
+				if (connection != null || _closed) {
+					return connection;
+				}
+				// The run of the opener was stopped: open it here.
 			}
+		}
+
+		private McpClientConnection open(CompletableFuture<McpClientConnection> opening) {
 			McpClientConnection connection = _server.newConnection(_person);
 			try {
 				connection.connect();
-			} catch (RuntimeException ex) {
+			} catch (RuntimeException | Error ex) {
 				connection.close();
+				synchronized (this) {
+					_opening = null;
+				}
+				if (ex instanceof CancellationException) {
+					// The run of the opener was stopped, not those of the waiting callers.
+					opening.complete(null);
+				} else {
+					opening.completeExceptionally(ex);
+				}
 				throw ex;
 			}
-			_connection = connection;
+			boolean closed;
+			synchronized (this) {
+				_opening = null;
+				closed = _closed;
+				if (!closed) {
+					_connection = connection;
+				}
+			}
+			if (closed) {
+				connection.close();
+				opening.complete(null);
+				return null;
+			}
+			opening.complete(connection);
 			return connection;
 		}
 
-		synchronized void close() {
-			_closed = true;
-			if (_connection != null) {
-				_connection.close();
+		/**
+		 * Waits for the opening of the connection by another caller.
+		 *
+		 * <p>
+		 * The opener waits for the server at most as long as the timeouts of the requests allow, so
+		 * this wait ends too.
+		 * </p>
+		 *
+		 * @return The connection; <code>null</code> when the entry left the pool, or when the run
+		 *         of the opener was stopped.
+		 */
+		private McpClientConnection awaitOpening(CompletableFuture<McpClientConnection> opening) {
+			try {
+				return RunCancellationBinding.await(opening, Long.MAX_VALUE, TimeUnit.NANOSECONDS);
+			} catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+				throw new CancellationException(
+					"The wait for the connection to MCP server '" + _server.name() + "' was interrupted.");
+			} catch (TimeoutException ex) {
+				throw new IllegalStateException("No timeout set.", ex);
+			} catch (ExecutionException ex) {
+				// The failure of the opener, which the caller handles as if it had opened itself.
+				Throwable failure = ex.getCause();
+				if (failure instanceof Error error) {
+					throw error;
+				}
+				throw (RuntimeException) failure;
+			}
+		}
+
+		void close() {
+			McpClientConnection connection;
+			synchronized (this) {
+				_closed = true;
+				connection = _connection;
 				_connection = null;
+			}
+			if (connection != null) {
+				// Ends the MCP session at the server: outside the lock, which callers need.
+				connection.close();
 			}
 		}
 	}

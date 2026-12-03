@@ -50,6 +50,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -196,6 +197,12 @@ public class TestMcpUserContext extends BasicTestCase {
 	/** The server holds its answer to a <code>tools/call</code> back until this latch opens. */
 	private volatile CountDownLatch _callAnswered = new CountDownLatch(0);
 
+	/** The server holds its answer to an <code>initialize</code> back until this latch opens. */
+	private volatile CountDownLatch _initializeAnswered = new CountDownLatch(0);
+
+	/** The timeout of a call to the server of the next registry in seconds, 0 for the default. */
+	private int _toolTimeoutSeconds;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -217,6 +224,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		_callAnswered.countDown();
+		_initializeAnswered.countDown();
 		if (_registry != null) {
 			_registry.shutDown();
 		}
@@ -463,6 +471,86 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertEquals("Bob never gets the tools of Anna.", List.of("mcp__test__anonymous_tool"), toolNames(_bob));
 		assertEquals("The server is asked without sign-in only once.", probes, initializations(null));
 		assertNoMixups();
+	}
+
+	/**
+	 * A server that does not say which tools it lists without a sign-in holds up no caller beyond
+	 * the time of the probe: a second caller waits for the same probe, and the server is not asked
+	 * again before the back-off ends.
+	 */
+	public void testSilentServerHoldsUpNoCallerBeyondTheProbeTimeout() throws Exception {
+		_toolTimeoutSeconds = 1;
+		_initializeAnswered = new CountDownLatch(1);
+		McpServerRegistry registry = startRegistry(10, 300);
+
+		AtomicReference<Object> first = new AtomicReference<>(List.of());
+		Thread firstCaller = new Thread(() -> first.set(registry.getTools(null, SERVER)), "first");
+		long start = System.nanoTime();
+		firstCaller.start();
+		waitUntil("The probe does not reach the server.", () -> initializations(null) == 1);
+		List<Tool> second = registry.getTools(_bob, SERVER);
+		firstCaller.join(TimeUnit.SECONDS.toMillis(10));
+		long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+		assertNull("The server gave no answer.", first.get());
+		assertNull("The server gave no answer.", second);
+		assertTrue("The callers waited " + waited + " ms.", waited < 3000);
+
+		_initializeAnswered.countDown();
+		assertNull("The back-off has not ended.", registry.getTools(null, SERVER));
+		assertEquals("The server is asked once.", 1, initializations(null));
+	}
+
+	/**
+	 * A run that waits for the probe of another caller, or for the connection that another call of
+	 * the same person opens, leaves the wait when it is stopped.
+	 */
+	public void testStoppedRunLeavesTheWaitForASilentServer() throws Exception {
+		signIn(_anna, _annaToken);
+		_initializeAnswered = new CountDownLatch(1);
+		McpServerRegistry registry = startRegistry(10, 300);
+
+		Thread prober = new Thread(() -> registry.getTools(null, SERVER), "prober");
+		prober.start();
+		waitUntil("The probe does not reach the server.", () -> initializations(null) == 1);
+		assertStopEndsTheWait(() -> registry.getTools(_bob, SERVER));
+
+		Thread opener = new Thread(() -> call(_anna), "opener");
+		opener.start();
+		waitUntil("The connection of Anna does not reach the server.",
+			() -> initializations(bearer(_annaToken)) == 1);
+		assertStopEndsTheWait(() -> call(_anna));
+
+		_initializeAnswered.countDown();
+		prober.join(TimeUnit.SECONDS.toMillis(10));
+		opener.join(TimeUnit.SECONDS.toMillis(10));
+		assertEquals("The stopped run opened nothing.", 1, initializations(bearer(_annaToken)));
+		assertEquals("anna", call(_anna));
+	}
+
+	/**
+	 * Runs the given call in a run, stops the run while the call waits, and checks that the call
+	 * ends with the stop.
+	 */
+	private static void assertStopEndsTheWait(Runnable call) throws InterruptedException {
+		CancellationToken cancellation = new CancellationToken();
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		Thread run = new Thread(() -> {
+			try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(cancellation)) {
+				call.run();
+			} catch (Throwable ex) {
+				failure.set(ex);
+			}
+		}, "run");
+		run.start();
+		Thread.sleep(300);
+		assertTrue("The call did not wait.", run.isAlive());
+
+		cancellation.cancel();
+		run.join(TimeUnit.SECONDS.toMillis(3));
+
+		assertFalse("The stopped run still waits.", run.isAlive());
+		assertTrue("Not ended by the stop: " + failure.get(), failure.get() instanceof CancellationException);
 	}
 
 	/**
@@ -1058,7 +1146,8 @@ public class TestMcpUserContext extends BasicTestCase {
 			+ " class='" + McpServerRegistry.class.getName() + "'"
 			+ " max-user-connections='" + maxConnections + "'"
 			+ " user-connection-idle-seconds='" + idleSeconds + "'>"
-			+ "<servers><server name='" + SERVER + "'>"
+			+ "<servers><server name='" + SERVER + "'"
+			+ (_toolTimeoutSeconds > 0 ? " tool-timeout-seconds='" + _toolTimeoutSeconds + "'" : "") + ">"
 			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='" + url + "'>"
 			+ transportContent + "</transport>"
 			+ "</server></servers></registry>";
@@ -1181,6 +1270,11 @@ public class TestMcpUserContext extends BasicTestCase {
 		}
 		switch (method) {
 			case "initialize": {
+				try {
+					_initializeAnswered.await(10, TimeUnit.SECONDS);
+				} catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
 				Matcher version = PROTOCOL_VERSION.matcher(body);
 				String protocolVersion = version.find() ? version.group(1) : "2025-06-18";
 				reply(exchange, HttpURLConnection.HTTP_OK, result(id.group(1),

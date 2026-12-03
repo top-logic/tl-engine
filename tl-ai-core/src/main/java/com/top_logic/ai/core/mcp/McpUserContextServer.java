@@ -16,6 +16,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -39,12 +40,28 @@ final class McpUserContextServer {
 	 */
 	static final Duration TOKEN_CHECK_TIMEOUT = Duration.ofSeconds(10);
 
+	/**
+	 * The longest time the build of an agent waits for the answer of the server to the question
+	 * which tools it lists without a sign-in, see {@link #anonymousTools()}.
+	 */
+	static final Duration PROBE_TIMEOUT = Duration.ofSeconds(10);
+
+	/**
+	 * How long the server is not asked again after it gave no answer to this question, see
+	 * {@link #anonymousTools()}.
+	 */
+	static final Duration PROBE_RETRY = Duration.ofMinutes(1);
+
 	private final String _name;
 
 	private final HttpMcpTransport _transport;
 
 	private final int _toolTimeoutSeconds;
 
+	/**
+	 * Guards the probe of the server. Never held while the server is asked, so that a server
+	 * without an answer holds up no caller longer than {@link #probeTimeout()}.
+	 */
 	private final Object _probeLock = new Object();
 
 	/**
@@ -52,6 +69,21 @@ final class McpUserContextServer {
 	 * answered.
 	 */
 	private volatile List<McpSchema.Tool> _anonymousTools;
+
+	/**
+	 * The probe that asks the server right now, <code>null</code> if none. Guarded by
+	 * {@link #_probeLock}.
+	 */
+	private FutureTask<List<McpSchema.Tool>> _probe;
+
+	/**
+	 * When the last probe without an answer ended, in the time of {@link System#nanoTime()}.
+	 * Guarded by {@link #_probeLock}; meaningless while {@link #_probeFailed} is false.
+	 */
+	private long _probeFailedAt;
+
+	/** Whether a probe ended without an answer. Guarded by {@link #_probeLock}. */
+	private boolean _probeFailed;
 
 	/**
 	 * Creates a {@link McpUserContextServer}.
@@ -121,23 +153,94 @@ final class McpUserContextServer {
 	 *
 	 * <p>
 	 * The server is asked once, with a connection of its own that sends no credentials and is
-	 * closed right after. Only when it gives no answer, e.g. because it is not reachable, the next
-	 * call asks again.
+	 * closed right after. Only when it gives no answer, e.g. because it is not reachable, it is
+	 * asked again, but not before {@link #PROBE_RETRY} has passed: the build of every agent with
+	 * this server asks for its tools.
+	 * </p>
+	 *
+	 * <p>
+	 * The question runs on a thread of its own. Callers that come while it runs wait for the same
+	 * answer, each at most {@link #probeTimeout()}, and the stop of the run of a caller ends its
+	 * wait. An answer that comes later counts for the next caller.
 	 * </p>
 	 *
 	 * @return The tools, empty when the server refused the request (HTTP 401 or 403) or listed no
-	 *         tools. <code>null</code> when the server gave no answer.
+	 *         tools. <code>null</code> when the server gave no answer in time.
+	 * @throws CancellationException
+	 *         If the run of the caller was stopped while it waited.
 	 */
 	List<McpSchema.Tool> anonymousTools() {
 		List<McpSchema.Tool> result = _anonymousTools;
 		if (result != null) {
 			return result;
 		}
+		FutureTask<List<McpSchema.Tool>> probe;
 		synchronized (_probeLock) {
-			if (_anonymousTools == null) {
-				_anonymousTools = probe();
+			if (_anonymousTools != null) {
+				return _anonymousTools;
 			}
-			return _anonymousTools;
+			if (_probe == null) {
+				if (_probeFailed && System.nanoTime() - _probeFailedAt < PROBE_RETRY.toNanos()) {
+					return null;
+				}
+				_probe = startProbe();
+			}
+			probe = _probe;
+		}
+		Duration timeout = probeTimeout();
+		try {
+			return RunCancellationBinding.await(probe, timeout.toMillis(), TimeUnit.MILLISECONDS);
+		} catch (TimeoutException ex) {
+			Logger.warn("MCP server '" + _name + "' did not say within " + timeout.toSeconds()
+				+ " seconds which tools it lists without a sign-in.", McpUserContextServer.class);
+			return null;
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new CancellationException("The wait for the tools of MCP server '" + _name + "' was interrupted.");
+		} catch (ExecutionException ex) {
+			// The probe answers every failure of a request; this is an error of the MCP client.
+			Throwable failure = ex.getCause();
+			if (failure instanceof Error error) {
+				throw error;
+			}
+			throw (RuntimeException) failure;
+		}
+	}
+
+	/**
+	 * The longest time a caller waits for the answer to the probe: {@link #PROBE_TIMEOUT}, or the
+	 * timeout of a call to this server if that is shorter.
+	 */
+	private Duration probeTimeout() {
+		if (_toolTimeoutSeconds > 0 && _toolTimeoutSeconds < PROBE_TIMEOUT.toSeconds()) {
+			return Duration.ofSeconds(_toolTimeoutSeconds);
+		}
+		return PROBE_TIMEOUT;
+	}
+
+	private FutureTask<List<McpSchema.Tool>> startProbe() {
+		FutureTask<List<McpSchema.Tool>> task = new FutureTask<>(this::probeAndRemember);
+		Thread thread = new Thread(task, "mcp-probe");
+		thread.setDaemon(true);
+		thread.start();
+		return task;
+	}
+
+	private List<McpSchema.Tool> probeAndRemember() {
+		List<McpSchema.Tool> tools = null;
+		try {
+			tools = probe();
+			return tools;
+		} finally {
+			synchronized (_probeLock) {
+				_probe = null;
+				if (tools != null) {
+					_anonymousTools = tools;
+				} else {
+					_probeFailed = true;
+					_probeFailedAt = System.nanoTime();
+				}
+			}
 		}
 	}
 
@@ -232,13 +335,11 @@ final class McpUserContextServer {
 	}
 
 	private List<McpSchema.Tool> probe() {
-		McpClientConnection connection = new McpClientConnection(_name, _transport, _toolTimeoutSeconds, null);
+		McpClientConnection connection =
+			new McpClientConnection(_name, _transport, (int) probeTimeout().toSeconds(), null);
 		try {
 			connection.connect();
 			return connection.tools();
-		} catch (CancellationException ex) {
-			// The run was stopped: no answer.
-			throw ex;
 		} catch (RuntimeException ex) {
 			int status = McpClientConnection.refusalStatus(ex);
 			if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {

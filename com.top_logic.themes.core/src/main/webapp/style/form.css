@@ -93,6 +93,11 @@ div.tl-form-page__body-content {
 	height: 100%;
 }
 
+div.tl-form-page__header {
+	--tl-form-page-icon-size: 32px;
+	--tl-form-page-icon-inset: 20px;
+}
+
 div.tl-form-page__title {
 	margin-top: var(--spacing-03);
     background-color: transparent;
@@ -109,6 +114,8 @@ div.tl-form-page__subtitle-content {
 .tl-form-page__title-text {
 	overflow: hidden;
 	text-overflow: ellipsis;
+	/* Lets the flex items shrink below their text width, so that the ellipsis applies. */
+	min-width: 0;
 }
 
 .tl-form-page__title-text {
@@ -157,18 +164,27 @@ div.tl-form-page__subtitle-content {
     font-weight: bold;
 }
 
+/*
+ * Keeps title and subtitle clear of the icon at the right edge of the header. A shown icon is an
+ * img or an element with content (a font icon); a missing icon is an empty span.
+ */
+div.tl-form-page__header:has(> .tl-form-page__icon-bar > img:not(.fptIconOverlay), > .tl-form-page__icon-bar > :not(.fptIconOverlay) > *) div.tl-form-page__title-content,
+div.tl-form-page__header:has(> .tl-form-page__icon-bar > img:not(.fptIconOverlay), > .tl-form-page__icon-bar > :not(.fptIconOverlay) > *) div.tl-form-page__subtitle-content {
+	padding-right: calc(var(--tl-form-page-icon-size) + var(--tl-form-page-icon-inset) + var(--spacing-03));
+}
+
 div.tl-form-page__icon-bar > span,
 .fptIcon, 
 .fptIconWithOverlay {
     position: absolute;
     top: 12px;
-    right: 20px;
+    right: var(--tl-form-page-icon-inset);
 }
 
 div.tl-form-page__icon-bar > span.fptIcon, 
 div.tl-form-page__icon-bar > span.fptIconWithOverlay,
 div.tl-form-page__icon-bar > span {
-    font-size: 32px;
+    font-size: var(--tl-form-page-icon-size);
 }
 
 div.tl-form-page__icon-bar > span.fptIconOverlay {

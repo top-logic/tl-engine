@@ -32,7 +32,9 @@
 -->
 <view>
 	<channels>
-		<channel name="document"/>
+		<channel name="document"
+			type="demo.documents:Document"
+		/>
 		<channel name="navPath"/>
 	</channels>
 	<display-switch>

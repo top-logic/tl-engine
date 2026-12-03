@@ -1,5 +1,5 @@
 ---
-description: Read before changing how agents talk to other systems - the MCP client (McpServerRegistry, McpTool, mcp__{server}__{tool}), the MCP server of tl-ai-mcp-server (MCPServerService, McpToolAdapter, toplogic:// resources, <exposed-tools>, <exposed-skills> and the Skills extension (McpSkillExposure, McpSkillsFeature, skill://<name>/SKILL.md), <dynamic-resources>, the protocol revisions served side by side: McpPublication, McpSessionServerAdapter for initialize, McpStatelessServerAdapter for server/discover of 2026-07-28), the endpoint authentication shared by /mcp/* and /a2a/* (EndpointAuthentication, personal access tokens, HTTP basic refused, GrantedScopes and the tool groups of the credential), and A2A (A2AService, /a2a/{agent}, the a2a.* client tools, A2AObserver).
+description: Read before changing how agents talk to other systems - the MCP client (McpServerRegistry, McpTool, mcp__{server}__{tool}, servers in the context of the person), the MCP server of tl-ai-mcp-server (MCPServerService, McpToolAdapter, toplogic:// resources, <exposed-tools>, <exposed-skills> and the Skills extension (McpSkillExposure, McpSkillsFeature, skill://<name>/SKILL.md), <dynamic-resources>, the protocol revisions served side by side: McpPublication, McpSessionServerAdapter for initialize, McpStatelessServerAdapter for server/discover of 2026-07-28), the endpoint authentication shared by /mcp/* and /a2a/* (EndpointAuthentication, personal access tokens, HTTP basic refused, GrantedScopes and the tool groups of the credential), and A2A (A2AService, /a2a/{agent}, the a2a.* client tools, A2AObserver).
 order: 65
 ---
 
@@ -8,6 +8,8 @@ order: 65
 ## MCP client
 
 `McpServerRegistry` (package `com.top_logic.ai.core.mcp`, a service of `tl-ai-core`) manages the connections to external MCP servers over stdio or HTTP. `McpTool` wraps a remote tool under the sanitized name `mcp__{server}__{tool}`; an agent definition references MCP servers by name, and their tools become part of the agent's frozen tool base. Which servers a role may reach is decided by `<mcp-access>` ([run access](doc:ai/security/run-access)).
+
+A server can run in the context of the person: each person signs in with their own account, and each request carries the sign-in of the person the agent works for ([sign-in of each person](doc:ai/mcp-sign-in)).
 
 A remote server is untrusted. Its tools cannot be introspected, so every one is `ToolMode.EXTERNAL` - read and write alike, whatever hints the server sends, because a server could otherwise obtain auto-approval for itself by claiming `readOnlyHint: true`. A remote tool declares no group and is denied until an administrator names it in `<tool-groups>`, typically in `egress`; its answer is marked as untrusted data.
 

@@ -1,0 +1,240 @@
+---
+description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport with TokenSignIn or OAuthSignIn (label, hint, description, issuer, client-id, scope, client-authentication), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<group servers="...">), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
+order: 66
+---
+
+# Sign-in of each person at an MCP server
+
+An agent reaches an MCP server with one account for the whole application, or with the account of
+the person it works for. For the second way the server runs *in the context of the person*: each
+person signs in once with their own account of the service, and each request to the server carries
+the sign-in of the person the agent works for. The service then answers with the rights of this
+person. Two persons who ask the same question get different answers when the service gives them
+different rights.
+
+The person of a call is the user of the run (`TLContext`). A run with `run-as` uses the sign-in of
+that account.
+
+## Configuration
+
+An HTTP server runs in the context of the person when its transport has a `<sign-in>`. A transport
+with `<sign-in>` and `<credentials>` together is an error at start. A stdio server has no sign-in.
+
+### Sign-in with a token
+
+With `TokenSignIn` the person enters a token that the service issued to them, e.g. a personal access
+token. The example is a Gitea server:
+
+```xml
+<config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
+	<instance>
+		<servers>
+			<server name="gitea">
+				<transport class="com.top_logic.ai.core.mcp.HttpMcpTransport"
+					url="https://git.example.com/mcp"
+				>
+					<sign-in class="com.top_logic.ai.core.mcp.TokenSignIn"
+						description="Issues, pull requests and repositories on git.example.com"
+					>
+						<label>
+							<en>Gitea</en>
+							<de>Gitea</de>
+						</label>
+						<hint>
+							<en>In Gitea: Settings › Applications › Generate New Token</en>
+							<de>In Gitea: Einstellungen › Anwendungen › Neues Token erzeugen</de>
+						</hint>
+					</sign-in>
+				</transport>
+			</server>
+		</servers>
+	</instance>
+</config>
+```
+
+| Property | Meaning |
+|--|--|
+| `label` | The name of the service for the person: on the card in the chat and under *Connected applications*. Without it, the person sees the name of the server. |
+| `hint` | Where the person gets the token. The sign-in dialog shows it. |
+| `description` | What the server offers, in one sentence for the language model. With it, the model knows the server also when the server lists its tools only after a sign-in. Mandatory. |
+
+### Sign-in with OAuth
+
+With `OAuthSignIn` the person signs in at the page of the service in a window of their own and
+agrees there. The application uses the authorization code grant with PKCE (S256), a random `state`,
+the address of the MCP server as `resource` (RFC 8707) and checks the `iss` of the answer (RFC 9207).
+`OAuthSignIn` takes the properties of `label`, `hint` and `description` above and those of
+`OAuthClientConfig`:
+
+```xml
+<sign-in class="com.top_logic.ai.core.mcp.OAuthSignIn"
+	client-id="..."
+	description="Issues, pull requests and repositories on git.example.com"
+	issuer="https://git.example.com/"
+	scope="read:issue read:repository"
+>
+	<client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication">
+		<secret name="tl_gitea_oauth_client_secret"/>
+	</client-authentication>
+</sign-in>
+```
+
+- `issuer` is mandatory. The endpoints come from its metadata (RFC 8414, else OpenID Connect
+  Discovery). The metadata must name the same issuer.
+- Without `<client-authentication>` the application is a public client, which PKCE alone protects.
+  A client secret is a named secret ([secret stores](doc:credentials/secret-stores)).
+- `scope` is sent as it is written.
+
+### The address to register at the service
+
+The administrator registers the application at the service as an OAuth application with the
+redirect URI
+
+```
+<address><context path>/mcp-sign-in/callback
+```
+
+for example `https://apps.example.com/my-app/mcp-sign-in/callback`. The address is the configured
+public address of the application, the alias `%HOST%` (variable `tl_host`). Without it, the
+application takes scheme, host and port of the request that starts the sign-in, after the proxy
+headers the servlet container applies. Behind a reverse proxy that does not forward these, set
+`tl_host`: else the application sends a redirect URI that the service does not know, and the service
+refuses the sign-in.
+
+The return of the browser must reach the session of the person: the callback completes the sign-in
+only for the person logged in to the session that started it. The return is a top-level `GET` from
+the site of the service. The engine sets no `SameSite` on the session cookie, so the browser applies
+its default (`Lax`) and sends the cookie. Keep it so: a container or proxy that sets
+`SameSite=Strict` makes the callback arrive without the session, and the person sees the page "Nobody
+is logged in".
+
+### Connections
+
+The application opens no connection to a server in the context of the person at start. It opens a
+connection of its own for each person and server when needed, with an MCP session of its own. Each
+request of this connection carries only the sign-in of this person, also the requests that the MCP
+library sends itself. Two properties of `McpServerRegistry` limit the connections:
+
+| Property | Default | Meaning |
+|--|--|--|
+| `max-user-connections` | `100` | The highest number of open connections in the context of the person, over all persons and servers. At the limit, the connection unused for the longest time is closed. |
+| `user-connection-idle-seconds` | `300` | A connection unused for this time is closed. |
+
+## Tool rights per server
+
+A tool of a remote server declares no group and is denied until an administrator puts it into a
+group. A group in `<tool-groups>` of the tool access policy takes whole MCP servers:
+
+```xml
+<tool-groups>
+	<group name="egress" servers="gitea"/>
+</tool-groups>
+```
+
+- All tools of the server belong to the group, also those that the server lists only after a sign-in.
+- A tool that a group names in `tools` belongs to that group instead. So one tool can leave the group
+  of its server.
+- This holds for every MCP server, also one that does not run in the context of the person.
+- Pick the group of the strongest tool of the server. See
+  [the recipes](doc:ai/security/tool-access-recipes#classify-tools-that-cannot-declare-their-own-group).
+
+`<tool-groups>` is a map keyed by the group name: an overlay that names `servers` of a group replaces
+the servers of that group, it does not add to them.
+
+## What the person sees
+
+### Tools before the sign-in
+
+When the person is signed in, the tools come from the connection of the person. Else the application
+asks the server once for its tool list without a sign-in:
+
+- If the server gives the list, the agent gets these tools. A call of one of them asks for the
+  sign-in first.
+- If the server refuses, the agent gets one placeholder tool for the server, named `mcp__<server>`,
+  described by `description`. A call of the placeholder asks for the sign-in. After the sign-in the
+  agent has the tools of the server for this person in the same run.
+
+Without a sign-in the application calls no tool of the server.
+
+### The card in the chat
+
+A run with a chat window shows a card: "*Agent* wants to use *service*. Please sign in." with
+*Sign in* and *Cancel*. The run waits as long as for an approval
+(`approval-timeout-minutes` of `InteractionTimeoutService`). Only the person of the run can answer
+the card.
+
+- **Token:** *Sign in* opens a dialog with a password field and the `hint`. The application tests the
+  token at once with one request to the server. The dialog reports a refused token and stays open.
+- **OAuth:** *Sign in* opens the page of the service in a window of its own. After the consent, the
+  service sends the browser back to the callback, which exchanges the code for the tokens and closes
+  the window. The browser must allow the pop-up.
+- After the sign-in, the same call runs again.
+- *Cancel*, or the end of the wait: the call fails and names the reason. The agent answers without
+  the server.
+
+### Connected applications
+
+*Settings › Connected applications* lists the sign-ins of the person with the name (`label`), the sign-in
+method and the time. *Revoke* deletes the sign-in in
+the application and closes the connection of the person. The command *Sign in to service* offers the
+servers in the context of the person at which the person is not signed in, with the same dialog as
+the card.
+
+### A rejected or expired sign-in
+
+- The server rejects a stored sign-in (401): the application deletes it and asks for a new sign-in.
+  After the sign-in the same call runs again.
+- The server refuses the call (403): the call fails and says that the account lacks the permission.
+- OAuth: the application renews the access token with the refresh token shortly before it expires and
+  after a 401. One renewal at a time runs for each person and server. A new refresh token replaces
+  the old one. A renewal that the authorization server refuses (`invalid_grant`) deletes the sign-in.
+
+## Runs without a chat
+
+A run without a chat window (`aiAgentChat`, `aiAgentChatAsync`, a scheduled task, a call through the
+MCP or A2A endpoint of the application) shows no card. A call of a server at which the person is not
+signed in fails with the sentence that names *Settings › Connected applications › Sign in to
+service*. A person who wants such runs signs in there once beforehand.
+
+## Storage and security
+
+- A sign-in is an object of the type `tl.ai.mcp:McpSignIn`, a kind of `tl.accounts:Connection`. It
+  holds the person, the server, the method and the time. Deleting the person deletes the sign-in.
+- The token (with OAuth: access token, refresh token and expiry) is in the table `McpSignInSecret`,
+  outside the model, encrypted with AES-GCM. The encryption binds the value to the person and the
+  server: a copied value does not decrypt for another person or server.
+- The key is the named secret `key-secret` of `McpSignInService`, by default `tl_secret_store_key`, the
+  key of the database secret store ([secret stores](doc:credentials/secret-stores)). Without the key no
+  token decrypts, and every person signs in again.
+- No script, view, export, agent or administrator reads a token. `McpSignInService` lists and deletes
+  sign-ins; no method returns a token. No TL-Script function stores a sign-in: a script runs as the
+  person, also the script of an agent, which could then store a token of an account of its choice.
+  Only the dialog and the card store one, and their commands are accepted only from the browser of the
+  person.
+- A token goes into no chat, transcript, log line, interaction, tool result or prompt.
+
+## Administration
+
+*Administration › MCP sign-ins* lists the sign-ins of all persons (person, server, method, time) and
+removes one, as *Revoke* does for the person. It shows no token.
+
+## Limits
+
+- *Revoke* and the removal by an administrator delete the token in the application only. The
+  application sends no revocation to the service (RFC 7009): the person revokes the token at the
+  service.
+- After a 403 the application does not start a new sign-in with more rights (step-up). The call
+  fails.
+- A started OAuth sign-in waits in the memory of the cluster node that started it, for ten minutes.
+  The return of the browser must reach the same node (sticky sessions). A restart in between loses
+  it: the person starts the sign-in again.
+- The token test asks the server with the token. A server that gives its tool list also without a
+  token accepts a wrong token in the test. The first call that the server refuses (401) then deletes
+  the sign-in and asks again.
+
+## Example in tl-ai-demo
+
+`tl-ai-demo` uses its own MCP endpoint `/mcp` as a server in the context of the person, once with a
+personal access token and once with OAuth at its own authorization server. Its README describes how
+to switch it on; `mcp-sign-in-demo.config.xml` and `mcp-sign-in-oauth-demo.config.xml` are the
+configuration.

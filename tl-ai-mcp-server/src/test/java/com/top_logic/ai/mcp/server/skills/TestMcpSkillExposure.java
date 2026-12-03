@@ -26,8 +26,8 @@ import com.top_logic.basic.config.TypedConfiguration;
 public class TestMcpSkillExposure extends TestCase {
 
 	private static final Map<String, SkillDefinition> SKILLS = Map.of(
-		"TL_queryingData", skill("TL_queryingData"),
-		"TL_QueryingData", skill("TL_QueryingData"));
+		"queryingData", skill("queryingData"),
+		"QueryingData", skill("QueryingData"));
 
 	private static final McpSkillExposure.SkillLookup LOOKUP = new McpSkillExposure.SkillLookup() {
 		@Override
@@ -53,16 +53,22 @@ public class TestMcpSkillExposure extends TestCase {
 	 * joined by single hyphens.
 	 */
 	public void testDefaultName() {
-		assertEquals("tl-querying-data", McpSkillExposure.skillName("TL_queryingData"));
-		assertEquals("tl-model-exploration", McpSkillExposure.skillName("TL_modelExploration"));
-		assertEquals("tl-design-html-page", McpSkillExposure.skillName("TL_DesignHtmlPage"));
+		assertEquals("querying-data", McpSkillExposure.skillName("queryingData"));
+		assertEquals("my-model-exploration", McpSkillExposure.skillName("My_modelExploration"));
+		assertEquals("design-html-page", McpSkillExposure.skillName("DesignHtmlPage"));
 		assertEquals("get-tl-script-reference", McpSkillExposure.skillName("getTLScriptReference"));
 		assertTrue(McpSkill.isValidName(McpSkillExposure.skillName("__A--b__")));
 	}
 
+	/** A name in the form of the Agent Skills specification is published as it is. */
+	public void testConformingNameIsKept() {
+		assertEquals("tl-query-data", McpSkillExposure.skillName("tl-query-data"));
+		assertEquals("ingredient-costs-2", McpSkillExposure.skillName("ingredient-costs-2"));
+	}
+
 	/** A configured name is published as it is. */
 	public void testConfiguredName() {
-		List<McpSkill> skills = McpSkillExposure.resolve(List.of(entry("TL_queryingData", "query", null)), List.of(),
+		List<McpSkill> skills = McpSkillExposure.resolve(List.of(entry("queryingData", "query", null)), List.of(),
 			LOOKUP).announced();
 
 		assertEquals(1, skills.size());
@@ -72,32 +78,32 @@ public class TestMcpSkillExposure extends TestCase {
 
 	/** A configured name that is no valid skill name is refused. */
 	public void testAnInvalidNameIsRefused() {
-		assertRefused(List.of(entry("TL_queryingData", "Query_Data", null)), "Query_Data");
-		assertRefused(List.of(entry("TL_queryingData", "query--data", null)), "query--data");
+		assertRefused(List.of(entry("queryingData", "Query_Data", null)), "Query_Data");
+		assertRefused(List.of(entry("queryingData", "query--data", null)), "query--data");
 	}
 
 	/** Two skills may not be published under the same name. */
 	public void testAClashIsRefused() {
-		assertRefused(List.of(entry("TL_queryingData", null, null), entry("TL_QueryingData", null, null)),
-			"tl-querying-data");
+		assertRefused(List.of(entry("queryingData", null, null), entry("QueryingData", null, null)),
+			"querying-data");
 	}
 
 	/** A skill may be listed once only. */
 	public void testADuplicateIsRefused() {
-		assertRefused(List.of(entry("TL_queryingData", null, null), entry("TL_queryingData", "other", null)),
+		assertRefused(List.of(entry("queryingData", null, null), entry("queryingData", "other", null)),
 			"twice");
 	}
 
 	/** A configured description longer than the specification allows is refused. */
 	public void testATooLongDescriptionIsRefused() {
-		assertRefused(List.of(entry("TL_queryingData", null, "x".repeat(McpSkill.MAX_DESCRIPTION_LENGTH + 1))),
+		assertRefused(List.of(entry("queryingData", null, "x".repeat(McpSkill.MAX_DESCRIPTION_LENGTH + 1))),
 			"description");
 	}
 
 	/** A configured description replaces the skill's own. */
 	public void testConfiguredDescription() {
-		McpSkill skill = McpSkillExposure.resolve(List.of(entry("TL_queryingData", null, " For external models. ")),
-			List.of(), LOOKUP).skill(null, "tl-querying-data");
+		McpSkill skill = McpSkillExposure.resolve(List.of(entry("queryingData", null, " For external models. ")),
+			List.of(), LOOKUP).skill(null, "querying-data");
 
 		assertEquals("For external models.", skill.description());
 		assertEquals("Its content.\n", skill.body());

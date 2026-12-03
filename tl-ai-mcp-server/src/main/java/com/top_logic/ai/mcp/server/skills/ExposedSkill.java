@@ -71,7 +71,7 @@ public interface ExposedSkill extends ConfigurationItem {
 	 * <p>
 	 * At most 64 characters out of lower-case letters, digits and single hyphens, neither first nor
 	 * last, as the Agent Skills specification requires. Empty derives the name from the skill's name
-	 * in the application: {@code TL_queryingData} becomes {@code tl-querying-data}.
+	 * in the application: {@code myReport} becomes {@code my-report}.
 	 * </p>
 	 */
 	@Name(NAME)

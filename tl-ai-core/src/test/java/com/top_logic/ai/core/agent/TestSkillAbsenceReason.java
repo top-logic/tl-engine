@@ -31,7 +31,7 @@ import com.top_logic.ai.core.tools.interaction.SkillTool;
  * own. Asked to use a tool no agent carries, it reported that the acting user lacked the
  * {@code script} capability and told them to have an administrator grant it. The user held
  * {@code data.write}, lacked {@code script} for nothing that mattered here, and the skill it had
- * actually been refused ({@code TL_agenticAuthoring}) needed {@code agent.meta} /
+ * actually been refused ({@code tl-agentic-authoring}) needed {@code agent.meta} /
  * {@code agent.authoring}.
  * </p>
  *
@@ -103,7 +103,7 @@ public class TestSkillAbsenceReason extends TestCase {
 	 * The wording is pinned literally, not read from the constant: the first version said only "do not
 	 * attribute this to a capability unless this message names one", and the message it closes
 	 * <em>does</em> name capabilities - correctly, for the skill it refused. That was enough for the
-	 * model, routed to {@code loadSkill("TL_agenticAuthoring")} by its prompt, to relay them as the
+	 * model, routed to {@code loadSkill("tl-agentic-authoring")} by its prompt, to relay them as the
 	 * reason a tool the user had named was unreachable. See the developer article
 	 * {@code ai/security/test-bed}, rows C3/C4.
 	 * </p>
@@ -249,7 +249,7 @@ public class TestSkillAbsenceReason extends TestCase {
 
 	/** An unknown id says nothing about capabilities, whoever asks. */
 	public void testUnknownSkillIdNamesNoCapability() {
-		String message = loadSkill(unattendedPrincipal(), "TL_agenticAuthoringg");
+		String message = loadSkill(unattendedPrincipal(), "tl-agentic-authorin");
 
 		assertFalse(message, message.contains("capability"));
 		assertFalse(message, message.contains("unattended"));

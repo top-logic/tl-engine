@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30618_rename_shipped_skills"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30617_create_connection"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30419_tl_layout_view_migration_module"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30617_delete_agent_endpoint_tokens"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors/>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+	<startup-actions>
+		<!--
+			Replaces the names TL_<camelCase> of the skills shipped with the engine by their names in the
+			form of the Agent Skills specification (tl-<words>): in the skills a stored agent declares (an
+			application agent or a stored override of a shipped one), and where the text of a stored
+			agent or skill names one. A name is only replaced as a whole, and a replaced name matches no
+			pattern, so a repeated run changes nothing.
+		-->
+		<migration-script>
+			<script><![CDATA[
+{
+	renamed = name -> switch ($name) {
+		"TL_init": "tl-init";
+		"TL_deepResearch": "tl-deep-research";
+		"TL_taskManagement": "tl-task-management";
+		"TL_queryingData": "tl-query-data";
+		"TL_modelExploration": "tl-model-exploration";
+		"TL_writingDataChanges": "tl-change-data";
+		"TL_agenticAuthoring": "tl-agentic-authoring";
+		"TL_webAccess": "tl-web-access";
+		"TL_webBrowser": "tl-web-browser";
+		"TL_promptModelExplorer": "tl-prompt-model-explorer";
+		"TL_promptModelEditor": "tl-prompt-model-editor";
+		"TL_buildViews": "tl-build-views";
+		"TL_annotationDiscovery": "tl-annotation-discovery";
+		"TL_annotationEditing": "tl-annotation-editing";
+		"TL_topLogicModeling": "tl-top-logic-modeling";
+		"TL_spawnSubagents": "tl-spawn-subagents";
+		"TL_DesignHtmlPage": "tl-design-html-page";
+		default: $name;
+	};
+	pattern = regex("(?<![A-Za-z0-9_])(TL_init|TL_deepResearch|TL_taskManagement|TL_queryingData|TL_modelExploration|TL_writingDataChanges|TL_agenticAuthoring|TL_webAccess|TL_webBrowser|TL_promptModelExplorer|TL_promptModelEditor|TL_buildViews|TL_annotationDiscovery|TL_annotationEditing|TL_topLogicModeling|TL_spawnSubagents|TL_DesignHtmlPage)(?![A-Za-z0-9_])");
+	renamedIn = text -> if($text == null, null, $pattern.regexReplace($text, m -> $renamed($m.regexGroup(1))));
+	renameList = obj -> part -> {
+		names = $obj.get($part);
+		if($names.filter(n -> $renamed($n) != $n).isEmpty(), null, $obj.set($part, $names.map(n -> $renamed($n))));
+	};
+	renameText = obj -> part -> {
+		text = $obj.get($part);
+		replaced = $renamedIn($text);
+		if($replaced == $text, null, $obj.set($part, $replaced));
+	};
+	all(`tl.ai.core:Agent`).foreach(a -> {
+		$renameList($a, `tl.ai.core:Agent#skills`);
+		$renameText($a, `tl.ai.core:Agent#systemPrompt`);
+		$renameText($a, `tl.ai.core:Agent#description`);
+	});
+	all(`tl.ai.core:Skill`).foreach(s -> {
+		$renameText($s, `tl.ai.core:Skill#content`);
+		$renameText($s, `tl.ai.core:Skill#description`);
+	});
+}
+			]]></script>
+		</migration-script>
+	</startup-actions>
+</migration>

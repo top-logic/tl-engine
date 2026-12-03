@@ -75,10 +75,10 @@ import io.modelcontextprotocol.modern.client.transport.McpHttpRequestCustomizer;
 public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 
 	/** The engine skill the demo publishes. */
-	private static final String QUERYING_SKILL = "TL_queryingData";
+	private static final String QUERYING_SKILL = "tl-query-data";
 
 	/** The name {@link #QUERYING_SKILL} is published under by default. */
-	private static final String QUERYING_NAME = "tl-querying-data";
+	private static final String QUERYING_NAME = "tl-query-data";
 
 	/** The file of {@link #QUERYING_SKILL}. */
 	private static final String QUERYING_URI = "skill://" + QUERYING_NAME + "/SKILL.md";
@@ -294,12 +294,12 @@ public class SecDemoMcpSkillsTest extends SecDemoPersonaTest {
 	 */
 	public void testAnUnknownSkillIsRefused() {
 		ExposedSkill unknown = TypedConfiguration.newConfigItem(ExposedSkill.class);
-		unknown.setSkill("TL_noSuchSkill");
+		unknown.setSkill("no-such-skill");
 		try {
 			McpSkillExposure.resolve(List.of(unknown), List.of());
 			fail("An unknown skill must be refused.");
 		} catch (IllegalArgumentException ex) {
-			assertTrue(ex.getMessage(), ex.getMessage().contains("TL_noSuchSkill"));
+			assertTrue(ex.getMessage(), ex.getMessage().contains("no-such-skill"));
 		}
 	}
 

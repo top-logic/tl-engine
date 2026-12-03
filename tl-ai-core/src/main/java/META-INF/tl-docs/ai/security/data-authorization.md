@@ -101,7 +101,7 @@ all(`pm:Project`).map(p -> toString($p))                              // the lab
 
 `filterSecurity(...)` does not narrow to readable objects: it applies the *Discover* right (`SearchExpression.filterSecurity`), the safety net for a value assembled from unsecured sources. On a value of a secured script, whose sources deliver discoverable objects only, it changes nothing.
 
-The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `TL_writingDataChanges` carries), that skill's security section and the skill `TL_queryingData` say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
+The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `tl-change-data` carries), that skill's security section and the skill `tl-query-data` say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
 
 ## What the tools disclose
 

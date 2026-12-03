@@ -160,7 +160,7 @@ reason=Permission denied: changing data with changeData requires the
 An agent whose whole skill was withheld says so too: the generated `### Available Skills` section of its system prompt is followed by the capabilities the acting account does *not* hold, among those the agent's own tools and its skills' tools need. Skills none of whose tools the account may use are left out of that catalog and out of `loadSkill`, and each omission is logged:
 
 ```
-INFO ... AgentFactory - Agent 'TL_SingleAgent': skill 'TL_taskManagement' is not offered
+INFO ... AgentFactory - Agent 'TL_SingleAgent': skill 'tl-task-management' is not offered
 to the current user - none of its 3 known tools is permitted; they require [workspace]
 ```
 

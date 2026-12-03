@@ -185,8 +185,8 @@ public final class McpSkillExposure {
 	 *
 	 * <p>
 	 * The words of the name, split at camel-case humps and at every character that is neither letter
-	 * nor digit, in lower case and joined by hyphens: {@code TL_queryingData} becomes
-	 * {@code tl-querying-data}.
+	 * nor digit, in lower case and joined by hyphens: {@code myReport} becomes
+	 * {@code my-report}.
 	 * </p>
 	 */
 	static String skillName(String skill) {

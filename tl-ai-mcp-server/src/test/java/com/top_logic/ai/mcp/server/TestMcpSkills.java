@@ -59,9 +59,9 @@ public class TestMcpSkills extends TestCase {
 
 	private static final String LIST_TOOL_NAME = "list_things";
 
-	private static final String LISTING_SKILL = "TL_listingThings";
+	private static final String LISTING_SKILL = "listingThings";
 
-	private static final String LISTING_NAME = "tl-listing-things";
+	private static final String LISTING_NAME = "listing-things";
 
 	private static final String LISTING_URI = "skill://" + LISTING_NAME + "/SKILL.md";
 
@@ -69,9 +69,9 @@ public class TestMcpSkills extends TestCase {
 
 	private static final String LISTING_CONTENT = "Call listThings, then pick one.";
 
-	private static final String DELETING_SKILL = "TL_deletingThings";
+	private static final String DELETING_SKILL = "deletingThings";
 
-	private static final String DELETING_URI = "skill://tl-deleting-things/SKILL.md";
+	private static final String DELETING_URI = "skill://deleting-things/SKILL.md";
 
 	private static final int INVALID_PARAMS = -32602;
 
@@ -274,10 +274,10 @@ public class TestMcpSkills extends TestCase {
 	/** A skill the application does not have stops the start of the endpoint. */
 	public void testAnUnknownSkillIsAConfigurationError() {
 		try {
-			McpSkillExposure.resolve(List.of(exposed("TL_missing")), _published, lookup());
+			McpSkillExposure.resolve(List.of(exposed("missingSkill")), _published, lookup());
 			fail("An unknown skill must be refused.");
 		} catch (IllegalArgumentException ex) {
-			assertTrue(ex.getMessage(), ex.getMessage().contains("TL_missing"));
+			assertTrue(ex.getMessage(), ex.getMessage().contains("missingSkill"));
 		}
 	}
 

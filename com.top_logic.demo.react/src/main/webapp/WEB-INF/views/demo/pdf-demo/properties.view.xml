@@ -15,11 +15,14 @@
 -->
 <view>
 	<channels>
-		<channel name="document"/>
+		<channel name="document"
+			type="demo.documents:Document"
+		/>
 		<channel name="documentEditMode"/>
 		<derived-channel name="viewedDocument"
 			expr="if($editing == true, null, $document)"
 			inputs="document, documentEditMode as editing"
+			type="demo.documents:Document"
 		/>
 		<derived-channel name="editedDocument"
 			expr="if($editing == true, $document, null)"
@@ -75,9 +78,6 @@
 						<en>Delete</en>
 						<de>Löschen</de>
 					</label>
-					<executability>
-						<null-input-disabled/>
-					</executability>
 					<delete-object/>
 				</generic-command>
 			</commands>

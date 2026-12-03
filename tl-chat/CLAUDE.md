@@ -98,11 +98,12 @@ Who may do what with a chat session is decided by the model-based security alone
 ### Who decides that a call needs a person (#381)
 
 `ChatProcessor.buildToolContext` no longer builds the run's `SecurityContext` itself. It asks
-`RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.CHAT, false, sessionId))`, and what
-answers is the installation's configured `SecurityContextFactory` - by default the one backed by
+`RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.CHAT, initiatorOf(tracker), false, sessionId, subject))`,
+and what answers is the installation's configured `SecurityContextFactory` - by default the one backed by
 TopLogic's roles and model access rights, which is what this line did before. A run whose tracker
 says it has no window (#384) is announced as `SCHEDULED` and as a background run instead; everything
-else on this path is the same.
+else on this path is the same. `initiatorOf` gives who or what started the run (#30608): what the
+tracker states (for example `task:<name>`), else `person:<login>` of the user who sent the message.
 
 An application substitutes that factory when its answer depends on **what** is being changed rather
 than only on the tool's `ToolMode`: overwriting an empty section a machine wrote, overwriting what a
@@ -187,7 +188,7 @@ carried by `ChatProcessor.buildToolContext`:
 | | |
 |--|--|
 | `TaskProgressTracker#isUnattended()` → `ToolContext#attended()` | `askUser` answers `AskUserTool.NOBODY_TO_ASK` at once instead of parking the agent thread until the 30-minute interaction timeout. Keyed on the context the entry point sets, never on what the prompt says. |
-| `RunSecurity.contextFor(new RunPrincipal(account, SCHEDULED, background = true, ...))` | Approval is the compensating control for a write-classified tool, and a run that cannot show a prompt has lost it, so the run is additionally bounded by the policy's `<background-allowlist>`. The entry point the factory is told about is `RunEntryPoint.SCHEDULED` rather than `CHAT` (#381), because nobody typed this message. |
+| `RunSecurity.contextFor(new RunPrincipal(account, SCHEDULED, initiatorOf(tracker), background = true, ...))` | Approval is the compensating control for a write-classified tool, and a run that cannot show a prompt has lost it, so the run is additionally bounded by the policy's `<background-allowlist>`. The entry point the factory is told about is `RunEntryPoint.SCHEDULED` rather than `CHAT` (#381), because nobody typed this message. |
 
 `isUnattended()` is deliberately **not** derived from the approval mode inside `ChatProcessor`: a user
 who switches their own chat to `AUTO_APPROVE` has not left the room. Only a caller that knows there is

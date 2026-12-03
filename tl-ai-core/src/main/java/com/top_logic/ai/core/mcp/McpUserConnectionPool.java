@@ -33,6 +33,12 @@ import com.top_logic.util.error.TopLogicException;
  * It closes after a time without use. When the pool is full, the connection that was not used for
  * the longest time closes, unless it is in use right now.
  * </p>
+ *
+ * <p>
+ * A connection that leaves the pool, e.g. after a new sign-in of the person, serves no further
+ * call. A call that uses it right now ends with it: the connection closes when the last such call
+ * ends.
+ * </p>
  */
 final class McpUserConnectionPool {
 
@@ -48,6 +54,9 @@ final class McpUserConnectionPool {
 	 * use of all entries.
 	 */
 	private final LinkedHashMap<Key, Entry> _entries = new LinkedHashMap<>(16, 0.75f, true);
+
+	/** Whether the pool opens no connection any more. Guarded by {@link #_entries}. */
+	private boolean _stopped;
 
 	/** Closes connections, <code>null</code> before {@link #start()} and after {@link #stop()}. */
 	private ScheduledThreadPoolExecutor _worker;
@@ -69,6 +78,9 @@ final class McpUserConnectionPool {
 	 * Starts closing connections without use.
 	 */
 	synchronized void start() {
+		synchronized (_entries) {
+			_stopped = false;
+		}
 		ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1, task -> {
 			Thread thread = new Thread(task, "tl-ai-mcp-user-connections");
 			thread.setDaemon(true);
@@ -81,12 +93,17 @@ final class McpUserConnectionPool {
 	}
 
 	/**
-	 * Closes all connections.
+	 * Closes all connections, each as soon as no call uses it, and opens none any more.
 	 */
 	void stop() {
-		List<Entry> all;
+		List<Entry> unused = new ArrayList<>();
 		synchronized (_entries) {
-			all = new ArrayList<>(_entries.values());
+			_stopped = true;
+			for (Entry entry : _entries.values()) {
+				if (leave(entry)) {
+					unused.add(entry);
+				}
+			}
 			_entries.clear();
 		}
 		ScheduledThreadPoolExecutor worker;
@@ -98,7 +115,7 @@ final class McpUserConnectionPool {
 			// No interrupt: a close may read the sign-in of the person from the database.
 			worker.shutdown();
 		}
-		for (Entry entry : all) {
+		for (Entry entry : unused) {
 			entry.close();
 		}
 	}
@@ -116,6 +133,8 @@ final class McpUserConnectionPool {
 	 *         If the person has no usable sign-in at the server, or the server rejected it.
 	 * @throws TopLogicException
 	 *         If the pool is full and all connections are in use.
+	 * @throws IllegalStateException
+	 *         If the pool is stopped.
 	 */
 	<T> T use(Person person, McpUserContextServer server, Function<McpClientConnection, T> action) {
 		while (true) {
@@ -155,11 +174,13 @@ final class McpUserConnectionPool {
 	 * Closes the connection of the given person to the given server, if there is one.
 	 */
 	void close(Person person, String server) {
+		boolean unused;
 		Entry entry;
 		synchronized (_entries) {
 			entry = _entries.remove(new Key(person.tIdLocal(), server));
+			unused = entry != null && leave(entry);
 		}
-		if (entry != null) {
+		if (unused) {
 			closeLater(entry);
 		}
 	}
@@ -169,6 +190,10 @@ final class McpUserConnectionPool {
 		Entry evicted = null;
 		Entry entry;
 		synchronized (_entries) {
+			if (_stopped) {
+				throw new IllegalStateException("The connections to MCP server '" + server.name()
+					+ "' in the context of the person are stopped.");
+			}
 			entry = _entries.get(key);
 			if (entry == null) {
 				if (_entries.size() >= _maxConnections) {
@@ -178,6 +203,7 @@ final class McpUserConnectionPool {
 							I18NConstants.ERROR_USER_CONNECTIONS_EXHAUSTED__MAX.fill(_maxConnections));
 					}
 					_entries.remove(evicted._key);
+					leave(evicted);
 				}
 				entry = new Entry(key, person, server);
 				_entries.put(key, entry);
@@ -192,20 +218,37 @@ final class McpUserConnectionPool {
 	}
 
 	private void release(Entry entry) {
+		boolean last;
 		synchronized (_entries) {
 			entry._users--;
 			entry._lastUsed = System.nanoTime();
+			last = entry._closed && entry._users == 0;
+		}
+		if (last) {
+			closeLater(entry);
 		}
 	}
 
 	private void discard(Entry entry) {
-		boolean removed;
+		boolean unused;
 		synchronized (_entries) {
-			removed = _entries.remove(entry._key, entry);
+			unused = _entries.remove(entry._key, entry) && leave(entry);
 		}
-		if (removed) {
+		if (unused) {
 			closeLater(entry);
 		}
+	}
+
+	/**
+	 * Marks an entry that was taken out of the pool: it serves no further call, and closes when the
+	 * last call that uses it ends. Called with the lock on {@link #_entries}.
+	 *
+	 * @return Whether no call uses the entry, so that the caller closes it now.
+	 */
+	private static boolean leave(Entry entry) {
+		// Callers that hold the entry already must not open it again.
+		entry._closed = true;
+		return entry._users == 0;
 	}
 
 	/** The entry used longest ago that nobody uses right now, <code>null</code> if there is none. */
@@ -227,6 +270,7 @@ final class McpUserConnectionPool {
 				Entry entry = it.next();
 				if (entry._users == 0 && now - entry._lastUsed >= idle) {
 					it.remove();
+					leave(entry);
 					unused.add(entry);
 				}
 			}
@@ -241,8 +285,6 @@ final class McpUserConnectionPool {
 	 * take a while.
 	 */
 	private void closeLater(Entry entry) {
-		// Callers that already hold the entry must not open it again.
-		entry._closed = true;
 		ScheduledThreadPoolExecutor worker;
 		synchronized (this) {
 			worker = _worker;
@@ -282,7 +324,10 @@ final class McpUserConnectionPool {
 		/** When the connection was used last, guarded by the entries of the pool. */
 		private long _lastUsed;
 
-		/** Whether the entry left the pool: it must not open a connection again. */
+		/**
+		 * Whether the entry left the pool: it serves no further call and does not open a connection
+		 * again. Its connection closes once no call uses it.
+		 */
 		private volatile boolean _closed;
 
 		/** The connection, <code>null</code> before it opened. Guarded by this entry. */

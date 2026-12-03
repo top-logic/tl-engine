@@ -417,6 +417,55 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertEquals("Bob gets the connection once it is free.", "bob", call(_bob));
 	}
 
+	/**
+	 * A new sign-in closes the connection of the person, but not under a call that uses it: the call
+	 * ends with the answer of the server, and the next call starts a new session.
+	 */
+	public void testNewSignInDoesNotCloseAConnectionInUse() throws Exception {
+		signIn(_anna, _annaToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+		assertEquals("anna", call(_anna));
+		_callReceived = new CountDownLatch(1);
+		_callAnswered = new CountDownLatch(1);
+
+		AtomicReference<Object> result = new AtomicReference<>();
+		Thread anna = new Thread(() -> {
+			try {
+				result.set(call(_anna));
+			} catch (RuntimeException ex) {
+				result.set(ex);
+			}
+		}, "anna");
+		anna.start();
+		assertTrue("The call of Anna does not reach the server.", _callReceived.await(10, TimeUnit.SECONDS));
+
+		registry.disconnect(_anna, SERVER);
+		// Time for the pool to close the connection.
+		Thread.sleep(500);
+		_callAnswered.countDown();
+		anna.join(TimeUnit.SECONDS.toMillis(10));
+
+		assertEquals("anna", result.get());
+		assertEquals("anna", call(_anna));
+		assertEquals("The next call starts a new session.", 2, initializations(bearer(_annaToken)));
+	}
+
+	/** After the stop of the MCP client, no call opens a connection any more. */
+	public void testNoConnectionAfterTheStop() throws Exception {
+		signIn(_anna, _annaToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+
+		registry.shutDown();
+		try {
+			call(_anna);
+			fail("The MCP client is stopped.");
+		} catch (IllegalStateException ex) {
+			// No connection after the stop.
+		}
+
+		assertEquals(0, initializations(bearer(_annaToken)));
+	}
+
 	/** A connection closes after the time without use. The next call starts a new session. */
 	public void testUnusedConnectionCloses() throws Exception {
 		signIn(_anna, _annaToken);

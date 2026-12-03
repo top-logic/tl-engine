@@ -537,12 +537,14 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		_refreshReceived = new CountDownLatch(1);
 		_refreshAnswered = new CountDownLatch(1);
 
-		Thread caller = callInBackground(_anna);
+		AtomicReference<Object> answer = new AtomicReference<>();
+		Thread caller = callInBackground(_anna, answer);
 		assertTrue("No renewal.", _refreshReceived.await(10, TimeUnit.SECONDS));
 		signIn(registry, _anna);
 		_refreshAnswered.countDown();
 		caller.join(TimeUnit.SECONDS.toMillis(10));
 
+		assertEquals("The call goes on with the new sign-in.", ANSWERED, answer.get());
 		assertEquals(1, refreshRequests().size());
 		McpSignInTokens stored = storedTokens(_anna);
 		assertEquals("The new sign-in stays.", issued(1).access(), stored.accessToken());
@@ -563,12 +565,14 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		_refreshReceived = new CountDownLatch(1);
 		_refreshAnswered = new CountDownLatch(1);
 
-		Thread caller = callInBackground(_anna);
+		AtomicReference<Object> answer = new AtomicReference<>();
+		Thread caller = callInBackground(_anna, answer);
 		assertTrue("No renewal.", _refreshReceived.await(10, TimeUnit.SECONDS));
 		signIn(registry, _anna);
 		_refreshAnswered.countDown();
 		caller.join(TimeUnit.SECONDS.toMillis(10));
 
+		assertEquals("The call goes on with the new sign-in.", ANSWERED, answer.get());
 		McpSignInTokens stored = storedTokens(_anna);
 		assertNotNull("The new sign-in stays.", stored);
 		assertEquals(issued(1).refresh(), stored.refreshToken());
@@ -588,7 +592,8 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		_refreshReceived = new CountDownLatch(1);
 		_refreshAnswered = new CountDownLatch(1);
 
-		Thread first = callInBackground(_anna);
+		// Only the second call is checked here.
+		Thread first = callInBackground(_anna, new AtomicReference<>());
 		assertTrue("No renewal.", _refreshReceived.await(10, TimeUnit.SECONDS));
 		signIn(registry, _anna);
 		revokeAccess(issued(1));
@@ -726,16 +731,15 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	/**
 	 * Calls the tool of the given person on a thread of its own.
 	 *
-	 * <p>
-	 * Its outcome is not checked: a new sign-in of the person meanwhile closes its connection.
-	 * </p>
+	 * @param answer
+	 *        Receives the answer of the call, or its failure.
 	 */
-	private Thread callInBackground(Person person) {
+	private Thread callInBackground(Person person, AtomicReference<Object> answer) {
 		Thread caller = new Thread(() -> {
 			try {
-				call(person);
+				answer.set(call(person));
 			} catch (RuntimeException ex) {
-				// See above.
+				answer.set(ex);
 			}
 		}, "caller");
 		caller.start();

@@ -93,10 +93,12 @@ public class TLObjectLinkUtil {
 	private static final Pattern END_TAG = Pattern.compile("</[aA](?=[\\s/>]|$)");
 
 	/**
-	 * Characters without which a text holds no class {@link #TL_OBJECT}: the word in any case, or a
-	 * numeric character reference, which can stand for a letter of it.
+	 * Characters without which a text holds no class {@link #TL_OBJECT}: the word in any case, a
+	 * numeric character reference, which can stand for a letter of it, or the reference
+	 * <code>&amp;amp</code> before such a reference in escaped markup, which the client gets as
+	 * <code>&amp;#</code>.
 	 */
-	private static final Pattern POSSIBLE_CLASS = Pattern.compile("(?i)tlobject|&#");
+	private static final Pattern POSSIBLE_CLASS = Pattern.compile("(?i)tlobject|&#|&amp");
 
 	/** Keeps the markup of each link to a discoverable object. */
 	private static final Predicate<TLObject> ALL = object -> true;
@@ -249,8 +251,10 @@ public class TLObjectLinkUtil {
 	 * <code>&lt;A</code>. Markup in characters needs the character <code>&lt;</code> as well: in a
 	 * comment, a script or a style it stands as itself, in a text or an attribute value it can also
 	 * be a character reference. The class of a link needs the word {@link #TL_OBJECT}, in any case,
-	 * or a numeric character reference, which can stand for a letter of it. So a text without these
-	 * is not parsed.
+	 * or a numeric character reference, which can stand for a letter of it. In escaped markup, this
+	 * reference is escaped as well: <code>&amp;amp;#79;</code> in the text gives the client
+	 * <code>&amp;#79;</code>, which reads as a letter of the class. So a text without these is not
+	 * parsed.
 	 * </p>
 	 */
 	private static boolean mayContainLink(String html) {

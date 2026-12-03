@@ -259,6 +259,20 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * Escaped link markup whose class is written with a character reference, escaped as well: the
+	 * client shows the reference, and the characters read as HTML give an object link. It is
+	 * masked as well.
+	 */
+	public void testEscapedLinkMarkupWithEncodedClassIsMasked() {
+		becomeUser(_reader);
+		String escaped =
+			encodedClassLink(_hidden, HIDDEN_LABEL).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		ReactWysiwygControl display = control(field(textWith(escaped), false));
+
+		assertMasked(clientValue(display), _hidden, HIDDEN_LABEL);
+	}
+
+	/**
 	 * A text that the HTML check refuses is sent as plain text: its characters, with the markup of
 	 * a link in a CDATA section, are masked as well.
 	 */

@@ -87,7 +87,8 @@ the address of the MCP server as `resource` (RFC 8707) and checks the `iss` of t
   Discovery). The metadata must name the same issuer.
 - Without `<client-authentication>` the application is a public client, which PKCE alone protects.
   A client secret is a named secret ([secret stores](doc:credentials/secret-stores)).
-- `scope` is sent as it is written.
+- `scope` goes into the authorization request, split at spaces. The token requests (the exchange of
+  the code and the renewal) send no scope: the grant keeps the scope the person agreed to.
 
 ### The address to register at the service
 
@@ -101,9 +102,10 @@ redirect URI
 for example `https://apps.example.com/my-app/mcp-sign-in/callback`. The address is the configured
 public address of the application, the alias `%HOST%` (variable `tl_host`). Without it, the
 application takes scheme, host and port of the request that starts the sign-in, after the proxy
-headers the servlet container applies. Behind a reverse proxy that does not forward these, set
-`tl_host`: else the application sends a redirect URI that the service does not know, and the service
-refuses the sign-in.
+headers the servlet container applies. The address then always holds the port, also the default
+one, e.g. `https://apps.example.com:443/my-app/mcp-sign-in/callback`. Behind a reverse proxy that
+does not forward these headers, set `tl_host`: else the application sends a redirect URI that the
+service does not know, and the service refuses the sign-in.
 
 The return of the browser must reach the session of the person: the callback completes the sign-in
 only for the person logged in to the session that started it. The return is a top-level `GET` from
@@ -121,13 +123,13 @@ library sends itself. Two properties of `McpServerRegistry` limit the connection
 
 | Property | Default | Meaning |
 |--|--|--|
-| `max-user-connections` | `100` | The highest number of open connections in the context of the person, over all persons and servers. At the limit, the connection unused for the longest time is closed. |
+| `max-user-connections` | `100` | The highest number of open connections in the context of the person, over all persons and servers. At the limit, the connection unused for the longest time is closed. When all connections are in use, the new one is refused and the call fails. |
 | `user-connection-idle-seconds` | `300` | A connection unused for this time is closed. |
 
 ## Tool rights per server
 
 A tool of a remote server declares no group and is denied until an administrator puts it into a
-group. A group in `<tool-groups>` of the tool access policy takes whole MCP servers:
+group or grants it by its name. A group in `<tool-groups>` of the tool access policy takes whole MCP servers:
 
 ```xml
 <tool-groups>
@@ -184,10 +186,13 @@ A run with a chat window shows a card: "*Agent* wants to use *service*. Please s
 the card.
 
 - **Token:** *Sign in* opens a dialog with a password field and the `hint`. The application tests the
-  token at once with one request to the server. The dialog reports a refused token and stays open.
+  token at once: it opens a session at the server with the token and asks for the tool list. The
+  dialog reports a refused token and stays open. A token entered after the card ended (its wait ran
+  out, or the run stopped) is not stored: the dialog says so and names *Connected applications*.
 - **OAuth:** *Sign in* opens the page of the service in a window of its own. After the consent, the
-  service sends the browser back to the callback, which exchanges the code for the tokens and closes
-  the window. The browser must allow the pop-up.
+  service sends the browser back to the callback, which exchanges the code for the tokens. After a
+  successful sign-in the window closes, and the card closes in every window of the person. Else the
+  window shows the reason, and the card keeps waiting. The browser must allow the pop-up.
 - After the sign-in, the same call runs again.
 - *Cancel*, or the end of the wait: the call fails and names the reason. The agent answers without
   the server. With OAuth, a refusal at the page of the service ends the card in the same way.
@@ -225,20 +230,23 @@ service*. A person who wants such runs signs in there once beforehand.
 
 - A sign-in is an object of the type `tl.ai.mcp:McpSignIn`, a kind of `tl.accounts:Connection`. It
   holds the person, the server, the method and the time. Deleting the person deletes the sign-in.
-- The token (with OAuth: access token, refresh token and expiry) is in the table `McpSignInSecret`,
+- The token (with OAuth: access token, refresh token and the time to renew them) is in the table
+  `McpSignInSecret`,
   outside the model, encrypted with AES-GCM. The encryption binds the value to the person, the server,
   the address of the server (`url` of the transport, without its query) and, with OAuth, the `issuer`:
   a copied value does not decrypt for another person or server.
-- A changed `url` or `issuer` makes the stored sign-ins of the server unusable. They count as missing:
-  each person signs in again, and the new sign-in replaces the old one. So a token never goes to
-  another address than the one the person signed in for.
+- A changed `url` or `issuer` makes the stored sign-ins of the server unusable. Such a sign-in counts
+  as rejected: the next call of the person deletes it and asks for a new sign-in. A sign-in under
+  *Connected applications* replaces it too. So a token never goes to another address than the one the
+  person signed in for.
 - The key is the named secret `key-secret` of `McpSignInService`, by default `tl_secret_store_key`, the
   key of the database secret store ([secret stores](doc:credentials/secret-stores)).
-- A missing key, or one that cannot be read, deletes no sign-in. A call of a server in the context of
-  the person then fails: the agent tells the person that an administrator has to fix it, and the log
-  names the secret. A new sign-in does not help. Once the key is back, the sign-ins work again.
-- A different key does not decrypt the stored tokens. They count as missing, and every person signs
-  in again.
+- A missing key, or one that cannot be read, deletes no sign-in. A call of a server at which the
+  person has a stored sign-in then fails: the agent tells the person that an administrator has to fix
+  it, and the log names the secret. A person without a stored sign-in is asked to sign in, and storing
+  that sign-in fails as well. Once the key is back, the sign-ins work again.
+- A different key does not decrypt the stored tokens. Such a sign-in counts as rejected: the next
+  call of the person deletes it and asks for a new sign-in.
 - No script, view, export, agent or administrator reads a token. `McpSignInService` lists and deletes
   sign-ins; no method returns a token. No TL-Script function stores a sign-in: a script runs as the
   person, also the script of an agent, which could then store a token of an account of its choice.
@@ -264,11 +272,13 @@ removes one, as *Revoke* does for the person. It shows no token.
   fails.
 - A started OAuth sign-in waits in the memory of the cluster node that started it, for ten minutes.
   The return of the browser must reach the same node (sticky sessions). A restart in between loses
-  it: the person starts the sign-in again.
+  it: the person starts the sign-in again. A person has at most five started sign-ins at a time; a
+  further one ends the oldest.
 - Two cluster nodes can renew the tokens of one sign-in at the same time with the same refresh token.
-  The store keeps one result and both nodes use it. An authorization server that revokes all tokens
-  of a sign-in when a used refresh token comes again (refresh token reuse detection) still ends the
-  sign-in then: the person signs in again.
+  The store keeps the tokens of the renewal that commits first. The other node uses them, or, when
+  both commits meet, its call fails once and the next call uses them. An authorization server that
+  revokes all tokens of a sign-in when a used refresh token comes again (refresh token reuse
+  detection) still ends the sign-in then: the person signs in again.
 - The token test asks the server with the token. A server that gives its tool list also without a
   token accepts a wrong token in the test. The first call that the server refuses (401) then deletes
   the sign-in and asks again.

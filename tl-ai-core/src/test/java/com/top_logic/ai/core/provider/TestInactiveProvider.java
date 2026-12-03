@@ -42,7 +42,6 @@ import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
-import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.util.error.TopLogicException;
 

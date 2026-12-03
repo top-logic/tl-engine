@@ -10,6 +10,9 @@
 	administration, without a password, and marks it as an agent account in the same transaction.
 	- The form edits the responsible person, the lock and the groups of the selected agent account.
 	The mark itself, and everything else of the account, is in the account administration.
+	- As in the account administration, the list and the form stand side by side on a wide screen;
+	on a narrow screen the form replaces the list once an agent account is selected, with a link
+	back to the list.
 	The mark, the responsible person and the link of a stored agent are written by an administrator
 	only (the write grants of tl.accounts.config.xml and tl-ai-core.agentSecurity.config.xml).
 -->
@@ -17,90 +20,87 @@
 	<channels>
 		<channel name="selectedAgentAccount"/>
 	</channels>
-	<split-panel id="main"
-		orientation="horizontal"
-		resizable="true"
+	<adaptive-detail id="main"
+		selection="selectedAgentAccount"
 	>
-		<panes>
-			<pane id="list"
-				min-size="200"
-				size="55"
-				unit="%"
-			>
-				<panel id="list-panel">
-					<title>
-						<en>Agent accounts</en>
-						<de>Agentenkonten</de>
-					</title>
-					<commands>
-						<generic-command name="new-agent-account"
-							image="css:bi bi-plus-lg"
-							placement="TOOLBAR"
+		<home-label>
+			<en>Agent accounts</en>
+			<de>Agentenkonten</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="55"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Agent accounts</en>
+					<de>Agentenkonten</de>
+				</title>
+				<commands>
+					<generic-command name="new-agent-account"
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New agent account</en>
+							<de>Neues Agentenkonto</de>
+						</label>
+						<execute-script function="new(`tl.admin:NewAccount`, transient: true)">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tl-ai-core/admin/create-agent-account.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selectedAgentAccount"
+									/>
+								</open-dialog>
+							</with-result>
+						</execute-script>
+					</generic-command>
+				</commands>
+				<table id="table"
+					observed-types="tl.accounts:Person,tl.ai.core:Agent"
+					selection="selectedAgentAccount"
+					types="tl.accounts:Person"
+				>
+					<columns>
+						<column attribute="name"/>
+						<column attribute="responsiblePerson"/>
+						<column attribute="locked"/>
+						<computed-column name="agents"
+							multiple="true"
+							type="tl.ai.core:Agent"
 						>
 							<label>
-								<en>New agent account</en>
-								<de>Neues Agentenkonto</de>
+								<en>Stored agents</en>
+								<de>Gespeicherte Agenten</de>
 							</label>
-							<execute-script function="new(`tl.admin:NewAccount`, transient: true)">
-								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="tl-ai-core/admin/create-agent-account.view.xml"
-									>
-										<bind
-											channel="selection"
-											to="selectedAgentAccount"
-										/>
-									</open-dialog>
-								</with-result>
-							</execute-script>
-						</generic-command>
-					</commands>
-					<table id="table"
-						observed-types="tl.accounts:Person,tl.ai.core:Agent"
-						selection="selectedAgentAccount"
-						types="tl.accounts:Person"
-					>
-						<columns>
-							<column attribute="name"/>
-							<column attribute="responsiblePerson"/>
-							<column attribute="locked"/>
-							<computed-column name="agents"
-								multiple="true"
-								type="tl.ai.core:Agent"
-							>
-								<label>
-									<en>Stored agents</en>
-									<de>Gespeicherte Agenten</de>
-								</label>
-								<tooltip>#('The stored agents that link this agent account. A configured agent names its agent account in its own configuration.'@en, 'Die gespeicherten Agenten, die dieses Agentenkonto verknüpfen. Ein konfigurierter Agent nennt sein Agentenkonto in seiner eigenen Konfiguration.'@de)</tooltip>
-								<value>$row.referers(`tl.ai.core:Agent#account`)</value>
-							</computed-column>
-						</columns>
-						<rows>all(`tl.accounts:Person`).filter(account -> $account.get(`tl.accounts:Person#agentAccount`))</rows>
-					</table>
-				</panel>
-			</pane>
-			<pane id="detail"
-				size="45"
-				unit="%"
-			>
-				<panel id="detail-panel">
-					<title>
-						<en>Agent account</en>
-						<de>Agentenkonto</de>
-					</title>
-					<form id="form"
-						input="selectedAgentAccount"
-						with-inset="true"
-					>
-						<field attribute="name"/>
-						<field attribute="responsiblePerson"/>
-						<field attribute="locked"/>
-						<field attribute="groups"/>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+							<tooltip>#('The stored agents that link this agent account. A configured agent names its agent account in its own configuration.'@en, 'Die gespeicherten Agenten, die dieses Agentenkonto verknüpfen. Ein konfigurierter Agent nennt sein Agentenkonto in seiner eigenen Konfiguration.'@de)</tooltip>
+							<value>$row.referers(`tl.ai.core:Agent#account`)</value>
+						</computed-column>
+					</columns>
+					<rows>all(`tl.accounts:Person`).filter(account -> $account.get(`tl.accounts:Person#agentAccount`))</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail size="45">
+			<panel id="detail-panel">
+				<title>
+					<en>Agent account</en>
+					<de>Agentenkonto</de>
+				</title>
+				<form id="form"
+					input="selectedAgentAccount"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="responsiblePerson"/>
+					<field attribute="locked"/>
+					<field attribute="groups"/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

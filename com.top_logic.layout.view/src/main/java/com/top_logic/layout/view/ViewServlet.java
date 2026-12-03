@@ -52,6 +52,8 @@ import com.top_logic.layout.react.control.overlay.ReactSnackbarControl;
 import com.top_logic.layout.react.control.table.TableViewPreferences;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.protocol.RouteChangeEvent;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.react.routing.RefusedNavigation;
 import com.top_logic.layout.react.routing.RouteEncoding;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -453,7 +455,8 @@ public class ViewServlet extends TopLogicServlet {
 			// The provider and the model of a window never change, so a tree it already has always
 			// fits - unlike a view, which has to be the same one.
 			if (displayed != null && !rebuildRequested) {
-				renderAgain(request, response, displayed, sseQueue, "", page.route(), false, fixedUrl);
+				renderAgain(request, response, displayed, sseQueue, "", page.route(), false, fixedUrl,
+					address);
 				return;
 			}
 			if (displayed != null) {
@@ -481,7 +484,7 @@ public class ViewServlet extends TopLogicServlet {
 				new ReactStackControl(displayContext, List.of(content, snackbar, menu, dialogs));
 			windowEntry.setRootControl(rootControl);
 			sseQueue.setRootControl(rootControl);
-			renderPage(request, response, rootControl, displayContext);
+			renderPage(request, response, rootControl, displayContext, address);
 			return;
 		}
 
@@ -537,7 +540,7 @@ public class ViewServlet extends TopLogicServlet {
 		RenderedView rendered = RenderedView.lookup(subSession);
 		if (displayed != null && !rebuildRequested && rendered != null
 			&& rendered.matches(viewPath, view, locale, user)) {
-			renderAgain(request, response, displayed, sseQueue, pagePath, url, holdUrl, fixedUrl);
+			renderAgain(request, response, displayed, sseQueue, pagePath, url, holdUrl, fixedUrl, address);
 			return;
 		}
 		if (displayed != null) {
@@ -567,7 +570,7 @@ public class ViewServlet extends TopLogicServlet {
 		windowEntry.setRootControl(rootControl);
 		RenderedView.store(subSession, new RenderedView(viewPath, view, locale, user));
 
-		renderPage(request, response, rootControl, displayContext);
+		renderPage(request, response, rootControl, displayContext, address);
 	}
 
 	/**
@@ -593,16 +596,19 @@ public class ViewServlet extends TopLogicServlet {
 	 * @param fixedUrl
 	 *        Whether the page is shown under a URL that is not its own - see
 	 *        {@link #wireRouteManager(ReactContext, SSEUpdateQueue, String, String, boolean, boolean)}.
+	 * @param address
+	 *        The URL requested for the window, as the client shows it - see
+	 *        {@link #renderPage(HttpServletRequest, HttpServletResponse, ReactControl, ReactContext, String)}.
 	 */
 	private void renderAgain(HttpServletRequest request, HttpServletResponse response,
 			ReactControl rootControl, SSEUpdateQueue sseQueue, String pagePath, String url,
-			boolean holdUrl, boolean fixedUrl) throws IOException {
+			boolean holdUrl, boolean fixedUrl, String address) throws IOException {
 		ReactContext context = rootControl.getReactContext();
 
 		sseQueue.setRootControl(rootControl);
 		wireRouteManager(context, sseQueue, pagePath, url, holdUrl, fixedUrl);
 
-		renderPage(request, response, rootControl, context);
+		renderPage(request, response, rootControl, context, address);
 	}
 
 	/**
@@ -1300,9 +1306,24 @@ public class ViewServlet extends TopLogicServlet {
 	 * everything keyed on being displayed - a form contributing its commands to the enclosing toolbar,
 	 * the registration of routing participants - would silently not happen.
 	 * </p>
+	 *
+	 * <p>
+	 * A control tree the window holds already may refuse the URL the page is loaded for: a form with
+	 * unsaved input vetoes leaving it ({@link ChannelVetoException}). The browser has moved to that
+	 * URL before the server answers, so the page that is kept is rendered as it is and the client is
+	 * told its address as a replacement of the refused one ({@link RouteManager#refuseAdoption()}).
+	 * Above it, the user is asked about the unsaved changes, and once they have decided about them
+	 * the client moves to the refused URL again ({@link RefusedNavigation}). A URL that fails to be
+	 * taken up for any other reason keeps the page in the same way, without a question.
+	 * </p>
+	 *
+	 * @param address
+	 *        The URL requested for the window, as the client shows it: the view file naming the page
+	 *        if any, the route inside it and the query, without leading slash; {@code null} where it
+	 *        names no page.
 	 */
 	private void renderPage(HttpServletRequest request, HttpServletResponse response,
-			ReactControl rootControl, ReactContext context) throws IOException {
+			ReactControl rootControl, ReactContext context, String address) throws IOException {
 		rootControl.attach();
 
 		// The page rendered here is the one the window displays from now on: the unload report of a
@@ -1310,11 +1331,30 @@ public class ViewServlet extends TopLogicServlet {
 		String pageLoad = context.getWindowRegistry().issuePageLoad(context.getWindowName());
 
 		// The display exists now, so the URL the request carries can be adopted: a page rendered into
-		// a control tree it already has registers no participants while attaching, and nothing else
-		// would hand them the requested route.
+		// a control tree that is still attached registers no participants while attaching, and nothing
+		// else would hand them the requested route. A participant that did register while attaching
+		// has taken up its segment already, and a refusal of it is reported here.
 		RouteManager routeManager = context.getRouteManager();
+		ChannelVetoException veto = null;
+		boolean refused = false;
 		if (routeManager != null) {
-			routeManager.resolvePending();
+			try {
+				routeManager.resolvePending();
+			} catch (ChannelVetoException ex) {
+				Logger.info("Page load refused by unsaved changes for url '" + address + "'.",
+					ViewServlet.class);
+				veto = ex;
+				refused = true;
+			} catch (RuntimeException ex) {
+				Logger.info("Page load failed to take up url '" + address + "': " + ex.getMessage(),
+					ViewServlet.class);
+				refused = true;
+			}
+			if (refused) {
+				// The display keeps the page it shows, and the browser, which moved to the refused URL
+				// already, is told the address of that page in place of it.
+				routeManager.refuseAdoption();
+			}
 		}
 
 		response.setContentType("text/html");
@@ -1405,8 +1445,12 @@ public class ViewServlet extends TopLogicServlet {
 
 		out.flushBuffer();
 
-		// The display is complete now: whatever the requested URL still names is not part of it.
-		if (routeManager != null) {
+		if (veto != null) {
+			// Asked once the page that is kept is rendered: the question opens above it, and the
+			// refused URL is reached once the user has decided about the unsaved changes.
+			RefusedNavigation.askAndResume(context.getSSEQueue(), address == null ? "" : address, veto);
+		} else if (routeManager != null && !refused) {
+			// The display is complete now: whatever the requested URL still names is not part of it.
 			routeManager.finishAdoption();
 		}
 	}

@@ -259,6 +259,21 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * The label of a link divided by a CDATA section can stand in the value of an attribute of an
+	 * element that follows: it is masked as well.
+	 */
+	public void testLabelInAttributeAfterDividedLinkIsMasked() {
+		becomeUser(_reader);
+		String startTag = link(_hidden, "").replace("</a>", "");
+		String text = "<p><![CDATA[x" + startTag + "]]><span title=\"" + HIDDEN_LABEL + "\">x</span></a> for details.</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertMasked(value, _hidden, HIDDEN_LABEL);
+		assertTrue(value, value.contains("for details."));
+	}
+
+	/**
 	 * Escaped link markup whose class is written with a character reference, escaped as well: the
 	 * client shows the reference, and the characters read as HTML give an object link. It is
 	 * masked as well.

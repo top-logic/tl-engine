@@ -356,6 +356,15 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * The label of a link whose start tag stands in a comment can stand in the value of an
+	 * attribute of an element that follows the comment: it is masked as well.
+	 */
+	public void testLabelInAttributeAfterStartTagIsMasked() {
+		assertMaskedInDisplayAndEditor("<p>See <!--" + startTag(_hidden) + "--><span title=\"" + HIDDEN_LABEL
+			+ "\">x</span></a> for details.</p>");
+	}
+
+	/**
 	 * The label of a link whose start tag stands in a comment without an end tag ends with the
 	 * element that holds the comment: the next paragraph and the link in it stay, in the display
 	 * and in the text that a save in the editor stores.

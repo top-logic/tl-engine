@@ -461,10 +461,11 @@ public class TLObjectLinkUtil {
 	 * in the following nodes, for example where the HTML parser reads a CDATA section as a comment
 	 * up to the first <code>&gt;</code>. With the source of the document, the character data of the
 	 * following nodes up to the next end tag <code>&lt;/a</code> in the source, or to the end of the
-	 * source where no end tag follows, is masked as well. The label ends at the end of the element
-	 * that holds the start tag, and at the next link, as the browser ends a link where the next one
-	 * starts. So a start tag without its end tag does not clear the text of the next paragraph or
-	 * the label of another link.
+	 * source where no end tag follows, is masked as well, and so is the value of each attribute of
+	 * an element in this range. The label ends at the end of the element that holds the start tag,
+	 * and at the next link, as the browser ends a link where the next one starts. So a start tag
+	 * without its end tag does not clear the text of the next paragraph or the label of another
+	 * link.
 	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)
@@ -485,7 +486,11 @@ public class TLObjectLinkUtil {
 			if (node instanceof Element element) {
 				for (Attribute attribute : element.attributes()) {
 					String value = attribute.getValue();
-					String masked = masking.mask(value);
+					// In the label, a value can show the label, for example as the alternative text
+					// of an image. The placeholder is no type of a script that a browser runs, and
+					// no URL with a scheme.
+					String masked = labelScope != null && !value.isEmpty() ? MaskedValues.placeholder()
+						: masking.mask(value);
 					if (!masked.equals(value)) {
 						attribute.setValue(masked);
 						changed = true;

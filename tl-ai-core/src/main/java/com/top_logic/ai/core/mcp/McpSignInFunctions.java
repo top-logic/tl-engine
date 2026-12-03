@@ -9,26 +9,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.TLContext;
-import com.top_logic.util.error.TopLogicException;
 
 /**
- * TL-Script functions behind the sign-in of the logged-in person at the MCP servers that run in
- * the context of the person, in the settings of the person under "Connected applications".
+ * TL-Script functions that describe the sign-in of the logged-in person at the MCP servers that run
+ * in the context of the person, for the settings of the person under "Connected applications".
  *
  * <p>
- * They act for the logged-in person only: a person signs in for themselves. The token passes
- * {@link #withToken(String, String)} on to the {@link McpServerRegistry} and goes nowhere else: not
- * into a result, an error or the log.
+ * They only read: which servers there are, what a person calls them and where a person gets a
+ * token. None of them takes or returns a token, and none of them signs anybody in. A script runs as
+ * the person, also the script of an agent, so a function that stored a sign-in would let an agent
+ * store a token of an account of its choice for the person. The dialog of the settings signs in
+ * through the {@link McpSignInWithTokenAction} instead.
  * </p>
- *
- * @see McpServerRegistry#signInWithToken(Person, String, String)
  */
 @ScriptPrefix("mcpSignIn")
 public class McpSignInFunctions extends TLScriptFunctions {
@@ -72,7 +70,7 @@ public class McpSignInFunctions extends TLScriptFunctions {
 		}
 		List<String> result = new ArrayList<>();
 		for (String server : registry.getServerNames()) {
-			if (takesToken(registry, server) && !registry.isSignedIn(person, server)) {
+			if (registry.takesToken(server) && !registry.isSignedIn(person, server)) {
 				result.add(server);
 			}
 		}
@@ -114,54 +112,6 @@ public class McpSignInFunctions extends TLScriptFunctions {
 		McpServerRegistry registry = registry();
 		SignIn<?> signIn = registry == null || server == null ? null : registry.getSignIn(server);
 		return signIn == null ? null : signIn.getConfig().getHint();
-	}
-
-	/**
-	 * Signs the logged-in person in at the given MCP server with the given token, if the server
-	 * accepts it.
-	 *
-	 * <p>
-	 * The server is asked with the token before anything is stored. An earlier sign-in of the
-	 * person there is replaced.
-	 * </p>
-	 *
-	 * <p>
-	 * Example: <code>mcpSignInWithToken($server, $token)</code>
-	 * </p>
-	 *
-	 * @param server
-	 *        The name of the server as configured.
-	 * @param token
-	 *        The token the service issued to the person.
-	 * @return Always <code>true</code>; a refusal is an error, not a <code>false</code>.
-	 * @throws TopLogicException
-	 *         If the server refused the token or gave no answer, or takes no sign-in with a token.
-	 *         The error names the service, never the token.
-	 *
-	 * @see McpServerRegistry#signInWithToken(Person, String, String)
-	 */
-	@Label("Sign in at an MCP server with a token")
-	public static boolean withToken(@Mandatory String server, String token) {
-		Person person = TLContext.currentUser();
-		if (person == null) {
-			throw new TopLogicException(I18NConstants.ERROR_SIGN_IN_WITHOUT_PERSON);
-		}
-		McpServerRegistry registry = registry();
-		if (registry == null || !takesToken(registry, server)) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_TOKEN_SIGN_IN__SERVER.fill(server));
-		}
-		return switch (registry.signInWithToken(person, server, token)) {
-			case ACCEPTED -> true;
-			case REJECTED -> throw new TopLogicException(
-				I18NConstants.ERROR_TOKEN_REJECTED__SERVICE.fill(registry.getLabel(server)));
-			case FAILED -> throw new TopLogicException(
-				I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(registry.getLabel(server)));
-		};
-	}
-
-	private static boolean takesToken(McpServerRegistry registry, String server) {
-		SignIn<?> signIn = registry.getSignIn(server);
-		return signIn != null && signIn.getMethod() == McpSignInMethod.TOKEN;
 	}
 
 	private static McpServerRegistry registry() {

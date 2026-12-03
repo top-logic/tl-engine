@@ -7,6 +7,7 @@ package com.top_logic.ai.core.mcp;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -35,20 +36,29 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.connection.ConnectionFunctions;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
+import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -56,8 +66,9 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * The sign-in of a person at an MCP server in the context of the person from the settings
- * ("Connected applications"): connecting with {@link McpSignInFunctions#withToken(String, String)},
- * and revoking the sign-in there with {@link ConnectionFunctions#revoke(Object)}.
+ * ("Connected applications"): connecting with the {@link McpSignInWithTokenAction} of the dialog,
+ * revoking the sign-in there with {@link ConnectionFunctions#revoke(Object)}, and that no script
+ * stores a sign-in.
  *
  * <p>
  * A local HTTP server plays the MCP server: it accepts the token of Anna and refuses every other
@@ -152,8 +163,12 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		assertEquals(LABEL, text(McpSignInFunctions.label(SERVER)));
 		assertNotNull(McpSignInFunctions.hint(SERVER));
 
-		assertTrue(as(_anna, () -> McpSignInFunctions.withToken(SERVER, _annaToken)));
+		TLObject entry = tokenEntry(SERVER, _annaToken);
+		assertEquals("The dialog shows the hint of the chosen server.", McpSignInFunctions.hint(SERVER),
+			entry.tValueByName("hint"));
+		assertSame(entry, as(_anna, () -> signIn(entry)));
 
+		assertNull("The token is removed after the sign-in.", entry.tValueByName(McpSignInWithTokenAction.TOKEN_ATTR));
 		assertTrue(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
 		assertEquals(List.of(), as(_anna, McpSignInFunctions::servers));
 		assertEquals("Bob is not signed in by the sign-in of Anna.", List.of(SERVER),
@@ -207,7 +222,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 
 	/** A server that takes no sign-in with a token is refused before anybody is asked. */
 	public void testUnknownServerIsRefused() throws Exception {
-		TopLogicException ex = refused(_anna, () -> McpSignInFunctions.withToken("no-such-server", _annaToken));
+		TopLogicException ex = signInFails(_anna, "no-such-server", _annaToken);
 
 		assertEquals(I18NConstants.ERROR_NO_TOKEN_SIGN_IN__SERVER.fill("no-such-server"), ex.getErrorKey());
 		synchronized (_requests) {
@@ -220,7 +235,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 * question before it names the service, at which the token stays valid.
 	 */
 	public void testRevokeRemovesTheSignInAndClosesTheConnection() throws Exception {
-		as(_anna, () -> McpSignInFunctions.withToken(SERVER, _annaToken));
+		as(_anna, () -> signIn(tokenEntry(SERVER, _annaToken)));
 		// Opens the connection of Anna to the server.
 		assertNotNull(McpServerRegistry.getInstance().getTools(_anna, SERVER));
 		String session = lastSession();
@@ -237,7 +252,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 
 	/** Nobody but the person and an administrator revokes the sign-in of the person. */
 	public void testOtherPersonCannotRevoke() throws Exception {
-		as(_anna, () -> McpSignInFunctions.withToken(SERVER, _annaToken));
+		as(_anna, () -> signIn(tokenEntry(SERVER, _annaToken)));
 		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
 
 		refused(_bob, () -> ConnectionFunctions.revoke(signIn));
@@ -245,8 +260,127 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		assertTrue(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
 	}
 
+	/**
+	 * No script run as the person stores a sign-in, also not the script of an agent that got hold of
+	 * a token the server accepts: the function the dialog used before is gone, no function of the
+	 * sign-ins stores one whatever it is passed, and filling the model of the dialog stores nothing.
+	 * The server is never asked.
+	 */
+	public void testNoScriptStoresASignIn() throws Exception {
+		String call = "mcpSignInWithToken('" + SERVER + "', '" + _annaToken + "')";
+		try {
+			as(_anna, () -> TLScriptExecutor.compileChange(call));
+			fail("A script signs in: " + call);
+		} catch (IllegalArgumentException ex) {
+			// Expected: no such function.
+		}
+
+		List<Method> functions = signInScriptFunctions();
+		assertTrue("No script functions of the sign-ins found.", functions.size() > 0);
+		for (Method function : functions) {
+			for (Object[] arguments : arguments(function, SERVER, _annaToken)) {
+				as(_anna, () -> invoke(function, arguments));
+			}
+		}
+
+		TLScriptExecutor.Change filling = as(_anna, () -> TLScriptExecutor.compileChange(
+			"new(`" + McpSignInWithTokenAction.TOKEN_ENTRY_TYPE + "`, transient: true)"
+				+ "..set(`" + McpSignInWithTokenAction.TOKEN_ENTRY_TYPE + "#server`, '" + SERVER + "')"
+				+ "..set(`" + McpSignInWithTokenAction.TOKEN_ENTRY_TYPE + "#token`, '" + _annaToken + "')"));
+		as(_anna, () -> TLScriptExecutor.executeChange(filling.executor(), entry -> entry));
+
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
+		assertNull(McpSignInService.getInstance().getSignIn(_anna, SERVER));
+		synchronized (_requests) {
+			assertEquals("No script reached the server.", List.of(), _requests);
+		}
+	}
+
+	/**
+	 * The TL-Script functions of the package of the sign-ins, found the way the script engine finds
+	 * them.
+	 */
+	private static List<Method> signInScriptFunctions() {
+		List<Method> result = new ArrayList<>();
+		for (Class<?> type : TypeIndex.getInstance().getSpecializations(TLScriptFunctions.class, true, false, true)) {
+			if (!type.getPackageName().equals(McpSignInService.class.getPackageName())) {
+				continue;
+			}
+			for (Method method : type.getDeclaredMethods()) {
+				if (TLScriptMethod.Builder.isScriptFunction(method)) {
+					result.add(method);
+				}
+			}
+		}
+		return result;
+	}
+
+	private static Object invoke(Method function, Object[] arguments) {
+		try {
+			return function.invoke(null, arguments);
+		} catch (ReflectiveOperationException ex) {
+			throw new AssertionError("Cannot call " + function + ".", ex);
+		}
+	}
+
+	/**
+	 * Every way to pass the given server and token to the given function: each text parameter gets
+	 * one of them, every other parameter nothing.
+	 */
+	private static List<Object[]> arguments(Method function, String server, String token) {
+		List<Object[]> result = new ArrayList<>();
+		result.add(new Object[function.getParameterCount()]);
+		Class<?>[] types = function.getParameterTypes();
+		for (int n = 0; n < types.length; n++) {
+			if (types[n] != String.class) {
+				continue;
+			}
+			List<Object[]> extended = new ArrayList<>();
+			for (Object[] arguments : result) {
+				for (String value : new String[] { server, token }) {
+					Object[] copy = arguments.clone();
+					copy[n] = value;
+					extended.add(copy);
+				}
+			}
+			result = extended;
+		}
+		return result;
+	}
+
+	/**
+	 * The model of the dialog "Sign in to service" as the person filled it.
+	 */
+	private static TLObject tokenEntry(String server, String token) {
+		TLClass type = (TLClass) TLModelUtil.findType(McpSignInWithTokenAction.TOKEN_ENTRY_TYPE);
+		TLObject entry = TransientObjectFactory.INSTANCE.createObject(type);
+		entry.tUpdateByName(McpSignInWithTokenAction.SERVER_ATTR, server);
+		entry.tUpdateByName(McpSignInWithTokenAction.TOKEN_ATTR, token);
+		return entry;
+	}
+
+	/**
+	 * Signs in with what the given entry holds, the way "Sign in" of the dialog does.
+	 */
+	private static Object signIn(TLObject entry) {
+		McpSignInWithTokenAction action = new McpSignInWithTokenAction(
+			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			TypedConfiguration.newConfigItem(McpSignInWithTokenAction.Config.class));
+		return action.execute(null, entry);
+	}
+
 	private static TopLogicException signInFails(Person person, String token) {
-		return refused(person, () -> McpSignInFunctions.withToken(SERVER, token));
+		return signInFails(person, SERVER, token);
+	}
+
+	/**
+	 * Signs in, which must be refused, and checks that the token is removed nevertheless.
+	 */
+	private static TopLogicException signInFails(Person person, String server, String token) {
+		TLObject entry = tokenEntry(server, token);
+		TopLogicException ex = refused(person, () -> signIn(entry));
+		assertNull("The token is removed after a refusal.", entry.tValueByName(McpSignInWithTokenAction.TOKEN_ATTR));
+		return ex;
 	}
 
 	/** Runs the given job as the given person, which must refuse it. */
@@ -422,12 +556,12 @@ public class TestMcpSignInSettings extends BasicTestCase {
 
 	/**
 	 * Creates the test suite: the sign-ins need persons and their model, and the registry runs as
-	 * the service of the application, as the script functions use it.
+	 * the service of the application, as the action and the script functions use it.
 	 */
 	public static Test suite() {
 		Test test = new TestSuite(TestMcpSignInSettings.class);
-		test = ServiceTestSetup.createSetup(test, ModelService.Module.INSTANCE, SecretStoreService.Module.INSTANCE,
-			McpSignInService.Module.INSTANCE, McpServerRegistry.Module.INSTANCE);
+		test = ServiceTestSetup.createSetup(test, TypeIndex.Module.INSTANCE, ModelService.Module.INSTANCE,
+			SecretStoreService.Module.INSTANCE, McpSignInService.Module.INSTANCE, McpServerRegistry.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 

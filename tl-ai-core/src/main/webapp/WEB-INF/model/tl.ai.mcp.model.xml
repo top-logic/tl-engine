@@ -149,5 +149,50 @@
 				</property>
 			</attributes>
 		</class>
+		<!--
+			What a person enters in the dialog "Sign in to service" of the connected applications
+			(tl-ai-core/mcp-sign-in.view.xml): the server and the token. Only created transient, as the
+			model of the form of that dialog, and never stored. The token reaches the server only
+			through com.top_logic.ai.core.mcp.McpSignInWithTokenAction, which removes it from the
+			object after the attempt.
+		-->
+		<class name="TokenEntry">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+			<attributes>
+				<!-- The name of a server whose sign-in takes a token and at which the person is not signed in. -->
+				<property name="server"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<options>
+							<options-by-expression function="e -&gt; mcpSignInServers()"/>
+						</options>
+					</annotations>
+				</property>
+				<!-- Where the person gets a token for the chosen server. -->
+				<property name="hint"
+					type="tl.model.i18n:I18NString"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query expr="e -&gt; mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="token"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<input-control>
+							<impl class="com.top_logic.ai.core.mcp.McpTokenInputControlProvider"/>
+						</input-control>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
 	</module>
 </model>

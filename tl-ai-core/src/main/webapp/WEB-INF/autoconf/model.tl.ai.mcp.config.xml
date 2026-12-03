@@ -69,6 +69,13 @@
 							roles="McpSignInOwner"
 						/>
 					</class>
+					<!--
+						The transient model of the dialog that signs a person in with a token. It is
+						handled by the view code only and never stored, so it has no grants.
+					-->
+					<class name="tl.ai.mcp:TokenEntry"
+						internal="true"
+					/>
 				</security-config>
 			</instance>
 		</config>

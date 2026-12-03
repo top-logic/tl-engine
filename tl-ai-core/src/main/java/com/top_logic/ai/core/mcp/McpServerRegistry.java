@@ -268,6 +268,17 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
+	 * Whether a person signs in at the named server with a token, see
+	 * {@link #signInWithToken(Person, String, String)}.
+	 *
+	 * @return <code>false</code> also for a server that does not run in the context of the person.
+	 */
+	public boolean takesToken(String serverName) {
+		SignIn<?> signIn = getSignIn(serverName);
+		return signIn != null && signIn.getMethod() == McpSignInMethod.TOKEN;
+	}
+
+	/**
 	 * What a person calls the named server: the {@link SignIn.Config#getLabel() label} of its
 	 * sign-in, else its name.
 	 */
@@ -408,15 +419,14 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *         token.
 	 */
 	public TokenCheck signInWithToken(Person person, String serverName, String token) {
-		McpUserContextServer server = _userContextServers.get(serverName);
-		if (server == null || server.signIn().getMethod() != McpSignInMethod.TOKEN) {
+		if (!takesToken(serverName)) {
 			throw new IllegalArgumentException(
 				"MCP server '" + serverName + "' takes no sign-in with a token.");
 		}
 		if (token == null || token.isBlank()) {
 			return TokenCheck.REJECTED;
 		}
-		TokenCheck check = server.checkToken(token.strip());
+		TokenCheck check = _userContextServers.get(serverName).checkToken(token.strip());
 		if (check == TokenCheck.ACCEPTED) {
 			McpSignInService.getInstance().signIn(person, serverName, McpSignInMethod.TOKEN,
 				McpSignInTokens.token(token.strip()));

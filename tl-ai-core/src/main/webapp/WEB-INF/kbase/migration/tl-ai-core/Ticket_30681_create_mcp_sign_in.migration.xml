@@ -2,8 +2,9 @@
 
 <!--
 	Creates the model module tl.ai.mcp with the sign-ins of persons at MCP servers that run in the
-	context of the person (Ticket #30681). The tables McpSignIn and McpSignInSecret are new and
-	created automatically at startup. A database whose model already has these elements through the
+	context of the person (Ticket #30681), and the transient type TokenEntry of the dialog that signs
+	a person in with a token. The tables McpSignIn and McpSignInSecret are new and created
+	automatically at startup. A database whose model already has these elements through the
 	automatic model upgrade keeps them: the processors skip what already exists.
 -->
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
@@ -198,5 +199,44 @@
 		<reorder-part name="tl.ai.mcp:McpSignIn#connectionCreated"/>
 		<reorder-part name="tl.ai.mcp:McpSignIn#connectionKind"/>
 		<reorder-part name="tl.ai.mcp:McpSignIn#connectionPermissions"/>
+		<create-class name="tl.ai.mcp:TokenEntry"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		/>
+		<add-class-generalizations name="tl.ai.mcp:TokenEntry">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.ai.mcp:TokenEntry#server"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<options>
+					<options-by-expression function="e -> mcpSignInServers()"/>
+				</options>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.mcp:TokenEntry#hint"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query expr="e -> mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.mcp:TokenEntry#token"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.ai.core.mcp.McpTokenInputControlProvider"/>
+				</input-control>
+			</annotations>
+		</create-property>
 	</processors>
 </migration>

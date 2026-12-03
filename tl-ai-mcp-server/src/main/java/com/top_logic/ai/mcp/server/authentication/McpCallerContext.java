@@ -7,10 +7,12 @@ package com.top_logic.ai.mcp.server.authentication;
 
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.CredentialScope;
@@ -23,7 +25,8 @@ import com.top_logic.util.TLContextManager;
  * <p>
  * {@link McpAuthenticationFilter} resolves the account and binds it here for the duration of the
  * request; the resource, completion and tool handlers ask for it through
- * {@link #inCallerContext(ComputationEx2)} and act as it. The MCP SDK is configured with
+ * {@link #inCallerContext(ComputationEx2)} and act as it, a resource that reads objects through
+ * {@link #inRequestContext(Function)}. The MCP SDK is configured with
  * {@code immediateExecution(true)}, which keeps every handler on the servlet request thread (the
  * transport {@code .block()}s that thread while the handler runs), so a thread-bound principal is
  * the whole mechanism - no context propagation is needed.
@@ -178,35 +181,50 @@ public final class McpCallerContext {
 	}
 
 	/**
-	 * What this request may see of the model.
+	 * Runs a resource handler with the security context of this request, as a tool call of the
+	 * request runs.
 	 *
 	 * <p>
-	 * The read filter of a resource handler. Establishing the account's {@code TLContext} is
-	 * <b>not</b> enough on its own: a {@code KnowledgeBase} read is not access-right filtered by the
-	 * engine, so a resource handler that only swapped the context would still return every object it
-	 * was asked for. The filtering is this object's job, and it is the same one the model tools use.
+	 * Builds the security context once: the context that the tools of the endpoint get for this
+	 * request ({@link ToolContext#forBackgroundRun(Person, CredentialScope)}). The handler runs in the
+	 * {@link #inCallerContext(ComputationEx2) TLContext of the account}, with this context bound by
+	 * {@link RunSecurityBinding}, as {@code ToolExecutions} binds it for a tool call. So TL-Script that
+	 * the handler evaluates, for example an agent representation, a derived attribute or the script
+	 * of a resource template, reads as in a tool call of the request: {@code agentRef} and
+	 * {@code aiIndexSearch} read with the model access of the request, and a run that the script starts
+	 * with {@code aiCallTool} has the limits of the request, the tool groups of its credential
+	 * included.
 	 * </p>
 	 *
 	 * <p>
-	 * The rights are the model access of the security context that the tools of the endpoint get for
-	 * this request ({@link ToolContext#forBackgroundRun(Person, CredentialScope)}). So the
+	 * The handler gets the read filter of the same context. Establishing the account's
+	 * {@code TLContext} is <b>not</b> enough on its own: a {@code KnowledgeBase} read is not
+	 * access-right filtered by the engine, so a handler that did not filter would still return every
+	 * object it was asked for. The filter is the same one the model tools use. So the
 	 * {@link com.top_logic.ai.core.security.SecurityContextFactory} of the application decides for a
 	 * resource as for a tool, also where it makes the access of a run narrower than the rights of the
 	 * account.
 	 * </p>
 	 *
-	 * @return A filter for this request, never <code>null</code>.
+	 * @param handler
+	 *        The handler, which gets the read filter of this request.
+	 * @return The result of the handler.
 	 * @throws IllegalStateException
 	 *         If no account is bound - see {@link #requireCaller()}.
 	 * @throws RuntimeException
 	 *         If the factory refuses the request, see
 	 *         {@link com.top_logic.ai.core.security.RunSecurity#contextFor(com.top_logic.ai.core.security.RunPrincipal)}.
-	 *         A handler asks before it looks anything up, so that a refusal answers the same for
-	 *         every request.
+	 *         The context is built before the handler runs, so that a refusal answers the same for
+	 *         every request: a handler that looked up an object first could tell by its answer
+	 *         whether the object exists.
 	 */
-	public static ReadFilter readFilter() {
-		SecurityContext request = ToolContext.forBackgroundRun(requireCaller(), credential()).security();
-		return ReadFilter.forSecurity(request.modelSecurity());
+	public static <T> T inRequestContext(Function<ReadFilter, T> handler) {
+		return inCallerContext(() -> {
+			SecurityContext request = ToolContext.forBackgroundRun(requireCaller(), credential()).security();
+			try (RunSecurityBinding.Binding run = RunSecurityBinding.bind(request)) {
+				return handler.apply(ReadFilter.forSecurity(request.modelSecurity()));
+			}
+		});
 	}
 
 	/**

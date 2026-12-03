@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -34,6 +35,9 @@ import com.top_logic.ai.mcp.server.dynamic.DynamicResource;
 import com.top_logic.ai.mcp.server.dynamic.ResourceTemplateConfig;
 import com.top_logic.ai.mcp.server.resources.InstanceResource;
 import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
+import com.top_logic.ai.mcp.server.tools.ExposedTool;
+import com.top_logic.ai.mcp.server.tools.McpExposure;
+import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -92,6 +96,13 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 
 	/** The title of a ticket of Beta that a search test creates beside {@link #ALPHA_RELEASE}. */
 	private static final String BETA_RELEASE = "Beta: cut the release branch";
+
+	/** How the representation of {@link #RELATED_TICKETS} starts each reference. */
+	private static final String RELATED = "Related: ";
+
+	/** An agent representation of a ticket that refers to each related ticket with {@code agentRef}. */
+	private static final String RELATED_TICKETS =
+		"t -> $t.get(`pm:Ticket#related`).map(r -> \"" + RELATED + "\" + agentRef($r))";
 
 	/** Precondition of every case: Cara reads the ticket of Alpha herself. */
 	@Override
@@ -202,6 +213,41 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 		assertTrue("Ben's run reads it.", callAs(BEN, TICKET_TITLE_TOOL, Map.of("ticket", tidOf(ticket))).contains(title));
 	}
 
+	/**
+	 * R8: TL-Script in an MCP resource reads with the run of the request, as in a tool call of the
+	 * request: the agent representation of a ticket masks with {@code agentRef} a related ticket that
+	 * the run may not read, although the account may read it.
+	 */
+	public void testTheRepresentationInAnMcpResourceReadsWithTheRun() throws ConfigurationException {
+		TLObject beta = ticketOf(BETA);
+		TLObject alpha = ticketOf(ALPHA);
+		String alphaId = tidOf(alpha);
+		List<TLObject> related = related(beta);
+		setRelated(beta, List.of(alpha));
+		try {
+			withAgentRepresentation("pm:Ticket", RELATED_TICKETS, RELATED_TICKETS, () -> {
+				String tool = callOverMcp(CARA, GET_TOOL, Map.of("tids", List.of(tidOf(beta))));
+				assertTrue("The tool describes the ticket by its representation: " + tool, tool.contains(RELATED));
+				assertFalse("The run of Cara may not read the ticket of Alpha: " + tool, tool.contains(alphaId));
+
+				String instance = readInstance(CARA, tidOf(beta));
+				assertTrue("The resource describes the ticket by its representation: " + instance,
+					instance.contains(RELATED));
+				assertFalse("The resource masks the ticket of Alpha, as the tool does: " + instance,
+					instance.contains(alphaId));
+
+				String listing = listInstances(CARA, "pm", "Ticket");
+				assertTrue("The listing has the brief representation: " + listing, listing.contains(RELATED));
+				assertFalse("The listing masks the ticket of Alpha, as the tool does: " + listing,
+					listing.contains(alphaId));
+
+				assertTrue("The run of Ben reads it.", readInstance(BEN, tidOf(beta)).contains(alphaId));
+			});
+		} finally {
+			setRelated(beta, related);
+		}
+	}
+
 	/** Reads {@code toplogic://instance/{tid}} as the given persona, through the registered handler. */
 	private static String readInstance(String login, String tid) {
 		McpSchema.ReadResourceRequest request = McpSchema.ReadResourceRequest.builder("toplogic://instance/" + tid).build();
@@ -244,6 +290,37 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 	private static String callAs(String login, String toolName, Map<String, Object> arguments) {
 		actAs(account(login));
 		return ToolExecutions.execute(tool(toolName), arguments, ToolContext.forCurrentUser()).text();
+	}
+
+	/**
+	 * Calls the given tool as the given persona with a credential that names no tool groups, through
+	 * the MCP tool handler.
+	 */
+	private static String callOverMcp(String login, String toolName, Map<String, Object> arguments) {
+		ExposedTool entry = TypedConfiguration.newConfigItem(ExposedTool.class);
+		entry.setTool(toolName);
+		List<McpExposure.Published> published = McpExposure.resolve(List.of(entry));
+		assertEquals("The live registry publishes " + toolName, 1, published.size());
+		// What the authentication filter binds for a request: the account, also as the person of the
+		// context of the thread.
+		actAs(account(login));
+		McpSchema.CallToolResult result = McpCallerContext.withCaller(account(login),
+			() -> McpToolAdapter.adapt(published.get(0)).callHandler().apply(null,
+				McpSchema.CallToolRequest.builder(toolName).arguments(new HashMap<>(arguments)).build()));
+		return ((McpSchema.TextContent) result.content().get(0)).text();
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<TLObject> related(TLObject ticket) {
+		return new ArrayList<>((java.util.Collection<TLObject>) ticket.tValueByName("related"));
+	}
+
+	/** Sets the related tickets of the given ticket, committed. */
+	private static void setRelated(TLObject ticket, List<TLObject> related) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			ticket.tUpdateByName("related", related);
+			tx.commit();
+		}
 	}
 
 	/** A new ticket of the given title in the project of the given name, committed. */

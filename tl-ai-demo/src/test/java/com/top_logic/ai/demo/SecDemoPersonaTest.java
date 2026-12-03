@@ -33,6 +33,7 @@ import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.element.meta.MetaElementUtil;
@@ -50,6 +51,7 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.representation.AgentRepresentation;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.tools.ToolExecutions;
@@ -460,6 +462,48 @@ public abstract class SecDemoPersonaTest extends BasicTestCase {
 				}
 			}
 			tx.commit();
+		}
+	}
+
+	/**
+	 * Runs the given test while the given type has an {@code <agent-representation>} with the given
+	 * TL-Script functions, as if its model declared it.
+	 *
+	 * @param typeName
+	 *        The qualified name of the type. The fixture declares no representation for it.
+	 * @param full
+	 *        The function of {@link AgentRepresentation#getFull()}.
+	 * @param brief
+	 *        The function of {@link AgentRepresentation#getBrief()}, or <code>null</code> for none.
+	 * @param test
+	 *        The test body.
+	 */
+	protected static void withAgentRepresentation(String typeName, String full, String brief, Runnable test)
+			throws ConfigurationException {
+		TLClass type = (TLClass) TLModelUtil.findType(typeName);
+		assertNull("Precondition: the fixture declares no agent representation of '" + typeName + "'.",
+			type.getAnnotation(AgentRepresentation.class));
+		String xml = "<" + AgentRepresentation.TAG_NAME
+			+ " xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+			+ " config:interface='" + AgentRepresentation.class.getName() + "'>"
+			+ "<full><![CDATA[" + full + "]]></full>"
+			+ (brief == null ? "" : "<brief><![CDATA[" + brief + "]]></brief>")
+			+ "</" + AgentRepresentation.TAG_NAME + ">";
+		AgentRepresentation representation =
+			(AgentRepresentation) TypedConfiguration.parse(CharacterContents.newContent(xml));
+
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		try (Transaction tx = kb.beginTransaction()) {
+			type.setAnnotation(representation);
+			tx.commit();
+		}
+		try {
+			test.run();
+		} finally {
+			try (Transaction tx = kb.beginTransaction()) {
+				type.removeAnnotation(AgentRepresentation.class);
+				tx.commit();
+			}
 		}
 	}
 

@@ -15,6 +15,7 @@ import junit.framework.Test;
 import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
 import com.top_logic.ai.mcp.server.dynamic.ConfigurableResourceTemplate;
 import com.top_logic.ai.mcp.server.dynamic.ResourceTemplateConfig;
+import com.top_logic.ai.mcp.server.resources.InstanceResource;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
@@ -50,8 +51,8 @@ import io.modelcontextprotocol.spec.McpSchema;
  *
  * <p>
  * A run of an MCP client is a background run too, but its limit is the credential of the client, not
- * the allowlist: a nested call of a tool the client calls, and of the script of an MCP resource
- * template, is bounded by the tool groups of that credential.
+ * the allowlist: a nested call of a tool the client calls, and of TL-Script that an MCP resource
+ * computes, is bounded by the tool groups of that credential.
  * </p>
  */
 public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
@@ -145,6 +146,28 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 		assertFalse("The nested call must not run the agent.meta tool: " + content, content.contains(TOOL_ANSWER));
 		assertTrue("The nested call must be refused: " + content, content.contains(NESTED_REFUSAL));
 		assertTrue("The refusal must name the credential: " + content, content.contains(CREDENTIAL));
+	}
+
+	/**
+	 * TL-Script that the MCP resource of an object computes, here the agent representation of the
+	 * object, starts a nested run that the credential of the client bounds, as the script of an MCP
+	 * resource template does.
+	 */
+	public void testANestedCallOfTheInstanceResourceIsBoundedByTheCredential() throws Exception {
+		Person administrator = anyAdministrator();
+		actAs(administrator);
+		String tid = ticketOf(ALPHA).tId().asString();
+
+		withAgentRepresentation("pm:Ticket", "t -> " + NESTED_CALL, null, () -> {
+			McpSchema.ReadResourceResult result = McpCallerContext.withCaller(administrator, CHANGING,
+				() -> InstanceResource.createSpecification().readHandler()
+					.apply(null, new McpSchema.ReadResourceRequest("toplogic://instance/" + tid)));
+
+			String content = ((McpSchema.TextResourceContents) result.contents().get(0)).text();
+			assertFalse("The nested call must not run the agent.meta tool: " + content,
+				content.contains(TOOL_ANSWER));
+			assertTrue("The refusal must name the credential: " + content, content.contains(CREDENTIAL));
+		});
 	}
 
 	/**

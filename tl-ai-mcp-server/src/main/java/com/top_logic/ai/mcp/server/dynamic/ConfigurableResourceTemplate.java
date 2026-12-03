@@ -26,9 +26,6 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.ai.core.agent.RunSecurityBinding;
-import com.top_logic.ai.core.agent.SecurityContext;
-import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ReadFilter;
 
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -125,7 +122,7 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	 * Handles requests to read this resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to
+	 * Establishes the security context of the request and delegates to
 	 * {@link #readResource(McpSchema.ReadResourceRequest, ReadFilter)}.
 	 * </p>
 	 *
@@ -145,20 +142,15 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		// of a tool call of the request - the tool groups of its credential. The result is filtered
 		// with the model access of the same context, so the factory of the application is asked once
 		// and decides both.
-		return McpCallerContext.inCallerContext(() -> {
-			SecurityContext background = ToolContext.forBackgroundRun(McpCallerContext.requireCaller(),
-				McpCallerContext.credential()).security();
-			try (RunSecurityBinding.Binding run = RunSecurityBinding.bind(background)) {
-				return readResource(request, ReadFilter.forSecurity(background.modelSecurity()));
-			}
-		});
+		return McpCallerContext.inRequestContext(readFilter -> readResource(request, readFilter));
 	}
 
 	/**
 	 * Reads the resource by executing the TL-Script expression with parameters from the URI.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within the security context of the request (see
+	 * {@link #handleReadRequest}).
 	 * </p>
 	 *
 	 * @param request

@@ -105,7 +105,8 @@ public class InstanceResource {
 	 * Handles requests to read the instance resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readInstance(String, McpSchema.ReadResourceRequest)}.
+	 * Establishes the security context of the request and delegates to
+	 * {@link #readInstance(ReadFilter, String, McpSchema.ReadResourceRequest)}.
 	 * </p>
 	 *
 	 * @param exchange
@@ -126,8 +127,15 @@ public class InstanceResource {
 		}
 
 		// Read as the account this request was authenticated as, so that model access rights
-		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCallerContext.inCallerContext(() -> readInstance(tid, request));
+		// apply. The system interaction this used to open is the engine's super-user bypass. The
+		// representation of the object is TL-Script, which reads as in a tool call of the request.
+		// The context is built first, before the object is looked up: a factory that refuses this
+		// request must give the same answer for every TID, or the refusal tells which TIDs exist.
+		try {
+			return McpCallerContext.inRequestContext(readFilter -> readInstance(readFilter, tid, request));
+		} catch (RuntimeException ex) {
+			return createErrorResult(request.uri(), "Error retrieving instance: " + ex.getMessage());
+		}
 	}
 
 	/**
@@ -148,59 +156,53 @@ public class InstanceResource {
 	 * Reads instance information from the TopLogic knowledge base.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within the security context of the request (see
+	 * {@link #handleReadRequest}).
 	 * </p>
 	 *
+	 * @param readFilter The read filter of this request
 	 * @param tid The TopLogic identifier of the object to retrieve
 	 * @param request The read resource request
 	 * @return The resource content with the instance information as JSON, or an error message
 	 */
-	private static McpSchema.ReadResourceResult readInstance(String tid, McpSchema.ReadResourceRequest request) {
-		try {
-			// First, before the object is looked up: a factory that refuses this request must give
-			// the same answer for every TID, or the refusal tells which TIDs exist.
-			ReadFilter readFilter = McpCallerContext.readFilter();
+	private static McpSchema.ReadResourceResult readInstance(ReadFilter readFilter, String tid,
+			McpSchema.ReadResourceRequest request) {
+		String[] split = tid.split(":");
+		String typeName = split[0];
+		String id = split[1];
 
-			String[] split = tid.split(":");
-			String typeName = split[0];
-			String id = split[1];
+		// Convert string TID to TLID
+		TLID tlid = IdentifierUtil.fromExternalForm(id);
 
-			// Convert string TID to TLID
-			TLID tlid = IdentifierUtil.fromExternalForm(id);
+		// Get the knowledge base
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 
-			// Get the knowledge base
-			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		// Since we don't know the type, we need to search through all types
+		KnowledgeObject ko = kb.getKnowledgeObject(typeName, tlid);
 
-			// Since we don't know the type, we need to search through all types
-			KnowledgeObject ko = kb.getKnowledgeObject(typeName, tlid);
-
-			if (ko == null) {
-				return createErrorResult(request.uri(), "Object with TID '" + tid + "' not found");
-			}
-
-			// Wrap it as a TLObject
-			TLObject tlObject = WrapperFactory.getWrapper(ko);
-
-			if (!readFilter.canRead(tlObject)) {
-				// Deliberately the same answer as a TID that resolves to nothing. Saying "you may
-				// not read this one" would confirm that an object with this TID exists, which is
-				// itself a disclosure - the same rule ReadFilter follows for a collection, where an
-				// unreadable element is omitted rather than replaced by a placeholder.
-				return createErrorResult(request.uri(), "Object with TID '" + tid + "' not found");
-			}
-
-			// Build JSON response with the attributes this request may read
-			String json = buildInstanceJson(readFilter, tlObject, tid);
-
-			McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), json)
-				.mimeType(MIME_TYPE)
-				.build();
-
-			return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
-
-		} catch (Exception ex) {
-			return createErrorResult(request.uri(), "Error retrieving instance: " + ex.getMessage());
+		if (ko == null) {
+			return createErrorResult(request.uri(), "Object with TID '" + tid + "' not found");
 		}
+
+		// Wrap it as a TLObject
+		TLObject tlObject = WrapperFactory.getWrapper(ko);
+
+		if (!readFilter.canRead(tlObject)) {
+			// Deliberately the same answer as a TID that resolves to nothing. Saying "you may
+			// not read this one" would confirm that an object with this TID exists, which is
+			// itself a disclosure - the same rule ReadFilter follows for a collection, where an
+			// unreadable element is omitted rather than replaced by a placeholder.
+			return createErrorResult(request.uri(), "Object with TID '" + tid + "' not found");
+		}
+
+		// Build JSON response with the attributes this request may read
+		String json = buildInstanceJson(readFilter, tlObject, tid);
+
+		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), json)
+			.mimeType(MIME_TYPE)
+			.build();
+
+		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
 	}
 
 	/**

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The sign-in of each person at an MCP server, with a personal access token (developer article
+	ai/mcp-sign-in). Enable it in metaConf.txt together with mcp-sign-in-demo.xml.
+
+	The server "events-token" is the MCP endpoint /mcp of this demo itself, so the demo needs no
+	second application: start it with tl_mcp_server_enabled=true. The agent "Veranstaltungen über MCP
+	(Token)" reaches the data only through this server. Each person signs in with a token of their
+	own, so the server answers with the rights of that person: root sees the invoices, an account
+	outside the group accounting sees none.
+
+	A person creates the token in Settings - Connected applications - New token (user menu), with the
+	preselected groups "Read the model" and "Read data", and pastes it into the card the chat shows
+	at the first call of the agent. Settings - Connected applications lists the sign-in and removes it.
+
+	The address of the server is the public address tl_host of the application, else
+	http://localhost:8080 (alias %MCP_SIGN_IN_DEMO_APP% in mcp-sign-in-demo.xml).
+-->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
+			<instance>
+				<servers>
+					<server name="events-token">
+						<transport class="com.top_logic.ai.core.mcp.HttpMcpTransport"
+							url="%MCP_SIGN_IN_DEMO_APP%/mcp"
+						>
+							<sign-in class="com.top_logic.ai.core.mcp.TokenSignIn"
+								description="The events, sessions, venues, contacts and invoices of this demo application, read with the rights of the signed-in person."
+							>
+								<label>
+									<en>Events (token)</en>
+									<de>Veranstaltungen (Token)</de>
+								</label>
+								<hint>
+									<en>Create a token in Settings › Connected applications › New token (user menu). The preselected groups "Read the model" and "Read data" are enough.</en>
+									<de>Ein Token unter Einstellungen › Verbundene Anwendungen › Neues Token (Benutzermenü) anlegen. Die vorausgewählten Gruppen „Modell lesen“ und „Daten lesen“ genügen.</de>
+								</hint>
+							</sign-in>
+						</transport>
+					</server>
+				</servers>
+			</instance>
+		</config>
+
+		<!--
+			The tools of the server, also those it lists only after a person signed in, belong to the
+			group "Read data", which the baseline of tl-ai-demo.conf.config.xml grants every account.
+			mcp-sign-in-oauth-demo.config.xml names its server here as well.
+		-->
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<tool-groups>
+					<group name="data.read"
+						servers="events-token"
+					/>
+				</tool-groups>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance>
+				<agents>
+					<agent name="EventsByToken"
+						description="Answers questions about the events and invoices of this application through its MCP server, with the rights of the person in the chat."
+					>
+						<display-name>
+							<en>Events over MCP (token)</en>
+							<de>Veranstaltungen über MCP (Token)</de>
+						</display-name>
+						<summary>
+							<en>Answers through the MCP server of this application, with a token of the person.</en>
+							<de>Antwortet über den MCP-Server dieser Anwendung, mit einem Token der Person.</de>
+						</summary>
+						<system-prompt><![CDATA[You answer questions about the events, sessions, venues, contacts and invoices of this application. You reach the data only through the tools of the MCP server events-token. They act with the rights of the person in the chat, so another person may see more or less.
+
+- Call outline_model or search_model to find the qualified names, then answer with ONE query expression, e.g. all(`demo.events:Invoice`).size() for the number of invoices.
+- A query that finds nothing means that the person sees no such objects. Say so; never claim that none exist and never guess.
+- Answer in the language of the question and name the objects you found.]]></system-prompt>
+						<mcp-servers>
+							<mcp-server name="events-token"/>
+						</mcp-servers>
+					</agent>
+				</agents>
+			</instance>
+		</config>
+	</services>
+</application>

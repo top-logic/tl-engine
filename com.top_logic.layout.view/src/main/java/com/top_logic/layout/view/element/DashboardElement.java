@@ -100,7 +100,8 @@ import com.top_logic.util.TLContext;
  * instead, e.g. at the displayed object for all users; the
  * {@link Config#getArrangementAccess() arrangement access} decides who may change it, and a user
  * who may not is offered no editing of the layout. When an {@link Config#getInputs() input}
- * changes, the dashboard reads its arrangement anew.
+ * changes, or an object in the inputs is changed in any session, the dashboard reads its
+ * arrangement anew.
  * </p>
  *
  * <p>
@@ -263,7 +264,15 @@ public class DashboardElement implements UIElement {
 		 * Stored ids without a tile are skipped; tiles without a stored position follow the stored
 		 * ones, in the order of their declaration. A tile that is mentioned in neither list has its
 		 * default visibility. So an arrangement can be kept at the displayed object, the same for
-		 * every user. The dashboard reads it again when an input changes.
+		 * every user.
+		 * </p>
+		 *
+		 * <p>
+		 * The dashboard reads the arrangement again when an input changes, and when an object in
+		 * the inputs is changed, in this session or in another one; it shows the arrangement read
+		 * if it differs from the displayed one. Only the objects in the inputs are observed: an
+		 * application keeping the arrangement at an object other than the displayed one gives that
+		 * object as a further input, e.g. through a derived channel yielding it.
 		 * </p>
 		 *
 		 * <p>

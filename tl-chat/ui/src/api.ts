@@ -638,6 +638,12 @@ export const CMD_RESPOND = 'respond'
 /** Command that signs in at a service with a token. Must match `ChatControl#CMD_SIGN_IN`. */
 export const CMD_SIGN_IN = 'signIn'
 
+/**
+ * Command that starts a sign-in at the page of a service (OAuth). Must match
+ * `ChatControl#CMD_START_SIGN_IN`.
+ */
+export const CMD_START_SIGN_IN = 'startSignIn'
+
 /** Command that switches auto-approve. Must match `ChatControl#CMD_SET_APPROVAL_MODE`. */
 export const CMD_SET_APPROVAL_MODE = 'setApprovalMode'
 
@@ -808,6 +814,43 @@ export async function signIn(command: ChatCommand, requestId: string, token: str
       return 'gone'
     default:
       throw new Error('sign-in failed')
+  }
+}
+
+/** Reply field: the address of the page of a service. Must match `SignInStartReply#url`. */
+export const FIELD_URL = 'url'
+
+/**
+ * How the start of a sign-in at the page of a service ended: `started` with the address of that
+ * page, `failed` with the sentence that says why (empty when the server gave none), and `gone` when
+ * no run waits for the sign-in any more.
+ */
+export type SignInStart = { kind: 'started'; url: string } | { kind: 'failed'; reason: string } | { kind: 'gone' }
+
+/**
+ * Starts the sign-in at the page of the service a waiting run asked for.
+ *
+ * The address holds the state of the login, which only this window gets: the caller opens it and
+ * keeps it nowhere else, not in the store and not in the page. The run goes on once the service
+ * sent the browser back; the server then answers the card (`interaction_resolved`).
+ *
+ * @throws when the command did not reach the server.
+ */
+export async function startSignIn(command: ChatCommand, requestId: string): Promise<SignInStart> {
+  const reply = await command(CMD_START_SIGN_IN, { [ARG_REQUEST_ID]: requestId })
+  const text = (key: string) => (typeof reply?.[key] === 'string' ? (reply[key] as string) : '')
+  switch (statusOf(reply)) {
+    case STATUS_OK: {
+      const url = text(FIELD_URL)
+      if (!url) throw new Error('sign-in page missing')
+      return { kind: 'started', url }
+    }
+    case STATUS_ERROR:
+      return { kind: 'failed', reason: text(FIELD_REASON) }
+    case STATUS_IGNORED:
+      return { kind: 'gone' }
+    default:
+      throw new Error('sign-in start failed')
   }
 }
 

@@ -40,6 +40,7 @@ import {
   setApprovalMode,
   signIn,
   startPromptImprovement,
+  startSignIn,
   STATE_DRAFT_ATTACHMENTS,
   readRunState,
   readRunWaiting,
@@ -54,6 +55,7 @@ import {
   type SendRequest,
   type SessionDetail,
   type SignInOutcome,
+  type SignInStart,
   type TurnAnswer,
   type TurnSettings,
 } from './api'
@@ -637,6 +639,13 @@ export interface ChatActions {
    * @throws when the command did not reach the server.
    */
   signIn(requestId: string, token: string): Promise<SignInOutcome>
+  /**
+   * Starts the sign-in at the page of the service a waiting run asked for, and answers the address
+   * of that page. The store keeps the address nowhere.
+   *
+   * @throws when the command did not reach the server.
+   */
+  startSignIn(requestId: string): Promise<SignInStart>
   /**
    * Improves the draft with the conversation's prompt improver: starts the improvement and settles
    * with its result, which the server sends on the stream when the model is done.
@@ -2450,6 +2459,8 @@ export class ChatStore {
       respond: (answer: InteractionAnswer) => respond(this.command, answer),
 
       signIn: (requestId: string, token: string) => signIn(this.command, requestId, token),
+
+      startSignIn: (requestId: string) => startSignIn(this.command, requestId),
 
       improvePrompt: (draft: string, requestId: string) =>
         new Promise<PromptImproved>((resolve, reject) => {

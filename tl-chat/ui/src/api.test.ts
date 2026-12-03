@@ -5,12 +5,16 @@ import {
   ARG_REQUEST_ID,
   ARG_TOKEN,
   CMD_SIGN_IN,
+  CMD_START_SIGN_IN,
   dataKey,
   DATA_SESSION,
   DATA_SUBAGENT,
+  FIELD_REASON,
   FIELD_STATUS,
+  FIELD_URL,
   readRunState,
   signIn,
+  startSignIn,
   STATUS_ERROR,
   STATUS_IGNORED,
   STATUS_OK,
@@ -233,6 +237,43 @@ describe('signing in at a service', () => {
 
   it('fails when the command did not reach the server', async () => {
     await expect(signIn(server(undefined), 'r', 't')).rejects.toThrow()
+  })
+})
+
+/**
+ * Starting a sign-in at the page of a service (OAuth). The server names the service from the waiting
+ * request and answers the address of the page.
+ */
+describe('starting a sign-in at the page of a service', () => {
+  function server(reply: Record<string, unknown> | undefined, calls: { name: string; args?: Record<string, unknown> }[] = []) {
+    return async (name: string, args?: Record<string, unknown>): Promise<CommandResponse | undefined> => {
+      calls.push({ name, args })
+      return reply === undefined ? undefined : { success: true, ...reply }
+    }
+  }
+
+  it('sends only the request', async () => {
+    const calls: { name: string; args?: Record<string, unknown> }[] = []
+
+    await startSignIn(server({ [FIELD_STATUS]: STATUS_OK, [FIELD_URL]: 'https://git.example.org/authorize' }, calls), 'interaction-8')
+
+    expect(calls).toEqual([{ name: CMD_START_SIGN_IN, args: { [ARG_REQUEST_ID]: 'interaction-8' } }])
+  })
+
+  it('answers the page, the reason of a failure, or that nobody waits', async () => {
+    await expect(
+      startSignIn(server({ [FIELD_STATUS]: STATUS_OK, [FIELD_URL]: 'https://git.example.org/authorize?state=s' }), 'r'),
+    ).resolves.toEqual({ kind: 'started', url: 'https://git.example.org/authorize?state=s' })
+    await expect(
+      startSignIn(server({ [FIELD_STATUS]: STATUS_ERROR, [FIELD_REASON]: 'Der Dienst ist nicht erreichbar.' }), 'r'),
+    ).resolves.toEqual({ kind: 'failed', reason: 'Der Dienst ist nicht erreichbar.' })
+    await expect(startSignIn(server({ [FIELD_STATUS]: STATUS_IGNORED }), 'r')).resolves.toEqual({ kind: 'gone' })
+  })
+
+  it('fails when the command did not reach the server or named no page', async () => {
+    await expect(startSignIn(server(undefined), 'r')).rejects.toThrow()
+    await expect(startSignIn(server({ [FIELD_STATUS]: STATUS_OK }), 'r')).rejects.toThrow()
+    await expect(startSignIn(server({ [FIELD_STATUS]: 'forbidden' }), 'r')).rejects.toThrow()
   })
 })
 

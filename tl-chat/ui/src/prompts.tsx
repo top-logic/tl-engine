@@ -1,9 +1,10 @@
 import { React, isCompositionKey } from 'tl-react-bridge'
-import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome } from './api'
+import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
 import type { ChatAction } from './reducer'
 import { ToolId } from './tool-id'
 import {
+  SIGN_IN_METHOD_OAUTH,
   SIGN_IN_METHOD_TOKEN,
   type ApprovalOutcome,
   type ApprovalRequest,
@@ -23,6 +24,7 @@ export function PromptStack({
   questions,
   onRespond,
   onSignIn,
+  onStartSignIn,
   labels,
   dispatch,
 }: {
@@ -32,6 +34,8 @@ export function PromptStack({
   onRespond: (answer: InteractionAnswer) => Promise<void>
   /** Signs in for a sign-in card with the token entered; throws when the command did not reach the server. */
   onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
+  onStartSignIn: (requestId: string) => Promise<SignInStart>
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
@@ -49,6 +53,7 @@ export function PromptStack({
             signIn={item.signIn}
             onRespond={onRespond}
             onSignIn={onSignIn}
+            onStartSignIn={onStartSignIn}
             labels={labels}
             dispatch={dispatch}
           />
@@ -516,15 +521,18 @@ function QuestionCard({
 /**
  * Asks the user to sign in at a service an agent wants to use for them.
  *
- * The run waits until the service has accepted a token. The token goes from the dialog to the
- * server in one command and nowhere else - not into the store, the transcript or an answer - and
- * the server answers the card once the token works. Cancelling answers the card like a question.
+ * The run waits until the service has accepted the sign-in. With a token, the token goes from the
+ * dialog to the server in one command and nowhere else - not into the store, the transcript or an
+ * answer - and the server answers the card once the token works. With OAuth, the page of the service
+ * opens in a window of its own; the service sends that window back to the server, which answers the
+ * card (`interaction_resolved`). Cancelling answers the card like a question.
  */
 function SignInCard({
   item,
   signIn,
   onRespond,
   onSignIn,
+  onStartSignIn,
   labels,
   dispatch,
 }: {
@@ -532,15 +540,60 @@ function SignInCard({
   signIn: SignInPrompt
   onRespond: (answer: InteractionAnswer) => Promise<void>
   onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  onStartSignIn: (requestId: string) => Promise<SignInStart>
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
   const [entering, setEntering] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const resolve = () => dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
   const cancel = async () => {
     setEntering(false)
     await onRespond({ requestId: item.requestId, response: SIGN_IN_CANCELLED })
     resolve()
+  }
+
+  /**
+   * Opens the page of the service in a window of its own.
+   *
+   * A browser opens a window only in answer to the user's click, and the address comes from the
+   * server later. So the window is opened blank inside the click and gets the address once the
+   * server answered. The address holds the state of the login: it goes into that window only, not
+   * into this page.
+   */
+  const openServicePage = async () => {
+    if (starting) return
+    const page = window.open('', '_blank')
+    if (!page) {
+      setOpened(false)
+      setProblem(labels.signInPopupBlocked)
+      return
+    }
+    setStarting(true)
+    setProblem(null)
+    let start: SignInStart
+    try {
+      start = await onStartSignIn(item.requestId)
+    } catch {
+      start = { kind: 'failed', reason: '' }
+    }
+    setStarting(false)
+    if (start.kind === 'started' && isWebAddress(start.url)) {
+      // The page of the service must not reach back into this window.
+      page.opener = null
+      page.location.href = start.url
+      setOpened(true)
+      return
+    }
+    page.close()
+    if (start.kind === 'gone') {
+      resolve()
+      return
+    }
+    setOpened(false)
+    setProblem((start.kind === 'failed' && start.reason) || labels.signInStartFailed)
   }
   return (
     <>
@@ -554,12 +607,18 @@ function SignInCard({
             <button type="button" className="text-button" onClick={() => void cancel()}>
               {labels.cancel}
             </button>
-            {/*
-             * One button per way of signing in. A token is the only way so far; a sign-in in the
-             * browser at the service itself adds its button here, for its own method.
-             */}
+            {/* One button per way of signing in; a card for a way this page does not know offers none. */}
             {signIn.method === SIGN_IN_METHOD_TOKEN ? (
               <button type="button" className="prompt-continue" onClick={() => setEntering(true)}>
+                {labels.signInAction}
+              </button>
+            ) : signIn.method === SIGN_IN_METHOD_OAUTH ? (
+              <button
+                type="button"
+                className="prompt-continue"
+                disabled={starting}
+                onClick={() => void openServicePage()}
+              >
                 {labels.signInAction}
               </button>
             ) : null}
@@ -567,6 +626,19 @@ function SignInCard({
         }
       >
         <AskedBy asker={item.askedBy} labels={labels} />
+        {signIn.method === SIGN_IN_METHOD_OAUTH && signIn.hint ? (
+          <p className="prompt-card-body">{signIn.hint}</p>
+        ) : null}
+        {opened ? (
+          <p className="prompt-card-body" role="status">
+            {labels.signInOpened(signIn.label)}
+          </p>
+        ) : null}
+        {problem ? (
+          <p className="sign-in-problem" role="alert">
+            {problem}
+          </p>
+        ) : null}
       </OverlayCard>
       {entering ? (
         <TokenDialog
@@ -582,6 +654,19 @@ function SignInCard({
       ) : null}
     </>
   )
+}
+
+/**
+ * Whether the address is one of a web page. Only such an address is opened: another scheme, e.g.
+ * `javascript:`, would run in the blank window, which belongs to this page until it navigates.
+ */
+function isWebAddress(url: string): boolean {
+  try {
+    const { protocol } = new URL(url)
+    return protocol === 'https:' || protocol === 'http:'
+  } catch {
+    return false
+  }
 }
 
 /**

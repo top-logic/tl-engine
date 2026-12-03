@@ -39,6 +39,7 @@ function baseProps(extra: Record<string, unknown> = {}) {
     onCancelImprovePrompt: () => {},
     onRespond: async () => {},
     onSignIn: async () => 'signed_in' as const,
+    onStartSignIn: async () => ({ kind: 'gone' }) as const,
     agents: [],
     models: [],
     agent: 'assistant',

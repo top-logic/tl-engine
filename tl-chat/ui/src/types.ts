@@ -209,7 +209,7 @@ export interface SignInPrompt {
   server: string
   /** What the user calls the service. */
   label: string
-  /** How the user signs in: {@link SIGN_IN_METHOD_TOKEN}. */
+  /** How the user signs in: {@link SIGN_IN_METHOD_TOKEN} or {@link SIGN_IN_METHOD_OAUTH}. */
   method: string
   /** Where the user gets a token; empty for none. */
   hint: string
@@ -219,6 +219,9 @@ export interface SignInPrompt {
 
 /** The sign-in with a token the user enters. Must match `SignInRequest#METHOD_TOKEN`. */
 export const SIGN_IN_METHOD_TOKEN = 'token'
+
+/** The sign-in at the page of the service itself (OAuth). Must match `SignInRequest#METHOD_OAUTH`. */
+export const SIGN_IN_METHOD_OAUTH = 'oauth'
 
 export interface InteractionRequest {
   type: 'interaction_request'

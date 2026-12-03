@@ -186,6 +186,11 @@ const EN = {
   signInToken: 'Access token',
   signInRejected: 'The service did not accept this token. Please check it and try again.',
   signInFailed: 'The token could not be checked, because the service did not answer. Please try again later.',
+  signInOpened: (service: string) =>
+    `Sign in to ${service} in the new window. The agent goes on once you are signed in.`,
+  signInPopupBlocked:
+    'The browser did not open a window for the page of the service. Please allow pop-ups for this application and try again.',
+  signInStartFailed: 'The sign-in could not be started. Please try again later.',
 
   trace: 'Trace',
   toolsUsed: (count: number) => `${count} tool${count === 1 ? '' : 's'} used`,
@@ -498,6 +503,11 @@ const DE: Bundle = {
   signInToken: 'Zugangstoken',
   signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Token prüfen und erneut versuchen.',
   signInFailed: 'Das Token ließ sich nicht prüfen, weil der Dienst nicht geantwortet hat. Später erneut versuchen.',
+  signInOpened: (service: string) =>
+    `Die Anmeldung bei ${service} läuft im neuen Fenster. Danach arbeitet der Agent weiter.`,
+  signInPopupBlocked:
+    'Der Browser hat kein Fenster für die Seite des Dienstes geöffnet. Pop-ups für diese Anwendung erlauben und erneut versuchen.',
+  signInStartFailed: 'Die Anmeldung ließ sich nicht starten. Später erneut versuchen.',
 
   trace: 'Verlauf',
   toolsUsed: (count: number) => `${count} Tool${count === 1 ? '' : 's'} benutzt`,

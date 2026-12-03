@@ -314,6 +314,79 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * The parser reads the character <code>&lt;</code> before a character reference as text, and
+	 * the reference gives the letter: the text holds the start tag of a link. It is masked, also in
+	 * the value of an attribute.
+	 */
+	public void testStartTagWithReferenceAfterLessThanIsMasked() {
+		for (String start : List.of("<&#97;", "<&#65;", "<&#x61;", "<&#X41;", "<&#097;", "<&#97")) {
+			assertSpellingMasked(start, "<p>See " + start + " class=\"tlObject\" href=\"" + href(_hidden) + "\">"
+				+ HIDDEN_LABEL + "</a> for details.</p>");
+		}
+		assertSpellingMasked("attribute", "<p><span title='<&#x61; class=\"tlObject\" href=\"" + href(_hidden) + "\">"
+			+ HIDDEN_LABEL + "</a>'>See</span> for details.</p>");
+	}
+
+	/**
+	 * The parser decodes a bare <code>&amp;</code> and the reference <code>&amp;num;</code> to the
+	 * characters <code>&amp;#</code>, which read as HTML give a letter of the class: the escaped
+	 * markup is the markup of an object link. It is masked.
+	 */
+	public void testClassWithReferenceOfNumberSignIsMasked() {
+		for (String className : List.of("tl&&num;79;bject", "tl&&num;x4f;bject", "tl&&num;79bject")) {
+			assertSpellingMasked(className, escapedLinkWithClass(className));
+		}
+	}
+
+	/**
+	 * Each spelling of the start of a link that the parser decodes to <code>&lt;a</code> is masked:
+	 * named and numeric references, in upper and lower case, with and without leading zeros and
+	 * semicolon.
+	 */
+	public void testEachSpellingOfStartTagIsMasked() {
+		for (String start : List.of("&lt;a", "&LT;a", "&lta", "&LTa", "&lt;A", "&#60;a", "&#060;a", "&#60a",
+			"&#x3c;a", "&#X3C;a", "&#x003C;a", "&lt;&#97;")) {
+			assertSpellingMasked(start, "<p>See " + start + " class=\"tlObject\" href=\"" + href(_hidden) + "\">"
+				+ HIDDEN_LABEL + "</a> for details.</p>");
+		}
+	}
+
+	/**
+	 * Each spelling of the class of a link in escaped markup that, read as HTML, gives the class
+	 * {@link TLObjectLinkUtil#TL_OBJECT} is masked.
+	 */
+	public void testEachSpellingOfClassIsMasked() {
+		for (String className : List.of("TLOBJECT", "tl&#79;bject", "tl&#x4f;bject", "tl&amp;#79;bject",
+			"tl&amp#79;bject", "tl&AMP;#79;bject", "tl&AMP#79;bject", "tl&#38;#79;bject", "tl&&#35;79;bject",
+			"tl&#x26;#x4F;bject")) {
+			assertSpellingMasked(className, escapedLinkWithClass(className));
+		}
+	}
+
+	/**
+	 * Asserts that the read-only display of the given text masks the link to {@link #_hidden} that
+	 * the text holds in the given spelling.
+	 */
+	private void assertSpellingMasked(String spelling, String text) {
+		becomeUser(_reader);
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertFalse("Spelling " + spelling + ": the client receives the label: " + value, value.contains(HIDDEN_LABEL));
+		assertFalse("Spelling " + spelling + ": the client receives the identity: " + value,
+			value.contains(idArgument(_hidden)));
+	}
+
+	/**
+	 * Escaped markup of a link to {@link #_hidden} with the given class, and with a bare
+	 * <code>&amp;</code> in its destination, as a writer can type it.
+	 */
+	private String escapedLinkWithClass(String className) {
+		return "<p>See &lt;a class=\"" + className + "\" href=\"" + href(_hidden) + "\"&gt;" + HIDDEN_LABEL
+			+ "&lt;/a&gt; for details.</p>";
+	}
+
+	/**
 	 * A text that the HTML check refuses is sent as plain text: its characters, with the markup of
 	 * a link in a CDATA section, are masked as well.
 	 */

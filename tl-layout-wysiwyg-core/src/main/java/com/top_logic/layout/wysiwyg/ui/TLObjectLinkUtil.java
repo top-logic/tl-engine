@@ -81,10 +81,12 @@ public class TLObjectLinkUtil {
 	private static final String DATA_MASKED = "data-masked";
 
 	/**
-	 * Characters that can stand for the start of an element <code>a</code>, also as a character
-	 * reference of <code>&lt;</code>, see {@link #mayContainLink(String)}.
+	 * Characters that can stand for the start of an element <code>a</code>: the characters
+	 * themselves, a character reference of <code>&lt;</code>, or the character <code>&lt;</code>
+	 * before a character reference, which can stand for the letter, see
+	 * {@link #mayContainLink(String)}.
 	 */
-	private static final Pattern POSSIBLE_LINK = Pattern.compile("<[aA]|&(?:lt|LT|#0*60|#[xX]0*3[cC])");
+	private static final Pattern POSSIBLE_LINK = Pattern.compile("<[aA&]|&(?:lt|LT|#0*60|#[xX]0*3[cC])");
 
 	/** The start of a start tag of an element <code>a</code>, up to the end of its name. */
 	private static final Pattern START_TAG = Pattern.compile("<[aA](?=[\\s/>]|$)");
@@ -94,11 +96,10 @@ public class TLObjectLinkUtil {
 
 	/**
 	 * Characters without which a text holds no class {@link #TL_OBJECT}: the word in any case, a
-	 * numeric character reference, which can stand for a letter of it, or the reference
-	 * <code>&amp;amp</code> before such a reference in escaped markup, which the client gets as
-	 * <code>&amp;#</code>.
+	 * numeric character reference, which can stand for a letter of it, or the characters that give
+	 * the client <code>&amp;#</code> in escaped markup, see {@link #mayContainLink(String)}.
 	 */
-	private static final Pattern POSSIBLE_CLASS = Pattern.compile("(?i)tlobject|&#|&amp");
+	private static final Pattern POSSIBLE_CLASS = Pattern.compile("(?i)tlobject|&#|&amp|&num;");
 
 	/** Keeps the markup of each link to a discoverable object. */
 	private static final Predicate<TLObject> ALL = object -> true;
@@ -248,13 +249,19 @@ public class TLObjectLinkUtil {
 	 * <p>
 	 * The parser reads the name of an element only from the letters right after <code>&lt;</code>,
 	 * never from a character reference, so an element needs <code>&lt;a</code> or
-	 * <code>&lt;A</code>. Markup in characters needs the character <code>&lt;</code> as well: in a
-	 * comment, a script or a style it stands as itself, in a text or an attribute value it can also
-	 * be a character reference. The class of a link needs the word {@link #TL_OBJECT}, in any case,
-	 * or a numeric character reference, which can stand for a letter of it. In escaped markup, this
-	 * reference is escaped as well: <code>&amp;amp;#79;</code> in the text gives the client
-	 * <code>&amp;#79;</code>, which reads as a letter of the class. So a text without these is not
-	 * parsed.
+	 * <code>&lt;A</code>. Markup in characters is decoded twice: the parser decodes the source to
+	 * the characters, and the client reads the characters as HTML once more. The characters need
+	 * <code>&lt;a</code> as well: in a comment, a script or a style it stands as itself. In a text or
+	 * an attribute value, <code>&lt;</code> can also be a character reference, and the letter can be
+	 * a character reference after the character <code>&lt;</code>, which the parser then reads as
+	 * text. The class of a link needs the word {@link #TL_OBJECT}, in any case, or a numeric
+	 * character reference, which can stand for a letter of it. In escaped markup, the characters
+	 * <code>&amp;#</code> of this reference can come from references as well: <code>&amp;</code>
+	 * from a bare <code>&amp;</code>, from <code>&amp;amp</code> or from <code>&amp;#38;</code>,
+	 * and <code>#</code> from a bare <code>#</code>, from <code>&amp;num;</code> or from
+	 * <code>&amp;#35;</code>. So <code>&amp;amp;#79;</code> and <code>&amp;&amp;num;79;</code> in
+	 * the text give the client <code>&amp;#79;</code>, which reads as a letter of the class. No
+	 * named reference stands for a letter of the class. So a text without these is not parsed.
 	 * </p>
 	 */
 	private static boolean mayContainLink(String html) {

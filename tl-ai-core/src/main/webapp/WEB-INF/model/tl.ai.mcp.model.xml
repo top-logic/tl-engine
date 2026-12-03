@@ -175,12 +175,14 @@
 				</property>
 				<!--
 					The hint of the sign-in at the chosen server, e.g. where the person gets a token. Shown only
-					when the chosen server has one.
+					when the chosen server has one. Shown as a text of several lines, so that a long hint wraps
+					instead of being cut off at the end of one line.
 				-->
 				<property name="hint"
 					type="tl.model.i18n:I18NString"
 				>
 					<annotations>
+						<multi-line/>
 						<storage-algorithm>
 							<query expr="e -&gt; mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
 						</storage-algorithm>

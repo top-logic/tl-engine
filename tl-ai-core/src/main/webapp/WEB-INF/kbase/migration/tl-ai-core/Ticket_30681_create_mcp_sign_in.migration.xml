@@ -223,6 +223,7 @@
 			type="tl.model.i18n:I18NString"
 		>
 			<annotations>
+				<multi-line/>
 				<storage-algorithm>
 					<query expr="e -> mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
 				</storage-algorithm>

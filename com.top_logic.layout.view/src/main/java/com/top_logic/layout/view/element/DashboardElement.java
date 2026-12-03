@@ -15,6 +15,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
@@ -57,6 +58,7 @@ import com.top_logic.layout.view.command.ObservableRule;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.list.InputValues;
+import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
 import com.top_logic.layout.view.security.UnitHiding;
@@ -468,6 +470,12 @@ public class DashboardElement implements UIElement {
 		/** Ends the observation of the inputs and of the access while the dashboard is displayed. */
 		private final List<Runnable> _observations = new ArrayList<>();
 
+		/**
+		 * Observes the objects in the inputs for a change of the {@link Config#getArrangement()
+		 * arrangement} stored at them, {@code null} for a personal arrangement.
+		 */
+		private final ChannelObjectObserver _arrangementObserver;
+
 		Display(ViewContext context) {
 			_changeable = _arrangement != null ? _storeArrangement != null : !TLContext.isAnonymous();
 			_inputs = ChannelInputs.resolve(context, _config.getInputs());
@@ -502,6 +510,9 @@ public class DashboardElement implements UIElement {
 			_editable = mayStore();
 			_control.setRearrangeable(_editable);
 
+			_arrangementObserver = _arrangement == null ? null
+				: new ChannelObjectObserver(_inputs, Set.of(), this::handleObjectsChanged);
+
 			_control.addAttachListener(() -> attach(context));
 			_control.addDetachListener(this::detach);
 			_control.addCleanupAction(() -> {
@@ -523,6 +534,10 @@ public class DashboardElement implements UIElement {
 			_observations.add(inputs::dispose);
 			if (_access instanceof ObservableRule observable) {
 				_observations.add(observable.observe(this::updateEditable));
+			}
+			if (_arrangementObserver != null) {
+				_arrangementObserver.attach(context.getModelScope());
+				_observations.add(_arrangementObserver::detach);
 			}
 			if (!Arrays.equals(_inputValues, inputValues())) {
 				handleInputsChanged();
@@ -562,6 +577,24 @@ public class DashboardElement implements UIElement {
 		private void handleInputsChanged() {
 			loadArrangement();
 			tilesChanged();
+			updateEditable();
+		}
+
+		/**
+		 * An object in the inputs was changed, possibly in another session: the arrangement stored
+		 * by the application is read again and displayed where it differs from the displayed one.
+		 *
+		 * <p>
+		 * The edit mode stays open. Storing an arrangement of this display changes the objects as
+		 * well, and reads back what is displayed already.
+		 * </p>
+		 */
+		private void handleObjectsChanged() {
+			Arrangement displayed = arrangement();
+			loadArrangement();
+			if (!arrangement().equals(displayed)) {
+				tilesChanged();
+			}
 			updateEditable();
 		}
 
@@ -697,6 +730,21 @@ public class DashboardElement implements UIElement {
 			return stored != null ? stored.booleanValue() : !entry.optional();
 		}
 
+		/**
+		 * The arrangement of the current tiles: all of them in their order, and the hidden ones.
+		 */
+		private Arrangement arrangement() {
+			List<String> order = new ArrayList<>();
+			List<String> hidden = new ArrayList<>();
+			for (DashboardTiles.Entry entry : arrangedEntries()) {
+				order.add(entry.id());
+				if (!isVisible(entry)) {
+					hidden.add(entry.id());
+				}
+			}
+			return new Arrangement(order, hidden);
+		}
+
 		private void handleReorder(List<String> order) {
 			_order = new ArrayList<>(order);
 			if (_arrangement != null) {
@@ -735,15 +783,9 @@ public class DashboardElement implements UIElement {
 		 * arrangement, in a transaction.
 		 */
 		private void storeArrangement() {
-			List<String> order = new ArrayList<>();
-			List<String> hidden = new ArrayList<>();
-			for (DashboardTiles.Entry entry : arrangedEntries()) {
-				order.add(entry.id());
-				if (!isVisible(entry)) {
-					hidden.add(entry.id());
-				}
-			}
-			Object[] arguments = InputValues.alive(ChannelInputs.arguments(_inputs, order, hidden));
+			Arrangement arrangement = arrangement();
+			Object[] arguments =
+				InputValues.alive(ChannelInputs.arguments(_inputs, arrangement.order(), arrangement.hidden()));
 			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 			Transaction tx = kb.beginTransaction(I18NConstants.STORED_DASHBOARD_ARRANGEMENT);
 			try {
@@ -819,6 +861,18 @@ public class DashboardElement implements UIElement {
 			_scope.removeCommand(command);
 			command.detach();
 		}
+	}
+
+	/**
+	 * The arrangement of the tiles of a dashboard.
+	 *
+	 * @param order
+	 *        The ids of all tiles in their order.
+	 * @param hidden
+	 *        The ids of the hidden tiles, in their order.
+	 */
+	private record Arrangement(List<String> order, List<String> hidden) {
+		// Pure value.
 	}
 
 	/**

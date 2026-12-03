@@ -541,6 +541,31 @@ describe('the sign-in card', () => {
     }
   })
 
+  it('keeps the dialog open when the request ended before the token arrived', async () => {
+    const page = mount(signInRequest(), ['gone'])
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, TOKEN)
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.dialog()!.querySelector('[role="alert"]')).not.toBeNull())
+      expect(page.actions).toEqual([])
+      expect(page.field()!.value).toBe('')
+      expect(page.button('Anmelden', page.dialog()!).disabled).toBe(true)
+
+      // Nothing waits for the card any more: closing the dialog takes the card away too.
+      page.button('Schließen', page.dialog()!).click()
+
+      await eventually(() => expect(page.dialog()).toBeNull())
+      expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7' }])
+      expect(page.signIns).toHaveLength(1)
+    } finally {
+      page.unmount()
+    }
+  })
+
   it('cancels the sign-in without a token', async () => {
     const page = mount(signInRequest())
     try {

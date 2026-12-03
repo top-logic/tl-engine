@@ -674,9 +674,11 @@ function isWebAddress(url: string): boolean {
  * dialog.
  *
  * A token the service refuses keeps the dialog open with the reason, so that the user can correct
- * it. The token is kept only in the field, and only until the dialog closes: the field is not
- * controlled, so the token is neither in a state of the component nor written into the page as the
- * `value` attribute a controlled field gets.
+ * it. A request that ended before the token arrived (the wait ran out, the run stopped) keeps it
+ * open too: nothing was stored, and the dialog says where the sign-in still works, instead of
+ * closing as if it had worked. The token is kept only in the field, and only until the dialog
+ * closes: the field is not controlled, so the token is neither in a state of the component nor
+ * written into the page as the `value` attribute a controlled field gets.
  */
 function TokenDialog({
   signIn,
@@ -688,7 +690,7 @@ function TokenDialog({
   signIn: SignInPrompt
   labels: Labels
   onSubmit: (token: string) => Promise<SignInOutcome>
-  /** The card is answered: the user signed in, or no run waits for it any more. */
+  /** The card is answered: the user signed in, or closed the dialog of a request that has ended. */
   onDone: () => void
   onClose: () => void
 }) {
@@ -697,7 +699,10 @@ function TokenDialog({
   const titleId = useId()
   const [filled, setFilled] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<'rejected' | 'failed' | null>(null)
+  const [problem, setProblem] = useState<'rejected' | 'failed' | 'gone' | null>(null)
+  const ended = problem === 'gone'
+  // No run waits for a request that has ended, so closing the dialog answers its card too.
+  const close = ended ? onDone : onClose
 
   useEffect(() => {
     const el = dialog.current
@@ -729,6 +734,11 @@ function TokenDialog({
       return
     }
     if (field.current) field.current.value = ''
+    if (outcome === 'gone') {
+      setFilled(false)
+      setProblem(outcome)
+      return
+    }
     onDone()
   }
 
@@ -740,7 +750,7 @@ function TokenDialog({
       onCancel={(event) => {
         // Escape: closed by the component, not by the browser, so the state follows.
         event.preventDefault()
-        onClose()
+        close()
       }}
     >
       <form
@@ -761,6 +771,7 @@ function TokenDialog({
             autoComplete="off"
             spellCheck={false}
             ref={field}
+            disabled={ended}
             aria-invalid={problem === 'rejected'}
             onChange={(event) => setFilled(event.target.value.trim() !== '')}
             autoFocus
@@ -768,14 +779,18 @@ function TokenDialog({
         </label>
         {problem ? (
           <p className="sign-in-problem" role="alert">
-            {problem === 'rejected' ? labels.signInRejected : labels.signInFailed}
+            {problem === 'rejected'
+              ? labels.signInRejected
+              : problem === 'gone'
+                ? labels.signInGone
+                : labels.signInFailed}
           </p>
         ) : null}
         <footer className="prompt-card-footer">
-          <button type="button" className="text-button" onClick={onClose}>
-            {labels.cancel}
+          <button type="button" className="text-button" onClick={close}>
+            {ended ? labels.dismiss : labels.cancel}
           </button>
-          <button type="submit" className="prompt-continue" disabled={!filled || busy}>
+          <button type="submit" className="prompt-continue" disabled={!filled || busy || ended}>
             {labels.signInAction}
           </button>
         </footer>

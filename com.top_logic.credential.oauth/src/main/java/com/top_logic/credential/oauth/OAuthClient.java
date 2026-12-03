@@ -132,12 +132,36 @@ public class OAuthClient {
 	 *         available.
 	 */
 	public HTTPRequest newTokenRequest(AuthorizationGrant grant) {
+		return newTokenRequest(grant, getScope(), null);
+	}
+
+	/**
+	 * Creates the HTTP request to the token endpoint for the given grant, with the given scope and
+	 * resource, the configured parameters and the client authentication.
+	 *
+	 * @param grant
+	 *        The authorization grant.
+	 * @param scope
+	 *        The scope to request, <code>null</code> for none, e.g. when exchanging an
+	 *        authorization code, whose scope the authorization request fixed already.
+	 * @param resource
+	 *        The service the token is meant for (RFC 8707), <code>null</code> for none.
+	 * @return The request, ready to send.
+	 *
+	 * @throws I18NRuntimeException
+	 *         If the token endpoint cannot be determined or the client credentials are not
+	 *         available.
+	 */
+	public HTTPRequest newTokenRequest(AuthorizationGrant grant, Scope scope, URI resource) {
 		URI endpoint = _server.getTokenEndpoint();
 		com.nimbusds.oauth2.sdk.auth.ClientAuthentication authentication = createAuthentication();
 		TokenRequest.Builder builder = authentication == null
 			? new TokenRequest.Builder(endpoint, _clientId, grant)
 			: new TokenRequest.Builder(endpoint, authentication, grant);
-		builder.scope(getScope());
+		builder.scope(scope);
+		if (resource != null) {
+			builder.resource(resource);
+		}
 		for (Entry<String, String> parameter : _config.getParameters().entrySet()) {
 			builder.customParameter(parameter.getKey(), parameter.getValue());
 		}
@@ -161,6 +185,27 @@ public class OAuthClient {
 	 */
 	public IssuedToken requestToken(AuthorizationGrant grant) {
 		return _server.requestToken(newTokenRequest(grant));
+	}
+
+	/**
+	 * Requests a token for the given grant, with the given scope and resource.
+	 *
+	 * @param grant
+	 *        The authorization grant.
+	 * @param scope
+	 *        See {@link #newTokenRequest(AuthorizationGrant, Scope, URI)}.
+	 * @param resource
+	 *        See {@link #newTokenRequest(AuthorizationGrant, Scope, URI)}.
+	 * @return The issued token.
+	 *
+	 * @throws OAuthErrorException
+	 *         If the authorization server answered with an error.
+	 * @throws I18NRuntimeException
+	 *         If the server cannot be reached, its response is malformed or the client credentials
+	 *         are not available.
+	 */
+	public IssuedToken requestToken(AuthorizationGrant grant, Scope scope, URI resource) {
+		return _server.requestToken(newTokenRequest(grant, scope, resource));
 	}
 
 }

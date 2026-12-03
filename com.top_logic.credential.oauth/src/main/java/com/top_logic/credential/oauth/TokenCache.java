@@ -82,7 +82,7 @@ public class TokenCache {
 			}
 			IssuedToken token = fetch.apply(_last);
 			_last = token;
-			_current = new Entry(token, renewalTime(token));
+			_current = new Entry(token, renewalTime(token, _renewalMargin, _defaultLifetime));
 			return token;
 		}
 	}
@@ -108,10 +108,27 @@ public class TokenCache {
 		_current = null;
 	}
 
-	private long renewalTime(IssuedToken token) {
+	/**
+	 * The time when the given token is due for renewal, by the rule described at this class.
+	 *
+	 * <p>
+	 * For a holder of tokens other than this cache, e.g. one that stores the tokens of persons, so
+	 * that it renews them at the same time as this cache would.
+	 * </p>
+	 *
+	 * @param token
+	 *        The token as the authorization server issued it.
+	 * @param renewalMargin
+	 *        Time in milliseconds before the end of the lifetime when the token is renewed. At
+	 *        most half of the lifetime is used.
+	 * @param defaultLifetime
+	 *        Lifetime in milliseconds of a token without specified lifetime.
+	 * @return Time in milliseconds since the epoch.
+	 */
+	public static long renewalTime(IssuedToken token, long renewalMargin, long defaultLifetime) {
 		long expiresIn = token.getLifetime();
-		long lifetime = expiresIn > 0 ? expiresIn * 1000 : _defaultLifetime;
-		long margin = Math.min(_renewalMargin, lifetime / 2);
+		long lifetime = expiresIn > 0 ? expiresIn * 1000 : defaultLifetime;
+		long margin = Math.min(renewalMargin, lifetime / 2);
 		return token.getIssuedAt() + lifetime - margin;
 	}
 

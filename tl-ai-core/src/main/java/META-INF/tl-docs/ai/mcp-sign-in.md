@@ -197,8 +197,9 @@ the card.
 *Settings › Connected applications* lists the sign-ins of the person with the name (`label`), the sign-in
 method and the time. *Revoke* deletes the sign-in in
 the application and closes the connection of the person. The command *Sign in to service* offers the
-servers in the context of the person at which the person is not signed in, with the same dialog as
-the card.
+servers in the context of the person at which the person has no usable sign-in, in a dialog of its
+own that signs in the same way as the card: the person picks the server, then enters the token or
+opens the page of the service.
 
 ### A rejected or expired sign-in
 
@@ -241,8 +242,12 @@ service*. A person who wants such runs signs in there once beforehand.
 - No script, view, export, agent or administrator reads a token. `McpSignInService` lists and deletes
   sign-ins; no method returns a token. No TL-Script function stores a sign-in: a script runs as the
   person, also the script of an agent, which could then store a token of an account of its choice.
-  Only the dialog and the card store one, and their commands are accepted only from the browser of the
-  person.
+- Only the card in the chat and the dialog *Sign in to service* start a sign-in, and only on input
+  from the browser of the person. The card refuses its commands from anything else. In the dialog,
+  the token field takes no input from a script or an agent, and the sign-in with OAuth starts only on
+  a click that the browser sent. So an agent that operates the page can neither enter a token nor
+  start a sign-in with OAuth, which with a single sign-on at the service could complete without the
+  person noticing.
 - A token goes into no chat, transcript, log line, interaction, tool result or prompt.
 
 ## Administration

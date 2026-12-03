@@ -26,7 +26,6 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.basic.Logger.LogEntry;
-import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -58,6 +57,10 @@ public class TestMcpSignInService extends BasicTestCase {
 
 	private static final String WIKI = "wiki";
 
+	private static final McpSignInTarget GITEA_TARGET = new McpSignInTarget(GITEA, "https://git.example.com/mcp", null);
+
+	private static final McpSignInTarget WIKI_TARGET = new McpSignInTarget(WIKI, "https://wiki.example.com/mcp", null);
+
 	private final List<Person> _persons = new ArrayList<>();
 
 	private McpSignInService _service;
@@ -88,9 +91,9 @@ public class TestMcpSignInService extends BasicTestCase {
 
 	public void testTokenRoundTrip() {
 		McpSignInTokens tokens = McpSignInTokens.token(newToken());
-		McpSignInConnection signIn = _service.signIn(_anna, GITEA, McpSignInMethod.TOKEN, tokens);
+		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, tokens);
 
-		assertEquals(tokens, _service.tokens(_anna, GITEA));
+		assertEquals(tokens, _service.tokens(_anna, GITEA_TARGET));
 		assertTrue(_service.isSignedIn(_anna, GITEA));
 		assertEquals(signIn, _service.getSignIn(_anna, GITEA));
 		assertEquals(_anna, signIn.getPerson());
@@ -101,9 +104,9 @@ public class TestMcpSignInService extends BasicTestCase {
 
 	public void testOAuthRoundTrip() {
 		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), Instant.ofEpochMilli(1_800_000_000_000L));
-		_service.signIn(_anna, GITEA, McpSignInMethod.OAUTH, tokens);
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
 
-		McpSignInTokens read = _service.tokens(_anna, GITEA);
+		McpSignInTokens read = _service.tokens(_anna, GITEA_TARGET);
 		assertEquals(tokens.accessToken(), read.accessToken());
 		assertEquals(tokens.refreshToken(), read.refreshToken());
 		assertEquals(tokens.renewAt(), read.renewAt());
@@ -111,9 +114,9 @@ public class TestMcpSignInService extends BasicTestCase {
 
 	public void testOAuthWithoutRefreshAndRenewal() {
 		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), null, null);
-		_service.signIn(_anna, GITEA, McpSignInMethod.OAUTH, tokens);
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
 
-		McpSignInTokens read = _service.tokens(_anna, GITEA);
+		McpSignInTokens read = _service.tokens(_anna, GITEA_TARGET);
 		assertEquals(tokens.accessToken(), read.accessToken());
 		assertNull(read.refreshToken());
 		assertNull(read.renewAt());
@@ -124,7 +127,7 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * connections shows.
 	 */
 	public void testConnection() {
-		McpSignInConnection signIn = _service.signIn(_anna, GITEA, McpSignInMethod.OAUTH,
+		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
 			McpSignInTokens.oauth(newToken(), null, null));
 
 		assertEquals(GITEA, signIn.getConnectionName());
@@ -139,13 +142,13 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * tokens.
 	 */
 	public void testSignInAgainReplaces() {
-		McpSignInConnection first = _service.signIn(_anna, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection first = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
 		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), null);
-		McpSignInConnection second = _service.signIn(_anna, GITEA, McpSignInMethod.OAUTH, tokens);
+		McpSignInConnection second = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
 
 		assertEquals(first, second);
 		assertEquals(McpSignInMethod.OAUTH, second.getMethod());
-		assertEquals(tokens, _service.tokens(_anna, GITEA));
+		assertEquals(tokens, _service.tokens(_anna, GITEA_TARGET));
 		assertEquals(List.of(second), _service.getSignIns(_anna));
 		assertNotNull(secretRow(second));
 	}
@@ -155,34 +158,34 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * does not bring back a sign-in the person removed meanwhile.
 	 */
 	public void testReplaceTokens() {
-		McpSignInConnection signIn = _service.signIn(_anna, GITEA, McpSignInMethod.OAUTH,
+		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
 			McpSignInTokens.oauth(newToken(), newToken(), null));
 		Date createdAt = signIn.getCreatedAt();
 
 		McpSignInTokens refreshed = McpSignInTokens.oauth(newToken(), newToken(), Instant.now());
-		assertTrue(_service.replaceTokens(_anna, GITEA, refreshed));
-		assertEquals(refreshed, _service.tokens(_anna, GITEA));
+		assertTrue(_service.replaceTokens(_anna, GITEA_TARGET, refreshed));
+		assertEquals(refreshed, _service.tokens(_anna, GITEA_TARGET));
 		assertEquals(createdAt, signIn.getCreatedAt());
 		assertEquals(McpSignInMethod.OAUTH, signIn.getMethod());
 
 		assertTrue(_service.remove(_anna, GITEA));
-		assertFalse(_service.replaceTokens(_anna, GITEA, McpSignInTokens.token(newToken())));
+		assertFalse(_service.replaceTokens(_anna, GITEA_TARGET, McpSignInTokens.token(newToken())));
 		assertFalse(_service.isSignedIn(_anna, GITEA));
-		assertNull(_service.tokens(_anna, GITEA));
+		assertNull(_service.tokens(_anna, GITEA_TARGET));
 	}
 
 	public void testSignInsPerPersonAndServer() {
 		McpSignInTokens annaGitea = McpSignInTokens.token(newToken());
 		McpSignInTokens annaWiki = McpSignInTokens.token(newToken());
 		McpSignInTokens benGitea = McpSignInTokens.token(newToken());
-		_service.signIn(_anna, GITEA, McpSignInMethod.TOKEN, annaGitea);
-		_service.signIn(_anna, WIKI, McpSignInMethod.TOKEN, annaWiki);
-		_service.signIn(_ben, GITEA, McpSignInMethod.TOKEN, benGitea);
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, annaGitea);
+		_service.signIn(_anna, WIKI_TARGET, McpSignInMethod.TOKEN, annaWiki);
+		_service.signIn(_ben, GITEA_TARGET, McpSignInMethod.TOKEN, benGitea);
 
-		assertEquals(annaGitea, _service.tokens(_anna, GITEA));
-		assertEquals(annaWiki, _service.tokens(_anna, WIKI));
-		assertEquals(benGitea, _service.tokens(_ben, GITEA));
-		assertNull(_service.tokens(_ben, WIKI));
+		assertEquals(annaGitea, _service.tokens(_anna, GITEA_TARGET));
+		assertEquals(annaWiki, _service.tokens(_anna, WIKI_TARGET));
+		assertEquals(benGitea, _service.tokens(_ben, GITEA_TARGET));
+		assertNull(_service.tokens(_ben, WIKI_TARGET));
 		assertFalse(_service.isSignedIn(_ben, WIKI));
 		assertEquals(2, _service.getSignIns(_anna).size());
 		assertEquals(1, _service.getSignIns(_ben).size());
@@ -192,24 +195,24 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * A cipher text copied to the sign-in of another person at the same server does not decrypt.
 	 */
 	public void testCipherTextOfOtherPersonRejected() {
-		McpSignInConnection anna = _service.signIn(_anna, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
-		McpSignInConnection ben = _service.signIn(_ben, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection anna = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection ben = _service.signIn(_ben, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
 
 		writeCipherText(ben, cipherText(anna));
 
-		assertNotAuthentic(_ben, GITEA);
+		assertNotAuthentic(_ben, GITEA_TARGET);
 	}
 
 	/**
 	 * A cipher text copied to the sign-in of the same person at another server does not decrypt.
 	 */
 	public void testCipherTextOfOtherServerRejected() {
-		McpSignInConnection gitea = _service.signIn(_anna, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
-		McpSignInConnection wiki = _service.signIn(_anna, WIKI, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection gitea = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection wiki = _service.signIn(_anna, WIKI_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
 
 		writeCipherText(wiki, cipherText(gitea));
 
-		assertNotAuthentic(_anna, WIKI);
+		assertNotAuthentic(_anna, WIKI_TARGET);
 	}
 
 	/**
@@ -217,16 +220,58 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * the secrets in the database, does not decrypt, even if its plain text is valid tokens.
 	 */
 	public void testCipherTextOfOtherPurposeRejected() {
-		McpSignInConnection signIn = _service.signIn(_anna, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
 		byte[] otherUse = EncryptionKeySecret.encryption(KEY_SECRET).encrypt(McpSignInTokens.token(newToken()).encode());
 
 		writeCipherText(signIn, Base64.getEncoder().encodeToString(otherUse));
 
-		assertNotAuthentic(_anna, GITEA);
+		assertNotAuthentic(_anna, GITEA_TARGET);
+	}
+
+	/**
+	 * Tokens decrypt only for the address and the issuer they were stored for: when an
+	 * administrator changes the address of a server, its tokens never go to the new address.
+	 */
+	public void testTokensDecryptOnlyForTheirAddressAndIssuer() {
+		McpSignInTarget target = new McpSignInTarget(GITEA, GITEA_TARGET.resource(), "https://git.example.com/");
+		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), null);
+		_service.signIn(_anna, target, McpSignInMethod.OAUTH, tokens);
+
+		assertNotAuthentic(_anna, new McpSignInTarget(GITEA, "https://other.example.com/mcp", target.issuer()));
+		assertNotAuthentic(_anna, new McpSignInTarget(GITEA, target.resource(), "https://other.example.com/"));
+		assertNotAuthentic(_anna, new McpSignInTarget(GITEA, target.resource(), null));
+		assertEquals(tokens, _service.tokens(_anna, target));
+	}
+
+	/**
+	 * A key that is missing or holds no key is no reason to doubt the stored tokens: the error says
+	 * that the key is not available, and the tokens decrypt again once it is back.
+	 */
+	public void testUnavailableKeyIsNotARejection() {
+		McpSignInTokens tokens = McpSignInTokens.token(newToken());
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, tokens);
+		String key = System.getProperty(KEY_SECRET);
+
+		for (String unavailable : new String[] { null, "not a key" }) {
+			if (unavailable == null) {
+				System.clearProperty(KEY_SECRET);
+			} else {
+				System.setProperty(KEY_SECRET, unavailable);
+			}
+			try {
+				_service.tokens(_anna, GITEA_TARGET);
+				fail("Tokens decrypted without a key.");
+			} catch (McpSignInService.KeyUnavailableException ex) {
+				// The key is not available.
+			}
+		}
+
+		System.setProperty(KEY_SECRET, key);
+		assertEquals(tokens, _service.tokens(_anna, GITEA_TARGET));
 	}
 
 	public void testRevokeRemovesSignInAndTokens() {
-		McpSignInConnection signIn = _service.signIn(_anna, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
 		KnowledgeItem row = secretRow(signIn);
 
 		signIn.revoke();
@@ -234,13 +279,13 @@ public class TestMcpSignInService extends BasicTestCase {
 		assertFalse(signIn.tValid());
 		assertFalse(row.isAlive());
 		assertFalse(_service.isSignedIn(_anna, GITEA));
-		assertNull(_service.tokens(_anna, GITEA));
+		assertNull(_service.tokens(_anna, GITEA_TARGET));
 		assertFalse(_service.remove(_anna, GITEA));
 	}
 
 	public void testDeletingPersonRemovesSignInAndTokens() {
 		Person carl = newPerson("carl");
-		McpSignInConnection signIn = _service.signIn(carl, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
+		McpSignInConnection signIn = _service.signIn(carl, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
 		KnowledgeItem row = secretRow(signIn);
 
 		TestPerson.deletePersonAndUser(carl);
@@ -257,7 +302,7 @@ public class TestMcpSignInService extends BasicTestCase {
 	public void testTokensNotInModel() {
 		String accessToken = newToken();
 		String refreshToken = newToken();
-		McpSignInConnection signIn = _service.signIn(_anna, GITEA, McpSignInMethod.OAUTH,
+		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
 			McpSignInTokens.oauth(accessToken, refreshToken, null));
 		String cipherText = cipherText(signIn);
 
@@ -286,14 +331,14 @@ public class TestMcpSignInService extends BasicTestCase {
 		McpSignInConnection signIn;
 		McpSignInTokens tokens;
 		try {
-			signIn = _service.signIn(_anna, GITEA, McpSignInMethod.OAUTH,
+			signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
 				McpSignInTokens.oauth(accessToken, refreshToken, Instant.now()));
-			tokens = _service.tokens(_anna, GITEA);
-			_service.replaceTokens(_anna, GITEA, McpSignInTokens.oauth(accessToken, refreshToken, null));
+			tokens = _service.tokens(_anna, GITEA_TARGET);
+			_service.replaceTokens(_anna, GITEA_TARGET, McpSignInTokens.oauth(accessToken, refreshToken, null));
 			McpSignInConnection other =
-				_service.signIn(_ben, GITEA, McpSignInMethod.TOKEN, McpSignInTokens.token(otherToken));
+				_service.signIn(_ben, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(otherToken));
 			writeCipherText(other, cipherText(signIn));
-			errorText = assertNotAuthentic(_ben, GITEA);
+			errorText = assertNotAuthentic(_ben, GITEA_TARGET);
 			_service.remove(_ben, GITEA);
 			signIn.revoke();
 		} finally {
@@ -317,15 +362,15 @@ public class TestMcpSignInService extends BasicTestCase {
 	 *
 	 * @return The text of the error and its causes.
 	 */
-	private String assertNotAuthentic(Person person, String server) {
+	private String assertNotAuthentic(Person person, McpSignInTarget target) {
 		try {
-			_service.tokens(person, server);
-		} catch (I18NRuntimeException ex) {
-			assertEquals(I18NConstants.ERROR_SIGN_IN_NOT_AUTHENTIC__SERVER_PERSON.fill(server, person.getName()),
+			_service.tokens(person, target);
+		} catch (McpSignInService.NotAuthenticException ex) {
+			assertEquals(I18NConstants.ERROR_SIGN_IN_NOT_AUTHENTIC__SERVER_PERSON.fill(target.server(), person.getName()),
 				ex.getErrorKey());
 			return stackTrace(ex);
 		}
-		throw new AssertionError("Tokens of " + person.getName() + " at " + server + " decrypted.");
+		throw new AssertionError("Tokens of " + person.getName() + " at " + target + " decrypted.");
 	}
 
 	private static void assertNoSecret(String where, String text, String... secrets) {

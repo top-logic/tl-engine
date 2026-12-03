@@ -49,9 +49,10 @@ import com.top_logic.util.model.ModelService;
  * A sign-in is a {@link McpSignInConnection}: who signed in at which server, how and when. A
  * person has at most one sign-in per server. Its tokens, {@link McpSignInTokens}, are kept in the
  * table {@link #SECRET_TABLE} outside the model, encrypted with {@link AuthenticatedEncryption}.
- * The encryption binds the cipher text to the person and the server of the sign-in: a cipher text
- * copied to the sign-in of another person or server, or into this table from another store with
- * the same key, does not decrypt.
+ * The encryption binds the cipher text to the person and the {@link McpSignInTarget target} of the
+ * sign-in: a cipher text copied to the sign-in of another person or server, or into this table from
+ * another store with the same key, does not decrypt. Nor does it decrypt once the address of the
+ * server or the issuer of its sign-in changed.
  * </p>
  *
  * <p>
@@ -199,12 +200,13 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	/**
-	 * Signs the given person in at the given server: stores the tokens, replacing an earlier
-	 * sign-in of the person there.
+	 * Signs the given person in at the given target: stores the tokens, replacing an earlier
+	 * sign-in of the person at its server.
 	 *
 	 * @return The sign-in.
 	 */
-	McpSignInConnection signIn(Person person, String server, McpSignInMethod method, McpSignInTokens tokens) {
+	McpSignInConnection signIn(Person person, McpSignInTarget target, McpSignInMethod method, McpSignInTokens tokens) {
+		String server = target.server();
 		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
 			KnowledgeBase kb = kb();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.SIGNED_IN__SERVER_PERSON.fill(server, person.getName()))) {
@@ -216,7 +218,7 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 				}
 				signIn.tUpdateByName(McpSignInConnection.METHOD_ATTR, method);
 				signIn.tUpdateByName(McpSignInConnection.CREATED_AT_ATTR, new Date());
-				writeTokens(signIn, tokens);
+				writeTokens(signIn, target, tokens);
 				tx.commit();
 				return signIn;
 			}
@@ -224,13 +226,14 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	/**
-	 * Replaces the tokens of the sign-in of the given person at the given server, e.g. after an
+	 * Replaces the tokens of the sign-in of the given person at the given target, e.g. after an
 	 * OAuth refresh. Method and time of the sign-in stay.
 	 *
 	 * @return Whether the person is signed in there. If not, e.g. because the person removed the
 	 *         sign-in meanwhile, nothing is stored.
 	 */
-	boolean replaceTokens(Person person, String server, McpSignInTokens tokens) {
+	boolean replaceTokens(Person person, McpSignInTarget target, McpSignInTokens tokens) {
+		String server = target.server();
 		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
 			KnowledgeBase kb = kb();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.REPLACED_TOKENS__SERVER_PERSON.fill(server, person.getName()))) {
@@ -238,7 +241,7 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 				if (signIn == null) {
 					return false;
 				}
-				writeTokens(signIn, tokens);
+				writeTokens(signIn, target, tokens);
 				tx.commit();
 				return true;
 			}
@@ -246,18 +249,19 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	/**
-	 * The tokens of the sign-in of the given person at the given server.
+	 * The tokens of the sign-in of the given person at the given target.
 	 *
-	 * @return The tokens, or <code>null</code> if the person is not signed in there.
+	 * @return The tokens, or <code>null</code> if the person is not signed in at its server.
 	 * @throws NotAuthenticException
-	 *         If the stored tokens do not decrypt for this person and server. The error names the
-	 *         person and the server, never a token.
+	 *         If the stored tokens do not decrypt for this person and target, e.g. because they
+	 *         were stored for another address of the server. The error names the person and the
+	 *         server, never a token.
 	 * @throws KeyUnavailableException
 	 *         If the key of the sign-ins is not available.
 	 */
-	McpSignInTokens tokens(Person person, String server) {
+	McpSignInTokens tokens(Person person, McpSignInTarget target) {
 		String cipherText = ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
-			McpSignInConnection signIn = lookup(person, server);
+			McpSignInConnection signIn = lookup(person, target.server());
 			if (signIn == null) {
 				return null;
 			}
@@ -267,7 +271,7 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 		if (cipherText == null) {
 			return null;
 		}
-		return decrypt(person, server, cipherText);
+		return decrypt(person, target, cipherText);
 	}
 
 	private McpSignInConnection lookup(Person person, String server) {
@@ -287,8 +291,8 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 		}
 	}
 
-	private void writeTokens(McpSignInConnection signIn, McpSignInTokens tokens) {
-		String cipherText = encrypt(signIn.getPerson(), signIn.getServer(), tokens);
+	private void writeTokens(McpSignInConnection signIn, McpSignInTarget target, McpSignInTokens tokens) {
+		String cipherText = encrypt(signIn.getPerson(), target, tokens);
 		KnowledgeItem row = secretRow(signIn);
 		if (row == null) {
 			kb().createKnowledgeItem(SECRET_TABLE,
@@ -303,21 +307,22 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 		return (KnowledgeItem) kb().getObjectByAttribute(SECRET_TABLE, SIGN_IN_ATTR, signIn.tHandle());
 	}
 
-	private String encrypt(Person person, String server, McpSignInTokens tokens) {
+	private String encrypt(Person person, McpSignInTarget target, McpSignInTokens tokens) {
 		byte[] plainText = tokens.encode();
 		try {
-			return Base64.getEncoder().encodeToString(encryption().encrypt(plainText, associatedData(person, server)));
+			return Base64.getEncoder().encodeToString(encryption().encrypt(plainText, associatedData(person, target)));
 		} finally {
 			Arrays.fill(plainText, (byte) 0);
 		}
 	}
 
-	private McpSignInTokens decrypt(Person person, String server, String cipherText) {
+	private McpSignInTokens decrypt(Person person, McpSignInTarget target, String cipherText) {
+		String server = target.server();
 		// Outside the catch below: a missing key says nothing about the stored tokens.
 		AuthenticatedEncryption encryption = encryption();
 		byte[] plainText;
 		try {
-			plainText = encryption.decrypt(Base64.getDecoder().decode(cipherText), associatedData(person, server));
+			plainText = encryption.decrypt(Base64.getDecoder().decode(cipherText), associatedData(person, target));
 		} catch (InvalidCipherTextException | IllegalArgumentException ex) {
 			throw notAuthentic(person, server);
 		}
@@ -331,14 +336,18 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	/**
-	 * The data each cipher text is bound to: the use of the key, the person and the server.
+	 * The data each cipher text is bound to: the use of the key, the person and the target.
 	 */
-	private static byte[] associatedData(Person person, String server) {
+	private static byte[] associatedData(Person person, McpSignInTarget target) {
 		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 		try (DataOutputStream out = new DataOutputStream(buffer)) {
 			out.writeUTF(PURPOSE);
 			out.writeUTF(person.tIdLocal().toExternalForm());
-			out.writeUTF(server);
+			out.writeUTF(target.server());
+			out.writeUTF(target.resource());
+			// Tells a missing issuer from an empty one.
+			out.writeBoolean(target.issuer() != null);
+			out.writeUTF(target.issuer() == null ? "" : target.issuer());
 		} catch (IOException ex) {
 			throw new AssertionError("Writing to memory does not fail.", ex);
 		}

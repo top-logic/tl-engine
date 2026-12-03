@@ -310,10 +310,11 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *         If the key of the sign-ins is not available: then it cannot be said.
 	 */
 	public boolean isSignedIn(Person person, String serverName) {
-		if (person == null || !_userContextServers.containsKey(serverName)) {
+		McpUserContextServer server = _userContextServers.get(serverName);
+		if (person == null || server == null) {
 			return false;
 		}
-		return SignIn.isUsable(person, serverName);
+		return SignIn.isUsable(person, server.signInTarget());
 	}
 
 	/**
@@ -455,9 +456,10 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		if (token == null || token.isBlank()) {
 			return TokenCheck.REJECTED;
 		}
-		TokenCheck check = _userContextServers.get(serverName).checkToken(token.strip());
+		McpUserContextServer server = _userContextServers.get(serverName);
+		TokenCheck check = server.checkToken(token.strip());
 		if (check == TokenCheck.ACCEPTED) {
-			McpSignInService.getInstance().signIn(person, serverName, McpSignInMethod.TOKEN,
+			McpSignInService.getInstance().signIn(person, server.signInTarget(), McpSignInMethod.TOKEN,
 				McpSignInTokens.token(token.strip()));
 			disconnect(person, serverName);
 		}
@@ -564,9 +566,10 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 				+ "' ended without a code.", McpServerRegistry.class);
 			return new OAuthCompletion(OAuthOutcome.CANCELLED, I18NConstants.OAUTH_SIGN_IN_CANCELLED__SERVICE.fill(service));
 		}
+		McpUserContextServer userContextServer = _userContextServers.get(server);
 		McpSignInTokens tokens;
 		try {
-			OAuthSignIn signIn = (OAuthSignIn) _userContextServers.get(server).signIn();
+			OAuthSignIn signIn = (OAuthSignIn) userContextServer.signIn();
 			tokens = signIn.completeLogin(pending.login(), code, issuer);
 		} catch (I18NRuntimeException ex) {
 			// The message names the server and its answer, never the code or a token.
@@ -575,7 +578,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 			return new OAuthCompletion(OAuthOutcome.FAILED,
 				I18NConstants.OAUTH_SIGN_IN_FAILED__SERVICE_REASON.fill(service, ex.getErrorKey()));
 		}
-		McpSignInService.getInstance().signIn(person, server, McpSignInMethod.OAUTH, tokens);
+		McpSignInService.getInstance().signIn(person, userContextServer.signInTarget(), McpSignInMethod.OAUTH, tokens);
 		disconnect(person, server);
 		Logger.info("Signed '" + person.getName() + "' in at MCP server '" + server + "' with OAuth.",
 			McpServerRegistry.class);

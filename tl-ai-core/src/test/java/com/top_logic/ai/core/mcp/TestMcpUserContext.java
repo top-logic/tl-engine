@@ -585,6 +585,34 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertEquals("anna", call(_anna));
 	}
 
+	/**
+	 * After the address of the server changed, the stored sign-in counts as none: no request to the
+	 * new address carries its token, the person is asked to sign in again, and the new sign-in
+	 * replaces the old one.
+	 */
+	public void testChangedAddressAsksForANewSignIn() throws Exception {
+		signIn(_anna, _annaToken);
+		String newToken = newToken();
+		synchronized (_lock) {
+			_owners.put(bearer(newToken), "anna");
+		}
+		McpServerRegistry registry = newRegistry(10, 300, url().replace("/mcp", "/moved/mcp"), SIGN_IN);
+		registry.startUp();
+		_registry = registry;
+		UserInteractionStore store = new UserInteractionStore();
+
+		assertFalse(registry.isSignedIn(_anna, SERVER));
+		ToolResult result = callAnswering(_anna, store, chat(new CancellationToken()),
+			card -> signInInWindow(registry, store, card, _anna, newToken));
+
+		assertFalse(result.text(), result.failed());
+		assertTrue(registry.isSignedIn(_anna, SERVER));
+		assertEquals("The new sign-in replaces the old one.", 1, McpSignInService.getInstance().getSignIns(_anna).size());
+		assertEquals("No request carries the token of the old address.", 0,
+			requests().stream().filter(request -> bearer(_annaToken).equals(request.authorization())).count());
+		assertEquals(1, callsWith(bearer(newToken)));
+	}
+
 	/** A server with a sign-in and credentials does not start. */
 	public void testSignInWithCredentialsIsAConfigurationError() throws Exception {
 		String credentials = "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
@@ -967,13 +995,19 @@ public class TestMcpUserContext extends BasicTestCase {
 	/** A registry with one HTTP server, the local test server, with the given transport content. */
 	private McpServerRegistry newRegistry(int maxConnections, int idleSeconds, String transportContent)
 			throws ConfigurationException {
+		return newRegistry(maxConnections, idleSeconds, url(), transportContent);
+	}
+
+	/** A registry with one HTTP server at the given address, with the given transport content. */
+	private McpServerRegistry newRegistry(int maxConnections, int idleSeconds, String url, String transportContent)
+			throws ConfigurationException {
 		String xml = "<registry xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + McpServerRegistry.Config.class.getName() + "'"
 			+ " class='" + McpServerRegistry.class.getName() + "'"
 			+ " max-user-connections='" + maxConnections + "'"
 			+ " user-connection-idle-seconds='" + idleSeconds + "'>"
 			+ "<servers><server name='" + SERVER + "'>"
-			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='" + url() + "'>"
+			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='" + url + "'>"
 			+ transportContent + "</transport>"
 			+ "</server></servers></registry>";
 		McpServerRegistry.Config<?> config =
@@ -985,8 +1019,9 @@ public class TestMcpUserContext extends BasicTestCase {
 		return "http://127.0.0.1:" + _server.getAddress().getPort() + "/mcp";
 	}
 
-	private static void signIn(Person person, String token) {
-		McpSignInService.getInstance().signIn(person, SERVER, McpSignInMethod.TOKEN, McpSignInTokens.token(token));
+	private void signIn(Person person, String token) {
+		McpSignInService.getInstance().signIn(person, new McpSignInTarget(SERVER, url(), null), McpSignInMethod.TOKEN,
+			McpSignInTokens.token(token));
 	}
 
 	private void assertNoMixups() {

@@ -91,6 +91,16 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	public abstract McpSignInMethod getMethod();
 
 	/**
+	 * The issuer of the tokens of the sign-ins made this way, <code>null</code> if the person
+	 * brings the token.
+	 *
+	 * @see McpSignInTarget#issuer()
+	 */
+	String issuer() {
+		return null;
+	}
+
+	/**
 	 * The credentials of the requests of the given person to the given server.
 	 *
 	 * <p>
@@ -107,20 +117,20 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	 *         usable sign-in at the server.
 	 */
 	CredentialProvider credentials(Person person, McpUserContextServer server) {
-		String name = server.name();
+		McpSignInTarget target = server.signInTarget();
 		return request -> request.setHeader(CredentialProvider.AUTHORIZATION,
-			CredentialProvider.BEARER + " " + storedTokens(person, name).accessToken());
+			CredentialProvider.BEARER + " " + storedTokens(person, target).accessToken());
 	}
 
 	/**
-	 * Whether the given person has a sign-in at the given server that can be decrypted.
+	 * Whether the given person has a sign-in at the given target that can be decrypted.
 	 *
 	 * @throws McpSignInService.KeyUnavailableException
 	 *         If the key of the sign-ins is not available: then it cannot be said.
 	 */
-	static boolean isUsable(Person person, String server) {
+	static boolean isUsable(Person person, McpSignInTarget target) {
 		try {
-			storedTokens(person, server);
+			storedTokens(person, target);
 			return true;
 		} catch (McpSignInRequiredException ex) {
 			return false;
@@ -128,26 +138,28 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	}
 
 	/**
-	 * The tokens of the sign-in of the given person at the given server.
+	 * The tokens of the sign-in of the given person at the given target.
 	 *
 	 * @throws McpSignInRequiredException
-	 *         If the person has no sign-in there, or one that cannot be decrypted.
+	 *         If the person has no sign-in there, or one that cannot be decrypted, e.g. because it
+	 *         was made for another address of the server.
 	 * @throws McpSignInService.KeyUnavailableException
 	 *         If the key of the sign-ins is not available. The sign-in stays: it is not the fault
 	 *         of the person, and it is usable again once the key is back.
 	 */
-	static McpSignInTokens storedTokens(Person person, String server) {
+	static McpSignInTokens storedTokens(Person person, McpSignInTarget target) {
 		McpSignInTokens tokens;
 		try {
-			tokens = McpSignInService.getInstance().tokens(person, server);
+			tokens = McpSignInService.getInstance().tokens(person, target);
 		} catch (McpSignInService.NotAuthenticException ex) {
-			// The stored sign-in does not decrypt, e.g. after a change of the key. It is of no use
-			// to the person, as a rejected one is. The message names the person and the server.
+			// The stored sign-in does not decrypt, e.g. after a change of the key or of the address
+			// of the server. It is of no use to the person, as a rejected one is. The message names
+			// the person and the server.
 			Logger.warn(ex.getMessage(), SignIn.class);
-			throw new McpSignInRequiredException(server, true);
+			throw new McpSignInRequiredException(target.server(), true);
 		}
 		if (tokens == null) {
-			throw new McpSignInRequiredException(server, false);
+			throw new McpSignInRequiredException(target.server(), false);
 		}
 		return tokens;
 	}

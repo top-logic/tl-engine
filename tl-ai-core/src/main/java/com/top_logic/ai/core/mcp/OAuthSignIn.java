@@ -131,6 +131,11 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 		return McpSignInMethod.OAUTH;
 	}
 
+	@Override
+	String issuer() {
+		return getConfig().getIssuer();
+	}
+
 	/**
 	 * Starts the sign-in of a person at the given server.
 	 *
@@ -210,7 +215,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 *         it.
 	 */
 	private String accessToken(Person person, McpUserContextServer server, String rejected) {
-		McpSignInTokens tokens = storedTokens(person, server.name());
+		McpSignInTokens tokens = storedTokens(person, server.signInTarget());
 		if (rejected == null && !isDue(tokens)) {
 			return tokens.accessToken();
 		}
@@ -283,7 +288,8 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 */
 	private String renewNow(Person person, McpUserContextServer server, String rejected) {
 		String name = server.name();
-		McpSignInTokens tokens = storedTokens(person, name);
+		McpSignInTarget target = server.signInTarget();
+		McpSignInTokens tokens = storedTokens(person, target);
 		// The rejected token counts only while it is the stored one: else another connection of the
 		// person renewed it meanwhile.
 		boolean isRejected = rejected != null && rejected.equals(tokens.accessToken());
@@ -314,7 +320,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 			throw new McpSignInRequiredException(name, true);
 		}
 		McpSignInTokens renewed = tokensOf(issued, refreshToken);
-		if (!McpSignInService.getInstance().replaceTokens(person, name, renewed)) {
+		if (!McpSignInService.getInstance().replaceTokens(person, target, renewed)) {
 			// The person removed the sign-in meanwhile.
 			throw new McpSignInRequiredException(name, false);
 		}

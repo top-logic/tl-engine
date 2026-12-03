@@ -272,7 +272,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		Issued issued = issued(0);
 		assertTrue(registry.isSignedIn(_anna, SERVER));
 		assertEquals(McpSignInMethod.OAUTH, McpSignInService.getInstance().getSignIn(_anna, SERVER).getMethod());
-		McpSignInTokens stored = McpSignInService.getInstance().tokens(_anna, SERVER);
+		McpSignInTokens stored = McpSignInService.getInstance().tokens(_anna, target());
 		assertEquals(issued.access(), stored.accessToken());
 		assertEquals(issued.refresh(), stored.refreshToken());
 		assertEquals(ANSWERED, answer);
@@ -716,9 +716,14 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	 * The renewal commits in a thread of its own, after the view of this thread was taken.
 	 * </p>
 	 */
-	private static McpSignInTokens storedTokens(Person person) throws Exception {
+	private McpSignInTokens storedTokens(Person person) throws Exception {
 		HistoryUtils.updateSessionRevision();
-		return McpSignInService.getInstance().tokens(person, SERVER);
+		return McpSignInService.getInstance().tokens(person, target());
+	}
+
+	/** What the sign-ins at the server of the test are bound to. */
+	private McpSignInTarget target() {
+		return new McpSignInTarget(SERVER, mcpUrl(), issuer());
 	}
 
 	private String metadata() {

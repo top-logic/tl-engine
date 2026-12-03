@@ -101,6 +101,14 @@ final class McpUserContextServer {
 	}
 
 	/**
+	 * What the stored sign-ins at this server are bound to: its name, its {@link #resource()
+	 * address} and the {@link SignIn#issuer() issuer} of its sign-in.
+	 */
+	McpSignInTarget signInTarget() {
+		return new McpSignInTarget(_name, resource().toString(), signIn().issuer());
+	}
+
+	/**
 	 * A new connection of the given person to this server, not yet connected. Each of its requests
 	 * carries the sign-in of the person and of nobody else.
 	 */

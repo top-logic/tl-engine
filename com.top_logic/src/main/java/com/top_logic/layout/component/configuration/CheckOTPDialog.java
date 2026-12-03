@@ -39,12 +39,6 @@ import com.top_logic.layout.toolbar.ToolBarGroup;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
 
-import dev.samstevens.totp.code.DefaultCodeGenerator;
-import dev.samstevens.totp.code.DefaultCodeVerifier;
-import dev.samstevens.totp.code.HashingAlgorithm;
-import dev.samstevens.totp.time.SystemTimeProvider;
-import dev.samstevens.totp.time.TimeProvider;
-
 /**
  * A dialog to check a one time password.
  * 
@@ -168,14 +162,7 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	}
 
 	private boolean isValidCode(String code) {
-		MFAConfig mfaConfig = ApplicationConfig.getInstance().getConfig(MFAConfig.class);
-		TimeProvider timeProvider = new SystemTimeProvider();
-		DefaultCodeGenerator codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1, mfaConfig.getDigits());
-		DefaultCodeVerifier verifier = new DefaultCodeVerifier(codeGenerator, timeProvider);
-		verifier.setTimePeriod(mfaConfig.getPeriod());
-		verifier.setAllowedTimePeriodDiscrepancy(mfaConfig.getAllowedTimePeriodDiscrepancy());
-
-		return verifier.isValidCode(_secret.decrypt(), code);
+		return TotpVerifier.getInstance().verify(_account, _secret, code);
 	}
 
 }

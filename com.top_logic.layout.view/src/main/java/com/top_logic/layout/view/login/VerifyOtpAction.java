@@ -19,6 +19,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.configuration.TotpVerifier;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
@@ -51,7 +52,7 @@ import com.top_logic.util.error.TopLogicException;
  * was changed.
  * </p>
  *
- * @implNote Verification is delegated to {@link MfaSupport#isValidCode(Password, String)}; the
+ * @implNote Verification is delegated to {@link TotpVerifier#verify(Person, Password, String)}; the
  *           secret is persisted via {@link com.top_logic.model.TLObject#tUpdateByName(String, Object)}
  *           on {@link Person#MFA_SECRET_ATTR}.
  *           The codes checked against one secret are counted by the {@link LoginFailuresModule}
@@ -117,10 +118,11 @@ public class VerifyOtpAction implements ViewAction {
 		}
 
 		String code = asString(((TLObject) input).tValueByName("code"));
+		Person checkedAccount = account;
 		// Refuses with the too-many-attempts message while the secret is backing off.
 		boolean valid = LoginFailuresModule.getInstance().attempt(LoginFailuresModule.secretKey(secret),
 			com.top_logic.layout.component.configuration.I18NConstants.CHECK_OTP_TOO_MANY_ATTEMPTS__TIMEOUT,
-			() -> MfaSupport.isValidCode(secret, code));
+			() -> TotpVerifier.getInstance().verify(checkedAccount, secret, code));
 		if (!valid) {
 			throw new TopLogicException(I18NConstants.MFA_INVALID_CODE);
 		}

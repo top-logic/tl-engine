@@ -59,9 +59,9 @@ import com.top_logic.knowledge.wrap.person.Person;
  * protects. The administrator registers the application at the service as OAuth application with
  * the redirect URI <code>&lt;address&gt;&lt;context path&gt;/mcp-sign-in/callback</code>, e.g.
  * <code>https://apps.example.com/my-app/mcp-sign-in/callback</code>. The address is the
- * configured public address {@link com.top_logic.basic.AliasManager#HOST} of the application
- * (variable <code>tl_host</code>), else scheme, host and port of the request that starts the
- * sign-in. Behind a reverse proxy that does not forward these, <code>tl_host</code> must be set.
+ * configured public address of the application (alias <code>%HOST%</code>, variable
+ * <code>tl_host</code>), else scheme, host and port of the request that starts the sign-in. Behind
+ * a reverse proxy that does not forward these, <code>tl_host</code> must be set.
  * </p>
  *
  * <pre>

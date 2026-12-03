@@ -466,11 +466,11 @@ public class TLObjectLinkUtil {
 	 * following nodes up to the next end tag <code>&lt;/a</code> in the source, or to the end of the
 	 * source where no end tag follows, is masked as well, and so is the value of each attribute of
 	 * an element in this range. The label ends at the end of the element that holds the start tag,
-	 * at the next link, as the browser ends a link where the next one starts, and at the start of
-	 * the next block element, for example a paragraph. So a start tag without its end tag does not
-	 * clear the text of the next paragraph or the label of another link, also where the start tag
-	 * stands between two paragraphs. A further start tag of a hidden link without its end tag in a
-	 * label starts its own label.
+	 * at the next link or its wrapper, as the browser ends a link where the next one starts, and at
+	 * the start of the next block element, for example a paragraph. So a start tag without its end
+	 * tag does not clear the text of the next paragraph or the label of another link, also where
+	 * the start tag stands between two paragraphs. A further start tag of a hidden link without its
+	 * end tag in a label starts its own label.
 	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)
@@ -535,11 +535,13 @@ public class TLObjectLinkUtil {
 	/**
 	 * Whether the given node, which follows the start tag of a hidden link in the document, belongs
 	 * to its label: it stands in the given scope, before the given source position, and no other
-	 * link and no block element starts before it.
+	 * link, no wrapper of a link and no block element starts before it.
 	 */
 	private static boolean inLabel(Node node, Node scope, int end) {
-		if (node instanceof Element element && (element.normalName().equals(ANCHOR) || element.hasAttr(DATA_MASKED))) {
-			// The browser ends a link where the next one starts. A placeholder stands for a link.
+		if (node instanceof Element element && (element.normalName().equals(ANCHOR) || element.hasAttr(DATA_MASKED)
+			|| element.is(SPAN + "." + TL_OBJECT_WRAPPER))) {
+			// The browser ends a link where the next one starts. A placeholder stands for a link,
+			// and the wrapper of a link with the icon of its type belongs to the link.
 			return false;
 		}
 		if (node instanceof Element element && BLOCK_ELEMENTS.contains(element.normalName())) {

@@ -447,6 +447,28 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * The label of a link whose start tag stands in a comment without an end tag ends at the
+	 * wrapper of the next link: the wrapper and the icon of the next link stay, in the display and
+	 * in the text that a save in the editor stores.
+	 */
+	public void testLabelAfterStartTagEndsAtWrapperOfNextLink() {
+		becomeUser(_reader);
+		String text = "<p>See <!--" + startTag(_hidden) + ">-->" + HIDDEN_LABEL + " <span class=\""
+			+ TLObjectLinkUtil.TL_OBJECT_WRAPPER + "\"><img src=\"/icon.svg\" alt=\"\" /> " + link(_found, FOUND_LABEL)
+			+ "</span> tail</p>";
+
+		String display = writeControl(control(field(new StructuredText(text), false)));
+		assertNoTraceOfHidden(display);
+		assertWrapperKept(display);
+		assertLinked(display, _found, FOUND_LABEL);
+
+		FormField field = field(new StructuredText(text), true);
+		StructuredTextControl editor = control(field);
+		send(editor, clientText(writeControl(editor)));
+		assertWrapperKept(storedSource(field));
+	}
+
+	/**
 	 * Asserts that the given output holds the paragraphs after the masked label in
 	 * {@link #testLabelAfterStartTagAtTopLevelEndsAtNextBlock()}.
 	 */
@@ -455,6 +477,16 @@ public class TestStructuredTextControlMasking extends TestControl {
 		assertTrue(output, output.contains("src=\"data:image/png;base64,AAAA\""));
 		assertTrue(output, output.contains("alt=\"chart\""));
 		assertTrue(output, output.contains("Conclusion"));
+	}
+
+	/**
+	 * Asserts that the given output holds the wrapper of the link after the masked label in
+	 * {@link #testLabelAfterStartTagEndsAtWrapperOfNextLink()}, with its class and its icon.
+	 */
+	private static void assertWrapperKept(String output) {
+		assertFalse(output, output.contains("class=\"" + MaskedValues.placeholder() + "\""));
+		assertTrue(output, output.contains("class=\"" + TLObjectLinkUtil.TL_OBJECT_WRAPPER + "\""));
+		assertTrue(output, output.contains("src=\"/icon.svg\""));
 	}
 
 	/**

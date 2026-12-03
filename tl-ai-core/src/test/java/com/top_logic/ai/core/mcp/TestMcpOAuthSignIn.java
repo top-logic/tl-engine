@@ -39,7 +39,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -228,7 +227,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	 */
 	public void testSignInStoresTheTokensOfTheCode() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		AtomicInteger told = new AtomicInteger();
+		List<String> told = new ArrayList<>();
 
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
 		URI page;
@@ -236,7 +235,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		OAuthCompletion completion;
 		String answer;
 		try {
-			page = registry.startOAuthSignIn(_anna, SERVER, () -> told.incrementAndGet());
+			page = registry.startOAuthSignIn(_anna, SERVER, told::add);
 			assertEquals("Nothing is exchanged before the return.", List.of(), tokenRequests());
 			assertFalse(registry.isSignedIn(_anna, SERVER));
 
@@ -258,7 +257,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		assertTrue("The state must be random.", state(page).length() >= 32);
 
 		assertEquals(OAuthOutcome.SIGNED_IN, completion.outcome());
-		assertEquals("The run is told once.", 1, told.get());
+		assertEquals("The card is answered once.", List.of(UserInteractionRequest.SIGNED_IN), told);
 		List<Map<String, String>> exchanges = tokenRequests();
 		assertEquals(1, exchanges.size());
 		Map<String, String> exchange = exchanges.get(0);
@@ -373,14 +372,19 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 			registry.completeOAuthSignIn(_anna, state(third), authorize(third), issuer(), null).outcome());
 	}
 
-	/** A person who refuses at the page of the service: nothing is exchanged or stored. */
+	/**
+	 * A person who refuses at the page of the service: nothing is exchanged or stored, and the run
+	 * is told, so that its card does not wait on.
+	 */
 	public void testRefusalAtTheServiceStoresNothing() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		URI page = registry.startOAuthSignIn(_anna, SERVER, () -> fail("Nobody signed in."));
+		List<String> told = new ArrayList<>();
+		URI page = registry.startOAuthSignIn(_anna, SERVER, told::add);
 
 		OAuthCompletion completion = registry.completeOAuthSignIn(_anna, state(page), null, null, "access_denied");
 
 		assertEquals(OAuthOutcome.CANCELLED, completion.outcome());
+		assertEquals(List.of(UserInteractionRequest.CANCELLED), told);
 		assertEquals(List.of(), tokenRequests());
 		assertFalse(registry.isSignedIn(_anna, SERVER));
 	}
@@ -392,7 +396,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	 */
 	public void testFailedStoreAfterTheExchangeIsAFailedSignIn() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		URI page = registry.startOAuthSignIn(_anna, SERVER, () -> fail("Nobody signed in."));
+		URI page = registry.startOAuthSignIn(_anna, SERVER, response -> fail("The card waits on, not " + response + "."));
 		String code = authorize(page);
 
 		String key = System.getProperty(KEY_SECRET);
@@ -418,7 +422,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	/** A code the authorization server refuses stores nothing, and the failure does not name it. */
 	public void testRefusedCodeStoresNothingAndNamesNoSecret() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		URI page = registry.startOAuthSignIn(_anna, SERVER, () -> fail("Nobody signed in."));
+		URI page = registry.startOAuthSignIn(_anna, SERVER, response -> fail("The card waits on, not " + response + "."));
 		String forged = "code-" + UUID.randomUUID();
 
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);

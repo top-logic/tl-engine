@@ -81,7 +81,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  * &lt;/transport&gt;
  * </pre>
  *
- * @see McpServerRegistry#startOAuthSignIn(Person, String, Runnable)
+ * @see McpServerRegistry#startOAuthSignIn(Person, String, java.util.function.Consumer)
  * @see McpSignInServlet
  */
 @InApp

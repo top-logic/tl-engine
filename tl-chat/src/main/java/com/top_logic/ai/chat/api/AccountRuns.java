@@ -200,8 +200,9 @@ public final class AccountRuns {
 	 * service, which the browser of the person opens in a window of its own. Once the person signed
 	 * in there, the service sends the browser back to the application, which stores the sign-in and
 	 * then answers the request: the run goes on, and the account's other windows that listed the
-	 * request are told it was answered. A run that stopped waiting meanwhile is left alone; the
-	 * sign-in stays for its next call.
+	 * request are told it was answered. A person who refuses at the service cancels the request the
+	 * same way. A failed sign-in leaves the request waiting, so that the person can try again. A run
+	 * that stopped waiting meanwhile is left alone; the sign-in stays for its next call.
 	 * </p>
 	 *
 	 * @param person
@@ -226,7 +227,7 @@ public final class AccountRuns {
 		URI page;
 		try {
 			page = McpServerRegistry.getInstance().startOAuthSignIn(person, signIn.server(),
-				() -> signedIn(person, run, requestId));
+				response -> returned(person, run, requestId, response));
 		} catch (I18NRuntimeException ex) {
 			Logger.warn("Could not start the sign-in at MCP server '" + signIn.server() + "' for request "
 				+ requestId + ": " + ex.getMessage(), AccountRuns.class);
@@ -236,17 +237,18 @@ public final class AccountRuns {
 	}
 
 	/**
-	 * Lets the run go on that waits for the given sign-in request, once the person signed in at the
-	 * page of the service.
+	 * Lets the run go on that waits for the given sign-in request, once the browser returned from
+	 * the page of the service with the sign-in stored or refused.
 	 */
-	private static void signedIn(Person person, PendingInteractionRegistry.Waiting run, String requestId) {
+	private static void returned(Person person, PendingInteractionRegistry.Waiting run, String requestId,
+			String response) {
 		if (run.store().pendingRequest(requestId) == null) {
-			Logger.info("Signed in for request " + requestId + ", which no run waits for any more.",
-				AccountRuns.class);
+			Logger.info("Returned from the sign-in for request " + requestId + " with " + response
+				+ ", but no run waits for it any more.", AccountRuns.class);
 			return;
 		}
-		run.store().resolve(requestId, UserInteractionRequest.SIGNED_IN);
-		notifyInteractionResolved(person, run.tracker(), requestId, UserInteractionRequest.SIGNED_IN);
+		run.store().resolve(requestId, response);
+		notifyInteractionResolved(person, run.tracker(), requestId, response);
 	}
 
 	/**

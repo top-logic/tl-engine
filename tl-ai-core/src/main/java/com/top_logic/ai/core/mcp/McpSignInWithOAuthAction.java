@@ -41,7 +41,7 @@ import com.top_logic.util.error.TopLogicException;
  * an agent runs without the page, fails.
  * </p>
  *
- * @see McpServerRegistry#startOAuthSignIn(Person, String, Runnable)
+ * @see McpServerRegistry#startOAuthSignIn(Person, String, java.util.function.Consumer)
  */
 @Label("Sign in to an MCP server with OAuth")
 public class McpSignInWithOAuthAction implements ViewAction {

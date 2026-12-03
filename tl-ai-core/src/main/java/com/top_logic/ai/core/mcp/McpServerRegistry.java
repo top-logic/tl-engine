@@ -15,10 +15,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
 
+import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -468,7 +470,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 
 	/**
 	 * Whether a person signs in at the named server with OAuth at the page of the service, see
-	 * {@link #startOAuthSignIn(Person, String, Runnable)}.
+	 * {@link #startOAuthSignIn(Person, String, Consumer)}.
 	 *
 	 * @return <code>false</code> also for a server that does not run in the context of the person.
 	 */
@@ -495,9 +497,12 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *        The person who signs in.
 	 * @param serverName
 	 *        The name of a server in the context of the person whose sign-in uses OAuth.
-	 * @param onSignedIn
-	 *        What happens once the person is signed in, e.g. the card in the chat is answered;
-	 *        <code>null</code> for nothing. It runs in the request of the return.
+	 * @param answer
+	 *        Answers the card in the chat when the browser returned:
+	 *        {@link UserInteractionRequest#SIGNED_IN} once the sign-in is stored,
+	 *        {@link UserInteractionRequest#CANCELLED} when the person refused at the service;
+	 *        <code>null</code> for no card. It runs in the request of the return. A failed sign-in
+	 *        does not answer the card, so that the person can try again.
 	 * @return The address of the page of the service.
 	 * @throws IllegalArgumentException
 	 *         If the server does not run in the context of the person, or its sign-in does not use
@@ -505,14 +510,14 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * @throws I18NRuntimeException
 	 *         If the metadata of the authorization server cannot be read.
 	 */
-	public URI startOAuthSignIn(Person person, String serverName, Runnable onSignedIn) {
+	public URI startOAuthSignIn(Person person, String serverName, Consumer<String> answer) {
 		McpUserContextServer server = _userContextServers.get(serverName);
 		if (server == null || !(server.signIn() instanceof OAuthSignIn signIn)) {
 			throw new IllegalArgumentException("MCP server '" + serverName + "' takes no sign-in with OAuth.");
 		}
 		URI redirect = URI.create(DiscoveryContext.current().url(McpSignInServlet.CALLBACK_PATH));
 		AuthorizationCodeLogin login = signIn.startLogin(server, redirect);
-		_oauthLogins.add(new McpOAuthLogins.Pending(person, serverName, login, onSignedIn, System.nanoTime()));
+		_oauthLogins.add(new McpOAuthLogins.Pending(person, serverName, login, answer, System.nanoTime()));
 		Logger.info("Started the OAuth sign-in of '" + person.getName() + "' at MCP server '" + serverName + "'.",
 			McpServerRegistry.class);
 		return login.getAuthorizationUri();
@@ -564,6 +569,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		if (error != null) {
 			Logger.info("The OAuth sign-in of '" + person.getName() + "' at MCP server '" + server
 				+ "' ended without a code.", McpServerRegistry.class);
+			answer(pending, UserInteractionRequest.CANCELLED);
 			return new OAuthCompletion(OAuthOutcome.CANCELLED, I18NConstants.OAUTH_SIGN_IN_CANCELLED__SERVICE.fill(service));
 		}
 		McpUserContextServer userContextServer = _userContextServers.get(server);
@@ -594,16 +600,24 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		disconnect(person, server);
 		Logger.info("Signed '" + person.getName() + "' in at MCP server '" + server + "' with OAuth.",
 			McpServerRegistry.class);
-		if (pending.onSignedIn() != null) {
-			try {
-				pending.onSignedIn().run();
-			} catch (RuntimeException ex) {
-				// The sign-in is stored: the next call of the person uses it.
-				Logger.warn("Could not tell the run that '" + person.getName() + "' signed in at MCP server '" + server
-					+ "'.", ex, McpServerRegistry.class);
-			}
-		}
+		answer(pending, UserInteractionRequest.SIGNED_IN);
 		return new OAuthCompletion(OAuthOutcome.SIGNED_IN, I18NConstants.OAUTH_SIGNED_IN__SERVICE.fill(service));
+	}
+
+	/**
+	 * Answers the card of the login, if it has one.
+	 */
+	private static void answer(McpOAuthLogins.Pending pending, String response) {
+		if (pending.answer() == null) {
+			return;
+		}
+		try {
+			pending.answer().accept(response);
+		} catch (RuntimeException ex) {
+			// What is stored stays: the next call of the person uses a stored sign-in.
+			Logger.warn("Could not answer the card of '" + pending.person().getName() + "' for the sign-in at MCP server '"
+				+ pending.server() + "' with " + response + ".", ex, McpServerRegistry.class);
+		}
 	}
 
 	/**

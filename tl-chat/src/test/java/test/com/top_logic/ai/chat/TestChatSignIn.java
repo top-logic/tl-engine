@@ -438,6 +438,25 @@ public class TestChatSignIn extends BasicTestCase {
 	}
 
 	/**
+	 * A person who refuses at the page of the service cancels the card: the run goes on without the
+	 * service at once instead of waiting until its time runs out.
+	 */
+	public void testRefusalAtThePageOfTheServiceCancelsTheCard() throws Exception {
+		UserInteractionRequest card = oauthCard();
+		Map<String, Object> reply = _windowA.command(anna, ChatControl.CMD_START_SIGN_IN, starting(card.getId()));
+		URI page = URI.create((String) reply.get(SignInStartReply.URL__PROP));
+		String state = parseForm(page.getRawQuery()).get("state");
+
+		int status = callback("http://localhost" + McpSignInServlet.CALLBACK_PATH + "?state=" + state
+			+ "&error=access_denied", anna);
+
+		assertEquals(HttpServletResponse.SC_OK, status);
+		assertEquals(UserInteractionRequest.CANCELLED, card.getFuture().get(5, TimeUnit.SECONDS));
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(anna, OAUTH_SERVER));
+		assertEquals(List.of(), _tokenRequests);
+	}
+
+	/**
 	 * A card for a token, and a card of another account, start no sign-in at the page of a
 	 * service.
 	 */

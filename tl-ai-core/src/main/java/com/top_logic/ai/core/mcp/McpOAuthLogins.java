@@ -11,6 +11,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.top_logic.credential.oauth.AuthorizationCodeLogin;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -53,13 +54,14 @@ final class McpOAuthLogins {
 	 *        The name of the MCP server.
 	 * @param login
 	 *        The login at the authorization server.
-	 * @param onSignedIn
-	 *        What happens once the person is signed in, e.g. the card in the chat is answered;
-	 *        <code>null</code> for nothing.
+	 * @param answer
+	 *        Answers the card in the chat when the browser returned, see
+	 *        {@link McpServerRegistry#startOAuthSignIn(Person, String, Consumer)};
+	 *        <code>null</code> for no card.
 	 * @param startedAt
 	 *        When the sign-in started, in the time of {@link System#nanoTime()}.
 	 */
-	record Pending(Person person, String server, AuthorizationCodeLogin login, Runnable onSignedIn,
+	record Pending(Person person, String server, AuthorizationCodeLogin login, Consumer<String> answer,
 			long startedAt) {
 
 		@Override

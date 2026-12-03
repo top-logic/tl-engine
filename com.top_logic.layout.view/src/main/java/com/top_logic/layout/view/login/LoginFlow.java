@@ -246,12 +246,44 @@ public class LoginFlow extends LazyTypedAnnotatable {
 
 	private void expire() {
 		Logger.info("Login of '" + _account.getName() + "' refused: its time has run out.", LoginFlow.class);
+		cancel();
+		throw new TopLogicException(_deadline.getExpiredMessage());
+	}
+
+	/**
+	 * Ends this flow without logging the account in: removes it from its window and closes the
+	 * dialog of its due step.
+	 *
+	 * <p>
+	 * For an action that settles the login otherwise, e.g. one that changes the account so that the
+	 * user has to log in anew. A dialog the action has opened above the dialog of the due step is
+	 * closed by the action.
+	 * </p>
+	 */
+	public void cancel() {
 		DialogHandle dialog = _dialog;
 		discard();
 		if (dialog != null) {
 			dialog.close(DialogResult.cancelled());
 		}
-		throw new TopLogicException(_deadline.getExpiredMessage());
+	}
+
+	/**
+	 * Whether the user may, while this flow is due to confirm a second factor, remove the second
+	 * factor of the account by a self-service reset instead, e.g. after losing the device the
+	 * authenticator app ran on.
+	 *
+	 * <p>
+	 * Such a reset proves the account holder with a code mailed to the account, which takes the
+	 * place of the second factor; the login is cancelled, and the user logs in again without the
+	 * removed factor. This is acceptable only where the account has proven itself with another
+	 * factor before the second one - the password of a login. By default <code>true</code>; a flow
+	 * whose first factor is the mailbox itself, e.g. the replacement of a forgotten password,
+	 * answers <code>false</code>, so that the mailbox alone never replaces both factors.
+	 * </p>
+	 */
+	public boolean allowsSecondFactorReset() {
+		return true;
 	}
 
 	private static LoginFlow stored() {

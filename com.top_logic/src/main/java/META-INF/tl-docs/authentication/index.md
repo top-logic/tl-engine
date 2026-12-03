@@ -133,7 +133,11 @@ A flow may also run steps of its own and end without a login, by overriding
 (`PasswordResetFlow`, described in the article `authentication/self-service` of
 `tl-security-selfservice-core`) confirms the second factor with `EnrolledSecondFactorStep` (`<enrolled-second-factor-step>`), a
 `SecondFactorLoginStep` that verifies a second factor set up and never sets one up, and then asks
-for the new password; its last step closes the dialog instead of logging the user in.
+for the new password; its last step closes the dialog instead of logging the user in. It answers
+`false` to `LoginFlow.allowsSecondFactorReset()`, so that its second-factor step offers no
+self-service reset of the second factor. An action that settles a login otherwise ends it with
+`LoginFlow.cancel()`, e.g. the reset of a lost authenticator app, after which the user logs in
+again.
 
 **A dialog step from configuration.** `<dialog-step>` (`DialogStep`) shows a dialog view to the
 account and needs no Java. A module adds it with a configuration fragment of its own (e.g. in

@@ -60,6 +60,22 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey EMAIL_EMPTY;
 
+	/**
+	 * @en A verification code has been sent to the e-mail address of your account. Entering it
+	 *     removes the authenticator app from your account.
+	 */
+	public static ResKey SECOND_FACTOR_RESET_CODE_SENT;
+
+	/**
+	 * @en Your authenticator app has been removed from your account. Please log in again.
+	 */
+	public static ResKey SECOND_FACTOR_RESET_SUCCESS;
+
+	/**
+	 * @en The authenticator app cannot be reset now. Please log in again.
+	 */
+	public static ResKey SECOND_FACTOR_RESET_NOT_POSSIBLE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

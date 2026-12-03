@@ -87,6 +87,15 @@ public class PasswordResetFlow extends LoginFlow {
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(resetPassword));
 	}
 
+	/**
+	 * Never: the flow begins with the mail code, so a reset of the second factor by a further mail
+	 * code would let the mailbox alone replace both the password and the second factor.
+	 */
+	@Override
+	public boolean allowsSecondFactorReset() {
+		return false;
+	}
+
 	@Override
 	protected ResKey expiredMessage() {
 		return com.top_logic.security.selfservice.I18NConstants.ERROR_PASSWORD_RESET_EXPIRED;

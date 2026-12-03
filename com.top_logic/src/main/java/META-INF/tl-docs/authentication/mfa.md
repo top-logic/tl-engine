@@ -194,7 +194,8 @@ The step comes after the credentials check, see [the login flow](doc:authenticat
 - React UI: the configured methods the account has set up, see
   [the decision](#the-decision-secondfactorstep). For the authenticator app, `otp.view.xml` with
   `<verify-otp/>` (`VerifyOtpAction`) checks the code against the secret on the dialog channel
-  `secret` and completes the login.
+  `secret` and completes the login. With `tl-layout-view-selfservice` the dialog offers "Lost your
+  authenticator app?", see the self-service article of this chapter.
 
 ## Time limit of a login
 
@@ -228,7 +229,8 @@ starts over with the password.
 | An administrator | "Reset multi-factor authentication" in the account details (`detailsForm.layout.xml`): clears `mfaSecret` | `<enable-mfa/>` (`EnableMfaAction`, "Require MFA (enroll)" in `accounts.view.xml`): clears `mfaSecret` and sets `required`, so the next login sets a new factor up - unless the account keeps another method (a passkey), with which it then confirms its login |
 
 A `required` account left without any second factor is sent into the set-up at its next login. The
-classic self-service reset is described in the self-service article of this chapter.
+self-service reset of a lost authenticator app at the login, with a code mailed to the account, is
+described in the self-service article of this chapter (both UIs, not during a password reset).
 
 `EnableMfaAction` with a `secret` attribute stores that fixed Base32 secret instead; this exists for
 tests of the code check with a known secret.
@@ -256,7 +258,7 @@ the base view; a module appends the block of its own method with
 - Write the secret with `tUpdateByName(Person.MFA_SECRET_ATTR, password)` and a `Password` value
   (`Password.fromPlainText(...)`), not its encrypted string.
 - There are no recovery codes. A user who loses the authenticator app and has no other second
-  factor needs an administrator reset or, in the classic UI, the e-mail based self-service reset.
+  factor needs an administrator reset or the e-mail based self-service reset.
   A second method set up (in the React UI, e.g. a passkey, where passkeys are second factors)
   serves as fallback.
 - The classic UI knows TOTP only: an account whose only second factor is a passkey is treated

@@ -43,8 +43,10 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * @implNote The code dialog is opened by
- *           {@link #openCodeDialog(ReactContext, MailCodeRequest, VerificationCode)}, the account
- *           dialog by {@link #openAccountDialog(ReactContext, AccountRequest)}.
+ *           {@link #openCodeDialog(ReactContext, MailCodeRequest, VerificationCode)} in place of the
+ *           top dialog or by
+ *           {@link #openCodeDialogAbove(ReactContext, MailCodeRequest, VerificationCode)} above it,
+ *           the account dialog by {@link #openAccountDialog(ReactContext, AccountRequest)}.
  */
 @InApp
 public class CheckVerificationCodeAction implements ViewAction {
@@ -121,11 +123,30 @@ public class CheckVerificationCodeAction implements ViewAction {
 	 *        The code that was mailed.
 	 */
 	public static void openCodeDialog(ReactContext context, MailCodeRequest request, VerificationCode code) {
+		SelfServiceSupport.replaceTopDialog(context, CODE_VIEW, codeDialogChannels(request, code));
+	}
+
+	/**
+	 * Opens the code dialog above the top dialog, which stays open below it, e.g. the dialog of a
+	 * login step that the user returns to when cancelling the code dialog.
+	 *
+	 * @param context
+	 *        The context of the action that has mailed the code.
+	 * @param request
+	 *        The request the code proves the address of.
+	 * @param code
+	 *        The code that was mailed.
+	 */
+	public static void openCodeDialogAbove(ReactContext context, MailCodeRequest request, VerificationCode code) {
+		SelfServiceSupport.openDialog(context, CODE_VIEW, codeDialogChannels(request, code));
+	}
+
+	private static Map<String, Object> codeDialogChannels(MailCodeRequest request, VerificationCode code) {
 		Map<String, Object> channels = new LinkedHashMap<>();
 		channels.put(LoginAction.MODEL_CHANNEL, SelfServiceSupport.newTransient(CODE_ENTRY_TYPE));
 		channels.put(MailCodeRequest.REQUEST_CHANNEL, request);
 		channels.put(MailCodeRequest.VERIFICATION_CHANNEL, code);
-		SelfServiceSupport.replaceTopDialog(context, CODE_VIEW, channels);
+		return channels;
 	}
 
 	/**

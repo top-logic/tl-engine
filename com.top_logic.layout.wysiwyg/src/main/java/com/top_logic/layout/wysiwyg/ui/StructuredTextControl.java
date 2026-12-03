@@ -962,8 +962,9 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		 * The object links of the client are checked first, before the masked object links are
 		 * taken back, so that a link of a placeholder, which comes from the stored text, is not
 		 * checked. The masked links are taken back before the check of the stored form and the
-		 * image handling, so that these see the text as it is stored. Both work on the parsed text,
-		 * so that the text is not written and parsed again in another syntax.
+		 * image handling, so that these see the text as it is stored. The check of the stored form
+		 * works on the written text; the image handling works on the parsed text, so that the text is
+		 * not written and parsed again in another syntax.
 		 * </p>
 		 */
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {

@@ -946,7 +946,7 @@ public class TestStructuredTextControlMasking extends TestControl {
 
 	/**
 	 * A link to an object the reader may not discover is not stored where it stands in a processing
-	 * instruction: the safety check refuses a text with a processing instruction.
+	 * instruction: the link check removes it, as the HTML parser reads the instruction as a comment.
 	 */
 	public void testSaveStoresNoLinkInProcessingInstruction() {
 		assertSavedWithoutLink("<p><?x > " + link(_hidden, "f") + " ?></p>");

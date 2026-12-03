@@ -261,8 +261,9 @@ service*. A person who wants such runs signs in there once beforehand.
 
 ## Administration
 
-*Administration › MCP sign-ins* lists the sign-ins of all persons (person, server, method, time) and
-removes one, as *Revoke* does for the person. It shows no token.
+*Administration › MCP sign-ins* lists the sign-ins of all persons (person, service by its `label`,
+the name of the server in the configuration, method, time) and removes one, as *Revoke* does for the
+person. It shows no token.
 
 ## Limits
 

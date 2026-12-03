@@ -2,8 +2,10 @@
 
 <!--
 	The sign-ins of all persons at the MCP servers that run in the context of the person
-	(tl.ai.mcp:McpSignIn), for an administrator: who signed in at which server, how and when. The
-	tokens are no part of the model, so no column can show one.
+	(tl.ai.mcp:McpSignIn), for an administrator: who signed in at which service, how and when. The
+	service shows by the name the persons see (connectionName, the label of the server), and beside it
+	by the name of the server in the configuration. The tokens are no part of the model, so no column
+	can show one.
 	
 	Remove ends a sign-in through connectionRevoke, as the person does it under "Connected
 	applications": the sign-in and its token are deleted, and the connection of the person to the
@@ -54,8 +56,17 @@
 					width="180"
 				/>
 				<column
-					attribute="server"
+					attribute="connectionName"
 					width="200"
+				>
+					<label>
+						<en>Service</en>
+						<de>Dienst</de>
+					</label>
+				</column>
+				<column
+					attribute="server"
+					width="160"
 				/>
 				<column
 					attribute="method"

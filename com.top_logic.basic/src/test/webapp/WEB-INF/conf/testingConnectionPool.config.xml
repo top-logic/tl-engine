@@ -14,16 +14,16 @@
 				<store class="com.top_logic.basic.credential.ChainSecretStore">
 					<stores>
 						<env-store/>
-						<literal-store>
+						<memory-store>
 							<secrets>
-								<secret name="h2_passwd" value="unencrypted:password"/>
-								<secret name="db2_passwd" value="unencrypted:passwd"/>
-								<secret name="mssql_passwd" value="unencrypted:password"/>
-								<secret name="mysql_passwd" value="unencrypted:passwd"/>
-								<secret name="oracle19_passwd" value="unencrypted:passwd"/>
-								<secret name="postgresql_passwd" value="unencrypted:passwd"/>
+								<secret name="h2_passwd" value="password"/>
+								<secret name="db2_passwd" value="passwd"/>
+								<secret name="mssql_passwd" value="password"/>
+								<secret name="mysql_passwd" value="passwd"/>
+								<secret name="oracle19_passwd" value="passwd"/>
+								<secret name="postgresql_passwd" value="passwd"/>
 							</secrets>
-						</literal-store>
+						</memory-store>
 					</stores>
 				</store>
 			</instance>

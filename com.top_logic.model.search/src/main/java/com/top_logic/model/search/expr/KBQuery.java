@@ -183,7 +183,7 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		candidates:
 		for (TLObject candidate : objects) {
 			for (SearchExpression filter : _filters) {
-				if (!isTrue(filter.evalWith(definitions, Args.some(candidate)))) {
+				if (!Filter.matches(filter, definitions, candidate)) {
 					continue candidates;
 				}
 			}

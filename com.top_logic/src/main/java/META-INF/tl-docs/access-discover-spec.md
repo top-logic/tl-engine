@@ -307,7 +307,8 @@ An object link follows the rules for a masked element (R11):
   also reach the client as characters: in a text (written with character references, or in a
   CDATA section, which the classic UI writes as text), in a comment, in the content of a script or
   a style, in the value of an attribute, and in the plain text that shows a stored text that the
-  HTML check refuses. In these characters, the markup of a link to an object that the user may not
+  HTML check refuses. Each such character data is searched on its own for a start tag `<a` whose
+  class, read as HTML, is `tlObject`. The markup of a link to an object that the user may not
   discover is replaced by the placeholder, from its start tag (or the start tag of a wrapper with
   the icon of its type around it) to its end tag or to the end of the characters. In the display,
   the tags of a link that the open command cannot open are removed, and its label stays; the
@@ -317,13 +318,20 @@ An object link follows the rules for a masked element (R11):
   and another raw text element (`textarea`, `title`) as markup, so a change of a part could end
   them at another place and build an element that no check has seen: such character data is
   replaced as a whole by the placeholder when it holds the markup of a link to change, also of a
-  link whose label could stay. A start tag of a hidden link without its end tag in its character
-  data, for example where the HTML parser reads a CDATA section as a comment up to the first `>`,
-  masks the character data that follows in the source up to the next end tag `</a` as well, so
-  that the label does not stay. Saving the text in an editor stores the characters, so it deletes
-  such a link. The classic UI checks the HTML that its display and its editor write again
-  (`SafeHTML`), after the masking, the links of the images and the icons, and shows plain text
-  when the check refuses it.
+  link whose label could stay.
+- The start tag of a hidden link can stand in character data without its end tag, for example
+  where the HTML parser reads a CDATA section as a comment up to the first `>`. Its label can then
+  follow in the next nodes. These nodes are masked as well: a text is cleared, other character
+  data is replaced as a whole by the placeholder, and the value of each attribute becomes the
+  placeholder. This ends at the next end tag `</a` of the source, at the start of the next link,
+  or at the end of the element that holds the start tag, whichever comes first; so a start tag
+  without its end tag masks the rest of its element, but not the next paragraph. This holds for
+  each output that masks a formatted text, also for the label of the text, the text of a table
+  cell of the React view layer and the PDF and the Excel export.
+- Saving the text in an editor stores the characters that the client got, so it deletes a link
+  whose markup was masked in characters, together with the masked label. The classic UI checks
+  the HTML that its display and its editor write again (`SafeHTML`), after the masking, the links
+  of the images and the icons, and shows plain text when the check refuses it.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the
@@ -350,13 +358,22 @@ command as its display. The label masks by default, so that every display of it
 masks. Only a computation on behalf of the system gets the stored text: an unsecured
 TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.computeForUser`).
 
-Not masked: the full-text index is the same for every user. It holds the text of a formatted text
-with the label of each object link (`StructuredText.generateFullText`), so a full-text search can
-find a text by the label of a link that the user sees only as the placeholder. A cell of a table
-of the classic UI shows the first line of the text of a formatted text with the label of each
+Not masked: text that names an object without the markup of a link, and markup that is the
+markup of a link only when read across several nodes. The masking reads each character data on its
+own and cannot know that a text is a label. A writer can type the label or the identity of an
+object as plain text. Escaped markup can be divided by a comment or an element, for example
+`&lt;a <!-- -->class="tlObject" href="..."&gt;label&lt;/a&gt;`, which the browser shows as the
+characters of a link, label and identity included. Such text is the text of its writer, as any
+other text that names an object. The masking covers the markup of a link in one character data
+and the label after the start tag of a hidden link, as described above.
+
+Also not masked: the full-text index is the same for every user. It holds the text of a formatted
+text with the label of each object link (`StructuredText.generateFullText`), so a full-text search
+can find a text by the label of a link that the user sees only as the placeholder. A cell of a
+table of the classic UI shows the first line of the text of a formatted text with the label of each
 object link in it (`FirstLineLabelProvider` with `HTMLTextExtractor`, or `I18NHTMLTextExtractor`
-for an `I18NHtml` value); only the tooltip of the cell masks. `htmlSource()` and the JSON form of
-a formatted text (`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored
+for an `I18NHtml` value); only the tooltip of the cell masks. `htmlSource()` and the JSON form of a
+formatted text (`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored
 source. When a view, for example with the view element `<html>`, or a REST service gives this
 source to a reader, its configuration is responsible for the links in it.
 

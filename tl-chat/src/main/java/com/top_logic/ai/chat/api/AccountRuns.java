@@ -199,10 +199,11 @@ public final class AccountRuns {
 	 * The server is the one the waiting request names. The returned address is the page of the
 	 * service, which the browser of the person opens in a window of its own. Once the person signed
 	 * in there, the service sends the browser back to the application, which stores the sign-in and
-	 * then answers the request: the run goes on, and the account's other windows that listed the
-	 * request are told it was answered. A person who refuses at the service cancels the request the
-	 * same way. A failed sign-in leaves the request waiting, so that the person can try again. A run
-	 * that stopped waiting meanwhile is left alone; the sign-in stays for its next call.
+	 * then answers the request: the run goes on, and every window of the account that listed the
+	 * request is told it was answered. The run's own window is among them, because no window sent
+	 * this answer. A person who refuses at the service cancels the request the same way. A failed
+	 * sign-in leaves the request waiting, so that the person can try again. A run that stopped
+	 * waiting meanwhile is left alone; the sign-in stays for its next call.
 	 * </p>
 	 *
 	 * @param person
@@ -239,6 +240,11 @@ public final class AccountRuns {
 	/**
 	 * Lets the run go on that waits for the given sign-in request, once the browser returned from
 	 * the page of the service with the sign-in stored or refused.
+	 *
+	 * <p>
+	 * Every window of the account is told, the run's own included: the card there waits for this
+	 * news, and unlike an approval the run sends no answer of its own to that window.
+	 * </p>
 	 */
 	private static void returned(Person person, PendingInteractionRegistry.Waiting run, String requestId,
 			String response) {
@@ -248,7 +254,7 @@ public final class AccountRuns {
 			return;
 		}
 		run.store().resolve(requestId, response);
-		notifyInteractionResolved(person, run.tracker(), requestId, response);
+		notifyInteractionResolved(person, null, requestId, response);
 	}
 
 	/**
@@ -295,12 +301,16 @@ public final class AccountRuns {
 	}
 
 	/**
-	 * Tells the account's other chat windows that a request they may be showing has been answered.
+	 * Tells the account's chat windows that a request they may be showing has been answered.
 	 *
 	 * <p>
 	 * Best effort, and deliberately silent about failures: the answer has already reached the run,
 	 * and a window that misses this frame shows a stale card until it next lists what is pending.
 	 * </p>
+	 *
+	 * @param runWindow
+	 *        The window to leave out, because it learns of the answer otherwise; <code>null</code>
+	 *        to tell every window.
 	 */
 	private static void notifyInteractionResolved(Person responder, TaskProgressTracker runWindow,
 			String requestId, String outcome) {

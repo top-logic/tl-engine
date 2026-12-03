@@ -405,14 +405,14 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	}
 
 	/** Registers a recording chat UI of the given account for the given window. */
-	private static Watching watch(TaskProgressTracker window, Person account) {
+	static Watching watch(TaskProgressTracker window, Person account) {
 		Watching watching = new Watching(window, account);
 		ChatEventHandlerRegistry.register(watching);
 		return watching;
 	}
 
 	/** A chat UI that records nothing but which requests it was told are answered. */
-	private static final class Watching implements ChatEventHandler, AutoCloseable {
+	static final class Watching implements ChatEventHandler, AutoCloseable {
 
 		private final TaskProgressTracker _window;
 

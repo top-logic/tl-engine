@@ -42,6 +42,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.ai.chat.TestChatCancelOwnership.Window;
+import test.com.top_logic.ai.chat.TestChatPendingInteraction.Watching;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
@@ -200,6 +201,9 @@ public class TestChatSignIn extends BasicTestCase {
 
 	private final List<Window> _windows = new ArrayList<>();
 
+	/** The recording chat UIs of the test, unregistered when it ends. */
+	private final List<Watching> _watching = new ArrayList<>();
+
 	private final List<String> _authorizations = new ArrayList<>();
 
 	private HttpServer _server;
@@ -262,6 +266,10 @@ public class TestChatSignIn extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		PendingInteractionRegistry.unregister(_taskId);
+		for (Watching watching : _watching) {
+			watching.close();
+		}
+		_watching.clear();
 		for (Window window : _windows) {
 			window.close();
 		}
@@ -418,10 +426,13 @@ public class TestChatSignIn extends BasicTestCase {
 	/**
 	 * The start of a sign-in with OAuth answers the address of the page of the service and answers
 	 * nothing yet. When the service sends the browser of the person back, the sign-in is stored and
-	 * the card is answered: the run goes on.
+	 * the card is answered: the run goes on, and every window of the account is told, the run's own
+	 * window among them.
 	 */
 	public void testReturnFromThePageOfTheServiceAnswersTheCard() throws Exception {
 		UserInteractionRequest card = oauthCard();
+		Watching runWindow = watching(_windowA);
+		Watching otherWindow = watching(newWindow(anna));
 
 		Map<String, Object> reply = _windowA.command(anna, ChatControl.CMD_START_SIGN_IN, starting(card.getId()));
 
@@ -445,6 +456,8 @@ public class TestChatSignIn extends BasicTestCase {
 		assertTrue(McpServerRegistry.getInstance().isSignedIn(anna, OAUTH_SERVER));
 		assertEquals(1, _tokenRequests.size());
 		assertEquals(code, _tokenRequests.get(0).get("code"));
+		assertEquals("The card in the window of the run stays open.", List.of(card.getId()), runWindow.resolved());
+		assertEquals(List.of(card.getId()), otherWindow.resolved());
 	}
 
 	/**
@@ -453,6 +466,7 @@ public class TestChatSignIn extends BasicTestCase {
 	 */
 	public void testRefusalAtThePageOfTheServiceCancelsTheCard() throws Exception {
 		UserInteractionRequest card = oauthCard();
+		Watching runWindow = watching(_windowA);
 		Map<String, Object> reply = _windowA.command(anna, ChatControl.CMD_START_SIGN_IN, starting(card.getId()));
 		URI page = URI.create((String) reply.get(SignInStartReply.URL__PROP));
 		String state = parseForm(page.getRawQuery()).get("state");
@@ -464,6 +478,7 @@ public class TestChatSignIn extends BasicTestCase {
 		assertEquals(UserInteractionRequest.CANCELLED, card.getFuture().get(5, TimeUnit.SECONDS));
 		assertFalse(McpServerRegistry.getInstance().isSignedIn(anna, OAUTH_SERVER));
 		assertEquals(List.of(), _tokenRequests);
+		assertEquals("The card in the window of the run stays open.", List.of(card.getId()), runWindow.resolved());
 	}
 
 	/**
@@ -941,6 +956,13 @@ public class TestChatSignIn extends BasicTestCase {
 		try (OutputStream out = exchange.getResponseBody()) {
 			out.write(bytes);
 		}
+	}
+
+	/** A chat UI of Anna in the given window that records which requests it was told are answered. */
+	private Watching watching(Window window) {
+		Watching watching = TestChatPendingInteraction.watch(window.tracker(), anna);
+		_watching.add(watching);
+		return watching;
 	}
 
 	private Window newWindow(Person account) throws Exception {

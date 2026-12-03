@@ -122,7 +122,8 @@ public interface ChatEventHandler extends AgentEventListener {
 	 * answer it. The window whose run is parked on it learns the outcome from the run's own
 	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalResolved}; a window that only
 	 * listed the request has no run to hear that from, and this is what stops it from showing a
-	 * card nobody is waiting on any more.
+	 * card nobody is waiting on any more. A sign-in that the return from the page of a service
+	 * answered reaches the run's own window here too: no window sent that answer.
 	 * </p>
 	 *
 	 * <p>

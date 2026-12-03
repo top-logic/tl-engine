@@ -386,6 +386,27 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		return tools;
 	}
 
+	/**
+	 * Whether an agent gets the {@link McpSignInTool placeholder} of the named server instead of
+	 * its tools.
+	 *
+	 * <p>
+	 * For a server in the context of the person that gave no answer, and for one that lists no tools
+	 * without a sign-in to a person who has none.
+	 * </p>
+	 *
+	 * @param tools
+	 *        What {@link #getTools(Person, String)} answered for the server.
+	 * @throws CancellationException
+	 *         If the run was stopped while it waited for the answer of the server.
+	 */
+	public boolean needsPlaceholder(String serverName, List<Tool> tools) {
+		if (tools == null) {
+			return isUserContext(serverName);
+		}
+		return tools.isEmpty() && isPlaceholder(serverName);
+	}
+
 	private List<McpSchema.Tool> userContextTools(Person person, McpUserContextServer server) {
 		if (isUsableSignIn(person, server)) {
 			try {

@@ -19,6 +19,7 @@ import java.util.function.Predicate;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.security.DeclaredTypeAccess;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
@@ -110,7 +111,9 @@ public class AgentCapabilities {
 
 		/**
 		 * The tools the named MCP server offers the account of the run, or <code>null</code> if the
-		 * server is unknown or not connected.
+		 * server is unknown or not connected. For a server in the context of the person whose tools
+		 * the account gets only after a sign-in, the {@link McpSignInTool placeholder} that stands
+		 * for them.
 		 */
 		List<Tool> mcpTools(String serverName);
 	}
@@ -316,7 +319,15 @@ public class AgentCapabilities {
 				if (!McpServerRegistry.Module.INSTANCE.isActive()) {
 					return null;
 				}
-				return McpServerRegistry.getInstance().getTools(TLContext.currentUser(), serverName);
+				McpServerRegistry registry = McpServerRegistry.getInstance();
+				List<Tool> tools = registry.getTools(TLContext.currentUser(), serverName);
+				if (registry.needsPlaceholder(serverName, tools)) {
+					// What the agent gets for the server: judged, never called.
+					return List.of(new McpSignInTool(serverName, registry, unused -> {
+						// Never called.
+					}));
+				}
+				return tools;
 			}
 		};
 	}

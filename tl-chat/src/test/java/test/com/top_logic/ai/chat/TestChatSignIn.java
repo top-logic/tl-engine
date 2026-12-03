@@ -19,6 +19,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -633,12 +634,30 @@ public class TestChatSignIn extends BasicTestCase {
 	}
 
 	/**
+	 * An agent that reaches a server only through its placeholder before the sign-in reaches the
+	 * placeholder, so that a delegation to it is not judged unusable for want of tools.
+	 */
+	public void testPlaceholderIsAReachableTool() throws Exception {
+		AgentCapabilities capabilities = new AgentCapabilities(name -> null, SecurityContext.UNRESTRICTED);
+
+		Collection<Tool> reachable = TLContextManager.<Collection<Tool>, RuntimeException, RuntimeException> inPersonContext(
+			anna, () -> capabilities.reachableTools(signInAgent()));
+
+		assertEquals(List.of(McpSignInTool.nameOf(SERVER)), reachable.stream().map(Tool::name).toList());
+	}
+
+	/** An agent using {@link #SERVER}. */
+	private static AgentDefinition signInAgent() {
+		return new AgentDefinition("sign-in-agent", null, "Uses the test service.", null, "",
+			List.of(), List.of(SERVER), List.of(), List.of(), AgentSource.CONFIG);
+	}
+
+	/**
 	 * The tool catalog that {@link AgentFactory} builds for a run of the given account with an agent
 	 * using {@link #SERVER}.
 	 */
 	private static ToolRegistry catalogOfRun(Person account) {
-		AgentDefinition agent = new AgentDefinition("sign-in-agent", null, "Uses the test service.", null, "",
-			List.of(), List.of(SERVER), List.of(), List.of(), AgentSource.CONFIG);
+		AgentDefinition agent = signInAgent();
 		AgentCapabilities capabilities = new AgentCapabilities(name -> null, SecurityContext.UNRESTRICTED,
 			new AgentCapabilities.AgentGraph() {
 				@Override

@@ -1312,19 +1312,17 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			mcpRegistry = McpServerRegistry.getInstance();
 			for (String serverName : mcpServerNames) {
 				List<Tool> mcpTools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
+				if (mcpRegistry.needsPlaceholder(serverName, mcpTools)) {
+					// Without an answer now, the placeholder asks the server again when called. A
+					// later turn appends the tools, see addMissingUserContextTools().
+					signInServers.add(serverName);
+				}
 				if (mcpTools == null) {
-					if (mcpRegistry.isUserContext(serverName)) {
-						// No answer now: the placeholder stands for the server, and asks it again when
-						// called. A later turn appends its tools, see addMissingUserContextTools().
-						signInServers.add(serverName);
-					} else {
+					if (!mcpRegistry.isUserContext(serverName)) {
 						Logger.warn("MCP server not found or not connected: " + serverName,
 							AgentFactory.class);
 					}
 					continue;
-				}
-				if (mcpTools.isEmpty() && mcpRegistry.isPlaceholder(serverName)) {
-					signInServers.add(serverName);
 				}
 				for (Tool mcpTool : mcpTools) {
 					baseCatalog.register(mcpTool);

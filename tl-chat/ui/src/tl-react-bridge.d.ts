@@ -43,6 +43,17 @@ declare module 'tl-react-bridge' {
   /** Binds Escape to `onClose` in the enclosing keyboard scope. */
   export const EscapeToClose: ReactTypes.FC<{ onClose: () => void }>
 
+  /**
+   * Opens a keyboard scope of its own while `active` is true, binding each gesture of `bindings`
+   * ("ESCAPE", "Ctrl+S") to its handler. Opened when it becomes active, the scope sits above every
+   * scope already open, so the innermost open overlay answers the gesture first. A handler that
+   * returns `false` declines and lets the scopes around it answer.
+   */
+  export function useStandaloneKeyboardScope(
+    active: boolean,
+    bindings: Record<string, () => boolean | void>,
+  ): void
+
   export function useTLState(): Record<string, unknown>
 
   /**

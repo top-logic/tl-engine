@@ -1,11 +1,11 @@
-import { React } from 'tl-react-bridge'
+import { React, useStandaloneKeyboardScope } from 'tl-react-bridge'
 import { formatTokens } from './context-usage'
 import { formatMoney } from './money'
 import { plainText } from './plain-text'
 import type { bundle } from './i18n'
 import { isEnded, type ChatMessage, type SubagentActivity, type SubagentBudget, type SubagentLive } from './types'
 
-const { useEffect, useMemo, useState } = React
+const { useMemo, useState } = React
 
 type Labels = ReturnType<typeof bundle>
 
@@ -123,14 +123,7 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
     return [...subagents].sort((left, right) => rank(left) - rank(right))
   }, [subagents, waiting])
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  useStandaloneKeyboardScope(open, { ESCAPE: () => setOpen(false) })
 
   if (subagents.length === 0) return null
   const costs = subagentCosts(subagents, live, budget, labels, language)

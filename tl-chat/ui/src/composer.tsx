@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { React, useStandaloneKeyboardScope } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
 import type { InteractionAnswer, PromptImproved } from './api'
 import { ACCEPT_ATTRIBUTE, dragHasFiles } from './attachments'
@@ -474,33 +474,30 @@ export const Composer = React.memo(
         setModelPane('root')
       }
     }
-    // Escape closes one level at a time, and closing the menu hands the focus back to the button
-    // that opened it - otherwise the focus falls to the document and the next Tab starts over.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (modelMenuOpen) {
-        if (modelPane !== 'root') {
-          setModelPane('root')
-        } else {
-          setModelMenuOpen(false)
-          modelMenu.current?.querySelector<HTMLButtonElement>('.model-trigger')?.focus()
-        }
-        return
-      }
-      if (pane !== 'root') {
-        setPane('root')
-      } else {
-        setMenuOpen(false)
-        menu.current?.querySelector<HTMLButtonElement>('.plus-trigger')?.focus()
-      }
-    }
     document.addEventListener('mousedown', onDoc)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDoc)
-      document.removeEventListener('keydown', onKey)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [menuOpen, modelMenuOpen])
+
+  // Escape closes one level at a time, and closing the menu hands the focus back to the button
+  // that opened it - otherwise the focus falls to the document and the next Tab starts over.
+  const escapeMenu = () => {
+    if (pane !== 'root') {
+      setPane('root')
+    } else {
+      setMenuOpen(false)
+      menu.current?.querySelector<HTMLButtonElement>('.plus-trigger')?.focus()
     }
-  }, [menuOpen, modelMenuOpen, modelPane, pane])
+  }
+  const escapeModelMenu = () => {
+    if (modelPane !== 'root') {
+      setModelPane('root')
+    } else {
+      setModelMenuOpen(false)
+      modelMenu.current?.querySelector<HTMLButtonElement>('.model-trigger')?.focus()
+    }
+  }
+  useStandaloneKeyboardScope(menuOpen, { ESCAPE: escapeMenu })
+  useStandaloneKeyboardScope(modelMenuOpen, { ESCAPE: escapeModelMenu })
 
   const addFiles = async (incoming: File[]) => {
     if (!attachmentsEnabled) return

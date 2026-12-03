@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { React } from 'tl-react-bridge'
+import { EscapeToClose, KeyboardScopeProvider, React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { Composer } from './composer'
 import { bundle } from './i18n'
@@ -80,8 +80,13 @@ function baseProps(extra: Record<string, unknown> = {}) {
 
 let mounted: { root: Root; container: HTMLElement; off: () => void } | null = null
 
-/** Renders a composer into the document and collects every error the page would have reported. */
-async function mount(extra: Record<string, unknown> = {}) {
+/**
+ * Renders a composer into the document and collects every error the page would have reported.
+ *
+ * With `outerEscape`, the composer sits in a keyboard scope binding Escape to it, as it sits in the
+ * panel of the chat dock.
+ */
+async function mount(extra: Record<string, unknown> = {}, outerEscape?: () => void) {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -90,7 +95,17 @@ async function mount(extra: Record<string, unknown> = {}) {
   window.addEventListener('error', onError)
   mounted = { root, container, off: () => window.removeEventListener('error', onError) }
 
-  root.render(React.createElement(Composer, baseProps(extra) as never))
+  const composer = React.createElement(Composer, baseProps(extra) as never)
+  root.render(
+    outerEscape
+      ? React.createElement(
+          KeyboardScopeProvider,
+          null,
+          React.createElement(EscapeToClose, { onClose: outerEscape }),
+          composer,
+        )
+      : composer,
+  )
   await eventually(() => expect(container.querySelector('.token-input')).toBeTruthy())
 
   const field = container.querySelector('.token-input') as HTMLElement
@@ -640,5 +655,106 @@ describe('the Enter that ends a composition', () => {
 
     pressEnter(field)
     await eventually(() => expect(field.querySelectorAll('.ref-token').length).toBe(1))
+  })
+})
+
+/**
+ * Escape in a menu of the composer, inside a surface that Escape closes itself - the panel of the
+ * chat dock (#30668).
+ *
+ * The open menu is a keyboard scope above the panel's: Escape leaves a sub-pane for the menu's root,
+ * closes the menu from its root and hands the focus back to the button that opened it, and only the
+ * Escape after that reaches the panel.
+ */
+describe('Escape in a menu of the composer', () => {
+  const models = [{ id: 'claude-sonnet-4-6', provider: 'anthropic' }]
+
+  /** How often Escape reached the surface around the composer. */
+  let closed = 0
+  const closeSurface = () => {
+    closed++
+  }
+
+  afterEach(() => {
+    closed = 0
+  })
+
+  function click(element: Element) {
+    element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  }
+
+  /** Escape on the focused element, as the browser delivers it. */
+  function pressEscape() {
+    const target = document.activeElement ?? document.body
+    target.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  }
+
+  function query<T extends Element = HTMLElement>(selector: string): T | null {
+    return mounted!.container.querySelector<T>(selector as never) as T | null
+  }
+
+  /** The row of the open menu whose label starts with `label`. */
+  function rowLabelled(popover: string, label: string): HTMLElement {
+    return Array.from(mounted!.container.querySelectorAll<HTMLElement>(`${popover} .plus-row`)).find((row) =>
+      (row.textContent ?? '').startsWith(label),
+    )!
+  }
+
+  it('closes the "+" menu and leaves the surface around it open; the next Escape closes the surface', async () => {
+    await mount({}, closeSurface)
+    click(query('.plus-trigger')!)
+    await eventually(() => expect(query('.plus-popover')).not.toBeNull())
+
+    pressEscape()
+    await eventually(() => expect(query('.plus-popover')).toBeNull())
+    expect(closed).toBe(0)
+    expect(document.activeElement).toBe(query('.plus-trigger'))
+
+    pressEscape()
+    expect(closed).toBe(1)
+  })
+
+  it('goes back from a sub-pane of the "+" menu to its root and keeps the menu open', async () => {
+    await mount({ agents: [{ name: 'assistant', label: 'Albert' }] }, closeSurface)
+    click(query('.plus-trigger')!)
+    await eventually(() => expect(query('.plus-popover')).not.toBeNull())
+    click(rowLabelled('.plus-popover', bundle('en').agent))
+    await eventually(() => expect(query('.plus-popover .plus-back')).not.toBeNull())
+
+    pressEscape()
+    await eventually(() => expect(query('.plus-popover .plus-back')).toBeNull())
+    expect(query('.plus-popover')).not.toBeNull()
+    expect(closed).toBe(0)
+
+    pressEscape()
+    await eventually(() => expect(query('.plus-popover')).toBeNull())
+    expect(closed).toBe(0)
+  })
+
+  it('closes the model menu and leaves the surface around it open; the next Escape closes the surface', async () => {
+    await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
+    click(query('.model-trigger')!)
+    await eventually(() => expect(query('.model-popover')).not.toBeNull())
+
+    pressEscape()
+    await eventually(() => expect(query('.model-popover')).toBeNull())
+    expect(closed).toBe(0)
+    expect(document.activeElement).toBe(query('.model-trigger'))
+
+    pressEscape()
+    expect(closed).toBe(1)
+  })
+
+  it('goes back from a sub-pane of the model menu to its root and keeps the menu open', async () => {
+    await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
+    click(query('.model-trigger')!)
+    await eventually(() => expect(query('.model-popover')).not.toBeNull())
+    click(rowLabelled('.model-popover', bundle('en').model))
+    await eventually(() => expect(query('.model-popover .plus-back')).not.toBeNull())
+
+    pressEscape()
+    await eventually(() => expect(query('.model-popover .plus-back')).toBeNull())
+    expect(query('.model-popover')).not.toBeNull()
+    expect(closed).toBe(0)
   })
 })

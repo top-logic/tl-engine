@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { React, useStandaloneKeyboardScope } from 'tl-react-bridge'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { excerptFields, kindIcon, sourceDetail, sourceHref, sourceOrigin } from './citations'
@@ -638,14 +638,7 @@ export function Markdown({
   }, [openSource, show])
 
   // Escape closes the popover, like every other overlay in the chat.
-  useEffect(() => {
-    if (open == null) return undefined
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+  useStandaloneKeyboardScope(open != null, { ESCAPE: () => setOpen(null) })
 
   /** Whether anything can actually open this source: a host node, or a web address. */
   const canOpen = useCallback(

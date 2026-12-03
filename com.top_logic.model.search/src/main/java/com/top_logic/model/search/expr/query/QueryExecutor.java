@@ -363,6 +363,15 @@ public abstract class QueryExecutor {
 	}
 
 	/**
+	 * Whether this executor applies the access rights of the current user.
+	 *
+	 * @see #disableSecurity()
+	 */
+	public final boolean isSecurityEnabled() {
+		return _securityEnabled;
+	}
+
+	/**
 	 * Implementation of {@link #disableSecurity()} switching the security check off in the
 	 * {@link #getSearch() executed expression}.
 	 */

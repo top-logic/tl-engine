@@ -74,16 +74,14 @@ import com.top_logic.util.model.ModelService;
  * token: not in a result, not in an error and not in the log.
  * </p>
  *
- * <p>
- * Each write of the MCP client commits on its own, also when the calling thread is inside a
- * transaction, e.g. the turn of a run: a run that removes a sign-in the server rejected must not
- * hold the removal back until its turn commits, nor roll it back with its turn. Meanwhile the
- * person signs in anew in a window, and the run reads this new sign-in. So such a write runs on a
- * thread of its own, which the caller waits for. Only the removal of a sign-in by a person or an
- * administrator, {@link #remove(McpSignInConnection)}, is part of the transaction of the caller.
- * All methods may be called from a thread without context of the application, e.g. a thread of
- * the MCP client library.
- * </p>
+ * @implNote Each write of the MCP client commits on its own, also when the calling thread is inside
+ *           a transaction, e.g. the turn of a run: a run that removes a sign-in the server rejected
+ *           must not hold the removal back until its turn commits, nor roll it back with its turn.
+ *           Meanwhile the person signs in anew in a window, and the run reads this new sign-in. So
+ *           such a write runs on a thread of its own, which the caller waits for. Only the removal
+ *           of a sign-in by a person or an administrator, {@link #remove(McpSignInConnection)}, is
+ *           part of the transaction of the caller. All methods may be called from a thread without
+ *           context of the application, e.g. a thread of the MCP client library.
  */
 @ServiceDependencies({
 	PersistencyLayer.Module.class,

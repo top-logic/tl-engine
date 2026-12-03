@@ -169,6 +169,15 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_NO_TOKEN_SIGN_IN__SERVER;
 
 	/**
+	 * Error when a sign-in at a service is started by a script or by an agent that operates the
+	 * page instead of the browser of the person.
+	 *
+	 * @en A person signs in to a service only in their own browser.
+	 * @de Bei einem Dienst meldet sich eine Person nur im eigenen Browser an.
+	 */
+	public static ResKey ERROR_SIGN_IN_ONLY_IN_BROWSER;
+
+	/**
 	 * Error when a sign-in at a service is requested without a logged-in person.
 	 *
 	 * @en Only a logged-in person signs in at a service.

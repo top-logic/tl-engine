@@ -16,6 +16,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithValueArgument;
@@ -37,11 +38,13 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * The address of the page holds the state of the login, which goes only to the browser of the
- * person: into no result, no error and no log line. A command without a browser window, e.g. one
- * an agent runs without the page, fails.
+ * person: into no result, no error and no log line. The action runs only on a click that the
+ * browser of the person sent. A script or an agent that operates the page cannot start a sign-in:
+ * with a single sign-on at the service, it could complete without the person noticing.
  * </p>
  *
  * @see McpServerRegistry#startOAuthSignIn(Person, String, java.util.function.Consumer)
+ * @see ReactControl#isClientDispatchRunning()
  */
 @Label("Sign in to an MCP server with OAuth")
 public class McpSignInWithOAuthAction implements ViewAction {
@@ -67,6 +70,9 @@ public class McpSignInWithOAuthAction implements ViewAction {
 
 	@Override
 	public Object execute(ReactContext context, Object input) {
+		if (!ReactControl.isClientDispatchRunning()) {
+			throw new TopLogicException(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER);
+		}
 		if (!(input instanceof TLObject entry)) {
 			return input;
 		}

@@ -23,7 +23,7 @@ import com.top_logic.basic.util.ResKey;
  * @param hint
  *        Where the person creates a token, <code>null</code> for none.
  * @param method
- *        How the person signs in: <code>"token"</code>.
+ *        How the person signs in: {@link #METHOD_TOKEN} or {@link #METHOD_OAUTH}.
  * @param agent
  *        What the person calls the agent that needs the sign-in.
  *
@@ -35,5 +35,11 @@ public record SignInRequest(String server, ResKey label, ResKey hint, String met
 	 * The method of a sign-in with a token the person enters.
 	 */
 	public static final String METHOD_TOKEN = "token";
+
+	/**
+	 * The method of a sign-in at the page of the service (OAuth), which opens in a window of its
+	 * own.
+	 */
+	public static final String METHOD_OAUTH = "oauth";
 
 }

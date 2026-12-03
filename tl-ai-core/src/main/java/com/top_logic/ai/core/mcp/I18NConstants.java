@@ -207,6 +207,83 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_SIGN_IN_NOT_AUTHENTIC__SERVER_PERSON;
 
+	/**
+	 * @en Sign-in at a service
+	 * @de Anmeldung bei einem Dienst
+	 */
+	public static ResKey OAUTH_SIGN_IN_TITLE;
+
+	/**
+	 * @en Signed in at {0}. This window closes by itself, otherwise it can be closed now.
+	 * @de Bei {0} angemeldet. Dieses Fenster schließt sich selbst, sonst kann es jetzt geschlossen
+	 *     werden.
+	 */
+	public static ResKey1 OAUTH_SIGNED_IN__SERVICE;
+
+	/**
+	 * @en The sign-in at {0} was cancelled. Nothing was stored. To use {0}, start the sign-in again
+	 *     in the application.
+	 * @de Die Anmeldung bei {0} wurde abgebrochen. Es wurde nichts gespeichert. Für {0} die
+	 *     Anmeldung in der Anwendung erneut starten.
+	 */
+	public static ResKey1 OAUTH_SIGN_IN_CANCELLED__SERVICE;
+
+	/**
+	 * @en This sign-in is no longer valid, because it expired or was completed already. Start the
+	 *     sign-in again in the application.
+	 * @de Diese Anmeldung gilt nicht mehr, weil sie abgelaufen oder schon abgeschlossen ist. Die
+	 *     Anmeldung in der Anwendung erneut starten.
+	 */
+	public static ResKey OAUTH_SIGN_IN_UNKNOWN;
+
+	/**
+	 * @en This sign-in was started for another account of the application. Nothing was stored.
+	 * @de Diese Anmeldung wurde für ein anderes Konto der Anwendung gestartet. Es wurde nichts
+	 *     gespeichert.
+	 */
+	public static ResKey OAUTH_SIGN_IN_OTHER_ACCOUNT;
+
+	/**
+	 * @en The sign-in at {0} failed. Nothing was stored. Reason: {1}
+	 * @de Die Anmeldung bei {0} ist fehlgeschlagen. Es wurde nichts gespeichert. Grund: {1}
+	 */
+	public static ResKey2 OAUTH_SIGN_IN_FAILED__SERVICE_REASON;
+
+	/**
+	 * @en Nobody is logged in to the application in this browser. Log in and start the sign-in
+	 *     again.
+	 * @de In diesem Browser ist niemand bei der Anwendung angemeldet. Anmelden und die Anmeldung
+	 *     erneut starten.
+	 */
+	public static ResKey OAUTH_SIGN_IN_NO_LOGIN;
+
+	/**
+	 * @en The authorization server of the MCP server "{0}" did not renew the sign-in in time.
+	 * @de Der Autorisierungsserver des MCP-Servers "{0}" hat die Anmeldung nicht rechtzeitig
+	 *     erneuert.
+	 */
+	public static ResKey1 ERROR_RENEWAL_TIMEOUT__SERVER;
+
+	/**
+	 * @en There is no service "{0}" to sign in to with OAuth.
+	 * @de Es gibt keinen Dienst "{0}", bei dem man sich mit OAuth anmelden kann.
+	 */
+	public static ResKey1 ERROR_NO_OAUTH_SIGN_IN__SERVER;
+
+	/**
+	 * @en The sign-in at {0} cannot start. Reason: {1}
+	 * @de Die Anmeldung bei {0} kann nicht starten. Grund: {1}
+	 */
+	public static ResKey2 ERROR_OAUTH_START_FAILED__SERVICE_REASON;
+
+	/**
+	 * @en The sign-in at {0} opens the page of the service in a window of the browser, and this
+	 *     command runs without one.
+	 * @de Die Anmeldung bei {0} öffnet die Seite des Dienstes in einem Fenster des Browsers, und
+	 *     dieser Befehl läuft ohne eines.
+	 */
+	public static ResKey1 ERROR_OAUTH_NEEDS_BROWSER__SERVICE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

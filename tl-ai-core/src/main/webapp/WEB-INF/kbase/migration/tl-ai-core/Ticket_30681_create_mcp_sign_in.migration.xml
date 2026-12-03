@@ -229,10 +229,14 @@
 			</annotations>
 		</create-property>
 		<create-property name="tl.ai.mcp:TokenEntry#token"
-			mandatory="true"
 			type="tl.core:String"
 		>
 			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> { server = $e.get(`tl.ai.mcp:TokenEntry#server`); if($server == null || mcpSignInTakesToken($server), 'mandatory', 'hidden') }"
+					/>
+				</dynamic-visibility>
 				<input-control>
 					<impl class="com.top_logic.ai.core.mcp.McpTokenInputControlProvider"/>
 				</input-control>

@@ -274,6 +274,13 @@ public class HttpMcpTransport implements McpTransportConfig {
 	}
 
 	/**
+	 * The {@link Config#getUrl() address} of the MCP server endpoint.
+	 */
+	String url() {
+		return _url;
+	}
+
+	/**
 	 * The {@link Config#getSignIn() sign-in} of each person, <code>null</code> for a server for all
 	 * persons.
 	 */

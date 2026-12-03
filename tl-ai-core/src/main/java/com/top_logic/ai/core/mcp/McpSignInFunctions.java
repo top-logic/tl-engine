@@ -21,11 +21,12 @@ import com.top_logic.util.TLContext;
  * in the context of the person, for the settings of the person under "Connected applications".
  *
  * <p>
- * They only read: which servers there are, what a person calls them and where a person gets a
- * token. None of them takes or returns a token, and none of them signs anybody in. A script runs as
- * the person, also the script of an agent, so a function that stored a sign-in would let an agent
- * store a token of an account of its choice for the person. The dialog of the settings signs in
- * through the {@link McpSignInWithTokenAction} instead.
+ * They only read: which servers there are, what a person calls them, how a person signs in there
+ * and where a person gets a token. None of them takes or returns a token, and none of them starts
+ * or completes a sign-in. A script runs as the person, also the script of an agent, so a function
+ * that stored a sign-in would let an agent store a token of an account of its choice for the
+ * person. The dialog of the settings signs in through the {@link McpSignInWithTokenAction} and the
+ * {@link McpSignInWithOAuthAction} instead.
  * </p>
  */
 @ScriptPrefix("mcpSignIn")
@@ -49,9 +50,8 @@ public class McpSignInFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The MCP servers at which the logged-in person can sign in with a token now: the servers in
-	 * the context of the person whose sign-in takes a token, at which the person has no usable
-	 * sign-in.
+	 * The MCP servers at which the logged-in person can sign in now: the servers in the context of
+	 * the person at which the person has no usable sign-in.
 	 *
 	 * <p>
 	 * Example: <code>mcpSignInServers()</code>
@@ -60,7 +60,7 @@ public class McpSignInFunctions extends TLScriptFunctions {
 	 * @return The names of the servers as configured, see {@link #label(String)} for what the
 	 *         person calls them.
 	 */
-	@Label("MCP servers to sign in to with a token")
+	@Label("MCP servers to sign in to")
 	@SideEffectFree
 	public static List<String> servers() {
 		McpServerRegistry registry = registry();
@@ -70,11 +70,30 @@ public class McpSignInFunctions extends TLScriptFunctions {
 		}
 		List<String> result = new ArrayList<>();
 		for (String server : registry.getServerNames()) {
-			if (registry.takesToken(server) && !registry.isSignedIn(person, server)) {
+			if (registry.isUserContext(server) && !registry.isSignedIn(person, server)) {
 				result.add(server);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Whether a person signs in at the given MCP server with a token. Otherwise the sign-in opens
+	 * the page of the service (OAuth).
+	 *
+	 * <p>
+	 * Example: <code>mcpSignInTakesToken($server)</code>
+	 * </p>
+	 *
+	 * @param server
+	 *        The name of the server as configured.
+	 * @return <code>false</code> also for a server that does not run in the context of the person.
+	 */
+	@Label("Whether the sign-in at an MCP server takes a token")
+	@SideEffectFree
+	public static boolean takesToken(String server) {
+		McpServerRegistry registry = registry();
+		return registry != null && server != null && registry.takesToken(server);
 	}
 
 	/**

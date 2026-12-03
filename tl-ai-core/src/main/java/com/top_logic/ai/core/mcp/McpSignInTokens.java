@@ -21,7 +21,8 @@ import java.util.Objects;
  *
  * <p>
  * A sign-in with a token has the token as {@link #accessToken()} only. A sign-in with OAuth adds
- * the refresh token and the moment the access token expires, if the service issued them.
+ * the refresh token, if the service issued one, and the moment the access token is due for
+ * renewal.
  * </p>
  *
  * <p>
@@ -40,15 +41,15 @@ final class McpSignInTokens {
 
 	private final String _refreshToken;
 
-	private final Instant _expiresAt;
+	private final Instant _renewAt;
 
-	private McpSignInTokens(String accessToken, String refreshToken, Instant expiresAt) {
+	private McpSignInTokens(String accessToken, String refreshToken, Instant renewAt) {
 		if (accessToken == null || accessToken.isEmpty()) {
 			throw new IllegalArgumentException("A sign-in needs a token.");
 		}
 		_accessToken = accessToken;
 		_refreshToken = refreshToken;
-		_expiresAt = expiresAt;
+		_renewAt = renewAt;
 	}
 
 	/**
@@ -66,11 +67,12 @@ final class McpSignInTokens {
 	 * @param refreshToken
 	 *        The token to get a new access token with, or <code>null</code> if the service issued
 	 *        none.
-	 * @param expiresAt
-	 *        When the access token expires, or <code>null</code> if the service did not say.
+	 * @param renewAt
+	 *        When the access token is due for renewal, shortly before it expires;
+	 *        <code>null</code> to use it until the service rejects it.
 	 */
-	static McpSignInTokens oauth(String accessToken, String refreshToken, Instant expiresAt) {
-		return new McpSignInTokens(accessToken, refreshToken, expiresAt);
+	static McpSignInTokens oauth(String accessToken, String refreshToken, Instant renewAt) {
+		return new McpSignInTokens(accessToken, refreshToken, renewAt);
 	}
 
 	/**
@@ -88,10 +90,11 @@ final class McpSignInTokens {
 	}
 
 	/**
-	 * When the {@link #accessToken()} expires, or <code>null</code> if unknown.
+	 * When the {@link #accessToken()} is due for renewal, or <code>null</code> if it is used until
+	 * the service rejects it.
 	 */
-	Instant expiresAt() {
-		return _expiresAt;
+	Instant renewAt() {
+		return _renewAt;
 	}
 
 	/**
@@ -106,10 +109,10 @@ final class McpSignInTokens {
 			if (_refreshToken != null) {
 				writeString(out, _refreshToken);
 			}
-			out.writeBoolean(_expiresAt != null);
-			if (_expiresAt != null) {
-				out.writeLong(_expiresAt.getEpochSecond());
-				out.writeInt(_expiresAt.getNano());
+			out.writeBoolean(_renewAt != null);
+			if (_renewAt != null) {
+				out.writeLong(_renewAt.getEpochSecond());
+				out.writeInt(_renewAt.getNano());
 			}
 		} catch (IOException ex) {
 			throw new AssertionError("Writing to memory does not fail.", ex);
@@ -131,11 +134,11 @@ final class McpSignInTokens {
 			}
 			String accessToken = readString(in);
 			String refreshToken = in.readBoolean() ? readString(in) : null;
-			Instant expiresAt = in.readBoolean() ? Instant.ofEpochSecond(in.readLong(), in.readInt()) : null;
+			Instant renewAt = in.readBoolean() ? Instant.ofEpochSecond(in.readLong(), in.readInt()) : null;
 			if (in.available() > 0) {
 				throw new IOException("Unexpected data after the tokens.");
 			}
-			return new McpSignInTokens(accessToken, refreshToken, expiresAt);
+			return new McpSignInTokens(accessToken, refreshToken, renewAt);
 		} catch (IllegalArgumentException | DateTimeException | ArithmeticException ex) {
 			throw new IOException("Invalid encoding of the tokens.");
 		}
@@ -162,18 +165,18 @@ final class McpSignInTokens {
 		return obj instanceof McpSignInTokens other
 			&& _accessToken.equals(other._accessToken)
 			&& Objects.equals(_refreshToken, other._refreshToken)
-			&& Objects.equals(_expiresAt, other._expiresAt);
+			&& Objects.equals(_renewAt, other._renewAt);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(_accessToken, _refreshToken, _expiresAt);
+		return Objects.hash(_accessToken, _refreshToken, _renewAt);
 	}
 
 	@Override
 	public String toString() {
 		// Keeps the tokens out of anything that prints this object.
-		return "McpSignInTokens[refreshToken=" + (_refreshToken != null) + ", expiresAt=" + _expiresAt + "]";
+		return "McpSignInTokens[refreshToken=" + (_refreshToken != null) + ", renewAt=" + _renewAt + "]";
 	}
 
 }

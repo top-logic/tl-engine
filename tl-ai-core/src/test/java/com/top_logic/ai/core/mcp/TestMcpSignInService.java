@@ -106,17 +106,17 @@ public class TestMcpSignInService extends BasicTestCase {
 		McpSignInTokens read = _service.tokens(_anna, GITEA);
 		assertEquals(tokens.accessToken(), read.accessToken());
 		assertEquals(tokens.refreshToken(), read.refreshToken());
-		assertEquals(tokens.expiresAt(), read.expiresAt());
+		assertEquals(tokens.renewAt(), read.renewAt());
 	}
 
-	public void testOAuthWithoutRefreshAndExpiry() {
+	public void testOAuthWithoutRefreshAndRenewal() {
 		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), null, null);
 		_service.signIn(_anna, GITEA, McpSignInMethod.OAUTH, tokens);
 
 		McpSignInTokens read = _service.tokens(_anna, GITEA);
 		assertEquals(tokens.accessToken(), read.accessToken());
 		assertNull(read.refreshToken());
-		assertNull(read.expiresAt());
+		assertNull(read.renewAt());
 	}
 
 	/**

@@ -27,6 +27,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  *
  * @see HttpMcpTransport.Config#getSignIn()
  * @see TokenSignIn
+ * @see OAuthSignIn
  */
 public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfiguredInstance<C> {
 
@@ -102,13 +103,14 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	 * @param person
 	 *        The person the requests are made for.
 	 * @param server
-	 *        The name of the MCP server.
+	 *        The MCP server.
 	 * @return Credentials that throw a {@link McpSignInRequiredException} when the person has no
 	 *         usable sign-in at the server.
 	 */
-	CredentialProvider credentials(Person person, String server) {
+	CredentialProvider credentials(Person person, McpUserContextServer server) {
+		String name = server.name();
 		return request -> request.setHeader(CredentialProvider.AUTHORIZATION,
-			CredentialProvider.BEARER + " " + accessToken(person, server));
+			CredentialProvider.BEARER + " " + storedTokens(person, name).accessToken());
 	}
 
 	/**
@@ -116,7 +118,7 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	 */
 	static boolean isUsable(Person person, String server) {
 		try {
-			accessToken(person, server);
+			storedTokens(person, server);
 			return true;
 		} catch (McpSignInRequiredException ex) {
 			return false;
@@ -124,12 +126,12 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	}
 
 	/**
-	 * The token of the sign-in of the given person at the given server.
+	 * The tokens of the sign-in of the given person at the given server.
 	 *
 	 * @throws McpSignInRequiredException
 	 *         If the person has no sign-in there, or one that cannot be decrypted.
 	 */
-	private static String accessToken(Person person, String server) {
+	static McpSignInTokens storedTokens(Person person, String server) {
 		McpSignInTokens tokens;
 		try {
 			tokens = McpSignInService.getInstance().tokens(person, server);
@@ -142,7 +144,7 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 		if (tokens == null) {
 			throw new McpSignInRequiredException(server, false);
 		}
-		return tokens.accessToken();
+		return tokens;
 	}
 
 }

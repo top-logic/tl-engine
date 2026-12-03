@@ -106,7 +106,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	 * Name of the secret holding the key of the sign-ins in the test configuration, delivered as
 	 * system property by the environment store.
 	 */
-	private static final String KEY_SECRET = "test_mcp_sign_in_key";
+	static final String KEY_SECRET = "test_mcp_sign_in_key";
 
 	/** The name of the MCP server in the registry of a test. */
 	private static final String SERVER = "test";
@@ -799,7 +799,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	 * Runs the given tool as the given person in a run with the given store, while a window answers
 	 * the sign-in card of the run.
 	 */
-	private static ToolResult executeAnswering(Person person, UserInteractionStore store, Tool tool,
+	static ToolResult executeAnswering(Person person, UserInteractionStore store, Tool tool,
 			ToolContext context, Consumer<UserInteractionRequest> answer) throws InterruptedException {
 		List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
 		Thread window = new Thread(() -> {
@@ -821,14 +821,14 @@ public class TestMcpUserContext extends BasicTestCase {
 	}
 
 	/** Runs the given tool as the given person in a run with the given store. */
-	private static ToolResult execute(Person person, UserInteractionStore store, Tool tool, ToolContext context) {
+	static ToolResult execute(Person person, UserInteractionStore store, Tool tool, ToolContext context) {
 		try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
 			return TLContextManager.inPersonContext(person, () -> tool.execute(Map.of(), context));
 		}
 	}
 
 	/** The sign-in card of the run, once it is there. */
-	private static UserInteractionRequest awaitCard(UserInteractionStore store) throws InterruptedException {
+	static UserInteractionRequest awaitCard(UserInteractionStore store) throws InterruptedException {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 		while (true) {
 			for (UserInteractionRequest request : store.getPendingRequests()) {
@@ -851,7 +851,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	}
 
 	/** The context of a run the person sees in a chat window. */
-	private static ToolContext chat(CancellationToken cancellation) {
+	static ToolContext chat(CancellationToken cancellation) {
 		ApprovalCallback window = new ApprovalCallback() {
 			@Override
 			public ApprovalResult requestApproval(ApprovalRequest request) {
@@ -874,7 +874,7 @@ public class TestMcpUserContext extends BasicTestCase {
 			.count();
 	}
 
-	private static void assertNoSecretLogged(CollectingLogListener log, String secret) {
+	static void assertNoSecretLogged(CollectingLogListener log, String secret) {
 		for (LogEntry entry : log.getLogEntries()) {
 			assertNoSecret("log", entry.getMessage(), secret);
 			if (entry.getException().hasValue()) {
@@ -1153,11 +1153,11 @@ public class TestMcpUserContext extends BasicTestCase {
 		return result;
 	}
 
-	private static void assertNoSecret(String where, String text, String secret) {
+	static void assertNoSecret(String where, String text, String secret) {
 		assertFalse("Secret in " + where + ": " + text, text.contains(secret));
 	}
 
-	private static String stackTrace(Throwable ex) {
+	static String stackTrace(Throwable ex) {
 		StringBuilder result = new StringBuilder();
 		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
 			result.append(cause).append('\n');
@@ -1179,7 +1179,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		return "token-" + UUID.randomUUID();
 	}
 
-	private static String newKey() throws NoSuchAlgorithmException {
+	static String newKey() throws NoSuchAlgorithmException {
 		KeyGenerator generator = KeyGenerator.getInstance("AES");
 		generator.init(256);
 		return new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII);

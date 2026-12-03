@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.mcp;
 
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.ServiceConfigurationError;
@@ -83,11 +84,28 @@ final class McpUserContextServer {
 	}
 
 	/**
+	 * The address of the server as a resource for which an authorization server issues a token
+	 * (RFC 8707): the address of its endpoint without query and fragment, which a resource
+	 * indicator must not have.
+	 */
+	URI resource() {
+		String url = _transport.url();
+		int end = url.length();
+		for (char separator : new char[] { '?', '#' }) {
+			int index = url.indexOf(separator);
+			if (index >= 0 && index < end) {
+				end = index;
+			}
+		}
+		return URI.create(url.substring(0, end));
+	}
+
+	/**
 	 * A new connection of the given person to this server, not yet connected. Each of its requests
 	 * carries the sign-in of the person and of nobody else.
 	 */
 	McpClientConnection newConnection(Person person) {
-		return new McpClientConnection(_name, _transport, _toolTimeoutSeconds, signIn().credentials(person, _name));
+		return new McpClientConnection(_name, _transport, _toolTimeoutSeconds, signIn().credentials(person, this));
 	}
 
 	/**

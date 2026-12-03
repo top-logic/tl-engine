@@ -44,9 +44,10 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The token never passes here: the window stores it (see
- * {@link McpServerRegistry#signInWithToken(Person, String, String)}) and then answers the request
- * with {@link UserInteractionRequest#SIGNED_IN}. Every sentence of this class is a tool result for
- * the model, so none of them holds a token.
+ * {@link McpServerRegistry#signInWithToken(Person, String, String)}), or the return from the page of
+ * the service does for a sign-in with OAuth (see {@link McpSignInServlet}), and then answers the
+ * request with {@link UserInteractionRequest#SIGNED_IN}. Every sentence of this class is a tool
+ * result for the model, so none of them holds a token.
  * </p>
  */
 final class McpSignInPrompt {
@@ -100,8 +101,8 @@ final class McpSignInPrompt {
 		}
 
 		ResKey agent = agentLabel(context);
-		SignInRequest card = new SignInRequest(server, label, signIn.getConfig().getHint(),
-			SignInRequest.METHOD_TOKEN, agent);
+		String method = signIn.getMethod() == McpSignInMethod.OAUTH ? SignInRequest.METHOD_OAUTH : SignInRequest.METHOD_TOKEN;
+		SignInRequest card = new SignInRequest(server, label, signIn.getConfig().getHint(), method, agent);
 		String header = text(I18NConstants.SIGN_IN_HEADER);
 		String question = text(I18NConstants.SIGN_IN_QUESTION__AGENT_SERVICE.fill(agent, label));
 		UserInteractionRequest request = store.createSignInRequest(card, question, header);

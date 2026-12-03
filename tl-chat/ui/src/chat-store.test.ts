@@ -889,7 +889,7 @@ describe('the stream', () => {
 
     streams[0].emit('user_interaction', {
       requestId: 'interaction-s-1',
-      question: 'Recherche möchte Gitea nutzen. Bitte melden Sie sich an.',
+      question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
       header: 'Anmeldung',
       type: 'sign_in',
       signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
@@ -1671,7 +1671,7 @@ describe('recovering a run on boot', () => {
         requestId: 'interaction-s-2',
         type: 'sign_in',
         header: 'Anmeldung',
-        prompt: 'Recherche möchte Gitea nutzen. Bitte melden Sie sich an.',
+        prompt: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
         signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: '', agent: 'Recherche' },
         sessionId: 's1',
         remainingMs: 40_000,

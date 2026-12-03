@@ -32,9 +32,9 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The MCP server with the URL "{0}" has both a sign-in and credentials. Remove the
 	 *     credentials for a server in the context of the person, or the sign-in for a server with
 	 *     one account for all persons.
-	 * @de Der MCP-Server mit der URL "{0}" hat sowohl eine Anmeldung als auch Zugangsdaten.
-	 *     Entfernen Sie die Zugangsdaten für einen Server im Benutzerkontext oder die Anmeldung für
-	 *     einen Server mit einem Konto für alle Personen.
+	 * @de Der MCP-Server mit der URL "{0}" hat sowohl eine Anmeldung als auch Zugangsdaten. Ein
+	 *     Server im Benutzerkontext braucht keine Zugangsdaten, ein Server mit einem Konto für alle
+	 *     Personen keine Anmeldung.
 	 */
 	public static ResKey1 ERROR_SIGN_IN_WITH_CREDENTIALS__URL;
 
@@ -43,7 +43,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * is not signed in there.
 	 *
 	 * @en You are not signed in at the MCP server "{0}".
-	 * @de Sie sind am MCP-Server "{0}" nicht angemeldet.
+	 * @de Am MCP-Server "{0}" besteht keine Anmeldung.
 	 */
 	public static ResKey1 ERROR_SIGN_IN_MISSING__SERVER;
 
@@ -52,7 +52,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * person, or the stored sign-in cannot be read.
 	 *
 	 * @en The MCP server "{0}" did not accept your sign-in. Sign in again.
-	 * @de Der MCP-Server "{0}" hat Ihre Anmeldung nicht angenommen. Melden Sie sich erneut an.
+	 * @de Der MCP-Server "{0}" hat die Anmeldung nicht angenommen. Eine neue Anmeldung ist nötig.
 	 */
 	public static ResKey1 ERROR_SIGN_IN_REJECTED__SERVER;
 
@@ -61,7 +61,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * the person there lacks the permission for it.
 	 *
 	 * @en The MCP server "{0}" refused the call: your account there lacks the permission for it.
-	 * @de Der MCP-Server "{0}" hat den Aufruf abgelehnt: Ihrem Konto dort fehlt die Berechtigung
+	 * @de Der MCP-Server "{0}" hat den Aufruf abgelehnt: Dem Konto dort fehlt die Berechtigung
 	 *     dafür.
 	 */
 	public static ResKey1 ERROR_PERMISSION_DENIED__SERVER;
@@ -71,7 +71,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * the person lacks a scope, and the server names it.
 	 *
 	 * @en The MCP server "{0}" refused the call: your sign-in there lacks the permission "{1}".
-	 * @de Der MCP-Server "{0}" hat den Aufruf abgelehnt: Ihrer Anmeldung dort fehlt die
+	 * @de Der MCP-Server "{0}" hat den Aufruf abgelehnt: Der Anmeldung dort fehlt die
 	 *     Berechtigung "{1}".
 	 */
 	public static ResKey2 ERROR_PERMISSION_DENIED__SERVER_SCOPE;
@@ -81,7 +81,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * the run keeps it.
 	 *
 	 * @en {0} wants to use {1}. Please sign in.
-	 * @de {0} möchte {1} nutzen. Bitte melden Sie sich an.
+	 * @de {0} möchte {1} nutzen. Dafür ist eine Anmeldung nötig.
 	 */
 	public static ResKey2 SIGN_IN_QUESTION__AGENT_SERVICE;
 
@@ -106,8 +106,8 @@ public class I18NConstants extends I18NConstantsBase {
 	 *
 	 * @en All {0} connections to MCP servers in the context of persons are in use. Try again in a
 	 *     moment.
-	 * @de Alle {0} Verbindungen zu MCP-Servern im Benutzerkontext sind in Gebrauch. Versuchen Sie
-	 *     es gleich noch einmal.
+	 * @de Alle {0} Verbindungen zu MCP-Servern im Benutzerkontext sind in Gebrauch. Gleich noch
+	 *     einmal versuchen.
 	 */
 	public static ResKey1 ERROR_USER_CONNECTIONS_EXHAUSTED__MAX;
 
@@ -156,7 +156,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     again.
 	 * @de Die gespeicherte Anmeldung von "{1}" am MCP-Server "{0}" kann nicht entschlüsselt werden:
 	 *     Sie wurde verändert, mit einem anderen Schlüssel verschlüsselt oder von einer anderen
-	 *     Anmeldung kopiert. Entfernen Sie die Anmeldung und melden Sie sich erneut an.
+	 *     Anmeldung kopiert. Die Anmeldung entfernen und neu anmelden.
 	 */
 	public static ResKey2 ERROR_SIGN_IN_NOT_AUTHENTIC__SERVER_PERSON;
 

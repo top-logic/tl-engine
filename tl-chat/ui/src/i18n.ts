@@ -492,12 +492,12 @@ const DE: Bundle = {
   expand: (kind: string) => `${kind} ausklappen`,
   signInKind: 'Anmeldung',
   signInRequest: (agent: string, service: string) =>
-    `${agent || 'Der Agent'} möchte ${service} nutzen. Bitte melden Sie sich an.`,
+    `${agent || 'Der Agent'} möchte ${service} nutzen. Dafür ist eine Anmeldung nötig.`,
   signInAction: 'Anmelden',
   signInDialogTitle: (service: string) => `Bei ${service} anmelden`,
   signInToken: 'Zugangstoken',
-  signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Bitte prüfen Sie es und versuchen Sie es erneut.',
-  signInFailed: 'Das Token konnte nicht geprüft werden, weil der Dienst nicht geantwortet hat. Bitte versuchen Sie es später erneut.',
+  signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Token prüfen und erneut versuchen.',
+  signInFailed: 'Das Token ließ sich nicht prüfen, weil der Dienst nicht geantwortet hat. Später erneut versuchen.',
 
   trace: 'Verlauf',
   toolsUsed: (count: number) => `${count} Tool${count === 1 ? '' : 's'} benutzt`,

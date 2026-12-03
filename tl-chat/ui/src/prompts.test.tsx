@@ -378,7 +378,7 @@ function signInRequest(over: Partial<InteractionRequest> = {}): InteractionReque
     type: 'interaction_request',
     id: 'interaction-7',
     requestId: 'interaction-7',
-    question: 'Recherche möchte Gitea nutzen. Bitte melden Sie sich an.',
+    question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
     header: 'Anmeldung',
     answered: false,
     timestamp: 0,

@@ -21,6 +21,8 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewRefFormat;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputRefFormat;
 import com.top_logic.layout.view.routing.WithFinalTitle;
 
 /**
@@ -109,6 +111,9 @@ public interface FrameRouteConfig extends WithFinalTitle, FrameSuccessorConfig {
 
 	/** Configuration name for {@link #getLabel()}. */
 	String LABEL = "label";
+
+	/** Configuration name for {@link #getFollow()}. */
+	String FOLLOW = "follow";
 
 	/**
 	 * Path of the view the frame displays, relative to {@code /WEB-INF/views/}.
@@ -218,4 +223,45 @@ public interface FrameRouteConfig extends WithFinalTitle, FrameSuccessorConfig {
 	@Name(LABEL)
 	@Nullable
 	PolymorphicConfiguration<? extends TileLabelProvider> getLabel();
+
+	/**
+	 * Channel of the view declaring the stack whose value the frame follows.
+	 *
+	 * <p>
+	 * Meant for a selection made in a view that knows nothing of the stack, a list displayed as the
+	 * initial view writing the selected object into a channel of the view declaring the stack, for
+	 * instance: the frame opens as soon as the user selects something, without a
+	 * {@link NavigatePushCommand &lt;navigate-push&gt;} in the list.
+	 * </p>
+	 *
+	 * <p>
+	 * When the channel takes a value, the stack puts the frame of this declaration on top of the
+	 * path, with the value as its parameter. The frame is placed like a push: on the nearest frame
+	 * of the path, searched from the top, whose declaration has this one as
+	 * {@link #getSuccessors() successor} - on the initial view for a declaration directly inside the
+	 * stack - and the frames above that one are left. Where the frame of this declaration is on top
+	 * already, it is replaced by the frame of the new value. Without such a place on the path,
+	 * nothing happens. When the channel becomes empty, the frame and the frames above it are left.
+	 * </p>
+	 *
+	 * <p>
+	 * The other way round, the channel follows the path: when the user leaves the frame - through
+	 * the breadcrumb, a {@link NavigatePopCommand &lt;navigate-pop&gt;}, or a navigation replacing
+	 * the path - the channel is emptied, and a frame restored from the URL writes its parameter
+	 * value into the channel. A value the channel holds when the stack is displayed opens the frame
+	 * right away.
+	 * </p>
+	 *
+	 * <p>
+	 * The value is bound to the frame parameter named like the channel, or to the one named with
+	 * {@code as}: <code>follow="selection as document"</code> hands the value of the channel
+	 * <code>selection</code> to the parameter <code>document</code>. That parameter must be the only
+	 * one of the frame apart from the {@link FrameParamConfig path parameters} taken from the frames
+	 * below.
+	 * </p>
+	 */
+	@Name(FOLLOW)
+	@Nullable
+	@Format(InputRefFormat.class)
+	InputRef getFollow();
 }

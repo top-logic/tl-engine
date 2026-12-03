@@ -109,8 +109,10 @@ public abstract class GenericDescendingVisitor<R, A> extends AbstractDescendingV
 
 	@Override
 	public R visitKBQuery(KBQuery expr, A arg) {
+		// The filters and the unrestricted variant are created by the filter compilation after all
+		// structural transformations, they are passed through unchanged.
 		return compose(expr, arg, wrap(expr.getClassType()), wrap(expr.getQuery()), wrap(expr.getDynamicFilters()),
-			wrap(expr.usesSecurity()));
+			wrap(expr.getFilters()), wrap(expr.getUnrestricted()), wrap(expr.usesSecurity()));
 	}
 
 	@Override

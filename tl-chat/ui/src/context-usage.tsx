@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { React, useStandaloneKeyboardScope } from 'tl-react-bridge'
 import type { bundle } from './i18n'
 import { effortLabel, modelLabel } from './models'
 import { runStore, type RunStore } from './store'
@@ -178,16 +178,10 @@ export const ContextUsage = React.memo(function ContextUsage({
     const onDoc = (event: MouseEvent) => {
       if (!wrap.current?.contains(event.target as Node)) setOpen(false)
     }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
     document.addEventListener('mousedown', onDoc)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDoc)
-      document.removeEventListener('keydown', onKey)
-    }
+    return () => document.removeEventListener('mousedown', onDoc)
   }, [open])
+  useStandaloneKeyboardScope(open, { ESCAPE: () => setOpen(false) })
 
   // Nothing measured, nothing estimated: an empty ring beside the send button reads as a spinner
   // that never finishes. The gauge appears with the first turn, which is when it has something to

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring a <dashboard> in a .view.xml - fixed <tile>s and <tiles> computed from a list of objects (items, observed-types, element-channel, element-as, width / row-span / label scripts, <action> run with the object; TileListElement), the ids of computed tiles (<tiles id>:<object key>), the mixed order of fixed and computed tiles, the arrangement the user edits (order, hidden tiles) stored in the PersonalConfiguration (personalize-by for one arrangement per displayed object) or by the application (arrangement / store-arrangement scripts over the inputs of the dashboard, <arrangement-access> deciding who may change it), and the property entries holding the tiles (DashboardElement, TileDeclaration).
+description: Read before configuring a <dashboard> in a .view.xml - fixed <tile>s and <tiles> computed from a list of objects (items, observed-types, element-channel, element-as, width / row-span / label scripts, <action> run with the object; TileListElement), the ids of computed tiles (<tiles id>:<object key>), the mixed order of fixed and computed tiles, the arrangement the user edits (order, hidden tiles) stored in the PersonalConfiguration (personalize-by for one arrangement per displayed object) or by the application (arrangement / store-arrangement scripts over the inputs of the dashboard, <arrangement-access> deciding who may change it, re-read when an object in the inputs is changed in any session, the arrangement at a holder object named as a further input via <derived-channel>), and the property entries holding the tiles (DashboardElement, TileDeclaration).
 order: 63
 ---
 
@@ -96,6 +96,41 @@ With `arrangement`, the application stores the arrangement, e.g. at the displaye
 - `<arrangement-access>` holds the checks a command declares in its `<access>` (`<operation>`, `<create>`; see [access control](doc:view-layer/access-control)), over the inputs - the first input is the checked object where a check names none. A user the checks refuse, or any user where `store-arrangement` is missing, is offered no edit mode; a move or a hide the client sends anyway changes nothing, and the dashboard publishes its unchanged tiles again.
 
 When an input changes - another object is displayed - the dashboard reads the arrangement again, and decides again whether the user may change it.
+
+### Several sessions showing the same object
+
+A dashboard with an `arrangement` observes the objects in its `inputs`. When one of them is changed - in this session or in another one, e.g. by a user rearranging the same cockpit in another window - the dashboard reads the arrangement again and shows it, if it differs from the displayed one. Its own store reads back the displayed arrangement and changes nothing. An open edit mode stays open and shows the new arrangement; every move and every hide is stored right away, so nothing is lost. A change made while the dashboard is not displayed is caught up when it is displayed again.
+
+Only the objects in the inputs are observed; a dashboard has no `observed-types`. Observing a whole type would react to every change of every object of that type, although just one object holds the arrangement.
+
+### The arrangement at a holder object
+
+If the arrangement is not kept at the displayed object but at another one - e.g. at the container of the displayed objects - name that holder as a further input, so that the dashboard observes it. A `<derived-channel>` (see [channels](doc:view-layer/channels)) yields the holder from the displayed object:
+
+```xml
+<channels>
+	<channel name="item"/>
+	<derived-channel name="holder"
+		inputs="item"
+		expr="$item.container()"/>
+</channels>
+...
+<dashboard id="item-cockpit"
+	inputs="item, holder"
+	arrangement="if($holder.get(`my.module:MyHolder#tileOrder`) == null, null, {
+		'order': $holder.get(`my.module:MyHolder#tileOrder`).split(','),
+		'hidden': $holder.get(`my.module:MyHolder#hiddenTiles`).split(',')
+	})"
+	store-arrangement="{
+		$holder.set(`my.module:MyHolder#tileOrder`, $order.join(','));
+		$holder.set(`my.module:MyHolder#hiddenTiles`, $hidden.join(','));
+	}"
+>
+	...
+</dashboard>
+```
+
+A holder the `arrangement` finds by itself - with `all(...)`, say - is not observed: a change of it shows only once an input changes.
 
 ## Demo
 

@@ -83,11 +83,32 @@ public class Filter extends SearchExpression {
 		Collection<?> base = asCollection(_base.evalWith(definitions, args));
 		List<Object> result = new ArrayList<>();
 		for (Object value : base) {
-			boolean decision = isTrue(_function.evalWith(definitions, Args.some(value)));
-			if (decision) {
+			if (matches(_function, definitions, value)) {
 				result.add(value);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Whether the given filter function accepts the given value.
+	 *
+	 * <p>
+	 * This is the decision of a {@link Filter} for a single element. Code that applies the function
+	 * of a {@link Filter} outside of the {@link Filter} expression itself, e.g. after the filter has
+	 * been compiled into a database query, uses this method, so that all these places can be found
+	 * by its callers.
+	 * </p>
+	 *
+	 * @param function
+	 *        The filter function, see {@link #getFunction()}.
+	 * @param definitions
+	 *        The context to evaluate the function in.
+	 * @param value
+	 *        The value to decide for.
+	 * @return Whether the value is kept in the result of the filter.
+	 */
+	public static boolean matches(SearchExpression function, EvalContext definitions, Object value) {
+		return isTrue(function.evalWith(definitions, Args.some(value)));
 	}
 }

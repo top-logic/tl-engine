@@ -56,7 +56,6 @@ import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.internal.SubsessionHandler;
 import com.top_logic.layout.react.DataProvider;
 import com.top_logic.layout.react.I18NConstants;
-import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.UploadHandler;
@@ -65,8 +64,6 @@ import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandAnswer;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
@@ -79,6 +76,7 @@ import com.top_logic.layout.react.protocol.JSSnipplet;
 import com.top_logic.layout.react.protocol.Property;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
+import com.top_logic.layout.react.routing.RefusedNavigation;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.window.ElementPicker;
 import com.top_logic.layout.react.window.Interaction;
@@ -943,14 +941,14 @@ public class ReactServlet extends TopLogicServlet {
 
 						// The refusal is complete before the question is put: display and address bar agree
 						// on the page that is kept, so the user stays on it whatever they answer.
-						sendRefused(response, restoreUrl(routeManager));
+						sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 
-						askAndResume(queue, url, veto);
+						RefusedNavigation.askAndResume(queue, url, veto);
 					} catch (Exception ex) {
 						Logger.info("Route navigation failed for url '" + url + "': " + ex.getMessage(),
 							ReactServlet.class);
 
-						sendRefused(response, restoreUrl(routeManager));
+						sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 					}
 				} finally {
 					if (rootHandler != null) {
@@ -959,55 +957,6 @@ public class ReactServlet extends TopLogicServlet {
 				}
 			}
 		}
-	}
-
-	/**
-	 * Ends the adoption of a URL the display does not take up, and answers with the URL of the page
-	 * the display is left on.
-	 *
-	 * <p>
-	 * The client shows the URL that was not reached - the browser moved there by itself - so it is
-	 * told the address of the page it is left on instead. That address is what the
-	 * {@link RouteManager} records as shown from now on, without which the user's next navigation
-	 * would be reported as a replacement of it rather than as a history entry.
-	 * </p>
-	 *
-	 * @return The URL of the page the display keeps.
-	 */
-	private String restoreUrl(RouteManager routeManager) {
-		routeManager.cancelAdoption();
-
-		return routeManager.currentUrl();
-	}
-
-	/**
-	 * Asks the user about the unsaved changes that refused a URL, and lets the client make the
-	 * refused move again once they answered.
-	 *
-	 * <p>
-	 * The move belongs to the browser's history: the client is on the page it keeps and travels
-	 * back to the entry it came from, which the display then takes up like any other move of the
-	 * user. Reaching the URL from here instead would leave a second entry for a page the history
-	 * already holds, and the entry the user moved away from unreachable by the forward button.
-	 * </p>
-	 *
-	 * <p>
-	 * The {@link RouteResumeEvent} is enqueued from the dialog button the user pressed and reaches
-	 * the client when that command's interaction closes.
-	 * </p>
-	 */
-	private void askAndResume(SSEUpdateQueue queue, String url, ChannelVetoException veto) {
-		DialogManager dialogManager = queue.getDialogManager();
-		ReactControl root = queue.getRootControl();
-		ReactContext context = root != null ? root.getReactContext() : null;
-		if (dialogManager == null || context == null) {
-			Logger.warn("Nothing can ask about the unsaved changes refusing url '" + url
-				+ "', which is therefore not reached.", ReactServlet.class);
-			return;
-		}
-
-		DirtyConfirmDialogControl.openDialog(context, dialogManager, veto.getDirtyHandlers(),
-			() -> queue.enqueue(RouteResumeEvent.create().setUrl(url)), null);
 	}
 
 	/**

@@ -34,3 +34,36 @@ export function useElementWidth(ref: React.RefObject<HTMLElement | null>): numbe
   }, [ref]);
   return width;
 }
+
+/**
+ * The visible height of the element in pixels (its padding box, `clientHeight`: for a scrolling element the height of
+ * the part it shows), measured before the first paint and again whenever the element changes its size, while
+ * measuring is active.
+ *
+ * An element that is not laid out, and an element while measuring is not active, measures `0`.
+ *
+ * @param ref The element to measure.
+ * @param active Whether the height is needed; the hook observes the element only then.
+ */
+export function useElementHeight(ref: React.RefObject<HTMLElement | null>, active = true): number {
+  const [height, setHeight] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const element = ref.current;
+    if (!active || !element) {
+      setHeight(0);
+      return undefined;
+    }
+    const measure = () => {
+      const next = element.clientHeight;
+      setHeight((previous) => (previous === next ? previous : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, active]);
+  return height;
+}

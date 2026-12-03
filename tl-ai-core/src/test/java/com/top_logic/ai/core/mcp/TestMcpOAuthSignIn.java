@@ -72,6 +72,8 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
+import com.top_logic.basic.AliasManager;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -115,6 +117,9 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	private static final String MCP_PATH = "/mcp";
 
 	private static final String CLIENT_ID = "tl-app";
+
+	/** The variable of the configured public address of the application, see {@link AliasManager#HOST}. */
+	private static final String HOST_VARIABLE = "tl_host";
 
 	/** The answer of the tool of the MCP server. */
 	private static final String ANSWERED = "answered";
@@ -278,6 +283,33 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 			issued.refresh())) {
 			assertNoSecret("message", message, secret);
 			assertNoSecretLogged(log, secret);
+		}
+	}
+
+	/**
+	 * Behind a reverse proxy the application does not see the address the browser uses. A
+	 * configured public address of the application (variable <code>tl_host</code>) therefore
+	 * decides the address the service sends the browser back to.
+	 */
+	public void testRedirectUsesTheConfiguredAddressOfTheApplication() throws Exception {
+		String configured = "https://public.example.com";
+		String previous = System.getProperty(HOST_VARIABLE);
+		System.setProperty(HOST_VARIABLE, configured);
+		AliasManager.getInstance().reload();
+		try {
+			McpServerRegistry registry = startRegistry();
+			URI page = registry.startOAuthSignIn(_anna, SERVER, null);
+
+			String context = StringServices.nonNull(AliasManager.getInstance().getAlias(AliasManager.APP_CONTEXT));
+			assertEquals(configured + context + McpSignInServlet.CALLBACK_PATH,
+				parseForm(page.getRawQuery()).get("redirect_uri"));
+		} finally {
+			if (previous == null) {
+				System.clearProperty(HOST_VARIABLE);
+			} else {
+				System.setProperty(HOST_VARIABLE, previous);
+			}
+			AliasManager.getInstance().reload();
 		}
 	}
 

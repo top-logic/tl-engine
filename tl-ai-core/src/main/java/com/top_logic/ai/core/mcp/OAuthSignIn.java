@@ -57,7 +57,11 @@ import com.top_logic.knowledge.wrap.person.Person;
  * The endpoints come from the metadata of the {@link Config#getIssuer() issuer}. Without
  * <code>client-authentication</code> the application is a public client, which PKCE alone
  * protects. The administrator registers the application at the service as OAuth application with
- * the redirect URI <code>https://&lt;application&gt;/mcp-sign-in/callback</code>.
+ * the redirect URI <code>&lt;address&gt;&lt;context path&gt;/mcp-sign-in/callback</code>, e.g.
+ * <code>https://apps.example.com/my-app/mcp-sign-in/callback</code>. The address is the
+ * configured public address {@link com.top_logic.basic.AliasManager#HOST} of the application
+ * (variable <code>tl_host</code>), else scheme, host and port of the request that starts the
+ * sign-in. Behind a reverse proxy that does not forward these, <code>tl_host</code> must be set.
  * </p>
  *
  * <pre>

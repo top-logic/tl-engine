@@ -431,6 +431,11 @@ public class TestSecondFactorReset extends TestCase {
 
 	/**
 	 * Test suite with the {@link InvitationModule} that configures the codes.
+	 *
+	 * <p>
+	 * The {@link MailSenderService} is not started: mail is not configured, whatever the
+	 * environment of the test says about the mail server (e.g. the variable {@code smtp_active}).
+	 * </p>
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(
@@ -441,7 +446,6 @@ public class TestSecondFactorReset extends TestCase {
 				TLSecurityDeviceManager.Module.INSTANCE,
 				SearchBuilder.Module.INSTANCE,
 				LoginFailuresModule.Module.INSTANCE,
-				MailSenderService.Module.INSTANCE,
 				CaptchaService.Module.INSTANCE,
 				InvitationModule.Module.INSTANCE));
 	}

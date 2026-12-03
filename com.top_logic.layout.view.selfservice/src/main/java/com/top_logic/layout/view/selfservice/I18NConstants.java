@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.selfservice;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.util.ResKey1;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -32,34 +31,19 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RESET_MISSING_USERNAME;
 
 	/**
-	 * @en The verification code is not valid or has expired. Please request a new one.
-	 */
-	public static ResKey RESET_CODE_INVALID;
-
-	/**
 	 * @en The entered passwords do not match.
 	 */
 	public static ResKey PASSWORD_MISMATCH;
 
 	/**
-	 * @en Please enter a new password.
+	 * @en Choose a new password for your account.
 	 */
-	public static ResKey PASSWORD_EMPTY;
+	public static ResKey RESET_PASSWORD_REASON;
 
 	/**
 	 * @en Your password has been changed. You can now log in with the new password.
 	 */
 	public static ResKey RESET_PASSWORD_SUCCESS;
-
-	/**
-	 * @en The password could not be reset.
-	 */
-	public static ResKey RESET_PASSWORD_FAILED;
-
-	/**
-	 * @en Reset password of "{0}".
-	 */
-	public static ResKey1 RESET_PASSWORD__USER;
 
 	/**
 	 * @en A verification code has been sent to the e-mail address of the invitation.

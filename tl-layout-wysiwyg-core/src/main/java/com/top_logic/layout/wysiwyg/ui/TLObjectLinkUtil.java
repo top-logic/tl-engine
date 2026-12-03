@@ -456,7 +456,8 @@ public class TLObjectLinkUtil {
 	 * A link whose start tag stands in characters and that has no end tag there can have its label
 	 * in the following nodes, for example where the HTML parser reads a CDATA section as a comment
 	 * up to the first <code>&gt;</code>. With the source of the document, the character data of the
-	 * following nodes up to the next end tag <code>&lt;/a</code> in the source is masked as well.
+	 * following nodes up to the next end tag <code>&lt;/a</code> in the source, or to the end of the
+	 * source where no end tag follows, is masked as well.
 	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)
@@ -497,7 +498,9 @@ public class TLObjectLinkUtil {
 
 			String masked = masking.mask(data);
 			if (masking.hidesOpenLink() && source != null && range.isTracked()) {
-				labelEnd = endTagAfter(source, range.endPos());
+				int endTag = endTagAfter(source, range.endPos());
+				// Without an end tag, the label can reach to the end of the source.
+				labelEnd = endTag < 0 ? source.length() : endTag;
 			}
 			if (!masked.equals(data)) {
 				setCharacterData(node, isRaw(node) ? MaskedValues.placeholder() : masked);

@@ -344,8 +344,15 @@ public class TestStructuredTextControlMasking extends TestControl {
 	 * text up to the end tag: the label is masked as well.
 	 */
 	public void testLabelAfterStartTagInCommentIsMasked() {
-		String startTag = "<a class=\"" + TLObjectLinkUtil.TL_OBJECT + "\" href=\"" + href(_hidden).replace("&", "&amp;") + "\"";
-		assertMaskedInDisplayAndEditor("<p>See <!--" + startTag + "-->" + HIDDEN_LABEL + "</a> for details.</p>");
+		assertMaskedInDisplayAndEditor("<p>See <!--" + startTag(_hidden) + "-->" + HIDDEN_LABEL + "</a> for details.</p>");
+	}
+
+	/**
+	 * A start tag of a link in a comment, with no end tag after it: the label that follows the
+	 * comment is masked as well.
+	 */
+	public void testLabelAfterStartTagWithoutEndTagIsMasked() {
+		assertMaskedInDisplayAndEditor("<p>See <!--" + startTag(_hidden) + "-->" + HIDDEN_LABEL + " for details.</p>");
 	}
 
 	/**
@@ -873,6 +880,11 @@ public class TestStructuredTextControlMasking extends TestControl {
 	/** An object link as the editor stores it for a link. */
 	private static String link(TLObject object, String label) {
 		return anchor(href(object), label);
+	}
+
+	/** The start tag of an object link to the given object, without its closing bracket. */
+	private static String startTag(TLObject object) {
+		return "<a class=\"" + TLObjectLinkUtil.TL_OBJECT + "\" href=\"" + href(object).replace("&", "&amp;") + "\"";
 	}
 
 	/** An object link to the given destination, as the editor stores it for a link. */

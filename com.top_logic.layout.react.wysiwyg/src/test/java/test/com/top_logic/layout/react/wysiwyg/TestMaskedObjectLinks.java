@@ -247,6 +247,18 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * The label of a link divided by a CDATA section is masked also where no end tag of the link
+	 * follows it.
+	 */
+	public void testLabelOfDividedLinkWithoutEndTagIsMasked() {
+		becomeUser(_reader);
+		String text = "<p><![CDATA[x" + link(_hidden, HIDDEN_LABEL).replace("</a>", "") + "]]></p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		assertMasked(clientValue(display), _hidden, HIDDEN_LABEL);
+	}
+
+	/**
 	 * A text that the HTML check refuses is sent as plain text: its characters, with the markup of
 	 * a link in a CDATA section, are masked as well.
 	 */

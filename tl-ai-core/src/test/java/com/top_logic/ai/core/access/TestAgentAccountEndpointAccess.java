@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.access;
 
 import java.lang.reflect.Proxy;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -131,17 +132,29 @@ public class TestAgentAccountEndpointAccess extends BasicTestCase {
 	}
 
 	/**
-	 * A {@link HttpServletRequest} that carries the given value in the given header.
+	 * A {@link HttpServletRequest} that carries the given value in the given header, and keeps the
+	 * attributes in which the authentication reports the scopes of the credential.
 	 */
 	private static HttpServletRequest request(String header, String value) {
 		Map<String, String> headers = Map.of(header, value);
+		Map<String, Object> attributes = new HashMap<>();
 		return (HttpServletRequest) Proxy.newProxyInstance(HttpServletRequest.class.getClassLoader(),
 			new Class<?>[] { HttpServletRequest.class },
 			(proxy, method, args) -> {
-				if ("getHeader".equals(method.getName())) {
-					return headers.get(args[0]);
+				switch (method.getName()) {
+					case "getHeader":
+						return headers.get(args[0]);
+					case "getAttribute":
+						return attributes.get(args[0]);
+					case "setAttribute":
+						attributes.put((String) args[0], args[1]);
+						return null;
+					case "removeAttribute":
+						attributes.remove(args[0]);
+						return null;
+					default:
+						throw new UnsupportedOperationException(method.getName());
 				}
-				throw new UnsupportedOperationException(method.getName());
 			});
 	}
 

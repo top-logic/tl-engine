@@ -25,6 +25,7 @@ import com.top_logic.ai.core.security.RoleAccessPolicy;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.ai.core.security.ToolGroupResources;
+import com.top_logic.util.TLContext;
 
 /**
  * What one agent can actually do for the principal of one run.
@@ -108,8 +109,8 @@ public class AgentCapabilities {
 		SkillDefinition skill(String name);
 
 		/**
-		 * The tools of the named MCP server, or <code>null</code> if the server is unknown or not
-		 * connected.
+		 * The tools the named MCP server offers the account of the run, or <code>null</code> if the
+		 * server is unknown or not connected.
 		 */
 		List<Tool> mcpTools(String serverName);
 	}
@@ -315,7 +316,7 @@ public class AgentCapabilities {
 				if (!McpServerRegistry.Module.INSTANCE.isActive()) {
 					return null;
 				}
-				return McpServerRegistry.getInstance().getTools(serverName);
+				return McpServerRegistry.getInstance().getTools(TLContext.currentUser(), serverName);
 			}
 		};
 	}

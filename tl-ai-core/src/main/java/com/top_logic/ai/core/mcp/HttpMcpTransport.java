@@ -54,6 +54,12 @@ import io.modelcontextprotocol.spec.McpClientTransport;
  * When the server rejects the credentials (HTTP 401), they are invalidated and the call is sent
  * once more with fresh ones.
  * </p>
+ *
+ * <p>
+ * With a {@link Config#getSignIn() sign-in} instead of credentials, the server runs in the context
+ * of the person: each person signs in at the server, and each request carries the sign-in of the
+ * person the agent works for.
+ * </p>
  */
 @InApp
 public class HttpMcpTransport implements McpTransportConfig {
@@ -71,6 +77,9 @@ public class HttpMcpTransport implements McpTransportConfig {
 
 		/** Configuration property name for {@link #getCredentials()}. */
 		String CREDENTIALS = "credentials";
+
+		/** Configuration property name for {@link #getSignIn()}. */
+		String SIGN_IN = "sign-in";
 
 		/**
 		 * The full address of the MCP server endpoint (e.g., {@code "https://mcp.example.com/mcp"}).
@@ -110,6 +119,20 @@ public class HttpMcpTransport implements McpTransportConfig {
 		@Nullable
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 
+		/**
+		 * How each person signs in at the MCP server, for a server in the context of the person.
+		 *
+		 * <p>
+		 * Then the server sees the account of the person at the service, not one account of the
+		 * application: each request carries the sign-in of the person the agent works for. The
+		 * application connects to such a server only when a person needs it. A sign-in cannot be
+		 * combined with credentials.
+		 * </p>
+		 */
+		@Name(SIGN_IN)
+		@Nullable
+		PolymorphicConfiguration<? extends SignIn<?>> getSignIn();
+
 	}
 
 	private final String _url;
@@ -117,6 +140,9 @@ public class HttpMcpTransport implements McpTransportConfig {
 	private final Map<String, NamedValueConfig> _headers;
 
 	private final CredentialProvider _credentials;
+
+	/** The {@link Config#getSignIn() sign-in}, <code>null</code> for a server for all persons. */
+	private final SignIn<?> _signIn;
 
 	/**
 	 * The TLS context of the {@link Config#getTls() client TLS}, <code>null</code> for the default
@@ -130,8 +156,12 @@ public class HttpMcpTransport implements McpTransportConfig {
 	@CalledByReflection
 	public HttpMcpTransport(InstantiationContext context, Config config) {
 		_url = checkUrl(config.getUrl());
+		if (config.getSignIn() != null && config.getCredentials() != null) {
+			throw new ConfigurationError(I18NConstants.ERROR_SIGN_IN_WITH_CREDENTIALS__URL.fill(_url));
+		}
 		_headers = config.getHeaders();
 		_credentials = CredentialProvider.create(context, _url, config.getCredentials(), null, null, null);
+		_signIn = context.getInstance(config.getSignIn());
 		ClientTLS tls = context.getInstance(config.getTls());
 		_sslContext = tls == null ? null : tls.getSSLContext();
 	}
@@ -169,7 +199,7 @@ public class HttpMcpTransport implements McpTransportConfig {
 	 *
 	 * <p>
 	 * The {@link McpClientConnection} uses {@link #createTransport(Supplier, Runnable)}, which gives
-	 * such a request the headers of the last call that succeeded.
+	 * such a request the headers of the connection.
 	 * </p>
 	 */
 	@Override
@@ -182,12 +212,13 @@ public class HttpMcpTransport implements McpTransportConfig {
 	/**
 	 * Creates the transport of one connection.
 	 *
-	 * @param lastSucceeded
-	 *        The headers of the last call of the connection that succeeded.
+	 * @param ownRequests
+	 *        The headers of a request that the library sends by itself, on the thread of the
+	 *        library.
 	 * @param rejected
 	 *        Called when the server rejects the headers of a request (HTTP 401).
 	 */
-	McpClientTransport createTransport(Supplier<CredentialHeaders> lastSucceeded, Runnable rejected) {
+	McpClientTransport createTransport(Supplier<CredentialHeaders> ownRequests, Runnable rejected) {
 		return HttpClientStreamableHttpTransport.builder(_url)
 			// Without an endpoint, the library resolves its default endpoint "/mcp" against the
 			// URL, which replaces the path and the query of the URL.
@@ -205,10 +236,9 @@ public class HttpMcpTransport implements McpTransportConfig {
 				} else {
 					// A request that the library sends by itself has no caller, e.g. the new
 					// initialize after the server forgot the session, or the tools/list after the
-					// server said that its tools changed. It gets the headers of the last call that
-					// succeeded. They belong to the connection, so callers with different
-					// credentials must not share a connection.
-					credentials = lastSucceeded.get();
+					// server said that its tools changed. It gets the headers of the connection, so
+					// callers with different credentials must not share a connection.
+					credentials = ownRequests.get();
 				}
 				// The stream of server messages (GET) carries the context of the initialize of its
 				// session: the library opens it once, right after the server accepted this
@@ -241,6 +271,14 @@ public class HttpMcpTransport implements McpTransportConfig {
 	 */
 	CredentialProvider credentials() {
 		return _credentials;
+	}
+
+	/**
+	 * The {@link Config#getSignIn() sign-in} of each person, <code>null</code> for a server for all
+	 * persons.
+	 */
+	SignIn<?> signIn() {
+		return _signIn;
 	}
 
 	/**

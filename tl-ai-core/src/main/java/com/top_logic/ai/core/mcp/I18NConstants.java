@@ -26,6 +26,47 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_INVALID_URL__URL;
 
 	/**
+	 * Error when the transport of an MCP server has both a sign-in of each person and credentials
+	 * of the application.
+	 *
+	 * @en The MCP server with the URL "{0}" has both a sign-in and credentials. Remove the
+	 *     credentials for a server in the context of the person, or the sign-in for a server with
+	 *     one account for all persons.
+	 * @de Der MCP-Server mit der URL "{0}" hat sowohl eine Anmeldung als auch Zugangsdaten.
+	 *     Entfernen Sie die Zugangsdaten für einen Server im Benutzerkontext oder die Anmeldung für
+	 *     einen Server mit einem Konto für alle Personen.
+	 */
+	public static ResKey1 ERROR_SIGN_IN_WITH_CREDENTIALS__URL;
+
+	/**
+	 * Error when a tool of an MCP server in the context of the person is called for a person who
+	 * is not signed in there.
+	 *
+	 * @en You are not signed in at the MCP server "{0}".
+	 * @de Sie sind am MCP-Server "{0}" nicht angemeldet.
+	 */
+	public static ResKey1 ERROR_SIGN_IN_MISSING__SERVER;
+
+	/**
+	 * Error when an MCP server in the context of the person rejects the stored sign-in of the
+	 * person, or the stored sign-in cannot be read.
+	 *
+	 * @en The MCP server "{0}" did not accept your sign-in. Sign in again.
+	 * @de Der MCP-Server "{0}" hat Ihre Anmeldung nicht angenommen. Melden Sie sich erneut an.
+	 */
+	public static ResKey1 ERROR_SIGN_IN_REJECTED__SERVER;
+
+	/**
+	 * Error when all connections to MCP servers in the context of persons are in use.
+	 *
+	 * @en All {0} connections to MCP servers in the context of persons are in use. Try again in a
+	 *     moment.
+	 * @de Alle {0} Verbindungen zu MCP-Servern im Benutzerkontext sind in Gebrauch. Versuchen Sie
+	 *     es gleich noch einmal.
+	 */
+	public static ResKey1 ERROR_USER_CONNECTIONS_EXHAUSTED__MAX;
+
+	/**
 	 * How the list of connected applications names the sign-in of a person at an MCP server with
 	 * a token.
 	 *

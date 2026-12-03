@@ -452,7 +452,7 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 	}
 
 	private static List<String> toolNames(McpServerRegistry registry) {
-		return registry.getTools(SERVER).stream().map(Tool::name).toList();
+		return registry.getTools(null, SERVER).stream().map(Tool::name).toList();
 	}
 
 	/** Whether a registry connects to the test server, as at the start of the service. */
@@ -485,7 +485,7 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 	}
 
 	private static Tool tool(McpServerRegistry registry) {
-		List<Tool> tools = registry.getTools(SERVER);
+		List<Tool> tools = registry.getTools(null, SERVER);
 		assertNotNull("The registry did not connect to the test server.", tools);
 		assertEquals(1, tools.size());
 		return tools.get(0);

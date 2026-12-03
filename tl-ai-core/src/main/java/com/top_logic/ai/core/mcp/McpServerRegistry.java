@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,11 +29,15 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.error.TopLogicException;
 
 import io.modelcontextprotocol.spec.McpSchema;
 
@@ -39,17 +45,22 @@ import io.modelcontextprotocol.spec.McpSchema;
  * Service managing connections to external MCP servers.
  *
  * <p>
- * Configured via XML with named MCP server entries. Each server is connected at startup, and
- * its tools are discovered via the MCP {@code tools/list} call. Agents reference servers by name
- * via their {@code mcpServers} attribute; {@link com.top_logic.ai.core.agent.AgentFactory}
- * pulls the server's tools into the agent's
- * {@link com.top_logic.ai.core.tools.ToolCatalog}.
+ * Configured via XML with named MCP server entries. A server for all persons is connected at
+ * startup, and its tools are discovered via the MCP tools/list call. A server in the context of
+ * the person, an HTTP server with a sign-in, is not connected at startup: each person who needs it
+ * gets a connection of their own, which carries the sign-in of this person only. Agents reference
+ * servers by name via their {@code mcpServers} attribute; {@link com.top_logic.ai.core.agent.AgentFactory}
+ * pulls the server's tools into the agent's {@link com.top_logic.ai.core.tools.ToolCatalog}.
  * </p>
  *
  * @see McpTool
  * @see McpClientConnection
+ * @see HttpMcpTransport.Config#getSignIn()
  */
-@ServiceDependencies(SecretStoreService.Module.class)
+@ServiceDependencies({
+	SecretStoreService.Module.class,
+	McpSignInService.Module.class,
+})
 @ServiceCategory.Of(AICategory.class)
 public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.Config<?>> {
 
@@ -61,6 +72,12 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		/** Configuration property name for {@link #getMcpServers()}. */
 		String MCP_SERVERS = "servers";
 
+		/** Configuration property name for {@link #getMaxUserConnections()}. */
+		String MAX_USER_CONNECTIONS = "max-user-connections";
+
+		/** Configuration property name for {@link #getUserConnectionIdleSeconds()}. */
+		String USER_CONNECTION_IDLE_SECONDS = "user-connection-idle-seconds";
+
 		/**
 		 * Map of named MCP server configurations.
 		 *
@@ -70,6 +87,30 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		@Key(McpServerConfig.NAME_ATTRIBUTE)
 		@EntryTag("server")
 		Map<String, McpServerConfig> getMcpServers();
+
+		/**
+		 * The highest number of open connections to MCP servers in the context of the person, over
+		 * all persons and servers.
+		 *
+		 * <p>
+		 * Each person has a connection of their own to such a server. When all connections are
+		 * open, the one that was not used for the longest time closes for a new one. When all of
+		 * them are in use right now, the new one is refused.
+		 * </p>
+		 */
+		@Name(MAX_USER_CONNECTIONS)
+		@IntDefault(100)
+		@Constraint(Positive.class)
+		int getMaxUserConnections();
+
+		/**
+		 * The time in seconds after which a connection of a person to an MCP server in the
+		 * context of the person closes when nobody used it.
+		 */
+		@Name(USER_CONNECTION_IDLE_SECONDS)
+		@IntDefault(300)
+		@Constraint(Positive.class)
+		int getUserConnectionIdleSeconds();
 	}
 
 	/**
@@ -102,12 +143,32 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 
 	private final InstantiationContext _context;
 
+	/** The connections of the servers for all persons, connected at startup. */
 	private final Map<String, McpClientConnection> _connections = new HashMap<>();
+
+	/** The servers in the context of the person, by name. */
+	private final Map<String, McpUserContextServer> _userContextServers = new LinkedHashMap<>();
+
+	private final McpUserConnectionPool _userConnections;
 
 	/** Creates a {@link McpServerRegistry}. */
 	public McpServerRegistry(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		_context = context;
+		_userConnections =
+			new McpUserConnectionPool(config.getMaxUserConnections(), config.getUserConnectionIdleSeconds());
+
+		// Such a server does not connect at startup, so creating its transport is all that happens
+		// at startup: a configuration error stops the start.
+		for (McpServerConfig serverConfig : config.getMcpServers().values()) {
+			if (serverConfig.getTransport() instanceof HttpMcpTransport.Config http && http.getSignIn() != null) {
+				HttpMcpTransport transport = (HttpMcpTransport) context.getInstance(serverConfig.getTransport());
+				if (transport != null) {
+					_userContextServers.put(serverConfig.getName(),
+						new McpUserContextServer(serverConfig.getName(), transport, serverConfig.getToolTimeoutSeconds()));
+				}
+			}
+		}
 	}
 
 	@Override
@@ -116,6 +177,9 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 
 		for (Map.Entry<String, McpServerConfig> entry : getConfig().getMcpServers().entrySet()) {
 			String serverName = entry.getKey();
+			if (_userContextServers.containsKey(serverName)) {
+				continue;
+			}
 			McpServerConfig serverConfig = entry.getValue();
 
 			try {
@@ -129,10 +193,15 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 					+ e.getMessage(), e, McpServerRegistry.class);
 			}
 		}
+
+		if (!_userContextServers.isEmpty()) {
+			_userConnections.start();
+		}
 	}
 
 	@Override
 	protected void shutDown() {
+		_userConnections.stop();
 		for (Map.Entry<String, McpClientConnection> entry : _connections.entrySet()) {
 			try {
 				entry.getValue().close();
@@ -147,10 +216,14 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Returns the names of all MCP servers that connected successfully.
+	 * Returns the names of all MCP servers an agent can use: the servers for all persons that
+	 * connected successfully, and all servers in the context of the person, which connect for each
+	 * person when needed.
 	 */
 	public Set<String> getServerNames() {
-		return Collections.unmodifiableSet(_connections.keySet());
+		Set<String> result = new LinkedHashSet<>(_connections.keySet());
+		result.addAll(_userContextServers.keySet());
+		return Collections.unmodifiableSet(result);
 	}
 
 	/**
@@ -161,7 +234,11 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Whether the named server currently has an open connection.
+	 * Whether the named server currently has an open connection for all persons.
+	 *
+	 * <p>
+	 * A server in the context of the person has none, see {@link #isUserContext(String)}.
+	 * </p>
 	 */
 	public boolean isConnected(String serverName) {
 		McpClientConnection connection = _connections.get(serverName);
@@ -169,26 +246,133 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Returns all tools from the given MCP server, wrapped as {@link McpTool} instances.
+	 * Whether the named server runs in the context of the person: each request carries the
+	 * sign-in of the person the agent works for.
 	 *
+	 * @see HttpMcpTransport.Config#getSignIn()
+	 */
+	public boolean isUserContext(String serverName) {
+		return _userContextServers.containsKey(serverName);
+	}
+
+	/**
+	 * How a person signs in at the named server.
+	 *
+	 * @return The sign-in, <code>null</code> for a server that does not run in the context of the
+	 *         person.
+	 */
+	public SignIn<?> getSignIn(String serverName) {
+		McpUserContextServer server = _userContextServers.get(serverName);
+		return server == null ? null : server.signIn();
+	}
+
+	/**
+	 * Whether the given person has a usable sign-in at the named server: one is stored, and it can
+	 * be decrypted.
+	 *
+	 * <p>
+	 * Whether the server accepts it shows on the next call: then
+	 * {@link McpSignInRequiredException#isRejected()}.
+	 * </p>
+	 *
+	 * @return <code>false</code> also for a server that does not run in the context of the person:
+	 *         such a server has no sign-ins.
+	 */
+	public boolean isSignedIn(Person person, String serverName) {
+		if (person == null || !_userContextServers.containsKey(serverName)) {
+			return false;
+		}
+		return SignIn.isUsable(person, serverName);
+	}
+
+	/**
+	 * Whether the named server in the context of the person lists no tools without a sign-in: an
+	 * agent of a person without a sign-in knows the server only by the
+	 * {@link SignIn.Config#getDescription() description} of its sign-in.
+	 *
+	 * <p>
+	 * The server is asked once, see {@link #getTools(Person, String)}.
+	 * </p>
+	 *
+	 * @return <code>false</code> also for a server that does not run in the context of the person,
+	 *         and when the server gave no answer.
+	 */
+	public boolean isPlaceholder(String serverName) {
+		McpUserContextServer server = _userContextServers.get(serverName);
+		if (server == null) {
+			return false;
+		}
+		List<McpSchema.Tool> anonymousTools = server.anonymousTools();
+		return anonymousTools != null && anonymousTools.isEmpty();
+	}
+
+	/**
+	 * Returns the tools that the given server offers the given person, wrapped as {@link McpTool}
+	 * instances.
+	 *
+	 * <p>
+	 * For a server in the context of the person: a person with a sign-in gets the tools of their
+	 * own connection, which opens if needed. A person without a sign-in, or whose connection fails
+	 * to open, gets the tools the server lists without a sign-in; the server is asked for them once.
+	 * A call of such a tool still needs the sign-in of the person.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person the tools are for, e.g. the account of the run. Not used for a server for
+	 *        all persons. <code>null</code> for the tools a server in the context of the person
+	 *        lists without a sign-in.
 	 * @param serverName
 	 *        The server name as configured.
-	 * @return List of tools, or {@code null} if the server is not found or not connected.
+	 * @return List of tools, empty if a server in the context of the person lists none without a
+	 *         sign-in (see {@link #isPlaceholder(String)}), or <code>null</code> if the server is
+	 *         not found or not connected.
 	 */
-	public List<Tool> getTools(String serverName) {
-		McpClientConnection connection = _connections.get(serverName);
-		if (connection == null || !connection.isConnected()) {
+	public List<Tool> getTools(Person person, String serverName) {
+		McpUserContextServer userContextServer = _userContextServers.get(serverName);
+		List<McpSchema.Tool> mcpTools;
+		if (userContextServer != null) {
+			mcpTools = userContextTools(person, userContextServer);
+		} else {
+			McpClientConnection connection = _connections.get(serverName);
+			mcpTools = connection == null || !connection.isConnected() ? null : connection.tools();
+		}
+		if (mcpTools == null) {
 			return null;
 		}
 
-		List<McpSchema.Tool> mcpTools = connection.tools();
 		List<Tool> tools = new ArrayList<>(mcpTools.size());
-
 		for (McpSchema.Tool mcpTool : mcpTools) {
 			tools.add(createTool(serverName, mcpTool, this));
 		}
-
 		return tools;
+	}
+
+	private List<McpSchema.Tool> userContextTools(Person person, McpUserContextServer server) {
+		if (isSignedIn(person, server.name())) {
+			try {
+				return _userConnections.use(person, server, McpClientConnection::tools);
+			} catch (TopLogicException ex) {
+				// No sign-in, the server rejected it, or all connections are in use: the person
+				// gets what the server lists without one.
+				Logger.info("No tools of MCP server '" + server.name() + "' for '" + person.getName()
+					+ "' from the own connection: " + ex.getMessage(), McpServerRegistry.class);
+			} catch (RuntimeException ex) {
+				Logger.warn("Failed to connect to MCP server '" + server.name() + "' for '" + person.getName()
+					+ "': " + ex.getMessage(), ex, McpServerRegistry.class);
+			}
+		}
+		return server.anonymousTools();
+	}
+
+	/**
+	 * Closes the connection of the given person to the named server, if there is one.
+	 *
+	 * <p>
+	 * For a new or removed sign-in of the person: the next call starts a new MCP session.
+	 * </p>
+	 */
+	public void disconnect(Person person, String serverName) {
+		_userConnections.close(person, serverName);
 	}
 
 	/**
@@ -218,6 +402,14 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	/**
 	 * Calls a tool on the given MCP server.
 	 *
+	 * <p>
+	 * A call to a server in the context of the person goes out only with the sign-in of the given
+	 * person, through the connection of this person.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person the call is made for, the account of the run. Not used for a server for all
+	 *        persons.
 	 * @param serverName
 	 *        The server name.
 	 * @param toolName
@@ -227,16 +419,29 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * @return The call result.
 	 * @throws IllegalArgumentException
 	 *         if the server is not found or not connected
+	 * @throws McpSignInRequiredException
+	 *         if the server runs in the context of the person, and the person has no usable sign-in
+	 *         there or the server rejected it; in the first case, nothing was sent
+	 * @throws TopLogicException
+	 *         if all connections to servers in the context of the person are in use
 	 * @throws java.util.concurrent.CancellationException
 	 *         if the run is stopped while the call waits for the server, or if another party
 	 *         interrupts the thread; in the second case, the interrupt flag stays set
 	 */
-	public McpSchema.CallToolResult callTool(String serverName, String toolName,
+	public McpSchema.CallToolResult callTool(Person person, String serverName, String toolName,
 			Map<String, Object> arguments) {
+		McpUserContextServer userContextServer = _userContextServers.get(serverName);
+		if (userContextServer != null) {
+			if (!isSignedIn(person, serverName)) {
+				throw new McpSignInRequiredException(serverName, false);
+			}
+			return _userConnections.use(person, userContextServer,
+				connection -> connection.callTool(toolName, arguments));
+		}
 		McpClientConnection connection = _connections.get(serverName);
 		if (connection == null || !connection.isConnected()) {
 			throw new IllegalArgumentException(
-				"MCP server '" + serverName + "' is not connected. Available: " + _connections.keySet());
+				"MCP server '" + serverName + "' is not connected. Available: " + getServerNames());
 		}
 		return connection.callTool(toolName, arguments);
 	}

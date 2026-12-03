@@ -20,6 +20,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.Logger;
 import com.top_logic.model.TLObject;
+import com.top_logic.util.TLContext;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
@@ -1185,7 +1186,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				&& McpServerRegistry.Module.INSTANCE.isActive()) {
 			McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
 			for (String serverName : mcpServerNames) {
-				List<Tool> mcpTools = mcpRegistry.getTools(serverName);
+				List<Tool> mcpTools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
 				if (mcpTools == null) {
 					Logger.warn("MCP server not found or not connected: " + serverName,
 						AgentFactory.class);
@@ -1245,7 +1246,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				&& McpServerRegistry.Module.INSTANCE.isActive()) {
 			McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
 			for (String serverName : mcpServerNames) {
-				List<Tool> mcpTools = mcpRegistry.getTools(serverName);
+				List<Tool> mcpTools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
 				if (mcpTools == null) {
 					Logger.warn("MCP server not found or not connected: " + serverName,
 						AgentFactory.class);

@@ -1,0 +1,323 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.mcp;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+
+import com.top_logic.basic.TLID;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.error.TopLogicException;
+
+/**
+ * The open connections of persons to MCP servers in the context of the person, one per person and
+ * server.
+ *
+ * <p>
+ * A connection opens when the person first needs the server, and has an MCP session of its own.
+ * It closes after a time without use. When the pool is full, the connection that was not used for
+ * the longest time closes, unless it is in use right now.
+ * </p>
+ */
+final class McpUserConnectionPool {
+
+	/** The longest time between two looks for connections without use. */
+	private static final long MAX_CHECK_SECONDS = 30;
+
+	private final int _maxConnections;
+
+	private final long _idleSeconds;
+
+	/**
+	 * The connections, the one used longest ago first. Guards the use counts and the times of
+	 * use of all entries.
+	 */
+	private final LinkedHashMap<Key, Entry> _entries = new LinkedHashMap<>(16, 0.75f, true);
+
+	/** Closes connections, <code>null</code> before {@link #start()} and after {@link #stop()}. */
+	private ScheduledThreadPoolExecutor _worker;
+
+	/**
+	 * Creates a {@link McpUserConnectionPool}.
+	 *
+	 * @param maxConnections
+	 *        The highest number of open connections, over all persons and servers.
+	 * @param idleSeconds
+	 *        The time without use after which a connection closes.
+	 */
+	McpUserConnectionPool(int maxConnections, int idleSeconds) {
+		_maxConnections = maxConnections;
+		_idleSeconds = idleSeconds;
+	}
+
+	/**
+	 * Starts closing connections without use.
+	 */
+	synchronized void start() {
+		ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1, task -> {
+			Thread thread = new Thread(task, "tl-ai-mcp-user-connections");
+			thread.setDaemon(true);
+			return thread;
+		});
+		worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+		long period = Math.max(1, Math.min(MAX_CHECK_SECONDS, _idleSeconds / 2));
+		worker.scheduleWithFixedDelay(this::closeUnused, period, period, TimeUnit.SECONDS);
+		_worker = worker;
+	}
+
+	/**
+	 * Closes all connections.
+	 */
+	void stop() {
+		List<Entry> all;
+		synchronized (_entries) {
+			all = new ArrayList<>(_entries.values());
+			_entries.clear();
+		}
+		ScheduledThreadPoolExecutor worker;
+		synchronized (this) {
+			worker = _worker;
+			_worker = null;
+		}
+		if (worker != null) {
+			// No interrupt: a close may read the sign-in of the person from the database.
+			worker.shutdown();
+		}
+		for (Entry entry : all) {
+			entry.close();
+		}
+	}
+
+	/**
+	 * Runs the given action with the connection of the given person to the given server, and
+	 * opens the connection first if needed.
+	 *
+	 * <p>
+	 * When the person has no usable sign-in, or the server rejects it (HTTP 401), the connection
+	 * closes, so that the next call after a new sign-in starts a new session.
+	 * </p>
+	 *
+	 * @throws McpSignInRequiredException
+	 *         If the person has no usable sign-in at the server, or the server rejected it.
+	 * @throws TopLogicException
+	 *         If the pool is full and all connections are in use.
+	 */
+	<T> T use(Person person, McpUserContextServer server, Function<McpClientConnection, T> action) {
+		while (true) {
+			Entry entry = acquire(person, server);
+			try {
+				McpClientConnection connection = entry.connected();
+				if (connection == null) {
+					// Closed meanwhile, e.g. after a new sign-in of the person: take a new one.
+					continue;
+				}
+				return action.apply(connection);
+			} catch (McpSignInRequiredException ex) {
+				discard(entry);
+				throw ex;
+			} catch (CancellationException ex) {
+				throw ex;
+			} catch (RuntimeException ex) {
+				if (McpClientConnection.isUnauthorized(ex)) {
+					discard(entry);
+					// Without the failure of the library as cause: it holds the token.
+					throw new McpSignInRequiredException(server.name(), true);
+				}
+				throw ex;
+			} finally {
+				release(entry);
+			}
+		}
+	}
+
+	/**
+	 * Closes the connection of the given person to the given server, if there is one.
+	 */
+	void close(Person person, String server) {
+		Entry entry;
+		synchronized (_entries) {
+			entry = _entries.remove(new Key(person.tIdLocal(), server));
+		}
+		if (entry != null) {
+			closeLater(entry);
+		}
+	}
+
+	private Entry acquire(Person person, McpUserContextServer server) {
+		Key key = new Key(person.tIdLocal(), server.name());
+		Entry evicted = null;
+		Entry entry;
+		synchronized (_entries) {
+			entry = _entries.get(key);
+			if (entry == null) {
+				if (_entries.size() >= _maxConnections) {
+					evicted = leastRecentlyUsedUnused();
+					if (evicted == null) {
+						throw new TopLogicException(
+							I18NConstants.ERROR_USER_CONNECTIONS_EXHAUSTED__MAX.fill(_maxConnections));
+					}
+					_entries.remove(evicted._key);
+				}
+				entry = new Entry(key, person, server);
+				_entries.put(key, entry);
+			}
+			entry._users++;
+			entry._lastUsed = System.nanoTime();
+		}
+		if (evicted != null) {
+			closeLater(evicted);
+		}
+		return entry;
+	}
+
+	private void release(Entry entry) {
+		synchronized (_entries) {
+			entry._users--;
+			entry._lastUsed = System.nanoTime();
+		}
+	}
+
+	private void discard(Entry entry) {
+		boolean removed;
+		synchronized (_entries) {
+			removed = _entries.remove(entry._key, entry);
+		}
+		if (removed) {
+			closeLater(entry);
+		}
+	}
+
+	/** The entry used longest ago that nobody uses right now, <code>null</code> if there is none. */
+	private Entry leastRecentlyUsedUnused() {
+		for (Entry entry : _entries.values()) {
+			if (entry._users == 0) {
+				return entry;
+			}
+		}
+		return null;
+	}
+
+	private void closeUnused() {
+		long now = System.nanoTime();
+		long idle = TimeUnit.SECONDS.toNanos(_idleSeconds);
+		List<Entry> unused = new ArrayList<>();
+		synchronized (_entries) {
+			for (Iterator<Entry> it = _entries.values().iterator(); it.hasNext();) {
+				Entry entry = it.next();
+				if (entry._users == 0 && now - entry._lastUsed >= idle) {
+					it.remove();
+					unused.add(entry);
+				}
+			}
+		}
+		for (Entry entry : unused) {
+			entry.close();
+		}
+	}
+
+	/**
+	 * Closes the given entry on the worker: closing ends the MCP session at the server, which may
+	 * take a while.
+	 */
+	private void closeLater(Entry entry) {
+		// Callers that already hold the entry must not open it again.
+		entry._closed = true;
+		ScheduledThreadPoolExecutor worker;
+		synchronized (this) {
+			worker = _worker;
+		}
+		if (worker != null) {
+			try {
+				worker.execute(entry::close);
+				return;
+			} catch (RejectedExecutionException ex) {
+				// Stopping: close here.
+			}
+		}
+		entry.close();
+	}
+
+	/**
+	 * The key of a connection: the person and the server.
+	 */
+	private record Key(TLID person, String server) {
+		// Pure data.
+	}
+
+	/**
+	 * The connection of one person to one server.
+	 */
+	private static final class Entry {
+
+		private final Key _key;
+
+		private final Person _person;
+
+		private final McpUserContextServer _server;
+
+		/** How many calls use the connection right now, guarded by the entries of the pool. */
+		private int _users;
+
+		/** When the connection was used last, guarded by the entries of the pool. */
+		private long _lastUsed;
+
+		/** Whether the entry left the pool: it must not open a connection again. */
+		private volatile boolean _closed;
+
+		/** The connection, <code>null</code> before it opened. Guarded by this entry. */
+		private McpClientConnection _connection;
+
+		Entry(Key key, Person person, McpUserContextServer server) {
+			_key = key;
+			_person = person;
+			_server = server;
+		}
+
+		/**
+		 * The open connection, opened first if needed.
+		 *
+		 * @return The connection, <code>null</code> when the entry left the pool.
+		 */
+		synchronized McpClientConnection connected() {
+			if (_closed) {
+				return null;
+			}
+			if (_connection != null) {
+				if (_connection.isConnected()) {
+					return _connection;
+				}
+				// The session got lost and could not be started again.
+				_connection.close();
+				_connection = null;
+			}
+			McpClientConnection connection = _server.newConnection(_person);
+			try {
+				connection.connect();
+			} catch (RuntimeException ex) {
+				connection.close();
+				throw ex;
+			}
+			_connection = connection;
+			return connection;
+		}
+
+		synchronized void close() {
+			_closed = true;
+			if (_connection != null) {
+				_connection.close();
+				_connection = null;
+			}
+		}
+	}
+
+}

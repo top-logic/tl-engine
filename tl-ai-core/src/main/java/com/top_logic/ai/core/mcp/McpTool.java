@@ -15,6 +15,7 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
+import com.top_logic.util.TLContext;
 
 import io.modelcontextprotocol.spec.McpSchema;
 
@@ -24,7 +25,8 @@ import io.modelcontextprotocol.spec.McpSchema;
  * <p>
  * From the agent's perspective, an {@link McpTool} is indistinguishable from a locally defined
  * tool. The {@link #execute} method delegates to the {@link McpServerRegistry} which routes the
- * call to the correct MCP server via JSON-RPC.
+ * call to the correct MCP server via JSON-RPC. A server in the context of the person gets the call
+ * with the sign-in of the account of the run.
  * </p>
  *
  * <p>
@@ -111,7 +113,7 @@ public class McpTool implements Tool {
 		McpSchema.CallToolResult result;
 		try {
 			// The connection waits for the server: its credential provider runs before the wait.
-			result = _registry.callTool(_serverName, _mcpToolName, args);
+			result = _registry.callTool(TLContext.currentUser(), _serverName, _mcpToolName, args);
 		} catch (CancellationException ex) {
 			if (context.cancellationToken().isCancelled()) {
 				// The stop of the run ends the run.

@@ -1,0 +1,828 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.mcp;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.crypto.KeyGenerator;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.EnvironmentSecretSource;
+import com.top_logic.basic.credential.HeaderCredentials;
+import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.exception.I18NFailure;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.model.ModelService;
+
+import io.modelcontextprotocol.spec.McpSchema;
+
+/**
+ * Tests the MCP servers in the context of the person: each person reaches such a server through a
+ * connection and an MCP session of their own, whose requests carry the sign-in of this person and of
+ * nobody else.
+ *
+ * <p>
+ * A local HTTP server plays the MCP server. It starts a session for each accepted
+ * <code>initialize</code>, lists tools that depend on the token of the request, answers a tool call
+ * with the owner of the token, and records each request. A request without a token is the request
+ * of nobody: the server either refuses it or lists its tools without sign-in.
+ * </p>
+ */
+public class TestMcpUserContext extends BasicTestCase {
+
+	/**
+	 * Name of the secret holding the key of the sign-ins in the test configuration, delivered as
+	 * system property by the environment store.
+	 */
+	private static final String KEY_SECRET = "test_mcp_sign_in_key";
+
+	/** The name of the MCP server in the registry of a test. */
+	private static final String SERVER = "test";
+
+	/** The owner of the requests without a token, when the server accepts them. */
+	private static final String NOBODY = "anonymous";
+
+	private static final String SIGN_IN = "<sign-in class='" + TokenSignIn.class.getName() + "'"
+		+ " description='The test server.'/>";
+
+	private static final String SESSION_HEADER = "Mcp-Session-Id";
+
+	private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\"[^\"]*\"|\\d+)");
+
+	private static final Pattern METHOD = Pattern.compile("\"method\"\\s*:\\s*\"([^\"]*)\"");
+
+	private static final Pattern PROTOCOL_VERSION = Pattern.compile("\"protocolVersion\"\\s*:\\s*\"([^\"]*)\"");
+
+	private final List<Person> _persons = new ArrayList<>();
+
+	private ExecutorService _executor;
+
+	private HttpServer _server;
+
+	private McpServerRegistry _registry;
+
+	private Person _anna;
+
+	private Person _bob;
+
+	private String _annaToken;
+
+	private String _bobToken;
+
+	/** Guards the state of the test server. */
+	private final Object _lock = new Object();
+
+	/** All requests the server received. */
+	private final List<Request> _requests = new ArrayList<>();
+
+	/** The owner of each <code>Authorization</code> header the server accepts. */
+	private final Map<String, String> _owners = new HashMap<>();
+
+	/** Whether the server refuses requests without a token (HTTP 401). */
+	private boolean _anonymousRefused;
+
+	/** The <code>Authorization</code> header that started each session. */
+	private final Map<String, String> _sessionOwners = new HashMap<>();
+
+	/** The sessions the server still knows. */
+	private final Set<String> _liveSessions = new HashSet<>();
+
+	/** The number of sessions the server started. */
+	private int _sessionCount;
+
+	/** Requests whose <code>Authorization</code> header is not the one that started their session. */
+	private final List<String> _mixups = new ArrayList<>();
+
+	/** The <code>Authorization</code> headers whose tool list has a second tool. */
+	private final Set<String> _changedTools = new HashSet<>();
+
+	/**
+	 * The <code>Authorization</code> header whose next <code>tools/call</code> adds the second tool
+	 * and says that the tools changed, <code>null</code> for none.
+	 */
+	private String _changeToolsOf;
+
+	/** Opens when the server receives a <code>tools/call</code>. */
+	private volatile CountDownLatch _callReceived = new CountDownLatch(0);
+
+	/** The server holds its answer to a <code>tools/call</code> back until this latch opens. */
+	private volatile CountDownLatch _callAnswered = new CountDownLatch(0);
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		System.setProperty(KEY_SECRET, newKey());
+		_executor = Executors.newCachedThreadPool();
+		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		_server.setExecutor(_executor);
+		_server.createContext("/", this::handle);
+		_server.start();
+
+		_anna = newPerson("anna");
+		_bob = newPerson("bob");
+		_annaToken = newToken();
+		_bobToken = newToken();
+		_owners.put(bearer(_annaToken), "anna");
+		_owners.put(bearer(_bobToken), "bob");
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_callAnswered.countDown();
+		if (_registry != null) {
+			_registry.shutDown();
+		}
+		_server.stop(0);
+		_executor.shutdownNow();
+		for (Person person : _persons) {
+			if (person.tValid()) {
+				TestPerson.deletePersonAndUser(person);
+			}
+		}
+		System.clearProperty(KEY_SECRET);
+		super.tearDown();
+	}
+
+	/**
+	 * The start connects to no server in the context of the person, and asks nobody whether a
+	 * person is signed in.
+	 */
+	public void testNoConnectionAtStartup() throws Exception {
+		McpServerRegistry registry = startRegistry(10, 300);
+
+		assertEquals(List.of(), requests());
+		assertTrue(registry.isUserContext(SERVER));
+		assertFalse("No connection for all persons.", registry.isConnected(SERVER));
+		assertTrue("Agents can use the server.", registry.getServerNames().contains(SERVER));
+		assertEquals(McpSignInMethod.TOKEN, registry.getSignIn(SERVER).getMethod());
+		assertFalse(registry.isSignedIn(_anna, SERVER));
+
+		signIn(_anna, _annaToken);
+
+		assertTrue(registry.isSignedIn(_anna, SERVER));
+		assertFalse(registry.isSignedIn(_bob, SERVER));
+		assertFalse(registry.isSignedIn(null, SERVER));
+		assertEquals(List.of(), requests());
+	}
+
+	/**
+	 * Two persons call the server at the same time. Each request carries the token of its person,
+	 * each person has one session, and each call is answered for its person.
+	 */
+	public void testConcurrentPersonsSendOnlyTheirOwnToken() throws Exception {
+		signIn(_anna, _annaToken);
+		signIn(_bob, _bobToken);
+		startRegistry(10, 300);
+
+		int rounds = 20;
+		CyclicBarrier start = new CyclicBarrier(2);
+		List<String> failures = Collections.synchronizedList(new ArrayList<>());
+		Thread anna = caller(_anna, "anna", rounds, start, failures);
+		Thread bob = caller(_bob, "bob", rounds, start, failures);
+		anna.start();
+		bob.start();
+		anna.join(TimeUnit.SECONDS.toMillis(30));
+		bob.join(TimeUnit.SECONDS.toMillis(30));
+
+		assertEquals(List.of(), failures);
+		assertNoMixups();
+		assertEquals("One session for Anna.", 1, initializations(bearer(_annaToken)));
+		assertEquals("One session for Bob.", 1, initializations(bearer(_bobToken)));
+		Set<String> tokens = new HashSet<>(List.of(bearer(_annaToken), bearer(_bobToken)));
+		for (Request request : requests()) {
+			assertTrue("Request without the token of Anna or Bob: " + request.method(),
+				tokens.contains(request.authorization()));
+		}
+	}
+
+	/**
+	 * The server forgets the session of Anna. The library starts a new session by itself, with no
+	 * caller: its requests carry the token of Anna, and of nobody else.
+	 */
+	public void testNewSessionKeepsTheTokenOfThePerson() throws Exception {
+		signIn(_anna, _annaToken);
+		signIn(_bob, _bobToken);
+		startRegistry(10, 300);
+		assertEquals("anna", call(_anna));
+		assertEquals("bob", call(_bob));
+
+		int sessions;
+		int before;
+		synchronized (_lock) {
+			sessions = _sessionCount;
+			before = _requests.size();
+			_liveSessions.remove(sessionOf(bearer(_annaToken)));
+		}
+		try {
+			call(_anna);
+		} catch (RuntimeException expected) {
+			// The call that meets the forgotten session fails, and the library starts a new one.
+		}
+		// No call of the test until the library started the new session.
+		waitUntil("The library starts no new session.", () -> sessionCount() > sessions);
+
+		List<Request> after = requests().subList(before, requests().size());
+		assertTrue(after.stream().anyMatch(request -> "initialize".equals(request.method())));
+		for (Request request : after) {
+			assertEquals("Request " + request.method() + " after the loss of the session of Anna.",
+				bearer(_annaToken), request.authorization());
+		}
+		waitUntil("The new session is not ready.", () -> {
+			try {
+				return "anna".equals(call(_anna));
+			} catch (RuntimeException ex) {
+				return false;
+			}
+		});
+		assertEquals("bob", call(_bob));
+		assertNoMixups();
+	}
+
+	/**
+	 * The server says that the tools of Anna changed. The library asks for the new list by itself,
+	 * with the token of Anna. Bob never gets the tools of Anna.
+	 */
+	public void testChangedToolsAreListedWithTheTokenOfThePerson() throws Exception {
+		signIn(_anna, _annaToken);
+		signIn(_bob, _bobToken);
+		startRegistry(10, 300);
+		assertEquals(List.of("mcp__test__anna_tool"), toolNames(_anna));
+		assertEquals(List.of("mcp__test__bob_tool"), toolNames(_bob));
+
+		int before;
+		synchronized (_lock) {
+			_changeToolsOf = bearer(_annaToken);
+			before = _requests.size();
+		}
+		assertEquals("anna", call(_anna));
+		waitUntil("The tools of Anna are not refreshed.", () -> toolNames(_anna).size() == 2);
+
+		assertEquals(List.of("mcp__test__anna_tool", "mcp__test__anna_second"), toolNames(_anna));
+		List<Request> lists = requests().subList(before, requests().size()).stream()
+			.filter(request -> "tools/list".equals(request.method()))
+			.toList();
+		assertFalse("The library asks for the new list.", lists.isEmpty());
+		for (Request request : lists) {
+			assertEquals(bearer(_annaToken), request.authorization());
+		}
+		assertEquals("Bob never gets the tools of Anna.", List.of("mcp__test__bob_tool"), toolNames(_bob));
+		assertNoMixups();
+	}
+
+	/**
+	 * When the pool is full, the connection that was not used for the longest time closes for a new
+	 * one. Its person gets a new session with the next call.
+	 */
+	public void testFullPoolClosesTheLeastRecentlyUsedConnection() throws Exception {
+		signIn(_anna, _annaToken);
+		signIn(_bob, _bobToken);
+		startRegistry(1, 300);
+
+		assertEquals("anna", call(_anna));
+		assertEquals("anna", call(_anna));
+		assertEquals("bob", call(_bob));
+		assertEquals("anna", call(_anna));
+
+		assertEquals(2, initializations(bearer(_annaToken)));
+		assertEquals(1, initializations(bearer(_bobToken)));
+		assertNoMixups();
+	}
+
+	/** A connection in use never closes for a new one: when all are in use, the new one is refused. */
+	public void testFullPoolRefusesWhenAllConnectionsAreInUse() throws Exception {
+		signIn(_anna, _annaToken);
+		signIn(_bob, _bobToken);
+		McpServerRegistry registry = startRegistry(1, 300);
+		_callReceived = new CountDownLatch(1);
+		_callAnswered = new CountDownLatch(1);
+
+		AtomicReference<Object> annaResult = new AtomicReference<>();
+		Thread anna = new Thread(() -> {
+			try {
+				annaResult.set(call(_anna));
+			} catch (RuntimeException ex) {
+				annaResult.set(ex);
+			}
+		}, "anna");
+		anna.start();
+		assertTrue("The call of Anna does not reach the server.", _callReceived.await(10, TimeUnit.SECONDS));
+
+		try {
+			registry.callTool(_bob, SERVER, "bob_tool", Map.of());
+			fail("All connections are in use.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_USER_CONNECTIONS_EXHAUSTED__MAX.fill(1), ex.getErrorKey());
+		}
+		_callAnswered.countDown();
+		anna.join(TimeUnit.SECONDS.toMillis(10));
+
+		assertEquals("anna", annaResult.get());
+		assertEquals(0, initializations(bearer(_bobToken)));
+		assertEquals("Bob gets the connection once it is free.", "bob", call(_bob));
+	}
+
+	/** A connection closes after the time without use. The next call starts a new session. */
+	public void testUnusedConnectionCloses() throws Exception {
+		signIn(_anna, _annaToken);
+		startRegistry(10, 1);
+
+		assertEquals("anna", call(_anna));
+		assertEquals("anna", call(_anna));
+		assertEquals("A connection in use stays open.", 1, initializations(bearer(_annaToken)));
+
+		// The idle time is one second, and the pool looks for unused connections every second.
+		Thread.sleep(3000);
+
+		assertEquals("anna", call(_anna));
+		assertEquals(2, initializations(bearer(_annaToken)));
+	}
+
+	/**
+	 * The server refuses to list its tools without a sign-in. A person without a sign-in gets no
+	 * tools, and the server is asked only once.
+	 */
+	public void testProbeRefused() throws Exception {
+		synchronized (_lock) {
+			_anonymousRefused = true;
+		}
+		signIn(_anna, _annaToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+
+		assertTrue(registry.isPlaceholder(SERVER));
+		int probes = initializations(null);
+		assertTrue("The server is asked without sign-in.", probes > 0);
+
+		assertEquals(List.of(), toolNames(null));
+		assertEquals(List.of(), toolNames(_bob));
+		assertEquals(List.of("mcp__test__anna_tool"), toolNames(_anna));
+		assertTrue(registry.isPlaceholder(SERVER));
+		assertEquals("The server is asked without sign-in only once.", probes, initializations(null));
+	}
+
+	/**
+	 * The server lists tools without a sign-in. A person without a sign-in gets these, never the
+	 * tools of a person with a sign-in, and the server is asked only once.
+	 */
+	public void testProbeAnswered() throws Exception {
+		signIn(_anna, _annaToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+
+		assertEquals(List.of("mcp__test__anonymous_tool"), toolNames(null));
+		assertFalse(registry.isPlaceholder(SERVER));
+		int probes = initializations(null);
+
+		assertEquals(List.of("mcp__test__anna_tool"), toolNames(_anna));
+		assertEquals("Bob never gets the tools of Anna.", List.of("mcp__test__anonymous_tool"), toolNames(_bob));
+		assertEquals("The server is asked without sign-in only once.", probes, initializations(null));
+		assertNoMixups();
+	}
+
+	/**
+	 * A person without a sign-in sees the tools the server lists without one, but cannot call them:
+	 * nothing is sent to the server.
+	 */
+	public void testNoCallWithoutSignIn() throws Exception {
+		McpServerRegistry registry = startRegistry(10, 300);
+		assertEquals(List.of("mcp__test__anonymous_tool"), toolNames(_bob));
+
+		for (Person person : new Person[] { _bob, null }) {
+			try {
+				registry.callTool(person, SERVER, "anonymous_tool", Map.of());
+				fail("A call without sign-in must not be sent.");
+			} catch (McpSignInRequiredException ex) {
+				assertFalse(ex.isRejected());
+				assertEquals(SERVER, ex.getServer());
+				assertEquals(I18NConstants.ERROR_SIGN_IN_MISSING__SERVER.fill(SERVER), ex.getErrorKey());
+			}
+		}
+		assertEquals(0, requests().stream().filter(request -> "tools/call".equals(request.method())).count());
+	}
+
+	/**
+	 * The server rejects the stored token (HTTP 401). The call fails with an error that says so and
+	 * holds no token. After a new sign-in, the same call works.
+	 */
+	public void testRejectedSignIn() throws Exception {
+		String revoked = newToken();
+		signIn(_anna, revoked);
+		McpServerRegistry registry = startRegistry(10, 300);
+
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		String errorText;
+		List<String> annaTools;
+		try {
+			errorText = rejectedCall(registry, _anna);
+			annaTools = toolNames(_anna);
+		} finally {
+			log.deactivate();
+		}
+
+		assertEquals("Anna gets the tools without sign-in.", List.of("mcp__test__anonymous_tool"), annaTools);
+		assertNoSecret("error", errorText, revoked);
+		for (LogEntry entry : log.getLogEntries()) {
+			assertNoSecret("log", entry.getMessage(), revoked);
+			if (entry.getException().hasValue()) {
+				assertNoSecret("logged error", stackTrace(entry.getException().get()), revoked);
+			}
+		}
+
+		signIn(_anna, _annaToken);
+		assertEquals("anna", call(_anna));
+		for (Request request : requests()) {
+			assertTrue("Request with the token of another person.", request.authorization() == null
+				|| request.authorization().equals(bearer(revoked))
+				|| request.authorization().equals(bearer(_annaToken)));
+		}
+	}
+
+	/**
+	 * Calls a tool for a person whose token the server rejects.
+	 *
+	 * @return The text of the error and its causes.
+	 */
+	private String rejectedCall(McpServerRegistry registry, Person person) {
+		try {
+			registry.callTool(person, SERVER, "tool", Map.of());
+		} catch (McpSignInRequiredException ex) {
+			assertTrue(ex.isRejected());
+			assertEquals(SERVER, ex.getServer());
+			assertEquals(I18NConstants.ERROR_SIGN_IN_REJECTED__SERVER.fill(SERVER), ex.getErrorKey());
+			assertNull("The failure of the library holds the token.", ex.getCause());
+			return stackTrace(ex);
+		}
+		throw new AssertionError("The server rejects the token.");
+	}
+
+	/** A server with a sign-in and credentials does not start. */
+	public void testSignInWithCredentialsIsAConfigurationError() throws Exception {
+		String credentials = "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
+			+ "<secret class='" + EnvironmentSecretSource.class.getName() + "' name='" + KEY_SECRET + "'/>"
+			+ "</credentials>";
+		try {
+			newRegistry(10, 300, SIGN_IN + credentials);
+			fail("A sign-in with credentials must not start.");
+		} catch (RuntimeException ex) {
+			assertTrue(stackTrace(ex), errorKeys(ex).contains(I18NConstants.ERROR_SIGN_IN_WITH_CREDENTIALS__URL.fill(url())));
+		}
+	}
+
+	private Thread caller(Person person, String expected, int rounds, CyclicBarrier start, List<String> failures) {
+		return new Thread(() -> {
+			try {
+				start.await(10, TimeUnit.SECONDS);
+				for (int n = 0; n < rounds; n++) {
+					String answer = call(person);
+					if (!expected.equals(answer)) {
+						failures.add("The call of " + expected + " was answered for " + answer + ".");
+					}
+				}
+			} catch (Exception ex) {
+				failures.add(expected + ": " + ex);
+			}
+		}, expected);
+	}
+
+	/** Calls the tool of the given person and returns the owner the server answered for. */
+	private String call(Person person) {
+		McpSchema.CallToolResult result = _registry.callTool(person, SERVER, "tool", Map.of());
+		return ((McpSchema.TextContent) result.content().get(0)).text();
+	}
+
+	private List<String> toolNames(Person person) {
+		return _registry.getTools(person, SERVER).stream().map(Tool::name).toList();
+	}
+
+	private McpServerRegistry startRegistry(int maxConnections, int idleSeconds) throws ConfigurationException {
+		McpServerRegistry registry = newRegistry(maxConnections, idleSeconds, SIGN_IN);
+		registry.startUp();
+		_registry = registry;
+		return registry;
+	}
+
+	/** A registry with one HTTP server, the local test server, with the given transport content. */
+	private McpServerRegistry newRegistry(int maxConnections, int idleSeconds, String transportContent)
+			throws ConfigurationException {
+		String xml = "<registry xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+			+ " config:interface='" + McpServerRegistry.Config.class.getName() + "'"
+			+ " class='" + McpServerRegistry.class.getName() + "'"
+			+ " max-user-connections='" + maxConnections + "'"
+			+ " user-connection-idle-seconds='" + idleSeconds + "'>"
+			+ "<servers><server name='" + SERVER + "'>"
+			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='" + url() + "'>"
+			+ transportContent + "</transport>"
+			+ "</server></servers></registry>";
+		McpServerRegistry.Config<?> config =
+			(McpServerRegistry.Config<?>) TypedConfiguration.parse(CharacterContents.newContent(xml));
+		return SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
+	}
+
+	private String url() {
+		return "http://127.0.0.1:" + _server.getAddress().getPort() + "/mcp";
+	}
+
+	private static void signIn(Person person, String token) {
+		McpSignInService.getInstance().signIn(person, SERVER, McpSignInMethod.TOKEN, McpSignInTokens.token(token));
+	}
+
+	private void assertNoMixups() {
+		synchronized (_lock) {
+			assertEquals(List.of(), _mixups);
+		}
+	}
+
+	private List<Request> requests() {
+		synchronized (_lock) {
+			return new ArrayList<>(_requests);
+		}
+	}
+
+	/** The number of <code>initialize</code> requests with the given <code>Authorization</code> header. */
+	private int initializations(String authorization) {
+		return (int) requests().stream()
+			.filter(request -> "initialize".equals(request.method()))
+			.filter(request -> Objects.equals(authorization, request.authorization()))
+			.count();
+	}
+
+	private int sessionCount() {
+		synchronized (_lock) {
+			return _sessionCount;
+		}
+	}
+
+	/** The last session started with the given <code>Authorization</code> header. */
+	private String sessionOf(String authorization) {
+		String result = null;
+		for (Map.Entry<String, String> entry : _sessionOwners.entrySet()) {
+			if (authorization.equals(entry.getValue())
+				&& (result == null || number(entry.getKey()) > number(result))) {
+				result = entry.getKey();
+			}
+		}
+		return result;
+	}
+
+	private static int number(String session) {
+		return Integer.parseInt(session.substring(session.indexOf('-') + 1));
+	}
+
+	private String ownerName(String authorization) {
+		if (authorization == null) {
+			return "nobody";
+		}
+		return _owners.getOrDefault(authorization, "an unknown token");
+	}
+
+	private void handle(HttpExchange exchange) throws IOException {
+		String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+		String authorization = exchange.getRequestHeaders().getFirst(CredentialProvider.AUTHORIZATION);
+		String session = exchange.getRequestHeaders().getFirst(SESSION_HEADER);
+		boolean post = "POST".equals(exchange.getRequestMethod());
+		Matcher methodMatch = METHOD.matcher(body);
+		String method = !post ? exchange.getRequestMethod() : methodMatch.find() ? methodMatch.group(1) : null;
+		boolean initialize = "initialize".equals(method);
+
+		String owner;
+		boolean knownSession;
+		synchronized (_lock) {
+			_requests.add(new Request(authorization, method, session));
+			String sessionOwner = session == null ? null : _sessionOwners.get(session);
+			if (session != null && !Objects.equals(sessionOwner, authorization)) {
+				_mixups.add(method + " of " + ownerName(authorization) + " in the session of " + ownerName(sessionOwner));
+			}
+			owner = authorization == null ? (_anonymousRefused ? null : NOBODY) : _owners.get(authorization);
+			knownSession = initialize || session == null || _liveSessions.contains(session);
+			if (owner != null && initialize) {
+				session = "session-" + ++_sessionCount;
+				_sessionOwners.put(session, authorization);
+				_liveSessions.add(session);
+				exchange.getResponseHeaders().set(SESSION_HEADER, session);
+			}
+		}
+		if (owner == null) {
+			reply(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, null);
+			return;
+		}
+		if (!post) {
+			// The stream of server messages (GET) and the end of a session (DELETE): not offered.
+			reply(exchange, HttpURLConnection.HTTP_BAD_METHOD, null);
+			return;
+		}
+		if (!knownSession) {
+			reply(exchange, HttpURLConnection.HTTP_NOT_FOUND, null);
+			return;
+		}
+		Matcher id = ID.matcher(body);
+		if (method == null || !id.find()) {
+			reply(exchange, HttpURLConnection.HTTP_ACCEPTED, null);
+			return;
+		}
+		switch (method) {
+			case "initialize": {
+				Matcher version = PROTOCOL_VERSION.matcher(body);
+				String protocolVersion = version.find() ? version.group(1) : "2025-06-18";
+				reply(exchange, HttpURLConnection.HTTP_OK, result(id.group(1),
+					"{\"protocolVersion\":\"" + protocolVersion + "\",\"capabilities\":{\"tools\":{\"listChanged\":true}},"
+						+ "\"serverInfo\":{\"name\":\"mock\",\"version\":\"1.0.0\"}}"));
+				return;
+			}
+			case "tools/list": {
+				boolean changed;
+				synchronized (_lock) {
+					changed = _changedTools.contains(authorization);
+				}
+				reply(exchange, HttpURLConnection.HTTP_OK, result(id.group(1),
+					"{\"tools\":[" + tool(owner + "_tool") + (changed ? "," + tool(owner + "_second") : "") + "]}"));
+				return;
+			}
+			case "tools/call": {
+				_callReceived.countDown();
+				try {
+					_callAnswered.await(10, TimeUnit.SECONDS);
+				} catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+				String answer = result(id.group(1),
+					"{\"content\":[{\"type\":\"text\",\"text\":\"" + owner + "\"}],\"isError\":false}");
+				boolean change;
+				synchronized (_lock) {
+					change = authorization != null && authorization.equals(_changeToolsOf);
+					if (change) {
+						_changeToolsOf = null;
+						_changedTools.add(authorization);
+					}
+				}
+				if (change) {
+					replyStream(exchange,
+						"{\"jsonrpc\":\"2.0\",\"method\":\"" + McpSchema.METHOD_NOTIFICATION_TOOLS_LIST_CHANGED + "\"}",
+						answer);
+				} else {
+					reply(exchange, HttpURLConnection.HTTP_OK, answer);
+				}
+				return;
+			}
+			default:
+				reply(exchange, HttpURLConnection.HTTP_ACCEPTED, null);
+		}
+	}
+
+	private static String tool(String name) {
+		return "{\"name\":\"" + name + "\",\"description\":\"Answers with the owner of the token.\","
+			+ "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}";
+	}
+
+	private static String result(String id, String result) {
+		return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + result + "}";
+	}
+
+	private static void reply(HttpExchange exchange, int status, String json) throws IOException {
+		if (json == null) {
+			exchange.sendResponseHeaders(status, -1);
+			exchange.close();
+			return;
+		}
+		byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().set("Content-Type", "application/json");
+		exchange.sendResponseHeaders(status, bytes.length);
+		try (OutputStream out = exchange.getResponseBody()) {
+			out.write(bytes);
+		}
+	}
+
+	/** Answers with a stream of server messages (Server-Sent Events). */
+	private static void replyStream(HttpExchange exchange, String... messages) throws IOException {
+		exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+		exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, 0);
+		try (OutputStream out = exchange.getResponseBody()) {
+			for (String message : messages) {
+				out.write(("event: message\ndata: " + message + "\n\n").getBytes(StandardCharsets.UTF_8));
+			}
+		}
+	}
+
+	private static void waitUntil(String failure, BooleanSupplier condition) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (!condition.getAsBoolean()) {
+			if (System.nanoTime() > deadline) {
+				fail(failure);
+			}
+			Thread.sleep(10);
+		}
+	}
+
+	private static List<ResKey> errorKeys(Throwable ex) {
+		List<ResKey> result = new ArrayList<>();
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			if (cause instanceof I18NFailure failure) {
+				result.add(failure.getErrorKey());
+			}
+		}
+		return result;
+	}
+
+	private static void assertNoSecret(String where, String text, String secret) {
+		assertFalse("Secret in " + where + ": " + text, text.contains(secret));
+	}
+
+	private static String stackTrace(Throwable ex) {
+		StringBuilder result = new StringBuilder();
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			result.append(cause).append('\n');
+		}
+		return result.toString();
+	}
+
+	private Person newPerson(String name) {
+		Person person = TestPerson.createPerson("mcp-user-context-" + name + "-" + UUID.randomUUID());
+		_persons.add(person);
+		return person;
+	}
+
+	private static String bearer(String token) {
+		return CredentialProvider.BEARER + " " + token;
+	}
+
+	private static String newToken() {
+		return "token-" + UUID.randomUUID();
+	}
+
+	private static String newKey() throws NoSuchAlgorithmException {
+		KeyGenerator generator = KeyGenerator.getInstance("AES");
+		generator.init(256);
+		return new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII);
+	}
+
+	/**
+	 * One request the test server received.
+	 *
+	 * @param authorization
+	 *        The <code>Authorization</code> header, <code>null</code> for none.
+	 * @param method
+	 *        The JSON-RPC method of a POST request, else the HTTP method.
+	 * @param session
+	 *        The session the request named, <code>null</code> for none.
+	 */
+	record Request(String authorization, String method, String session) {
+		// Pure data.
+	}
+
+	/**
+	 * Creates the test suite: the sign-ins need persons and their model.
+	 */
+	public static Test suite() {
+		Test test = new TestSuite(TestMcpUserContext.class);
+		test = ServiceTestSetup.createSetup(test, ModelService.Module.INSTANCE, McpSignInService.Module.INSTANCE,
+			SecretStoreService.Module.INSTANCE);
+		return PersonManagerSetup.createPersonManagerSetup(test);
+	}
+
+}

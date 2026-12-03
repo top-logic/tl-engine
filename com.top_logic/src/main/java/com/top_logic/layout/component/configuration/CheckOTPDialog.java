@@ -25,6 +25,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
+import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.form.model.FormContext;
@@ -73,6 +74,12 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	private LoginDeadline _deadline = LoginDeadline.NONE;
 
 	/**
+	 * Whether the {@link Config#getToolbarCommands() configured toolbar commands} are still to be
+	 * added when the dialog opens.
+	 */
+	private boolean _addToolbarCommands = true;
+
+	/**
 	 * Creates a new {@link CheckOTPDialog}.
 	 */
 	public CheckOTPDialog(Command continuation, Person account, Password secret) {
@@ -91,7 +98,6 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		_continuation = continuation;
 		_account = account;
 		_secret = secret;
-		initToolbarCommands();
 	}
 
 	/**
@@ -102,17 +108,16 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		_continuation = continuation;
 		_account = account;
 		_secret = secret;
-		initToolbarCommands();
 	}
 
 	/**
 	 * Sets the time by which the login this dialog confirms must be completed.
 	 *
 	 * <p>
-	 * A code confirmed after the deadline is refused with
-	 * {@link I18NConstants#ERROR_LOGIN_EXPIRED}, and the dialog closes, so that the user logs in
-	 * anew. Without a deadline - when the dialog confirms the set-up of a second factor by a user
-	 * logged in - the dialog does not expire.
+	 * A code confirmed after the deadline is refused with its
+	 * {@link LoginDeadline#getExpiredMessage() expired message}, and the dialog closes, so that the
+	 * user starts anew. Without a deadline - when the dialog confirms the set-up of a second factor
+	 * by a user logged in - the dialog does not expire.
 	 * </p>
 	 *
 	 * @return This dialog, for opening it.
@@ -120,6 +125,32 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	public CheckOTPDialog setDeadline(LoginDeadline deadline) {
 		_deadline = deadline;
 		return this;
+	}
+
+	/**
+	 * Opens the dialog without the {@link Config#getToolbarCommands() configured toolbar commands}.
+	 *
+	 * <p>
+	 * The commands offer other ways to prove the account, e.g. resetting the second factor with a
+	 * code mailed to the account. A dialog that confirms the second factor in addition to such a
+	 * proof - e.g. in the reset of a forgotten password, which the mailed code has already started -
+	 * must not offer them: otherwise the mailbox alone would replace both factors.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public CheckOTPDialog withoutToolbarCommands() {
+		_addToolbarCommands = false;
+		return this;
+	}
+
+	@Override
+	public HandlerResult open(WindowScope windowScope) {
+		if (_addToolbarCommands) {
+			_addToolbarCommands = false;
+			initToolbarCommands();
+		}
+		return super.open(windowScope);
 	}
 
 	private void initToolbarCommands() {

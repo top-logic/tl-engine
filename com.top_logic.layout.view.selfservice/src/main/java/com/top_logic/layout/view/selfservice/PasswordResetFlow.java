@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewMessages;
@@ -31,7 +32,9 @@ import com.top_logic.security.selfservice.invitation.InvitationModule;
  * <p>
  * Unlike a login, the flow does not log the account in: after the last step, the dialog closes and
  * the user is told to log in with the new password. Its time, counted from the confirmed mail code,
- * is the {@link InvitationModule.Config#getPasswortResetTimeOut() password-reset timeout}.
+ * is the {@link InvitationModule.Config#getPasswortResetTimeOut() password-reset timeout}; after it,
+ * the user requests a new code
+ * ({@link com.top_logic.security.selfservice.I18NConstants#ERROR_PASSWORD_RESET_EXPIRED}).
  * </p>
  */
 public class PasswordResetFlow extends LoginFlow {
@@ -82,6 +85,11 @@ public class PasswordResetFlow extends LoginFlow {
 		return List.of(
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(secondFactor),
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(resetPassword));
+	}
+
+	@Override
+	protected ResKey expiredMessage() {
+		return com.top_logic.security.selfservice.I18NConstants.ERROR_PASSWORD_RESET_EXPIRED;
 	}
 
 	/**

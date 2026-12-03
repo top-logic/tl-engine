@@ -83,12 +83,13 @@ public class ChangePasswordDialog extends AbstractTemplateDialog {
 	}
 
 	/**
-	 * Sets the time by which the login this dialog changes the password for must be completed.
+	 * Sets the time by which the login or password reset this dialog changes the password for must
+	 * be completed.
 	 *
 	 * <p>
-	 * A password changed after the deadline is refused with
-	 * {@link I18NConstants#ERROR_LOGIN_EXPIRED}, and the dialog closes, so that the user logs in
-	 * anew. Without a deadline the dialog does not expire.
+	 * A password changed after the deadline is refused with its
+	 * {@link LoginDeadline#getExpiredMessage() expired message}, and the dialog closes, so that the
+	 * user starts anew. Without a deadline the dialog does not expire.
 	 * </p>
 	 *
 	 * @return This dialog, for opening it.

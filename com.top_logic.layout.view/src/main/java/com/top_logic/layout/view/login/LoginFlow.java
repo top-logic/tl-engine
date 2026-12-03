@@ -17,6 +17,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -60,8 +61,8 @@ import com.top_logic.util.error.TopLogicException;
  * counts as gone: {@link #pending()} no longer returns it, and an action that would continue it -
  * {@link #finish(ReactContext, Class, Person)}, {@link #replaceDialog(ReactContext, String, Map)},
  * or a dialog's action calling {@link #checkNotExpired()} - discards it, closes the dialog of its
- * due step and refuses with {@link com.top_logic.layout.component.configuration.I18NConstants#ERROR_LOGIN_EXPIRED},
- * so that the user logs in anew.
+ * due step and refuses with the {@link #expiredMessage() expired message}, so that the user starts
+ * anew.
  * </p>
  *
  * <p>
@@ -169,9 +170,21 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 *        The context of the display the login is in.
 	 */
 	public void begin(ReactContext context) {
-		_deadline = LoginDeadline.after(now(), _timeout);
+		_deadline = LoginDeadline.after(now(), _timeout, expiredMessage());
 		holder().set(FLOW, this);
 		advance(context);
+	}
+
+	/**
+	 * The message an action continuing this flow after its time has run out refuses with.
+	 *
+	 * <p>
+	 * By default {@link com.top_logic.layout.component.configuration.I18NConstants#ERROR_LOGIN_EXPIRED},
+	 * telling the user to log in again.
+	 * </p>
+	 */
+	protected ResKey expiredMessage() {
+		return com.top_logic.layout.component.configuration.I18NConstants.ERROR_LOGIN_EXPIRED;
 	}
 
 	/**
@@ -221,9 +234,8 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 * </p>
 	 *
 	 * @throws TopLogicException
-	 *         With
-	 *         {@link com.top_logic.layout.component.configuration.I18NConstants#ERROR_LOGIN_EXPIRED},
-	 *         if the time of the login has run out.
+	 *         With the {@link #expiredMessage() expired message} of the login, if its time has run
+	 *         out.
 	 */
 	public static void checkNotExpired() {
 		LoginFlow flow = stored();
@@ -239,8 +251,7 @@ public class LoginFlow extends LazyTypedAnnotatable {
 		if (dialog != null) {
 			dialog.close(DialogResult.cancelled());
 		}
-		throw new TopLogicException(
-			com.top_logic.layout.component.configuration.I18NConstants.ERROR_LOGIN_EXPIRED);
+		throw new TopLogicException(_deadline.getExpiredMessage());
 	}
 
 	private static LoginFlow stored() {

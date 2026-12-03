@@ -160,7 +160,7 @@ public class TestPasswordReset extends TestCase {
 		_now += TIMEOUT + 1;
 		TopLogicException problem = refused(() -> newApplyAction().execute(context, passwordForm()));
 
-		assertEquals(com.top_logic.layout.component.configuration.I18NConstants.ERROR_LOGIN_EXPIRED,
+		assertEquals(com.top_logic.security.selfservice.I18NConstants.ERROR_PASSWORD_RESET_EXPIRED,
 			problem.getErrorKey());
 		assertNull(account.device().password());
 		assertEquals(List.of("reset-password"), _events);

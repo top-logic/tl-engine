@@ -66,7 +66,7 @@ options of the invitations and the four mail scripts with their texts. `tl-secur
 | Option | Meaning |
 |---|---|
 | `code-validity` | How long a verification code is accepted after it was created. |
-| `password-reset-timeout` | The time a React password reset has, once the mailed code is confirmed, to confirm the second factor and set the new password, default 15 minutes. |
+| `password-reset-timeout` | The time a password reset has in both UIs, once the mailed code is confirmed, to confirm the second factor and set the new password, default 15 minutes (`InvitationModule.passwordResetDeadline()`). |
 | `verification-code-size` | Number of digits of a code (4 to 18). |
 | `invitation-validity` | How long an invitation can be accepted after it was created or renewed, default 7 days. |
 | `invitation-link` | The page the invitation link leads to (`InvitationLink`), see [the link](doc:authentication/self-service#the-link). |
@@ -154,8 +154,20 @@ toolbar of the login dialog through `LoginViewDialog$Config`. In `ForgotPassword
 enters the user name and requests a code; the code is mailed through `reset-password-mail`
 (`InvitationModule.sendResetPasswordMail(account, code)`) only if
 the account exists, allows a password change and has an e-mail address, and the dialog shows the
-same message in every case, so it does not reveal which user names exist. A correct code opens
-`ChangePasswordDialog`; after the change the user logs in with the new password.
+same message in every case, so it does not reveal which user names exist. A correct code is used
+up and starts the rest of the reset, whose time is `password-reset-timeout`, counted from the
+confirmed code (`InvitationModule.passwordResetDeadline()`, a `LoginDeadline`):
+
+- An account with a second factor (`Person.getMFASecret()`) confirms it in `CheckOTPDialog` with
+  the one-time code of its authenticator app. The dialog opens `withoutToolbarCommands()`, so
+  "Reset multi-factor authentication" is not offered: the mailbox alone does not replace the
+  password of an account with a second factor. Wrong codes count in `LoginFailuresModule` as at the
+  login. An account without a second factor skips this step.
+- `ChangePasswordDialog` asks for the new password twice, without the forgotten one.
+
+A step finished after `password-reset-timeout` closes its dialog with "The password reset has taken
+too long" (`ERROR_PASSWORD_RESET_EXPIRED`), and the user requests a new code in
+`ForgotPasswordDialog`. After the change the user logs in with the new password.
 
 React UI: `tl-layout-view-selfservice` contributes "Forgot password?" to `<login-commands/>`
 (`WEB-INF/autoconf/login.selfservice.config.xml`, see
@@ -188,7 +200,8 @@ mail is configured.
      second factor.
 3. After the last step the dialog closes with the message that the password has been changed. The
    user is not logged in by the reset and logs in with the new password. A step finished after
-   `password-reset-timeout` is refused, and the user requests a new code.
+   `password-reset-timeout` is refused (`ERROR_PASSWORD_RESET_EXPIRED`), and the user requests a new
+   code.
 
 The steps of the login configured in the application (e.g. accepting terms of use) do not run in a
 password reset.
@@ -198,7 +211,7 @@ password reset.
 Classic UI only. `tl-security-selfservice` adds "Reset multi-factor authentication"
 (`ResetMFADialog$Opener`) to the toolbar of `CheckOTPDialog` through `CheckOTPDialog$Config`, so it
 is offered after the password was accepted, when the account has a secret and an e-mail address and
-mail is configured. `ResetMFADialog` mails a code through `reset-mfa-mail`
+mail is configured. The `CheckOTPDialog` of a password reset does not offer it. `ResetMFADialog` mails a code through `reset-mfa-mail`
 (`InvitationModule.sendResetMFAMail(account, code)`); a correct code clears the
 secret and logs the session out. At the next login an `optional` account logs in with the password
 alone, a `required` account sets a new second factor up.

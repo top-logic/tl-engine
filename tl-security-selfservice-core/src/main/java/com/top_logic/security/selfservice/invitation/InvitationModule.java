@@ -52,6 +52,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.configuration.LoginDeadline;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -1042,6 +1043,16 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 */
 	public static Date expiryFromNow() {
 		return new Date(System.currentTimeMillis() + configuration().getInvitationValidity());
+	}
+
+	/**
+	 * The {@link LoginDeadline} of a password reset whose mailed verification code has been
+	 * confirmed now: the {@link Config#getPasswortResetTimeOut() password-reset timeout} from now
+	 * on, refusing with {@link I18NConstants#ERROR_PASSWORD_RESET_EXPIRED}.
+	 */
+	public LoginDeadline passwordResetDeadline() {
+		return LoginDeadline.after(System.currentTimeMillis(), getConfig().getPasswortResetTimeOut(),
+			I18NConstants.ERROR_PASSWORD_RESET_EXPIRED);
 	}
 
 	private static Config configuration() {

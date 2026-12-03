@@ -1084,7 +1084,8 @@ public class ChatProcessor {
 			TaskProgressTracker taskTracker, ChatState chat, TLObject subject, CancellationToken cancellationToken) {
 		// The run's own chat decides, not the one the window shows by the time the run starts - and
 		// it decides at every call, so the switch reaches the turn that is running (#943).
-		ApprovalCallback approvalCallback = new ChatApprovalCallback(interactionStore, chat);
+		ApprovalCallback approvalCallback =
+			new ChatApprovalCallback(interactionStore, chat, !taskTracker.isWindowless());
 		// The one token of the run is shared between context and transaction scope so lock-retry
 		// waits also end promptly when the user cancels the run.
 		// The chat user is the run's principal: their roles decide which tools the agent may use, and

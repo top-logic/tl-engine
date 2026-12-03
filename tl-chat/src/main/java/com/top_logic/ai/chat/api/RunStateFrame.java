@@ -190,6 +190,9 @@ public final class RunStateFrame {
 			if (asker != null) {
 				dto.setAskedBySubagentId(asker.subagentId()).setAskedByAgent(asker.agentName());
 			}
+			if (question != null && question.getSignIn() != null) {
+				dto.setSignIn(DtoMapper.toSignInDto(question.getSignIn()));
+			}
 			if (question != null) {
 				dto.setMultiSelect(question.isMultiSelect());
 				for (InteractionOptionDto option : DtoMapper.parseInteractionOptions(question.getOptions())) {
@@ -276,7 +279,7 @@ public final class RunStateFrame {
 	 *        Lowercased interaction type as sent to the client.
 	 */
 	private static Duration responseDeadline(String type) {
-		return TYPE_APPROVAL.equals(type)
+		return TYPE_APPROVAL.equals(type) || UserInteractionRequest.TYPE_SIGN_IN.equals(type)
 			? InteractionTimeoutService.approvalTimeout()
 			: InteractionTimeoutService.questionTimeout();
 	}
@@ -324,7 +327,7 @@ public final class RunStateFrame {
 		return approval.request().mode().name();
 	}
 
-	/** Lowercased classifier name ("approval"/"question"/"choice") of an interaction type. */
+	/** Lowercased classifier name ("approval"/"question"/"choice"/"sign_in") of an interaction type. */
 	private static String interactionTypeName(TLClassifier type) {
 		return type == null ? null : type.getName().toLowerCase(Locale.ROOT);
 	}

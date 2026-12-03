@@ -1,8 +1,8 @@
 package com.top_logic.ai.chat.api.messages;
 
 /**
- * A pending human-in-the-loop request (approval/question/choice) awaiting the current user, with
- * the chat session it belongs to, as a {@link RunStateEvent} lists it.
+ * A pending human-in-the-loop request (approval/question/choice/sign-in) awaiting the current
+ * user, with the chat session it belongs to, as a {@link RunStateEvent} lists it.
  */
 public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractDataObject implements de.haumacher.msgbuf.data.ReflectiveDataObject {
 
@@ -58,6 +58,9 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	/** @see #getAskedByAgent() */
 	public static final String ASKED_BY_AGENT__PROP = "askedByAgent";
 
+	/** @see #getSignIn() */
+	public static final String SIGN_IN__PROP = "signIn";
+
 	private String _requestId = "";
 
 	private String _type = "";
@@ -85,6 +88,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	private String _askedBySubagentId = "";
 
 	private String _askedByAgent = "";
+
+	private com.top_logic.ai.chat.api.messages.SignInDto _signIn = null;
 
 	/**
 	 * Creates a {@link PendingInteractionDto} instance.
@@ -116,7 +121,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	}
 
 	/**
-	 * Request kind: "approval", "question", or "choice".
+	 * Request kind: "approval", "question", "choice", or "sign_in".
 	 */
 	public final String getType() {
 		return _type;
@@ -412,6 +417,34 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 		_askedByAgent = value;
 	}
 
+	/**
+	 * For a request of type "sign_in", the server and the texts of the card, read off the run that
+	 * is still waiting; absent for every other request.
+	 */
+	public final com.top_logic.ai.chat.api.messages.SignInDto getSignIn() {
+		return _signIn;
+	}
+
+	/**
+	 * @see #getSignIn()
+	 */
+	public com.top_logic.ai.chat.api.messages.PendingInteractionDto setSignIn(com.top_logic.ai.chat.api.messages.SignInDto value) {
+		internalSetSignIn(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getSignIn()} without chain call utility. */
+	protected final void internalSetSignIn(com.top_logic.ai.chat.api.messages.SignInDto value) {
+		_signIn = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getSignIn()} has a value.
+	 */
+	public final boolean hasSignIn() {
+		return _signIn != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return PENDING_INTERACTION_DTO__TYPE;
@@ -433,7 +466,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			MULTI_SELECT__PROP, 
 			OPTIONS__PROP, 
 			ASKED_BY_SUBAGENT_ID__PROP, 
-			ASKED_BY_AGENT__PROP);
+			ASKED_BY_AGENT__PROP, 
+			SIGN_IN__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -472,6 +506,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case OPTIONS__PROP: return getOptions();
 			case ASKED_BY_SUBAGENT_ID__PROP: return getAskedBySubagentId();
 			case ASKED_BY_AGENT__PROP: return getAskedByAgent();
+			case SIGN_IN__PROP: return getSignIn();
 			default: return null;
 		}
 	}
@@ -493,6 +528,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case OPTIONS__PROP: internalSetOptions(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.InteractionOptionDto.class, value)); break;
 			case ASKED_BY_SUBAGENT_ID__PROP: internalSetAskedBySubagentId((String) value); break;
 			case ASKED_BY_AGENT__PROP: internalSetAskedByAgent((String) value); break;
+			case SIGN_IN__PROP: internalSetSignIn((com.top_logic.ai.chat.api.messages.SignInDto) value); break;
 		}
 	}
 
@@ -543,6 +579,10 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 		out.value(getAskedBySubagentId());
 		out.name(ASKED_BY_AGENT__PROP);
 		out.value(getAskedByAgent());
+		if (hasSignIn()) {
+			out.name(SIGN_IN__PROP);
+			getSignIn().writeTo(out);
+		}
 	}
 
 	@Override
@@ -571,6 +611,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			break;
 			case ASKED_BY_SUBAGENT_ID__PROP: setAskedBySubagentId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ASKED_BY_AGENT__PROP: setAskedByAgent(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case SIGN_IN__PROP: setSignIn(com.top_logic.ai.chat.api.messages.SignInDto.readSignInDto(in)); break;
 			default: super.readField(in, field);
 		}
 	}

@@ -71,6 +71,9 @@ public class TaskProgressTracker {
 	/** Whether the runs of this tracker have nobody to ask. Only a scheduled run sets it. */
 	private volatile boolean _unattended = false;
 
+	/** Whether this tracker serves no chat window. Only a {@code HeadlessChatRun} sets it. */
+	private volatile boolean _windowless = false;
+
 	/** What the user's last message in this window was sent with; see {@link #getLastSend()}. */
 	private volatile ChatProcessor.LastSend _lastSend;
 
@@ -397,6 +400,31 @@ public class TaskProgressTracker {
 	 */
 	public void setUnattended(boolean unattended) {
 		_unattended = unattended;
+	}
+
+	/**
+	 * Whether the runs of this tracker are shown in no chat window.
+	 *
+	 * <p>
+	 * <code>false</code> for every tracker of a browser window. A run without a window - a scheduled
+	 * task, a service, a script - may still be {@link #isUnattended() attended}, when a person
+	 * answers its approvals from another window. What only a chat window can show is not asked
+	 * there: the sign-in at an MCP server, whose card takes a token.
+	 * </p>
+	 *
+	 * @see com.top_logic.ai.core.agent.approval.ApprovalCallback#hasChat()
+	 */
+	public boolean isWindowless() {
+		return _windowless;
+	}
+
+	/**
+	 * Declares that the runs of this tracker are shown in no chat window.
+	 *
+	 * @see #isWindowless()
+	 */
+	public void setWindowless(boolean windowless) {
+		_windowless = windowless;
 	}
 
 	/**

@@ -43,6 +43,8 @@ final class ChatApprovalCallback implements ApprovalCallback {
 
 	private final ChatState _chat;
 
+	private final boolean _hasChat;
+
 	/**
 	 * Creates a {@link ChatApprovalCallback}.
 	 *
@@ -50,10 +52,22 @@ final class ChatApprovalCallback implements ApprovalCallback {
 	 *        The store of the run's turn; used where the asking thread has no store bound.
 	 * @param chat
 	 *        The run's own chat, whose switch decides at every call.
+	 * @param hasChat
+	 *        See {@link #hasChat()}.
 	 */
-	ChatApprovalCallback(UserInteractionStore runStore, ChatState chat) {
+	ChatApprovalCallback(UserInteractionStore runStore, ChatState chat, boolean hasChat) {
 		_runStore = runStore;
 		_chat = chat;
+		_hasChat = hasChat;
+	}
+
+	/**
+	 * Whether the run was started in a chat window, not by a {@code HeadlessChatRun}, whatever its
+	 * approval mode: a person who switched auto-approve on still sees the chat.
+	 */
+	@Override
+	public boolean hasChat() {
+		return _hasChat;
 	}
 
 	@Override

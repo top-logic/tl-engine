@@ -15,9 +15,12 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.approval.SignInRequest;
+import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentInbox;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
+import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Part;
 
@@ -97,6 +100,15 @@ public final class AccountRuns {
 		}
 		UserInteractionStore store = run.store();
 
+		UserInteractionRequest pending = store.pendingRequest(requestId);
+		if (pending != null && pending.getSignIn() != null) {
+			// A sign-in is completed only by signIn(...), with a token the server accepted. An answer
+			// here cancels it, whatever it says.
+			store.resolve(requestId, UserInteractionRequest.CANCELLED);
+			notifyInteractionResolved(responder, run.tracker(), requestId, UserInteractionRequest.CANCELLED);
+			return true;
+		}
+
 		// The rejection comment travels in the response, so the approval callback receives it.
 		String resolvedResponse = response;
 		if (REJECTED.equals(response) && comment != null && !comment.isEmpty()) {
@@ -126,6 +138,71 @@ public final class AccountRuns {
 
 		notifyInteractionResolved(responder, run.tracker(), requestId, resolvedResponse);
 		return true;
+	}
+
+	/**
+	 * Signs the account in at the MCP server of the sign-in request a run of the account waits for,
+	 * and lets the run go on.
+	 *
+	 * <p>
+	 * The server is the one the waiting request names. The token is tested with one request to the
+	 * server and stored only if the server accepts it (see
+	 * {@link McpServerRegistry#signInWithToken(Person, String, String)}); a refused token leaves the
+	 * request waiting, so that the person can enter another one. The account's other windows that
+	 * listed the request are told it was answered.
+	 * </p>
+	 *
+	 * @param person
+	 *        The acting account.
+	 * @param requestId
+	 *        The id of the sign-in request.
+	 * @param token
+	 *        The token the person entered. It goes into no log line and no answer.
+	 * @return What came of it. A request of another account is {@link SignInStatus#IGNORED}, exactly
+	 *         like one that does not exist.
+	 */
+	public static SignInStatus signIn(Person person, String requestId, String token) {
+		if (requestId == null || !McpServerRegistry.Module.INSTANCE.isActive()) {
+			return SignInStatus.IGNORED;
+		}
+		PendingInteractionRegistry.Waiting run = PendingInteractionRegistry.findWaiting(person, requestId);
+		UserInteractionRequest request = run == null ? null : run.store().pendingRequest(requestId);
+		SignInRequest signIn = request == null ? null : request.getSignIn();
+		if (signIn == null) {
+			Logger.info("Ignoring sign-in for request " + requestId
+				+ ": no run of this account is waiting for such a request.", AccountRuns.class);
+			return SignInStatus.IGNORED;
+		}
+		switch (McpServerRegistry.getInstance().signInWithToken(person, signIn.server(), token)) {
+			case REJECTED:
+				return SignInStatus.REJECTED;
+			case FAILED:
+				return SignInStatus.FAILED;
+			case ACCEPTED:
+				run.store().resolve(requestId, UserInteractionRequest.SIGNED_IN);
+				notifyInteractionResolved(person, run.tracker(), requestId, UserInteractionRequest.SIGNED_IN);
+				return SignInStatus.SIGNED_IN;
+		}
+		throw new IllegalStateException("Unknown answer of the token check.");
+	}
+
+	/**
+	 * What came of a sign-in at a service that a running agent asked for.
+	 *
+	 * @implNote The answer of {@link AccountRuns#signIn(Person, String, String)}.
+	 */
+	public enum SignInStatus {
+		/** The token is stored, and the run goes on. */
+		SIGNED_IN,
+
+		/** The server refused the token. Nothing is stored, and the run still waits. */
+		REJECTED,
+
+		/** The server gave no answer. Nothing is stored, and the run still waits. */
+		FAILED,
+
+		/** No run of the account waits for such a request. */
+		IGNORED;
 	}
 
 	/**

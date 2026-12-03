@@ -354,6 +354,29 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String CMD_RESPOND = "respond";
 
 	/**
+	 * Command that signs the account in at an MCP server with a token, for a sign-in a run of the
+	 * account waits for.
+	 *
+	 * <p>
+	 * Takes {@link #ARG_REQUEST_ID} and {@link #ARG_TOKEN}. The server is the one of the waiting
+	 * request, never one the browser names. The token is tested with one request to the server
+	 * before it is stored. Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK}
+	 * once the token is stored and the run goes on, {@link #STATUS_REJECTED} when the server refused
+	 * the token, {@link #STATUS_ERROR} when the server gave no answer, and {@link #STATUS_IGNORED}
+	 * when no run of the account waits for such a request - which a request of another account is
+	 * answered with too. The sign-in is cancelled through {@link #CMD_RESPOND}.
+	 * </p>
+	 *
+	 * <p>
+	 * A technical command: the script recorder does not record it, so the token never reaches a
+	 * script.
+	 * </p>
+	 *
+	 * @see AccountRuns#signIn(Person, String, String)
+	 */
+	public static final String CMD_SIGN_IN = "signIn";
+
+	/**
 	 * Command that stops the run of a chat of the account, whichever of its windows started it
 	 * (#465).
 	 *
@@ -449,6 +472,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_RESPOND}: what the user typed for a choice question. */
 	public static final String ARG_OWN_WORDS = "ownWords";
+
+	/** Argument of {@link #CMD_SIGN_IN}: the token the user entered. */
+	public static final String ARG_TOKEN = "token";
 
 	/** Argument of {@link #CMD_SET_APPROVAL_MODE}: an {@link ApprovalMode} name. */
 	public static final String ARG_MODE = "mode";
@@ -1025,6 +1051,38 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_TOOL_NAME), stringArg(args, ARG_COMMENT),
 			stringArg(args, ARG_OWN_WORDS));
 		return statusReply(answered ? STATUS_OK : STATUS_IGNORED);
+	}
+
+	/**
+	 * Signs the account in at the MCP server of a waiting sign-in request, see {@link #CMD_SIGN_IN}.
+	 */
+	@ReactCommandHandler(value = CMD_SIGN_IN, technical = true, params = {
+		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
+			description = "The id of the sign-in request."),
+		@ReactParam(name = ARG_TOKEN, type = "string", required = true,
+			description = "The token the user entered.")
+	})
+	public ChatStatusReply signIn(Map<String, Object> args) {
+		Person person = actingPerson();
+		String requestId = stringArg(args, ARG_REQUEST_ID);
+		String refused = writeRefusal(chatOfRequest(person, requestId), person);
+		if (refused != null) {
+			return statusReply(refused);
+		}
+		if (person == null) {
+			return statusReply(STATUS_IGNORED);
+		}
+		switch (AccountRuns.signIn(person, requestId, stringArg(args, ARG_TOKEN))) {
+			case SIGNED_IN:
+				return statusReply(STATUS_OK);
+			case REJECTED:
+				return statusReply(STATUS_REJECTED);
+			case FAILED:
+				return statusReply(STATUS_ERROR);
+			case IGNORED:
+				return statusReply(STATUS_IGNORED);
+		}
+		throw new IllegalStateException("Unknown sign-in status.");
 	}
 
 	/**

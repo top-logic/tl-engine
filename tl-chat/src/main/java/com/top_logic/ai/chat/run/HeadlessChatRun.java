@@ -95,6 +95,8 @@ public final class HeadlessChatRun {
 			// and any window of this account can: the run is then an ordinary attended one that
 			// happens to have been started without a window.
 			tracker.setUnattended(mode == ApprovalMode.AUTO_APPROVE);
+			// Whatever the mode, no window shows this run: a sign-in at an MCP server is not asked.
+			tracker.setWindowless(true);
 
 			SessionRecord record = request.session();
 			TLObject session = record == null ? null : openSession(tracker, account, mode, record);

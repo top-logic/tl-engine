@@ -276,6 +276,11 @@ public class TestChatCancelOwnership extends BasicTestCase {
 			_conversation = _driver.conversation(account);
 		}
 
+		/** The conversation the commands of the window are sent to. */
+		ChatConversationControl control() {
+			return _conversation;
+		}
+
 		/** The conversation's tracker, which a run of the window is registered on. */
 		TaskProgressTracker tracker() {
 			return ChatCommandDriver.tracker(_conversation);

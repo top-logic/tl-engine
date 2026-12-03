@@ -16,7 +16,9 @@
 -->
 <view>
 	<channels>
-		<channel name="currency"/>
+		<channel name="currency"
+			type="tl.units:Currency"
+		/>
 	</channels>
 
 	<split-panel
@@ -66,9 +68,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<confirm expr="#('Delete currency &quot;{0}&quot;?'@en, 'Währung „{0}“ löschen?'@de).fill($currency.get(`tl.units:AbstractUnit#name`))"/>
 							<delete-object/>
 							<write-channel name="currency"

@@ -1,0 +1,374 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.mcp;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Date;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+import com.top_logic.ai.tool.api.AICategory;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.encryption.AuthenticatedEncryption;
+import com.top_logic.basic.encryption.InvalidCipherTextException;
+import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
+import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.secret.DatabaseSecretStore;
+import com.top_logic.knowledge.secret.EncryptionKeySecret;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.model.ModelService;
+
+/**
+ * The sign-ins of persons at MCP servers that run in the context of the person.
+ *
+ * <p>
+ * A sign-in is a {@link McpSignInConnection}: who signed in at which server, how and when. A
+ * person has at most one sign-in per server. Its tokens, {@link McpSignInTokens}, are kept in the
+ * table {@link #SECRET_TABLE} outside the model, encrypted with {@link AuthenticatedEncryption}.
+ * The encryption binds the cipher text to the person and the server of the sign-in: a cipher text
+ * copied to the sign-in of another person or server, or into this table from another store with
+ * the same key, does not decrypt.
+ * </p>
+ *
+ * <p>
+ * The key is read from the {@link SecretStoreService} on every use. By default it is the key of
+ * the {@link DatabaseSecretStore}, see {@link Config#getKeySecret()}.
+ * </p>
+ *
+ * <p>
+ * The methods check no rights: the caller decides whether the acting account may see or remove a
+ * sign-in. Only the MCP client of the application writes and reads the tokens. No method shows a
+ * token: not in a result, not in an error and not in the log.
+ * </p>
+ *
+ * <p>
+ * Each write runs in a transaction of its own, nested in the transaction of the caller if there is
+ * one. All methods may be called from a thread without context of the application, e.g. a thread
+ * of the MCP client library.
+ * </p>
+ */
+@ServiceDependencies({
+	PersistencyLayer.Module.class,
+	ModelService.Module.class,
+	SecretStoreService.Module.class,
+})
+@ServiceCategory.Of(AICategory.class)
+@Label("MCP sign-ins")
+public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Config<?>> {
+
+	/**
+	 * Configuration options for {@link McpSignInService}.
+	 */
+	public interface Config<I extends McpSignInService> extends ConfiguredManagedClass.Config<I> {
+
+		/**
+		 * @see #getKeySecret()
+		 */
+		String KEY_SECRET = "key-secret";
+
+		/**
+		 * Name of the secret holding the key that encrypts the tokens, the Base64 encoding of an
+		 * AES key of 128, 192 or 256 bits.
+		 *
+		 * <p>
+		 * The default is the key of the secrets in the database, so that an installation with the
+		 * {@link DatabaseSecretStore} needs no further key. Changing the key makes the stored
+		 * sign-ins unreadable: the persons sign in again.
+		 * </p>
+		 */
+		@Name(KEY_SECRET)
+		@StringDefault(DatabaseSecretStore.DEFAULT_KEY_SECRET)
+		String getKeySecret();
+
+	}
+
+	/**
+	 * Name of the table holding the encrypted tokens, one row per {@link McpSignInConnection}.
+	 */
+	static final String SECRET_TABLE = "McpSignInSecret";
+
+	/**
+	 * Column of {@link #SECRET_TABLE} referencing the sign-in.
+	 */
+	static final String SIGN_IN_ATTR = "signIn";
+
+	/**
+	 * Column of {@link #SECRET_TABLE} holding the Base64 encoded cipher text of the tokens.
+	 */
+	static final String CIPHER_TEXT_ATTR = "cipherText";
+
+	/**
+	 * What the cipher texts of this service are for, part of the associated data of each, so that
+	 * a cipher text of another use of the same key does not decrypt here.
+	 */
+	private static final String PURPOSE = McpSignInConnection.MCP_MODULE + ":" + McpSignInConnection.MCP_SIGN_IN_TYPE;
+
+	/**
+	 * Creates a {@link McpSignInService} from configuration.
+	 */
+	public McpSignInService(InstantiationContext context, Config<?> config) {
+		super(context, config);
+	}
+
+	/**
+	 * The running instance.
+	 */
+	public static McpSignInService getInstance() {
+		return Module.INSTANCE.getImplementationInstance();
+	}
+
+	/**
+	 * Whether the given person is signed in at the given server.
+	 */
+	public boolean isSignedIn(Person person, String server) {
+		return getSignIn(person, server) != null;
+	}
+
+	/**
+	 * The sign-in of the given person at the given server, or <code>null</code> if the person is
+	 * not signed in there.
+	 */
+	public McpSignInConnection getSignIn(Person person, String server) {
+		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> lookup(person, server));
+	}
+
+	/**
+	 * The sign-ins of the given person, at all servers.
+	 */
+	public List<McpSignInConnection> getSignIns(Person person) {
+		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+			List<McpSignInConnection> result = new ArrayList<>();
+			Iterator<KnowledgeItem> rows =
+				kb().getObjectsByAttribute(McpSignInConnection.TABLE, McpSignInConnection.PERSON_ATTR, person.tHandle());
+			while (rows.hasNext()) {
+				result.add(rows.next().getWrapper());
+			}
+			return result;
+		});
+	}
+
+	/**
+	 * Removes the sign-in of the given person at the given server together with its tokens.
+	 *
+	 * @return Whether the person was signed in there.
+	 */
+	public boolean remove(Person person, String server) {
+		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+			McpSignInConnection signIn = lookup(person, server);
+			if (signIn == null) {
+				return false;
+			}
+			delete(signIn);
+			return true;
+		});
+	}
+
+	/**
+	 * Removes the given sign-in together with its tokens.
+	 *
+	 * <p>
+	 * The token stays valid at the service: only the person can revoke it there.
+	 * </p>
+	 */
+	public void remove(McpSignInConnection signIn) {
+		ThreadContext.inContextOrSystem(McpSignInService.class, () -> delete(signIn));
+	}
+
+	/**
+	 * Signs the given person in at the given server: stores the tokens, replacing an earlier
+	 * sign-in of the person there.
+	 *
+	 * @return The sign-in.
+	 */
+	McpSignInConnection signIn(Person person, String server, McpSignInMethod method, McpSignInTokens tokens) {
+		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+			KnowledgeBase kb = kb();
+			try (Transaction tx = kb.beginTransaction(I18NConstants.SIGNED_IN__SERVER_PERSON.fill(server, person.getName()))) {
+				McpSignInConnection signIn = lookup(person, server);
+				if (signIn == null) {
+					signIn = (McpSignInConnection) ModelService.getInstance().getFactory().createObject(signInType());
+					signIn.tUpdateByName(McpSignInConnection.PERSON_ATTR, person);
+					signIn.tUpdateByName(McpSignInConnection.SERVER_ATTR, server);
+				}
+				signIn.tUpdateByName(McpSignInConnection.METHOD_ATTR, method);
+				signIn.tUpdateByName(McpSignInConnection.CREATED_AT_ATTR, new Date());
+				writeTokens(signIn, tokens);
+				tx.commit();
+				return signIn;
+			}
+		});
+	}
+
+	/**
+	 * Replaces the tokens of the sign-in of the given person at the given server, e.g. after an
+	 * OAuth refresh. Method and time of the sign-in stay.
+	 *
+	 * @return Whether the person is signed in there. If not, e.g. because the person removed the
+	 *         sign-in meanwhile, nothing is stored.
+	 */
+	boolean replaceTokens(Person person, String server, McpSignInTokens tokens) {
+		return ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+			KnowledgeBase kb = kb();
+			try (Transaction tx = kb.beginTransaction(I18NConstants.REPLACED_TOKENS__SERVER_PERSON.fill(server, person.getName()))) {
+				McpSignInConnection signIn = lookup(person, server);
+				if (signIn == null) {
+					return false;
+				}
+				writeTokens(signIn, tokens);
+				tx.commit();
+				return true;
+			}
+		});
+	}
+
+	/**
+	 * The tokens of the sign-in of the given person at the given server.
+	 *
+	 * @return The tokens, or <code>null</code> if the person is not signed in there.
+	 * @throws I18NRuntimeException
+	 *         If the stored tokens do not decrypt for this person and server. The error names the
+	 *         person and the server, never a token.
+	 */
+	McpSignInTokens tokens(Person person, String server) {
+		String cipherText = ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
+			McpSignInConnection signIn = lookup(person, server);
+			if (signIn == null) {
+				return null;
+			}
+			KnowledgeItem row = secretRow(signIn);
+			return row == null ? null : (String) row.getAttributeValue(CIPHER_TEXT_ATTR);
+		});
+		if (cipherText == null) {
+			return null;
+		}
+		return decrypt(person, server, cipherText);
+	}
+
+	private McpSignInConnection lookup(Person person, String server) {
+		Iterator<KnowledgeItem> rows = kb().getObjectsByAttribute(McpSignInConnection.TABLE,
+			new String[] { McpSignInConnection.PERSON_ATTR, McpSignInConnection.SERVER_ATTR },
+			new Object[] { person.tHandle(), server });
+		return rows.hasNext() ? rows.next().getWrapper() : null;
+	}
+
+	private void delete(McpSignInConnection signIn) {
+		String server = signIn.getServer();
+		String person = signIn.getPerson().getName();
+		try (Transaction tx = kb().beginTransaction(I18NConstants.REMOVED_SIGN_IN__SERVER_PERSON.fill(server, person))) {
+			// The row of the tokens goes with it: its reference deletes its referer.
+			signIn.tDelete();
+			tx.commit();
+		}
+	}
+
+	private void writeTokens(McpSignInConnection signIn, McpSignInTokens tokens) {
+		String cipherText = encrypt(signIn.getPerson(), signIn.getServer(), tokens);
+		KnowledgeItem row = secretRow(signIn);
+		if (row == null) {
+			kb().createKnowledgeItem(SECRET_TABLE,
+				Map.<String, Object> of(SIGN_IN_ATTR, signIn.tHandle(), CIPHER_TEXT_ATTR, cipherText).entrySet(),
+				KnowledgeItem.class);
+		} else {
+			row.setAttributeValue(CIPHER_TEXT_ATTR, cipherText);
+		}
+	}
+
+	private KnowledgeItem secretRow(McpSignInConnection signIn) {
+		return (KnowledgeItem) kb().getObjectByAttribute(SECRET_TABLE, SIGN_IN_ATTR, signIn.tHandle());
+	}
+
+	private String encrypt(Person person, String server, McpSignInTokens tokens) {
+		byte[] plainText = tokens.encode();
+		try {
+			return Base64.getEncoder().encodeToString(encryption().encrypt(plainText, associatedData(person, server)));
+		} finally {
+			Arrays.fill(plainText, (byte) 0);
+		}
+	}
+
+	private McpSignInTokens decrypt(Person person, String server, String cipherText) {
+		byte[] plainText;
+		try {
+			plainText = encryption().decrypt(Base64.getDecoder().decode(cipherText), associatedData(person, server));
+		} catch (InvalidCipherTextException | IllegalArgumentException ex) {
+			throw notAuthentic(person, server);
+		}
+		try {
+			return McpSignInTokens.decode(plainText);
+		} catch (IOException ex) {
+			throw notAuthentic(person, server);
+		} finally {
+			Arrays.fill(plainText, (byte) 0);
+		}
+	}
+
+	/**
+	 * The data each cipher text is bound to: the use of the key, the person and the server.
+	 */
+	private static byte[] associatedData(Person person, String server) {
+		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+		try (DataOutputStream out = new DataOutputStream(buffer)) {
+			out.writeUTF(PURPOSE);
+			out.writeUTF(person.tIdLocal().toExternalForm());
+			out.writeUTF(server);
+		} catch (IOException ex) {
+			throw new AssertionError("Writing to memory does not fail.", ex);
+		}
+		return buffer.toByteArray();
+	}
+
+	private static I18NRuntimeException notAuthentic(Person person, String server) {
+		return new I18NRuntimeException(
+			I18NConstants.ERROR_SIGN_IN_NOT_AUTHENTIC__SERVER_PERSON.fill(server, person.getName()));
+	}
+
+	private AuthenticatedEncryption encryption() {
+		return EncryptionKeySecret.encryption(getConfig().getKeySecret());
+	}
+
+	private static TLClass signInType() {
+		return (TLClass) TLModelUtil.findType(McpSignInConnection.MCP_MODULE, McpSignInConnection.MCP_SIGN_IN_TYPE);
+	}
+
+	private static KnowledgeBase kb() {
+		return PersistencyLayer.getKnowledgeBase();
+	}
+
+	/**
+	 * Module of {@link McpSignInService}.
+	 */
+	public static final class Module extends TypedRuntimeModule<McpSignInService> {
+
+		/** Singleton. */
+		public static final Module INSTANCE = new Module();
+
+		@Override
+		public Class<McpSignInService> getImplementation() {
+			return McpSignInService.class;
+		}
+	}
+
+}

@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="tl.ai.mcp">
+		<datatype name="McpSignInMethod"
+			db_type="string"
+			kind="Custom"
+		>
+			<annotations>
+				<config-type value="ENUM"/>
+			</annotations>
+			<enum-storage enum="com.top_logic.ai.core.mcp.McpSignInMethod"/>
+		</datatype>
+		<!--
+			The sign-in of a person at an MCP server that runs in the context of the person, see
+			com.top_logic.ai.core.mcp.McpSignInService. At most one per person and server.
+
+			It holds who signed in at which server, how and when, but not the token. The token is kept
+			encrypted in the table McpSignInSecret, which is no part of the model: no attribute of this
+			type leads to it. Deleting the person deletes the sign-in, and the sign-in takes its token
+			with it.
+		-->
+		<class name="McpSignIn">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+				<generalization type="tl.accounts:Connection"/>
+			</generalizations>
+			<annotations>
+				<implementation-binding class-name="com.top_logic.ai.core.mcp.McpSignInConnectionImpl"/>
+				<table name="McpSignIn"/>
+				<main-properties properties="person,server,method,createdAt"/>
+			</annotations>
+			<attributes>
+				<reference name="person"
+					deletion-policy="delete-referer"
+					mandatory="true"
+					type="tl.accounts:Person"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<foreign-key-storage
+								storage-attribute="person"
+								storage-type="McpSignIn"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<!-- The name of the server in the configuration of the McpServerRegistry. -->
+				<property name="server"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="method"
+					mandatory="true"
+					type="McpSignInMethod"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="createdAt"
+					mandatory="true"
+					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="connectionName"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionName()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<reference name="connectionOwner"
+					kind="forwards"
+					override="true"
+					type="tl.accounts:Person"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getPerson()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<property name="connectionCreated"
+					override="true"
+					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getCreatedAt()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="connectionKind"
+					override="true"
+					type="tl.model.i18n:I18NString"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionKind()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<!--
+					Empty: the sign-in lets this application act at the service, it grants no
+					permissions in this application.
+				-->
+				<property name="connectionPermissions"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<query expr="s -> null"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+	</module>
+</model>

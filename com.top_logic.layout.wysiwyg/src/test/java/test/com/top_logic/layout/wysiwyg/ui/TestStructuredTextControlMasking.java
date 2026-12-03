@@ -420,6 +420,24 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * The label of a link whose start tag stands in a comment without an end tag ends at the
+	 * placeholder of the next hidden link: a save in the editor keeps the next hidden link.
+	 */
+	public void testLabelAfterStartTagEndsAtPlaceholder() {
+		becomeUser(_reader);
+		String next = link(_hidden, "otherLabel");
+		String text = "<p>See <!--" + startTag(_hidden) + ">-->" + HIDDEN_LABEL + " and " + next + " more.</p>";
+		FormField field = field(new StructuredText(text), true);
+		StructuredTextControl editor = control(field);
+
+		String output = writeControl(editor);
+		assertNoTraceOfHidden(output);
+		send(editor, clientText(output));
+
+		assertTrue(storedSource(field), storedSource(field).contains(next + " more."));
+	}
+
+	/**
 	 * Asserts that the given output holds the paragraphs after the masked label in
 	 * {@link #testLabelAfterStartTagAtTopLevelEndsAtNextBlock()}.
 	 */

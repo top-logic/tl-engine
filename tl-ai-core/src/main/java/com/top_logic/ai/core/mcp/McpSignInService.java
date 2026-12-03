@@ -30,6 +30,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.secret.DatabaseSecretStore;
 import com.top_logic.knowledge.secret.EncryptionKeySecret;
@@ -248,9 +249,11 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	 * The tokens of the sign-in of the given person at the given server.
 	 *
 	 * @return The tokens, or <code>null</code> if the person is not signed in there.
-	 * @throws I18NRuntimeException
+	 * @throws NotAuthenticException
 	 *         If the stored tokens do not decrypt for this person and server. The error names the
 	 *         person and the server, never a token.
+	 * @throws KeyUnavailableException
+	 *         If the key of the sign-ins is not available.
 	 */
 	McpSignInTokens tokens(Person person, String server) {
 		String cipherText = ThreadContext.inContextOrSystem(McpSignInService.class, () -> {
@@ -310,9 +313,11 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	}
 
 	private McpSignInTokens decrypt(Person person, String server, String cipherText) {
+		// Outside the catch below: a missing key says nothing about the stored tokens.
+		AuthenticatedEncryption encryption = encryption();
 		byte[] plainText;
 		try {
-			plainText = encryption().decrypt(Base64.getDecoder().decode(cipherText), associatedData(person, server));
+			plainText = encryption.decrypt(Base64.getDecoder().decode(cipherText), associatedData(person, server));
 		} catch (InvalidCipherTextException | IllegalArgumentException ex) {
 			throw notAuthentic(person, server);
 		}
@@ -340,13 +345,17 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 		return buffer.toByteArray();
 	}
 
-	private static I18NRuntimeException notAuthentic(Person person, String server) {
-		return new I18NRuntimeException(
+	private static NotAuthenticException notAuthentic(Person person, String server) {
+		return new NotAuthenticException(
 			I18NConstants.ERROR_SIGN_IN_NOT_AUTHENTIC__SERVER_PERSON.fill(server, person.getName()));
 	}
 
 	private AuthenticatedEncryption encryption() {
-		return EncryptionKeySecret.encryption(getConfig().getKeySecret());
+		try {
+			return EncryptionKeySecret.encryption(getConfig().getKeySecret());
+		} catch (I18NRuntimeException ex) {
+			throw new KeyUnavailableException(ex);
+		}
 	}
 
 	private static TLClass signInType() {
@@ -355,6 +364,40 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 
 	private static KnowledgeBase kb() {
 		return PersistencyLayer.getKnowledgeBase();
+	}
+
+	/**
+	 * The stored tokens of a sign-in do not decrypt for its person and server: they were changed,
+	 * encrypted with another key, or belong to another sign-in.
+	 *
+	 * <p>
+	 * Such a sign-in is of no use to the person, as one the server rejected is.
+	 * </p>
+	 */
+	static final class NotAuthenticException extends I18NRuntimeException {
+
+		NotAuthenticException(ResKey message) {
+			super(message);
+		}
+
+	}
+
+	/**
+	 * The key of the sign-ins is not available: no secret is named, the secret is missing, or it
+	 * holds no key.
+	 *
+	 * <p>
+	 * An error of the installation that the person cannot fix by signing in again. The stored
+	 * sign-ins stay: they are usable again once the key is back. The message names the secret,
+	 * never its value.
+	 * </p>
+	 */
+	static final class KeyUnavailableException extends I18NRuntimeException {
+
+		KeyUnavailableException(I18NRuntimeException cause) {
+			super(cause.getErrorKey(), cause);
+		}
+
 	}
 
 	/**

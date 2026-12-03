@@ -306,6 +306,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *
 	 * @return <code>false</code> also for a server that does not run in the context of the person:
 	 *         such a server has no sign-ins.
+	 * @throws I18NRuntimeException
+	 *         If the key of the sign-ins is not available: then it cannot be said.
 	 */
 	public boolean isSignedIn(Person person, String serverName) {
 		if (person == null || !_userContextServers.containsKey(serverName)) {
@@ -377,7 +379,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	private List<McpSchema.Tool> userContextTools(Person person, McpUserContextServer server) {
-		if (isSignedIn(person, server.name())) {
+		if (isUsableSignIn(person, server)) {
 			try {
 				return _userConnections.use(person, server, McpClientConnection::tools);
 			} catch (TopLogicException ex) {
@@ -391,6 +393,26 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 			}
 		}
 		return server.anonymousTools();
+	}
+
+	/**
+	 * Whether the tools of the own connection of the given person are listed.
+	 *
+	 * <p>
+	 * Without the key of the sign-ins, the person gets what the server lists without one: a list
+	 * of tools is no reason to fail the build of an agent. A call of such a tool fails and names
+	 * the missing key.
+	 * </p>
+	 */
+	private boolean isUsableSignIn(Person person, McpUserContextServer server) {
+		try {
+			return isSignedIn(person, server.name());
+		} catch (McpSignInService.KeyUnavailableException ex) {
+			// The message names the secret, never its value.
+			Logger.error("Cannot read the sign-ins at MCP server '" + server.name() + "': " + ex.getMessage(),
+				McpServerRegistry.class);
+			return false;
+		}
 	}
 
 	/**

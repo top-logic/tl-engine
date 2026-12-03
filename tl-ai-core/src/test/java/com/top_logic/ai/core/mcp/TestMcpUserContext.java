@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -54,6 +55,7 @@ import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
+import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
@@ -535,6 +537,52 @@ public class TestMcpUserContext extends BasicTestCase {
 			return stackTrace(ex);
 		}
 		throw new AssertionError("The server rejects the token.");
+	}
+
+	/**
+	 * Without the key of the sign-ins, a call fails with an error for the administrator. The sign-in
+	 * stays, the person is not asked to sign in again, and no call goes out. The person gets the
+	 * tools the server lists without a sign-in. Once the key is back, the sign-in works again.
+	 */
+	public void testUnavailableKeyKeepsTheSignIn() throws Exception {
+		signIn(_anna, _annaToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+		String key = System.getProperty(KEY_SECRET);
+
+		for (String unavailable : Arrays.asList(null, "not a key")) {
+			if (unavailable == null) {
+				System.clearProperty(KEY_SECRET);
+			} else {
+				System.setProperty(KEY_SECRET, unavailable);
+			}
+			List<SignInRequest> asked = Collections.synchronizedList(new ArrayList<>());
+			UserInteractionStore store = new UserInteractionStore() {
+				@Override
+				public UserInteractionRequest createSignInRequest(SignInRequest signIn, String question, String header) {
+					asked.add(signIn);
+					return super.createSignInRequest(signIn, question, header);
+				}
+			};
+			CollectingLogListener errors = new CollectingLogListener(EnumSet.of(Level.ERROR), true);
+			ToolResult result;
+			List<String> tools;
+			try {
+				result = execute(_anna, store, tool(registry, Duration.ofSeconds(1)), chat(new CancellationToken()));
+				tools = toolNames(_anna);
+			} finally {
+				errors.deactivate();
+			}
+
+			assertNotNull("The sign-in stays.", McpSignInService.getInstance().getSignIn(_anna, SERVER));
+			assertTrue(result.text(), result.failed());
+			assertEquals("Signing in again does not help.", List.of(), asked);
+			assertFalse("The error is logged for the administrator.", errors.getLogEntries().isEmpty());
+			assertEquals(List.of("mcp__test__anonymous_tool"), tools);
+		}
+		assertEquals(0, callsWith(bearer(_annaToken)));
+
+		System.setProperty(KEY_SECRET, key);
+		assertEquals("anna", call(_anna));
 	}
 
 	/** A server with a sign-in and credentials does not start. */

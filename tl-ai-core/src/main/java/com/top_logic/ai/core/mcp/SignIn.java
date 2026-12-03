@@ -13,7 +13,6 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 
@@ -115,6 +114,9 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 
 	/**
 	 * Whether the given person has a sign-in at the given server that can be decrypted.
+	 *
+	 * @throws McpSignInService.KeyUnavailableException
+	 *         If the key of the sign-ins is not available: then it cannot be said.
 	 */
 	static boolean isUsable(Person person, String server) {
 		try {
@@ -130,12 +132,15 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	 *
 	 * @throws McpSignInRequiredException
 	 *         If the person has no sign-in there, or one that cannot be decrypted.
+	 * @throws McpSignInService.KeyUnavailableException
+	 *         If the key of the sign-ins is not available. The sign-in stays: it is not the fault
+	 *         of the person, and it is usable again once the key is back.
 	 */
 	static McpSignInTokens storedTokens(Person person, String server) {
 		McpSignInTokens tokens;
 		try {
 			tokens = McpSignInService.getInstance().tokens(person, server);
-		} catch (I18NRuntimeException ex) {
+		} catch (McpSignInService.NotAuthenticException ex) {
 			// The stored sign-in does not decrypt, e.g. after a change of the key. It is of no use
 			// to the person, as a rejected one is. The message names the person and the server.
 			Logger.warn(ex.getMessage(), SignIn.class);

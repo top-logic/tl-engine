@@ -15,6 +15,7 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
+import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.TLContext;
 
@@ -140,6 +141,8 @@ public class McpTool implements Tool {
 			return ToolResult.failure(ex.getMessage());
 		} catch (McpPermissionDeniedException ex) {
 			return ToolResult.failure(permissionDenied(_registry, _serverName, ex.getScope()));
+		} catch (McpSignInService.KeyUnavailableException ex) {
+			return ToolResult.failure(keyUnavailable(_registry, _serverName, ex));
 		} catch (CancellationException ex) {
 			if (context.cancellationToken().isCancelled()) {
 				// The stop of the run ends the run.
@@ -213,6 +216,24 @@ public class McpTool implements Tool {
 			+ (scope == null ? "" : " (scope \"" + scope + "\")")
 			+ ". Signing in again does not help. Tell the user which permission is missing, and answer "
 			+ "without this call.";
+	}
+
+	/**
+	 * The sentence for the model when the sign-ins cannot be read because their key is not
+	 * available. Logs the error for the administrator.
+	 *
+	 * <p>
+	 * The sign-in of the person stays, and the person is not asked to sign in again: the person
+	 * cannot fix the key, and the sign-in is usable again once the key is back.
+	 * </p>
+	 */
+	static String keyUnavailable(McpServerRegistry registry, String server,
+			McpSignInService.KeyUnavailableException ex) {
+		// The message names the secret, never its value.
+		Logger.error("Cannot read the sign-ins at MCP server '" + server + "': " + ex.getMessage(), McpTool.class);
+		return "Error: the application cannot read the sign-in of the user at " + McpSignInPrompt.quoted(registry.getLabel(server))
+			+ ", because its key for the sign-ins is not available. Signing in again does not help. Tell the user "
+			+ "that an administrator has to fix this, and answer without this service.";
 	}
 
 	/**

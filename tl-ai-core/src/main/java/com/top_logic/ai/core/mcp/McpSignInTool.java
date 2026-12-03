@@ -123,12 +123,14 @@ public final class McpSignInTool implements Tool {
 	@Override
 	public ToolResult execute(Map<String, Object> args, ToolExecutionContext context) {
 		Person person = TLContext.currentUser();
-		if (!_registry.isSignedIn(person, _serverName)) {
-			try {
+		try {
+			if (!_registry.isSignedIn(person, _serverName)) {
 				McpTool.signIn(_registry, _prompt, person, _serverName, context);
-			} catch (McpTool.McpSignInFailed ex) {
-				return ToolResult.failure(ex.getMessage());
 			}
+		} catch (McpTool.McpSignInFailed ex) {
+			return ToolResult.failure(ex.getMessage());
+		} catch (McpSignInService.KeyUnavailableException ex) {
+			return ToolResult.failure(McpTool.keyUnavailable(_registry, _serverName, ex));
 		}
 		List<Tool> tools = _registry.getTools(person, _serverName);
 		String label = McpSignInPrompt.quoted(_registry.getLabel(_serverName));

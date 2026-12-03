@@ -378,13 +378,22 @@ public abstract class DescendingVisitor<R, A> extends AbstractDescendingVisitor<
 
 	@Override
 	public R visitKBQuery(KBQuery expr, A arg) {
-		return composeSource(expr, arg);
+		List<SearchExpression> filters = expr.getFilters();
+		List<R> filtersResult = descendParts(expr, arg, filters.toArray(new SearchExpression[filters.size()]));
+		R unrestrictedResult = descendPart(expr, arg, expr.getUnrestricted());
+		return composeSource(expr, arg, filtersResult, unrestrictedResult);
 	}
 
 	/**
 	 * Combines the visit results of {@link KBQuery} contents.
+	 *
+	 * @param filtersResult
+	 *        The results of the {@link KBQuery#getFilters() filters}.
+	 * @param unrestrictedResult
+	 *        The result of the {@link KBQuery#getUnrestricted() unrestricted variant}, or
+	 *        <code>null</code>, if there is none.
 	 */
-	protected abstract R composeSource(KBQuery expr, A arg);
+	protected abstract R composeSource(KBQuery expr, A arg, List<R> filtersResult, R unrestrictedResult);
 
 	@Override
 	public R visitInstanceOf(InstanceOf expr, A arg) {

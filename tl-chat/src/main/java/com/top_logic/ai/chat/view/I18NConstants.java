@@ -133,8 +133,8 @@ public class I18NConstants extends I18NConstantsBase {
 	 * A sign-in at a service from the chat is sent by a script or by an agent that operates the
 	 * page instead of the browser of the person.
 	 *
-	 * @en Only the person signs in at a service, in the own browser.
-	 * @de Nur die Person selbst meldet sich bei einem Dienst an, im eigenen Browser.
+	 * @en A person signs in to a service only in their own browser.
+	 * @de Bei einem Dienst meldet sich eine Person nur im eigenen Browser an.
 	 */
 	public static ResKey ERROR_SIGN_IN_ONLY_IN_BROWSER;
 

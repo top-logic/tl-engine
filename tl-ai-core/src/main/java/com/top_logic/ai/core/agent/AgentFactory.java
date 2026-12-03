@@ -45,6 +45,7 @@ import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -1042,12 +1043,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			if (modelInfo.capabilities().reasoning()) {
 				String thinkingEffort = assignment.thinkingEffort();
 				if (thinkingEffort != null) {
-					options.put("thinking_effort", thinkingEffort.toLowerCase());
+					options.put(ProviderRequest.THINKING_EFFORT, thinkingEffort.toLowerCase());
 				}
 			}
 			Integer topK = assignment.topK();
 			if (topK != null) {
-				options.put("top_k", topK);
+				options.put(ProviderRequest.TOP_K, topK);
 			}
 		}
 

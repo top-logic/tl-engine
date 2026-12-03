@@ -469,7 +469,8 @@ public class TLObjectLinkUtil {
 	 * at the next link, as the browser ends a link where the next one starts, and at the start of
 	 * the next block element, for example a paragraph. So a start tag without its end tag does not
 	 * clear the text of the next paragraph or the label of another link, also where the start tag
-	 * stands between two paragraphs.
+	 * stands between two paragraphs. A further start tag of a hidden link without its end tag in a
+	 * label starts its own label.
 	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)
@@ -506,22 +507,24 @@ public class TLObjectLinkUtil {
 			if (data == null) {
 				continue;
 			}
-			if (labelScope != null) {
-				// The label of a hidden link whose start tag stands in a former node.
-				setCharacterData(node, isRaw(node) ? MaskedValues.placeholder() : "");
-				changed = true;
-				continue;
-			}
-
 			String masked = masking.mask(data);
 			Range range = node.sourceRange();
+			boolean inLabel = labelScope != null;
 			if (masking.hidesOpenLink() && range.isTracked()) {
-				labelScope = node.parentNode();
+				if (!inLabel) {
+					labelScope = node.parentNode();
+				}
+				// A further start tag in a label starts its own label. It keeps the scope of the
+				// former label, which holds the node and can be wider than its parent.
 				int endTag = endTagAfter(source, range.endPos());
 				// Without an end tag, the label can reach to the end of the source.
 				labelEnd = endTag < 0 ? source.length() : endTag;
 			}
-			if (!masked.equals(data)) {
+			if (inLabel) {
+				// The label of a hidden link whose start tag stands in a former node.
+				setCharacterData(node, isRaw(node) ? MaskedValues.placeholder() : "");
+				changed = true;
+			} else if (!masked.equals(data)) {
 				setCharacterData(node, isRaw(node) ? MaskedValues.placeholder() : masked);
 				changed = true;
 			}

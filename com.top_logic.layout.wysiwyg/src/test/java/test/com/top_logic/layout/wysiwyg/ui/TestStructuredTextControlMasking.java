@@ -438,6 +438,15 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * A second start tag of a hidden link without an end tag in the label of a first one starts
+	 * its own label: the label of the second link is masked as well.
+	 */
+	public void testSecondStartTagInLabelStartsItsOwnLabel() {
+		assertMaskedInDisplayAndEditor("<p><!--" + startTag(_hidden) + ">-->x<!--</a>" + startTag(_hidden) + ">-->"
+			+ HIDDEN_LABEL + " tail</p>");
+	}
+
+	/**
 	 * Asserts that the given output holds the paragraphs after the masked label in
 	 * {@link #testLabelAfterStartTagAtTopLevelEndsAtNextBlock()}.
 	 */

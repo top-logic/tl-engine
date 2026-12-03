@@ -89,6 +89,12 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 	/** A sidebar with a section the user can never see beside an unguarded item. */
 	private static final String DENIED_SECTION_SIDEBAR = "sidebar-denied-section.view.xml";
 
+	/** A sidebar starting with an item checked on the security root, before a group. */
+	private static final String DENIED_START_SIDEBAR = "sidebar-denied-start.view.xml";
+
+	/** The ID of the first item in the group of {@link #DENIED_START_SIDEBAR}. */
+	private static final String INNER = "inner";
+
 	/** A tab bar whose selected tab is hidden while denied. */
 	private static final String HIDE_TABS = "tabs-hide.view.xml";
 
@@ -100,6 +106,12 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 
 	/** A dashboard with a tile hidden while denied. */
 	private static final String HIDE_DASHBOARD = "dashboard-hide.view.xml";
+
+	/**
+	 * A dashboard with a tile showing the placeholder while denied, one hidden while denied and an
+	 * unguarded one.
+	 */
+	private static final String PLACEHOLDER_DASHBOARD = "dashboard-placeholder.view.xml";
 
 	/** The ID of the unit checked on the object in the {@code HIDE_*} fixtures. */
 	private static final String GUARDED = "guarded";
@@ -214,11 +226,11 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Tests that a unit on a composition part decided by its container, the access parent it gets
-	 * by default, is offered when its operation is grantable on a type of the container, and hidden
+	 * Tests that a unit on a composition part decided by its container, configured as its access
+	 * parent, is offered when its operation is grantable on a type of the container, and hidden
 	 * when it is grantable on none.
 	 */
-	public void testDefaultContainerAccessParent() throws ConfigurationException {
+	public void testContainerAccessParent() throws ConfigurationException {
 		UnitAccess deleteMilestone = access(on(DELETE, MILESTONE));
 		UnitAccess deleteNote = access(on(DELETE, NOTE));
 		UnitAccess readNote = access(on(READ, NOTE));
@@ -333,48 +345,69 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Tests that a section the user can never see is left out, rather than shown empty.
+	 * Tests that a section the user can currently not see is built but left out, rather than shown
+	 * empty.
 	 */
-	public void testGuardedSectionIsOmitted() throws ConfigurationException {
+	public void testGuardedSectionIsLeftOut() throws ConfigurationException {
 		becomeUser(_roleless);
 		ReactAccordionControl accordion = (ReactAccordionControl) content(DENIED_ACCORDION).createControl(_context);
 
 		List<Map<String, Object>> sections = maps(state(accordion).get(AccordionState.SECTIONS__PROP));
-		assertEquals("Only the unguarded section is offered: " + sections, 1, sections.size());
-		assertEquals("open", sections.get(0).get(AccordionState.Section.ID__PROP));
+		assertEquals("Both sections are built: " + sections, 2, sections.size());
+		assertTrue(accordion.isSectionHidden(GUARDED));
+		assertFalse(accordion.isSectionHidden(OPEN));
+
+		becomeUser(_root);
+		accordion = (ReactAccordionControl) content(DENIED_ACCORDION).createControl(_context);
+		assertFalse("Root sees the section.", accordion.isSectionHidden(GUARDED));
 	}
 
 	/**
-	 * Tests that a group the user can never see is left out with everything it gathers.
+	 * Tests that a group the user can currently not see is built but withheld with everything it
+	 * gathers.
 	 */
-	public void testGuardedGroupIsOmitted() throws ConfigurationException {
+	public void testGuardedGroupIsWithheld() throws ConfigurationException {
 		becomeUser(_roleless);
 		SidebarElement sidebar = (SidebarElement) content(DENIED_SIDEBAR);
-		List<Map<String, Object>> items =
-			maps(state((ReactSidebarControl) sidebar.createControl(_context)).get(ITEMS));
-		assertEquals("Only the unguarded item is offered: " + items, 1, items.size());
-		assertEquals("open", items.get(0).get(ID));
+		ReactSidebarControl control = (ReactSidebarControl) sidebar.createControl(_context);
+		assertEquals("The group is withheld.", Boolean.TRUE, item(control, GUARDED).get(HIDDEN));
+		assertNull(item(control, OPEN).get(HIDDEN));
+		assertEquals("The withheld group is not opened.", OPEN, control.getActiveItemId());
 
 		becomeUser(_root);
-		items = maps(state((ReactSidebarControl) sidebar.createControl(_context)).get(ITEMS));
-		assertEquals("Root sees the group: " + items, 2, items.size());
+		control = (ReactSidebarControl) sidebar.createControl(_context);
+		assertNull("Root sees the group.", item(control, GUARDED).get(HIDDEN));
 	}
 
 	/**
-	 * Tests that a sidebar section the user can never see is left out with everything it holds.
+	 * Tests that a sidebar section the user can currently not see is built but withheld with
+	 * everything it holds.
 	 */
-	public void testGuardedSidebarSectionIsOmitted() throws ConfigurationException {
+	public void testGuardedSidebarSectionIsWithheld() throws ConfigurationException {
 		becomeUser(_roleless);
 		SidebarElement sidebar = (SidebarElement) content(DENIED_SECTION_SIDEBAR);
-		List<Map<String, Object>> items =
-			maps(state((ReactSidebarControl) sidebar.createControl(_context)).get(ITEMS));
-		assertEquals("Only the unguarded item is offered: " + items, 1, items.size());
-		assertEquals("open", items.get(0).get(ID));
+		ReactSidebarControl control = (ReactSidebarControl) sidebar.createControl(_context);
+		assertEquals("The section is withheld.", Boolean.TRUE, item(control, GUARDED).get(HIDDEN));
+		assertNull(item(control, OPEN).get(HIDDEN));
+		assertEquals("The item of the withheld section is not opened.", OPEN, control.getActiveItemId());
 
 		becomeUser(_root);
-		items = maps(state((ReactSidebarControl) sidebar.createControl(_context)).get(ITEMS));
-		assertEquals("Root sees the section: " + items, 2, items.size());
-		assertEquals(GUARDED, items.get(0).get(ID));
+		control = (ReactSidebarControl) sidebar.createControl(_context);
+		assertNull("Root sees the section.", item(control, GUARDED).get(HIDDEN));
+	}
+
+	/**
+	 * Tests that a sidebar whose configured start item the user can never see opens the first item
+	 * the user sees, also within a group, and that the configured item opens for a user seeing it.
+	 */
+	public void testDeniedStartItem() throws ConfigurationException {
+		SidebarElement sidebar = (SidebarElement) content(DENIED_START_SIDEBAR);
+
+		becomeUser(_roleless);
+		assertEquals(INNER, ((ReactSidebarControl) sidebar.createControl(_context)).getActiveItemId());
+
+		becomeUser(_root);
+		assertEquals(GUARDED, ((ReactSidebarControl) sidebar.createControl(_context)).getActiveItemId());
 	}
 
 	/**
@@ -464,6 +497,40 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 
 		_object.set(null);
 		assertNull("Without object, the tile is shown empty.", tile(dashboard, GUARDED).get(HIDDEN));
+	}
+
+	/**
+	 * Tests that a tile denied for the displayed object shows the placeholder where it is configured
+	 * to, and is withheld where it is configured to be hidden; and that both tiles are withheld from
+	 * a user who can hold the operation on no object at all.
+	 */
+	public void testDeniedTiles() throws ConfigurationException {
+		_object.set(_project);
+
+		becomeUser(_outsider);
+		ReactControl dashboard = (ReactControl) content(PLACEHOLDER_DASHBOARD).createControl(_context);
+		dashboard.attach();
+		assertEquals(List.of(PLACEHOLDER, GUARDED, OPEN), tileIds(dashboard));
+		assertNull("The denied tile shows its placeholder.", tile(dashboard, PLACEHOLDER).get(HIDDEN));
+		assertEquals("The tile hidden while denied is withheld.", Boolean.TRUE,
+			tile(dashboard, GUARDED).get(HIDDEN));
+
+		becomeUser(_roleless);
+		ReactControl outOfReach = (ReactControl) content(PLACEHOLDER_DASHBOARD).createControl(_context);
+		outOfReach.attach();
+		assertEquals("The tiles are built.", List.of(PLACEHOLDER, GUARDED, OPEN), tileIds(outOfReach));
+		assertEquals("A tile whose operation the user can hold on no object is withheld.", Boolean.TRUE,
+			tile(outOfReach, PLACEHOLDER).get(HIDDEN));
+		assertEquals(Boolean.TRUE, tile(outOfReach, GUARDED).get(HIDDEN));
+		assertNull(tile(outOfReach, OPEN).get(HIDDEN));
+	}
+
+	private static List<String> tileIds(ReactControl dashboard) {
+		List<String> result = new ArrayList<>();
+		for (Map<String, Object> tile : maps(state(dashboard).get(CHILDREN))) {
+			result.add((String) tile.get(ID));
+		}
+		return result;
 	}
 
 	private static AccessGuardControl guard(ReactControl container) {

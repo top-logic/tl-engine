@@ -98,6 +98,19 @@
 				</modules>
 			</instance>
 		</config>
+		<!-- A documentation page is decided by the object holding it. -->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="tl.doc:Root">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.doc:Page">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

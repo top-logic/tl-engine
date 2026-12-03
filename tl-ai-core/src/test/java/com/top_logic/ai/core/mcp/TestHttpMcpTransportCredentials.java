@@ -53,7 +53,6 @@ import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.basic.thread.CancelScope.BlockingCall;
 
 import io.modelcontextprotocol.spec.McpSchema;
 

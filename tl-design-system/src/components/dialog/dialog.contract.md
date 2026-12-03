@@ -34,7 +34,8 @@ Zwei Controls, ein Baustein: `TLDialog` (`ReactDialogControl`) rendert den Scrim
   das auf die Fläche. Nie auf einen Knopf der Titelleiste. Tab bleibt in der Fläche; beim Schließen kehrt er zum
   Auslöser zurück.
 - Escape schließt den obersten Dialog; ein Popup darin (Select, Menü) schließt zuerst.
-- Ziehen am Kopf verschiebt die Fläche im Viewport; die Griffe ändern die Größe (mindestens 200 × 100 px, höchstens
+- Ziehen am Kopf verschiebt die Fläche im Viewport, aber nicht in den sicheren Bereich (`safe-area-inset-*`: Notch,
+  Dynamic Island, Home-Balken; am Desktop 0, die Fläche kommt bis an den Rand); die Griffe ändern die Größe (mindestens 200 × 100 px, höchstens
   Viewport minus Rand); Doppelklick auf den Kopf maximiert.
 - Ohne Höhe vom Server wächst die Fläche mit ihrem Inhalt, wird aber nicht wieder kleiner, solange sie offen ist.
 - Bei kompakter Darstellung (derselbe Umschaltpunkt wie für die App-Shell) steht jede Fläche maximiert über dem ganzen
@@ -47,7 +48,8 @@ Zwei Controls, ein Baustein: `TLDialog` (`ReactDialogControl`) rendert den Scrim
 
 | Teil | Token |
 |---|---|
-| Scrim | `--tl-surface-scrim`, Ebene `--tl-layer-overlay`; der Rand `--tl-space-lg` steckt in den Höchstmaßen der Fläche (`--tl-size-viewport-width` / `--tl-size-viewport-height` minus 2 × Rand), nicht im Scrim |
+| Scrim | `--tl-surface-scrim`, Ebene `--tl-layer-overlay`; der Rand `--tl-space-lg` steckt in den Höchstmaßen der Fläche (`--tl-size-viewport-width` / `--tl-size-viewport-height` minus 2 × Rand), nicht im Scrim; der Rand ist mindestens so breit wie der sichere Bereich (`safe-area-inset-*`) |
+| Sicherer Bereich, maximiert | Die Fläche reicht bis an den Rand; ihr Innenabstand ist der sichere Bereich (`safe-area-inset-*`), Kopf, Körper und Fuß stehen darin. |
 | Fläche | `--tl-surface-overlay`, Schrift `--tl-text-primary`, Rahmen `--tl-border-width-sm` `--tl-border-separator`, Ecke `--tl-radius-md`, Schatten `--tl-shadow-dialog` |
 | Kopf | `tl-titlebar` |
 | Fuß | Abstand `--tl-space-sm` `--tl-space-md`, Lücke `--tl-space-xs`, Linie oben `--tl-border-separator` |

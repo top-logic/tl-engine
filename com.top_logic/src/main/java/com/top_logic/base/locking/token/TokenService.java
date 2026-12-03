@@ -91,6 +91,46 @@ public abstract class TokenService extends ManagedClass {
 	public abstract Collection<LockInfo> getAllLocks();
 
 	/**
+	 * Looks up a lock that prevents acquiring the given {@link Token}s, without acquiring
+	 * anything.
+	 *
+	 * <p>
+	 * A lock conflicts, if it holds a {@link Token} with the same {@link Token#getKey() key} as one
+	 * of the given {@link Token}s that has not yet expired, and either of the two is
+	 * {@link Token.Kind#EXCLUSIVE exclusive}. A given {@link Token} that is itself acquired does not
+	 * conflict with itself: Checking the {@link Token}s of a held {@link Lock} reports only the
+	 * locks of others.
+	 * </p>
+	 *
+	 * @param tokens
+	 *        The {@link Token}s to check, e.g. the {@link Lock#getTokens() tokens} of a not yet
+	 *        acquired {@link Lock}.
+	 * @return Information about a conflicting lock with its {@link LockInfo#getOwner() owner} and
+	 *         the conflicting {@link LockInfo#getTokens() tokens}, or <code>null</code>, if the
+	 *         given {@link Token}s could be acquired now.
+	 *
+	 * @see #createLockConflictError(LockInfo)
+	 */
+	public abstract LockInfo getConflictingLock(Collection<Token> tokens);
+
+	/**
+	 * Creates the error that {@link #acquire(Date, Collection)} reports for the given conflict.
+	 *
+	 * <p>
+	 * Whether the error names the owner of the lock depends on the configuration of this service,
+	 * as for a failed {@link #acquire(Date, Collection)}.
+	 * </p>
+	 *
+	 * @param conflict
+	 *        A conflict reported by {@link #getConflictingLock(Collection)}.
+	 */
+	public TopLogicException createLockConflictError(LockInfo conflict) {
+		Date timeout = conflict.getTimeout();
+		return createDetailedLockConflictError(conflict.getOwner(), timeout == null ? 0L : timeout.getTime(),
+			conflict.getClusterNodeId());
+	}
+
+	/**
 	 * Creates a lock conflict error with lock owner details.
 	 */
 	protected TopLogicException createDetailedLockConflictError(TLObject owner, long timeout, Long nodeId) {

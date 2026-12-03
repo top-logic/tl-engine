@@ -14,14 +14,13 @@
 			<instance>
 				<modules>
 					<!--
-						The MCP server is opt-in, because /mcp/* authenticates nobody.
-
-						Enabling it publishes the application's model and business data to
-						everyone who can reach the endpoint. See the developer article
-						ai/security/mcp-endpoint for what exactly is exposed and how to switch it on. Transport
-						authentication is issue #261.
+						The MCP server is opt-in: publishing the endpoint is a deployment decision. The
+						operator switches it on with the environment variable tl_mcp_server_enabled
+						(alias %MCP_SERVER_ENABLED%, default false). Even switched on, it serves only
+						callers of an authentication the application configures. See the developer
+						article ai/security/mcp-endpoint for what is exposed and how to switch it on.
 					-->
-					<module key="com.top_logic.ai.mcp.server.MCPServerService$Module" value="false"/>
+					<module key="com.top_logic.ai.mcp.server.MCPServerService$Module" value="%MCP_SERVER_ENABLED%"/>
 				</modules>
 			</instance>
 		</config>

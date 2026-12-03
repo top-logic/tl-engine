@@ -6,6 +6,7 @@
 package test.com.top_logic.basic.docs;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -17,8 +18,9 @@ import java.util.zip.ZipOutputStream;
 
 import junit.framework.TestCase;
 
-import com.top_logic.basic.docs.DevDoc;
 import com.top_logic.basic.docs.DevDocs;
+import com.top_logic.basic.docs.DocNode;
+import com.top_logic.basic.docs.DocTree;
 
 /**
  * Tests for {@link DevDocs}: finding the documentation on the class path, its chapters, the front
@@ -63,15 +65,17 @@ public class TestDevDocs extends TestCase {
 			entry(zip, DevDocs.DOCS_DIR + "/views/tables.md", "# Shadowed\n");
 			entry(zip, DevDocs.DOCS_DIR + "/views/extra.md", "# Extra\n");
 			entry(zip, DevDocs.DOCS_DIR + "/views/deep/nested.md", "# Nested\n");
+			entry(zip, DevDocs.DOCS_DIR + "/views/shot.png", "image");
 		}
 
 		try (URLClassLoader loader = new URLClassLoader(
 			new URL[] { classes.toUri().toURL(), jar.toUri().toURL() }, null)) {
-			DevDoc root = DevDocs.load(loader);
+			DocTree tree = DevDocs.load(loader);
+			DocNode root = tree.getRoot();
 			assertEquals("", root.getName());
 			assertEquals(List.of("views", "access"), names(root.getChildren()));
 
-			DevDoc views = root.getChildren().get(0);
+			DocNode views = root.getChildren().get(0);
 			assertTrue(views.isChapter());
 			assertEquals("Views", views.getTitle());
 			assertEquals("Read before writing a view.", views.getDescription());
@@ -80,13 +84,13 @@ public class TestDevDocs extends TestCase {
 				names(views.getChildren()));
 			assertEquals("Tables", views.getChildren().get(1).getTitle());
 
-			DevDoc deep = views.getChildren().get(2);
+			DocNode deep = views.getChildren().get(2);
 			assertTrue(deep.isChapter());
 			assertEquals("deep", deep.getTitle());
 			assertNull("A chapter without index has no text.", deep.getText());
 			assertEquals(List.of("views/deep/nested"), names(deep.getChildren()));
 
-			assertSame(deep.getChildren().get(0), DevDocs.find(root, "doc:views/deep/nested#section"));
+			assertSame(deep.getChildren().get(0), tree.find("doc:views/deep/nested#section"));
 
 			assertEquals("", root.getNumber());
 			assertEquals("1", views.getNumber());
@@ -97,9 +101,15 @@ public class TestDevDocs extends TestCase {
 			assertEquals("META-INF/tl-docs/views/index.md", views.getSource());
 			assertEquals("tl-dep: META-INF/tl-docs/views/extra.md", views.getChildren().get(3).getSource());
 			assertNull("A chapter without index has no file.", deep.getSource());
-			assertSame(views, DevDocs.find(root, "views"));
+			assertSame(views, tree.find("views"));
 			assertSame(views, views.getChildren().get(0).getParent());
-			assertNull(DevDocs.find(root, "views/missing"));
+			assertNull(tree.find("views/missing"));
+
+			assertEquals("views/shot.png", tree.resolve(views, "shot.png"));
+			try (InputStream in = tree.getResource("views/shot.png").getStream()) {
+				assertEquals("image", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+			}
+			assertNull("A resource is no article.", tree.find("views/shot"));
 
 		}
 	}
@@ -112,11 +122,11 @@ public class TestDevDocs extends TestCase {
 		write(classes, "views.md", "# React view layer (`com.top_logic.layout.view` and the *table*)\n");
 		write(classes, "plain.md", "Just text.\n");
 		try (URLClassLoader loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, null)) {
-			DevDoc root = DevDocs.load(loader);
+			DocTree tree = DevDocs.load(loader);
 			assertEquals("React view layer (com.top_logic.layout.view and the table)",
-				DevDocs.find(root, "views").getTitle());
+				tree.find("views").getTitle());
 			assertEquals("An article without a heading is titled by its name.", "plain",
-				DevDocs.find(root, "plain").getTitle());
+				tree.find("plain").getTitle());
 		}
 	}
 
@@ -127,11 +137,11 @@ public class TestDevDocs extends TestCase {
 	public void testToHtml() throws IOException {
 		Path classes = _dir.resolve("classes");
 		write(classes, "views/basics.md", "# Basics\n");
-		DevDoc root;
+		DocTree tree;
 		try (URLClassLoader loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, null)) {
-			root = DevDocs.load(loader);
+			tree = DevDocs.load(loader);
 		}
-		String html = DevDocs.toHtml("""
+		String html = tree.toHtml("""
 			## Spacing model
 
 			| A | B |
@@ -141,7 +151,7 @@ public class TestDevDocs extends TestCase {
 			A <panel> element, see [spacing](#spacing-model), [the guide](https://top-logic.com/),
 			[basics](doc:views/basics#fill), [all basics](doc:views/basics), [missing](doc:views/missing)
 			and [the other article](../../docs/faq/other.md).
-			""", root, LINK_ATTRIBUTE);
+			""", null, LINK_ATTRIBUTE, null);
 		assertTrue(html, html.contains("<h2 id=\"spacing-model\">Spacing model</h2>"));
 		assertTrue(html, html.contains("<table>"));
 		assertTrue(html, html.contains("<td>2</td>"));
@@ -160,7 +170,7 @@ public class TestDevDocs extends TestCase {
 	 * first section, its subsections nested below their section.
 	 */
 	public void testContents() throws IOException {
-		String html = DevDocs.toHtml("""
+		String html = emptyTree().toHtml("""
 			# Title
 
 			Intro.
@@ -170,12 +180,12 @@ public class TestDevDocs extends TestCase {
 			### Detail
 
 			## Second
-			""", emptyRoot(), LINK_ATTRIBUTE);
+			""", null, LINK_ATTRIBUTE, null);
 		assertTrue(html, html.contains("<p>Intro.</p>\n<ul><li><a href=\"#first-one\">First <code>one</code></a>"
 			+ "<ul><li><a href=\"#detail\">Detail</a></li></ul></li>"
 			+ "<li><a href=\"#second\">Second</a></li></ul>\n<h2 id=\"first-one\">"));
 
-		String single = DevDocs.toHtml("# Title\n\n## Only\n", emptyRoot(), LINK_ATTRIBUTE);
+		String single = emptyTree().toHtml("# Title\n\n## Only\n", null, LINK_ATTRIBUTE, null);
 		assertFalse("A single section needs no contents.", single.contains("<ul>"));
 	}
 
@@ -190,29 +200,29 @@ public class TestDevDocs extends TestCase {
 		write(classes, "views/tables.md", "---\norder: 20\n---\n# Tables\n");
 		write(classes, "loose/one.md", "# One\n");
 		try (URLClassLoader loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, null)) {
-			DevDoc root = DevDocs.load(loader);
-			String views = DevDocs.toHtml(DevDocs.find(root, "views"), root, LINK_ATTRIBUTE);
+			DocTree tree = DevDocs.load(loader);
+			String views = tree.toHtml(tree.find("views"), LINK_ATTRIBUTE);
 			assertTrue(views, views.startsWith("<h1 id=\"views\">Views</h1>\n<p>Intro.</p>\n<ul>"));
 			assertTrue(views, views.contains(
 				"<li><a href=\"#\" data-tl-link=\"views/basics\">2.1 Basics</a> - Read &lt;first&gt;.</li>"
 					+ "<li><a href=\"#\" data-tl-link=\"views/tables\">2.2 Tables</a></li></ul>"));
 
-			String loose = DevDocs.toHtml(DevDocs.find(root, "loose"), root, LINK_ATTRIBUTE);
+			String loose = tree.toHtml(tree.find("loose"), LINK_ATTRIBUTE);
 			assertTrue(loose, loose.startsWith("<h1>loose</h1>\n<ul><li>"));
 
-			String article = DevDocs.toHtml(DevDocs.find(root, "views/tables"), root, LINK_ATTRIBUTE);
+			String article = tree.toHtml(tree.find("views/tables"), LINK_ATTRIBUTE);
 			assertFalse("An article lists no entries.", article.contains("<ul>"));
 		}
 	}
 
-	private static DevDoc emptyRoot() throws IOException {
+	private static DocTree emptyTree() throws IOException {
 		try (URLClassLoader loader = new URLClassLoader(new URL[0], null)) {
 			return DevDocs.load(loader);
 		}
 	}
 
-	private static List<String> names(List<DevDoc> docs) {
-		return docs.stream().map(DevDoc::getName).toList();
+	private static List<String> names(List<DocNode> docs) {
+		return docs.stream().map(DocNode::getName).toList();
 	}
 
 	private static void write(Path classes, String path, String content) throws IOException {

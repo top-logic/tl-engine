@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<sidebar active-item="a">
+		<nav-item id="a"
+			label="A"
+		>
+			<split-panel orientation="horizontal">
+				<panes>
+					<pane size="30">
+						<text label="Left A"/>
+					</pane>
+					<pane size="70">
+						<text label="Right A"/>
+					</pane>
+				</panes>
+			</split-panel>
+		</nav-item>
+		<nav-item id="b"
+			label="B"
+		>
+			<split-panel orientation="horizontal">
+				<panes>
+					<pane size="30">
+						<text label="Left B"/>
+					</pane>
+					<pane size="70">
+						<text label="Right B"/>
+					</pane>
+				</panes>
+			</split-panel>
+		</nav-item>
+	</sidebar>
+</view>

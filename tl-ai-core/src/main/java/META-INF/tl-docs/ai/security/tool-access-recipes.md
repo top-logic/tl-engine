@@ -1,5 +1,5 @@
 ---
-description: Read when writing a concrete agent tool access policy or diagnosing a denial - recipes for <tool-access> (read-only and write roles, a <deny>, single tools), <baseline> and the default baseline, <tool-groups> for MCP and TL-Script tools, the <background-allowlist> for unattended runs and detached subagents, and reading the ToolAuthorization WARN lines and the boot line of AiToolAccessService.
+description: Read when writing a concrete agent tool access policy or diagnosing a denial - recipes for <tool-access> (read-only and write roles, a <deny>, single tools), <baseline> and the default baseline, <tool-groups> for MCP and TL-Script tools, the <background-allowlist> for unattended runs and detached subagents (not for MCP and A2A clients), and reading the ToolAuthorization WARN lines and the boot line of AiToolAccessService.
 order: 81
 ---
 
@@ -100,7 +100,7 @@ An ungrouped tool is also invisible to the agents whose skills reference it: a s
 
 ## Cap what an unattended run can do
 
-A background run - a scheduler job, `aiAgentChatAsync`, a detached subagent, or a request from an external MCP or A2A client - has no human to answer an approval prompt, so every tool call self-approves. Approval is the control that makes a write tool safe, so a run that has lost it should not reach one:
+A background run - a scheduler job, `aiAgentChatAsync`, a detached subagent - has no human to answer an approval prompt, so every tool call self-approves. Approval is the control that makes a write tool safe, so a run that has lost it should not reach one:
 
 ```xml
 <background-allowlist>
@@ -114,7 +114,7 @@ The element is a sibling of `<tool-access>` in the policy. It is a **ceiling**, 
 
 **A detached subagent is a background run.** `spawn_subagent` hands the calling agent a handle, the chat turn ends, and the subagent works on with nobody watching it - so this list caps it as well. A subagent may therefore not be able to do what the same agent does when talked to directly in the chat. The drop is logged at INFO with the subagent's id and the capabilities it lost, and the subagent's own prompt says which ones and that the reason is the allowlist rather than the account's roles. For subagents that write, put the capability on this list. A *synchronous* delegation is unaffected - it finishes inside the turn being watched.
 
-**An A2A request is a background run.** The calling agent answers the questions of the run, but it approves no tool call, so this list caps a served agent too. `allow-writes="true"` of the served agent alone opens no write tool: name the write tool here as well, a single tool rather than its group, because the list holds for every unattended run. A served agent that calls other agents (`a2a.askAgent`) needs `egress`.
+**An MCP or A2A client is bounded by its credential, not by this list.** It has no approval prompt either, but the person who connected it chose the tool groups it may use - when creating the access token or on the consent page of the OAuth sign-in - and that choice is its ceiling ([what a client may do](doc:ai/security/mcp-endpoint#what-a-client-may-do-the-tool-groups-of-its-credential)). A client with an API key or an external bearer token is bounded by the roles of its account alone. `allow-writes="true"` of a served A2A agent opens a write tool only within the credential's groups; a served agent that calls other agents (`a2a.askAgent`) needs `egress` in the credential.
 
 **`script` on this list does not admit writes.** Making a change with `changeData` needs `data.write`, and the ceiling applies to that capability exactly as to a tool - so a list carrying `script` without `data.write` lets an unattended run *try* a change in a dry run and refuses to let it persist, administrators included.
 
@@ -133,7 +133,7 @@ A policy with no `<tool-access>` entries at all boots without one: every run of 
 | Declaration | Meaning |
 |---|---|
 | `<background-allowlist>` with `<grant>` entries | Unattended runs reach the intersection of the user's grants and these capabilities. The normal choice. |
-| `<background-allowlist/>` | Unattended runs reach **nothing** beyond the always-granted `interaction` and `introspection`. The strictest choice, and correct for an application that runs no schedulers, uses no `aiAgentChatAsync` and serves no MCP or A2A endpoint. |
+| `<background-allowlist/>` | Unattended runs reach **nothing** beyond the always-granted `interaction` and `introspection`. The strictest choice, and correct for an application that runs no schedulers, uses no `aiAgentChatAsync` and spawns no detached subagents; MCP and A2A clients are not affected. |
 | `<background-allowlist all="true"/>` | Unattended runs are bounded only by the acting user's grants. The explicit opt-out - it gives up the compensating control, so it has to be said out loud. |
 
 ## Why can this account not use this tool?
@@ -179,4 +179,4 @@ INFO ... AiToolAccessService - Agent tool access: roles=2 baseline=0(+interactio
 Two things to know when reading the roles in a denial:
 
 - Roles are read **on the security root**, not on any business object: "may this account use the model editor at all" is a global question. Which *objects* it may then touch is the model-access layer.
-- **In an application built on `tl-bpe-app`** - an application generated by the archetype with `useBPE=true` (the default for the classic UI), and what the demo uses - every account holds `SecurityStructure.user` on the root in addition to its own roles: that module ships the role, the `user` group and the `<singleton-rule target="SecurityStructure#ROOT">` binding the two, so a `<tool-access>` entry against it grants every account. **An application on `tl-core` / `tl-element` alone does not have it** - those ship only `navigation` and `selection` - and a policy row naming a role the application does not have refuses to boot (`AiToolAccessService.refusals()`).
+- **Every account holds `SecurityStructure.user`** on the root in addition to its own roles, in every application with `tl-element`: that module ships the role, the group `user` that each new account joins, and the `<singleton-rule target="SecurityStructure#ROOT">` binding the two (`securityStructureGroups.config.xml`). A `<tool-access>` entry against it therefore grants every account. A policy row naming a role the application does not have refuses to boot (`AiToolAccessService.refusals()`).

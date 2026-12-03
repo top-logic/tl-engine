@@ -11,16 +11,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -35,7 +32,7 @@ import com.top_logic.tools.resources.translate.deepl.DeepLTranslator;
  * Maven goal to translate resource files.
  */
 @Mojo(name = "translate", threadSafe = true)
-public class ResourceTranslator extends AbstractTranslateMojo {
+public class ResourceTranslator extends AbstractTextTranslateMojo {
 
 	private static final String CODE_OPEN = "<code>";
 	private static final String CODE_CLOSE = "</code>";
@@ -141,17 +138,6 @@ public class ResourceTranslator extends AbstractTranslateMojo {
 	 */
 	@Parameter(property = "generationMarker")
 	private File generationMarker;
-
-	/**
-	 * Glossary names to use for translation directions.
-	 * 
-	 * <p>
-	 * A semicolon-separated list of glossary specifications in the form
-	 * <code>de:en:glossary-name</code>.
-	 * </p>
-	 */
-	@Parameter(property = "glossaries")
-	private String glossaries;
 
 	private File _sourceFile;
 
@@ -320,33 +306,6 @@ public class ResourceTranslator extends AbstractTranslateMojo {
 		builder.setOutlineDetection(outlineDetection);
 		builder.setTagHandling(tagHandling);
 		builder.setSplitSentences(splitSentences);
-		builder.setGlossaries(indexGlossaries());
-	}
-
-	private Map<String, Map<String, String>> indexGlossaries() {
-		Map<String, Map<String, String>> glossaryIndex = new HashMap<>();
-		if (glossaries != null) {
-			for (String glossary : glossaries.trim().split("\\s*;\\s*")) {
-				String glossarySpec = glossary.trim();
-				if (glossarySpec.isEmpty()) {
-					continue;
-				}
-				String[] parts = glossarySpec.split("\\s*:\\s*");
-				if (parts.length == 3) {
-					String source = parts[0];
-					String target = parts[1];
-					String name = parts[2];
-					glossaryIndex.computeIfAbsent(source, x -> new HashMap<>()).put(target, name);
-				} else {
-					getLog().warn("Invalid glossary specification: " + glossary);
-				}
-			}
-		}
-		return glossaryIndex;
-	}
-
-	List<String> split(String str) {
-		return Arrays.asList(str.split(",")).stream().map(String::trim).collect(Collectors.toList());
 	}
 
 	/**

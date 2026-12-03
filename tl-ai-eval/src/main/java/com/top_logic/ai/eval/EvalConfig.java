@@ -11,6 +11,7 @@ import java.util.Map;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -19,6 +20,8 @@ import com.top_logic.basic.config.annotation.Subtypes;
 import com.top_logic.basic.config.annotation.Subtypes.Subtype;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.ModelRefFormat;
 
 /**
  * A whole eval: the arms it compares and the scenarios it puts to them.
@@ -61,9 +64,6 @@ public interface EvalConfig extends ConfigurationItem {
 
 	/** @see #getJudgeModel() */
 	String JUDGE_MODEL = "judge-model";
-
-	/** @see #getJudgeProvider() */
-	String JUDGE_PROVIDER = "judge-provider";
 
 	/**
 	 * One side of the comparison: an agent definition running on a model.
@@ -109,10 +109,12 @@ public interface EvalConfig extends ConfigurationItem {
 		 * the model cannot call tools.
 		 *
 		 * @see #MODEL
+		 * @see ModelRef
 		 */
 		@Name(MODEL)
 		@Mandatory
-		String getModel();
+		@Format(ModelRefFormat.class)
+		ModelRef getModel();
 
 		/**
 		 * The models of the agents the arm's agent starts, where they differ from {@link #getModel()} -
@@ -157,9 +159,6 @@ public interface EvalConfig extends ConfigurationItem {
 		/** @see #getModel() */
 		String MODEL = "model";
 
-		/** @see #getProvider() */
-		String PROVIDER = "provider";
-
 		/**
 		 * The agent, by its configured name.
 		 *
@@ -170,22 +169,15 @@ public interface EvalConfig extends ConfigurationItem {
 		String getAgent();
 
 		/**
-		 * The model it runs on.
+		 * The model it runs on, written {@code provider/model} or only {@code model}.
 		 *
 		 * @see #MODEL
+		 * @see ModelRef
 		 */
 		@Name(MODEL)
 		@Mandatory
-		String getModel();
-
-		/**
-		 * The provider serving {@link #getModel()}, or empty when only one provider exposes it.
-		 *
-		 * @see #PROVIDER
-		 */
-		@Name(PROVIDER)
-		@Nullable
-		String getProvider();
+		@Format(ModelRefFormat.class)
+		ModelRef getModel();
 	}
 
 	/**
@@ -222,8 +214,8 @@ public interface EvalConfig extends ConfigurationItem {
 	int getRepeats();
 
 	/**
-	 * The model that decides every {@link JudgeExpectation} of this file; empty when no scenario has
-	 * one.
+	 * The model that decides every {@link JudgeExpectation} of this file, written
+	 * {@code provider/model} or only {@code model}; empty when no scenario has one.
 	 *
 	 * <p>
 	 * Pinned here so that runs on different days are graded by the same judge - a comparison between
@@ -235,14 +227,6 @@ public interface EvalConfig extends ConfigurationItem {
 	 */
 	@Name(JUDGE_MODEL)
 	@Nullable
-	String getJudgeModel();
-
-	/**
-	 * The provider serving {@link #getJudgeModel()}, or empty when only one provider exposes it.
-	 *
-	 * @see #JUDGE_PROVIDER
-	 */
-	@Name(JUDGE_PROVIDER)
-	@Nullable
-	String getJudgeProvider();
+	@Format(ModelRefFormat.class)
+	ModelRef getJudgeModel();
 }

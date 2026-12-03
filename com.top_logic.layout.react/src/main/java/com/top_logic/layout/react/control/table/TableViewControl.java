@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.table;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -166,6 +167,40 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		 * </p>
 		 */
 		void selectionChanged(Set<Object> selectedKeys);
+	}
+
+	/**
+	 * Notified when the user ends the edit of a row with a key in an editor of the row: saves it
+	 * with {@code Enter}, discards its changes with {@code Escape}.
+	 *
+	 * @param <T>
+	 *        The row business object type.
+	 *
+	 * @see TableViewControl#setRowEditHandler(RowEditHandler)
+	 */
+	public interface RowEditHandler<T> {
+
+		/**
+		 * The user pressed {@code Enter} in an editor of the given row.
+		 *
+		 * @param row
+		 *        The business object of the row.
+		 * @param column
+		 *        The name of the column of the editor, {@code null} if unknown.
+		 * @throws TopLogicException
+		 *         If the row cannot be saved; reported to the client.
+		 */
+		void commitRow(T row, String column);
+
+		/**
+		 * The user pressed {@code Escape} in an editor of the given row.
+		 *
+		 * @param row
+		 *        The business object of the row.
+		 * @param column
+		 *        The name of the column of the editor, {@code null} if unknown.
+		 */
+		void discardRow(T row, String column);
 	}
 
 	/**
@@ -607,6 +642,49 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public static final String CMD_ACTIVATE = "activate";
 
+	/**
+	 * The command the client sends when the user presses {@code Enter} in an editor of a row of a
+	 * table with a {@link #setRowEditHandler(RowEditHandler) row edit handler}.
+	 *
+	 * @see CommitRowArguments
+	 */
+	public static final String CMD_COMMIT_ROW = "commitRow";
+
+	/**
+	 * The command the client sends when the user presses {@code Escape} in an editor of a row of a
+	 * table with a {@link #setRowEditHandler(RowEditHandler) row edit handler}.
+	 *
+	 * @see DiscardRowArguments
+	 */
+	public static final String CMD_DISCARD_ROW = "discardRow";
+
+	/**
+	 * State key telling the client that {@code Enter} and {@code Escape} in an editor of a row
+	 * send {@link #CMD_COMMIT_ROW} and {@link #CMD_DISCARD_ROW}.
+	 *
+	 * @see #setRowEditHandler(RowEditHandler)
+	 */
+	private static final String ROW_EDIT_KEYS = "rowEditKeys";
+
+	/**
+	 * State key of the last request to move the keyboard focus to a row, see
+	 * {@link #focusRow(Object, boolean, String)}: its {@link #FOCUS_REQUEST_ID number}, the
+	 * {@link #FOCUS_REQUEST_INDEX index} of the row, and the {@link #FOCUS_REQUEST_COLUMN column}.
+	 */
+	private static final String FOCUS_REQUEST = "focusRequest";
+
+	/** Key of the number of a {@link #FOCUS_REQUEST}, telling one request from the next. */
+	private static final String FOCUS_REQUEST_ID = "id";
+
+	/** Key of the index of the row of a {@link #FOCUS_REQUEST}. */
+	private static final String FOCUS_REQUEST_INDEX = "index";
+
+	/** Key of the column of a {@link #FOCUS_REQUEST}, absent for the first editor of the row. */
+	private static final String FOCUS_REQUEST_COLUMN = "col";
+
+	/** Key telling whether the row of a {@link #FOCUS_REQUEST} shows an editor to take the focus. */
+	private static final String FOCUS_REQUEST_EDITOR = "editor";
+
 	/** The command the client sends for the keyboard navigation of the rows. */
 	public static final String CMD_MOVE_SELECTION = "moveSelection";
 
@@ -718,6 +796,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** What a row activation runs, {@code null} for a table whose rows cannot be opened. */
 	private ActivationHandler<R> _activationHandler;
+
+	/** @see #setRowEditHandler(RowEditHandler) */
+	private RowEditHandler<R> _rowEditHandler;
+
+	/** The number of the last {@link #focusRow(Object, boolean, String) focus request}. */
+	private int _focusRequests;
 
 	/** What is rendered in the cells of the currently buffered rows, keyed by row key. */
 	private final Map<Object, RowCells> _cellCache = new LinkedHashMap<>();
@@ -836,6 +920,63 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setActivationHandler(ActivationHandler<R> handler) {
 		_activationHandler = handler;
+	}
+
+	/**
+	 * Sets what {@code Enter} and {@code Escape} in an editor of a row do: save the row and discard
+	 * its changes.
+	 *
+	 * <p>
+	 * Without a handler, the keys keep their meaning in the editor and the table: {@code Enter}
+	 * opens the cursor row where the editor does not take it.
+	 * </p>
+	 *
+	 * @param handler
+	 *        The handler to call, {@code null} for none.
+	 */
+	public void setRowEditHandler(RowEditHandler<R> handler) {
+		_rowEditHandler = handler;
+		putState(ROW_EDIT_KEYS, Boolean.valueOf(handler != null));
+	}
+
+	/**
+	 * Moves the keyboard focus to the row displaying the given business object, once the client
+	 * shows it: into the editor of the given column, into the first editor of the row without a
+	 * column, onto the row itself where the row shows no editor.
+	 *
+	 * <p>
+	 * This is for an action that changed the rows on behalf of the user - a saved or added row, say
+	 * - so that the user continues where the row is. The keyboard cursor goes to the row as well.
+	 * An object the table displays in no row moves nothing.
+	 * </p>
+	 *
+	 * @param row
+	 *        The business object of the row.
+	 * @param editor
+	 *        Whether the row shows an editor: the focus then waits for the row to be displayed with
+	 *        its editors; otherwise the row itself takes it.
+	 * @param column
+	 *        The name of the column whose editor takes the focus, {@code null} for the first editor
+	 *        of the row.
+	 */
+	public void focusRow(R row, boolean editor, String column) {
+		if (row == null) {
+			return;
+		}
+		int index = rowIndexOfData(row);
+		if (index < 0) {
+			return;
+		}
+		_cursorIndex = index;
+		pushSelectionState();
+		Map<String, Object> request = new HashMap<>();
+		request.put(FOCUS_REQUEST_ID, Integer.valueOf(++_focusRequests));
+		request.put(FOCUS_REQUEST_INDEX, Integer.valueOf(index));
+		request.put(FOCUS_REQUEST_EDITOR, Boolean.valueOf(editor));
+		if (column != null) {
+			request.put(FOCUS_REQUEST_COLUMN, column);
+		}
+		putState(FOCUS_REQUEST, request);
 	}
 
 	/**
@@ -2380,6 +2521,34 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	@ReactCommandHandler(CMD_ACTIVATE)
 	void handleActivate(ActivateRowArguments args) {
 		activateRow(rowIndexOfId(args.getRowId()));
+	}
+
+	/**
+	 * Saves a row the user pressed {@code Enter} in an editor of, see
+	 * {@link #setRowEditHandler(RowEditHandler)}. An id of no displayed data row saves nothing.
+	 */
+	@ReactCommandHandler(CMD_COMMIT_ROW)
+	void handleCommitRow(CommitRowArguments args) {
+		RowEditHandler<R> handler = _rowEditHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		handler.commitRow(row.data(), args.getColumn());
+	}
+
+	/**
+	 * Discards the changes of a row the user pressed {@code Escape} in an editor of, see
+	 * {@link #setRowEditHandler(RowEditHandler)}. An id of no displayed data row discards nothing.
+	 */
+	@ReactCommandHandler(CMD_DISCARD_ROW)
+	void handleDiscardRow(DiscardRowArguments args) {
+		RowEditHandler<R> handler = _rowEditHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		handler.discardRow(row.data(), args.getColumn());
 	}
 
 	/**

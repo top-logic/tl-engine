@@ -48,6 +48,24 @@ public interface RoutingParticipant {
 	 */
 	void activateRoute(RouteMatch match);
 
+	/**
+	 * Whether this participant displays what the matched route names now.
+	 *
+	 * <p>
+	 * A participant may declare a route whose target it does not offer at the moment - a navigation
+	 * item the current user does not see, which may become visible later. The {@link RouteManager}
+	 * asks before {@link #activateRoute(RouteMatch) activating} a match, and treats a declined match
+	 * like a route no participant declares: the segment stays unresolved, and the address bar is
+	 * corrected to what the display shows once the URL is adopted.
+	 * </p>
+	 *
+	 * @param match
+	 *        A match of one of the {@link #declaredRoutes() declared routes}.
+	 */
+	default boolean acceptsRoute(RouteMatch match) {
+		return true;
+	}
+
     /**
      * Currently active route segment, or {@code null} if no route-forming
      * item is active.
@@ -129,9 +147,11 @@ public interface RoutingParticipant {
 	 * nor brought into the display by one of its activations: it shows a state the URL does not
 	 * describe, and a back navigation to a shorter URL would otherwise leave that state standing. A
 	 * participant an activation of the URL brought into the display is never reset - its segment is
-	 * what the URL left unspecified, a default selection for instance. Merely registering while a URL
-	 * is adopted is not that: a page loaded into the control tree its window still holds attaches
-	 * that tree, and what it re-registers displays what the previous page left.
+	 * what the URL left unspecified, a default selection for instance -, and neither is one of a
+	 * display built for the URL, which registers for the first time while the URL is adopted.
+	 * Registering again while a URL is adopted is not that: a page loaded into the control tree its
+	 * window still holds attaches that tree, and what it re-registers displays what the previous page
+	 * left.
 	 * </p>
 	 *
 	 * <p>

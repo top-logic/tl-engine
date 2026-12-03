@@ -25,6 +25,9 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 	/** @see #getLabel() */
 	public static final String LABEL__PROP = "_display";
 
+	/** @see #getBrief() */
+	public static final String BRIEF__PROP = "brief";
+
 	/** @see #getAttributes() */
 	public static final String ATTRIBUTES__PROP = "attributes";
 
@@ -33,6 +36,8 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 	private String _type = "";
 
 	private String _label = "";
+
+	private String _brief = null;
 
 	private Object _attributes = null;
 
@@ -106,6 +111,34 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 	}
 
 	/**
+	 * The object in a single line of <i>Markdown</i>, as the <code>agent-representation</code> of its
+	 * type describes it; absent for a type without such a line.
+	 */
+	public final String getBrief() {
+		return _brief;
+	}
+
+	/**
+	 * @see #getBrief()
+	 */
+	public com.top_logic.ai.core.tools.model.messages.InstanceEntry setBrief(String value) {
+		internalSetBrief(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getBrief()} without chain call utility. */
+	protected final void internalSetBrief(String value) {
+		_brief = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getBrief()} has a value.
+	 */
+	public final boolean hasBrief() {
+		return _brief != null;
+	}
+
+	/**
 	 * The requested attributes the acting account may read, by name, as
 	 * {@code InstanceResponse.attributes} holds them.
 	 */
@@ -144,6 +177,7 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 			ID__PROP, 
 			TYPE__PROP, 
 			LABEL__PROP, 
+			BRIEF__PROP, 
 			ATTRIBUTES__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
@@ -172,6 +206,7 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case ID__PROP: return getId();
 			case TYPE__PROP: return getType();
 			case LABEL__PROP: return getLabel();
+			case BRIEF__PROP: return getBrief();
 			case ATTRIBUTES__PROP: return getAttributes();
 			default: return null;
 		}
@@ -183,6 +218,7 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case ID__PROP: internalSetId((String) value); break;
 			case TYPE__PROP: internalSetType((String) value); break;
 			case LABEL__PROP: internalSetLabel((String) value); break;
+			case BRIEF__PROP: internalSetBrief((String) value); break;
 			case ATTRIBUTES__PROP: internalSetAttributes((Object) value); break;
 		}
 	}
@@ -208,6 +244,10 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 		out.value(getType());
 		out.name(LABEL__PROP);
 		out.value(getLabel());
+		if (hasBrief()) {
+			out.name(BRIEF__PROP);
+			out.value(getBrief());
+		}
 		if (hasAttributes()) {
 			out.name(ATTRIBUTES__PROP);
 			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getAttributes());
@@ -220,6 +260,7 @@ public class InstanceEntry extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case ID__PROP: setId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case TYPE__PROP: setType(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LABEL__PROP: setLabel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case BRIEF__PROP: setBrief(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ATTRIBUTES__PROP: setAttributes(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			default: super.readField(in, field);
 		}

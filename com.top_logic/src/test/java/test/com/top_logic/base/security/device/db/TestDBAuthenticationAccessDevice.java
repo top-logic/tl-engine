@@ -116,7 +116,8 @@ public class TestDBAuthenticationAccessDevice extends BasicTestCase {
 
 	/**
 	 * An account gets a password with {@link DBAuthenticationAccessDevice#setPassword(Person, char[])}
-	 * and has none before.
+	 * and has none before, and it can confirm with a password exactly when it has one, see
+	 * {@link DBAuthenticationAccessDevice#hasPasswordLogin(Person)}.
 	 */
 	public void testHasPassword() {
 		assertTrue("Password was set in the setup.", _device.hasPassword(_account));
@@ -129,12 +130,15 @@ public class TestDBAuthenticationAccessDevice extends BasicTestCase {
 		}
 		try {
 			assertFalse("An account without a password row has no password.", _device.hasPassword(other));
+			assertFalse("Without a stored password the account cannot confirm with one.",
+				_device.hasPasswordLogin(other));
 
 			try (Transaction tx = kb.beginTransaction(NO_COMMIT_MESSAGE)) {
 				_device.setPassword(other, FIRST_PASSWORD.toCharArray());
 				tx.commit();
 			}
 			assertTrue("Password was set.", _device.hasPassword(other));
+			assertTrue("A stored password confirms the account.", _device.hasPasswordLogin(other));
 			assertTrue("The password of another account is unchanged.", _device.hasPassword(_account));
 		} finally {
 			try (Transaction tx = kb.beginTransaction(NO_COMMIT_MESSAGE)) {

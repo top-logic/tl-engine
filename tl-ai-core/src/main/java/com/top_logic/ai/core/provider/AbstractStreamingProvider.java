@@ -20,7 +20,9 @@ import java.util.concurrent.CancellationException;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.RequestAuthentication;
 
 import de.haumacher.msgbuf.io.StringR;
@@ -37,6 +39,12 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 
 	/** Authentication of the requests to the provider API. */
 	private final CredentialProvider _credentials;
+
+	/**
+	 * The client TLS of the connections, <code>null</code> for the default TLS settings of the JVM
+	 * or a client given by the subclass.
+	 */
+	private final ClientTLS _tls;
 
 	/** The base URL of the provider API (without trailing slash). */
 	protected final String _baseUrl;
@@ -81,7 +89,36 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	 */
 	protected AbstractStreamingProvider(CredentialProvider credentials, String baseUrl, HttpClient httpClient,
 			Duration requestTimeout, Map<String, String> customHeaders) {
+		this(credentials, null, baseUrl, httpClient, requestTimeout, customHeaders);
+	}
+
+	/**
+	 * Creates a new {@link AbstractStreamingProvider} with a {@link #defaultHttpClient(ClientTLS, int)
+	 * default client}.
+	 *
+	 * @param credentials
+	 *        Authentication of the requests to the provider API.
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
+	 * @param baseUrl
+	 *        The base URL. A trailing slash is stripped.
+	 * @param connectTimeoutSeconds
+	 *        The connect timeout in seconds.
+	 * @param requestTimeout
+	 *        The timeout for individual HTTP requests.
+	 * @param customHeaders
+	 *        Additional headers applied after provider-specific headers, allowing overrides.
+	 */
+	protected AbstractStreamingProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
+			int connectTimeoutSeconds, Duration requestTimeout, Map<String, String> customHeaders) {
+		this(credentials, tls, baseUrl, defaultHttpClient(tls, connectTimeoutSeconds), requestTimeout, customHeaders);
+	}
+
+	private AbstractStreamingProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
+			HttpClient httpClient, Duration requestTimeout, Map<String, String> customHeaders) {
 		_credentials = Objects.requireNonNull(credentials, "Credentials must not be null.");
+		_tls = tls;
 		_baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
 		_httpClient = Objects.requireNonNull(httpClient, "HTTP client must not be null.");
 		_requestTimeout = Objects.requireNonNull(requestTimeout, "Request timeout must not be null.");
@@ -206,13 +243,14 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	/**
-	 * Whether the credentials of this provider are available now.
+	 * Whether the credentials and the client TLS material of this provider are available now.
 	 *
 	 * @see CredentialProvider#isAvailable()
+	 * @see ClientTLS#isAvailable()
 	 */
 	@Override
 	public boolean isAvailable() {
-		return _credentials.isAvailable();
+		return _credentials.isAvailable() && (_tls == null || _tls.isAvailable());
 	}
 
 	// --- Abstract methods (subclass must implement) ---
@@ -308,20 +346,26 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	// --- Shared utilities ---
 
 	/**
-	 * Creates a new default {@link HttpClient} with a 30-second connect timeout.
+	 * Creates a new default {@link HttpClient} with a 30-second connect timeout and the default TLS
+	 * settings of the JVM.
 	 */
 	protected static HttpClient defaultHttpClient() {
-		return defaultHttpClient(30);
+		return defaultHttpClient(null, 30);
 	}
 
 	/**
-	 * Creates a new default {@link HttpClient} with the given connect timeout.
+	 * Creates a new default {@link HttpClient} with the given client TLS and connect timeout.
 	 *
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param connectTimeoutSeconds
 	 *        The connect timeout in seconds.
+	 *
+	 * @see HttpClients#newBuilder(ClientTLS)
 	 */
-	protected static HttpClient defaultHttpClient(int connectTimeoutSeconds) {
-		return HttpClient.newBuilder()
+	protected static HttpClient defaultHttpClient(ClientTLS tls, int connectTimeoutSeconds) {
+		return HttpClients.newBuilder(tls)
 			.connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
 			.build();
 	}

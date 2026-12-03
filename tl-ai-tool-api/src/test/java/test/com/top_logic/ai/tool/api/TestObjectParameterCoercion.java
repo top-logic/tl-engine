@@ -9,7 +9,11 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.AnswerMarking;
@@ -22,6 +26,7 @@ import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.model.TLObject;
 
 /**
@@ -212,4 +217,11 @@ public class TestObjectParameterCoercion extends TestCase {
 		return String.valueOf(object);
 	}
 
+	/**
+	 * Suite providing the resources the refusals are resolved with.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestObjectParameterCoercion.class, ResourcesModule.Module.INSTANCE));
+	}
 }

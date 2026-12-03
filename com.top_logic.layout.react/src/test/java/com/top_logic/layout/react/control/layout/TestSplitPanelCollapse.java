@@ -28,7 +28,7 @@ import com.top_logic.layout.structure.OrientationAware.Orientation;
  */
 public class TestSplitPanelCollapse extends TestCase {
 
-	private static final String TOGGLE_MINIMIZE = "toggleMinimize";
+	private static final String TOGGLE_MINIMIZE = ReactPanelControl.TOGGLE_MINIMIZE_COMMAND;
 
 	private ReactContext _context;
 
@@ -180,6 +180,36 @@ public class TestSplitPanelCollapse extends TestCase {
 	}
 
 	/**
+	 * A panel without minimize button in a pane the split panel restores as collapsed stays open,
+	 * since nothing could restore it; the split panel lays the pane out expanded and reports it.
+	 */
+	public void testRestoredCollapsedPaneKeepsPanelWithoutMinimizeOpen() {
+		ReactSplitPanelControl split = split();
+		ReactPanelControl panel = fixedPanel();
+		split.addChild(panel, ChildConstraint.percent(25), true, 25, DisplayUnit.PERCENT);
+		split.addChild(text(), ChildConstraint.percent(75));
+
+		assertEquals("NORMALIZED", state(panel).get("expansionState"));
+		assertChild(split, 0, 25, DisplayUnit.PERCENT, false);
+		assertEquals(List.of("0:false"), _reported);
+	}
+
+	/**
+	 * A panel without minimize button does not minimize through the minimize command.
+	 */
+	public void testPanelWithoutMinimizeIgnoresMinimizeCommand() {
+		ReactSplitPanelControl split = split();
+		ReactPanelControl panel = fixedPanel();
+		split.addChild(panel, ChildConstraint.percent(40));
+		split.addChild(text(), ChildConstraint.percent(60));
+
+		panel.executeCommand(TOGGLE_MINIMIZE, Map.of());
+		assertEquals("NORMALIZED", state(panel).get("expansionState"));
+		assertChild(split, 0, 40, DisplayUnit.PERCENT, false);
+		assertEquals(List.of(), _reported);
+	}
+
+	/**
 	 * A child that keeps a collapse state of its own reports it when it gets its container; the split
 	 * panel follows the child, even against the state it restored.
 	 */
@@ -278,6 +308,10 @@ public class TestSplitPanelCollapse extends TestCase {
 
 	private ReactPanelControl panel() {
 		return new ReactPanelControl(_context, "title", text(), null, null, true, false, false);
+	}
+
+	private ReactPanelControl fixedPanel() {
+		return new ReactPanelControl(_context, "title", text(), null, null, false, false, false);
 	}
 
 	private static void assertChild(ReactSplitPanelControl split, int index, float size, DisplayUnit unit,

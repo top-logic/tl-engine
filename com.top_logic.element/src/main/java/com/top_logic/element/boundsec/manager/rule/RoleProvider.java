@@ -101,7 +101,8 @@ public interface RoleProvider {
 	 * @param aSource
 	 *        an object from which roles are inherited
 	 * @return The objects affected by a change of roles on the given source object. When no objects
-	 *         can be determined, then {@link BaseObjects#all()} is returned.
+	 *         can be determined, then {@link BaseObjects#all()} is returned. These are current
+	 *         objects only, because the security storage holds the roles of current objects.
 	 */
 	BaseObjects<Set<BoundObject>> getBaseObjects(Object aSource);
 

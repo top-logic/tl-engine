@@ -7,15 +7,29 @@ package test.com.top_logic.basic;
 
 import static com.top_logic.basic.ExceptionUtil.*;
 
+import java.io.IOException;
+import java.net.ConnectException;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 
 import jakarta.servlet.ServletException;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.I18NConstants;
 import com.top_logic.basic.MultiError;
+import com.top_logic.basic.exception.I18NException;
+import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 
 /**
  * Tests for: {@link ExceptionUtil}
@@ -137,11 +151,187 @@ public class TestExceptionUtil extends TestCase {
 		
 	}
 	
+	public void testFindI18NFailure() {
+		I18NRuntimeException outer = new I18NRuntimeException(I18NConstants.ERROR_RELOAD_REFUSED,
+			new CheckedI18NException(I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill("inner")));
+		Throwable ex = new RuntimeException(new IllegalStateException("wrapper", outer));
+
+		assertSame(outer, findI18NFailure(ex));
+		assertNull(findI18NFailure(new RuntimeException("no i18n", new IOException("io"))));
+		assertNull(findI18NFailure(null));
+	}
+
+	public void testReasonKeyI18NFailureDeepInChain() {
+		ResKey key = I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill("deep");
+		Throwable ex = new RuntimeException("Outer technical message",
+			new IllegalStateException(new I18NRuntimeException(key, new IOException("Connection refused"))));
+
+		assertEquals(key, reasonKey(ex));
+	}
+
+	public void testReasonKeyOutermostI18NFailure() {
+		ResKey outerKey = I18NConstants.ERROR_RELOAD_REFUSED;
+		ResKey innerKey = I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill("inner");
+		Throwable ex = new RuntimeException(
+			new I18NRuntimeException(outerKey, new RuntimeException(new CheckedI18NException(innerKey))));
+
+		assertEquals(outerKey, reasonKey(ex));
+	}
+
+	public void testReasonKeyInnermostMessage() {
+		Throwable ex = new RuntimeException(new IOException("Connection refused"));
+
+		// The wrapper's message is "java.io.IOException: Connection refused".
+		assertEquals(ResKey.text("Connection refused"), reasonKey(ex));
+		assertEquals(ResKey.text("Connection refused"),
+			reasonKey(new RuntimeException("Reading config failed", new IOException("Connection refused"))));
+	}
+
+	public void testReasonKeySkipsBlankMessages() {
+		assertEquals(ResKey.text("Outer"),
+			reasonKey(new RuntimeException("Outer", new IOException("", new IllegalStateException("  ")))));
+		assertEquals(ResKey.text("Outer"),
+			reasonKey(new RuntimeException("Outer", new IOException((String) null))));
+	}
+
+	public void testReasonKeyClassNameOfInnermost() {
+		assertEquals(ResKey.text("ConnectException"), reasonKey(new ConnectException()));
+		assertEquals(ResKey.text("ConnectException"),
+			reasonKey(new RuntimeException("", new IOException("  ", new ConnectException()))));
+	}
+
+	public void testReasonKeyIgnoresDerivedWrapperMessage() {
+		// The wrapper's message is "java.net.ConnectException", derived from its cause.
+		assertEquals(ResKey.text("ConnectException"), reasonKey(new RuntimeException(new ConnectException())));
+		assertEquals(ResKey.text("ConnectException"),
+			reasonKey(new IllegalStateException(new RuntimeException(new ConnectException()))));
+
+		// The wrapper's message is "java.io.IOException: Connection refused".
+		assertEquals(ResKey.text("Connection refused"),
+			reasonKey(new IllegalStateException(new RuntimeException(new IOException("Connection refused")))));
+	}
+
+	public void testReasonKeyWrapperOwnMessageOverMessagelessCause() {
+		assertEquals(ResKey.text("Connecting to the server failed"),
+			reasonKey(new RuntimeException("Connecting to the server failed", new ConnectException())));
+		assertEquals(ResKey.text("Connecting to the server failed"),
+			reasonKey(new RuntimeException("Connecting to the server failed",
+				new RuntimeException(new ConnectException()))));
+	}
+
+	public void testReasonKeySelfCycleTerminates() {
+		Throwable ex = new SelfCausedException("Self");
+		assertEquals(ResKey.text("Self"), reasonKey(ex));
+		assertEquals(ResKey.text("Self"), reasonsKey(ex));
+		assertNull(findI18NFailure(ex));
+
+		I18NRuntimeException i18n = new SelfCausedI18NException(I18NConstants.ERROR_RELOAD_REFUSED);
+		assertEquals(I18NConstants.ERROR_RELOAD_REFUSED, reasonKey(i18n));
+		assertEquals(I18NConstants.ERROR_RELOAD_REFUSED, reasonsKey(i18n));
+	}
+
+	public void testReasonsKeyJoinsAllI18NFailures() {
+		ResKey outerKey = I18NConstants.ERROR_RELOAD_REFUSED;
+		ResKey innerKey = I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill("inner");
+		Throwable ex = new RuntimeException(new I18NRuntimeException(outerKey,
+			new RuntimeException("technical", new CheckedI18NException(innerKey, new IOException("io")))));
+
+		assertEquals(I18NConstants.JOIN__A_B.fill(outerKey, innerKey), reasonsKey(ex));
+	}
+
+	public void testReasonsKeyDropsDuplicates() {
+		ResKey key = I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill("same");
+		Throwable ex = new I18NRuntimeException(key,
+			new RuntimeException(new CheckedI18NException(I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill("same"))));
+
+		assertEquals(key, reasonsKey(ex));
+
+		ResKey other = I18NConstants.ERROR_RELOAD_REFUSED;
+		Throwable three = new I18NRuntimeException(key,
+			new I18NRuntimeException(other, new CheckedI18NException(key)));
+		assertEquals(I18NConstants.JOIN__A_B.fill(key, other), reasonsKey(three));
+	}
+
+	public void testReasonsKeyWithoutI18NFailure() {
+		Throwable[] samples = {
+			new RuntimeException(new IOException("Connection refused")),
+			new RuntimeException("", new ConnectException()),
+			new IllegalStateException("Plain"),
+		};
+		for (Throwable ex : samples) {
+			assertEquals(reasonKey(ex), reasonsKey(ex));
+		}
+	}
+
+	public void testReasonTranslatesInThreadLocale() throws Exception {
+		ResKey key = I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill("x");
+		Throwable ex = new RuntimeException(new I18NRuntimeException(key));
+
+		ThreadContext.inSystemContext(TestExceptionUtil.class, () -> {
+			String[] english = new String[1];
+			String[] german = new String[1];
+			BasicTestCase.executeInLocale(Locale.ENGLISH, () -> english[0] = reason(ex));
+			BasicTestCase.executeInLocale(Locale.GERMAN, () -> german[0] = reason(ex));
+
+			assertEquals(ResourcesModule.getInstance().getBundle(Locale.ENGLISH).getString(key), english[0]);
+			assertEquals(ResourcesModule.getInstance().getBundle(Locale.GERMAN).getString(key), german[0]);
+			assertContains(english[0], "\"x\"");
+			assertFalse("Not translated per locale: " + english[0], english[0].equals(german[0]));
+
+			String[] plain = new String[1];
+			BasicTestCase.executeInLocale(Locale.GERMAN,
+				() -> plain[0] = reason(new RuntimeException(new IOException("Connection refused"))));
+			assertEquals("Connection refused", plain[0]);
+			return null;
+		});
+	}
+
+	private static class CheckedI18NException extends I18NException {
+		CheckedI18NException(ResKey key) {
+			super(key);
+		}
+
+		CheckedI18NException(ResKey key, Throwable cause) {
+			super(key, cause);
+		}
+	}
+
+	private static class SelfCausedException extends RuntimeException {
+		SelfCausedException(String message) {
+			super(message);
+		}
+
+		@Override
+		public synchronized Throwable getCause() {
+			return this;
+		}
+	}
+
+	private static class SelfCausedI18NException extends I18NRuntimeException {
+		SelfCausedI18NException(ResKey key) {
+			super(key);
+		}
+
+		@Override
+		public synchronized Throwable getCause() {
+			return this;
+		}
+	}
+
 	private static void assertContains(String actualString, CharSequence... expectedParts) {
 		assertTrue((expectedParts != null) && (expectedParts.length > 0));
 		for (CharSequence expectedPart : expectedParts) {
 			assertTrue(actualString.contains(expectedPart));
 		}
+	}
+
+	/**
+	 * Suite with the {@link ResourcesModule} for resolving the tested reasons.
+	 */
+	public static Test suite() {
+		return BasicTestSetup.createBasicTestSetup(
+			ServiceTestSetup.createSetup(new TestSuite(TestExceptionUtil.class), ResourcesModule.Module.INSTANCE,
+				ThreadContextManager.Module.INSTANCE));
 	}
 
 }

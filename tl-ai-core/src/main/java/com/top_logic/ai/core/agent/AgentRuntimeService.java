@@ -17,6 +17,7 @@ import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
@@ -45,12 +46,13 @@ import com.top_logic.ai.core.observe.RunObservers;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.LLMProviderService.ServiceModelOptions;
-import com.top_logic.ai.core.provider.LLMProviderService.ServiceProviderOptions;
 import com.top_logic.ai.core.provider.ModelToolCallConstraint;
-import com.top_logic.ai.core.provider.ProviderExposesModelConstraint;
+import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.ModelRefConstraint;
+import com.top_logic.ai.core.provider.ModelRefFormat;
 import com.top_logic.ai.core.provider.ProviderFieldMode;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.ai.core.security.DefaultSecurityContextFactory;
+import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.SecurityContextFactory;
 import com.top_logic.util.error.TopLogicException;
 
@@ -91,7 +93,8 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 				return List.of();
 			}
 			List<String> names = new ArrayList<>();
-			for (AgentDefinition ad : AgentDefinitionQuery.getInstance().getAllAgents()) {
+			// The configuration holds for every account, so it may name every agent.
+			for (AgentDefinition ad : AgentDefinitionQuery.getInstance().getAllAgents(ModelSecurity.UNCHECKED)) {
 				names.add(ad.name());
 			}
 			return names;
@@ -111,7 +114,6 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	@DisplayOrder({
 		NamedConfigMandatory.NAME_ATTRIBUTE,
 		AgentOverride.MODEL,
-		AgentOverride.PROVIDER,
 		AgentOverride.CONTEXT_WINDOW,
 		AgentOverride.MAX_TOKENS,
 		AgentOverride.MAX_TURNS,
@@ -129,9 +131,6 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	public interface AgentOverride extends NamedConfigMandatory, ConfigPart {
 		/** @see #getModel() */
 		String MODEL = "model";
-
-		/** @see #getProvider() */
-		String PROVIDER = "provider";
 
 		/** @see #getMaxTokens() */
 		String MAX_TOKENS = "max-tokens";
@@ -177,32 +176,24 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		String getName();
 
 		/**
-		 * The model to use for this agent.
-		 *
-		 * @see #MODEL
-		 */
-		@Name(MODEL)
-		@Options(fun = ServiceModelOptions.class)
-		@Constraint(value = ModelToolCallConstraint.class, args = @Ref(NAME_ATTRIBUTE))
-		String getModel();
-
-		/**
-		 * The provider serving this agent's model, or empty when only one provider exposes it.
+		 * The model to use for this agent, written {@code provider/model} or only {@code model}.
 		 *
 		 * <p>
-		 * Name a provider when two provider entries expose the same model - separate accounts, or
-		 * an official endpoint next to a gateway. Left empty for a model exposed twice, the
-		 * service refuses to start. An agent inheriting the default model inherits the default
-		 * provider.
+		 * The provider is the name of a provider entry of the LLM providers. It may be left out
+		 * as long as only one provider exposes the model; for a model two provider entries expose -
+		 * separate accounts, or an official endpoint next to a gateway - the service refuses to
+		 * start without it.
 		 * </p>
 		 *
-		 * @see #PROVIDER
+		 * @see #MODEL
+		 * @see ModelRef
 		 */
-		@Name(PROVIDER)
-		@Nullable
-		@Options(fun = ServiceProviderOptions.class)
-		@Constraint(value = ProviderExposesModelConstraint.class, args = @Ref(MODEL))
-		String getProvider();
+		@Name(MODEL)
+		@Format(ModelRefFormat.class)
+		@Options(fun = ServiceModelOptions.class)
+		@Constraint(value = ModelRefConstraint.class)
+		@Constraint(value = ModelToolCallConstraint.class, args = @Ref(NAME_ATTRIBUTE))
+		ModelRef getModel();
 
 		/**
 		 * Maximum output tokens per LLM call, or {@code null} for catalog default.
@@ -263,7 +254,7 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		 */
 		@Name(THINKING_EFFORT)
 		@Nullable
-		@DynamicMode(fun = ProviderFieldMode.AnthropicFieldMode.class, args = { @Ref(MODEL), @Ref(PROVIDER) })
+		@DynamicMode(fun = ProviderFieldMode.AnthropicFieldMode.class, args = @Ref(MODEL))
 		String getThinkingEffort();
 
 		/**
@@ -274,7 +265,7 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		@Label("Top-K")
 		@Name(TOP_K)
 		@Nullable
-		@DynamicMode(fun = ProviderFieldMode.AnthropicFieldMode.class, args = { @Ref(MODEL), @Ref(PROVIDER) })
+		@DynamicMode(fun = ProviderFieldMode.AnthropicFieldMode.class, args = @Ref(MODEL))
 		Integer getTopK();
 
 		/**
@@ -284,7 +275,7 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		 */
 		@Name(REASONING_EFFORT)
 		@Nullable
-		@DynamicMode(fun = ProviderFieldMode.OpenAIFieldMode.class, args = { @Ref(MODEL), @Ref(PROVIDER) })
+		@DynamicMode(fun = ProviderFieldMode.OpenAIFieldMode.class, args = @Ref(MODEL))
 		String getReasoningEffort();
 
 		/**
@@ -294,7 +285,7 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		 */
 		@Name(REASONING_SUMMARY)
 		@Nullable
-		@DynamicMode(fun = ProviderFieldMode.OpenAIFieldMode.class, args = { @Ref(MODEL), @Ref(PROVIDER) })
+		@DynamicMode(fun = ProviderFieldMode.OpenAIFieldMode.class, args = @Ref(MODEL))
 		String getReasoningSummary();
 
 		/**
@@ -310,7 +301,7 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		 */
 		@Name(TOOL_CHOICE)
 		@Nullable
-		@Constraint(value = ModelToolChoiceConstraint.class, args = { @Ref(MODEL), @Ref(PROVIDER) },
+		@Constraint(value = ModelToolChoiceConstraint.class, args = @Ref(MODEL),
 			asWarning = true)
 		String getToolChoice();
 
@@ -354,7 +345,6 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	 */
 	@DisplayOrder({
 		Config.DEFAULT_MODEL,
-		Config.DEFAULT_PROVIDER,
 		Config.AGENT_OVERRIDES,
 		Config.MAX_TURNS,
 		Config.CHAT_ENTRY_POINT,
@@ -366,9 +356,6 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 
 		/** Configuration property name for {@link #getDefaultModel()}. */
 		String DEFAULT_MODEL = "default-model";
-
-		/** Configuration property name for {@link #getDefaultProvider()}. */
-		String DEFAULT_PROVIDER = "default-provider";
 
 		/** Configuration property name for {@link #getAgentOverrides()}. */
 		String AGENT_OVERRIDES = "agent-overrides";
@@ -390,38 +377,25 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 
 		/**
 		 * The model every agent runs on that has no model of its own in the
-		 * {@link #getAgentOverrides() agent overrides}.
+		 * {@link #getAgentOverrides() agent overrides}, written {@code provider/model} or only
+		 * {@code model}.
 		 *
 		 * <p>
 		 * Left empty, an agent without a model of its own runs on the first model of the first
 		 * available provider of the LLM providers, and cannot run while none is available. A model
-		 * named here must be exposed by a provider of the LLM providers - otherwise this service does
-		 * not start.
+		 * named here must be exposed by a provider of the LLM providers, and a model two providers
+		 * expose must name the provider - otherwise this service does not start.
 		 * </p>
 		 *
 		 * @see #DEFAULT_MODEL
+		 * @see ModelRef
 		 */
 		@Name(DEFAULT_MODEL)
 		@Nullable
+		@Format(ModelRefFormat.class)
 		@Options(fun = ServiceModelOptions.class)
-		String getDefaultModel();
-
-		/**
-		 * The provider serving the default model, or empty when only one provider exposes it.
-		 *
-		 * <p>
-		 * Applies to every agent that has no provider of its own. Left empty for a default model
-		 * exposed by two providers, the service refuses to start rather than pick one by
-		 * configuration order.
-		 * </p>
-		 *
-		 * @see #DEFAULT_PROVIDER
-		 */
-		@Name(DEFAULT_PROVIDER)
-		@Nullable
-		@Options(fun = ServiceProviderOptions.class)
-		@Constraint(value = ProviderExposesModelConstraint.class, args = @Ref(DEFAULT_MODEL))
-		String getDefaultProvider();
+		@Constraint(value = ModelRefConstraint.class)
+		ModelRef getDefaultModel();
 
 		/**
 		 * Per-agent overrides. Agents not listed here use the {@link #getDefaultModel() default
@@ -594,8 +568,9 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 
 	/**
 	 * Everything about the model references of this configuration that must stop the service from
-	 * starting: a model no provider exposes, a provider that is not configured or does not expose the
-	 * model, and an unqualified model that two providers expose.
+	 * starting: every reference the LLM providers cannot {@link LLMProviderService#resolve(ModelRef)
+	 * resolve} - a model no provider exposes, a provider that does not expose the model, and an
+	 * abbreviated reference to a model that two providers expose.
 	 *
 	 * @param providers
 	 *        The running LLM providers; <code>null</code> refuses every model named.
@@ -603,30 +578,25 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	 */
 	List<String> modelRefusals(LLMProviderService providers) {
 		Config<?> config = getConfig();
-		String defaultModel = blankToNull(config.getDefaultModel());
-		String defaultProvider = blankToNull(config.getDefaultProvider());
 		List<ModelRef> refs = new ArrayList<>();
 		List<String> subjects = new ArrayList<>();
 		subjects.add("The default model");
-		refs.add(new ModelRef(defaultModel, defaultModel == null ? null : defaultProvider));
+		refs.add(config.getDefaultModel());
 		for (Map.Entry<String, AgentOverride> entry : config.getAgentOverrides().entrySet()) {
 			subjects.add("Agent '" + entry.getKey() + "'");
-			refs.add(modelRefOf(entry.getValue(), defaultModel, defaultProvider));
+			// An override without a model of its own runs the default model, which is checked once.
+			refs.add(entry.getValue().getModel());
 		}
 		List<String> result = new ArrayList<>();
 		for (int n = 0; n < refs.size(); n++) {
 			ModelRef ref = refs.get(n);
-			if (ref.model() == null) {
+			if (ref == null) {
 				// No model to route; reported by the resolution itself when the agent runs.
 				continue;
 			}
-			// An override that inherits the default is the default's problem, reported once.
-			if (n > 0 && ref.equals(refs.get(0))) {
-				continue;
-			}
 			String refusal = providers == null
-				? subjects.get(n) + ": model '" + ref.model() + "' is named, but the LLM providers are not running."
-				: providers.routingRefusal(subjects.get(n), ref.model(), ref.provider());
+				? subjects.get(n) + ": model '" + ref + "' is named, but the LLM providers are not running."
+				: providers.routingRefusal(subjects.get(n), ref);
 			if (refusal != null) {
 				result.add(refusal);
 			}
@@ -644,16 +614,8 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	/**
 	 * The configured default model, or {@code null} if none is set.
 	 */
-	public String getDefaultModel() {
-		return blankToNull(getConfig().getDefaultModel());
-	}
-
-	/**
-	 * The provider serving the {@link #getDefaultModel() default model}, or {@code null} if none is
-	 * named.
-	 */
-	public String getDefaultProvider() {
-		return blankToNull(getConfig().getDefaultProvider());
+	public ModelRef getDefaultModel() {
+		return getConfig().getDefaultModel();
 	}
 
 	/**
@@ -694,20 +656,21 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	 * resolved anew for each run.
 	 * </p>
 	 *
-	 * @return The model and the provider named for it; never <code>null</code>.
+	 * @return The model reference, {@link LLMProviderService#resolve(ModelRef) resolved} where it
+	 *         resolves; never <code>null</code>.
 	 * @throws TopLogicException
 	 *         if no default model is configured and no provider is available.
 	 */
-	public ModelTarget defaultTarget() {
-		String model = getDefaultModel();
-		if (model != null) {
-			return new ModelTarget(model, getDefaultProvider());
-		}
+	public ModelRef defaultTarget() {
 		LLMProviderService providers = LLMProviderService.getInstance();
+		ModelRef model = getDefaultModel();
+		if (model != null) {
+			return resolved(providers, model);
+		}
 		if (providers == null) {
 			throw new TopLogicException(com.top_logic.ai.core.provider.I18NConstants.ERROR_NO_PROVIDER_CONFIGURED);
 		}
-		ModelTarget target = providers.defaultTarget();
+		ModelRef target = providers.defaultTarget();
 		if (target == null) {
 			throw new TopLogicException(providers.noProviderAvailable());
 		}
@@ -715,30 +678,31 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	}
 
 	/**
-	 * Resolves the model for the given agent.
+	 * Resolves the model name for the given agent.
 	 *
 	 * @throws TopLogicException
 	 *         if no model is configured and no provider is available
 	 * @see #resolveModelAssignment(String)
 	 */
 	public String resolveModel(String agentName) {
-		return resolveModelAssignment(agentName).model();
+		return resolveModelAssignment(agentName).model().model();
 	}
 
 	/**
 	 * Resolves the full model assignment for the given agent, including all tuning parameters.
 	 *
 	 * <p>
-	 * Resolution order for the model name: the agent's {@link Config#getAgentOverrides() override},
+	 * Resolution order for the model: the agent's {@link Config#getAgentOverrides() override},
 	 * then the {@link #getDefaultModel() default model}, then the
-	 * {@link LLMProviderService#defaultTarget() first model of the first available provider}.
-	 * Tuning parameters are taken from the override if present; otherwise all are {@code null}
-	 * (meaning "use defaults").
+	 * {@link LLMProviderService#defaultTarget() first model of the first available provider}. The
+	 * reference is {@link LLMProviderService#resolve(ModelRef) resolved} where it resolves; one
+	 * that does not is refused when the run builds its provider. Tuning parameters are taken from
+	 * the override if present; otherwise all are {@code null} (meaning "use defaults").
 	 * </p>
 	 *
 	 * @param agentName
 	 *        the agent name
-	 * @return the full assignment including model name and all optional tuning parameters
+	 * @return the full assignment including model and all optional tuning parameters
 	 * @throws TopLogicException
 	 *         if no model is configured and no provider is available
 	 *
@@ -746,13 +710,10 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	 */
 	public AgentModelAssignment resolveModelAssignment(String agentName) {
 		AgentOverride perAgent = getAgentOverride(agentName);
-		ModelRef ref = modelRefOf(perAgent, getDefaultModel(), getDefaultProvider());
-		if (ref.model() == null) {
-			ModelTarget target = defaultTarget();
-			ref = new ModelRef(target.model(), target.provider());
-		}
+		ModelRef own = perAgent == null ? null : perAgent.getModel();
+		ModelRef ref = own != null ? resolved(LLMProviderService.getInstance(), own) : defaultTarget();
 		if (perAgent != null) {
-			return new AgentModelAssignment(ref.model(), ref.provider(),
+			return new AgentModelAssignment(ref,
 				perAgent.getMaxTokens(), perAgent.getContextWindow(), perAgent.getMaxTurns(),
 				perAgent.getTemperature(), perAgent.getTopP(),
 				perAgent.getThinkingEffort(), perAgent.getTopK(),
@@ -761,53 +722,17 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 				perAgent.getTimeoutSeconds(), perAgent.getMaxRetries(),
 				perAgent.getMaxToolResultChars());
 		}
-		return new AgentModelAssignment(ref.model(), ref.provider(),
+		return new AgentModelAssignment(ref,
 			null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	/**
-	 * A model together with the provider that serves it.
-	 *
-	 * @param model
-	 *        The model name, or {@code null} if none is configured.
-	 * @param provider
-	 *        The name of the provider serving the model, or {@code null} for an unqualified
-	 *        reference that the model's only provider serves.
+	 * The given reference {@link LLMProviderService#resolve(ModelRef) resolved}, or the reference
+	 * itself if it does not resolve or no providers are running.
 	 */
-	record ModelRef(String model, String provider) {
-		// A pair, nothing more.
-	}
-
-	/**
-	 * The model and provider the given override effectively uses.
-	 *
-	 * <p>
-	 * Both fields fall back to the defaults independently, with one tie: an override that names no
-	 * model of its own inherits the default provider along with the default model, since a provider
-	 * for a model the override does not mention would be meaningless.
-	 * </p>
-	 *
-	 * @param override
-	 *        The agent's override, or {@code null} for an agent that has none.
-	 * @param defaultModel
-	 *        The configured default model, or {@code null}.
-	 * @param defaultProvider
-	 *        The configured default provider, or {@code null}.
-	 */
-	static ModelRef modelRefOf(AgentOverride override, String defaultModel, String defaultProvider) {
-		if (override == null) {
-			return new ModelRef(blankToNull(defaultModel), blankToNull(defaultProvider));
-		}
-		String model = blankToNull(override.getModel());
-		String provider = blankToNull(override.getProvider());
-		if (model == null) {
-			return new ModelRef(blankToNull(defaultModel), provider != null ? provider : blankToNull(defaultProvider));
-		}
-		return new ModelRef(model, provider);
-	}
-
-	private static String blankToNull(String value) {
-		return value == null || value.isBlank() ? null : value;
+	private static ModelRef resolved(LLMProviderService providers, ModelRef ref) {
+		ModelRef target = providers == null ? null : providers.tryResolve(ref);
+		return target == null ? ref : target;
 	}
 
 	/**

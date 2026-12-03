@@ -28,7 +28,10 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.RequestAuthentication;
@@ -78,7 +81,7 @@ public class GiteaIssueTool {
 	/**
 	 * Configuration options for {@link GiteaIssueTool}.
 	 */
-	public interface Config extends PolymorphicConfiguration<GiteaIssueTool> {
+	public interface Config extends PolymorphicConfiguration<GiteaIssueTool>, ClientTLSConfig {
 
 		/** Configuration property name for {@link #getCredentials()}. */
 		String CREDENTIALS = "credentials";
@@ -117,11 +120,9 @@ public class GiteaIssueTool {
 
 	private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(30);
 
-	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-		.connectTimeout(HTTP_TIMEOUT)
-		.build();
-
 	private final CredentialProvider _credentials;
+
+	private final HttpClient _httpClient;
 
 	/**
 	 * Creates a {@link GiteaIssueTool} authenticated with the access token in the secret
@@ -136,7 +137,7 @@ public class GiteaIssueTool {
 	 * Creates a {@link GiteaIssueTool} from configuration.
 	 *
 	 * @param context
-	 *        The context for instantiating the credentials.
+	 *        The context for instantiating the credentials and the client TLS.
 	 * @param config
 	 *        The configuration.
 	 */
@@ -147,6 +148,8 @@ public class GiteaIssueTool {
 			credentials = defaultCredentials();
 		}
 		_credentials = context.getInstance(credentials);
+		ClientTLS tls = context.getInstance(config.getTls());
+		_httpClient = HttpClients.newBuilder(tls).connectTimeout(HTTP_TIMEOUT).build();
 	}
 
 	/**
@@ -292,7 +295,7 @@ public class GiteaIssueTool {
 		_credentials.authenticate(RequestAuthentication.of(authenticated));
 		HttpRequest httpRequest = authenticated.build();
 		// Stopping the run ends the wait for the server.
-		return RunCancellationBinding.whileBlocked(() -> HTTP_CLIENT.send(httpRequest, BodyHandlers.ofString()));
+		return RunCancellationBinding.whileBlocked(() -> _httpClient.send(httpRequest, BodyHandlers.ofString()));
 	}
 
 	/**

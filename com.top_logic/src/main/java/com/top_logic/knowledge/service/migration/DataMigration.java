@@ -17,7 +17,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import com.top_logic.basic.Log;
 import com.top_logic.basic.config.ConfigurationException;
@@ -25,6 +24,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.db.model.DBSchema;
 import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
@@ -274,9 +274,7 @@ public class DataMigration {
 	 */
 	public static void processProcessors(MigrationContext context, Log log, PooledConnection connection,
 			List<? extends PolymorphicConfiguration<? extends MigrationProcessor>> processorConfigs) {
-		List<? extends MigrationProcessor> processors = processorConfigs.stream()
-			.map(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY::getInstance)
-			.collect(Collectors.toList());
+		List<? extends MigrationProcessor> processors = TypedConfigUtil.createInstanceList(processorConfigs);
 
 		for (MigrationProcessor processor : processors) {
 			try {

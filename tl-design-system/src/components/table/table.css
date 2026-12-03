@@ -73,6 +73,23 @@
   gap: var(--tl-space-2xs);
 }
 
+/* Ein benannter Filter, als Chip der Leiste und als Eintrag des Menüs „+ n weitere“: so breit wie sein Name, höchstens
+   size-filter-preset-max. Ein längerer Name endet mit Ellipse (tl-chip__label, tl-menu__label); das Entfernen liegt
+   außerhalb des Labels und bleibt sichtbar. Ohne Prozentwert: die Breite, die das TSX misst, um die Leiste zu füllen,
+   ist schon die begrenzte. Im Menü steht die Grenze an der Zeile aus Eintrag und Entfernen-Knopf (oder am Eintrag ohne
+   Entfernen). Umschalter und Eintrag geben nach, der Entfernen-Knopf (tl-chip__remove, im Menü ein tl-button) nicht. */
+.tl-table__preset {
+  max-width: var(--tl-size-filter-preset-max);
+}
+
+.tl-table__preset > .tl-menu__item {
+  min-width: 0;
+}
+
+.tl-table__preset > .tl-button {
+  flex-shrink: 0;
+}
+
 /* Suche und Speichern stehen am rechten Ende, gleich wie viele Filter davor stehen. */
 .tl-table__search {
   flex: 0 1 auto;
@@ -217,6 +234,10 @@
 }
 .tl-table__sort[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten trägt die sortierbare Beschriftung eine unsichtbare Trefffläche von size-touch-target um
+   ihre Mitte (WCAG 2.5.5, Ticket 30630); die Kopfzelle schneidet sie an ihrem Rand, der Griff der Breite liegt darüber. */
+/* @tl-touch-target: .tl-table__sort */
+
 /* Unter dem Zeiger zeigt die ganze Kopfzelle ihre Fläche, nicht nur der Sortierknopf (Review !2014): die Fläche reicht
    bis an den Griff der Breite und zeigt so, wo die Spalte endet und wo man zieht. Nur Kopfzellen, die etwas tun —
    sortieren oder in der Breite ziehen; die Auswahl- und die Befehlsspalte tragen keinen der beiden. Der Kopf liegt auf
@@ -341,6 +362,12 @@
   background: transparent;
 }
 
+/* Auf reinen Finger-Geräten wächst die Trefffläche der Spaltenwahl nicht zu ihrem Anfang (Review !2588): dort liegt der
+   Kopf mit dem Griff der Breite der Spalte, die unter ihr endet. Oben und unten bleibt sie in der Kopfzeile (size-bar).
+   Im Streifen der Engine ist der Knopf sein einziges Kind; der Marker trifft ihn dort und im Specimen, wo der Knopf
+   selbst tl-table__columns trägt. */
+/* @tl-touch-target: :is(.tl-button.tl-table__columns, .tl-table__columns > .tl-button) within calc((var(--tl-size-bar) - 100%) / 2) none calc((var(--tl-size-bar) - 100%) / 2) 0 */
+
 /* Laufen Spalten unter der Spaltenwahl weiter (Kopf data-tl-state~="covered": breiter als sein Fenster und
    nicht ganz nach rechts gescrollt), blenden die Überschriften vor ihr aus: die dort abgeschnittene
    Überschrift — ihr Trichter zumal — liest sich als hinausgescrollt, nicht als Bruchstück, das der Knopf
@@ -367,6 +394,15 @@
   z-index: var(--tl-layer-raised);
   width: var(--tl-space-xs);
   cursor: col-resize;
+}
+
+/* Auf reinen Finger-Geräten ist der Griff size-touch-target-min breit (WCAG 2.5.8, Ticket 30630), über die volle Höhe
+   der Kopfzelle an ihrem Ende; die Linie bleibt auf der Spaltengrenze. Nicht size-touch-target: die Kopfzelle schneidet,
+   was über die Spaltengrenze ragt, und ein breiterer Griff nähme der sortierbaren Beschriftung ihre Fläche. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__resize {
+    width: var(--tl-size-touch-target-min);
+  }
 }
 
 .tl-table__freeze {

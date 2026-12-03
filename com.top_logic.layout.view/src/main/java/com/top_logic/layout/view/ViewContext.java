@@ -47,8 +47,11 @@ public interface ViewContext extends ReactContext {
 	 * The personalization key for the current position in the view tree.
 	 *
 	 * <p>
-	 * Auto-derived from the tree path (e.g. "view.sidebar", "view.split-panel"). UIElements may
-	 * override this with an explicit personalization key from configuration.
+	 * Auto-derived from the tree path: a container extends it via {@link #childContext(String)} by
+	 * one segment per child - the id of the child, or its index for an anonymous one - so that
+	 * stateful elements in different children have keys of their own (e.g.
+	 * "view.sidebar-item.events.split-panel"). UIElements may override this with an explicit
+	 * personalization key from configuration.
 	 * </p>
 	 */
 	String getPersonalizationKey();

@@ -22,7 +22,7 @@ The browser component reaches the server only through the chat controls of its w
 
 2. **Sending** is a set of React commands of the chat controls (`ChatControl`) as well, so it travels the window's FIFO command channel like every other command:
    - **`send`** (`ChatControl.CMD_SEND`): arguments `text`, `sessionId`, `title`, and the turn settings `agent`, `model`, `mcpOverride`, `mcpServers`, `effort`, `approvalMode` (`ARG_*`). It checks that the account may write the chat (see "Access to a chat" below), switches the conversation's tracker to it, applies the approval mode the switch shows (`ApprovalChoice.applyToChat`, `ApprovalChoice.save`), asks `SendRefusal` (or, for a chat a `ConversationBackend` answers, what the backend supports) and starts the run (`ChatProcessor.sendMessage`). The answer is `status` - one of `processing`, `busy`, `forbidden` (the policy or the backend refuses, or the account may read the chat but not write it; `reason` is the sentence the composer shows), `rejected` (no room for the run right now, `reason`), `notFound` (a chat the account may not read answered exactly like one that does not exist, an agent no agent is called), `error` (`STATUS_*`) - and for a message that went `sessionId` and `features` (`ConversationFeaturesDto`). The browser shows `forbidden` as a sticky notice, `rejected` as one that goes by itself (`ForbiddenError` / `RefusedError` in `api.ts`), `busy` as the busy hint, everything else as "could not be sent".
-   - **A send without `sessionId` creates its chat**, titled `title` (the browser's `autoTitle` of the message), with the approval mode the switch shows and about the object the page offers as its `subject` (`ChatViewBinding.subject()`, see "`subject`" below), and answers with its id: one command where a create and an open used to be two. A chat the send created and could not send into is deleted again in the same command (as `ChatStart` does), so a refused first message leaves no empty row in the list.
+   - **A send without `sessionId` creates its chat**, titled `title` (the browser's `autoTitle` of the message), with the approval mode the switch shows and about the object the page offers as its `subject` (`ChatViewBinding.subject()`, see "`subject`" below), and answers with its id: one command where a create and an open used to be two. What refuses a first message without its chat - the agent policy or the backend's features, the room for the run - is asked before the chat is created (`ChatControl.firstSendRefusal`); a chat the send created and could not send into afterwards is deleted again in the same command (as `ChatStart` does), so a refused first message leaves no empty row in the list. A chat whose subject the send created (`subject-factory`, see "`subject`" below) is kept instead, and the answer names it.
    - **What the page states about the situation** (`<chat-conversation><context>` and `<selection/>`) is evaluated on the server when the message is sent: the displayed conversation offers its facts to its chat (`ChatViewBinding.offerFacts`), and `send` and `regenerate` read them there (`ChatViewBinding.facts()`). The browser carries none of it; the harness renders the stable facts into the run's system prompt and the message text stays untouched.
    - **`editSend`** (`CMD_EDIT_SEND`, plus `fromTurn`): drops the turn and everything after it and sends the edited message, in **one** command, so no other command of the window can come between the two. The busy check, the backend's `editMessages`, the send's refusal checks and the installation's room are all asked before anything is dropped, so a refused edit removes nothing; the browser puts the transcript back as it was. Answered like `send`, plus `removedTurns`. An edited message carries no files.
    - **`regenerate`** (`CMD_REGENERATE`): busy check, refusal (`SendRefusal` / the backend's `regenerate`), `ChatProcessor.noRoomReason`, then the last turn is dropped and its message sent again; answered with `status`, `reason`, `removedTurns` and the message sent again as `text`, which the browser puts back as the user bubble.
@@ -213,7 +213,7 @@ no wait was dropped ("no run of this account is waiting for it") while the run w
 ### Key Classes
 
 - **`ChatProcessor`** – Static utility: orchestrator execution, state sync, and the two pre-checks a send passes before anything is written down (pool room, per-account run cap)
-- **`ConversationBackend`** (`…chat.backend`) – What answers a conversation instead of the framework's agent (an external process); chosen per run by the `ConversationBackendResolver`s of `ConversationBackendService` (none configured here). `ChatProcessor.executeOrchestrator` is the run frame both share, `runInternal` the framework agent's part, `BackendRun` the backend's (recording through `RunRecording`, events only on the worker thread). Its `BackendFeatures` reach the browser as `features` of a chat's transcript (`ChatTranscripts.sessionDetail`) and of the answer to `send`, where `ui/src/features.ts` gates the controls; `ChatControl` refuses an unsupported regenerate, edit or attachment and skips the agent policy for such a chat. See the developer article `ai/chat-ui`
+- **`ConversationBackend`** (`…chat.backend`) – What answers a conversation instead of the framework's agent (an external process); chosen per run from the conversation's subject by the `ConversationBackendResolver`s of `ConversationBackendService` (`backendFor(TLObject subject)`; none configured here, a session without subject is always the framework's agent's). What a conversation about a subject of a type offers is answered per type (`featuresFor(TLStructuredType)`), so an empty chat knows it before the first message: `ChatConversationControl` writes it as state `subjectFeatures` for the type of the object in its `subject` channel, and `chat-store` gives it to every new conversation. `ChatProcessor.executeOrchestrator` is the run frame both share, `runInternal` the framework agent's part, `BackendRun` the backend's (recording through `RunRecording`, events only on the worker thread). Its `BackendFeatures` reach the browser as `features` of a chat's transcript (`ChatTranscripts.sessionDetail`) and of the answer to `send`, where `ui/src/features.ts` gates the controls; `ChatControl` refuses an unsupported regenerate, edit or attachment and skips the agent policy for such a chat. See the developer article `ai/chat-ui`
 - **`ChatRunExecutor`** – The pool the chat's agent runs execute on. Unbounded unless `<capacity>` on `AgentRuntimeService` (tl-ai-core) names a `chat-workers` ceiling, next to the per-account cap; with a ceiling a send that finds every worker busy waits, and it is refused only where `chat-queue` bounds the waiting room. See the developer article `ai/limits-and-caching` (run limits)
 - **`TaskProgressTracker`** – One window's chat: its processing states, and accessors that read and write the `ChatState` of the chat the window shows
 - **`ChatEventHandler`** – The contract a chat UI implements to observe a run: the `AgentEvent` stream plus the
@@ -241,7 +241,7 @@ no wait was dropped ("no run of this account is waiting for it") while the run w
 - **`ChatWindowService`** – Connects agent runs to the browser windows the chat is displayed in. It installs the `RunWindow` of tl-ai-core over the engine's `ReactWindowReplay.inWindow(subSession, action)`; it offers `inWindow` / `hasWindow`, through which a tool writes into the window of its run and tells "this run is headless" from "this page allows nothing" (a write waits at most `write-timeout-millis`, 5 s, for a browser command in progress and answers `BUSY` otherwise); and on `AgentExecutionStore.ChangeListener.onSessionDeleted` it drops the deleted chat out of every live window of its owner (`ReactWindowRegistry.windowSubSessions()`, filtered by the sub-session's person). Following commits is not its job: the engine's `WindowModelEventService` delivers commits of other threads, such as an agent run's, to every browser window whose model listeners they affect.
 - **`ChatPresentTool`** – The `present` tool of a chat page (`com.top_logic.ai.chat.tools`), over the base `PresentTool` in tl-ai-core: the agent shows objects - found by a TL-Script query or named by id - as a table, a chart or a form on a channel of the page it is on. Registered from this module's own configuration, so every application that depends on `tl-chat` has the tool; **which** channel it may write is the page's decision (`<chat-conversation present="…">`, deny by default), and a run whose page displays no such channel is not offered the tool at all (#649). See "the agent writes a channel" below.
 - **`PresentationPane` / `PresentationPaneElement` / `PresentationPaneControl`** – `<presentation-pane input="…">` (client `TLPresentationPane`, `ui/src/presentation-pane.tsx`): renders what stands on that channel for any type, and keeps the history "back" walks. See "the presentation pane" below.
-- **`ChatScope` / `ChatScopeElement`** – The `<chat>` container and the ambient value it puts into the child `ViewContext`. An element's conversation is its own `chat-id`, else the enclosing `<chat>`, else `default`.
+- **`ChatScope` / `ChatScopeElement`** – The `<chat>` scope around exactly one element, and the ambient value it puts into that element's `ViewContext`. An element's conversation is its own `chat-id`, else the enclosing `<chat>`, else `default`.
 - **`ChatJoinLog`** – Per render, which element joined which chat id; logged when the interaction ends, with a WARN for an element that joined nobody while another id has several.
 
 ## Thread Safety
@@ -479,8 +479,8 @@ neighbouring row's trigger (previous, else next, else the list), not to `<body>`
 
 #### A list in a narrow host (#548)
 
-A `<data-list>` stands in a row beside columns that do not give way - in a `<chat direction="row">`
-the conversation with its 20 rem floor (#511) and the rail's strip, plus the stack's gaps. Below the
+A `<data-list>` stands in a row beside columns that do not give way - beside the conversation with
+its 20 rem floor (#511) and the rail's strip. Below the
 width they need together (688 px in the demo) the row overflowed into the engine's scrolling
 `.tlSidebar__content`: the composer started off-screen and the chat scrolled in two dimensions.
 
@@ -489,11 +489,14 @@ section (`header="false"`, the list's own title is the head; `width="264"`, `dra
 `dismiss-on="chatSession"`, so that a picked chat closes the drawer).
 The rail collapses the list to its strip, and below 44 rem of the area it stands in it keeps only the
 strip and opens the list as the rail's modal drawer over the conversation - see the side-rail section
-of `view-layer/layout`. Whether the rail is open is remembered per user.
+of `view-layer/layout`. Whether the rail is open is remembered per user. In the shipped views the
+rails stand in panes of a `<split-panel>`: a rail that is a strip - closed, or in drawer mode -
+shrinks its pane to the strip, and the conversation's pane takes the room.
 
 - The conversation's floor gives way by `--chat-conversation-floor-reserve` (two strips and two
   gaps, 10 rem) while a side rail beside it is a strip - closed, or in drawer mode - so a 320 px
-  window reflows instead of scrolling. Beside a rail that is a column the #511 floor holds unchanged.
+  window reflows instead of scrolling. "Beside it" is a sibling of the conversation's ancestor, or
+  a rail in another pane of the split panel the conversation stands in (`styles.css`). Beside a rail that is a column the #511 floor holds unchanged.
 
 The chat's 44 rem is the demo row: list 16.5 + floor 20 + rail strip 3.5 + two gaps 3 = 43 rem.
 It is an attribute rather than a constant because only the view knows what else stands in the row;
@@ -888,18 +891,34 @@ coupling on the page the least visible thing about it: a typo in one attribute o
 conversation and nothing in the product says so.
 
 ```xml
-<chat chat-id="chat" direction="row">
-    <data-list selection="chatSession" …/>          <!-- joins by channel, not by chat-id -->
-    <panel fill="true"><chat-conversation input="chatSession"/></panel>
-    <side-rail open-channel="railOpen" badge-channel="railBadge">…</side-rail>
+<chat chat-id="chat">
+    <split-panel id="chatSplit" orientation="horizontal" resizable="true">
+        <panes>
+            <pane id="chatListPane" size="264" unit="px">
+                <side-rail id="chatList" drawer-below="44" width="264">
+                    <section name="chats" header="false" dismiss-on="chatSession" …>
+                        <data-list selection="chatSession" …/>  <!-- joins by channel, not by chat-id -->
+                    </section>
+                </side-rail>
+            </pane>
+            <pane id="conversationPane" size="100" unit="%">
+                <panel fill="true"><chat-conversation input="chatSession"/></panel>
+            </pane>
+            <pane id="railPane" size="300" unit="px">
+                <side-rail id="rail" side="right" open-channel="railOpen" badge-channel="railBadge">…</side-rail>
+            </pane>
+        </panes>
+    </split-panel>
 </chat>
 ```
 
-`<chat>` is a `<stack>` that carries an id: same `direction`, `gap` and `align`, no chrome of its
-own, and any element may sit inside it. **Put it where the stack was** rather than adding a level
-that does nothing. Like every stack it takes part in the view layer's fill contract as a container
-(`useFillHost`): a `<panel fill="true">` inside makes the `<chat>` fill its own container, however
-deep it is nested.
+`<chat>` is a scope and nothing else: it holds **exactly one** element and returns that element's
+control unchanged, created in the scoped context - no control, no DOM node, no layout options. A
+`<chat>` with several children is a configuration error that names a layout element to put them in.
+The layout is the layout element's: the shipped views use a `<split-panel>`, whose widths the user
+drags and which remembers them per user; a `<stack>` does where nothing is to be dragged. Because
+the `<chat>` has no element of its own, the fill contract (`useFillHost`) passes through it: a
+`<panel fill="true">` inside fills as if the `<chat>` were not there.
 
 That panel is there for the height alone and carries no title. Its header, which the engine draws
 anyway (padding, a tinted band and a border line), is hidden by a rule in `styles.css` for as long
@@ -912,7 +931,7 @@ or a command keeps its header.
 ```xml
 <chat-dock chat-id="assistant" icon="css:bi bi-stars">
     <label><en>Assistant</en><de>Assistent</de></label>
-    <chat chat-id="assistant" direction="row">…</chat>
+    <chat chat-id="assistant"><split-panel …>…</split-panel></chat>
 </chat-dock>
 ```
 
@@ -968,7 +987,7 @@ what writes it:
 | | |
 |--|--|
 | When | Once, by the command that brings the conversation into being - the first `send`, which creates the chat before its message goes. The element offers its channel to its chat (`ChatViewBinding.offerSubject`) while it is displayed, and the send reads it there (`ChatViewBinding.subject()`), so the subject stands before the first run asks the `ConversationBackendResolver`s. A conversation started on the server - `chatStart(chatId, subject, text)`, `ChatStart` - is created with its subject the same way. |
-| Never | On the way in. Which conversation is shown stays `input`'s business, and which ones the user may pick stays the `<data-list>`'s. A conversation opened beside another object is not moved there, and one started while the channel was empty is not given a subject later - `AgentExecutionStore.setSubject` refuses a session that already has one, and no path backfills the rest. |
+| Never | On the way in. Which conversation is shown stays `input`'s business, and which ones the user may pick stays the `<data-list>`'s. A conversation opened beside another object is not moved there, and one started while the channel was empty is not given a subject later (other than the one a `subject-factory` creates with its first message, below) - `AgentExecutionStore.setSubject` refuses a session that already has one, and no path backfills the rest. |
 | What counts | One model object, or a one-row selection. Several objects name no single subject, and nothing on the channel means the page was showing nothing; both stamp nothing (`ChatViewBinding.singleObject`). |
 | Scoping the list | The `<data-list>`'s own `rows`, by navigating back - which is the point of a reference rather than a remembered id (see below). `referers` is not a security boundary, so the owner filter stays. |
 | A deleted subject | Clears the reference (the default deletion policy): the conversation outlives the object it was about, and it drops out of that object's list. **But navigating back from the deleted object itself throws** - `TLObject.tReferers`, which TL-Script's `referers` calls, refuses a lookup from a deleted object, and TL-Script has no "is this still there" to guard with. So the expression below answers while the channel is empty and while it holds a live object, and fails in the window where it still holds one that was deleted meanwhile. That window is not this feature's: a `<form>` or a `<table>` over the same channel is in the same position, and a page that must survive it asks the sessions (`all(...).filter(s -> $s.get(...) == $x)`) instead of the object. `TestSessionSubject` pins both halves. |
@@ -979,6 +998,28 @@ what writes it:
         .filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == currentUser())
         .sort((s -> $s.get(`tl.ai.execution:AgentSession#lastUpdated`)).comparator().desc()))</rows>
 ```
+
+**A subject that comes into being with the first message** - `subject-factory` and `subject-type`
+(`ChatConversationElement.Config`; `ChatSubjectFactory`, offered to the chat by
+`ChatViewBinding.offerSubjectFactory` while the element is displayed):
+
+```xml
+<chat-conversation input="chatSession" subject="task"
+    subject-type="my.module:Task"
+    subject-factory="text -> attachments -> {
+        task = new(`my.module:Task`);
+        $task.set(`my.module:Task#name`, $text);
+        $task;
+    }"/>
+```
+
+| | |
+|--|--|
+| When | Only in the `send` that creates a conversation, and only while `subject` holds no object (an object there wins). The function gets the text and the files of the message as a list of `BinaryData` and returns the subject - the created object as its last expression, since `set` returns nothing. `subject-type` is required with it (`ChatConversationElement.missingSubjectType`). |
+| Before it | Everything decidable without a session (`ChatControl.firstSendRefusal`), on the features of `subject-type` (`ConversationBackendService.backendFeaturesFor`): a resolver answers the type - the files are checked against its features; none does - the agent policy (`SendRefusal.forRun`). Then the room for the run. A refusal creates nothing. |
+| It | Its own transaction, as the signed-in account (the model-based security decides what it may create). A `TopLogicException` refuses the message with its text (`forbidden`); `null` or an object of another type refuses it with `ERROR_SUBJECT_NOT_OF_TYPE__TYPE`. Rolled back either way; the text stays in the composer. |
+| After it | The session is created about the object, `subject` shows it (`ChatSubjectFactory.show`). Should the session not come into being, the object is deleted again (`discard`). A send that fails afterwards keeps the session: the answer names it (`sessionId` beside a status other than `processing`), the files move to its draft (`ChatAttachments.moveTo`), and `chat-store` opens it with the text in the composer (`openKeptChat`). |
+| Empty chat | `subjectFeatures` are those of `subject-type` while `subject` is empty. |
 
 The shipped page `tl-chat/albert.view.xml` configures both halves: the conversation stamps what it
 creates with the object the presentation pane is showing, and the session list on the left offers that
@@ -1416,6 +1457,7 @@ browser, clicking one costs no round trip.
 | `<label>` | Mandatory. What the card says, in the user's own language - the short form of the question. One line, elided where it does not fit; the whole sentence is the button's tooltip. |
 | `icon` | A `ThemeImage`, named the way a `<side-rail>` section names its icon. A card without one shows its label alone. |
 | `<value>` | Mandatory. TL-Script producing the text the click puts into the composer. |
+| `<access-control>` | The operation the user needs for the card to be offered - the same `<access-control>` (`WithAccessControl`, `UnitAccess`, `AccessChecks`) a `<nav-item>` or a tile declares. A card about invoices that only accounting may read carries `<access-control operation="ShowInvoices"/>`, so nobody else is offered a question whose answer is "no access". Without `object` the operation is checked on the security root; with `object` (and its own `inputs`, `type`) on the object it computes, and the card follows those channels. Decided for the acting user whenever the cards are computed (setup, an input change, attach); the checks are built once per loaded view and shared, nothing per user is kept in them. A card is left out while the operation is refused or there is no object; it has no placeholder, so `denied="placeholder"` is a configuration error. |
 
 **Where they stand, and when.** Between the greeting and the composer - under "Womit kann ich
 helfen?", over the field - which is the position the former classic chat gave its own example prompts and
@@ -1440,7 +1482,7 @@ into yet.
 A card whose expression throws is pushed with an empty text and the browser leaves it out, with a
 WARN - the same trade a `<fact>` makes. One card fewer, not a broken page.
 
-`TestChatPromptsConfig` holds the configuration shape; `readPromptCards` / `promptCardsVisible` in
+`TestChatPromptsConfig` holds the configuration shape, `TestChatPromptAccess` which cards a user is offered; `readPromptCards` / `promptCardsVisible` in
 `chat-conversation.test.ts` hold what the browser does with it.
 
 Coupling to know: elements share one conversation only when they agree on a chat id - which is what
@@ -1545,7 +1587,7 @@ a mounting point, nothing more: the dock is `position: fixed`, so it takes no ro
 
 | Surface | Kind | |
 |--|--|--|
-| *(content)* | nested elements | Normally one `<chat>`. The dock body ends the view layer's fill chain (a `FillBarrier`) and its stylesheet stretches a `<chat>`, a `<stack>` or a `<panel>` over the panel, so the conversation's `<panel fill="true">` takes the panel's height and scrolls inside it. Several children are combined into one stack (`ContentControls`), which is stretched alike; the filling ones among them share the height the others leave. |
+| *(content)* | nested elements | Normally one `<chat>`. The dock body ends the view layer's fill chain (a `FillBarrier`) and its stylesheet stretches a `<split-panel>` (the content of a `<chat>`), a `<stack>` or a `<panel>` over the panel, so the conversation's `<panel fill="true">` takes the panel's height and scrolls inside it. Several children are combined into one stack (`ContentControls`), which is stretched alike; the filling ones among them share the height the others leave. |
 | `chat-id` | String, `@Nullable` | **Repeated**, not inherited - see above. Needed so the launcher can read `busy` from the browser store and so the dock can stand down for a page that shows its conversation. |
 | `icon` | ThemeImage | The launcher's glyph, default `css:bi bi-chat-dots`. An open dock shows a close cross instead. |
 | `<label>` | ResKey | The launcher's tooltip and accessible name; empty falls back to the chat's own wording. |

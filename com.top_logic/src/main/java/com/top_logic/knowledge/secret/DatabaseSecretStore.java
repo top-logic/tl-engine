@@ -27,6 +27,7 @@ import com.top_logic.basic.credential.WritableSecretStore;
 import com.top_logic.basic.encryption.AuthenticatedEncryption;
 import com.top_logic.basic.encryption.InvalidCipherTextException;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -174,11 +175,14 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 		if (!holdsSecrets() || isKeySecret(key)) {
 			return null;
 		}
-		DataObject row = PersistencyLayer.getKnowledgeBase().getObjectByAttribute(TABLE, NAME_ATTR, key);
-		if (row == null) {
+		String cipherText = ThreadContext.inContextOrSystem(DatabaseSecretStore.class, () -> {
+			DataObject row = PersistencyLayer.getKnowledgeBase().getObjectByAttribute(TABLE, NAME_ATTR, key);
+			return row == null ? null : (String) row.getAttributeValue(CIPHER_TEXT_ATTR);
+		});
+		if (cipherText == null) {
 			return null;
 		}
-		return decrypt(key, (String) row.getAttributeValue(CIPHER_TEXT_ATTR));
+		return decrypt(key, cipherText);
 	}
 
 	@Override
@@ -197,6 +201,10 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 		}
 		String cipherText = encrypt(key, secret);
 
+		ThreadContext.inContextOrSystem(DatabaseSecretStore.class, () -> writeCipherText(key, cipherText));
+	}
+
+	private static void writeCipherText(String key, String cipherText) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		Transaction tx = kb.beginTransaction(I18NConstants.STORED_SECRET__NAME.fill(key));
 		try {
@@ -217,6 +225,10 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 	@Override
 	public boolean remove(String name) {
 		String key = key(name);
+		return ThreadContext.inContextOrSystem(DatabaseSecretStore.class, () -> deleteRow(key));
+	}
+
+	private static boolean deleteRow(String key) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		Transaction tx = kb.beginTransaction(I18NConstants.REMOVED_SECRET__NAME.fill(key));
 		try {

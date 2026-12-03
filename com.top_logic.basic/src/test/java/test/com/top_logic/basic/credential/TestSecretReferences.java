@@ -15,16 +15,20 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 
+import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -32,9 +36,12 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.BasicCredentials;
+import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.FileSecretSource;
+import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -97,6 +104,12 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		@EntryTag("entry")
 		Map<String, Entry> getByName();
 
+		@Name("credentials")
+		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
+
+		@Name("providers")
+		List<PolymorphicConfiguration<? extends CredentialProvider>> getProviders();
+
 	}
 
 	public interface Nested extends ConfigurationItem {
@@ -112,6 +125,61 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		@Name("secret")
 		@Format(SecretSourceFormat.class)
 		PolymorphicConfiguration<? extends SecretSource> getSecret();
+
+	}
+
+	/**
+	 * {@link CredentialProvider} that is also a {@link SecretSource}, issuing its secret from a
+	 * nested secret like a token provider, and counting the requests for its secret.
+	 */
+	public static class IssuingProvider extends AbstractConfiguredInstance<IssuingProvider.Config>
+			implements CredentialProvider, SecretSource {
+
+		static final AtomicInteger REQUESTS = new AtomicInteger();
+
+		public interface Config extends PolymorphicConfiguration<IssuingProvider> {
+
+			@Name("client-secret")
+			@Format(SecretSourceFormat.class)
+			PolymorphicConfiguration<? extends SecretSource> getClientSecret();
+
+		}
+
+		public IssuingProvider(InstantiationContext context, Config config) {
+			super(context, config);
+		}
+
+		@Override
+		public String getSecret() {
+			REQUESTS.incrementAndGet();
+			return "issued-token";
+		}
+
+		@Override
+		public String lookup() {
+			REQUESTS.incrementAndGet();
+			return null;
+		}
+
+		@Override
+		public void authenticate(RequestAuthentication request) {
+			request.setHeader(AUTHORIZATION, getSecret());
+		}
+
+		@Override
+		public void invalidate() {
+			// No cache.
+		}
+
+		@Override
+		public boolean isAvailable() {
+			return true;
+		}
+
+		@Override
+		public ResKey reference() {
+			return null;
+		}
 
 	}
 
@@ -220,6 +288,32 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		SecretReference filePresent = byPath.get("by-name[present]" + SEP + "secret");
 		assertEquals(Status.AVAILABLE, filePresent.getStatus());
 
+		assertNoSecret(references);
+	}
+
+	public void testIssuingProviderNotListed() throws Exception {
+		IssuingProvider.REQUESTS.set(0);
+		Config config = read("<config>"
+			+ "<credentials class='" + IssuingProvider.class.getName() + "' client-secret='unencrypted:"
+			+ LITERAL_VALUE + "'/>"
+			+ "<providers>"
+			+ "<provider class='" + BasicCredentials.class.getName() + "' user='x-access-token'>"
+			+ "<password class='" + IssuingProvider.class.getName() + "' client-secret='unencrypted:"
+			+ LITERAL_VALUE + "'/>"
+			+ "</provider>"
+			+ "</providers>"
+			+ "</config>");
+
+		List<SecretReference> references = SecretReferences.of(null, config);
+
+		Map<String, SecretReference> byPath = byPath(references);
+		assertEquals(Set.of("credentials" + SEP + "client-secret",
+			"providers[0]" + SEP + "password" + SEP + "client-secret"), byPath.keySet());
+		for (SecretReference reference : references) {
+			assertEquals(LiteralSecretSource.class, reference.getKind());
+			assertEquals(Status.AVAILABLE, reference.getStatus());
+		}
+		assertEquals("The issued secret must not be requested.", 0, IssuingProvider.REQUESTS.get());
 		assertNoSecret(references);
 	}
 

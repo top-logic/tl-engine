@@ -36,8 +36,10 @@ import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.security.AccessParentFunction;
 import com.top_logic.model.security.AnyOfRelation;
 import com.top_logic.model.security.ContainerRelation;
+import com.top_logic.model.security.DiscoverDelegation;
 import com.top_logic.model.security.RefererRelation;
 import com.top_logic.model.security.RestrictedRelation;
+import com.top_logic.model.security.SelfRelation;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -55,11 +57,11 @@ public class TestRestrictedDelegationTexts extends TestCase {
 		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.READ));
 
 	private static final AnyOfRelation ANY_OF = new AnyOfRelation(List.of(ContainerRelation.ANY,
-		new RestrictedRelation(ContainerRelation.DEFAULT, Set.of(SimpleBoundCommandGroup.READ))));
+		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.READ))));
 
 	private static final AnyOfRelation RESTRICTED_ANY_OF = new AnyOfRelation(List.of(
 		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.WRITE)),
-		new RestrictedRelation(ContainerRelation.DEFAULT, Set.of(SimpleBoundCommandGroup.READ))));
+		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.READ))));
 
 	public void testGrantsOfRestrictedType() {
 		ResKey restricted = SecurityGrantFunctions.delegation(RESTRICTED);
@@ -70,6 +72,34 @@ public class TestRestrictedDelegationTexts extends TestCase {
 		ResKey unrestricted = SecurityGrantFunctions.delegation(ContainerRelation.ANY);
 		assertEquals("A type delegating everything keeps its text.", I18NConstants.GRANTS_DELEGATED__PARENT.getKey(),
 			unrestricted.plain().getKey());
+	}
+
+	/**
+	 * A restricted access parent leaving Discover to the delegated operations is told so, while an
+	 * {@link AnyOfRelation} with another candidate still delegating Discover keeps its text.
+	 */
+	public void testTextsOfImpliedDiscover() {
+		AccessParentFunction implied = new RestrictedRelation(ContainerRelation.ANY,
+			Set.of(SimpleBoundCommandGroup.READ), DiscoverDelegation.IMPLIED);
+		assertEquals(I18NConstants.GRANTS_DELEGATED_RESTRICTED_DISCOVER_IMPLIED__PARENT_OPERATIONS.getKey(),
+			SecurityGrantFunctions.delegation(implied).plain().getKey());
+		assertEquals(I18NConstants.EFFECTIVE_ACCESS_DELEGATED_RESTRICTED_DISCOVER_IMPLIED__TYPE_OBJECT_OPERATIONS.getKey(),
+			EffectiveAccessFunctions.delegation("Entry", "Catalog", implied).plain().getKey());
+
+		AnyOfRelation allImplied = new AnyOfRelation(List.of(implied, new RestrictedRelation(ContainerRelation.ANY,
+			Set.of(SimpleBoundCommandGroup.WRITE), DiscoverDelegation.IMPLIED)));
+		assertEquals(I18NConstants.GRANTS_DELEGATED_RESTRICTED_ANY_OF_DISCOVER_IMPLIED__CANDIDATES_OPERATIONS.getKey(),
+			SecurityGrantFunctions.delegation(allImplied).plain().getKey());
+
+		AnyOfRelation mixed = new AnyOfRelation(List.of(implied,
+			new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.WRITE))));
+		assertEquals("Another candidate delegates Discover.",
+			I18NConstants.GRANTS_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS.getKey(),
+			SecurityGrantFunctions.delegation(mixed).plain().getKey());
+
+		Resources german = Resources.getInstance(Locale.GERMAN);
+		assertFalse("The label of the candidate tells that Discover is implied.",
+			german.getString(implied.getLabel()).equals(german.getString(RESTRICTED.getLabel())));
 	}
 
 	public void testEffectiveAccessOfRestrictedType() {
@@ -110,6 +140,50 @@ public class TestRestrictedDelegationTexts extends TestCase {
 		assertEquals("A type delegating everything keeps its text.",
 			I18NConstants.EFFECTIVE_ACCESS_DELEGATED__TYPE_OBJECT.getKey(),
 			EffectiveAccessFunctions.delegation("Entry", delegating, ContainerRelation.ANY, LABELS).plain().getKey());
+	}
+
+	/**
+	 * A type naming itself as candidate of its access parent is told as deciding together with its
+	 * access parents, naming the access parent object, not the object itself.
+	 */
+	public void testSelfCandidateTexts() {
+		AnyOfRelation withSelf = new AnyOfRelation(List.of(SelfRelation.INSTANCE,
+			new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.READ))));
+
+		assertEquals(I18NConstants.GRANTS_DELEGATED_WITH_SELF__CANDIDATES.getKey(),
+			SecurityGrantFunctions.delegation(withSelf).plain().getKey());
+
+		TLModule module = TLModelUtil.addModule(new TLModelImpl(), "test.explain");
+		TLClass object = TLModelUtil.addClass(module, "Session");
+		TLClass parentObject = TLModelUtil.addClass(module, "Document");
+		AccessExplanation explanation = explanation(object, object, List.of(
+			decision(SimpleBoundCommandGroup.READ, List.of(object, parentObject)),
+			decision(SimpleBoundCommandGroup.WRITE, List.of(object))));
+		ResKey text = EffectiveAccessFunctions.delegation("Session", explanation, withSelf, LABELS);
+		assertNotNull(text);
+		assertEquals(I18NConstants.EFFECTIVE_ACCESS_DELEGATED_WITH_SELF__TYPE_OBJECT.getKey(), text.plain().getKey());
+		assertEquals("The access parent object is named.", "Document", text.arguments()[1]);
+	}
+
+	/**
+	 * An operation mapped to another one on the access parents, decided by the object itself as
+	 * well, names the operation checked on the object and the one checked on its access parents.
+	 */
+	public void testReasonOfMappedOperationOnObjectItself() {
+		TLModule module = TLModelUtil.addModule(new TLModelImpl(), "test.explain");
+		TLClass object = TLModelUtil.addClass(module, "Session");
+		TLClass parentObject = TLModelUtil.addClass(module, "Document");
+		OperationDecision delete = new OperationDecision(SimpleBoundCommandGroup.DELETE, SimpleBoundCommandGroup.WRITE,
+			List.of(object, parentObject), false, Set.of(), Set.of(), Set.of(), true);
+		AccessExplanation explanation = explanation(object, object, List.of(delete));
+
+		String reason = EffectiveAccessFunctions.reason(explanation, delete, LABELS);
+		String expected = translate(
+			I18NConstants.EFFECTIVE_ACCESS_CHECKED_ON_ITSELF_AND_PARENTS__OPERATION_OBJECT_PARENT_OPERATION_PARENTS_REASON
+				.fill(translate(SecurityGrantFunctions.labelKey(SimpleBoundCommandGroup.DELETE)), "Session",
+					translate(SecurityGrantFunctions.labelKey(SimpleBoundCommandGroup.WRITE)), "Document",
+					translate(I18NConstants.EFFECTIVE_ACCESS_DENIED_RESTRICTED)));
+		assertEquals(expected, reason);
 	}
 
 	/**

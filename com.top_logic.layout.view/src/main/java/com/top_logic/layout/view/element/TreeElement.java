@@ -485,6 +485,7 @@ public class TreeElement implements UIElement {
 			TreeSelectionBinding selectionBinding = new TreeSelectionBinding(
 				TreeSelectionDisplay.of(treeControl, selectionModel), observableModel::getTreeModel,
 				TreeFunctions.nodeLocator(parentFunction), selectionChannel);
+			observableModel.addRebuildListener(selectionBinding::beforeRebuild);
 			observableModel.addStructureListener(selectionBinding::structureChanged);
 
 			// The channel and the selection outlive the control, so the binding is dropped with it.

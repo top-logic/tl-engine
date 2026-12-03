@@ -11,6 +11,7 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.EnumSet;
@@ -33,6 +34,7 @@ import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
+import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger.LogEntry;
@@ -67,10 +69,17 @@ import com.top_logic.oauth.server.model.TlOauthServerFactory;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.ai.core.access.AccessTokenAuthenticator;
+import com.top_logic.ai.core.access.AgentEndpointPermissions;
 import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
+import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
+import com.top_logic.layout.view.connection.ConnectionFunctions;
+import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -79,6 +88,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.nimbusds.oauth2.sdk.AuthorizationCode;
 import com.nimbusds.oauth2.sdk.AuthorizationCodeGrant;
 import com.nimbusds.oauth2.sdk.AuthorizationRequest;
+import com.nimbusds.oauth2.sdk.AuthorizationResponse;
 import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
@@ -127,14 +137,23 @@ import io.modelcontextprotocol.spec.McpSchema;
  */
 public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 
-	/** The permissions of a token for the agent endpoints. */
-	private static final List<String> AGENT_ENDPOINTS = List.of(AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION);
+	/**
+	 * The permissions of a token for the agent endpoints: the tool groups the roles of every persona
+	 * grant.
+	 */
+	private static final List<String> AGENT_ENDPOINTS = List.of(
+		AgentEndpointPermissions.permissionName(ToolGroups.MODEL_READ),
+		AgentEndpointPermissions.permissionName(ToolGroups.DATA_READ),
+		AgentEndpointPermissions.permissionName(ToolGroups.SCRIPT));
 
 	/**
 	 * A permission of another endpoint, contributed by the test configuration
 	 * <code>tl-ai-demo.test.config.xml</code>.
 	 */
 	private static final String OTHER_ENDPOINT_PERMISSION = "test-ui";
+
+	/** The tool groups of a credential for reading only, the preselection of the token dialog. */
+	private static final Set<String> READING = Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
 
 	/** The session a token with {@link #OTHER_ENDPOINT_PERMISSION} is bound to. */
 	private static final String SESSION_KEY = "test-session";
@@ -271,24 +290,25 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * A capability the calling account holds but the background allowlist withholds is refused.
+	 * A capability the calling account holds but the credential of the client does not grant is
+	 * refused.
 	 *
 	 * <p>
-	 * An MCP caller has nobody to answer an approval prompt, so the run is a background run and
-	 * {@code <background-allowlist>} is its ceiling. {@code Anna} holds {@code data.write}, and the
-	 * demo policy deliberately leaves {@code data.write} off the allowlist - so the same account and
-	 * the same tool are reachable from the chat UI and not from here.
+	 * An MCP caller has nobody to answer an approval prompt, so the tool groups its credential grants
+	 * are its ceiling. {@code Anna} holds {@code data.write}, and a token she created for reading only
+	 * does not reach it - the same account and the same tool are reachable from the chat UI and not
+	 * from here.
 	 * </p>
 	 */
-	public void testACapabilityWithheldInBackgroundIsRefused() {
+	public void testACapabilityOutsideTheCredentialIsRefused() {
 		assertAllowed(ANNA, CLASSIFIED_WRITE_SCRIPT_TOOL);
 
-		McpSchema.CallToolResult result = callTool(ANNA, CLASSIFIED_WRITE_SCRIPT_TOOL, Map.of());
+		McpSchema.CallToolResult result = callTool(ANNA, READING, CLASSIFIED_WRITE_SCRIPT_TOOL, Map.of());
 
-		assertTrue("An unattended run must not reach a data.write tool under this policy.",
+		assertTrue("A client must not reach a data.write tool its credential does not grant.",
 			Boolean.TRUE.equals(result.isError()));
-		assertHas("The refusal must be the gate's own message, naming the allowlist.",
-			"background allowlist", text(result));
+		assertHas("The refusal must be the gate's own message, naming the credential.",
+			"credential", text(result));
 	}
 
 	/**
@@ -317,22 +337,22 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 * Where issue #338 meets this one. #338 classifies every tool that calls out to another system -
 	 * a remote MCP tool, the Gitea issue tool - as {@code ToolMode.EXTERNAL}, whose only control is
 	 * the approval prompt: the remote system commits by itself, so no rollback and no retry can take
-	 * the call back. An MCP-server caller has no prompt to answer, so an unattended run must not
-	 * reach one, and the ceiling that stops it is the {@code <background-allowlist>} - {@code egress}
-	 * is deliberately off the demo's. Without that, a chain {@code /mcp/*} → agent tool → external
-	 * system would have gone out auto-approved.
+	 * the call back. An MCP-server caller has no prompt to answer, so it reaches one only if its
+	 * credential grants {@code egress} - the person who connected the client decided that.
 	 * </p>
 	 */
 	public void testAnMcpCallerCannotReachAnExternalSystem() {
 		assertEquals("Precondition: the tool this asserts about is the one #338 classifies.",
 			ToolMode.EXTERNAL, tool(EXTERNAL_TOOL).mode());
 
-		McpSchema.CallToolResult result = callTool(ANNA, EXTERNAL_TOOL, Map.of());
+		McpSchema.CallToolResult result =
+			callTool(ANNA, Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.SCRIPT,
+				ToolGroups.DATA_WRITE), EXTERNAL_TOOL, Map.of());
 
-		assertTrue("An unattended run must not send data out of the application.",
+		assertTrue("A client must not send data out of the application without egress.",
 			Boolean.TRUE.equals(result.isError()));
-		assertHas("The refusal must be the ceiling's, because that is the control that applies.",
-			"background allowlist", text(result));
+		assertHas("The refusal must be the credential's, because that is the control that applies.",
+			"credential", text(result));
 	}
 
 	/**
@@ -354,6 +374,126 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 		assertHas("The refusal must say what is missing.", "account", text(result));
 	}
 
+	// --- The tool groups of the credential ---------------------------------------------------------
+
+	/**
+	 * A token with the reading groups only: {@code tools/list} shows no {@code change_data}, a call
+	 * of it is refused, and nothing is changed.
+	 */
+	public void testATokenForReadingGetsNoChangeData() {
+		EndpointAuthentication.Caller caller = resolveToken(AccessTokens.create(account(ANNA), "reading", null,
+			permissions(ToolGroups.MODEL_READ, ToolGroups.DATA_READ), null).plain());
+		assertEquals("The token reports its groups.", READING, caller.toolGroups());
+
+		List<McpExposure.Published> published = publish(SCRIPT_TOOL, QUERY_TOOL);
+		Set<String> listed = listedTools(ANNA, caller.toolGroups(), published);
+		assertFalse("change_data is not listed: " + listed, listed.contains(SCRIPT_TOOL));
+		assertTrue("A reading tool is: " + listed, listed.contains(QUERY_TOOL));
+
+		List<TLObject> seeded = tickets();
+		try {
+			McpSchema.CallToolResult result = callTool(ANNA, caller.toolGroups(), SCRIPT_TOOL,
+				Map.of("script", CREATE_TICKET, "dryRun", Boolean.FALSE));
+			assertTrue("The call is refused: " + text(result), Boolean.TRUE.equals(result.isError()));
+			assertHas("The refusal names the credential.", "credential", text(result));
+			assertEquals("Nothing is changed.", seeded.size(), tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/**
+	 * A token with {@code script} and {@code data.write} lets {@code change_data} create an object,
+	 * although the {@code <background-allowlist>} of the demo does not name {@code data.write}.
+	 */
+	public void testATokenWithScriptAndDataWriteChangesData() {
+		assertFalse("Precondition: the background allowlist does not admit data.write.",
+			AiToolAccessService.getInstance().getAccess().capabilityAllowedInBackground(ToolGroups.DATA_WRITE));
+		EndpointAuthentication.Caller caller = resolveToken(AccessTokens.create(account(ANNA), "writing", null,
+			permissions(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE), null).plain());
+
+		assertTrue("change_data is listed.",
+			listedTools(ANNA, caller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+		List<TLObject> seeded = tickets();
+		try {
+			McpSchema.CallToolResult result = callTool(ANNA, caller.toolGroups(), SCRIPT_TOOL,
+				Map.of("script", CREATE_TICKET, "dryRun", Boolean.FALSE));
+			assertFalse("The change goes through: " + text(result), Boolean.TRUE.equals(result.isError()));
+			HistoryUtils.updateSessionRevision();
+			assertEquals("The ticket is created.", seeded.size() + 1, tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/**
+	 * A token naming {@code data.write} for an account whose roles do not grant it - the role was
+	 * taken away after the token was created - does not change data: the roles stay the limit.
+	 */
+	public void testATokenBeyondTheRolesIsRefused() {
+		AccessToken token = AccessTokens.create(account(BEN), "widened", null,
+			permissions(ToolGroups.SCRIPT), null).token();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			token.setPermissions(String.join(AccessTokens.PERMISSION_SEPARATOR,
+				permissions(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE)));
+			tx.commit();
+		}
+		Set<String> groups = AgentEndpointPermissions.groups(token);
+		assertTrue("Precondition: the token names data.write.", groups.contains(ToolGroups.DATA_WRITE));
+
+		List<TLObject> seeded = tickets();
+		try {
+			McpSchema.CallToolResult result = callTool(BEN, groups, SCRIPT_TOOL,
+				Map.of("script", CREATE_TICKET, "dryRun", Boolean.FALSE));
+			assertHas("The roles refuse data.write.", "none of your roles grants", text(result));
+			assertEquals("Nothing is changed.", seeded.size(), tickets().size());
+		} finally {
+			deleteTicketsBeyond(seeded);
+		}
+	}
+
+	/**
+	 * An API key names no tool groups: its client uses what the roles of the account it is bound to
+	 * grant, and the {@code <background-allowlist>} does not apply.
+	 */
+	public void testAnApiKeyActsWithTheRolesOfItsAccount() throws Exception {
+		EndpointAuthentication.Caller caller = resolve(apiKeyAuthenticatorFor(ANNA), API_KEY_HEADER, API_KEY);
+		assertEquals(account(ANNA), caller.account());
+		assertNull("An API key names no tool groups.", caller.toolGroups());
+
+		Set<String> listed =
+			listedTools(ANNA, caller.toolGroups(), publish(CLASSIFIED_WRITE_SCRIPT_TOOL, EXTERNAL_TOOL));
+		assertTrue("Anna's roles grant data.write, the allowlist does not matter: " + listed,
+			listed.contains(CLASSIFIED_WRITE_SCRIPT_TOOL));
+		assertFalse("No role of Anna grants egress: " + listed, listed.contains(EXTERNAL_TOOL));
+	}
+
+	/** Resolves a request with the given access token, as the endpoint does. */
+	private static EndpointAuthentication.Caller resolveToken(String plain) {
+		return resolve(new AccessTokenAuthenticator(), "Authorization", "Bearer " + plain);
+	}
+
+	/** Resolves a request carrying the given header with the given authenticator, as the endpoint does. */
+	private static EndpointAuthentication.Caller resolve(Authenticator authenticator, String header,
+			String value) {
+		Recording recording = new Recording();
+		recording.requestHeaders.put(header, value);
+		EndpointAuthentication.Caller[] result = new EndpointAuthentication.Caller[1];
+		onARequestThread(() -> result[0] = EndpointAuthentication.resolve(authenticator, request(recording),
+			response(recording), SecDemoMcpEndpointTest.class));
+		assertNotNull("The credential must be accepted: " + recording.status, result[0]);
+		return result[0];
+	}
+
+	/** The token permissions of the given tool groups. */
+	private static List<String> permissions(String... groups) {
+		List<String> result = new ArrayList<>();
+		for (String group : groups) {
+			result.add(AgentEndpointPermissions.permissionName(group));
+		}
+		return result;
+	}
+
 	// --- Tool listing ------------------------------------------------------------------------------
 
 	/**
@@ -361,8 +501,8 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 * would be refused.
 	 *
 	 * <p>
-	 * {@code Anna} holds {@code data.write}, but the background allowlist withholds it - see
-	 * {@link #testACapabilityWithheldInBackgroundIsRefused()} - and {@code egress} is off it - see
+	 * {@code Anna} holds {@code data.write}, but her reading token does not grant it - see
+	 * {@link #testACapabilityOutsideTheCredentialIsRefused()} - nor {@code egress} - see
 	 * {@link #testAnMcpCallerCannotReachAnExternalSystem()}. {@code Ben} holds {@code model.read}, and
 	 * calls the model browser - see {@link #testAnAuthenticatedToolCallExecutes()}.
 	 * </p>
@@ -371,14 +511,62 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 		List<McpExposure.Published> published =
 			publish(MODEL_READ_TOOL, CLASSIFIED_WRITE_SCRIPT_TOOL, EXTERNAL_TOOL);
 
-		Set<String> annas = listedTools(ANNA, published);
-		assertFalse("A tool withheld by the background allowlist is not listed: " + annas,
+		Set<String> annas = listedTools(ANNA, READING, published);
+		assertFalse("A tool outside the credential is not listed: " + annas,
 			annas.contains(CLASSIFIED_WRITE_SCRIPT_TOOL));
 		assertFalse("A tool that leaves the application is not listed: " + annas,
 			annas.contains(EXTERNAL_TOOL));
 
 		Set<String> bens = listedTools(BEN, published);
 		assertTrue("A tool the account may call is listed: " + bens, bens.contains(MODEL_READ_TOOL));
+	}
+
+	/**
+	 * The tools the demo's own configuration publishes are listed to an ordinary account, and its
+	 * {@code query} answers.
+	 *
+	 * <p>
+	 * Read from the booted application configuration, so a published tool whose capability the roles
+	 * of an ordinary account withhold, or a tool name that does not resolve, fails here. {@code Ben}
+	 * holds no administrator bypass; his role grants {@code model.read}, {@code data.read} and
+	 * {@code script}.
+	 * </p>
+	 */
+	public void testTheDemoConfigurationPublishesItsTools() throws ConfigurationException {
+		MCPServerService.Config<?> config = (MCPServerService.Config<?>) ApplicationConfig.getInstance()
+			.getServiceConfiguration(MCPServerService.class);
+		List<McpExposure.Published> published = McpExposure.resolve(config.getExposedTools());
+		assertEquals("Every configured tool resolves in the live registry.",
+			config.getExposedTools().size(), published.size());
+
+		Set<String> listed = listedTools(BEN, published);
+		Set<String> listedNames = new TreeSet<>();
+		McpExposure.Published query = null;
+		for (McpExposure.Published entry : published) {
+			if (listed.contains(entry.configName())) {
+				listedNames.add(entry.name());
+			}
+			if (QUERY_TOOL.equals(entry.configName())) {
+				query = entry;
+			}
+		}
+		assertEquals("An ordinary account is listed every tool the demo publishes.",
+			new TreeSet<>(List.of("outline_model", "search_model", "list_modules", "list_types",
+				"list_type_parts", "query", "list_tlscript_functions", "get_tlscript_function_documentation",
+				"change_data")),
+			listedNames);
+
+		assertNotNull("The demo publishes " + QUERY_TOOL + ".", query);
+		McpServerFeatures.SyncToolSpecification specification = McpToolAdapter.adapt(query);
+		McpSchema.CallToolResult result = McpCallerContext.withCaller(account(BEN),
+			() -> specification.callHandler().apply(null,
+				McpSchema.CallToolRequest.builder(specification.tool().name())
+					.arguments(new HashMap<>(Map.of("expression", "all(`pm:Ticket`).size()")))
+					.build()));
+		assertFalse("A query over the published tool answers: " + text(result),
+			Boolean.TRUE.equals(result.isError()));
+		assertTrue("The answer is the count, marked as data of the application: " + text(result),
+			text(result).matches("(?s)<untrusted_model_data[^>]*>\\s*\\d+\\s*</untrusted_model_data>\\s*"));
 	}
 
 	/**
@@ -392,7 +580,8 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 		for (String login : List.of(ANNA, BEN, DORA)) {
 			Set<String> listed = listedTools(login, published);
 			ToolPermissionFilter gate =
-				new ToolPermissionFilter(ToolContext.forBackgroundRun(account(login)).security());
+				new ToolPermissionFilter(
+					ToolContext.forBackgroundRun(account(login), CredentialScope.UNRESTRICTED).security());
 			for (McpExposure.Published entry : published) {
 				String denial = gate.denialReason(entry.tool());
 				String what = login + " / " + entry.configName() + " (" + denial + ")";
@@ -682,7 +871,8 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 */
 	public void testATokenWithFurtherPermissionsIsAccepted() {
 		AccessTokens.Created created = AccessTokens.create(account(ANNA), "both", null,
-			List.of(AccessTokenAuthenticator.AGENT_ENDPOINTS_PERMISSION, OTHER_ENDPOINT_PERMISSION), SESSION_KEY);
+			List.of(AgentEndpointPermissions.permissionName(ToolGroups.DATA_READ), OTHER_ENDPOINT_PERMISSION),
+			SESSION_KEY);
 
 		assertTrue(requestWith(created.plain()).chainInvoked);
 	}
@@ -764,6 +954,29 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	}
 
 	/**
+	 * An OAuth grant carries the tool groups the person chose on the consent page: without
+	 * "Change data" the client does not see {@code change_data}, with "Execute TL-Script" and
+	 * "Change data" it does.
+	 */
+	public void testAnOAuthGrantCarriesTheChosenGroups() {
+		String reading = oauthAccessToken(account(ANNA), MCPServerService.MCP_ENDPOINT,
+			ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+		EndpointAuthentication.Caller readingCaller =
+			resolve(oauthAuthenticator(), "Authorization", "Bearer " + reading);
+		assertEquals(READING, readingCaller.toolGroups());
+		assertFalse("Without the groups for changing, change_data is not listed.",
+			listedTools(ANNA, readingCaller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+
+		String writing = oauthAccessToken(account(ANNA), MCPServerService.MCP_ENDPOINT,
+			ToolGroups.SCRIPT, ToolGroups.DATA_WRITE);
+		EndpointAuthentication.Caller writingCaller =
+			resolve(oauthAuthenticator(), "Authorization", "Bearer " + writing);
+		assertEquals(Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE), writingCaller.toolGroups());
+		assertTrue("With them, change_data is listed.",
+			listedTools(ANNA, writingCaller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+	}
+
+	/**
 	 * An OAuth access token issued for another endpoint is refused at the MCP endpoint, with a
 	 * challenge naming the protected resource metadata of the MCP endpoint.
 	 */
@@ -811,6 +1024,55 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			requestWith(oauthAuthenticator(), token, () -> {
 				// Must not be reached.
 			}).chainInvoked);
+	}
+
+	/**
+	 * The list of the connected applications of a person holds their access tokens and the clients
+	 * they allowed by signing in, and nothing of another person. Revoking a sign-in ends its tokens;
+	 * another person cannot revoke it.
+	 */
+	public void testConnectionsListTokensAndGrantsOfTheirOwner() {
+		AccessToken annasToken = AccessTokens.create(account(ANNA), "Anna's token", null, AGENT_ENDPOINTS, null).token();
+		AccessToken bensToken = AccessTokens.create(account(BEN), "Ben's token", null, AGENT_ENDPOINTS, null).token();
+		String annasAccess = oauthAccessToken(account(ANNA), MCPServerService.MCP_ENDPOINT);
+		OAuthGrant annasGrant = grantOf(annasAccess);
+
+		actAs(ANNA);
+		Collection<?> listed = (Collection<?>) eval(CONNECTIONS_OF_THE_USER);
+		assertTrue("Anna's token is listed.", listed.contains(annasToken));
+		assertTrue("Anna's sign-in is listed.", listed.contains(annasGrant));
+		assertFalse("Ben's token is not.", listed.contains(bensToken));
+		assertNotNull("A sign-in names its kind.", annasGrant.getConnectionKind());
+		assertEquals(account(ANNA), annasGrant.getConnectionOwner());
+
+		actAs(BEN);
+		try {
+			ConnectionFunctions.revoke(annasGrant);
+			fail("Ben must not revoke Anna's sign-in.");
+		} catch (TopLogicException expected) {
+			// The only acceptable outcome.
+		}
+		assertTrue(annasGrant.tValid());
+
+		actAs(ANNA);
+		assertTrue(ConnectionFunctions.revoke(annasGrant));
+		assertFalse("The sign-in is ended.", annasGrant.tValid());
+		assertFalse("Its tokens are refused.", requestWith(oauthAuthenticator(), annasAccess, () -> {
+			// Must not be reached.
+		}).chainInvoked);
+	}
+
+	/** The rows of the list of the connected applications, as <code>connections.view.xml</code> computes them. */
+	private static final String CONNECTIONS_OF_THE_USER = "all(`tl.accounts:Connection`)"
+		+ ".filter(c -> $c.get(`tl.accounts:Connection#connectionOwner`) == currentUser())";
+
+	private static Object eval(String script) {
+		try {
+			QueryExecutor executor = QueryExecutor.compile(ExprFormat.INSTANCE.getValue("script", script));
+			return executor.executeWith(executor.context(true, null, null), Args.none());
+		} catch (ConfigurationException ex) {
+			throw new RuntimeException("Failed to parse TL-Script expression: " + script, ex);
+		}
 	}
 
 	/** Lists the seeded projects through the filter, with the given token, and answers the tool's text. */
@@ -873,16 +1135,30 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			TypedConfiguration.newConfigItem(OAuthAccessTokenAuthentication.Config.class);
 		config.update(config.descriptor().getProperty(OAuthAccessTokenAuthentication.Config.RESOURCE),
 			MCPServerService.MCP_ENDPOINT);
+		config.update(config.descriptor().getProperty(OAuthAccessTokenAuthentication.Config.SCOPE_PREFIX),
+			AgentEndpointPermissions.PREFIX);
 		return TypedConfigUtil.createInstance(config).createAuthenticator(List.of());
 	}
 
 	/**
 	 * Lets {@code person} authorize a newly registered client for the endpoint at
-	 * {@code resourcePath} and exchanges the code, the way a client signs in.
+	 * {@code resourcePath} with the reading tool groups, and exchanges the code, the way a client
+	 * signs in.
 	 *
 	 * @return The access token.
 	 */
 	private static String oauthAccessToken(Person person, String resourcePath) {
+		return oauthAccessToken(person, resourcePath, ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+	}
+
+	/**
+	 * Lets {@code person} authorize a newly registered client for the endpoint at
+	 * {@code resourcePath}, choosing the given tool groups on the consent page, and exchanges the
+	 * code, the way a client signs in.
+	 *
+	 * @return The access token.
+	 */
+	private static String oauthAccessToken(Person person, String resourcePath, String... groups) {
 		OAuthAuthorizationServer server = OAuthAuthorizationServer.getInstance();
 		assertNotNull("The OAuth authorization server must run.", server);
 		DiscoveryContext context = requestContext();
@@ -906,8 +1182,11 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			.build();
 		String code;
 		try {
-			code = server.issueCode(server.validateAuthorizationRequest(request, context), person);
-		} catch (OAuthException ex) {
+			oauthAuthenticator();
+			String pending = server.createPendingAuthorization(server.validateAuthorizationRequest(request, context));
+			URI callback = server.approve(pending, person, permissions(groups));
+			code = AuthorizationResponse.parse(callback).toSuccessResponse().getAuthorizationCode().getValue();
+		} catch (OAuthException | com.nimbusds.oauth2.sdk.ParseException ex) {
 			throw new AssertionError("The authorization request must be accepted.", ex);
 		}
 		TokenResponse response = server.token(new TokenRequest.Builder(
@@ -953,10 +1232,25 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 				.apply(null, McpSchema.ReadResourceRequest.builder(uri).build())));
 	}
 
-	/** Calls a registered tool as the given persona, through the MCP tool handler. */
+	/**
+	 * Calls a registered tool as the given persona with a credential that names no tool groups,
+	 * through the MCP tool handler.
+	 */
 	private McpSchema.CallToolResult callTool(String login, String qualifiedToolName,
 			Map<String, Object> args) {
-		return McpCallerContext.withCaller(account(login),
+		return callTool(login, null, qualifiedToolName, args);
+	}
+
+	/**
+	 * Calls a registered tool as the given persona with a credential granting the given tool groups,
+	 * through the MCP tool handler.
+	 */
+	private McpSchema.CallToolResult callTool(String login, Set<String> toolGroups,
+			String qualifiedToolName, Map<String, Object> args) {
+		// What the authentication filter binds for a request: the account with the tool groups of its
+		// credential, and the account as the person of the thread's context.
+		actAs(login);
+		return McpCallerContext.withCaller(account(login), toolGroups,
 			() -> toolHandler(qualifiedToolName)
 				.apply(null, McpSchema.CallToolRequest.builder(qualifiedToolName)
 					.arguments(new HashMap<>(args))
@@ -982,8 +1276,17 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 * persona, decided by the filter the service registers for it.
 	 */
 	private static Set<String> listedTools(String login, List<McpExposure.Published> published) {
+		return listedTools(login, null, published);
+	}
+
+	/**
+	 * The qualified names of the given published tools that {@code tools/list} shows the given
+	 * persona with a credential granting the given tool groups.
+	 */
+	private static Set<String> listedTools(String login, Set<String> toolGroups,
+			List<McpExposure.Published> published) {
 		McpSyncListFilter<McpSchema.Tool> filter = McpToolAdapter.visibilityFilter(published);
-		return McpCallerContext.withCaller(account(login), () -> {
+		return McpCallerContext.withCaller(account(login), toolGroups, () -> {
 			Set<String> listed = new TreeSet<>();
 			for (McpExposure.Published entry : published) {
 				if (filter.isVisible(McpTransportContext.EMPTY, McpToolAdapter.adapt(entry).tool())) {
@@ -1154,6 +1457,8 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 
 		boolean chainInvoked;
 
+		final Map<String, Object> requestAttributes = new HashMap<>();
+
 		Person boundCaller;
 
 		Person ambientUser;
@@ -1174,6 +1479,9 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			new Class<?>[] { HttpServletRequest.class },
 			(proxy, method, args) -> switch (method.getName()) {
 				case "getHeader" -> recording.requestHeaders.get(args[0]);
+				case "getAttribute" -> recording.requestAttributes.get(args[0]);
+				case "setAttribute" -> recording.requestAttributes.put((String) args[0], args[1]);
+				case "removeAttribute" -> recording.requestAttributes.remove(args[0]);
 				case "getMethod" -> "POST";
 				case "getRequestURI" -> "/tl-ai-demo/mcp";
 				case "getScheme" -> "http";

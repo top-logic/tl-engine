@@ -14,6 +14,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
@@ -59,11 +60,14 @@ public class LocalProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public LocalProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config);
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
@@ -72,16 +76,21 @@ public class LocalProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
 	public LLMProvider createProvider() {
 		Map<String, String> customHeaders = _config.getCustomHeaders();
 		return new ChatCompletionsProvider(
-			_credentials, resolveBaseUrl(),
+			_credentials, _tls, resolveBaseUrl(),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), customHeaders);
 	}
 
 	@Override
 	public List<String> discoverModels() {
-		return ModelDiscoveryHelper.fetchModels(_credentials, resolveBaseUrl());
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, resolveBaseUrl());
 	}
 
 	@Override

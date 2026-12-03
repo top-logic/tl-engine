@@ -15,11 +15,13 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.TurnCommitMessage;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.ToolExecutions;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -41,9 +43,10 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
  * A call executes as the account the request was authenticated as, and is authorized exactly like a
  * call from the chat UI: the account's roles decide which tools it reaches, and its model access
  * rights decide what those tools may see and change. What differs is that an MCP caller has
- * <b>nobody to answer an approval prompt</b>, so the run is a background run and the policy's
- * {@code <background-allowlist>} is its additional ceiling - see
- * {@link ToolContext#forBackgroundRun(Person)}.
+ * <b>nobody to answer an approval prompt</b>, so the run is a background run and the credential of
+ * the request is its additional ceiling: the tool groups of a personal access token or an OAuth
+ * grant, the roles of the account for an API key - see
+ * {@link ToolContext#forBackgroundRun(Person, CredentialScope)}.
  * </p>
  *
  * <p>
@@ -142,7 +145,7 @@ public class McpToolAdapter {
 			return false;
 		}
 		try {
-			return callGate(ToolContext.forBackgroundRun(caller)).test(tool);
+			return callGate(ToolContext.forBackgroundRun(caller, McpCallerContext.credential())).test(tool);
 		} catch (RuntimeException ex) {
 			Logger.error("Hid MCP tool '" + publishedName + "' from the tools/list of account '"
 				+ caller.getName() + "': checking its access failed: " + ex.getMessage(), ex,
@@ -184,7 +187,7 @@ public class McpToolAdapter {
 			return error(ex.getMessage());
 		}
 
-		ToolContext context = ToolContext.forBackgroundRun(caller);
+		ToolContext context = ToolContext.forBackgroundRun(caller, McpCallerContext.credential());
 
 		String denial = callGate(context).denialReason(tool);
 		if (denial != null) {
@@ -222,7 +225,10 @@ public class McpToolAdapter {
 		if (writes) {
 			scope.begin();
 		}
-		try {
+		// What ToolExecutions binds for a tool call of an agent loop, also around the commit message,
+		// whose expression is a script, too: a run that a script of this call starts has the limits of
+		// this request, which is a background run.
+		try (ToolExecutions.RunBinding run = ToolExecutions.bindRun(context)) {
 			if (writes) {
 				// Before the call, in its transaction: what it is about to delete can still be read.
 				commitMessage = TurnCommitMessage.of(context.runInfo().agentName(), null,

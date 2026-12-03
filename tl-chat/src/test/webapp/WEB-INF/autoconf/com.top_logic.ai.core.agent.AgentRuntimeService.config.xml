@@ -15,8 +15,9 @@
 				default-model="test-assigned-model"
 			>
 				<agent-overrides>
-					<agent name="TestChatPlanner" model="test-scripted-model" provider="scripted"/>
-					<agent name="TestGatedAgent" model="test-gated-model" provider="gated"/>
+					<agent name="TestChatPlanner" model="scripted/test-scripted-model"/>
+					<agent name="TestTurnLimitedAgent" model="scripted/test-scripted-model" max-turns="1"/>
+					<agent name="TestGatedAgent" model="gated/test-gated-model"/>
 				</agent-overrides>
 			</instance>
 		</config>

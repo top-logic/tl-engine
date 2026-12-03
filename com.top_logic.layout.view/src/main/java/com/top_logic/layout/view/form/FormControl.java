@@ -160,6 +160,13 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	/** Whether this control was {@link #detach() detached} and has not been attached again. */
 	private boolean _suspended;
 
+	/**
+	 * Whether this form enters edit mode by itself the next time it is displayed.
+	 *
+	 * @see #enterEditModeWhenDisplayed()
+	 */
+	private boolean _resumeEditMode;
+
 	private ViewExecutabilityRule _editRule = ViewExecutabilityRule.ALWAYS_EXECUTABLE;
 
 	private BoundCommandGroup _editOperation = SimpleBoundCommandGroup.WRITE;
@@ -557,10 +564,28 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			_suspended = false;
 			catchUp();
 		}
+		if (_resumeEditMode || _autoEditMode) {
+			_resumeEditMode = false;
+			enterEditModeByItself();
+		}
 	}
 
 	/**
-	 * Stops observing the current object while this control is not displayed.
+	 * Stops observing the current object while this control is not displayed, and gives up the edit
+	 * session of a form that entered it by itself.
+	 *
+	 * <p>
+	 * A form holds the lock of its object only while it is displayed, whatever stops displaying it:
+	 * a tab or sidebar item left, a unit hidden by its condition, a dialog closed. A form in edit
+	 * mode leaves it here, releasing the lock, and enters it again when it is displayed again (as
+	 * does a form {@link #setAutoEditMode(boolean) editable whenever an object is available}) - so
+	 * another form displayed in its place may edit the same object meanwhile. Cancelling the edit
+	 * while the form is hidden ends that: it is displayed in view mode. A form that still {@link #isDirty() holds unsaved
+	 * changes} keeps them and its lock: the container hiding it asks the user to save or discard
+	 * before it does (see the veto of its
+	 * {@link com.top_logic.layout.react.dirty.DirtyChannel dirty channel}), and nothing typed is
+	 * dropped because a form went out of view another way.
+	 * </p>
 	 *
 	 * @see #onAttach()
 	 */
@@ -568,6 +593,10 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	protected void onDetach() {
 		deregisterModelListener();
 		_suspended = true;
+		if (_editMode && !isDirty()) {
+			_resumeEditMode = true;
+			exitEditMode();
+		}
 	}
 
 	/**
@@ -752,6 +781,27 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	public boolean enterEditModeByItself() {
 		return enterEditMode(true);
+	}
+
+	/**
+	 * Enters edit mode by itself while this form is displayed: now, if it is displayed, otherwise
+	 * when it is displayed next.
+	 *
+	 * <p>
+	 * The edit session - and the lock of the object - then lasts as long as the form is displayed
+	 * (see {@link #onDetach()}): two forms on the same object, displayed one at a time - on two tabs,
+	 * say - each edit it while it is the one shown.
+	 * </p>
+	 *
+	 * @see #enterEditModeByItself()
+	 */
+	public void enterEditModeWhenDisplayed() {
+		if (isAttached()) {
+			_resumeEditMode = false;
+			enterEditModeByItself();
+		} else {
+			_resumeEditMode = true;
+		}
 	}
 
 	private boolean enterEditMode(boolean yieldToLock) {
@@ -976,6 +1026,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Cancels editing, discarding overlay changes and releasing the lock.
 	 */
 	public void executeCancel() {
+		_resumeEditMode = false;
 		if (!_editMode) {
 			return;
 		}
@@ -1353,8 +1404,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		if (_autoEditMode) {
 			// The form is configured to be editable whenever an object is available, so the
 			// object switch re-enters edit mode for the new object, if its edit permission allows
-			// and nobody else holds its lock.
-			enterEditModeByItself();
+			// and nobody else holds its lock - once the form is displayed.
+			enterEditModeWhenDisplayed();
 		}
 	}
 

@@ -40,6 +40,7 @@ import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandGroupSource;
 import com.top_logic.layout.view.command.MenuRegionControl;
 import com.top_logic.layout.view.command.MenuTrigger;
 import com.top_logic.layout.view.command.PageCommandSource;
@@ -138,7 +139,8 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 *
 		 * <p>
 		 * The {@link #getCommandSources() sources} come first, these groups follow them, and the
-		 * entries declared in {@link #getCommands()} close the menu. A group none of whose entries are
+		 * entries declared in {@link #getCommands()} close the menu. A group to be placed among the
+		 * sources is written there as a {@link CommandGroupSource}. A group none of whose entries are
 		 * currently available is left out together with its separator and heading, so a menu never
 		 * opens on a dividing line with nothing beneath it.
 		 * </p>
@@ -157,16 +159,13 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		/**
 		 * A group of menu entries, separated from the groups around it.
 		 */
-		interface CommandGroup extends ConfigurationItem {
+		interface CommandGroup extends GroupCommands {
 
 			/** Configuration name for {@link #getId()}. */
 			String ID = "id";
 
 			/** Configuration name for {@link #getLabel()}. */
 			String LABEL = "label";
-
-			/** Configuration name for {@link #getCommands()}. */
-			String COMMANDS = "commands";
 
 			/**
 			 * The name by which the group is addressed, unique in the whole view, see
@@ -190,6 +189,18 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 			@Name(LABEL)
 			@Nullable
 			ResKey getLabel();
+		}
+
+		/**
+		 * The commands of a group of menu entries.
+		 *
+		 * @see CommandGroup
+		 * @see CommandGroupSource
+		 */
+		interface GroupCommands extends ConfigurationItem {
+
+			/** Configuration name for {@link #getCommands()}. */
+			String COMMANDS = "commands";
 
 			/**
 			 * The commands offered as this group's entries.
@@ -218,19 +229,21 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 * <p>
 		 * Their entries come first in the menu, before the {@link #getGroups() groups} and the ones
 		 * declared in {@link #getCommands()}, each source's in the order it supplies them. A
-		 * {@link PageCommandSource page} shows the entries of its sources
-		 * behind one row of the menu instead.
+		 * {@link PageCommandSource page} shows the entries of its sources behind one row of the menu
+		 * instead. A {@link CommandGroupSource command group} offers commands written in the view at
+		 * its place among the sources.
 		 * </p>
 		 */
 		@Name(COMMAND_SOURCES)
 		@EntryTag("command-source")
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		List<PolymorphicConfiguration<? extends ViewCommandSource>> getCommandSources();
 	}
 
 	private final Config _config;
 
-	private final List<Group> _groups;
+	private final List<CommandGroupSource> _groups;
 
 	private final List<ViewCommandSource> _commandSources;
 
@@ -242,7 +255,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		_config = config;
 		_groups = new ArrayList<>(config.getGroups().size());
 		for (Config.CommandGroup groupConfig : config.getGroups()) {
-			_groups.add(new Group(context, groupConfig.getLabel(), groupConfig.getCommands()));
+			_groups.add(CommandGroupSource.create(context, groupConfig.getLabel(), groupConfig.getCommands()));
 		}
 
 		_commandSources = new ArrayList<>(config.getCommandSources().size());
@@ -311,26 +324,25 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		// here, per rendering, in the language of the session being served.
 		List<ContextMenuContribution> contributions =
 			new ArrayList<>(1 + _groups.size() + _commandSources.size());
+		List<ViewCommandModel> groupModels = new ArrayList<>();
 
 		for (ViewCommandSource source : _commandSources) {
 			if (source instanceof PageCommandSource pageSource) {
 				// The sources of a page share one page, so the menu shows them behind one row.
 				MenuPage page = new MenuPage(heading(pageSource.getLabel()), pageSource.getImage());
 				for (ViewCommandSource inner : pageSource.getSources()) {
-					contributions.add(new ContextMenuContribution(setter, inner.getCommands(context),
+					contributions.add(new ContextMenuContribution(setter, commands(context, inner, groupModels),
 						heading(inner.getLabel()), page));
 				}
 			} else {
-				contributions.add(
-					new ContextMenuContribution(setter, source.getCommands(context), heading(source.getLabel())));
+				contributions.add(new ContextMenuContribution(setter, commands(context, source, groupModels),
+					heading(source.getLabel())));
 			}
 		}
 
-		List<ViewCommandModel> groupModels = new ArrayList<>();
-		for (Group group : _groups) {
-			List<ViewCommandModel> models = group.buildModels(context);
-			groupModels.addAll(models);
-			contributions.add(new ContextMenuContribution(setter, menuCommands(models), heading(group._label)));
+		for (CommandGroupSource group : _groups) {
+			contributions.add(new ContextMenuContribution(setter, commands(context, group, groupModels),
+				heading(group.getLabel())));
 		}
 
 		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
@@ -388,31 +400,25 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	}
 
 	/**
-	 * The commands of one configured group, kept beside their configurations so that their models
-	 * can be built per rendering.
+	 * The entries the given source contributes to the menu.
+	 *
+	 * <p>
+	 * The commands of a {@link CommandGroupSource} are written in the view like the ones of this
+	 * element: they are offered as {@link #menuCommands(List)} picks them, and their models are
+	 * added to the given list, so that they follow their input while the menu is displayed.
+	 * </p>
+	 *
+	 * @param groupModels
+	 *        The models of written commands built so far; extended by the ones of the given source.
 	 */
-	private static class Group {
-
-		final ResKey _label;
-
-		private final List<ViewCommand> _commands = new ArrayList<>();
-
-		private final List<ViewCommand.Config> _configs = new ArrayList<>();
-
-		Group(InstantiationContext context, ResKey label, List<ViewCommand.Config> configs) {
-			_label = label;
-			for (ViewCommand.Config cmdConfig : configs) {
-				ViewCommand cmd = context.getInstance(cmdConfig);
-				if (cmd != null) {
-					_commands.add(cmd);
-					_configs.add(cmdConfig);
-				}
-			}
+	private List<CommandModel> commands(ViewContext context, ViewCommandSource source,
+			List<ViewCommandModel> groupModels) {
+		if (source instanceof CommandGroupSource group) {
+			List<ViewCommandModel> models = group.buildModels(context);
+			groupModels.addAll(models);
+			return menuCommands(models);
 		}
-
-		List<ViewCommandModel> buildModels(ViewContext context) {
-			return buildCommandModels(context, _commands, _configs);
-		}
+		return source.getCommands(context);
 	}
 
 	/**

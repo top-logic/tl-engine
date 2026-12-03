@@ -6,6 +6,7 @@
 package com.top_logic.ai.eval;
 
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.ai.core.provider.ModelRef;
 
 /**
  * Building an {@link EvalConfig.Arm} in Java, so that a test asserting how an arm is <em>reported</em>
@@ -28,7 +29,7 @@ public class Arms {
 		EvalConfig.Arm result = TypedConfiguration.newConfigItem(EvalConfig.Arm.class);
 		result.update(result.descriptor().getProperty(EvalConfig.Arm.NAME_ATTRIBUTE), name);
 		result.update(result.descriptor().getProperty(EvalConfig.Arm.AGENT), agent);
-		result.update(result.descriptor().getProperty(EvalConfig.Arm.MODEL), model);
+		result.update(result.descriptor().getProperty(EvalConfig.Arm.MODEL), ModelRef.parse(model));
 		return result;
 	}
 }

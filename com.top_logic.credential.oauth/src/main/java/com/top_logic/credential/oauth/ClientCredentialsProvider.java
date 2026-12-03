@@ -13,7 +13,9 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ResKey;
 
 /**
  * {@link CredentialProvider} authenticating requests with an access token obtained by the OAuth 2.0
@@ -94,11 +96,31 @@ import com.top_logic.basic.exception.I18NRuntimeException;
  * &lt;/credentials&gt;
  * </pre>
  *
+ * <p>
+ * The provider is also a {@link SecretSource}, whose secret is the current access token from the
+ * same cache. It can be used wherever a secret is expected, e.g. as password of a
+ * {@link com.top_logic.basic.credential.BasicCredentials} for a server accepting a short-lived token
+ * as password:
+ * </p>
+ *
+ * <pre>
+ * &lt;credentials class="com.top_logic.basic.credential.BasicCredentials" user="x-access-token"&gt;
+ *   &lt;password class="com.top_logic.credential.oauth.ClientCredentialsProvider"
+ *     token-url="https://login.example.com/realms/my-realm/protocol/openid-connect/token"
+ *     client-id="my-app"
+ *   &gt;
+ *     &lt;client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication"&gt;
+ *       &lt;secret name="my_app_client_secret"/&gt;
+ *     &lt;/client-authentication&gt;
+ *   &lt;/password&gt;
+ * &lt;/credentials&gt;
+ * </pre>
+ *
  * @implNote The token request is created with {@link ClientCredentialsGrant} of the Nimbus OAuth
  *           2.0 SDK.
  */
 public class ClientCredentialsProvider extends AbstractConfiguredInstance<ClientCredentialsProvider.Config>
-		implements CredentialProvider {
+		implements CredentialProvider, SecretSource {
 
 	/**
 	 * Configuration options for {@link ClientCredentialsProvider}.
@@ -138,14 +160,45 @@ public class ClientCredentialsProvider extends AbstractConfiguredInstance<Client
 
 	@Override
 	public void authenticate(RequestAuthentication request) {
-		IssuedToken token = _tokens.getToken(last -> fetchToken());
-		request.setHeader(AUTHORIZATION, token.getAuthorization());
+		request.setHeader(AUTHORIZATION, currentToken().getAuthorization());
+	}
+
+	/**
+	 * The value of the current access token, without authentication scheme.
+	 *
+	 * <p>
+	 * The token is taken from the same cache as the one sent by
+	 * {@link #authenticate(RequestAuthentication)}, and is requested from the authorization server
+	 * only if none is cached or the cached one is about to expire.
+	 * </p>
+	 */
+	@Override
+	public String getSecret() {
+		return currentToken().getAccessToken().getValue();
+	}
+
+	/**
+	 * The value of the cached access token, without contacting the authorization server.
+	 *
+	 * @return The cached token, <code>null</code> if none is cached or it is due for renewal.
+	 */
+	@Override
+	public String lookup() {
+		IssuedToken token = _tokens.getCached();
+		return token == null ? null : token.getAccessToken().getValue();
+	}
+
+	private IssuedToken currentToken() {
+		return _tokens.getToken(last -> fetchToken());
 	}
 
 	private IssuedToken fetchToken() {
 		return _client.requestToken(new ClientCredentialsGrant());
 	}
 
+	/**
+	 * Drops the cached access token, so that the next request obtains a new one.
+	 */
 	@Override
 	public void invalidate() {
 		_tokens.invalidate();
@@ -164,6 +217,11 @@ public class ClientCredentialsProvider extends AbstractConfiguredInstance<Client
 	@Override
 	public boolean isAvailable() {
 		return _client.isAvailable();
+	}
+
+	@Override
+	public ResKey reference() {
+		return CredentialProvider.super.reference();
 	}
 
 }

@@ -70,12 +70,12 @@ public class TokenCache {
 	 * @return The current token.
 	 */
 	public IssuedToken getToken(UnaryOperator<IssuedToken> fetch) {
-		Entry entry = _current;
-		if (entry != null && !entry.isDue()) {
-			return entry.getToken();
+		IssuedToken cached = getCached();
+		if (cached != null) {
+			return cached;
 		}
 		synchronized (_lock) {
-			entry = _current;
+			Entry entry = _current;
 			if (entry != null && !entry.isDue()) {
 				// Fetched by another thread in the meantime.
 				return entry.getToken();
@@ -85,6 +85,19 @@ public class TokenCache {
 			_current = new Entry(token, renewalTime(token));
 			return token;
 		}
+	}
+
+	/**
+	 * The cached token, if it is not yet due for renewal, without fetching one.
+	 *
+	 * @return The cached token, <code>null</code> if there is none or it is due for renewal.
+	 */
+	public IssuedToken getCached() {
+		Entry entry = _current;
+		if (entry != null && !entry.isDue()) {
+			return entry.getToken();
+		}
+		return null;
 	}
 
 	/**

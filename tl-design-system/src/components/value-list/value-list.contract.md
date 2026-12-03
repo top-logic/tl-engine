@@ -72,6 +72,7 @@ Variante `--block` steht in der Zelle in einer Zeile, mit Trenner (`table.contra
 |---|---|
 | Schrift | `--tl-text-primary`, auch der Trenner (wie im Select) |
 | Zeilen und Knöpfe | Abstand `--tl-space-2xs` |
+| Trefffläche der Knöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons); in einer Zeile (`--tl-size-control` hoch) oben und unten bis zum halben Abstand `--tl-space-2xs` zur Nachbarzeile, am Hinzufügen nach oben nur dieser halbe Abstand; zwischen Nachbarn in der Zeile wächst sie nicht |
 
 ## Konformität
 

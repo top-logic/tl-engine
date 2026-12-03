@@ -30,11 +30,11 @@
 	</view>
 	
 	A <group config:ref="account"> adds its commands to the existing group "account" instead. The
-	overlay of com.top_logic.demo.react is a complete example. The administration view is extended
-	the same way - see admin/admin.view.xml.
+	administration view is extended the same way - see admin/admin.view.xml.
 	
-	The same overlay names the account differently by declaring a channel accountName of its own:
-	the overlay's expression replaces the one below, and the menu trigger shows what it computes.
+	An overlay names the account differently by declaring a channel accountName of its own: the
+	overlay's expression replaces the one below, and the menu trigger shows what it computes. The
+	overlay of com.top_logic.demo.react does so.
 -->
 <view>
 	<channels>
@@ -61,8 +61,9 @@
 
 	<!--
 		An anonymous session has one thing to do here, and it is offered in plain sight: a Login
-		button where the account area is, with no avatar and no menu in front of it. Everything an
-		account carries - and the preferences stored on it - waits until somebody is logged in.
+		button where the account area is, with no avatar in front of it. Everything an account
+		carries - and the preferences stored on it - waits until somebody is logged in. Beside the
+		button, a small menu offers what is no matter of an account: the About dialog.
 	-->
 	<switch id="session"
 		input="currentUser"
@@ -70,25 +71,55 @@
 		<case id="anonymous"
 			test="$currentUser.accountIsAnonymous()"
 		>
-			<button>
-				<action class="com.top_logic.layout.view.command.GenericViewCommand"
-					image="css:bi bi-box-arrow-in-right"
-				>
-					<label>
-						<en>Login</en>
-						<de>Anmelden</de>
-					</label>
-					<execute-script function="new(`tl.login:Credentials`, transient: true)">
-						<with-result>
-							<open-dialog
-								bind-input-to="model"
-								close-on-backdrop="false"
-								dialog-view="login.view.xml"
-							/>
-						</with-result>
-					</execute-script>
-				</action>
-			</button>
+			<stack
+				align="center"
+				direction="row"
+				gap="compact"
+			>
+				<button>
+					<action class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-box-arrow-in-right"
+					>
+						<label>
+							<en>Login</en>
+							<de>Anmelden</de>
+						</label>
+						<execute-script function="new(`tl.login:Credentials`, transient: true)">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									close-on-backdrop="false"
+									dialog-view="login.view.xml"
+								/>
+							</with-result>
+						</execute-script>
+					</action>
+				</button>
+
+				<!--
+					The About entry of the account menu below, for a visitor. The trigger is an icon;
+					its tooltip names it.
+				-->
+				<menu id="anonymous-menu">
+					<theme-icon image="css:bi bi-info-circle">
+						<tooltip key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
+					</theme-icon>
+					<command-sources>
+						<command-group>
+							<!-- What the application is: its version and the licenses of the application and its libraries. -->
+							<generic-command name="about"
+								image="css:bi bi-info-circle"
+							>
+								<label key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
+								<open-dialog
+									close-on-backdrop="true"
+									dialog-view="about.view.xml"
+								/>
+							</generic-command>
+						</command-group>
+					</command-sources>
+				</menu>
+			</stack>
 		</case>
 		<default>
 			<!--
@@ -157,6 +188,22 @@
 									/>
 								</with-result>
 							</execute-script>
+						</generic-command>
+					</group>
+
+					<group id="about">
+						<!--
+							What the application is: its version and the licenses of the application and its
+							libraries. The last group, right above leaving the session.
+						-->
+						<generic-command name="about"
+							image="css:bi bi-info-circle"
+						>
+							<label key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
+							<open-dialog
+								close-on-backdrop="true"
+								dialog-view="about.view.xml"
+							/>
 						</generic-command>
 					</group>
 				</groups>

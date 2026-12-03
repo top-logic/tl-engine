@@ -120,6 +120,11 @@
   translate: 0 -50%;
 }
 
+/* Auf reinen Finger-Geräten bleibt die Trefffläche der Aktion im Feld (Review !2588): sie reicht nach jeder Seite so
+   weit, wie der Knopf vom Ende des Felds absteht (space-2xs vor der Linie), und, wie jede Trefffläche, nicht in den
+   Text davor. Ein Tipp neben dem Feld löscht nichts. */
+/* @tl-touch-target: .tl-field-group > .tl-button within calc(var(--tl-space-2xs) + var(--tl-border-width-sm)) */
+
 /* Knopf im Feld (docs/skalen.md „Knöpfe im Feld zeigen eine Stufe kräftiger“): der Ghost-Knopf liegt auf
    surface-field, auf dem surface-interactive-hover hell nicht zu sehen ist (1,01). Im Feld zeigt er darum
    surface-interactive-strong und drückt surface-interactive-active — dieselben Stufen am Chevron des

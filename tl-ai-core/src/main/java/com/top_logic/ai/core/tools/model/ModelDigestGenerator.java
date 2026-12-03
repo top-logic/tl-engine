@@ -27,6 +27,8 @@ import com.top_logic.model.resources.TLTypePartResourceProvider;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.model.visit.LabelVisitor;
+import com.top_logic.ai.core.representation.AgentRepresentation;
+import com.top_logic.ai.core.representation.AgentRepresentations;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.Resources;
@@ -57,6 +59,12 @@ import com.top_logic.util.Resources;
  * as expensive in German (12.7k to 46k tokens), and {@code listTypes} still hands over the
  * description of the one framework type a run needs. A description of a readable type is as
  * readable as its name, so the scoping below covers the descriptions without a rule of its own.
+ * </p>
+ *
+ * <p>
+ * At its end, the digest names the emitted classes whose objects have an {@link AgentRepresentation},
+ * so that the agent reads such an object with {@code getInstance} instead of collecting its linked
+ * objects itself.
  * </p>
  *
  * <h2>What the principal gets to see</h2>
@@ -154,8 +162,31 @@ public class ModelDigestGenerator {
 		sb.append(
 			"// Type names: unqualified within the same module, else fully qualified. interface = abstract (no direct instances), class = instantiable.\n");
 		sb.append(body);
+		appendRepresented(sb, modules, accessible);
 
 		return sb.toString();
+	}
+
+	/**
+	 * Appends the classes of the given modules the principal may read whose objects have an
+	 * {@link AgentRepresentation}, or nothing if there is none.
+	 */
+	private static void appendRepresented(StringBuilder sb, List<TLModule> modules, Set<TLClass> accessible) {
+		List<String> represented = modules.stream()
+			.flatMap(module -> module.getTypes().stream())
+			.filter(type -> type instanceof TLClass tlClass && accessible.contains(tlClass)
+				&& AgentRepresentations.hasRepresentation(tlClass))
+			.map(TLModelUtil::qualifiedName)
+			.sorted()
+			.collect(Collectors.toList());
+		if (represented.isEmpty()) {
+			return;
+		}
+		sb.append("\n## Agent representations\n");
+		sb.append("// getInstance describes an object of these types by a prepared representation, usually with"
+			+ " its linked objects and their ids - read it instead of collecting them with query or"
+			+ " further getInstance calls.\n");
+		sb.append(String.join(", ", represented)).append("\n");
 	}
 
 	/**

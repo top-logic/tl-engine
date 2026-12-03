@@ -10,14 +10,18 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,14 +44,46 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.view.ChatControl;
+import com.top_logic.ai.core.agent.AgentLoop;
+import com.top_logic.ai.core.agent.AgentParams;
+import com.top_logic.ai.core.agent.AgentResult;
+import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalRequest;
+import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.execution.model.InteractionState;
+import com.top_logic.ai.core.execution.model.InteractionType;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.mcp.HttpMcpTransport;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.mcp.McpSignInService;
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.mcp.TokenSignIn;
+import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.LLMProvider;
+import com.top_logic.ai.core.provider.ProviderException;
+import com.top_logic.ai.core.provider.StreamEvent;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.Logger.LogEntry;
@@ -62,12 +98,15 @@ import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -77,8 +116,8 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * The run is set up as in {@link TestChatPendingInteraction}: a state, a store with the sign-in
  * card, and the registration that names the person the run acts for. A local HTTP server plays the
- * MCP server: it accepts the token of Anna and refuses every other request. The registry is started
- * with this one server, in the context of the person.
+ * MCP server: it accepts the token of Anna, offers her one tool, and refuses every other request.
+ * The registry is started with this one server, in the context of the person.
  * </p>
  */
 public class TestChatSignIn extends BasicTestCase {
@@ -94,6 +133,29 @@ public class TestChatSignIn extends BasicTestCase {
 	private static final Pattern METHOD = Pattern.compile("\"method\"\\s*:\\s*\"([^\"]*)\"");
 
 	private static final Pattern PROTOCOL_VERSION = Pattern.compile("\"protocolVersion\"\\s*:\\s*\"([^\"]*)\"");
+
+	/** The one tool the server offers Anna. */
+	private static final String SERVICE_TOOL = "anna_tool";
+
+	private static final String MODEL = "test-model";
+
+	private static final TokenUsage USAGE = new TokenUsage(100, 20, 0, 0, 0);
+
+	/** How long the test waits for the card of a run and for the run to end. */
+	private static final long RUN_SECONDS = 20;
+
+	/** The approvals of a run that a person sees in a chat window. */
+	private static final ApprovalCallback IN_A_CHAT = new ApprovalCallback() {
+		@Override
+		public ApprovalResult requestApproval(ApprovalRequest request) {
+			return new ApprovalResult.Approved();
+		}
+
+		@Override
+		public boolean hasChat() {
+			return true;
+		}
+	};
 
 	private static Person anna;
 
@@ -265,6 +327,134 @@ public class TestChatSignIn extends BasicTestCase {
 		assertFalse(control.scriptingCommands().contains(ChatControl.CMD_SIGN_IN));
 	}
 
+	/**
+	 * A run that needs the sign-in asks for it in the chat, the window answers with the token, and
+	 * the run goes on with the tool of the service. The token is in none of the records of the run:
+	 * not in its stored transcript, not in the stored row of its request, not in what the model is
+	 * sent, not in the log.
+	 */
+	public void testTokenIsInNoRecordOfTheRun() throws Exception {
+		McpSignInTool signInTool = new McpSignInTool(SERVER, McpServerRegistry.getInstance(), tools -> {
+			// The model of the test calls no tool of the service.
+		});
+		ToolCatalog catalog = new ToolCatalog();
+		catalog.register(signInTool);
+		catalog.freeze();
+		List<String> modelRequests = Collections.synchronizedList(new ArrayList<>());
+		AgentLoop loop = new AgentLoop(new AgentParams(MODEL, "You use the test service.", 10,
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), callsThenAnswers(signInTool.name(), modelRequests), catalog);
+		CancellationToken cancellation = new CancellationToken();
+		ToolContext context =
+			new ToolContext(SecurityContext.UNRESTRICTED, IN_A_CHAT, TransactionScope.NOOP, cancellation);
+		String question = "What is new at the test service?";
+		ConversationLog transcript = new ConversationLog();
+		transcript.startTurn().setUserParts(List.of(new Part.TextPart("user-1", Instant.now(), question)));
+		Conversation conversation = new Conversation();
+		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent(question))));
+
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		CompletableFuture<AgentResult> run = CompletableFuture.supplyAsync(() -> {
+			try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(_store)) {
+				return TLContextManager.<AgentResult, RuntimeException, RuntimeException> inPersonContext(anna,
+					() -> AgentRunner.run(loop, "sign-in-agent", conversation, context, null, transcript,
+						(AgentSession) annasChat, null).result());
+			}
+		});
+		try {
+			UserInteractionRequest card = awaitSignInCardOfRun();
+			assertEquals(ChatControl.STATUS_OK,
+				status(_windowA.command(anna, ChatControl.CMD_SIGN_IN, signingIn(card.getId(), _annaToken))));
+			assertEquals(StopReason.COMPLETE, run.get(RUN_SECONDS, TimeUnit.SECONDS).stopReason());
+		} finally {
+			// Ends the wait of a run whose card the test did not answer.
+			cancellation.cancel();
+			log.deactivate();
+		}
+
+		HistoryUtils.updateSessionRevision();
+		String runId = context.executionHandle().runId();
+		assertNotNull("The run was recorded.", runId);
+		AgentExecution execution = AgentExecutionStore.getInstance().findExecutionByRunId(runId);
+		assertNotNull("The run was recorded.", execution);
+		assertNotNull("The run has a transcript.", execution.getTranscript());
+		assertTrue("The transcript holds the call of the sign-in.",
+			execution.getTranscript().contains(signInTool.name()));
+		List<InteractionRequest> requests = interactionsOf(execution);
+		assertEquals("The sign-in is recorded as one request.", 1, requests.size());
+		InteractionRequest request = requests.get(0);
+		assertEquals(InteractionType.SIGN_IN_CLASSIFIER, request.getType().getName());
+		assertEquals(InteractionState.RESOLVED_CLASSIFIER, request.getState().getName());
+		assertNoTokenStored(execution, _annaToken);
+		assertNoTokenStored(request, _annaToken);
+		synchronized (modelRequests) {
+			assertEquals("The model is asked once more after the sign-in.", 2, modelRequests.size());
+			assertTrue("The model is told the tool of the service.", modelRequests.get(1).contains(SERVICE_TOOL));
+			for (String sent : modelRequests) {
+				assertFalse("Token sent to the model.", sent.contains(_annaToken));
+			}
+		}
+		assertNoTokenLogged(log, _annaToken);
+	}
+
+	/**
+	 * The sign-in card a run puts into {@link #_store}, beside the card {@link #setUp()} created.
+	 */
+	private UserInteractionRequest awaitSignInCardOfRun() throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RUN_SECONDS);
+		while (System.nanoTime() < deadline) {
+			for (UserInteractionRequest pending : _store.getPendingRequests()) {
+				if (pending.getSignIn() != null && !pending.getId().equals(_card.getId())) {
+					return pending;
+				}
+			}
+			Thread.sleep(20);
+		}
+		fail("The run did not ask for the sign-in.");
+		return null;
+	}
+
+	/**
+	 * A model that calls the given tool once and then answers, and keeps every request it is sent.
+	 */
+	private static LLMProvider callsThenAnswers(String tool, List<String> requests) {
+		AtomicInteger calls = new AtomicInteger();
+		return (request, handler) -> {
+			requests.add(String.valueOf(request));
+			int call = calls.getAndIncrement();
+			List<ContentPart> content;
+			if (call == 0) {
+				ToolCall signIn = new ToolCall("call-0", tool, "{}");
+				handler.onEvent(new StreamEvent.ToolCallStart(0, signIn.id(), signIn.name()));
+				handler.onEvent(new StreamEvent.ToolCallDelta(0, signIn.arguments()));
+				content = List.of(signIn);
+			} else if (call == 1) {
+				content = List.of(new TextContent("Done."));
+				handler.onEvent(new StreamEvent.TextDelta(0, "Done."));
+			} else {
+				throw new ProviderException(ProviderException.Kind.INVALID_REQUEST, 400,
+					"No more answers (call " + call + ").");
+			}
+			handler.onEvent(new StreamEvent.MessageComplete("msg-" + call, MODEL,
+				call == 0 ? "tool_use" : "end_turn", USAGE, content));
+		};
+	}
+
+	/** The stored requests of the given run. */
+	private static List<InteractionRequest> interactionsOf(AgentExecution execution) {
+		return MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getInteractionRequestType(),
+			InteractionRequest.class).stream().filter(request -> request.getExecution() == execution).toList();
+	}
+
+	/** Fails if a stored attribute of the given object holds the token. */
+	private static void assertNoTokenStored(TLObject object, String token) {
+		for (TLStructuredTypePart part : object.tType().getAllParts()) {
+			if (!part.isDerived()) {
+				assertFalse("Token stored in " + part.getName() + ".",
+					String.valueOf(object.tValue(part)).contains(token));
+			}
+		}
+	}
+
 	private String signIn(Window window, Person caller, String token) {
 		return status(window.command(caller, ChatControl.CMD_SIGN_IN, signingIn(_card.getId(), token)));
 	}
@@ -362,8 +552,9 @@ public class TestChatSignIn extends BasicTestCase {
 				+ ",\"result\":{\"protocolVersion\":\"" + protocolVersion + "\",\"capabilities\":{\"tools\":{}},"
 				+ "\"serverInfo\":{\"name\":\"mock\",\"version\":\"1.0.0\"}}}");
 		} else {
-			reply(exchange, HttpURLConnection.HTTP_OK,
-				"{\"jsonrpc\":\"2.0\",\"id\":" + id.group(1) + ",\"result\":{\"tools\":[]}}");
+			reply(exchange, HttpURLConnection.HTTP_OK, "{\"jsonrpc\":\"2.0\",\"id\":" + id.group(1)
+				+ ",\"result\":{\"tools\":[{\"name\":\"" + SERVICE_TOOL + "\",\"description\":\"A tool of Anna.\","
+				+ "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}}");
 		}
 	}
 

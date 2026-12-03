@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -538,6 +539,42 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		assertNotNull("The new sign-in stays.", stored);
 		assertEquals(issued(1).refresh(), stored.refreshToken());
 		assertEquals(ANSWERED, call(_anna));
+	}
+
+	/**
+	 * A call whose token the server rejects joins a renewal that started before, for an older
+	 * token. That renewal keeps the token of the call, which a new sign-in stored meanwhile. The
+	 * call then renews its rejected token and is answered.
+	 */
+	public void testJoinedRenewalDoesNotAnswerTheRejectedToken() throws Exception {
+		McpServerRegistry registry = startRegistry();
+		signIn(registry, _anna);
+		assertEquals(ANSWERED, call(_anna));
+		revokeAccess(issued(0));
+		_refreshReceived = new CountDownLatch(1);
+		_refreshAnswered = new CountDownLatch(1);
+
+		Thread first = callInBackground(_anna);
+		assertTrue("No renewal.", _refreshReceived.await(10, TimeUnit.SECONDS));
+		signIn(registry, _anna);
+		revokeAccess(issued(1));
+		AtomicReference<Object> answer = new AtomicReference<>();
+		Thread second = new Thread(() -> {
+			try {
+				answer.set(call(_anna));
+			} catch (RuntimeException ex) {
+				answer.set(ex);
+			}
+		}, "second");
+		second.start();
+		// Time for the second call to meet the rejection and to join the renewal.
+		Thread.sleep(500);
+		_refreshAnswered.countDown();
+		first.join(TimeUnit.SECONDS.toMillis(10));
+		second.join(TimeUnit.SECONDS.toMillis(10));
+
+		assertEquals(ANSWERED, answer.get());
+		assertEquals(issued(3).access(), storedTokens(_anna).accessToken());
 	}
 
 	/**

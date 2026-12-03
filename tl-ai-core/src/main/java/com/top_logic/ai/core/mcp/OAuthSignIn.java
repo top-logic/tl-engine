@@ -253,8 +253,26 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 * An authorization server that revokes all tokens of a sign-in when a used refresh token comes
 	 * again still ends the sign-in then.
 	 * </p>
+	 *
+	 * <p>
+	 * A call that joins a running renewal may get back the token the server has just rejected: the
+	 * renewal started before the rejection, e.g. for a token that was due, and found the stored
+	 * tokens unchanged or kept newer ones. Then the call waits for a renewal of the rejected token.
+	 * </p>
 	 */
 	private String renew(Person person, McpUserContextServer server, String rejected) {
+		String token = awaitRenewal(person, server, rejected);
+		if (rejected != null && rejected.equals(token)) {
+			token = awaitRenewal(person, server, rejected);
+		}
+		return token;
+	}
+
+	/**
+	 * Starts a renewal for the given rejected token, or joins the one that runs already, and waits
+	 * for its token.
+	 */
+	private String awaitRenewal(Person person, McpUserContextServer server, String rejected) {
 		RenewalKey key = new RenewalKey(person.tId(), server.name());
 		FutureTask<String> task = new FutureTask<>(
 			() -> ThreadContext.inSystemContext(OAuthSignIn.class, () -> renewNow(person, server, rejected)));
@@ -390,7 +408,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 			String rejected = _rejected.get();
 			String token = accessToken(_person, _server, rejected);
 			if (rejected != null) {
-				// The token differs from the rejected one: the renewal never answers a rejected token.
+				// A renewal for the rejected token answers another one, see renew(...).
 				_rejected.compareAndSet(rejected, null);
 			}
 			_sent.set(token);

@@ -1,5 +1,5 @@
 ---
-description: Read before enabling, requiring or forbidding multi-factor authentication in a TopLogic application, or before adding a second-factor method to the React login - the MfaRequirement values optional / required / disabled, the mfa-requirement option of DBAuthenticationAccessDevice and LDAPAuthenticationAccessDevice, the account attributes tl.accounts:Person#mfaRequirement and #mfaSecret, the pluggable second factor of the React login (SecondFactor, AbstractSecondFactor, SecondFactorsConfig, SecondFactorStep, the choice dialog second-factor-choice.view.xml with <second-factor-choice>, TotpSecondFactor), the TOTP parameters of MFAConfig, the set-up and login dialogs of both UIs (EnableMultiFactorAuthenticationDialog, CheckOTPDialog, EnableMFACommand, <enroll-mfa>, <verify-otp>, <disable-mfa>, <enable-mfa>, MfaSupport), the TL-Script function secondFactorEnrolled and the admin commands that reset a second factor.
+description: Read before enabling, requiring or forbidding multi-factor authentication in a TopLogic application, or before adding a second-factor method to the React login - the MfaRequirement values optional / required / disabled, the mfa-requirement option of DBAuthenticationAccessDevice and LDAPAuthenticationAccessDevice, the account attributes tl.accounts:Person#mfaRequirement and #mfaSecret, the pluggable second factor of the React login (SecondFactor, AbstractSecondFactor, SecondFactorsConfig, SecondFactorStep, the choice dialog second-factor-choice.view.xml with <second-factor-choice>, TotpSecondFactor), the TOTP parameters of MFAConfig and its second-factor-timeout (LoginDeadline, the time limit of a pending login), the set-up and login dialogs of both UIs (EnableMultiFactorAuthenticationDialog, CheckOTPDialog, EnableMFACommand, <enroll-mfa>, <verify-otp>, <disable-mfa>, <enable-mfa>, MfaSupport), the TL-Script function secondFactorEnrolled and the admin commands that reset a second factor.
 order: 10
 ---
 
@@ -157,6 +157,7 @@ apps, so applications rarely set it:
 	digits="6"
 	period="30"
 	allowed-time-period-discrepancy="1"
+	second-factor-timeout="5min"
 />
 ```
 
@@ -193,7 +194,32 @@ The step comes after the credentials check, see [the login flow](doc:authenticat
 - React UI: the configured methods the account has set up, see
   [the decision](#the-decision-secondfactorstep). For the authenticator app, `otp.view.xml` with
   `<verify-otp/>` (`VerifyOtpAction`) checks the code against the secret on the dialog channel
-  `secret` and completes the login.
+  `secret` and completes the login. With `tl-layout-view-selfservice` the dialog offers "Lost your
+  authenticator app?", see the self-service article of this chapter.
+
+## Time limit of a login
+
+`second-factor-timeout` of `MFAConfig` (default `5min`, a duration such as `90s` or `10min`) is the
+time a login has after the password check to complete its further steps. The dialogs of these steps
+hold the authenticated account; after the timeout their action refuses with "The login has taken
+too long. Please log in again." (`ERROR_LOGIN_EXPIRED` of
+`com.top_logic.layout.component.configuration.I18NConstants`) and closes the dialog, so the user
+starts over with the password.
+
+- Classic UI: the login (`LoginViewDialog`) and the account creation of an invitation
+  (`CreateAccountDialog` of `tl-security-selfservice`) create a `LoginDeadline` and pass it to
+  `EnableMultiFactorAuthenticationDialog.informMFARequired` / `informMFAOptional`;
+  `CheckOTPDialog`, `EnableMultiFactorAuthenticationDialog` and the `ChangePasswordDialog` of an
+  expired password get it through `setDeadline(...)` and check it in their apply command
+  (`LoginDeadline.check(...)`). Declining the optional set-up logs the new account in only before
+  the deadline. Opened from the personal settings (`EnableMFACommand`), the dialogs have no
+  deadline.
+- React UI: the time of a `LoginFlow` starts when it begins and covers all its steps - second factor,
+  password change, further dialogs. An expired flow is no longer `LoginFlow.pending()`;
+  `LoginFlow.finish(...)`, `replaceDialog(...)` and the dialog actions acting for the login
+  (`<verify-otp/>`, the password change, the passkey set-up) refuse it, discard it and close the
+  dialog of its due step (`LoginFlow.checkNotExpired()`). A login entry with a time of its own
+  passes it to the constructor `LoginFlow(account, steps, timeout)`.
 
 ## Switching the authenticator app off and resetting it
 
@@ -203,7 +229,8 @@ The step comes after the credentials check, see [the login flow](doc:authenticat
 | An administrator | "Reset multi-factor authentication" in the account details (`detailsForm.layout.xml`): clears `mfaSecret` | `<enable-mfa/>` (`EnableMfaAction`, "Require MFA (enroll)" in `accounts.view.xml`): clears `mfaSecret` and sets `required`, so the next login sets a new factor up - unless the account keeps another method (a passkey), with which it then confirms its login |
 
 A `required` account left without any second factor is sent into the set-up at its next login. The
-classic self-service reset is described in the self-service article of this chapter.
+self-service reset of a lost authenticator app at the login, with a code mailed to the account, is
+described in the self-service article of this chapter (both UIs, not during a password reset).
 
 `EnableMfaAction` with a `secret` attribute stores that fixed Base32 secret instead; this exists for
 tests of the code check with a known secret.
@@ -231,7 +258,7 @@ the base view; a module appends the block of its own method with
 - Write the secret with `tUpdateByName(Person.MFA_SECRET_ATTR, password)` and a `Password` value
   (`Password.fromPlainText(...)`), not its encrypted string.
 - There are no recovery codes. A user who loses the authenticator app and has no other second
-  factor needs an administrator reset or, in the classic UI, the e-mail based self-service reset.
+  factor needs an administrator reset or the e-mail based self-service reset.
   A second method set up (in the React UI, e.g. a passkey, where passkeys are second factors)
   serves as fallback.
 - The classic UI knows TOTP only: an account whose only second factor is a passkey is treated

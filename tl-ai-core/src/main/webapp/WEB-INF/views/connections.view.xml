@@ -3,13 +3,13 @@
 <!--
 	Overlay contributing the command "Sign in to service" to the connected applications of
 	tl-layout-view (WEB-INF/views/connections.view.xml), beside "New token": the sign-in of the
-	logged-in person at an MCP server that runs in the context of the person (McpServerRegistry), the
-	same sign-in as the card of the chat. A same-path overlay, merged onto the base in dependency
-	order, so tl-layout-view needs no knowledge of this module.
+	logged-in person at an MCP server that runs in the context of the person (McpServerRegistry), in
+	a dialog of its own that signs in the same way as the card of the chat. A same-path overlay,
+	merged onto the base in dependency order, so tl-layout-view needs no knowledge of this module.
 	
 	The command is there where the application has such a server (mcpSignInAvailable), and disabled
-	once the person is signed in at each server that takes a token (mcpSignInServers), re-decided
-	when a sign-in is made or revoked. Its dialog (tl-ai-core/mcp-sign-in.view.xml) offers these
+	once the person is signed in at each such server (mcpSignInServers), re-decided when a sign-in is
+	made or revoked. Its dialog (tl-ai-core/mcp-sign-in.view.xml) offers these
 	servers. The sign-ins appear in the list as connections of their own kind; revoking one there
 	removes it and closes the connection of the person to the server.
 -->

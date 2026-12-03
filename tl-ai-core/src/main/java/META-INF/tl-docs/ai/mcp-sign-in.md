@@ -23,11 +23,11 @@ with `<sign-in>` and `<credentials>` together is an error at start. A stdio serv
 ### Sign-in with a token
 
 With `TokenSignIn` the person enters a token that the service issued to them, e.g. a personal access
-token. The example is a Gitea server:
+token. The example is a Gitea server, in a configuration file of the application:
 
 ```xml
 <config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
-	<instance>
+	<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
 		<servers>
 			<server name="gitea">
 				<transport class="com.top_logic.ai.core.mcp.HttpMcpTransport"
@@ -51,6 +51,10 @@ token. The example is a Gitea server:
 	</instance>
 </config>
 ```
+
+The `<instance>` names the class of the registry. tl-ai-core declares the service in a file of
+`WEB-INF/autoconf`, which the application reads after the files of `WEB-INF/conf`. Without the class,
+the file of the application has no class to configure, and the application does not start.
 
 | Property | Meaning |
 |--|--|

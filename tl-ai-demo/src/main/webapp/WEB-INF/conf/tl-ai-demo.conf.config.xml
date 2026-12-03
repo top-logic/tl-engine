@@ -80,13 +80,13 @@
 
 		<!--
 			The database of this application was created before it had migrations of its own, and
-			before "tl-bpe-app", "tl-security-auth-pac4j", "tl-layout-view", "tl-ai-mcp-server" and
-			"tl-ai-views" became migration modules. The minimum modules make the migrations of these
+			before "tl-bpe-app", "tl-security-auth-pac4j", "tl-layout-view", "tl-ai-mcp-server",
+			"tl-ai-views" and "tl-oauth-server" became migration modules or got their first migration. The minimum modules make the migrations of these
 			modules run on such a database instead of being skipped as migrations of a module new to
 			the application.
 		-->
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
-			<instance minimum-modules="tl-bpe-app, tl-security-auth-pac4j, tl-layout-view, tl-ai-mcp-server, tl-ai-views, tl-ai-demo">
+			<instance minimum-modules="tl-bpe-app, tl-security-auth-pac4j, tl-layout-view, tl-ai-mcp-server, tl-ai-views, tl-oauth-server, tl-ai-demo">
 				<modules>
 					<module name="tl-ai-demo" />
 				</modules>
@@ -152,6 +152,34 @@
 				</resources>
 			</instance>
 		</config>
+		<!--
+			The parts of an event, decided by the object holding them. Registrations, sponsorships and
+			invoices decide by their own grants (demo.events.security.config.xml).
+		-->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="demo.events:Address">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Attachment">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:InvoiceLine">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Room">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Session">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:SpeakerAssignment">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
+			</instance>
+		</config>
 
 		<!--
 			What every account of the demo may do with the agent tools, and what an unattended run may
@@ -161,13 +189,11 @@
 			The baseline replaces the engine's read-only default (model.read, data.read) - a policy that
 			writes <baseline> gets exactly what it lists.
 
-			An MCP call (the endpoint configured in autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml)
-			is an unattended run, so the background allowlist is its ceiling: the demo lets it read and
-			change data in the account's rights. data.write is needed in addition to script for a change
-			with changeData that is not a dry run. The allowlist applies to every unattended run of the
-			demo - a scheduled task, a detached subagent, an A2A or MCP call - and the aspects in
-			metaConf.txt add their own grants to it. The security test bed (secdemo.config.xml) replaces
-			both the baseline and the allowlist by its own.
+			The background allowlist bounds the unattended runs the demo starts itself - a scheduled task,
+			a detached subagent, a script - to reading; the aspects in metaConf.txt add their own grants
+			to it. A call over MCP or A2A is not bounded by it: there the tool groups the person chose for
+			the client bound it (Settings - Connected applications - New token, or the consent page of the OAuth sign-in). The
+			security test bed (secdemo.config.xml) replaces both the baseline and the allowlist by its own.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance>
@@ -180,8 +206,6 @@
 				<background-allowlist>
 					<grant group="model.read"/>
 					<grant group="data.read"/>
-					<grant group="data.write"/>
-					<grant group="script"/>
 				</background-allowlist>
 			</instance>
 		</config>

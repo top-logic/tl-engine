@@ -57,7 +57,7 @@ function navigated(): boolean {
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  const parsed = new URL('/ctx/view/v1a2b/property/42?tab=2#section', 'http://localhost');
+  const parsed = new URL('/ctx/view/property/42?tab=2&tl-window=v0123456789abcdef#section', 'http://localhost');
   nav = { reload: vi.fn(), assign: vi.fn(), replace: vi.fn() };
   Object.defineProperty(window, 'location', {
     configurable: true,

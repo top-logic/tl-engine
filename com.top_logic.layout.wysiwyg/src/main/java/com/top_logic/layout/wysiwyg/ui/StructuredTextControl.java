@@ -20,16 +20,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.CDataNode;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.DocumentType;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.ProcessingInstruction;
 import org.jsoup.nodes.TextNode;
+import org.jsoup.nodes.XmlDeclaration;
 import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 
@@ -88,12 +94,13 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * An {@link TLObjectLinkUtil#TL_OBJECT object link} whose object the current user may not discover
  * reaches the client as a placeholder without label, link, identity and type icon, see
- * {@link TLObjectLinkUtil#maskLinks(Document, java.util.function.Function)}. The placeholder holds a
- * token of this editor. A text received from the client gets back the link of each token it holds,
- * so that saving keeps each hidden link that the user did not delete. Each object link that the
- * client sends as a link is kept only if the current user may discover its object, see
- * {@link TLObjectLinkUtil#checkClientLinks(Document)}. The read-only display offers a link only to
- * an object that the user may read, see {@link TLObjectLinkUtil#unlinkUnreadable(Document)}.
+ * {@link TLObjectLinkUtil#maskLinks(Document, String, java.util.function.Function)}. The
+ * placeholder holds a token of this editor. A text received from the client gets back the link of
+ * each token it holds, so that saving keeps each hidden link that the user did not delete. Each
+ * object link that the client sends as a link is kept only if the current user may discover its
+ * object, see {@link TLObjectLinkUtil#checkClientLinks(Document)}. The read-only display offers a
+ * link only if a click can open its object, see {@link OpenTLObjectLink#opener(DisplayContext,
+ * com.top_logic.layout.Control)}.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -166,6 +173,12 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	private final boolean _containsTextOnly;
 
 	private boolean _useComponentScrollPosition;
+
+	/**
+	 * Whether the next stored text that the HTML safety check refuses is reported as a warning.
+	 * Further refusals of this control are logged at the debug level, see {@link #reportRefusal()}.
+	 */
+	private boolean _warnRefusal = true;
 
 	/**
 	 * Overridden control commands for {@link StructuredTextControl}.
@@ -471,11 +484,72 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 */
 	@SuppressWarnings("deprecation")
 	private void writeContents(DisplayContext context, TagWriter out, boolean tlObjectIcons) throws IOException {
-		String newSourceCode = resolveSourceCode(context, getSourceCode());
+		String newSourceCode = displayedSourceCode(context, getSourceCode());
 
 		out.writeContent(newSourceCode);
 	}
 	
+	/**
+	 * The HTML that shows the given stored text in the page.
+	 *
+	 * <p>
+	 * A stored text can come from another source than this editor, or from a time with an older
+	 * HTML safety check ({@link SafeHTML}). Therefore, the text is checked again before it goes
+	 * into the page. A text that the check refuses is shown as plain text: the reader sees its
+	 * characters, and the browser builds no element from it. The markup of an object link is
+	 * masked also in these characters, as in the display, see
+	 * {@link TLObjectLinkUtil#maskLinksInText(String, Predicate)}.
+	 * </p>
+	 *
+	 * <p>
+	 * The display reads the stored text as XML and writes it again, see
+	 * {@link #resolveSourceCode(DisplayContext, String)}. The XML parser can build other elements
+	 * from a text than the browser. Therefore, the check reads the text in the form that the display
+	 * writes, before the download URLs of the images and the icons of the links are added.
+	 * </p>
+	 *
+	 * <p>
+	 * The display then changes the checked text: it masks object links, adds the download URLs and
+	 * the icons. Code that changes a checked text must check the text that it writes. So the
+	 * written text is checked as well, and shown as plain text when the check refuses it.
+	 * </p>
+	 */
+	private String displayedSourceCode(DisplayContext context, String sourceCode) {
+		try {
+			SafeHTML.getInstance().check(formatDocument(parseDocument(sourceCode)));
+			String displayed = resolveSourceCode(context, sourceCode);
+			SafeHTML.getInstance().check(displayed);
+			return displayed;
+		} catch (I18NException ex) {
+			reportRefusal();
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinksInText(sourceCode, linked(context)));
+		}
+	}
+
+	/**
+	 * Logs that the stored text is shown as plain text, without the text.
+	 */
+	private void reportRefusal() {
+		String message = "The HTML safety check refuses the stored text of the field '"
+			+ getFieldModel().getQualifiedName() + "', it is shown as plain text.";
+		if (_warnRefusal) {
+			_warnRefusal = false;
+			Logger.warn(message, StructuredTextControl.class);
+		} else {
+			Logger.debug(message, StructuredTextControl.class);
+		}
+	}
+
+	/**
+	 * Logs each stored text that the HTML safety check refuses at the debug level, for a control
+	 * that a renderer creates for each value it writes.
+	 *
+	 * @see HTMLRenderer
+	 */
+	void reportRefusalsAtDebugLevel() {
+		_warnRefusal = false;
+	}
+
 	/**
 	 * Change all resolved source attribute values for the appropriate image tags with the
 	 * corresponding linked source and remove all unused images.
@@ -505,18 +579,26 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * </p>
 	 *
 	 * <p>
-	 * The read-only display, in which the user can follow a link, offers a link only to an object
-	 * that the user may read: a link to an object that the user may discover, but not read, is
-	 * replaced by its label, without icon, see
-	 * {@link TLObjectLinkUtil#unlinkUnreadable(Document)}. The editor keeps such a link, so that
-	 * saving the text keeps it.
+	 * The read-only display, in which the user can follow a link, offers a link only if a click can
+	 * open its object: a link to an object that the user may discover, but that the open command of
+	 * the click cannot open, is replaced by its label, without icon, see
+	 * {@link OpenTLObjectLink#opener(DisplayContext, com.top_logic.layout.Control)}. The editor
+	 * keeps such a link, so that saving the text keeps it.
 	 * </p>
 	 *
 	 * <p>
 	 * The text is parsed as XML, but the browser reads the result as HTML, which finds links where
-	 * the XML parser finds none, for example in a CDATA section, a comment or a processing
-	 * instruction. Therefore the result is masked again as HTML. A link that only the browser sees
-	 * is masked without a token, so that saving the text deletes it.
+	 * the XML parser finds none, for example in a comment of a script. Therefore the result is
+	 * masked again as HTML. A link that only the browser sees is masked without a token, so that
+	 * saving the text deletes it.
+	 * </p>
+	 *
+	 * <p>
+	 * The masking holds also for the markup of a link in characters that the client receives as
+	 * characters, for example in a CDATA section, which reaches the client as text (see
+	 * {@link #formatDocument(Document)}), or in a comment, see
+	 * {@link TLObjectLinkUtil#maskLinksInText(String, Predicate)}. Saving the text in the editor
+	 * stores these characters, so it deletes such a link.
 	 * </p>
 	 *
 	 * @param context
@@ -529,15 +611,28 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		if (sourceCode.isEmpty()) {
 			return sourceCode;
 		}
-		Document document = parseDocument(sourceCode);
-		_maskedLinks.mask(document);
+		// The source positions find the label of a link whose start tag stands in characters.
+		Document document = Jsoup.parse(sourceCode, "", Parser.xmlParser().setTrackPosition(true));
+		_maskedLinks.mask(document, sourceCode);
 		resolveImageSources(context, document);
 		if (getFieldModel().isImmutable()) {
-			TLObjectLinkUtil.unlinkUnreadable(document);
+			Predicate<TLObject> linked = linked(context);
+			TLObjectLinkUtil.unlinkUnopenable(document, linked);
 			addTLObjectLinkIcons(context, document);
-			return TLObjectLinkUtil.maskLinksForDisplay(formatDocument(document));
+			return TLObjectLinkUtil.maskLinksForDisplay(formatDocument(document), linked);
 		}
 		return TLObjectLinkUtil.maskLinks(formatDocument(document), null);
+	}
+
+	/**
+	 * Whether the markup of a link to a discoverable object stays, in the display: only if a click
+	 * can open the object; in the editor: always, so that saving keeps it.
+	 */
+	private Predicate<TLObject> linked(DisplayContext context) {
+		if (getFieldModel().isImmutable()) {
+			return OpenTLObjectLink.opener(context, this);
+		}
+		return object -> true;
 	}
 
 	/**
@@ -629,9 +724,32 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	}
 
 	/**
+	 * The HTML of the given document.
+	 *
+	 * <p>
+	 * The document is written as the browser reads HTML content: a CDATA section is written as
+	 * its text, and a processing instruction or a declaration, which has no meaning in HTML
+	 * content, is left out. An element whose content the browser reads as raw text, see
+	 * {@link SafeHTML#RAW_TEXT_ELEMENTS}, is written with its end tag also when it is empty.
+	 * </p>
+	 *
 	 * @see #parseDocument(String)
 	 */
 	static String formatDocument(Document document) {
+		for (Element element : document.getAllElements()) {
+			for (Node child : new ArrayList<>(element.childNodes())) {
+				if (child instanceof CDataNode cdata) {
+					child.replaceWith(new TextNode(cdata.text()));
+				} else if (child instanceof ProcessingInstruction || child instanceof XmlDeclaration
+					|| child instanceof DocumentType) {
+					child.remove();
+				}
+			}
+			if (element.childNodeSize() == 0 && SafeHTML.RAW_TEXT_ELEMENTS.contains(element.normalName())) {
+				// With content, the XML output writes an end tag instead of an empty-element tag.
+				element.appendChild(new TextNode(""));
+			}
+		}
 		return document.html();
 	}
 
@@ -787,7 +905,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			}
 
 			private String getContent(DisplayContext context) {
-				return resolveSourceCode(context, getSourceCode());
+				return displayedSourceCode(context, getSourceCode());
 			}
 
 			private String getSourceCode() {
@@ -830,32 +948,37 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		 * The value to store for the given text of the client.
 		 *
 		 * <p>
+		 * The text of the client is checked in the form in which the browser reads it, and the
+		 * stored form is checked as well, with the masked object links taken back.
+		 * </p>
+		 *
+		 * <p>
 		 * The text is read as the HTML parser reads it, see
-		 * {@link StructuredTextControl#parseClientText(String)}: the checks below and the stored
-		 * value see the text in this form.
+		 * {@link StructuredTextControl#parseClientText(String)}: the link check and the stored value
+		 * see the text in this form.
 		 * </p>
 		 *
 		 * <p>
 		 * The object links of the client are checked first, before the masked object links are
 		 * taken back, so that a link of a placeholder, which comes from the stored text, is not
-		 * checked. The masked links are taken back before the safety check and the image handling,
-		 * so that these see the text as it is stored. Both work on the parsed text, so that the
-		 * text is not written and parsed again in another syntax.
+		 * checked. The masked links are taken back before the check of the stored form and the
+		 * image handling, so that these see the text as it is stored. Both work on the parsed text,
+		 * so that the text is not written and parsed again in another syntax.
 		 * </p>
 		 */
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
-			Document newGUIValue = parseClientText((String) newValue);
+			String newHtml = (String) newValue;
+			checkHtml(newHtml);
+			Document newGUIValue = parseClientText(newHtml);
 			TLObjectLinkUtil.checkClientLinks(newGUIValue);
 			((StructuredTextControl) formFieldControl)._maskedLinks.restore(newGUIValue);
-			try {
-				SafeHTML.getInstance().check(formatDocument(newGUIValue));
-			} catch (I18NException ex) {
-				throw new I18NRuntimeException(I18NConstants.UNSAFE_HTML_ERROR, ex);
-			}
 			FormField fieldModel = formFieldControl.getFieldModel();
 
 			StructuredText structuredText =
 				getUpdatedStructuredText(formFieldControl, newGUIValue, fieldModel);
+			// The text is stored as the XML output writes it, which the browser can read with other
+			// elements than the client text. So the stored form is checked.
+			checkHtml(structuredText.getSourceCode());
 			Object clientValue;
 			if (((StructuredTextControl) formFieldControl).containsTextOnly()) {
 				clientValue = structuredText.getSourceCode();
@@ -863,6 +986,14 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 				clientValue = structuredText;
 			}
 			return clientValue;
+		}
+
+		private static void checkHtml(String html) {
+			try {
+				SafeHTML.getInstance().check(html);
+			} catch (I18NException ex) {
+				throw new I18NRuntimeException(I18NConstants.UNSAFE_HTML_ERROR, ex);
+			}
 		}
 
 		private StructuredText getUpdatedStructuredText(AbstractFormFieldControlBase formFieldControl,

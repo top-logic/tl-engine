@@ -271,7 +271,7 @@
 									to use a second factor keeps that requirement whatever this view
 									offers, and drops the app only while another second factor of the
 									login is set up for it, which the action itself enforces.
-
+									
 									Changing or removing an authenticator app that is set up asks for a
 									current code of it first: whoever does so must hold the device it lives
 									on, not only a session someone left logged in. The code prompt says what
@@ -381,19 +381,20 @@
 			</tab>
 
 			<!--
-				The access tokens of the account: a client - an agent, an MCP client - acts as the
-				account with a token, within the permissions of the token. Present only where a
-				module offers a permission for a token, since otherwise no token can be created.
+				The applications connected to the account: access tokens and every other kind of
+				connection a module contributes (tl.accounts:Connection). A client acts as the account,
+				within the permissions the person granted it. Present only where a module offers a
+				permission, since otherwise no application can be granted anything.
 			-->
-			<tab id="access-tokens"
-				icon="css:bi bi-key"
+			<tab id="connections"
+				icon="css:bi bi-plug"
 			>
 				<label>
-					<en>Access tokens</en>
-					<de>Zugriffstokens</de>
+					<en>Connected applications</en>
+					<de>Verbundene Anwendungen</de>
 				</label>
 				<visibility expr="!accessTokenPermissions().isEmpty()"/>
-				<view-ref view="access-tokens.view.xml"/>
+				<view-ref view="connections.view.xml"/>
 			</tab>
 		</tabs>
 	</tab-bar>

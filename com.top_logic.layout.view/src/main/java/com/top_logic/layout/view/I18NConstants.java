@@ -76,6 +76,28 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
 
 	/**
+	 * @en Save row
+	 * @tooltip Saves the changes of the edited row.
+	 */
+	public static ResKey TABLE_SAVE_ROW;
+
+	/**
+	 * @en Discard row
+	 * @tooltip Discards the changes of the edited row.
+	 */
+	public static ResKey TABLE_DISCARD_ROW;
+
+	/**
+	 * @en Delete {0}?
+	 */
+	public static ResKey1 TABLE_DELETE_ROWS__ROWS;
+
+	/**
+	 * @en Deleted {0} rows of a table.
+	 */
+	public static ResKey1 TABLE_ROWS_DELETED__ROWS;
+
+	/**
 	 * @en Export to Excel
 	 * @tooltip Saves the displayed rows and columns of the table as Excel file.
 	 */
@@ -264,6 +286,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     nothing for no role.
 	 */
 	public static ResKey2 ERROR_UNKNOWN_COLOR_ROLE__VALUE_ROLES;
+
+	/**
+	 * @en The query parameter "{0}" is reserved for the name of the browser tab and cannot be bound
+	 *     to a channel, at {1}.
+	 */
+	public static ResKey2 ERROR_RESERVED_QUERY_PARAM__NAME_LOCATION;
 
 	static {
 		initConstants(I18NConstants.class);

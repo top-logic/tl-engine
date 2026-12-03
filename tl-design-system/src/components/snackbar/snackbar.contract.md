@@ -32,7 +32,7 @@ Das Control ist `TLSnackbar` (`ReactSnackbarControl`, `SnackbarStateJson`).
 | Teil | Token |
 |---|---|
 | Fläche, Linie, Text, Knopf | aus `tl-alert` |
-| Lage | unten mittig, Abstand `--tl-space-md`, höchstens `--tl-size-toast-max` breit |
+| Lage | unten mittig, Abstand `--tl-space-md`, höchstens `--tl-size-toast-max` breit; der Abstand gilt ab dem sicheren Bereich (`safe-area-inset-*` unten und an den Seiten) |
 | Ebene | `--tl-layer-toast` |
 | Schatten | `--tl-shadow-drag` |
 | Einstieg | verschiebt sich um `--tl-space-sm` |

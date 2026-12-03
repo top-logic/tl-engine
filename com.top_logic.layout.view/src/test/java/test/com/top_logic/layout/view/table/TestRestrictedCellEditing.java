@@ -11,7 +11,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.EditLevel;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.table.CellEditing;
 
 /**
@@ -56,7 +56,7 @@ public class TestRestrictedCellEditing extends TestCase {
 		}
 
 		@Override
-		public BoundFieldModel createModel(Object row, FormControl form, EditLevel level) {
+		public BoundFieldModel createModel(Object row, RowSetOwner owner, EditLevel level) {
 			throw new UnsupportedOperationException();
 		}
 

@@ -7,6 +7,7 @@ package com.top_logic.element.accesstoken;
 
 import java.util.Date;
 
+import com.top_logic.element.connection.Connection;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLNamed;
 
@@ -17,10 +18,10 @@ import com.top_logic.model.TLNamed;
  * <p>
  * How a token is made, stored, found and refused is described in {@link AccessTokens}; what it
  * admits a client to is given by its {@link #getPermissions() permissions}, see
- * {@link AccessTokenPermissions}.
+ * {@link AccessTokenPermissions}. A token is a {@link Connection}; revoking it deletes it.
  * </p>
  */
-public interface AccessToken extends TLNamed {
+public interface AccessToken extends TLNamed, Connection {
 
 	/** Name of the module that defines the type. */
 	String MODULE = "tl.accounts";

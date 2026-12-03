@@ -8,9 +8,11 @@ package com.top_logic.ai.core.security;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.TLContext;
 
 /**
  * Where every entry point gets the {@link SecurityContext} of the run it is about to start.
@@ -78,6 +80,46 @@ public final class RunSecurity {
 	}
 
 	/**
+	 * The security context of a run that a script of another run starts, for example
+	 * {@code aiAgentChat} in the script of a tool.
+	 *
+	 * <p>
+	 * The nested run has the context of the outer run with every limit of it, so that it is never
+	 * wider than the run that executes its script. The factory is not asked again: a new context for
+	 * the account would have the limits of the account only. Only the subject can change. Without a
+	 * stated subject, the nested run has the subject of the outer run, as a delegate or a subagent has
+	 * it. A stated subject is checked as in {@link #contextFor(RunPrincipal)}, with the
+	 * {@link SecurityContext#modelSecurity() model access} of the outer run: the nested run gets it
+	 * only if the outer run may read it, else it has no subject.
+	 * </p>
+	 *
+	 * <p>
+	 * Not for applications: the engine calls it where a script starts a run.
+	 * </p>
+	 *
+	 * @param outer
+	 *        The context of the run that executes the script. Never <code>null</code>.
+	 * @param subject
+	 *        The object that the script states for the nested run, or <code>null</code> for none.
+	 * @return The context of the nested run; never <code>null</code>.
+	 */
+	@FrameworkInternal
+	public static SecurityContext forNestedRun(SecurityContext outer, TLObject subject) {
+		if (subject == null) {
+			return outer;
+		}
+		RunPrincipal run = outer.principal();
+		if (run == null) {
+			// A context that describes no run, such as SecurityContext.UNRESTRICTED of a test. The
+			// script is executed for the account of the thread.
+			run = new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, outer.isBackgroundRun());
+		}
+		RunPrincipal stated = new RunPrincipal(run.account(), run.entryPoint(), run.background(),
+			run.conversationId(), subject, run.credential());
+		return new Described(outer, withReadableSubject(stated, outer));
+	}
+
+	/**
 	 * The given principal, without its subject if the given context may not read it.
 	 */
 	private static RunPrincipal withReadableSubject(RunPrincipal run, SecurityContext context) {
@@ -85,7 +127,7 @@ public final class RunSecurity {
 		if (subject == null || mayRead(context, run, subject)) {
 			return run;
 		}
-		return new RunPrincipal(run.account(), run.entryPoint(), run.background(), run.conversationId(), null);
+		return run.withoutSubject();
 	}
 
 	private static boolean mayRead(SecurityContext context, RunPrincipal run, TLObject subject) {
@@ -123,8 +165,8 @@ public final class RunSecurity {
 	}
 
 	/**
-	 * A context that names the run it was built for, whatever the factory answered - see
-	 * {@link SecurityContext#principal()}.
+	 * A context that names the run it was built for, whatever the factory or the context of an outer
+	 * run answered - see {@link SecurityContext#principal()}.
 	 */
 	private static final class Described extends SecurityContextProxy {
 

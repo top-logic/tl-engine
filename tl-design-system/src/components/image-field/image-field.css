@@ -197,7 +197,10 @@
   grid-template-rows: var(--tl-size-control) minmax(0, 1fr) var(--tl-size-control);
   gap: var(--tl-space-sm);
   box-sizing: border-box;
-  padding: var(--tl-space-lg);
+  /* Sicherer Bereich (viewport-fit=cover): der Grund reicht bis an den Rand, Knöpfe und Bild bleiben aus Notch und
+     Home-Balken. */
+  padding: max(var(--tl-space-lg), env(safe-area-inset-top)) max(var(--tl-space-lg), env(safe-area-inset-right))
+    max(var(--tl-space-lg), env(safe-area-inset-bottom)) max(var(--tl-space-lg), env(safe-area-inset-left));
   background: var(--tl-surface-scrim);
 }
 .tl-image-overlay[hidden] { display: none; }

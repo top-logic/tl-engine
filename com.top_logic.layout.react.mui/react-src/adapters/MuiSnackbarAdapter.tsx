@@ -22,8 +22,26 @@ const FADEOUT_AFTER_HOVER_MS = 250;
 /** The reason MUI gives for a timed-out message. */
 const REASON_TIMEOUT: SnackbarCloseReason = 'timeout';
 
-/** The message: as wide as its text, at most as wide as TLSnackbar's. */
-const ALERT_SX: SxProps<Theme> = { width: '100%', maxWidth: 'min(40rem, calc(100vw - 32px))' };
+/**
+ * The message: as wide as its text, at most as wide as TLSnackbar's. MUI centers it on a wide screen; its margin is
+ * at least the larger of the two safe areas at the sides (the page has `viewport-fit=cover`).
+ */
+const ALERT_SX: SxProps<Theme> = {
+  width: '100%',
+  maxWidth: 'min(40rem, calc(100vw - 32px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))))',
+};
+
+/**
+ * The distances of the message from the edges that MUI gives a snackbar at the bottom centre (8px, from the
+ * breakpoint sm 24px at the bottom and centred), counted from the safe areas of the screen, as snackbar.css of the
+ * design system does: above the home indicator and beside the notch. Without safe areas env() is 0 and nothing
+ * changes.
+ */
+const SNACKBAR_SX: SxProps<Theme> = {
+  bottom: { xs: 'calc(8px + env(safe-area-inset-bottom))', sm: 'calc(24px + env(safe-area-inset-bottom))' },
+  left: { xs: 'calc(8px + env(safe-area-inset-left))', sm: '50%' },
+  right: { xs: 'calc(8px + env(safe-area-inset-right))', sm: 'auto' },
+};
 
 const I18N_KEYS = {
   'js.snackbar.dismiss': 'Dismiss',
@@ -100,6 +118,7 @@ const MuiSnackbarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       resumeHideDuration={FADEOUT_AFTER_HOVER_MS}
       onClose={handleClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      sx={SNACKBAR_SX}
     >
       <Alert
         severity={state.variant ?? 'info'}

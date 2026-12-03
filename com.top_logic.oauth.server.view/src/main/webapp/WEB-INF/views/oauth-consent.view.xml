@@ -9,9 +9,11 @@
 	which the query binding below puts on the pending channel. A request that cannot be decided -
 	unknown, already answered, expired - is named as such. A visitor who is not logged in logs in on
 	the page and gets back to it with the same URL. A logged-in person sees which client asks, where
-	the answer goes, which endpoint it wants to call and as whom: Allow issues the authorization code
-	and sends the browser back to the client, Deny sends the error access_denied back. Both run as
-	commands of the page, so another site cannot trigger them.
+	the answer goes, which endpoint it wants to call and as whom, and chooses what the client may do
+	there: the scopes of the endpoint available to the person (oauthScopes), the preselected ones
+	ticked in advance - an endpoint without scopes offers no choice. Allow issues the authorization
+	code for the chosen scopes and sends the browser back to the client, Deny sends the error
+	access_denied back. Both run as commands of the page, so another site cannot trigger them.
 -->
 <view>
 	<channels>
@@ -51,6 +53,17 @@
 		</derived-channel>
 		<derived-channel name="currentUser"
 			expr="currentUser()"
+		/>
+		<!-- The scopes the person may grant, see oauthScopes(). -->
+		<derived-channel name="scopes"
+			inputs="pending"
+		>
+			<expr><![CDATA[oauthScopes($pending)]]></expr>
+		</derived-channel>
+		<!-- The scopes the person chose, the preselected ones in advance. -->
+		<channel name="chosenScopes"
+			init="oauthPreselectedScopes($pending)"
+			inputs="pending"
 		/>
 		<!-- The credentials of the login form shown to a visitor: transient, never stored. -->
 		<derived-channel name="model"
@@ -154,10 +167,29 @@
 										</label>
 									</text>
 									<text input="currentUser"/>
+									<switch input="scopes">
+										<case test="!$scopes.isEmpty()">
+											<value-input
+												inputs="scopes"
+												multiple="true"
+												options="$scopes"
+												value="chosenScopes"
+											>
+												<label>
+													<en>The application may</en>
+													<de>Die Anwendung darf</de>
+												</label>
+												<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+													display="radio"
+													orientation="vertical"
+												/>
+											</value-input>
+										</case>
+									</switch>
 									<text tone="secondary">
 										<label>
-											<en>If you allow access, the application acts as you, with all your rights, at the endpoint named above, until you revoke the authorization.</en>
-											<de>Wenn Sie den Zugriff erlauben, handelt die Anwendung als Sie, mit all Ihren Rechten, an dem oben genannten Endpunkt, bis Sie die Autorisierung widerrufen.</de>
+											<en>If you allow access, the application acts as you, with your rights and within what you chose, at the endpoint named above, until you revoke the authorization.</en>
+											<de>Wenn Sie den Zugriff erlauben, handelt die Anwendung als Sie, mit Ihren Rechten und im Rahmen dessen, was Sie gewählt haben, an dem oben genannten Endpunkt, bis Sie die Autorisierung widerrufen.</de>
 										</label>
 									</text>
 									<stack
@@ -181,13 +213,13 @@
 										</button>
 										<button appearance="primary">
 											<action class="com.top_logic.layout.view.command.GenericViewCommand"
-												inputs="pending"
+												inputs="pending, chosenScopes"
 											>
 												<label>
 													<en>Allow</en>
 													<de>Erlauben</de>
 												</label>
-												<execute-script function="oauthApprove($pending)">
+												<execute-script function="oauthApprove($pending, $chosenScopes)">
 													<with-result>
 														<open-url new-window="false"/>
 													</with-result>

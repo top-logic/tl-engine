@@ -275,12 +275,21 @@ An object link follows the rules for a masked element (R11):
 - Following a link to such an object gives the answer of a link to an object that does not exist,
   in the React UI and in the classic UI. So a link written by hand does not tell whether the object
   exists or where it is displayed.
-- A link is offered only to a user who may read its object. In the display of the classic UI, a
-  link to an object that the user may discover, but not read, shows its label as text, without the
-  link, the identity and the icon of its type. The editor keeps such a link, so that saving the text
-  keeps it. Following such a link in the classic UI gives the answer of a link to an object that
-  does not exist. When the open command refuses to open the object of a link, the user gets its
-  message.
+- The display of the classic UI offers a link only when a click can open its object. The open
+  command of the click decides. The default command shows the object with the goto, so the goto
+  check of the view that would show the object decides: the goto target of the component that
+  shows the text, or else the views that are default for the type of the object, checked with
+  `GotoHandler.canShow`, the function by which a reference field of the classic UI decides whether
+  it shows a value as a link. This check can differ from the `Read` right: a view can have access
+  rights of its own, and a type can have no view. A command that the field or the component gives
+  for the type (`SetOpenLinkCommandModificator`) decides itself, by its executability and its
+  access check, as a command of the component does. For an object that the user may discover, but
+  that the open command cannot open, the display shows the label of the link as text, without the
+  link, the identity and the icon of its type. The editor keeps such a link, so that saving the
+  text keeps it. A click on such a link, for example on a page that was shown before the rights
+  changed, does not run the open command: the user gets the message that the linked object cannot
+  be opened. The message is the same when the type has no view at all. When the open command
+  refuses to open the object of a link, the user gets its message.
 - The stored text keeps its form. A user who edits the text keeps each masked link that the user
   does not delete: the editor gives each placeholder a token of its own and puts the stored link
   back when the text is saved. A token is a random value that no other editor hands out. It is
@@ -291,9 +300,43 @@ An object link follows the rules for a masked element (R11):
   (copy, cut and paste, drag) pastes as text: it brings in no link. A placeholder whose token the
   editor did not hand out for the text it shows brings in no link. Markup that a command inserts at
   the cursor is masked in the same way, with fresh tokens.
-- The classic UI masks the text that it sends again in the form in which the browser reads it: a
-  link that only the browser finds, for example in a CDATA section, is masked without a token, so
-  that saving the text deletes it.
+- The masking holds for what the client receives, not for the form of the stored text. The
+  classic UI masks the text that it sends again in the form in which the browser reads it: a link
+  that only the browser finds, for example after the end tag of a script in a comment of the
+  script, is masked without a token, so that saving the text deletes it. The markup of a link can
+  also reach the client as characters: in a text (written with character references, or in a
+  CDATA section, which the classic UI writes as text), in a comment, in the content of a script or
+  a style, in the value of an attribute, and in the plain text that shows a stored text that the
+  HTML check refuses. Each such character data is searched on its own for a start tag `<a` whose
+  class, read as HTML, is `tlObject`. The markup of a link to an object that the user may not
+  discover is replaced by the placeholder, from its start tag (or the start tag of a wrapper with
+  the icon of its type around it) to its end tag or to the end of the characters. In the display,
+  the tags of a link that the open command cannot open are removed, and its label stays; the
+  characters of a wrapper around it stay as well, as the type of a discoverable object is no
+  secret. Only a text and an attribute value change in part, as the output escapes them. The
+  browser reads the characters of a comment, a CDATA section and the content of a script, a style
+  and another raw text element (`textarea`, `title`) as markup, so a change of a part could end
+  them at another place and build an element that no check has seen: such character data is
+  replaced as a whole by the placeholder when it holds the markup of a link to change, also of a
+  link whose label could stay.
+- The start tag of a hidden link can stand in character data without its end tag, for example
+  where the HTML parser reads a CDATA section as a comment up to the first `>`. Its label can then
+  follow in the next nodes. These nodes are masked as well: a text is cleared, other character
+  data is replaced as a whole by the placeholder, and each attribute value that is not empty
+  becomes the placeholder. This ends at the first of these positions: the next end tag `</a` of
+  the source, the start of the next link, of the wrapper of a link or of a placeholder, the start
+  of the next block element (for example `p`, `div`, `li`, `table` or a heading), and the end of
+  the element that holds the start tag. So a start tag without its end tag does not mask the next
+  paragraph, also where it stands between two paragraphs, and it does not mask the next link and
+  its wrapper. A further start tag of a hidden link without its end tag in such a label starts
+  its own label. This holds for each output that masks a formatted text, also for the label of the
+  text, the text of a table cell of the React view layer and the PDF and the Excel export.
+- Saving the text in an editor stores the characters that the client got, so it deletes a link
+  whose markup was masked in characters, together with the masked label. It also stores the
+  masked attribute values in such a label: for example, an image in the label loses its source.
+  The classic UI checks the HTML that its display and its editor write again (`SafeHTML`), after
+  the masking, the links of the images and the icons, and shows plain text when the check refuses
+  it.
 - A link that a save brings into a text follows the rule of the mention list: the user who saves
   must be allowed to discover its object. Each object link that the client sends as a link is such
   a link, because an editor sends a link to an object that the user may not discover only as a
@@ -327,30 +370,43 @@ An object link follows the rules for a masked element (R11):
   account of the run may not read masked, as the run reads no other trace of such an object.
 
 One function applies the rule: `TLObjectLinkUtil.maskLinks` (with `restoreLinks` for the editor).
-The editors of the React UI and of the classic UI, which keep their tokens in `MaskedLinkTokens`,
-the derived outputs and the label of a formatted text (its label provider) call it. The display of
-the classic UI also calls `TLObjectLinkUtil.unlinkUnreadable`. The classic UI follows a link
-through `TLObjectLinkUtil.getReadableObject`, the React UI through
-`TLObjectLinkUtil.getDiscoverableObject`. When the editors of both UIs save a text of the client,
-they check its links with `TLObjectLinkUtil.checkClientLinks`. The label masks by default, so that
-every display of it masks. Only a computation on behalf of the system gets the stored text: an
-unsecured TL-Script evaluation, which sets this mode for its duration
-(`DiscoverRight.computeForUser`).
+It masks the link elements and, with `TLObjectLinkUtil.maskLinksInText`, the markup of links in the
+characters of the text. The editors of the React UI and of the classic UI, which keep their tokens
+in `MaskedLinkTokens`, the derived outputs and the label of a formatted text (its label provider)
+call it; the plain text of a refused text calls `maskLinksInText`. The display of the classic UI
+uses `TLObjectLinkUtil.maskLinksForDisplay` and `unlinkUnopenable` with the decision of the open
+command (`OpenTLObjectLink.opener`). Both UIs follow a link through
+`TLObjectLinkUtil.getDiscoverableObject`; the classic UI then asks the same decision of the open
+command as its display. When the editors of both UIs save a text of the client, they check its
+links with `TLObjectLinkUtil.checkClientLinks`. The label masks by default, so that every display
+of it masks. Only a computation on behalf of the system gets the stored text: an unsecured
+TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.computeForUser`).
 
-Not masked: the full-text index is the same for every user. It holds the text of a formatted text
-with the label of each object link (`StructuredText.generateFullText`), so a full-text search can
-find a text by the label of a link that the user sees only as the placeholder. A cell of a table
-of the classic UI shows the first line of the text of a formatted text with the label of each
+Not masked: text that names an object without the markup of a link, and markup that is the
+markup of a link only when read across several nodes. The masking reads each character data on its
+own and cannot know that a text is a label. A writer can type the label or the identity of an
+object as plain text. Escaped markup can be divided by a comment or an element, for example
+`&lt;a <!-- -->class="tlObject" href="..."&gt;label&lt;/a&gt;`, which the browser shows as the
+characters of a link, label and identity included. Such text is the text of its writer, as any
+other text that names an object. The masking covers the markup of a link in one character data
+and the label after the start tag of a hidden link, as described above. That label ends at the
+next block element: a label in another block than its start tag, for example
+`<!--<a class="tlObject" href="...">--><p>label</p>`, is not masked.
+
+Also not masked: the full-text index is the same for every user. It holds the text of a formatted
+text with the label of each object link (`StructuredText.generateFullText`), so a full-text search
+can find a text by the label of a link that the user sees only as the placeholder. A cell of a
+table of the classic UI shows the first line of the text of a formatted text with the label of each
 object link in it (`FirstLineLabelProvider` with `HTMLTextExtractor`, or `I18NHTMLTextExtractor`
-for an `I18NHtml` value); only the tooltip of the cell masks. `htmlSource()` and the JSON form of
-a formatted text (`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored
+for an `I18NHtml` value); only the tooltip of the cell masks. `htmlSource()` and the JSON form of a
+formatted text (`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) give the stored
 source. When a view, for example with the view element `<html>`, or a REST service gives this
 source to a reader, its configuration is responsible for the links in it.
 
 Not yet covered: an object link that a save without an editor brings into a text, for example
-through a tool of an agent run or a REST service that writes a formatted text, and the link to an
-object that the user may discover, but not read, in the display of the React UI, which offers and
-follows it.
+through a tool of an agent run or a REST service that writes a formatted text. Also not covered:
+the display of the React UI offers a link to each object that the user may discover; only a click
+checks whether a view of the React UI can show the object.
 
 ### R12 - secured and unsecured script kinds
 

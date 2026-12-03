@@ -29,82 +29,12 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
  *
  * <p>
  * The point of this class is that the presentation cannot fall behind the taxonomy: a group added to
- * {@link ToolGroups#ALL} without a resource would show up in the policy editor as a bare technical
- * name with nothing explaining it, which is the state this whole mechanism exists to end. The same
- * holds for the properties themselves - a policy field that lost its {@link Options} annotation would
- * quietly become a text field again, and nothing but a test says otherwise.
+ * {@link ToolGroups#ALL} would have to be offered by the editor, and a policy field that lost its
+ * {@link Options} annotation would quietly become a text field again, and nothing but a test says
+ * otherwise. The texts of the groups are checked by {@link TestToolGroupConfiguration}.
  * </p>
  */
 public class TestToolGroupPresentation extends TestCase {
-
-	/** Every group the framework ships is described - a new one cannot be forgotten silently. */
-	public void testEveryFrameworkGroupIsDescribed() {
-		for (String group : ToolGroups.ALL) {
-			assertNotNull("The tool group '" + group + "' has no resource. Add one to"
-				+ " com.top_logic.ai.tool.api.I18NConstants and register it in ToolGroups.",
-				ToolGroups.labelKey(group));
-		}
-	}
-
-	/**
-	 * Every group resolves to a label and to a sentence, in the language of the session.
-	 *
-	 * <p>
-	 * The resources are generated from the javadoc of {@code ToolGroups}' I18N constants, so a
-	 * declared constant with no text behind it would show up here as an unresolved key rather than as
-	 * a compile error.
-	 * </p>
-	 */
-	public void testEveryFrameworkGroupResolvesToTextAndASentence() {
-		ToolGroupResources resources = new ToolGroupResources();
-
-		for (String group : ToolGroups.ALL) {
-			String label = resources.getLabel(group);
-			assertNotNull(group, label);
-			assertFalse("Unresolved label resource for '" + group + "': " + label,
-				label.contains("["));
-			assertTrue("The label must carry the technical name an operator reads in the log and in"
-				+ " a denial message: " + label, label.contains(group));
-
-			String tooltip = resources.getTooltip(group);
-			assertNotNull("The group '" + group + "' must explain itself.", tooltip);
-			assertFalse("Unresolved tooltip resource for '" + group + "': " + tooltip,
-				tooltip.contains("["));
-		}
-	}
-
-	/** A group nobody documented shows its technical name and explains nothing it cannot. */
-	public void testUndocumentedGroupKeepsItsTechnicalName() {
-		ToolGroupResources resources = new ToolGroupResources();
-
-		assertEquals("mcp.jira", resources.getLabel("mcp.jira"));
-		assertNull(resources.getTooltip("mcp.jira"));
-		assertNull(ToolGroupResources.englishDescription("mcp.jira"));
-	}
-
-	/**
-	 * The sentence the capability notice embeds is the same one, in the prompt's language.
-	 *
-	 * @see com.top_logic.ai.core.agent.AgentCapabilities#notice
-	 */
-	public void testCapabilityNoticeGetsAnEnglishSentencePerGroup() {
-		for (String group : ToolGroups.ALL) {
-			String description = ToolGroupResources.englishDescription(group);
-
-			assertNotNull("The notice must be able to say what '" + group + "' covers.", description);
-			assertFalse("Unresolved resource for '" + group + "': " + description,
-				description.contains("["));
-		}
-		assertTrue("agent.authoring is about authoring agents, not the data model.",
-			ToolGroupResources.englishDescription(ToolGroups.AGENT_AUTHORING)
-				.contains("agents, skills and TL-Script tools"));
-	}
-
-	/** A group nobody documented has no resource, rather than a made-up one. */
-	public void testUnknownGroupHasNoResource() {
-		assertNull(ToolGroups.labelKey("mcp.something.an.application.invented"));
-		assertNull(ToolGroups.labelKey(null));
-	}
 
 	/** The editor offers at least the framework's own groups. */
 	public void testOptionsCoverTheFrameworkGroups() {

@@ -1,0 +1,217 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.layout.view.docs;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+
+import junit.framework.TestCase;
+
+import com.top_logic.basic.FileManager;
+import com.top_logic.basic.MultiFileManager;
+import com.top_logic.basic.docs.DevDocs;
+import com.top_logic.basic.docs.DocNode;
+import com.top_logic.basic.docs.DocTree;
+import com.top_logic.basic.docs.HelpDocs;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.layout.react.control.html.ReactHtmlControl;
+import com.top_logic.layout.view.docs.DocsFunctions;
+
+/**
+ * Tests for {@link DocsFunctions}: the search filter of the tree, the chapter of an entry, the URL
+ * key, the lookup of entries and files in the documentation of a given entry, and the help in the
+ * user's language with the fallback to the default language.
+ */
+public class TestDocsFunctions extends TestCase {
+
+	private static final String HELP = HelpDocs.HELP_DIR.substring(1) + "/";
+
+	private Path _dir;
+
+	private DocTree _tree;
+
+	private DocNode _root;
+
+	private FileManager _fileManager;
+
+	/** The class loader the developer documentation is read with, open while the files are read. */
+	private URLClassLoader _loader;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_dir = Files.createTempDirectory("docs");
+		Path classes = _dir.resolve("classes");
+		write(classes, DevDocs.DOCS_DIR + "/views/index.md", "# Views\n");
+		write(classes, DevDocs.DOCS_DIR + "/views/basics.md", "# Basics\n\nThe fill contract.\n\n![Fill](fill.png)\n");
+		write(classes, DevDocs.DOCS_DIR + "/views/fill.png", "fill-image");
+		write(classes, DevDocs.DOCS_DIR + "/views/deep/nested.md", "# Nested\n\nPinned columns.\n");
+		write(classes, DevDocs.DOCS_DIR + "/access.md", "# Access\n");
+		_loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, null);
+		_tree = DevDocs.load(_loader);
+		_root = _tree.getRoot();
+
+		Path webapp = _dir.resolve("webapp");
+		write(webapp, HELP + "en/index.md", "# Help\n");
+		write(webapp, HELP + "en/start.md", "# Getting started\n\n![Screen](screen.png)\n");
+		write(webapp, HELP + "en/screen.png", "en-screen");
+		write(webapp, HELP + "en/views/index.md", "# Views\n");
+		write(webapp, HELP + "en/views/tables.md", "# Tables\n");
+		write(webapp, HELP + "de/start.md", "# Erste Schritte\n\n![Bildschirm](screen.png)\n");
+		write(webapp, HELP + "de/screen.png", "de-screen");
+		_fileManager = MultiFileManager.createMultiFileManager(webapp);
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_loader.close();
+		try (var files = Files.walk(_dir)) {
+			files.sorted((a, b) -> b.compareTo(a)).forEach(p -> p.toFile().delete());
+		}
+		super.tearDown();
+	}
+
+	/**
+	 * The search keeps the articles containing all words and the chapters above them.
+	 */
+	public void testChildren() {
+		DocNode views = _tree.find("views");
+		assertEquals(List.of("access", "views"), names(DocsFunctions.children(_root, "")));
+		assertEquals(List.of("views"), names(DocsFunctions.children(_root, "PINNED columns")));
+		assertEquals(List.of("views/deep"), names(DocsFunctions.children(views, "pinned")));
+		assertEquals(List.of(), names(DocsFunctions.children(_root, "pinned nothing")));
+		assertEquals(List.of(), names(DocsFunctions.children("no entry", "")));
+	}
+
+	/**
+	 * The chapter of an entry.
+	 */
+	public void testParent() {
+		DocNode basics = _tree.find("views/basics");
+		assertEquals("views", DocsFunctions.parent(basics).getName());
+		assertNull(DocsFunctions.parent(_root));
+	}
+
+	/**
+	 * The URL key of an entry is a single path segment.
+	 */
+	public void testRouteKey() {
+		DocNode nested = _tree.find("views/deep/nested");
+		assertEquals("views~deep~nested", DocsFunctions.routeKey(nested));
+		assertNull(DocsFunctions.routeKey(null));
+	}
+
+	/**
+	 * An entry is looked up in the documentation of the given entry, whichever entry of it is
+	 * given.
+	 */
+	public void testLookupInTheGivenDocumentation() {
+		DocNode nested = _tree.find("views/deep/nested");
+		assertSame(nested, DocsFunctions.get("views/deep/nested", _root));
+		assertSame(nested, DocsFunctions.get("doc:views/deep/nested#section", _tree.find("access")));
+		assertSame(nested, DocsFunctions.byRouteKey("views~deep~nested", _tree.find("views")));
+		assertSame(nested, DocsFunctions.byRouteKey(DocsFunctions.routeKey(nested), nested));
+
+		DocNode help = help(Locale.ENGLISH).getRoot();
+		assertEquals("Tables", DocsFunctions.get("views/tables", help).getTitle());
+		assertNull("Not part of the developer documentation.", DocsFunctions.get("views/tables", _root));
+		assertNull("Not part of the help.", DocsFunctions.byRouteKey("views~deep~nested", help));
+
+		assertNull(DocsFunctions.get("views/missing", _root));
+		assertNull(DocsFunctions.get(null, _root));
+		assertNull("No documentation to look in.", DocsFunctions.get("views", null));
+		assertNull("No documentation to look in.", DocsFunctions.get("views", "views"));
+		assertNull(DocsFunctions.byRouteKey("", _root));
+		assertNull(DocsFunctions.byRouteKey(null, _root));
+	}
+
+	/**
+	 * The HTML of an entry refers to its images by their keys, by which they are found in the
+	 * documentation of any of its entries.
+	 */
+	public void testResource() throws IOException {
+		DocNode basics = _tree.find("views/basics");
+		String html = DocsFunctions.html(basics);
+		assertTrue(html, html.contains(ReactHtmlControl.RESOURCE_ATTRIBUTE + "=\"views/fill.png\""));
+
+		assertEquals("fill-image", content(DocsFunctions.resource(basics, "views/fill.png")));
+		assertEquals("fill-image", content(DocsFunctions.resource(_root, "views/fill.png")));
+
+		assertNull("Missing.", DocsFunctions.resource(basics, "views/missing.png"));
+		assertNull("Relative to the root, not to the entry.", DocsFunctions.resource(basics, "fill.png"));
+		assertNull("Outside the documentation.", DocsFunctions.resource(basics, "../classes/x.png"));
+		assertNull("A folder is no file.", DocsFunctions.resource(basics, "views"));
+		assertNull(DocsFunctions.resource(basics, null));
+		assertNull("No documentation.", DocsFunctions.resource("views/basics", "views/fill.png"));
+		assertNull("No documentation.", DocsFunctions.resource(null, "views/fill.png"));
+	}
+
+	/**
+	 * The help is shown in the user's language; each page and image missing there is taken from
+	 * the default language.
+	 */
+	public void testHelpLanguageFallback() throws IOException {
+		DocTree help = help(Locale.GERMAN, Locale.ENGLISH);
+
+		DocNode start = DocsFunctions.get("start", help.getRoot());
+		assertEquals("Erste Schritte", start.getTitle());
+		assertEquals("de-screen", content(DocsFunctions.resource(start, "screen.png")));
+		assertEquals("Tables", DocsFunctions.get("views/tables", start).getTitle());
+		assertEquals("Help", help.getRoot().getTitle());
+		assertEquals(List.of("start", "views"), names(DocsFunctions.children(help.getRoot(), "")));
+
+		DocTree english = help(Locale.ENGLISH, Locale.ENGLISH);
+		assertEquals("Getting started", DocsFunctions.get("start", english.getRoot()).getTitle());
+		assertEquals("en-screen", content(DocsFunctions.resource(english.getRoot(), "screen.png")));
+	}
+
+	/**
+	 * Each language is read once, in order of preference.
+	 */
+	public void testHelpLanguages() {
+		assertEquals(List.of("de", "en"), HelpDocs.languages(Locale.GERMANY, null, Locale.ENGLISH, Locale.GERMAN));
+		assertEquals(List.of("en"), HelpDocs.languages(Locale.US, Locale.UK));
+	}
+
+	/**
+	 * An application without help pages in the requested languages has no help.
+	 */
+	public void testNoHelp() {
+		assertFalse(HelpDocs.isEmpty(help(Locale.GERMAN)));
+		assertTrue(HelpDocs.isEmpty(help(Locale.FRENCH)));
+		assertTrue(HelpDocs.isEmpty(HelpDocs.load(MultiFileManager.createMultiFileManager(_dir.resolve("classes")),
+			HelpDocs.languages(Locale.ENGLISH))));
+	}
+
+	private DocTree help(Locale... locales) {
+		return HelpDocs.load(_fileManager, HelpDocs.languages(locales));
+	}
+
+	private static List<String> names(List<DocNode> docs) {
+		return docs.stream().map(DocNode::getName).toList();
+	}
+
+	private static String content(BinaryData data) throws IOException {
+		assertNotNull(data);
+		try (InputStream in = data.getStream()) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+	}
+
+	private static void write(Path dir, String path, String content) throws IOException {
+		Path file = dir.resolve(path);
+		Files.createDirectories(file.getParent());
+		Files.writeString(file, content, StandardCharsets.UTF_8);
+	}
+
+}

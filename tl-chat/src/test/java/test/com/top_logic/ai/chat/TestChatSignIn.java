@@ -57,10 +57,15 @@ import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.I18NConstants;
+import com.top_logic.ai.core.agent.AgentCapabilities;
+import com.top_logic.ai.core.agent.AgentDefinition;
+import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.AgentResult;
+import com.top_logic.ai.core.agent.AgentSource;
 import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.SkillDefinition;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -98,7 +103,9 @@ import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.Logger.LogEntry;
@@ -596,6 +603,40 @@ public class TestChatSignIn extends BasicTestCase {
 			}
 		}
 		assertNoTokenLogged(log, _annaToken);
+	}
+
+	/**
+	 * An MCP server in the context of the person that gives no answer when the agent is built still
+	 * gets its placeholder, through which the run asks for its tools later.
+	 */
+	public void testSilentServerGetsAPlaceholder() throws Exception {
+		_unavailable = true;
+		AgentDefinition agent = new AgentDefinition("sign-in-agent", null, "Uses the test service.", null, "",
+			List.of(), List.of(SERVER), List.of(), List.of(), AgentSource.CONFIG);
+		AgentCapabilities capabilities = new AgentCapabilities(name -> null, SecurityContext.UNRESTRICTED,
+			new AgentCapabilities.AgentGraph() {
+				@Override
+				public AgentDefinition agent(String name) {
+					return null;
+				}
+
+				@Override
+				public SkillDefinition skill(String name) {
+					return null;
+				}
+
+				@Override
+				public List<Tool> mcpTools(String serverName) {
+					return null;
+				}
+			});
+
+		ToolRegistry catalog = TLContextManager.<ToolRegistry, RuntimeException, RuntimeException> inPersonContext(
+			anna, () -> AgentFactory.getInstance().buildToolCatalog(agent, capabilities));
+
+		assertNotNull(catalog.getTool(new McpSignInTool(SERVER, McpServerRegistry.getInstance(), tools -> {
+			// Only its name is asked.
+		}).name()));
 	}
 
 	/**

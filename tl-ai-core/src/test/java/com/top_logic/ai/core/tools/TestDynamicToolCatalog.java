@@ -240,6 +240,23 @@ public class TestDynamicToolCatalog extends TestCase {
 		assertNull(catalog.getTool("mcp__gitea__list_issues"));
 	}
 
+	/**
+	 * A later turn appends only the tools of a server that the catalog lacks, and keeps those the
+	 * server appended before.
+	 */
+	public void testMissingServerToolsAreAppended() {
+		DynamicToolCatalog catalog = catalogWithBase("mcp__gitea__list_issues");
+		catalog.addServerOverlay("gitea", catalogWith("mcp__gitea__create_issue"));
+
+		assertEquals(List.of(), catalog.addMissingServerTools("gitea",
+			List.of(stubTool("mcp__gitea__list_issues"), stubTool("mcp__gitea__create_issue"))));
+		assertEquals(List.of("mcp__gitea__close_issue"), catalog.addMissingServerTools("gitea",
+			List.of(stubTool("mcp__gitea__list_issues"), stubTool("mcp__gitea__close_issue"))));
+
+		assertEquals(List.of("mcp__gitea__list_issues", "mcp__gitea__create_issue", "mcp__gitea__close_issue"),
+			names(catalog));
+	}
+
 	private static List<String> names(DynamicToolCatalog catalog) {
 		return catalog.toolSchemas(t -> true).stream().map(ToolSchema::name).toList();
 	}

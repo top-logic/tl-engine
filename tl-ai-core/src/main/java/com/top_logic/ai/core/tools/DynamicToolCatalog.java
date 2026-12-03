@@ -252,6 +252,38 @@ public class DynamicToolCatalog implements ToolRegistry {
 	}
 
 	/**
+	 * Appends those of the given tools of an MCP server that the catalog does not offer yet, e.g.
+	 * in a later turn after the person signed in at the server outside the run.
+	 *
+	 * <p>
+	 * The tools the server appended before stay, so that a tool the model was offered in an
+	 * earlier turn is not taken away.
+	 * </p>
+	 *
+	 * @param server
+	 *        The name of the MCP server.
+	 * @param tools
+	 *        The tools of the server for the person.
+	 * @return The names of the tools appended, empty when the catalog offered all of them.
+	 */
+	public List<String> addMissingServerTools(String server, List<Tool> tools) {
+		synchronized (_skillLock) {
+			List<Tool> missing = tools.stream().filter(tool -> getTool(tool.name()) == null).toList();
+			if (missing.isEmpty()) {
+				return List.of();
+			}
+			ToolCatalog merged = new ToolCatalog();
+			Appended present = _servers.get(server);
+			if (present != null) {
+				present.tools().tools().forEach(merged::register);
+			}
+			missing.forEach(merged::register);
+			addServerOverlay(server, merged.freeze());
+			return missing.stream().map(Tool::name).toList();
+		}
+	}
+
+	/**
 	 * Registers a callback for {@link #historyCompacted()}.
 	 *
 	 * <p>

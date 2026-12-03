@@ -283,9 +283,15 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		context.executionHandle().setAgentName(agentDef.name());
 
 		boolean hasDynamicLoading = growsWhileRunning(agentDef);
-		ToolRegistry registry = sessionRegistry != null && hasDynamicLoading
-			? sessionRegistry
-			: buildToolCatalog(agentDef, capabilities);
+		ToolRegistry registry;
+		if (sessionRegistry != null && hasDynamicLoading) {
+			registry = sessionRegistry;
+			if (sessionRegistry instanceof DynamicToolCatalog catalog) {
+				addMissingUserContextTools(agentDef, catalog);
+			}
+		} else {
+			registry = buildToolCatalog(agentDef, capabilities);
+		}
 
 		validateToolCapability(name, coreConfig.model(), registry);
 
@@ -1170,6 +1176,32 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		return agent.mcpServers().stream().anyMatch(mcpRegistry::isUserContext);
 	}
 
+	/**
+	 * Appends to the catalog of an earlier turn the tools of the MCP servers in the context of the
+	 * person that it lacks.
+	 *
+	 * <p>
+	 * When the catalog was built, the person may have had no sign-in at such a server, or the server
+	 * gave no answer. A person who signed in meanwhile outside the run, e.g. in the settings, or a
+	 * server that answers now, gives the next turn its tools.
+	 * </p>
+	 */
+	private static void addMissingUserContextTools(AgentDefinition agent, DynamicToolCatalog catalog) {
+		if (agent.mcpServers().isEmpty() || !McpServerRegistry.Module.INSTANCE.isActive()) {
+			return;
+		}
+		McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
+		for (String serverName : agent.mcpServers()) {
+			if (!mcpRegistry.isUserContext(serverName)) {
+				continue;
+			}
+			List<Tool> tools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
+			if (tools != null && !tools.isEmpty()) {
+				catalog.addMissingServerTools(serverName, tools);
+			}
+		}
+	}
+
 	private ToolCatalog buildStaticToolCatalog(AgentDefinition agent, boolean includeDelegation,
 			AgentCapabilities capabilities) {
 		ToolCatalog registry =
@@ -1269,8 +1301,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			for (String serverName : mcpServerNames) {
 				List<Tool> mcpTools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
 				if (mcpTools == null) {
-					Logger.warn("MCP server not found or not connected: " + serverName,
-						AgentFactory.class);
+					if (mcpRegistry.isUserContext(serverName)) {
+						// No answer now: the placeholder stands for the server, and asks it again when
+						// called. A later turn appends its tools, see addMissingUserContextTools().
+						signInServers.add(serverName);
+					} else {
+						Logger.warn("MCP server not found or not connected: " + serverName,
+							AgentFactory.class);
+					}
 					continue;
 				}
 				if (mcpTools.isEmpty() && mcpRegistry.isPlaceholder(serverName)) {

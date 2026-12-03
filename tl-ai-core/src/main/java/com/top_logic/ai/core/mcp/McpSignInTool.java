@@ -21,7 +21,8 @@ import com.top_logic.util.TLContext;
 
 /**
  * The tool that stands for an MCP server in the context of the person, as long as the person has
- * no sign-in there and the server lists no tools without one.
+ * no sign-in there and the server lists no tools without one, or the server gave no answer when the
+ * agent was built.
  *
  * <p>
  * Named <code>mcp__&lt;server&gt;</code> and described by the
@@ -134,7 +135,10 @@ public final class McpSignInTool implements Tool {
 		}
 		List<Tool> tools = _registry.getTools(person, _serverName);
 		String label = McpSignInPrompt.quoted(_registry.getLabel(_serverName));
-		if (tools == null || tools.isEmpty()) {
+		if (tools == null) {
+			return ToolResult.failure("Error: " + label + " gives no answer right now. Answer without this service.");
+		}
+		if (tools.isEmpty()) {
 			return ToolResult.failure("Error: the user is signed in at " + label
 				+ ", but the service offers no tools to the user. Answer without this service.");
 		}

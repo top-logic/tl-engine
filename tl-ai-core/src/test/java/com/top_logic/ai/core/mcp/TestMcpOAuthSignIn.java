@@ -385,6 +385,36 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		assertFalse(registry.isSignedIn(_anna, SERVER));
 	}
 
+	/**
+	 * Tokens that cannot be stored after the exchange of the code end the sign-in as failed: the page
+	 * of the return tells the person, the run is not told of a sign-in, and no message or log line
+	 * holds the code.
+	 */
+	public void testFailedStoreAfterTheExchangeIsAFailedSignIn() throws Exception {
+		McpServerRegistry registry = startRegistry();
+		URI page = registry.startOAuthSignIn(_anna, SERVER, () -> fail("Nobody signed in."));
+		String code = authorize(page);
+
+		String key = System.getProperty(KEY_SECRET);
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		OAuthCompletion completion;
+		try {
+			System.clearProperty(KEY_SECRET);
+			completion = registry.completeOAuthSignIn(_anna, state(page), code, null, null);
+		} finally {
+			System.setProperty(KEY_SECRET, key);
+			log.deactivate();
+		}
+
+		assertEquals(OAuthOutcome.FAILED, completion.outcome());
+		assertEquals("The code was exchanged.", 1, tokenRequests().size());
+		assertFalse(registry.isSignedIn(_anna, SERVER));
+		assertNoSecret("message", text(completion), code);
+		assertNoSecretLogged(log, code);
+		assertNoSecretLogged(log, issued(0).access());
+		assertNoSecretLogged(log, issued(0).refresh());
+	}
+
 	/** A code the authorization server refuses stores nothing, and the failure does not name it. */
 	public void testRefusedCodeStoresNothingAndNamesNoSecret() throws Exception {
 		McpServerRegistry registry = startRegistry();

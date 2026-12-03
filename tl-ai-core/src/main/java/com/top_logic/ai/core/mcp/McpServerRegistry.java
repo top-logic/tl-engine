@@ -578,7 +578,19 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 			return new OAuthCompletion(OAuthOutcome.FAILED,
 				I18NConstants.OAUTH_SIGN_IN_FAILED__SERVICE_REASON.fill(service, ex.getErrorKey()));
 		}
-		McpSignInService.getInstance().signIn(person, userContextServer.signInTarget(), McpSignInMethod.OAUTH, tokens);
+		try {
+			McpSignInService.getInstance().signIn(person, userContextServer.signInTarget(), McpSignInMethod.OAUTH,
+				tokens);
+		} catch (RuntimeException ex) {
+			// The code is used up, so the person starts the sign-in again. Only the cipher text of the
+			// tokens reaches the database, so the failure holds no token; its text stays in the log.
+			Logger.error("Could not store the OAuth sign-in of '" + person.getName() + "' at MCP server '" + server
+				+ "'.", ex, McpServerRegistry.class);
+			ResKey reason = ex instanceof I18NRuntimeException i18n ? i18n.getErrorKey()
+				: com.top_logic.util.I18NConstants.INTERNAL_ERROR;
+			return new OAuthCompletion(OAuthOutcome.FAILED,
+				I18NConstants.OAUTH_SIGN_IN_FAILED__SERVICE_REASON.fill(service, reason));
+		}
 		disconnect(person, server);
 		Logger.info("Signed '" + person.getName() + "' in at MCP server '" + server + "' with OAuth.",
 			McpServerRegistry.class);
@@ -624,7 +636,10 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		/** The person refused at the service, or the service failed. Nothing is stored. */
 		CANCELLED,
 
-		/** The issuer did not match, or the service did not exchange the code. Nothing is stored. */
+		/**
+		 * The issuer did not match, the service did not exchange the code, or the tokens could not be
+		 * stored. Nothing is stored.
+		 */
 		FAILED;
 	}
 

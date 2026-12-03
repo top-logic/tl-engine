@@ -45,9 +45,6 @@ import com.top_logic.util.TLContext;
  */
 public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>, ValueProvider, FullTextSearchable {
 
-	@Override
-	KnowledgeObject tHandle();
-
     /**
 	 * Return the attribute value for the given key.
 	 * 
@@ -613,7 +610,7 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 	 * @return the partners or an empty List if none is found; never null
 	 */
 	default List getOutgoingWrappers(String anKAType, String aKOType) {
-		DestinationIterator theAssociations = new DestinationIterator(this.tHandle(), anKAType);
+		DestinationIterator theAssociations = new DestinationIterator((KnowledgeObject) tHandle(), anKAType);
 
 		return AbstractWrapper.getWrappersFromAssociations(theAssociations, aKOType);
 	}
@@ -629,7 +626,7 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 	 * @return the partners or an empty List if none is found; never null
 	 */
 	default List getIncomingWrappers(String anKAType, String aKOType) {
-		SourceIterator theAssociations = new SourceIterator(this.tHandle(), anKAType);
+		SourceIterator theAssociations = new SourceIterator((KnowledgeObject) tHandle(), anKAType);
 
 		return AbstractWrapper.getWrappersFromAssociations(theAssociations, aKOType);
 	}
@@ -672,7 +669,7 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 	public static final Mapping<Wrapper, ObjectKey> KEY_MAPPING = new Mapping<>() {
 		@Override
 		public ObjectKey map(Wrapper aInput) {
-			return aInput.tHandle().tId();
+			return aInput.tId();
 		}
 	};
 

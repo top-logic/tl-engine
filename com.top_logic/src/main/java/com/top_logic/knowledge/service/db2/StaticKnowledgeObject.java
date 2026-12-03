@@ -111,7 +111,7 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 
 	@Override
 	public int compareTo(Wrapper o) {
-		return KBUtils.compareKey(tId(), o.tHandle().tId());
+		return KBUtils.compareKey(tId(), o.tId());
 	}
 
 	@Override

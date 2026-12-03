@@ -367,7 +367,7 @@ public abstract class DefaultIndexingService
 	}
 
 	private static ObjectKey getObjectKey(Wrapper wrapper) {
-		return wrapper.tHandle().tId();
+		return wrapper.tId();
 	}
 
 	/** Creates the content to index for the given object. */
@@ -472,7 +472,7 @@ public abstract class DefaultIndexingService
 		private final Wrapper _wrapper;
         
         public WrapperContentObject(Wrapper wrapper) {
-            super(wrapper.tHandle());
+            super((KnowledgeObject) wrapper.tHandle());
 			_wrapper = wrapper;
         }
         

@@ -31,10 +31,8 @@ import net.bytebuddy.dynamic.loading.MultipleParentClassLoader;
 import net.bytebuddy.dynamic.scaffold.subclass.ConstructorStrategy;
 import net.bytebuddy.implementation.Implementation;
 import net.bytebuddy.implementation.MethodCall;
-import net.bytebuddy.implementation.bytecode.assign.Assigner;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
-import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.binding.DynamicBinding;
@@ -76,9 +74,6 @@ import com.top_logic.model.util.TLModelUtil;
  * implements these methods by fixed rules:
  * </p>
  * <ul>
- * <li>{@link Wrapper#tHandle()} narrows the result of the {@link TLObject#tHandle() handle} of the
- * base class to {@link KnowledgeObject}. An object without persistent counterpart fails with an
- * {@link UnsupportedOperationException} (see {@link TLObject#tHandle()}).</li>
  * <li>{@link Wrapper#getValue(String)} and {@link Wrapper#setValue(String, Object)} read and write
  * the value of the object itself through {@link TLObject#tValueByName(String)} and
  * {@link TLObject#tUpdateByName(String, Object)}, see {@link Methods}.</li>
@@ -112,11 +107,6 @@ public final class TypedObjectClasses {
 	private static final String CLASS_NAME_SUFFIX = "Typed";
 
 	/**
-	 * Name of the method {@link Wrapper#tHandle()}.
-	 */
-	private static final String T_HANDLE = "tHandle";
-
-	/**
 	 * Implementations of the generated classes for methods of framework interfaces, indexed by the
 	 * signature of the implemented method.
 	 *
@@ -147,7 +137,6 @@ public final class TypedObjectClasses {
 
 	private static Map<Signature, Function<Class<?>, Implementation>> createRules() {
 		Map<Signature, Function<Class<?>, Implementation>> result = new HashMap<>();
-		result.put(Signature.of(method(Wrapper.class, T_HANDLE)), TypedObjectClasses::narrowedHandle);
 		for (Method staticMethod : Methods.class.getDeclaredMethods()) {
 			int modifiers = staticMethod.getModifiers();
 			if (!Modifier.isPublic(modifiers) || !Modifier.isStatic(modifiers)) {
@@ -159,23 +148,6 @@ public final class TypedObjectClasses {
 			result.put(signature, base -> MethodCall.invoke(staticMethod).withThis().withAllArguments());
 		}
 		return result;
-	}
-
-	/**
-	 * Implementation of {@link Wrapper#tHandle()} calling the handle method of the given base class
-	 * and narrowing its result to {@link KnowledgeObject}.
-	 */
-	private static Implementation narrowedHandle(Class<?> base) {
-		return MethodCall.invoke(method(base, T_HANDLE)).onSuper()
-			.withAssigner(Assigner.DEFAULT, Assigner.Typing.DYNAMIC);
-	}
-
-	private static Method method(Class<?> type, String name, Class<?>... parameterTypes) {
-		try {
-			return type.getMethod(name, parameterTypes);
-		} catch (NoSuchMethodException ex) {
-			throw new IllegalArgumentException("No method '" + name + "' in '" + type.getName() + "'.", ex);
-		}
 	}
 
 	/**
@@ -372,7 +344,7 @@ public final class TypedObjectClasses {
 		for (Signature signature : rulesFor(base, interfaces)) {
 			// Defined explicitly with the signature of the interface method: Matching the inherited
 			// method would find the method of the base class for a method with a narrowed return
-			// type (e.g. tHandle()).
+			// type.
 			builder = builder
 				.defineMethod(signature.name(), signature.returnType(), Visibility.PUBLIC)
 				.withParameters(signature.parameterTypes())

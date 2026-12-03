@@ -229,7 +229,7 @@ public class MapBasedPersistancySupport {
 	public static void assignContainer(Wrapper query, Person anOwner,
 			String anOwnerAssociation) {
 		{
-			KnowledgeBase aKB = query.tHandle().getKnowledgeBase();
+			KnowledgeBase aKB = query.tKnowledgeBase();
 
 			// Owner
 			if (anOwner != null) {
@@ -265,7 +265,7 @@ public class MapBasedPersistancySupport {
 	 */
 	public static void assignContainer(Wrapper aContainer, Group aGroup, String aGroupAssociation) {
 		{
-			KnowledgeBase aKB = aContainer.tHandle().getKnowledgeBase();
+			KnowledgeBase aKB = aContainer.tKnowledgeBase();
 			if (aGroup != null) {
 				aKB.createAssociation(aContainer.tHandle(), aGroup.tHandle(), aGroupAssociation);
 			}
@@ -291,7 +291,7 @@ public class MapBasedPersistancySupport {
 	 */
 	public static void deleteGroupAssociation(Wrapper aKO, Group aGroup) {
 		{
-			Iterator theIt = aKO.tHandle().getOutgoingAssociations(PUBLISHING_ASSOCIATION);
+			Iterator theIt = ((KnowledgeObject) aKO.tHandle()).getOutgoingAssociations(PUBLISHING_ASSOCIATION);
 			KnowledgeBase theKB = aKO.getKnowledgeBase();
 			while (theIt.hasNext()) {
 				KnowledgeAssociation theKA = (KnowledgeAssociation) theIt.next();

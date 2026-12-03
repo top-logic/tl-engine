@@ -19,7 +19,6 @@ import java.util.stream.Collectors;
 import junit.framework.Test;
 
 import com.top_logic.element.structured.StructuredElement;
-import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
 import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -155,8 +154,8 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 	}
 
 	/**
-	 * {@link Wrapper#tHandle()} of a transient object fails as {@link TLObject#tHandle()} does,
-	 * and the generated class implements it with the narrowed return type.
+	 * {@link Wrapper#tHandle()} of a transient object fails as {@link TLObject#tHandle()} does: the
+	 * generated class needs no rule for it and inherits the method of the base class.
 	 */
 	public void testHandle() throws NoSuchMethodException {
 		TLObject object = newTransient("Node");
@@ -173,10 +172,8 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 			// Expected.
 		}
 
-		assertEquals(KnowledgeObject.class, object.getClass().getMethod(T_HANDLE).getReturnType());
-		Method declared = declaredMethods(object.getClass()).get(T_HANDLE + "()");
-		assertNotNull(declared);
-		assertEquals(KnowledgeObject.class, declared.getReturnType());
+		assertEquals(TransientTLObjectImpl.class.getMethod(T_HANDLE), object.getClass().getMethod(T_HANDLE));
+		assertNull(declaredMethods(object.getClass()).get(T_HANDLE + "()"));
 	}
 
 	/**
@@ -257,7 +254,6 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 			}
 		}
 		assertEquals(new TreeSet<>(List.of(
-			"tHandle():KnowledgeObject",
 			"getClasses():Collection",
 			"getAssociations():Collection",
 			"getEnumerations():Collection",
@@ -267,7 +263,6 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 
 		Class<?> generated = newTransient("Node").getClass();
 		assertEquals(new TreeSet<>(List.of(
-			"tHandle()",
 			"getValue(String)",
 			"setValue(String,Object)",
 			"getClasses()",

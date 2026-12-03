@@ -6,8 +6,14 @@
 package com.top_logic.ai.core.mcp;
 
 import java.net.HttpURLConnection;
+import java.time.Duration;
 import java.util.List;
+import java.util.ServiceConfigurationError;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.CredentialProvider;
@@ -25,6 +31,12 @@ import io.modelcontextprotocol.spec.McpSchema;
  * </p>
  */
 final class McpUserContextServer {
+
+	/**
+	 * The longest time the check of a token the person entered waits for the server, see
+	 * {@link #checkToken(String)}.
+	 */
+	static final Duration TOKEN_CHECK_TIMEOUT = Duration.ofSeconds(10);
 
 	private final String _name;
 
@@ -108,21 +120,75 @@ final class McpUserContextServer {
 	 * session and lists the tools, then the connection is closed again.
 	 *
 	 * <p>
+	 * The person waits for the answer in a window that handles no other command meanwhile. So the
+	 * check runs on a thread of its own and is waited for at most {@link #TOKEN_CHECK_TIMEOUT}, or
+	 * the timeout of a call to this server if that is shorter. When the time is up, the thread of
+	 * the check is interrupted and closes its connection.
+	 * </p>
+	 *
+	 * <p>
 	 * The token goes into no log line. A failure of the library may hold the request with its
 	 * headers, so only the kind of such a failure is logged.
 	 * </p>
 	 *
 	 * @param token
 	 *        The token the person entered.
-	 * @return How the server answered.
+	 * @return How the server answered. {@link McpServerRegistry.TokenCheck#FAILED} also when the
+	 *         server did not answer in time, and when the MCP client cannot run at all, e.g. because
+	 *         the application has no JSON mapper of the MCP library on its class path.
+	 * @throws CancellationException
+	 *         If the waiting thread is interrupted. Its interrupt flag stays set.
 	 */
 	McpServerRegistry.TokenCheck checkToken(String token) {
+		Duration timeout = tokenCheckTimeout();
+		FutureTask<McpServerRegistry.TokenCheck> check = new FutureTask<>(() -> connectWithToken(token));
+		Thread thread = new Thread(check, "mcp-token-check");
+		thread.setDaemon(true);
+		thread.start();
+		try {
+			return check.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+		} catch (TimeoutException ex) {
+			check.cancel(true);
+			Logger.warn("MCP server '" + _name + "' did not answer the check of a token within "
+				+ timeout.toSeconds() + " seconds.", McpUserContextServer.class);
+			return McpServerRegistry.TokenCheck.FAILED;
+		} catch (InterruptedException ex) {
+			check.cancel(true);
+			Thread.currentThread().interrupt();
+			throw new CancellationException("The check of a token at MCP server '" + _name + "' was interrupted.");
+		} catch (ExecutionException ex) {
+			Throwable failure = ex.getCause();
+			if (failure instanceof ServiceConfigurationError) {
+				// The MCP client finds no implementation of a service of the library, e.g. no JSON
+				// mapper. The message names the service, no request.
+				Logger.error("Cannot check a token at MCP server '" + _name + "': " + failure.getMessage(),
+					McpUserContextServer.class);
+				return McpServerRegistry.TokenCheck.FAILED;
+			}
+			if (failure instanceof Error error) {
+				throw error;
+			}
+			throw (RuntimeException) failure;
+		}
+	}
+
+	private Duration tokenCheckTimeout() {
+		if (_toolTimeoutSeconds > 0 && _toolTimeoutSeconds < TOKEN_CHECK_TIMEOUT.toSeconds()) {
+			return Duration.ofSeconds(_toolTimeoutSeconds);
+		}
+		return TOKEN_CHECK_TIMEOUT;
+	}
+
+	private McpServerRegistry.TokenCheck connectWithToken(String token) {
 		McpClientConnection connection = new McpClientConnection(_name, _transport, _toolTimeoutSeconds,
 			request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + token));
 		try {
 			connection.connect();
 			return McpServerRegistry.TokenCheck.ACCEPTED;
 		} catch (CancellationException ex) {
+			// The time of the check is up. Nobody waits for the thread any more, but it still closes
+			// its connection, which needs the interrupt flag cleared.
+			Thread.interrupted();
 			throw ex;
 		} catch (RuntimeException ex) {
 			int status = McpClientConnection.refusalStatus(ex);

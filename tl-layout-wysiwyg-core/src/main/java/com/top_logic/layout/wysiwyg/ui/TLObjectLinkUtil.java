@@ -103,9 +103,10 @@ public class TLObjectLinkUtil {
 	private static final Pattern POSSIBLE_CLASS = Pattern.compile("(?i)tlobject|&#|&amp|&num;");
 
 	/**
-	 * The names of the block elements that the HTML check allows. Such an element ends the label
-	 * of a hidden link whose start tag stands in characters, see
-	 * {@link #maskLinkMarkup(Document, String, Predicate, Predicate)}.
+	 * The names of the block elements that the HTML check allows by default. Such an element ends
+	 * the label of a hidden link whose start tag stands in characters, see
+	 * {@link #maskLinkMarkup(Document, String, Predicate, Predicate)}. A block element that only an
+	 * application allows, for example <code>section</code>, does not end the label.
 	 */
 	private static final Set<String> BLOCK_ELEMENTS = Set.of("address", "blockquote", "caption", "col", "colgroup",
 		"dd", "div", "dl", "dt", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "table", "tbody",
@@ -349,6 +350,12 @@ public class TLObjectLinkUtil {
 	 * for the markup of a link in characters, see {@link #maskLinksInText(String, Predicate)}.
 	 * </p>
 	 *
+	 * <p>
+	 * Limit: the links that a click cannot open are replaced first, so the label after a divided
+	 * start tag of a hidden link does not end at such a link. The classic display masks the
+	 * characters before it calls this method.
+	 * </p>
+	 *
 	 * @param html
 	 *        The HTML source of a formatted text. May be <code>null</code>.
 	 * @param linked
@@ -509,9 +516,9 @@ public class TLObjectLinkUtil {
 			}
 			String masked = masking.mask(data);
 			Range range = node.sourceRange();
-			boolean inLabel = labelScope != null;
+			boolean labelOpen = labelScope != null;
 			if (masking.hidesOpenLink() && range.isTracked()) {
-				if (!inLabel) {
+				if (!labelOpen) {
 					labelScope = node.parentNode();
 				}
 				// A further start tag in a label starts its own label. It keeps the scope of the
@@ -520,7 +527,7 @@ public class TLObjectLinkUtil {
 				// Without an end tag, the label can reach to the end of the source.
 				labelEnd = endTag < 0 ? source.length() : endTag;
 			}
-			if (inLabel) {
+			if (labelOpen) {
 				// The label of a hidden link whose start tag stands in a former node.
 				setCharacterData(node, isRaw(node) ? MaskedValues.placeholder() : "");
 				changed = true;

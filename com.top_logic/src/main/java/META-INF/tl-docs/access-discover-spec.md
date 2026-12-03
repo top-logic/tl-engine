@@ -370,7 +370,9 @@ object as plain text. Escaped markup can be divided by a comment or an element, 
 `&lt;a <!-- -->class="tlObject" href="..."&gt;label&lt;/a&gt;`, which the browser shows as the
 characters of a link, label and identity included. Such text is the text of its writer, as any
 other text that names an object. The masking covers the markup of a link in one character data
-and the label after the start tag of a hidden link, as described above.
+and the label after the start tag of a hidden link, as described above. That label ends at the
+next block element: a label in another block than its start tag, for example
+`<!--<a class="tlObject" href="...">--><p>label</p>`, is not masked.
 
 Also not masked: the full-text index is the same for every user. It holds the text of a formatted
 text with the label of each object link (`StructuredText.generateFullText`), so a full-text search

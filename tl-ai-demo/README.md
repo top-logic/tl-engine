@@ -256,6 +256,38 @@ for the client - on the consent page or when creating the token (developer artic
 `ai/security/mcp-endpoint`). The `<background-allowlist>` there admits only reading; it bounds the
 unattended runs the demo starts itself, not an MCP call.
 
+## Sign-in of each person at an MCP server
+
+The demo can also be the MCP client of its own endpoint `/mcp`, as an MCP server that runs in the
+context of the person (developer article `ai/mcp-sign-in`). The agents *Veranstaltungen über MCP
+(Token)* and *Veranstaltungen über MCP (OAuth)* reach the data only through this server, and each
+person signs in with their own account. So the same question gets different answers: `root` counts
+the four invoices of the demo data, an account outside the group `accounting` sees none.
+
+1. In `metaConf.txt`, uncomment `mcp-sign-in-demo.xml` and `mcp-sign-in-demo.config.xml`. Start with
+   `tl_mcp_server_enabled=true`, with `tl_host=http://localhost:<port>` when the port is not 8080,
+   and with a key in `tl_secret_store_key` (`openssl rand -base64 32`, the same value at every start):
+   it encrypts the stored sign-ins.
+2. **Token.** Log in as `root`. In *Einstellungen › Verbundene Anwendungen*, *Neues Token* creates a
+   token with the preselected groups *Modell lesen* and *Daten lesen*. *Dienst anmelden*, service
+   *Veranstaltungen (Token)*, takes it. The chat asks for the same sign-in when the agent first needs
+   the server: start a chat with *Veranstaltungen über MCP (Token)* and ask "Wie viele Rechnungen gibt
+   es?".
+3. **OAuth.** Register the client of the demo at its own authorization server once, while the demo
+   runs (the command is in `mcp-sign-in-oauth-demo.config.xml`), and start the demo again with the
+   `client_id` of the answer in `tl_mcp_sign_in_demo_client_id` and the line
+   `mcp-sign-in-oauth-demo.config.xml` uncommented. *Dienst anmelden*, service *Veranstaltungen
+   (OAuth)*, opens the consent page of the demo in a new window; *Erlauben* closes it again. The list
+   then shows two new rows: the sign-in at the MCP server, and the grant of the demo's authorization
+   server to the client *MCP sign-in demo*. *Widerrufen* of the sign-in leaves the grant: the
+   application does not revoke at the service.
+4. **A second person.** As `root`, create an account in *Administration › Zugriffskontrolle ›
+   Personen › Neue Person* with *Login erlauben* and no group. Log in as it, sign in with a token of
+   its own and ask the same question: no invoices.
+
+*Administration › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
+token.
+
 ## Layout of the module
 
 | Path | Contents |

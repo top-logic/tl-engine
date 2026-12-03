@@ -34,6 +34,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.WaitingRun;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.interaction.Answer;
 import com.top_logic.ai.core.interaction.Interactions;
@@ -63,6 +64,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -462,19 +464,44 @@ public class TestConnectorRun extends BasicTestCase {
 
 	/**
 	 * The run acts as the person, names the entry point {@link RunEntryPoint#CONNECTOR}, and is no
-	 * background run: the person answers what it asks.
+	 * background run: the person answers what it asks. The person is also the initiator, not the
+	 * account of the thread that builds the run.
 	 */
 	public void testTheRunIsAnAttendedRunOfThePerson() {
-		ToolContext context = ConnectorRun.toolContext(_root, "conversation", null, ApprovalCallback.AUTO_APPROVE,
-			new CancellationToken(), Set.of("changeData"));
+		ToolContext context = TLContextManager.<ToolContext, RuntimeException, RuntimeException> inPersonContext(ben,
+			() -> ConnectorRun.toolContext(_root, "conversation", null, ApprovalCallback.AUTO_APPROVE,
+				new CancellationToken(), Set.of("changeData")));
 
 		RunPrincipal principal = context.security().principal();
 		assertEquals(_root, principal.account());
 		assertEquals(RunEntryPoint.CONNECTOR, principal.entryPoint());
+		assertEquals("person:" + _root.getName(), principal.initiator());
 		assertFalse(principal.background());
 		assertFalse(context.security().isBackgroundRun());
 		assertTrue("The person answers what the run asks.", context.attended());
 		assertEquals(Set.of("changeData"), context.sessionApprovedTools());
+	}
+
+	/**
+	 * The recorded run names the person whom the connector proved as its initiator, also when the
+	 * thread that starts it runs as another account.
+	 */
+	public void testTheRecordedRunNamesTheProvedPerson() throws Exception {
+		Person anna = TestPerson.createPerson("connector-initiator-" + UUID.randomUUID());
+		ScriptedProvider.install((request, turn) -> Reply.text("Hello."));
+		RecordingListener listener = new RecordingListener();
+
+		TLContextManager.<ConnectorRun, RuntimeException, RuntimeException> inPersonContext(ben,
+			() -> ConnectorRun.start(request(anna, "initiator-" + UUID.randomUUID(), "Hello."), listener));
+		assertEquals(ExecutionStatus.COMPLETE, listener.outcome().status());
+
+		HistoryUtils.updateSessionRevision();
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		List<AgentSession> sessions = store.sessionsForOwner(anna, SessionKind.BACKGROUND);
+		assertEquals(1, sessions.size());
+		List<AgentExecution> runs = store.executionsOf(sessions.get(0));
+		assertEquals(1, runs.size());
+		assertEquals("person:" + anna.getName(), runs.get(0).getInitiator());
 	}
 
 	private static void assertRefused(Object expectedKey, ConnectorRun.Request request) {

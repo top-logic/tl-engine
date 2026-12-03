@@ -356,6 +356,41 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * The label of a link whose start tag stands in a comment without an end tag ends with the
+	 * element that holds the comment: the next paragraph and the link in it stay, in the display
+	 * and in the text that a save in the editor stores.
+	 */
+	public void testLabelAfterStartTagEndsWithItsElement() {
+		becomeUser(_reader);
+		String next = "<p>Next paragraph with " + link(_found, FOUND_LABEL) + ".</p>";
+		String text = "<p>See <!--" + startTag(_hidden) + "-->" + HIDDEN_LABEL + ".</p>" + next;
+
+		String display = writeControl(control(field(new StructuredText(text), false)));
+		assertNoTraceOfHidden(display);
+		assertTrue(display, display.contains("Next paragraph with "));
+		assertLinked(display, _found, FOUND_LABEL);
+
+		FormField field = field(new StructuredText(text), true);
+		StructuredTextControl editor = control(field);
+		send(editor, clientText(writeControl(editor)));
+		assertTrue(storedSource(field), storedSource(field).endsWith(next));
+	}
+
+	/**
+	 * The label of a link whose start tag stands in a comment without an end tag ends at the next
+	 * link, as the browser ends a link where the next one starts: the label of the next link stays.
+	 */
+	public void testLabelAfterStartTagEndsAtNextLink() {
+		becomeUser(_reader);
+		String text = "<p>See <!--" + startTag(_hidden) + "-->" + HIDDEN_LABEL + " and " + link(_found, FOUND_LABEL)
+			+ ".</p>";
+
+		String display = writeControl(control(field(new StructuredText(text), false)));
+		assertNoTraceOfHidden(display);
+		assertLinked(display, _found, FOUND_LABEL);
+	}
+
+	/**
 	 * The characters of a wrapper around the markup of a hidden link, with the icon of its type, are
 	 * masked together with the link.
 	 */
@@ -771,6 +806,16 @@ public class TestStructuredTextControlMasking extends TestControl {
 			output.contains(TYPE_ICON));
 		assertTrue("The client receives no placeholder for the masked object: " + output,
 			output.contains(MaskedValues.placeholder()));
+	}
+
+	/**
+	 * Asserts that the given output holds neither the label nor the identity of {@link #_hidden}.
+	 */
+	private void assertNoTraceOfHidden(String output) {
+		assertFalse("The client receives the label of an object the reader may not discover: " + output,
+			output.contains(HIDDEN_LABEL));
+		assertFalse("The client receives the identity of an object the reader may not discover: " + output,
+			output.contains(idArgument(_hidden)));
 	}
 
 	/**

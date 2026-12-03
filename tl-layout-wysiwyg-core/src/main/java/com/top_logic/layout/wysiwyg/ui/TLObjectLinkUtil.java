@@ -461,7 +461,10 @@ public class TLObjectLinkUtil {
 	 * in the following nodes, for example where the HTML parser reads a CDATA section as a comment
 	 * up to the first <code>&gt;</code>. With the source of the document, the character data of the
 	 * following nodes up to the next end tag <code>&lt;/a</code> in the source, or to the end of the
-	 * source where no end tag follows, is masked as well.
+	 * source where no end tag follows, is masked as well. The label ends at the end of the element
+	 * that holds the start tag, and at the next link, as the browser ends a link where the next one
+	 * starts. So a start tag without its end tag does not clear the text of the next paragraph or
+	 * the label of another link.
 	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)
@@ -470,10 +473,15 @@ public class TLObjectLinkUtil {
 			Predicate<? super TLObject> linked) {
 		CharacterMasking masking = new CharacterMasking(shown, linked);
 		boolean changed = false;
-		// The source position before which the following character data is the label of a hidden
-		// link; -1 if there is none.
-		int labelEnd = -1;
+		// The parent of the node with the start tag of a hidden link whose label follows in the
+		// document; null if there is none.
+		Node labelScope = null;
+		// The source position before which the nodes in the label scope are the label.
+		int labelEnd = 0;
 		for (Node node : document.nodeStream().toList()) {
+			if (labelScope != null && !inLabel(node, labelScope, labelEnd)) {
+				labelScope = null;
+			}
 			if (node instanceof Element element) {
 				for (Attribute attribute : element.attributes()) {
 					String value = attribute.getValue();
@@ -489,19 +497,17 @@ public class TLObjectLinkUtil {
 			if (data == null) {
 				continue;
 			}
-			Range range = node.sourceRange();
-			if (labelEnd >= 0 && range.isTracked()) {
-				if (range.startPos() < labelEnd) {
-					// The label of a hidden link whose start tag stands in a former node.
-					setCharacterData(node, isRaw(node) ? MaskedValues.placeholder() : "");
-					changed = true;
-					continue;
-				}
-				labelEnd = -1;
+			if (labelScope != null) {
+				// The label of a hidden link whose start tag stands in a former node.
+				setCharacterData(node, isRaw(node) ? MaskedValues.placeholder() : "");
+				changed = true;
+				continue;
 			}
 
 			String masked = masking.mask(data);
+			Range range = node.sourceRange();
 			if (masking.hidesOpenLink() && source != null && range.isTracked()) {
+				labelScope = node.parentNode();
 				int endTag = endTagAfter(source, range.endPos());
 				// Without an end tag, the label can reach to the end of the source.
 				labelEnd = endTag < 0 ? source.length() : endTag;
@@ -512,6 +518,28 @@ public class TLObjectLinkUtil {
 			}
 		}
 		return changed;
+	}
+
+	/**
+	 * Whether the given node, which follows the start tag of a hidden link in the document, belongs
+	 * to its label: it stands in the given scope, before the given source position, and no other
+	 * link starts before it.
+	 */
+	private static boolean inLabel(Node node, Node scope, int end) {
+		if (node instanceof Element element && (element.normalName().equals(ANCHOR) || element.hasAttr(DATA_MASKED))) {
+			// The browser ends a link where the next one starts. A placeholder stands for a link.
+			return false;
+		}
+		Range range = node.sourceRange();
+		if (range.isTracked() && range.startPos() >= end) {
+			return false;
+		}
+		for (Node parent = node.parentNode(); parent != null; parent = parent.parentNode()) {
+			if (parent == scope) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

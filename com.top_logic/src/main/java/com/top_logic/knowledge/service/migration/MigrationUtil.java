@@ -666,7 +666,11 @@ public class MigrationUtil {
 	 * <p>
 	 * No such dependency is introduced, if predecessor(B2) predates the adoption of the module of A2
 	 * (see {@link #adoptedLaterModules(Collection, Function)}): It never runs in the same upgrade
-	 * as the migrations of that module.
+	 * as the migrations of that module. This includes a module adopted by the module of a
+	 * dependency of B2 that is raised when ensuring transitivity: When the dependency is raised past
+	 * a migration listing a module in its {@link MigrationConfig#getAddedDependencies() added
+	 * dependencies}, B2 and its predecessors predate the adoption of that module, unless one of
+	 * them depends on it.
 	 * </p>
 	 * 
 	 * <h2>Module inversion</h2>
@@ -876,8 +880,19 @@ public class MigrationUtil {
 	 * the migrations of the adopted module never run in the same upgrade.
 	 * </p>
 	 *
+	 * <p>
+	 * When the dependency of a migration on another module is raised to a newer migration of that
+	 * module, and a migration of that module after the original dependency up to the raised one
+	 * lists a module in its {@link MigrationConfig#getAddedDependencies() added dependencies}, the
+	 * migration and its predecessors in the same module predate the adoption of this module, unless
+	 * one of them depends on it. They get no transitive dependency on the adopted module. The order
+	 * is still correct, since the raised dependency itself runs after the migrations of the adopted
+	 * module.
+	 * </p>
+	 *
 	 * @param adoptedLater
-	 *        For each migration the modules it predates the adoption of.
+	 *        For each migration the modules it predates the adoption of. Extended by the modules
+	 *        adopted through raised dependencies.
 	 */
 	private static void makeTransitive(Log log, Map<VersionID, MigrationRef> migrations,
 			Map<MigrationConfig, Set<String>> adoptedLater) {
@@ -932,6 +947,7 @@ public class MigrationUtil {
 								MigrationRef newLimit = next == null ? null : next.getDependency(module);
 								if (newLimit == null || !transitive.isNewerThan(newLimit)) {
 									// Better dependency has been found.
+									adoptedByRaisedDependency(adoptedLater, migration, dependency, updated);
 
 									log.info(
 										"Upgrading dependency of '" + migration + "' from '" + dependency + "' to '"
@@ -942,7 +958,7 @@ public class MigrationUtil {
 											+ "' to versions from '" + dependency2 + "' to '" + limit
 											+ "' (the dependency of the successor '" + dependencySuccessor
 											+ "' of the dependency)."
-											+ adoptionHint(migration, dependency),
+											+ adoptionHint(migration, dependency, adoptedLater),
 										Log.WARN);
 
 									updates.put(updated.getModule(), updated);
@@ -985,9 +1001,73 @@ public class MigrationUtil {
 		});
 	}
 
-	private static String adoptionHint(MigrationRef migration, MigrationRef dependency) {
+	/**
+	 * Records the modules adopted by the module of a raised dependency as adopted later for the
+	 * given migration and its predecessors.
+	 *
+	 * <p>
+	 * A module is adopted by the raised dependency, if a migration after the original dependency up
+	 * to and including the raised dependency lists it in its
+	 * {@link MigrationConfig#getAddedDependencies() added dependencies}. It is recorded only if
+	 * neither the given migration nor one of its predecessors depends on it.
+	 * </p>
+	 *
+	 * @param adoptedLater
+	 *        For each migration the modules it predates the adoption of. Extended by this method.
+	 * @param migration
+	 *        The migration whose dependency is raised.
+	 * @param dependency
+	 *        The dependency of the migration before raising it.
+	 * @param raised
+	 *        The successor of the dependency the migration depends on after raising it.
+	 */
+	private static void adoptedByRaisedDependency(Map<MigrationConfig, Set<String>> adoptedLater,
+			MigrationRef migration, MigrationRef dependency, MigrationRef raised) {
+		Set<String> adopted = new HashSet<>();
+		Set<MigrationRef> visited = new HashSet<>();
+		MigrationRef step = dependency.getSuccessor();
+		while (step != null && visited.add(step)) {
+			MigrationConfig config = step.getConfig();
+			if (config != null) {
+				adopted.addAll(config.getAddedDependencies().keySet());
+			}
+			if (step == raised) {
+				break;
+			}
+			step = step.getSuccessor();
+		}
+		if (adopted.isEmpty()) {
+			return;
+		}
+
+		List<MigrationConfig> chain = new ArrayList<>();
+		visited.clear();
+		MigrationRef current = migration;
+		while (current != null && visited.add(current)) {
+			MigrationConfig config = current.getConfig();
+			if (config != null) {
+				chain.add(config);
+				adopted.removeAll(config.getDependencies().keySet());
+			}
+			current = current.getPredecessor();
+		}
+		if (adopted.isEmpty()) {
+			return;
+		}
+
+		for (MigrationConfig config : chain) {
+			adoptedLater.computeIfAbsent(config, x -> new HashSet<>()).addAll(adopted);
+		}
+	}
+
+	private static String adoptionHint(MigrationRef migration, MigrationRef dependency,
+			Map<MigrationConfig, Set<String>> adoptedLater) {
 		String module = dependency.getModule();
 		if (!VersionID.of(initialVersion(module)).equals(dependency.getId())) {
+			return "";
+		}
+		if (adoptedLater.getOrDefault(migration.getConfig(), Collections.emptySet()).contains(module)) {
+			// The migration predates the adoption of the module by the module of a raised dependency.
 			return "";
 		}
 		return " If module '" + module + "' was added to the application later, list it in '"
@@ -1470,6 +1550,12 @@ public class MigrationUtil {
 	 * lists the module in its {@link MigrationConfig#getAddedDependencies() added dependencies}
 	 * and neither the migration nor a migration between it and that successor depends on the
 	 * module.
+	 * </p>
+	 *
+	 * <p>
+	 * When computing the migration order (see {@link #getMigrations(Log, Map, Map, Map, List)}), a
+	 * migration additionally predates the adoption of the modules adopted by the module of a
+	 * dependency that is raised when ensuring transitivity.
 	 * </p>
 	 *
 	 * @param migrations

@@ -70,6 +70,7 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 
 	private final LoginFailuresModule<?> _loginFailures = LoginFailuresModule.getInstance();
 
+	private LoginDeadline _deadline = LoginDeadline.NONE;
 
 	/**
 	 * Creates a new {@link CheckOTPDialog}.
@@ -104,6 +105,23 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		initToolbarCommands();
 	}
 
+	/**
+	 * Sets the time by which the login this dialog confirms must be completed.
+	 *
+	 * <p>
+	 * A code confirmed after the deadline is refused with
+	 * {@link I18NConstants#ERROR_LOGIN_EXPIRED}, and the dialog closes, so that the user logs in
+	 * anew. Without a deadline - when the dialog confirms the set-up of a second factor by a user
+	 * logged in - the dialog does not expire.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public CheckOTPDialog setDeadline(LoginDeadline deadline) {
+		_deadline = deadline;
+		return this;
+	}
+
 	private void initToolbarCommands() {
 		Config config = ApplicationConfig.getInstance().getConfig(Config.class);
 		List<Function<? super Person, ? extends CommandModel>> commands =
@@ -134,6 +152,7 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
+			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _account))
 			.andThen(this::checkOTP);
 	}
 

@@ -249,7 +249,7 @@ public class TestChangePasswordApplyAction extends TestCase {
 		channel.set(account);
 		result.registerChannel(LoginAction.ACCOUNT_CHANNEL, channel);
 
-		LoginFlow flow = new LoginFlow(account, List.of(pendingPasswordChange()));
+		LoginFlow flow = new LoginFlow(account, List.of(pendingPasswordChange()), Long.MAX_VALUE);
 		flow.set(ChangePasswordStep.PASSWORD_EXPIRED, Boolean.TRUE);
 		flow.begin(result);
 		return result;

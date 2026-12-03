@@ -1,5 +1,5 @@
 ---
-description: Read before enabling, requiring or forbidding multi-factor authentication in a TopLogic application, or before adding a second-factor method to the React login - the MfaRequirement values optional / required / disabled, the mfa-requirement option of DBAuthenticationAccessDevice and LDAPAuthenticationAccessDevice, the account attributes tl.accounts:Person#mfaRequirement and #mfaSecret, the pluggable second factor of the React login (SecondFactor, AbstractSecondFactor, SecondFactorsConfig, SecondFactorStep, the choice dialog second-factor-choice.view.xml with <second-factor-choice>, TotpSecondFactor), the TOTP parameters of MFAConfig, the set-up and login dialogs of both UIs (EnableMultiFactorAuthenticationDialog, CheckOTPDialog, EnableMFACommand, <enroll-mfa>, <verify-otp>, <disable-mfa>, <enable-mfa>, MfaSupport), the TL-Script function secondFactorEnrolled and the admin commands that reset a second factor.
+description: Read before enabling, requiring or forbidding multi-factor authentication in a TopLogic application, or before adding a second-factor method to the React login - the MfaRequirement values optional / required / disabled, the mfa-requirement option of DBAuthenticationAccessDevice and LDAPAuthenticationAccessDevice, the account attributes tl.accounts:Person#mfaRequirement and #mfaSecret, the pluggable second factor of the React login (SecondFactor, AbstractSecondFactor, SecondFactorsConfig, SecondFactorStep, the choice dialog second-factor-choice.view.xml with <second-factor-choice>, TotpSecondFactor), the TOTP parameters of MFAConfig and its second-factor-timeout (LoginDeadline, the time limit of a pending login), the set-up and login dialogs of both UIs (EnableMultiFactorAuthenticationDialog, CheckOTPDialog, EnableMFACommand, <enroll-mfa>, <verify-otp>, <disable-mfa>, <enable-mfa>, MfaSupport), the TL-Script function secondFactorEnrolled and the admin commands that reset a second factor.
 order: 10
 ---
 
@@ -157,6 +157,7 @@ apps, so applications rarely set it:
 	digits="6"
 	period="30"
 	allowed-time-period-discrepancy="1"
+	second-factor-timeout="5min"
 />
 ```
 
@@ -194,6 +195,30 @@ The step comes after the credentials check, see [the login flow](doc:authenticat
   [the decision](#the-decision-secondfactorstep). For the authenticator app, `otp.view.xml` with
   `<verify-otp/>` (`VerifyOtpAction`) checks the code against the secret on the dialog channel
   `secret` and completes the login.
+
+## Time limit of a login
+
+`second-factor-timeout` of `MFAConfig` (default `5min`, a duration such as `90s` or `10min`) is the
+time a login has after the password check to complete its further steps. The dialogs of these steps
+hold the authenticated account; after the timeout their action refuses with "The login has taken
+too long. Please log in again." (`ERROR_LOGIN_EXPIRED` of
+`com.top_logic.layout.component.configuration.I18NConstants`) and closes the dialog, so the user
+starts over with the password.
+
+- Classic UI: the login (`LoginViewDialog`) and the account creation of an invitation
+  (`CreateAccountDialog` of `tl-security-selfservice`) create a `LoginDeadline` and pass it to
+  `EnableMultiFactorAuthenticationDialog.informMFARequired` / `informMFAOptional`;
+  `CheckOTPDialog`, `EnableMultiFactorAuthenticationDialog` and the `ChangePasswordDialog` of an
+  expired password get it through `setDeadline(...)` and check it in their apply command
+  (`LoginDeadline.check(...)`). Declining the optional set-up logs the new account in only before
+  the deadline. Opened from the personal settings (`EnableMFACommand`), the dialogs have no
+  deadline.
+- React UI: the time of a `LoginFlow` starts when it begins and covers all its steps - second factor,
+  password change, further dialogs. An expired flow is no longer `LoginFlow.pending()`;
+  `LoginFlow.finish(...)`, `replaceDialog(...)` and the dialog actions acting for the login
+  (`<verify-otp/>`, the password change, the passkey set-up) refuse it, discard it and close the
+  dialog of its due step (`LoginFlow.checkNotExpired()`). A login entry with a time of its own
+  passes it to the constructor `LoginFlow(account, steps, timeout)`.
 
 ## Switching the authenticator app off and resetting it
 

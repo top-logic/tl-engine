@@ -108,6 +108,9 @@ public class VerifyOtpAction implements ViewAction {
 		// In the login flow the account is the one of the flow, whose second-factor step must be due;
 		// in a logged-in window it is the one the enrollment dialog was opened for.
 		boolean login = TLContext.isAnonymous();
+		if (login) {
+			LoginFlow.checkNotExpired();
+		}
 		Person account = login ? LoginFlow.pendingAccount(SecondFactorLoginStep.class) : resolveAccount(context);
 		if (login && account != null && !account.equals(resolveAccount(context))) {
 			account = null;

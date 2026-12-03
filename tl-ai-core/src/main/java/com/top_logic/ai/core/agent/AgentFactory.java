@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
@@ -1270,7 +1271,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// Last, so that it sees every tool the agent ended up with - delegation tools included.
 		// No loadSkill tool: this catalog is built exactly for an agent that declares no skills.
-		registry.register(listToolsTool(agent, registry.tools(), null, capabilities));
+		List<Tool> ownTools = List.copyOf(registry.tools());
+		registry.register(listToolsTool(agent, () -> ownTools, null, capabilities));
 
 		return registry.freeze();
 	}
@@ -1377,7 +1379,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// Its own overlay rather than the base, because it has to be built after the SkillTool whose
 		// state it reports, and the base is frozen by then.
 		ToolCatalog selfInspection = new ToolCatalog();
-		selfInspection.register(listToolsTool(agent, ownTools, skillTool, capabilities));
+		List<Tool> builtTools = List.copyOf(ownTools);
+		selfInspection.register(
+			listToolsTool(agent, () -> withServerTools(builtTools, dynamicCatalog), skillTool, capabilities));
 		dynamicCatalog.addOverlay(selfInspection.freeze());
 
 		return dynamicCatalog;
@@ -1403,14 +1407,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 *
 	 * @param ownTools
-	 *        The tools already in the agent's catalog, which are exactly the ones callable without a
-	 *        {@code loadSkill}.
+	 *        Asked at every call of the tool for the tools in the agent's catalog, which are exactly
+	 *        the ones callable without a {@code loadSkill}.
 	 * @param skillTool
 	 *        The agent's {@code loadSkill} tool, or <code>null</code> if it has none.
 	 * @param capabilities
 	 *        The capability view of the run, whose graph knows the skills the run may read.
 	 */
-	private static Tool listToolsTool(AgentDefinition agent, List<Tool> ownTools, SkillTool skillTool,
+	private static Tool listToolsTool(AgentDefinition agent, Supplier<List<Tool>> ownTools, SkillTool skillTool,
 			AgentCapabilities capabilities) {
 		List<SkillDefinition> skills = new ArrayList<>();
 		for (String skillName : agent.skills()) {
@@ -1420,6 +1424,21 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			}
 		}
 		return new ListToolsTool(agent.name(), ownTools, skills, skillTool);
+	}
+
+	/**
+	 * The tools of a dynamic catalog callable without a {@code loadSkill}: those it was built with,
+	 * and those MCP servers appended since, e.g. after the person signed in.
+	 */
+	private static List<Tool> withServerTools(List<Tool> builtTools, DynamicToolCatalog catalog) {
+		Map<String, Tool> result = new LinkedHashMap<>();
+		for (Tool tool : builtTools) {
+			result.putIfAbsent(tool.name(), tool);
+		}
+		for (Tool tool : catalog.serverTools()) {
+			result.putIfAbsent(tool.name(), tool);
+		}
+		return List.copyOf(result.values());
 	}
 
 	private SkillTool buildDynamicSkillTool(AgentDefinition agent, DynamicToolCatalog dynamicCatalog,

@@ -324,6 +324,20 @@ public class DynamicToolCatalog implements ToolRegistry {
 	}
 
 	/**
+	 * The tools that MCP servers appended to the catalog, e.g. after the person signed in, in the
+	 * order they came.
+	 */
+	public List<Tool> serverTools() {
+		synchronized (_skillLock) {
+			List<Tool> result = new ArrayList<>();
+			for (Appended appended : _servers.values()) {
+				result.addAll(appended.tools().tools());
+			}
+			return result;
+		}
+	}
+
+	/**
 	 * Registers a callback for {@link #historyCompacted()}.
 	 *
 	 * <p>

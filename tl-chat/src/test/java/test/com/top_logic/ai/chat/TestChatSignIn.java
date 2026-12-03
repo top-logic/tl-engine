@@ -90,6 +90,7 @@ import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.mcp.McpSignInServlet;
 import com.top_logic.ai.core.mcp.McpSignInService;
 import com.top_logic.ai.core.mcp.McpSignInTool;
+import com.top_logic.ai.core.mcp.McpTool;
 import com.top_logic.ai.core.mcp.OAuthSignIn;
 import com.top_logic.ai.core.mcp.TokenSignIn;
 import com.top_logic.ai.core.message.ContentPart;
@@ -644,6 +645,26 @@ public class TestChatSignIn extends BasicTestCase {
 			anna, () -> capabilities.reachableTools(signInAgent()));
 
 		assertEquals(List.of(McpSignInTool.nameOf(SERVER)), reachable.stream().map(Tool::name).toList());
+	}
+
+	/**
+	 * The self-inspection of an agent lists the tools that the server of a sign-in appended while
+	 * the agent ran.
+	 */
+	public void testListToolsShowsToolsAppendedLater() throws Exception {
+		DynamicToolCatalog catalog = (DynamicToolCatalog) catalogOfRun(anna);
+		Tool added = new McpTool(SERVER, "added_later", "Appended after the build.", "{}",
+			McpServerRegistry.getInstance());
+		ToolCatalog overlay = new ToolCatalog();
+		overlay.register(added);
+		catalog.addServerOverlay(SERVER, overlay.freeze());
+
+		String listing = TLContextManager.<String, RuntimeException, RuntimeException> inPersonContext(anna,
+			() -> catalog.getTool("listTools")
+				.execute(Map.of(), new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE))
+				.text());
+
+		assertTrue(listing, listing.contains(added.name()));
 	}
 
 	/** An agent using {@link #SERVER}. */

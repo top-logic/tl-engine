@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in a user interface needs (a remove in TL-Script keeps the part), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in a user interface needs (a remove in TL-Script keeps the part), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -971,6 +971,38 @@ had in its revision.
   `InAppServiceConfigStore`, one file per service (`…AccessManager.config.xml` for rules,
   `…SecurityConfigurationService.config.xml` for grants and marks). These files layer onto the
   base configuration and are read at startup and by "Apply configuration".
+
+### What an `autoconf` file of a service holds
+
+The base configuration of a service is everything but its `autoconf` file: the configurations of
+the modules and of the application. The file holds only what differs from it, so that a setting it
+does not change keeps following the base configuration, e.g. a rule a module adds in a later
+release. The service editor (Administration → System → Services) and the editors of the access
+definition write the same format (`InAppServiceConfigStore.store`):
+
+- A changed property is written with its value; an unchanged one is left out.
+- An entry of a keyed list or map - a rule by its `id`, the access rights entry of a type by the
+  name of the type - is written alone, with `config:operation="add"`, `"update"` or `"remove"`, and
+  with a `config:position` where it moved against the base.
+- A list without key that differs from the base is written whole, marked `config:override="true"`;
+  this replaces that list only, not the entry around it.
+- An item whose implementation changed (an `<access-parent>` of a different kind, e.g. `<self/>`
+  over `<container/>`) is written whole with `config:override="true"`.
+
+The editors of the access definition (`SecurityDefinitionEditor`) read the base configuration and
+the file read onto it, apply the change, and store the difference to the base again; a file that no
+longer changes anything is deleted. "Stored" in these editors means differing from the base:
+
+- The stored rules are the rules the base lacks or defines differently, each with its complete
+  definition as in effect; a removed rule is an `id` of the base missing from the result.
+- The grants of a type are split into those of the base and its own: when the grants in effect
+  start with the grants of the base, the rest are its own; otherwise all grants in effect are its
+  own. Only its own grants are offered for editing; the declared operations are edited as the full
+  list in effect.
+
+A file whose service entry is marked `config:override="true"` holds the whole configuration of the
+service and replaces the base. Such a file is read as it is and stays in effect; the next save in an
+editor writes it as the difference to the base.
 
 ## Checking that the definition is complete: the coverage check
 

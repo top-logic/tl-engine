@@ -49,7 +49,7 @@ The engine defines no alias holding a secret; its configurations reference every
 
 ## The Service Editor
 
-The Service Editor stores a service configuration in a file of the application's `autoconf` folder. For a secret property it writes:
+The Service Editor stores the changes of a service configuration against the configuration files in a file of the application's `autoconf` folder; a property it does not change keeps following the configuration files. For a secret property it writes:
 
 - a named secret, an environment or file source as element with the name or path - the secret is not part of the file;
 - a literal secret as encrypted attribute value.
@@ -61,7 +61,7 @@ The editor preselects the named secret for a new mandatory secret and shows its 
 An alias defined as `<entry name="%MY_KEY%" value="${env:my_key}"/>` and used as `api-key="%MY_KEY%"` looks equivalent to `<api-key name="my_key"/>` with the default environment store, but it is not:
 
 - The alias is resolved once, when the configuration is loaded at startup. The secret becomes part of the effective configuration, and a rotated key needs a restart.
-- When the service is saved in the Service Editor, the effective configuration is written: the resolved key ends up (encrypted) in the `autoconf` file, which is often part of a deployment or of the source tree.
+- When the secret property is changed in the Service Editor, its effective value is written: the resolved key ends up (encrypted) in the `autoconf` file, which is often part of a deployment or of the source tree.
 
 Aliases remain the right tool for non-secret values around a secret - the path of a secret file (`path="%SECRETS_DIR%/my-key"`), a token URL, a tenant id.
 

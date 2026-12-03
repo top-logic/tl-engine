@@ -85,6 +85,11 @@
   border-radius: var(--tl-radius-round);
 }
 
+/* Auf reinen Finger-Geräten bleibt die Trefffläche des Kreises in der Pille (Review !2588): sie reicht bis an deren
+   Rand (Rand plus Lücke) und, wie jede Trefffläche, nicht zum Nachbarn. Ein Tipp auf Beschriftung oder Feld neben der
+   Pille entfernt keinen Wert. */
+/* @tl-touch-target: :is(.tl-select__chip > .tl-button, .tl-chip > .tl-chip__remove) within calc(var(--tl-border-width-sm) + var(--tl-space-2xs) / 2) */
+
 /* Der Entfernen-Knopf liegt auf der Pille, nicht auf dem Feld: die neutrale Pille ist selbst
    surface-interactive-strong, die Ghost-Stufe verschwindet auf ihr und auf den getönten Pillen. Zeigen und
    Drücken nehmen darum beide surface-interactive-active, die einzige Stufe, die sich auf allen 14

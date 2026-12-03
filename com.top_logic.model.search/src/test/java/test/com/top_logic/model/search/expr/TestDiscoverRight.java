@@ -20,6 +20,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -38,6 +39,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.constraint.DeleteConstraintByExpression;
+import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -400,6 +402,140 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		QueryExecutor executor = QueryExecutor.compile(search("all(`TestTLScriptSecurity:PathA`)"));
 		executor.disableSecurity();
 		assertEquals(set(_a1, _a2), asSet(executor.execute()));
+	}
+
+	private static final String NAME_FILTER =
+		"all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == \"a1\")";
+
+	/**
+	 * A filter on an attribute that discover-only objects must not read stays interpreted in the
+	 * secured query, but is compiled into the database query of its unrestricted variant (ticket
+	 * #30673).
+	 */
+	public void testFilterVariantCompiledToDatabase() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
+		KBQuery query = query(executor);
+		assertTrue("With read checks, the name comparison must stay interpreted: " + query,
+			filters(query).contains("name"));
+		KBQuery unrestricted = query.getUnrestricted();
+		assertNotNull("Expected a variant without read checks: " + query, unrestricted);
+		assertEquals("Without read checks, the filter must be compiled into the database query: " + query,
+			"[]", filters(unrestricted));
+	}
+
+	/**
+	 * Without security, the unrestricted variant is executed (ticket #30673).
+	 */
+	public void testUnsecuredExecutesVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
+		executor.disableSecurity();
+
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(executor.execute()));
+	}
+
+	/**
+	 * A user executes the secured query, an administrator the unrestricted variant (ticket #30673).
+	 */
+	public void testAdminExecutesVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
+
+		becomeUser(_pathUser);
+		assertEquals("The user must not read the name of the discover-only object.", set(),
+			asSet(executor.execute()));
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals(set(_a1), asSet(executor.execute()));
+	}
+
+	/**
+	 * While the security checks are bypassed, the unrestricted variant is executed (ticket #30673).
+	 */
+	public void testBypassedSecurityExecutesVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
+
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(ThreadContext.withoutSecurityChecks(() -> executor.execute())));
+	}
+
+	/**
+	 * The compilable part of a filter is compiled into the database query of the unrestricted
+	 * variant, the remaining part stays interpreted (ticket #30673).
+	 */
+	public void testFilterVariantPartiallyCompiled() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(
+			search("all(`TestTLScriptSecurity:PathA`).filter(a -> "
+				+ "$a.get(`TestTLScriptSecurity:PathNode#name`) != \"a2\" "
+				+ "and $a.get(`TestTLScriptSecurity:PathA#bs`).size() > 1)"));
+		KBQuery query = query(executor);
+		assertTrue("With read checks, the name comparison must stay interpreted: " + query,
+			filters(query).contains("name"));
+		String unrestricted = filters(query.getUnrestricted());
+		assertTrue("Without read checks, the reference navigation must stay interpreted: " + query,
+			unrestricted.contains("bs"));
+		assertFalse("Without read checks, the name comparison must be compiled into the database query: " + query,
+			unrestricted.contains("name"));
+
+		executor.disableSecurity();
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(executor.execute()));
+	}
+
+	/**
+	 * The filters of a chain are applied in their order in both variants (ticket #30673).
+	 */
+	public void testFilterChainVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(
+			search("all(`TestTLScriptSecurity:PathA`)"
+				+ ".filter(a -> $a.get(`TestTLScriptSecurity:PathA#bs`).size() > 1)"
+				+ ".filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) != \"a2\")"));
+		KBQuery query = query(executor);
+		String secured = filters(query);
+		assertTrue("Filters must keep their order: " + query, secured.indexOf("bs") < secured.indexOf("name"));
+		String unrestricted = filters(query.getUnrestricted());
+		assertTrue("Without read checks, the name comparison must be compiled into the database query: " + query,
+			unrestricted.contains("bs") && !unrestricted.contains("name"));
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals(set(_a1), asSet(executor.execute()));
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(ThreadContext.withoutSecurityChecks(() -> executor.execute())));
+	}
+
+	/**
+	 * A filter on an outer variable is evaluated correctly in both variants (ticket #30673).
+	 */
+	public void testFilterVariantWithOuterVariable() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(
+			search("n -> all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == $n)"));
+		assertTrue("Expected a variant without read checks: " + executor.getSearch(),
+			executor.getSearch().toString().contains("unrestricted"));
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals(set(_a2), asSet(executor.execute("a2")));
+		becomeUser(_pathUser);
+		assertEquals(set(), asSet(executor.execute("a1")));
+	}
+
+	/**
+	 * Without a read check preventing a compilation, no variant is created (ticket #30673).
+	 */
+	public void testNoVariantWithoutPreventedCompilation() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(
+			search("all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)"));
+		KBQuery query = query(executor);
+		assertNull("No variant expected: " + query, query.getUnrestricted());
+		assertEquals("[]", filters(query));
+	}
+
+	private static KBQuery query(QueryExecutor executor) {
+		SearchExpression search = executor.getSearch();
+		assertTrue("Expected a database query: " + search, search instanceof KBQuery);
+		return (KBQuery) search;
+	}
+
+	private static String filters(KBQuery query) {
+		return query.getFilters().toString();
 	}
 
 	/**

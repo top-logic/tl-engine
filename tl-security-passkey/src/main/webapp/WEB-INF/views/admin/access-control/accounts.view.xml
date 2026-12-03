@@ -14,6 +14,7 @@
 		<!-- The passkey selected in the table of the selected account's passkeys. -->
 		<channel name="selectedPasskey"
 			config:operation="add"
+			type="tl.security.passkey:Passkey"
 		/>
 	</channels>
 	<panel config:ref="detail-panel">
@@ -39,9 +40,6 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
 						<confirm expr="#('Delete the passkey &quot;{0}&quot;? The account can no longer log in with it.'@en, 'Den Passkey „{0}“ löschen? Das Konto kann sich damit nicht mehr anmelden.'@de).fill($selectedPasskey.get(`tl.security.passkey:Passkey#label`))"/>
 						<delete-object/>
 						<write-channel name="selectedPasskey"

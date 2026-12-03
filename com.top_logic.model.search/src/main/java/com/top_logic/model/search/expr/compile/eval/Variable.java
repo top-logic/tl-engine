@@ -76,7 +76,7 @@ public class Variable extends CompiledValue {
 	}
 
 	@Override
-	public Value processAccess(Access orig, TLStructuredTypePart part) {
+	public Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks) {
 		return new InterpretedExpression(orig);
 	}
 

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	What the application is: title and version, description, manufacturer and licenses of the
+	application, and under the heading "Licenses used" the libraries it uses with version, licenses
+	and manufacturer of each. Opened from the user menu (user-menu.view.xml) by everybody, also
+	before logging in. The dialog is titled "About <application>" and names the application by its
+	title (tl.title), the name its windows carry.
+	
+	Everything else comes from the version data the build writes into the application
+	(/license/version.json, read by Version.getApplicationVersion()): version, description,
+	organization and licenses of the project model of the application, and the same for each of its
+	dependencies. The version is the version number alone, without the time of the build. An
+	application built without version data shows its title with a message saying so, and lists no
+	libraries.
+	
+	The libraries are those of the version table of the administration but the application itself,
+	which heads the dialog. Their names link to their home pages, the licenses to their texts and
+	the manufacturers to their home pages, each in a new window. The table is sorted and searched by
+	the texts it shows.
+-->
+<view>
+	<window
+		height="80%"
+		resizable="true"
+		width="1000px"
+	>
+		<title key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
+		<inset>
+			<stack
+				direction="column"
+				gap="default"
+			>
+				<child id="application"
+					class="com.top_logic.layout.view.version.ApplicationInfo"
+				/>
+				<text variant="heading-sm">
+					<label key="class.com.top_logic.layout.view.version.I18NConstants.LICENSES_USED"/>
+				</text>
+			</stack>
+		</inset>
+		<child id="libraries"
+			class="com.top_logic.layout.view.version.LibraryTable"
+		/>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand">
+					<label>
+						<en>Close</en>
+						<de>Schließen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

@@ -72,6 +72,7 @@ Ein `aria-activedescendant` auf eine Id, die es nicht gibt, ließe den Fokus uns
 | Knoten | `--tl-size-row` hoch (`min-height`), Lücke `--tl-space-2xs`, rechts `--tl-space-control-x`; gezeigt `--tl-surface-interactive-hover`, ausgewählt `--tl-surface-selected`, ausgewählt und gezeigt `--tl-surface-selected-hover`, dazu die Kante (innerer Schatten `--tl-border-width-accent` links (Anfangsseite in LTR; RTL ist nicht gelöst) des Knotens in `--tl-border-selected`) |
 | Einzug, Platzhalter | `--tl-size-control-sm` breit |
 | Stapel | `tl-tree` isoliert (`isolation: isolate`); Ring und Marke eines Knotens liegen auf `--tl-layer-sticky` |
+| Trefffläche des Auf-/Zuklappers auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Toggles), oben und unten auf die Zeile `--tl-size-row` begrenzt, nicht in die Beschriftung |
 
 Schrift: `.tl-type-body` am Baum, von außen gesetzt. Ein Knoten schwebt nicht: kein Schatten; die Kante
 der Auswahl ist ein innerer Schatten, kein `border-left`. Ein Knoten bricht nicht um und endet nicht mit Ellipse: `tl-tree__content` steht auf einer

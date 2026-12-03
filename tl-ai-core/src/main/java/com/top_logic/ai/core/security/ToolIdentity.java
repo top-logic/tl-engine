@@ -136,6 +136,14 @@ public record ToolIdentity(String name, String qualifiedName, String declaredGro
 	}
 
 	/**
+	 * Whether this is the identity of the tool that stands for its MCP server until the person signs
+	 * in there ({@link McpSignInTool}).
+	 */
+	public boolean standsForServer() {
+		return mcpServer != null && name.equals(McpSignInTool.nameOf(mcpServer));
+	}
+
+	/**
 	 * The most specific name available, for log and denial messages.
 	 */
 	public String displayName() {

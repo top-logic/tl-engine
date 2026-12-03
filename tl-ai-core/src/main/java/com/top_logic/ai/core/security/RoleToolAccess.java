@@ -15,6 +15,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 
 import com.top_logic.ai.tool.api.ToolGroups;
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
 import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
 import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
@@ -206,6 +207,12 @@ public class RoleToolAccess {
 	private final Map<String, String> _serverGroups;
 
 	/**
+	 * Every tool name the policy assigns a group or grants by name, see
+	 * {@link #explainSignIn(Collection, ToolIdentity)}.
+	 */
+	private final Set<String> _namedTools;
+
+	/**
 	 * Creates a {@link RoleToolAccess} for the given policy.
 	 *
 	 * @param policy
@@ -219,6 +226,25 @@ public class RoleToolAccess {
 		_declaredGroups = declaredGroups;
 		_configuredGroups = indexConfiguredGroups(policy, GroupMembership::getTools);
 		_serverGroups = indexConfiguredGroups(policy, GroupMembership::getServers);
+		_namedTools = namedTools(policy, _configuredGroups.keySet());
+	}
+
+	private static Set<String> namedTools(ToolAccessPolicy policy, Set<String> groupedTools) {
+		// Sorted, so that the same policy explains a decision with the same rule every time.
+		Set<String> result = new TreeSet<>(groupedTools);
+		if (policy.getBaseline() != null) {
+			addNamedTools(result, policy.getBaseline().getGrants());
+		}
+		for (RoleAccess role : policy.getToolAccess().values()) {
+			addNamedTools(result, role.getGrants());
+		}
+		return result;
+	}
+
+	private static void addNamedTools(Set<String> names, Collection<Grant> grants) {
+		for (Grant grant : grants) {
+			names.addAll(grant.getTools());
+		}
 	}
 
 	private static Map<String, String> indexConfiguredGroups(ToolAccessPolicy policy,
@@ -360,6 +386,42 @@ public class RoleToolAccess {
 	 * @return The decision and its provenance, never <code>null</code>.
 	 */
 	public ToolAccessExplanation explain(Collection<String> heldRoleNames, ToolIdentity tool) {
+		if (tool.standsForServer()) {
+			return explainSignIn(heldRoleNames, tool);
+		}
+		return explainTool(heldRoleNames, tool);
+	}
+
+	/**
+	 * The decision about the tool that stands for an MCP server until the person signs in there.
+	 *
+	 * <p>
+	 * It stands for the tools of the server, so it is allowed as soon as one of them is. Before the
+	 * sign-in the server lists no tools, so the policy is asked about the server as a whole (its
+	 * group) and about every tool of the server it names. A person who may use none of them is not
+	 * asked for a sign-in that gives them nothing.
+	 * </p>
+	 *
+	 * @return The first decision that allows, else the decision about the server as a whole.
+	 */
+	private ToolAccessExplanation explainSignIn(Collection<String> heldRoleNames, ToolIdentity signIn) {
+		ToolAccessExplanation server = explainTool(heldRoleNames, signIn);
+		if (server.allowed()) {
+			return server;
+		}
+		for (String toolName : _namedTools) {
+			if (McpSignInTool.namesToolOf(toolName, signIn.mcpServer())) {
+				ToolAccessExplanation tool =
+					explainTool(heldRoleNames, new ToolIdentity(toolName, null, null, signIn.mcpServer()));
+				if (tool.allowed()) {
+					return tool;
+				}
+			}
+		}
+		return server;
+	}
+
+	private ToolAccessExplanation explainTool(Collection<String> heldRoleNames, ToolIdentity tool) {
 		String group = groupOf(tool);
 		List<String> roleNames = stableOrder(heldRoleNames);
 

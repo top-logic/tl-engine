@@ -154,6 +154,13 @@ asks the server once for its tool list without a sign-in:
   described by `description`. A call of the placeholder asks for the sign-in. After the sign-in the
   agent has the tools of the server for this person in the same run.
 
+The placeholder is offered only to a person whom the tool access policy lets use a tool of the
+server: through the group of the server (see above), or through an entry that names a tool of the
+server, e.g. `<grant tools="mcp__gitea__list_issues"/>`. Such an entry is recognized by its name
+`mcp__<server>__<tool>`. A person who may use no tool of the server gets no placeholder and is not
+asked for a sign-in that gives them nothing; the sign-in under *Connected applications* stays
+possible.
+
 Without a sign-in the application calls no tool of the server.
 
 ### The card in the chat

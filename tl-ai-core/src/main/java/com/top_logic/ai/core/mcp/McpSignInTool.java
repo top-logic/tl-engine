@@ -12,7 +12,6 @@ import java.util.stream.Collectors;
 
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
-import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
@@ -32,10 +31,11 @@ import com.top_logic.util.TLContext;
  * </p>
  *
  * <p>
- * It belongs to the group of its server, like the tools of the server (see
- * {@link com.top_logic.ai.core.security.ToolIdentity#of(Tool)}). A server in no group leaves it in
- * {@link ToolGroups#INTERACTION}, like the other tools that converse with the user: it needs no entry
- * in the tool access policy.
+ * It stands for the tools of its server, so the tool access policy offers it to a person exactly when
+ * it lets the person use a tool of the server: through the group of the server, or through an entry
+ * that names a tool of the server (see
+ * {@link com.top_logic.ai.core.security.RoleToolAccess#explain(java.util.Collection, com.top_logic.ai.core.security.ToolIdentity)}).
+ * A person who may use none is not asked for a sign-in that gives them nothing.
  * </p>
  */
 public final class McpSignInTool implements Tool {
@@ -84,7 +84,37 @@ public final class McpSignInTool implements Tool {
 
 	@Override
 	public String name() {
-		return "mcp__" + McpTool.sanitize(_serverName);
+		return nameOf(_serverName);
+	}
+
+	/**
+	 * The name of the tool that stands for the given server.
+	 *
+	 * @param serverName
+	 *        The name of the server, as configured in {@link McpServerRegistry}.
+	 */
+	public static String nameOf(String serverName) {
+		return "mcp__" + McpTool.sanitize(serverName);
+	}
+
+	/**
+	 * Whether the given tool name, as an administrator writes it in the tool access policy, names a
+	 * tool of the given server.
+	 *
+	 * <p>
+	 * Read from the name, because before the sign-in the server lists no tools. Two servers whose
+	 * names start alike can therefore both claim a name: <code>mcp__a__b__c</code> is the tool
+	 * <code>b__c</code> of server <code>a</code> and the tool <code>c</code> of server
+	 * <code>a__b</code>.
+	 * </p>
+	 *
+	 * @param toolName
+	 *        The tool name of the policy entry.
+	 * @param serverName
+	 *        The name of the server.
+	 */
+	public static boolean namesToolOf(String toolName, String serverName) {
+		return toolName.startsWith(nameOf(serverName) + "__");
 	}
 
 	@Override
@@ -114,11 +144,6 @@ public final class McpSignInTool implements Tool {
 	@Override
 	public boolean isConcurrencySafe() {
 		return false;
-	}
-
-	@Override
-	public String group() {
-		return ToolGroups.INTERACTION;
 	}
 
 	@Override

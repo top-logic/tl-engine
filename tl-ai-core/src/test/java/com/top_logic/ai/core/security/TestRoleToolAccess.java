@@ -431,21 +431,40 @@ public class TestRoleToolAccess extends TestCase {
 	}
 
 	/**
-	 * The tool that asks for the sign-in at an MCP server in the context of the person converses
-	 * with the user: without a group of its server it needs no entry in the policy, like the other
-	 * tools that ask the user.
+	 * The tool that asks for the sign-in at an MCP server in no group, whose tools the policy names
+	 * nowhere, is offered to nobody: no tool of the server could be used after the sign-in.
 	 */
-	public void testSignInPlaceholderNeedsNoEntry() {
-		RoleToolAccess access = access(policy(role("Clerk", grants(), grants())));
+	public void testSignInPlaceholderWithoutAUsableToolIsDenied() {
+		ToolAccessPolicy policy = policy(role("Clerk", grants(tools("mcp__github__list_issues")), grants()));
+		RoleToolAccess access = access(policy);
 
-		ToolIdentity placeholder = ToolIdentity.of(new McpSignInTool("gitea", null, tools -> {
-			// Never called: the tool is only identified.
-		}));
+		ToolIdentity placeholder = signInPlaceholder("gitea");
 
 		assertEquals("gitea", placeholder.mcpServer());
 		for (Set<String> heldRoles : List.of(Set.<String>of(), Set.of("Clerk"))) {
-			assertTrue(heldRoles.toString(), access.check(heldRoles, placeholder) instanceof Decision.Granted);
+			assertTrue(heldRoles.toString(), access.check(heldRoles, placeholder) instanceof Decision.Denied);
 		}
+	}
+
+	/**
+	 * The tool that asks for the sign-in at an MCP server in no group is offered to a person whom the
+	 * policy grants a tool of the server by name, or through a group entry that names the tool.
+	 */
+	public void testSignInPlaceholderFollowsANamedToolOfItsServer() {
+		ToolAccessPolicy policy = policy(
+			role("Developer", grants(tools("mcp__gitea__list_issues")), grants()),
+			role("Reader", grants(group(ToolGroups.DATA_READ)), grants()),
+			role("Blocked", grants(tools("mcp__gitea__list_issues")), grants(tools("mcp__gitea__list_issues"))),
+			role("Clerk", grants(), grants()));
+		classify(policy, ToolGroups.DATA_READ, "mcp__gitea__get_issue");
+		RoleToolAccess access = access(policy);
+
+		ToolIdentity placeholder = signInPlaceholder("gitea");
+
+		assertTrue(access.check(Set.of("Developer"), placeholder) instanceof Decision.Granted);
+		assertTrue(access.check(Set.of("Reader"), placeholder) instanceof Decision.Granted);
+		assertTrue(access.check(Set.of("Blocked"), placeholder) instanceof Decision.Denied);
+		assertTrue(access.check(Set.of("Clerk"), placeholder) instanceof Decision.Denied);
 	}
 
 	/**
@@ -459,9 +478,7 @@ public class TestRoleToolAccess extends TestCase {
 		classifyServers(policy, ToolGroups.EGRESS, "gitea");
 		RoleToolAccess access = access(policy);
 
-		ToolIdentity placeholder = ToolIdentity.of(new McpSignInTool("gitea", null, tools -> {
-			// Never called: the tool is only identified.
-		}));
+		ToolIdentity placeholder = signInPlaceholder("gitea");
 
 		assertEquals(ToolGroups.EGRESS, access.groupOf(placeholder));
 		assertTrue(access.check(Set.of("Developer"), placeholder) instanceof Decision.Granted);
@@ -804,6 +821,13 @@ public class TestRoleToolAccess extends TestCase {
 		membership.setName(group);
 		membership.setServers(List.of(servers));
 		policy.getToolGroups().put(group, membership);
+	}
+
+	/** The identity of the tool that asks for the sign-in at the given MCP server. */
+	private static ToolIdentity signInPlaceholder(String server) {
+		return ToolIdentity.of(new McpSignInTool(server, null, tools -> {
+			// Never called: the tool is only identified.
+		}));
 	}
 
 	/** A tool of an MCP server as the registry identifies it: no declared group, the server it came from. */

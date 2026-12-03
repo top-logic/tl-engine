@@ -79,7 +79,7 @@ The same holds for DeepL:
 
 `tl-ai-demo` no longer defines `%BRAVE_API_KEY%`; a configuration copied from its `research.config.xml` uses `<api-key name="tl_brave_api_key"/>`.
 
-An `autoconf` file the Service Editor wrote from such a configuration holds the resolved key, encrypted. Saving the service again after the change writes the reference by name instead; check that the file no longer contains an encrypted key.
+An `autoconf` file the Service Editor wrote from such a configuration holds the resolved key, encrypted. The key in that file still overrides the reference by name of the configuration files. Select the named secret for the key in the Service Editor and save, so that the file names the secret instead (or no longer mentions the key, when the configuration files name the same secret); check that the file no longer contains an encrypted key.
 
 ## A key given as element content
 

@@ -16,7 +16,6 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.BasicTestCase;
 
 import com.top_logic.basic.XMLProperties;
-import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.LiteralSecretSource;
@@ -109,18 +108,14 @@ public class TestSecretStoreServiceEditing extends BasicTestCase {
 		String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
 		assertFalse("Secret written in plain text: " + content, content.contains(OVERRIDE_VALUE));
 
-		ApplicationConfig.Config stored = InAppServiceConfigStore.read(file);
+		// The stored file is an overlay onto the underlying configuration layers, it is read with them.
 		SecretStoreService.Config read =
-			(SecretStoreService.Config) stored.getServices().get(SecretStoreService.class).getInstance();
-		assertTrue(read.getStore() instanceof DirectorySecretStore.Config);
+			(SecretStoreService.Config) TLServiceUtils.getServiceConfiguration(module);
+		assertTrue("Stored configuration is effective.", read.getStore() instanceof DirectorySecretStore.Config);
 		assertEquals(SECRET_DIR, ((DirectorySecretStore.Config) read.getStore()).getDirectory());
 		SecretStoreService.SecretOverride readOverride = read.getOverrides().get(OVERRIDE);
 		assertNotNull(readOverride);
 		assertEquals(OVERRIDE_VALUE, ((LiteralSecretSource.Config) readOverride.getSource()).getValue());
-
-		SecretStoreService.Config effective =
-			(SecretStoreService.Config) TLServiceUtils.getServiceConfiguration(module);
-		assertTrue("Stored configuration is effective.", effective.getStore() instanceof DirectorySecretStore.Config);
 
 		assertTrue(TLServiceUtils.resetServiceConfiguration(module));
 		assertFalse(file.exists());

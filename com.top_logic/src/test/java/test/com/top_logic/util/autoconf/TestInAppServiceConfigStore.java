@@ -41,6 +41,9 @@ public class TestInAppServiceConfigStore extends TestCase {
 	/** The secret {@link #SECRET_ALIAS} stands for. */
 	private static final String SECRET = "store-secret";
 
+	/** Plain value of {@link EncryptedService.Config#getOther()} in the base configuration. */
+	private static final String BASE_OTHER = "base-other";
+
 	private File _file;
 
 	@Override
@@ -68,21 +71,58 @@ public class TestInAppServiceConfigStore extends TestCase {
 		ApplicationConfig.Config config = InAppServiceConfigStore.read(_file);
 		assertEquals(SECRET, secret(config));
 
-		InAppServiceConfigStore.write(_file, config, InAppServiceConfigStore.OVERRIDE_SERVICE);
+		InAppServiceConfigStore.store(_file, EncryptedService.class,
+			config.getServices().get(EncryptedService.class).getInstance());
 		assertEquals(SECRET, secret(InAppServiceConfigStore.read(_file)));
 	}
 
+	/**
+	 * A stored file whose service entry is marked as override, as the service editor wrote it
+	 * before it stored the changes only, stays in effect: it replaces the service configuration of
+	 * the base configuration.
+	 */
+	public void testOverrideFileStaysEffective() throws IOException, ConfigurationException {
+		File baseFile = BasicTestCase.createNamedTestFile(getName() + "-base" + InAppServiceConfigStore.FILE_SUFFIX);
+		try {
+			FileUtilities.writeStringToFile(
+				storedFile("", " " + EncryptedService.Config.SECRET + "=\"" + SECRET_ALIAS + "\" "
+					+ EncryptedService.Config.OTHER + "=\"" + BASE_OTHER + "\""),
+				baseFile, StringServices.UTF8);
+			ApplicationConfig.Config base = InAppServiceConfigStore.read(baseFile);
+			assertEquals(BASE_OTHER, instance(base).getOther());
+
+			FileUtilities.writeStringToFile(
+				storedFile(" config:override=\"true\"", " " + EncryptedService.Config.SECRET + "=\"" + SECRET_ALIAS + "\""),
+				_file, StringServices.UTF8);
+			ApplicationConfig.Config effective = InAppServiceConfigStore.readOnto(base, _file);
+
+			assertEquals(SECRET, secret(effective));
+			assertEquals("The overriding entry replaces the one of the base configuration.", "",
+				instance(effective).getOther());
+			assertEquals("The base configuration is not modified.", BASE_OTHER, instance(base).getOther());
+		} finally {
+			baseFile.delete();
+		}
+	}
+
 	private static String storedFile(String secretValue) {
+		return storedFile("", " " + EncryptedService.Config.SECRET + "=\"" + secretValue + "\"");
+	}
+
+	private static String storedFile(String entryAttributes, String instanceAttributes) {
 		return "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n"
 			+ "<application config:interface=\"" + ApplicationConfig.Config.class.getName() + "\"\n"
 			+ "	xmlns:config=\"http://www.top-logic.com/ns/config/6.0\">\n"
 			+ "	<services>\n"
-			+ "		<config service-class=\"" + EncryptedService.class.getName() + "\">\n"
-			+ "			<instance class=\"" + EncryptedService.class.getName() + "\" "
-			+ EncryptedService.Config.SECRET + "=\"" + secretValue + "\"/>\n"
+			+ "		<config service-class=\"" + EncryptedService.class.getName() + "\"" + entryAttributes + ">\n"
+			+ "			<instance class=\"" + EncryptedService.class.getName() + "\"" + instanceAttributes + "/>\n"
 			+ "		</config>\n"
 			+ "	</services>\n"
 			+ "</application>\n";
+	}
+
+	private static EncryptedService.Config<?> instance(ApplicationConfig.Config config) {
+		return (EncryptedService.Config<?>) config.getServices().get(EncryptedService.class).getInstance();
 	}
 
 	private static String secret(ApplicationConfig.Config config) {
@@ -114,6 +154,17 @@ public class TestInAppServiceConfigStore extends TestCase {
 			@Name(SECRET)
 			@Encrypted
 			String getSecret();
+
+			/**
+			 * @see #getOther()
+			 */
+			String OTHER = "other";
+
+			/**
+			 * A plain value.
+			 */
+			@Name(OTHER)
+			String getOther();
 
 		}
 

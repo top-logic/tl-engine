@@ -322,16 +322,21 @@ An object link follows the rules for a masked element (R11):
 - The start tag of a hidden link can stand in character data without its end tag, for example
   where the HTML parser reads a CDATA section as a comment up to the first `>`. Its label can then
   follow in the next nodes. These nodes are masked as well: a text is cleared, other character
-  data is replaced as a whole by the placeholder, and the value of each attribute becomes the
-  placeholder. This ends at the next end tag `</a` of the source, at the start of the next link,
-  or at the end of the element that holds the start tag, whichever comes first; so a start tag
-  without its end tag masks the rest of its element, but not the next paragraph. This holds for
-  each output that masks a formatted text, also for the label of the text, the text of a table
-  cell of the React view layer and the PDF and the Excel export.
+  data is replaced as a whole by the placeholder, and each attribute value that is not empty
+  becomes the placeholder. This ends at the first of these positions: the next end tag `</a` of
+  the source, the start of the next link, of the wrapper of a link or of a placeholder, the start
+  of the next block element (for example `p`, `div`, `li`, `table` or a heading), and the end of
+  the element that holds the start tag. So a start tag without its end tag does not mask the next
+  paragraph, also where it stands between two paragraphs, and it does not mask the next link and
+  its wrapper. A further start tag of a hidden link without its end tag in such a label starts
+  its own label. This holds for each output that masks a formatted text, also for the label of the
+  text, the text of a table cell of the React view layer and the PDF and the Excel export.
 - Saving the text in an editor stores the characters that the client got, so it deletes a link
-  whose markup was masked in characters, together with the masked label. The classic UI checks
-  the HTML that its display and its editor write again (`SafeHTML`), after the masking, the links
-  of the images and the icons, and shows plain text when the check refuses it.
+  whose markup was masked in characters, together with the masked label. It also stores the
+  masked attribute values in such a label: for example, an image in the label loses its source.
+  The classic UI checks the HTML that its display and its editor write again (`SafeHTML`), after
+  the masking, the links of the images and the icons, and shows plain text when the check refuses
+  it.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the

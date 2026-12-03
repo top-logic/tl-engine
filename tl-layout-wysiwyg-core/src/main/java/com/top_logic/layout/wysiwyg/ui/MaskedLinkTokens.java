@@ -65,8 +65,7 @@ public class MaskedLinkTokens {
 	 * discover by a placeholder with a token.
 	 *
 	 * @param source
-	 *        The text from which the document was parsed with tracked source positions,
-	 *        <code>null</code> if there is none.
+	 *        The text from which the document was parsed with tracked source positions.
 	 *
 	 * @see TLObjectLinkUtil#maskLinks(Document, String, Function)
 	 */

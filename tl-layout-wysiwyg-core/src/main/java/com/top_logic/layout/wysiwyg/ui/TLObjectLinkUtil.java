@@ -464,13 +464,13 @@ public class TLObjectLinkUtil {
 	 * in the following nodes, for example where the HTML parser reads a CDATA section as a comment
 	 * up to the first <code>&gt;</code>. With the source of the document, the character data of the
 	 * following nodes up to the next end tag <code>&lt;/a</code> in the source, or to the end of the
-	 * source where no end tag follows, is masked as well, and so is the value of each attribute of
-	 * an element in this range. The label ends at the end of the element that holds the start tag,
-	 * at the next link or its wrapper, as the browser ends a link where the next one starts, and at
-	 * the start of the next block element, for example a paragraph. So a start tag without its end
-	 * tag does not clear the text of the next paragraph or the label of another link, also where
-	 * the start tag stands between two paragraphs. A further start tag of a hidden link without its
-	 * end tag in a label starts its own label.
+	 * source where no end tag follows, is masked as well, and so is each attribute value that is not
+	 * empty of an element in this range. The label ends at the end of the element that holds the
+	 * start tag, at the next link or its wrapper, as the browser ends a link where the next one
+	 * starts, and at the start of the next block element, for example a paragraph. So a start tag
+	 * without its end tag does not clear the text of the next paragraph or the label of another
+	 * link, also where the start tag stands between two paragraphs. A further start tag of a hidden
+	 * link without its end tag in a label starts its own label.
 	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)

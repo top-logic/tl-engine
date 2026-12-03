@@ -2,7 +2,8 @@
    Ein Raster (tl-table__grid, role=grid, im Baum- und Gruppenmodus treegrid): ein Kopf und ein virtuell
    gerenderter Körper. Zustände sind Attribute — aria-selected (ausgewählt), aria-sort, aria-expanded,
    data-tl-state~="cursor" (Tastaturposition; den Ring zeichnet base.css), "frozen" / "frozen-last" /
-   "pinned" / "pinned-first" (Lage), "filtered" (Spalte mit aktivem Filter); die Ziehen-Zustände zeichnet
+   "pinned" / "pinned-first" (Lage), "filtered" (Spalte mit aktivem Filter), an tl-table "flowing" (in einem
+   Fließbereich so hoch wie alle Zeilen, statt zu füllen); die Ziehen-Zustände zeichnet
    drag.css. Breiten, Versätze und die Lage der Zeilen sind Daten und stehen inline; alles andere hier.
    Eine Zeile schwebt nicht (skalen.md „Elevation“): kein Schatten, Kanten sind Linien. Die Tabelle als Ganzes steht
    abgesetzt (UI-Durchgang 1, „Tiefe“): Fläche, Rundung, Rand und ein leichter Schatten — außer sie füllt eine ganze
@@ -29,8 +30,10 @@
 /* Die abgesetzte Fläche (UI-Durchgang 1, Hendrik 26.10.): surface-layer mit Rundung und Rand, ohne Schatten: die
    Tabelle liegt in der Oberfläche wie die Karte (docs/skalen.md „Schatten bekommt nur, was wirklich schwebt“). Eine
    Tabelle, die eine ganze Fläche füllt (tl-fill), trägt auch Rundung und Rand nicht — dort kommt die Tiefe vom
-   abgesetzten Kopf. overflow: hidden (oben) schneidet Kopf und Zeilen an der Rundung. */
-.tl-table:not(.tl-fill) {
+   abgesetzten Kopf —, ebenso wenig eine, die in einem Fließbereich (data-tl-state~="flowing", die Spalte eines
+   untereinander gestellten Splits) so hoch wie alle ihre Zeilen ist, statt zu füllen. overflow: hidden (oben)
+   schneidet Kopf und Zeilen an der Rundung. */
+.tl-table:not(.tl-fill, [data-tl-state~="flowing"]) {
   border: var(--tl-border-width-sm) solid var(--tl-border-separator);
   border-radius: var(--tl-radius-md);
   background: var(--tl-surface-layer);

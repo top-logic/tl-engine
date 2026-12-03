@@ -207,7 +207,7 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth } from './bridge/element-size';
+export { useElementWidth, useElementHeight } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useFocusAfterRemove } from './bridge/focus-after-remove';
@@ -215,7 +215,7 @@ export type { FocusAfterRemove } from './bridge/focus-after-remove';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
 export type { KeyedTransitionOptions } from './bridge/transition';
-export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier, FillGate } from './bridge/fill';
+export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier, FillGate, FlowRegion, useFlowRegion, useFlowHeight } from './bridge/fill';
 export type { FillHost } from './bridge/fill';
 export { default as TLChild } from './bridge/TLChild';
 export { ThemeIcon } from './bridge/ThemeIcon';

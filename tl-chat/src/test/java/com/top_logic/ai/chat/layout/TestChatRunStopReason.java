@@ -88,7 +88,7 @@ public class TestChatRunStopReason extends BasicTestCase {
 	/** A run that wants a second turn but may take only one stopped at its limit of turns. */
 	public void testRunAtItsTurnLimit() throws Exception {
 		ScriptedModel.install((request, turn) -> turn == 0
-			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"))
+			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"))
 			: List.<ContentPart> of(new TextContent("Done.")));
 
 		AIProcessingState run = runToEnd("Turn limit", TURN_LIMITED_AGENT);

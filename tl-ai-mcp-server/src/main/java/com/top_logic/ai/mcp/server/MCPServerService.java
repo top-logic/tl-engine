@@ -22,6 +22,9 @@ import com.top_logic.ai.mcp.server.discovery.McpServerCard;
 import com.top_logic.ai.mcp.server.discovery.ServerCard;
 import com.top_logic.ai.mcp.server.dynamic.ConfigurableResourceTemplate;
 import com.top_logic.ai.mcp.server.dynamic.DynamicResource;
+import com.top_logic.ai.mcp.server.publication.McpPublication;
+import com.top_logic.ai.mcp.server.publication.McpSkill;
+import com.top_logic.ai.mcp.server.publication.McpSkillSource;
 import com.top_logic.ai.mcp.server.resources.ConfigSchemaResource;
 import com.top_logic.ai.mcp.server.resources.EnumerationClassifiersResource;
 import com.top_logic.ai.mcp.server.resources.InstanceResource;
@@ -29,6 +32,8 @@ import com.top_logic.ai.mcp.server.resources.ModuleTypesResource;
 import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
 import com.top_logic.ai.mcp.server.resources.TypePartsResource;
 import com.top_logic.ai.mcp.server.resources.TypeUsagesResource;
+import com.top_logic.ai.mcp.server.skills.ExposedSkill;
+import com.top_logic.ai.mcp.server.skills.McpSkillExposure;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
@@ -55,6 +60,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.services.ServletContextService;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
@@ -62,17 +68,21 @@ import com.top_logic.service.openapi.server.authentication.conf.EndpointCredenti
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
 import com.top_logic.ai.core.access.AccessTokenAuthentication;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.ai.core.access.EndpointSecret;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.Resources;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.modern.McpSchema;
+import io.modelcontextprotocol.modern.server.McpRequestManager;
+import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
-import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
+import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 
 /**
  * TopLogic service that provides an MCP (Model Context Protocol) server for exposing
@@ -87,7 +97,13 @@ import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
  * <p>
  * The service exposes HTTP endpoints (registered in web-fragment.xml under /mcp/*) that
  * implement the MCP protocol for bidirectional communication between AI clients and the
- * TopLogic application. {@link McpAuthenticationFilter MCP authentication filter} guards that
+ * TopLogic application. Two MCP servers share the endpoint, both built from the same
+ * {@link McpPublication}: a session-based one for the revisions up to 2025-11-25, which a client
+ * opens with {@code initialize}, and a stateless one for the revision
+ * {@value McpSchema#LATEST_PROTOCOL_VERSION}, which a client starts with {@code server/discover}.
+ * {@link MCPTransportServlet} dispatches a request by the header
+ * {@link MCPTransportServlet#isStatelessRequest(jakarta.servlet.http.HttpServletRequest) only the
+ * stateless revision sends}. {@link McpAuthenticationFilter MCP authentication filter} guards that
  * path: it authenticates every request and opens the {@code TLContext} of the account it
  * resolved, which the protocol handlers then run in.
  * </p>
@@ -113,6 +129,8 @@ import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 	ServletContextService.Module.class,
 	ToolRegistryService.Module.class,
 	AiToolAccessService.Module.class,
+	TopLogicAgentDefinitions.Module.class,
+	PersistencyLayer.Module.class,
 	SecretStoreService.Module.class,
 })
 @ServiceCategory.Of(AICategory.class)
@@ -123,6 +141,13 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 * {@link MCPTransportServlet} in the module's {@code web-fragment.xml} must match it.
 	 */
 	public static final String MCP_ENDPOINT = "/mcp";
+
+	/**
+	 * The protocol revisions the stateless server of the endpoint serves.
+	 *
+	 * @see #getStatelessTransport()
+	 */
+	public static final List<String> STATELESS_PROTOCOL_VERSIONS = List.of(McpSchema.LATEST_PROTOCOL_VERSION);
 
 	/**
 	 * Configuration interface for {@link MCPServerService}.
@@ -139,6 +164,7 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		Config.ALLOWED_HOSTS,
 		Config.INSTRUCTIONS,
 		Config.EXPOSED_TOOLS,
+		Config.EXPOSED_SKILLS,
 		Config.DYNAMIC_RESOURCES,
 	})
 	@DisplayInherited(DisplayStrategy.PREPEND)
@@ -207,6 +233,13 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		 * @see #getExposedTools()
 		 */
 		String EXPOSED_TOOLS = "exposed-tools";
+
+		/**
+		 * Configuration property name for the skills the server publishes.
+		 *
+		 * @see #getExposedSkills()
+		 */
+		String EXPOSED_SKILLS = "exposed-skills";
 
 		/**
 		 * Configuration property name for the instructions sent to a client.
@@ -372,12 +405,31 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		List<ExposedTool> getExposedTools();
 
 		/**
+		 * The skills of the application an MCP client may read: instructions for working with the
+		 * published tools.
+		 *
+		 * <p>
+		 * Nothing is published that is not listed here. A listed skill is served as the file
+		 * {@code skill://<name>/SKILL.md}, listed by the Skills extension of the MCP protocol and named
+		 * in the instructions of the server. A skill is read anew for every request, so a change to it
+		 * reaches the clients without a restart. A skill that uses a tool not listed in the published
+		 * tools is not offered, because a client must not get instructions for a tool it does not have.
+		 * Naming a skill the application does not have stops the start of the service.
+		 * </p>
+		 */
+		@Name(EXPOSED_SKILLS)
+		@EntryTag("exposed-skill")
+		List<ExposedSkill> getExposedSkills();
+
+		/**
 		 * What an MCP client is told about this server when it connects.
 		 *
 		 * <p>
-		 * Sent in the answer to {@code initialize}; clients put it in front of their model. Say what
+		 * Sent in the answer to {@code initialize} and to {@code server/discover}; clients put it in
+		 * front of their model. Say what
 		 * the application is, which published tool to use for what, and how its identifiers look.
-		 * Empty sends no instructions.
+		 * Empty sends no instructions. If skills are published, a list of them is appended, naming the
+		 * file of each and asking to read it before using its tools.
 		 * </p>
 		 */
 		@Name(INSTRUCTIONS)
@@ -420,11 +472,17 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 
 	private HttpServletStreamableServerTransportProvider _transportProvider;
 
+	private io.modelcontextprotocol.modern.server.McpServer _statelessServer;
+
+	private HttpServletMcpTransport _statelessTransport;
+
 	private Authenticator _authenticator;
 
 	private List<EndpointCredential> _credentials = List.of();
 
 	private List<String> _publishedTools = List.of();
+
+	private List<String> _publishedSkills = List.of();
 
 	private final McpSessionPrincipals _sessionPrincipals = new McpSessionPrincipals();
 
@@ -452,12 +510,23 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	}
 
 	/**
-	 * Returns the HTTP transport provider for delegating servlet requests.
+	 * Returns the HTTP transport provider of the session-based protocol revisions, for delegating
+	 * servlet requests.
 	 *
 	 * @return The transport provider, or {@code null} if the service is not started.
 	 */
 	public HttpServletStreamableServerTransportProvider getTransportProvider() {
 		return _transportProvider;
+	}
+
+	/**
+	 * Returns the HTTP transport of the stateless protocol revisions
+	 * ({@link #STATELESS_PROTOCOL_VERSIONS}), for delegating servlet requests.
+	 *
+	 * @return The transport, or {@code null} if the service is not started.
+	 */
+	public HttpServletMcpTransport getStatelessTransport() {
+		return _statelessTransport;
 	}
 
 	/**
@@ -555,6 +624,10 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 				throw new RuntimeException("Failed to initialize MCP transport provider: " + ex.getMessage(), ex);
 			}
 
+			// Publish what the application configured, for the servers of all protocol revisions.
+			McpPublication publication = new McpPublication();
+			configurePublication(publication);
+
 			if (config.getKeepAliveInterval() > 0) {
 				_sessionKeeper = McpSessionKeeper.attach(_transportProvider,
 					Duration.ofSeconds(config.getSessionIdleTimeout()), _sessionPrincipals, System::currentTimeMillis);
@@ -564,12 +637,17 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			}
 
 			var builder = createServer(_transportProvider, config);
-
-			// Configure the server with application-specific capabilities BEFORE building
-			configureServer(builder);
-
-			// Build the server
+			McpSessionServerAdapter.install(publication, builder);
 			_mcpServer = builder.build();
+
+			_statelessServer =
+				McpStatelessServerAdapter.install(publication, createStatelessServer(config)).build();
+			_statelessTransport = createStatelessTransport(_statelessServer, config);
+			try {
+				_statelessTransport.init(new ServletConfigAdapter(servletContext));
+			} catch (ServletException ex) {
+				throw new RuntimeException("Failed to initialize MCP transport: " + ex.getMessage(), ex);
+			}
 
 			reportEndpointExposure();
 
@@ -581,11 +659,12 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	}
 
 	/**
-	 * The HTTP transport for the given configuration.
+	 * The HTTP transport of the session-based protocol revisions for the given configuration.
 	 *
 	 * <p>
 	 * It refuses a request from a foreign {@link Config#getAllowedOrigins() origin} or to a foreign
-	 * {@link Config#getAllowedHosts() host} before it reads the request.
+	 * {@link Config#getAllowedHosts() host} before it reads the request, see
+	 * {@link #securityValidator(Config)}.
 	 * </p>
 	 */
 	static HttpServletStreamableServerTransportProvider createTransport(Config<?> config) {
@@ -596,16 +675,54 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			// transport without telling anybody, so McpSessionPrincipals would keep its owner
 			// forever. McpSessionKeeper pings, removes idle sessions and releases their owners.
 			.sessionSweepInterval(null)
-			.httpHeaderValidator(DefaultServerTransportSecurityValidator.builder()
-				.allowedOrigins(config.getAllowedOrigins())
-				.allowedHosts(config.getAllowedHosts())
-				.build())
+			.httpHeaderValidator(securityValidator(config))
 			.build();
 	}
 
 	/**
-	 * The MCP server on the given transport, with the server information and instructions of the
-	 * given configuration and nothing published yet.
+	 * The HTTP transport of the stateless protocol revisions ({@link #STATELESS_PROTOCOL_VERSIONS})
+	 * for the given server and configuration.
+	 *
+	 * <p>
+	 * It refuses a request from a foreign {@link Config#getAllowedOrigins() origin} or to a foreign
+	 * {@link Config#getAllowedHosts() host} before it reads the request, as the session-based
+	 * transport does, and hands every request the caller the authentication filter bound, see
+	 * {@link McpStatelessServerAdapter#transportContext(jakarta.servlet.http.HttpServletRequest)}.
+	 * </p>
+	 */
+	static HttpServletMcpTransport createStatelessTransport(McpRequestManager server, Config<?> config) {
+		return HttpServletMcpTransport.builder(server)
+			.jsonMapper(McpJsonDefaults.getMapper())
+			.endpoint(MCP_ENDPOINT)
+			.contextExtractor(McpStatelessServerAdapter::transportContext)
+			.httpHeaderValidator(securityValidator(config))
+			.build();
+	}
+
+	/**
+	 * The check of the browser origin and the host name of a request, as configured.
+	 *
+	 * <p>
+	 * Every transport of the endpoint uses it, so a protocol revision is no way around it.
+	 * </p>
+	 *
+	 * @see Config#getAllowedOrigins()
+	 * @see Config#getAllowedHosts()
+	 */
+	static ServerHttpHeaderValidator securityValidator(Config<?> config) {
+		return DefaultServerTransportSecurityValidator.builder()
+			.allowedOrigins(config.getAllowedOrigins())
+			.allowedHosts(config.getAllowedHosts())
+			.build();
+	}
+
+	/**
+	 * The MCP server of the session-based protocol revisions on the given transport, with the server
+	 * information of the given configuration and nothing published yet.
+	 *
+	 * <p>
+	 * The instructions are part of what is published, see {@link McpPublication#getInstructions()}.
+	 * </p>
 	 */
 	static McpServer.SyncSpecification<?> createServer(
 			HttpServletStreamableServerTransportProvider transport, Config<?> config) {
@@ -615,14 +732,32 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		// transport blocks the request thread while the handler runs, so the handler sees the
 		// context the filter opened. Without it the handlers would run on a pooled thread with
 		// no interaction and no account, and every read would have to be refused.
-		var builder = McpServer.sync(transport)
+		return McpServer.sync(transport)
 			.immediateExecution(true)
 			.serverInfo(config.getServerName(), config.getServerVersion());
+	}
+
+	/**
+	 * The MCP server of the stateless protocol revisions ({@link #STATELESS_PROTOCOL_VERSIONS}),
+	 * with the server information of the given configuration and nothing published yet.
+	 *
+	 * <p>
+	 * The instructions are part of what is published, see {@link McpPublication#getInstructions()}.
+	 * </p>
+	 */
+	static io.modelcontextprotocol.modern.server.McpServer.Builder createStatelessServer(Config<?> config) {
+		return io.modelcontextprotocol.modern.server.McpServer.builder()
+			.jsonMapper(McpJsonDefaults.getMapper())
+			.supportedVersions(STATELESS_PROTOCOL_VERSIONS)
+			.serverInfo(McpSchema.Implementation.builder(config.getServerName(), config.getServerVersion()).build());
+	}
+
+	/**
+	 * The configured {@link Config#getInstructions() instructions}, <code>null</code> for none.
+	 */
+	static String instructions(Config<?> config) {
 		String instructions = StringServices.nonEmpty(config.getInstructions());
-		if (instructions != null) {
-			builder.instructions(instructions.strip());
-		}
-		return builder;
+		return instructions == null ? null : instructions.strip();
 	}
 
 	/**
@@ -646,9 +781,12 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			return;
 		}
 
-		Logger.info("MCP server started on " + MCP_ENDPOINT + "/* with "
+		Logger.info("MCP server started on " + MCP_ENDPOINT + "/* for the protocol revisions "
+			+ _transportProvider.protocolVersions() + " (sessions opened by initialize) and "
+			+ STATELESS_PROTOCOL_VERSIONS + " (stateless, server/discover) with "
 			+ getConfig().getAuthentications().keySet() + " as accepted authentication(s), publishing "
 			+ (_publishedTools.isEmpty() ? "no tool" : "the tools " + _publishedTools)
+			+ (_publishedSkills.isEmpty() ? "" : ", the skills " + _publishedSkills)
 			+ " and accepting the browser origins " + getConfig().getAllowedOrigins() + ". Every"
 			+ " request is authenticated and acts as the account it authenticated: resource reads are"
 			+ " filtered by that account's model access rights, and tool calls are authorized against"
@@ -659,14 +797,17 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	}
 
 	/**
-	 * Configures the MCP server builder with application-specific tools, resources, and prompts.
+	 * Describes what the MCP endpoint publishes: its instructions, tools, skills, resources and
+	 * completions.
 	 *
 	 * <p>
-	 * Override or extend this method to register custom MCP capabilities for your application.
+	 * Override or extend this method to publish custom MCP capabilities for your application. The
+	 * {@link McpPublication} is independent of the protocol revision, so what is added here is
+	 * served to every client.
 	 * </p>
 	 *
 	 * <p>
-	 * Default implementation registers resources for TopLogic model exploration:
+	 * Default implementation publishes resources for TopLogic model exploration:
 	 * </p>
 	 * <ul>
 	 * <li>{@link InstanceResource} - Retrieves detailed information about a specific instance by its TID</li>
@@ -675,77 +816,88 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 * <li>{@link TypePartsResource} - Lists parts within a specific type (dynamic resource template)</li>
 	 * <li>{@link EnumerationClassifiersResource} - Lists classifiers within an enumeration (dynamic resource template)</li>
 	 * <li>{@link TypeUsagesResource} - Finds usages of a specific type (dynamic resource template)</li>
+	 * <li>{@link ConfigSchemaResource} - JSON schemas of configuration interfaces</li>
 	 * <li>{@link ModuleNameCompletion} - Provides completions for module name parameters</li>
 	 * </ul>
 	 *
 	 * <p>
 	 * The tools are the ones {@link Config#getExposedTools()} publishes from the
-	 * {@link ToolRegistryService}, adapted by the {@link McpToolAdapter}.
+	 * {@link ToolRegistryService}, adapted by the {@link McpToolAdapter}. The skills are the ones
+	 * {@link Config#getExposedSkills()} publishes, see {@link McpSkillExposure}; the instructions are
+	 * the {@link Config#getInstructions() configured} ones.
 	 * </p>
 	 *
 	 * <p>
-	 * Additionally registers any configured resource templates from the service configuration.
+	 * Additionally publishes the {@link Config#getDynamicResources() dynamic resources} of the
+	 * service configuration.
 	 * </p>
 	 *
-	 * @param builder
-	 *        The MCP server builder to configure.
+	 * @param publication
+	 *        The description of the endpoint to extend.
 	 */
-	protected void configureServer(McpServer.SyncSpecification<?> builder) {
-		builder.capabilities(ServerCapabilities.builder().resources(true, true).tools(true).build());
+	protected void configurePublication(McpPublication publication) {
+		publication.setInstructions(instructions(getConfig()));
 
-		// Register resource template for retrieving instance details by TID
-		builder.resourceTemplates(InstanceResource.createSpecification());
+		publication.addResourceTemplate(InstanceResource.definition());
+		publication.addResourceTemplate(TypeInstancesResource.definition());
+		publication.addResourceTemplate(ModuleTypesResource.definition());
+		publication.addResourceTemplate(TypePartsResource.definition());
+		publication.addResourceTemplate(EnumerationClassifiersResource.definition());
+		publication.addResourceTemplate(TypeUsagesResource.definition());
+		publication.addResourceTemplate(ConfigSchemaResource.definition());
 
-		// Register resource template for retrieving all instances of a specific type
-		builder.resourceTemplates(TypeInstancesResource.createSpecification());
+		publication.addCompletion(ModuleNameCompletion.definition());
 
-		// Register resource template for listing types in a specific module
-		builder.resourceTemplates(ModuleTypesResource.createSpecification());
-
-		// Register resource template for listing parts in a specific type
-		builder.resourceTemplates(TypePartsResource.createSpecification());
-
-		// Register resource template for listing classifiers in an enumeration
-		builder.resourceTemplates(EnumerationClassifiersResource.createSpecification());
-
-		// Register resource template for finding usages of a specific type
-		builder.resourceTemplates(TypeUsagesResource.createSpecification());
-
-		// Register resource template for configuration interface JSON schemas
-		builder.resourceTemplates(ConfigSchemaResource.createSpecification());
-
-		// Register completion handler for module name parameter
-		builder.completions(ModuleNameCompletion.createSpecification());
-
-		// Register configured dynamic resources
 		InstantiationContext context = new com.top_logic.basic.config.DefaultInstantiationContext(getClass());
 		for (PolymorphicConfiguration<? extends DynamicResource> resourceConfig : getConfig().getDynamicResources()) {
 			DynamicResource resource = context.getInstance(resourceConfig);
-			builder.resourceTemplates(resource.createSpecification());
+			publication.addResourceTemplate(resource.createDefinition());
 		}
 
-		_publishedTools = publishTools(builder, McpExposure.resolve(getConfig().getExposedTools()));
+		List<McpExposure.Published> tools = McpExposure.resolve(getConfig().getExposedTools());
+		_publishedTools = publishTools(publication, tools);
+		_publishedSkills = publishSkills(publication, getConfig().getExposedSkills(), tools);
 	}
 
 	/**
-	 * Registers the given published tools, and only those, with the given server.
+	 * Publishes the given skills of the application, for the given published tools.
+	 *
+	 * @return The names the skills are announced under.
+	 * @throws IllegalArgumentException
+	 *         If the configuration of the skills is inconsistent, see
+	 *         {@link McpSkillExposure#resolve(List, List, McpSkillExposure.SkillLookup)}.
+	 */
+	static List<String> publishSkills(McpPublication publication, List<? extends ExposedSkill> entries,
+			List<McpExposure.Published> tools) {
+		if (entries.isEmpty()) {
+			return List.of();
+		}
+		McpSkillSource skills = McpSkillExposure.resolve(entries, tools);
+		publication.setSkills(skills);
+		List<String> published = new ArrayList<>();
+		for (McpSkill skill : skills.announced()) {
+			published.add(skill.name());
+		}
+		return published;
+	}
+
+	/**
+	 * Publishes the given tools, and only those.
 	 *
 	 * <p>
-	 * A tool that is not registered here is an unknown tool to every MCP client. Of the registered
+	 * A tool that is not published here is an unknown tool to every MCP client. Of the published
 	 * ones, {@code tools/list} shows a caller only those it may call, see
-	 * {@link McpToolAdapter#visibilityFilter(List)}.
+	 * {@link McpToolAdapter#define(McpExposure.Published)}.
 	 * </p>
 	 *
 	 * @return The names the tools are published under.
 	 */
-	static List<String> publishTools(McpServer.SyncSpecification<?> builder,
-			List<McpExposure.Published> publishedTools) {
+	static List<String> publishTools(McpPublication publication, List<McpExposure.Published> publishedTools) {
 		List<String> published = new ArrayList<>();
 		for (McpExposure.Published tool : publishedTools) {
-			builder.tools(McpToolAdapter.adapt(tool));
+			publication.addTool(McpToolAdapter.define(tool));
 			published.add(tool.name());
 		}
-		builder.addToolFilter(McpToolAdapter.visibilityFilter(publishedTools));
 		return published;
 	}
 
@@ -786,6 +938,17 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 				}
 				_transportProvider = null;
 			}
+
+			if (_statelessTransport != null) {
+				try {
+					_statelessTransport.destroy();
+				} catch (Exception ex) {
+					// Log but don't fail shutdown
+					System.err.println("Error destroying MCP transport: " + ex.getMessage());
+				}
+				_statelessTransport = null;
+			}
+			_statelessServer = null;
 		} finally {
 			super.shutDown();
 		}

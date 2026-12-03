@@ -204,7 +204,7 @@ public class AgentCapabilities {
 	 * <b>Scoped to the message's own subject</b>, which the first version was not. It said only "do not
 	 * attribute this to a capability unless this message names one", and the withheld-skill message
 	 * <em>does</em> name capabilities - correctly, for the skill it refused. Asked about a tool no agent
-	 * carries, the model was routed to {@code loadSkill("TL_agenticAuthoring")} first, got that
+	 * carries, the model was routed to {@code loadSkill("tl-agentic-authoring")} first, got that
 	 * message, obeyed "relay it", and the user read {@code agent.meta} / {@code agent.authoring} as the
 	 * reason the tool they asked about was unreachable. Nothing untrue had been emitted; what was
 	 * missing was the sentence saying which subject the names belong to. See

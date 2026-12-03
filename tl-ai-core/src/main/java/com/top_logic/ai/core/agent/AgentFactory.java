@@ -750,7 +750,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * tools are omitted (delegation depth stays bounded — a subagent is depth-1). Everything else
 	 * is at full parity with the parent agent, so a subagent has the very same capabilities the
 	 * user would get by talking to that agent directly — including skill-provided tools such as
-	 * web access ({@code TL_webAccess}).
+	 * web access ({@code tl-web-access}).
 	 * </p>
 	 */
 	@Override

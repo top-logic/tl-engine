@@ -17,6 +17,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.representation.AgentRepresentation;
+import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -127,11 +128,13 @@ public class TestInstanceResourceRepresentation extends BasicTestCase {
 	}
 
 	/**
-	 * The model with the test types, and the accounts.
+	 * The model with the test types, the accounts, and the tool access that the security context of
+	 * an MCP request is built with.
 	 */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(new TestSuite(TestInstanceResourceRepresentation.class),
-				ModelService.Module.INSTANCE));
+				ModelService.Module.INSTANCE,
+				AiToolAccessService.Module.INSTANCE));
 	}
 }

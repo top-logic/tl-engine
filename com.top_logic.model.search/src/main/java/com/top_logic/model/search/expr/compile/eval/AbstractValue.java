@@ -31,7 +31,7 @@ public abstract class AbstractValue extends Value {
 	}
 
 	@Override
-	public Value processAccess(Access orig, TLStructuredTypePart part) {
+	public Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks) {
 		return new InterpretedExpression(orig);
 	}
 

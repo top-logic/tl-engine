@@ -95,6 +95,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 
 	private static final ConcurrentHashMap<Class<?>, ReactCommandMap> COMMAND_MAPS = new ConcurrentHashMap<>();
 
+	/**
+	 * Whether the command that runs on the current thread was sent by the client that renders its
+	 * control, see {@link #isClientDispatchRunning()}; <code>null</code> outside of every command.
+	 */
+	private static final ThreadLocal<Boolean> CLIENT_DISPATCH_RUNNING = new ThreadLocal<>();
+
 	private final String _id;
 
 	private final ReactContext _reactContext;
@@ -348,9 +354,16 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 				"No @ReactCommandHandler(\"" + commandName + "\") on " + getClass().getName());
 		}
 		DataObject reply;
+		Boolean outer = CLIENT_DISPATCH_RUNNING.get();
+		CLIENT_DISPATCH_RUNNING.set(Boolean.valueOf(_clientDispatch));
 		try {
 			reply = invoker.invoke(this, _reactContext, arguments);
 		} finally {
+			if (outer == null) {
+				CLIENT_DISPATCH_RUNNING.remove();
+			} else {
+				CLIENT_DISPATCH_RUNNING.set(outer);
+			}
 			if (!_clientDispatch && _silentChanges && _rendered && isSSEAttached()) {
 				sendCurrentState();
 			}
@@ -442,6 +455,23 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	protected final boolean isClientDispatch() {
 		return _clientDispatch;
+	}
+
+	/**
+	 * Whether the command that runs on the current thread was sent by the client that renders its
+	 * control, as {@link #isClientDispatch()} tells that control.
+	 *
+	 * <p>
+	 * For code that runs inside a command but is no control itself, e.g. a view action behind a
+	 * button, and that must act only on a gesture of the person in the browser, never for a script
+	 * replay or an agent operating the page. A command that a client command runs on another control
+	 * by code counts as not sent by the client.
+	 * </p>
+	 *
+	 * @return <code>false</code> outside of every command.
+	 */
+	public static boolean isClientDispatchRunning() {
+		return Boolean.TRUE.equals(CLIENT_DISPATCH_RUNNING.get());
 	}
 
 	/**

@@ -272,8 +272,8 @@ public class WysiwygControlProvider implements ReactFieldControlProvider {
 		if (source == null || source.isBlank()) {
 			return "";
 		}
-		Document document = Jsoup.parseBodyFragment(source);
-		TLObjectLinkUtil.maskLinks(document, null);
+		Document document = TLObjectLinkUtil.parseTrackedFragment(source);
+		TLObjectLinkUtil.maskLinks(document, source, null);
 		return firstLine(document.body());
 	}
 

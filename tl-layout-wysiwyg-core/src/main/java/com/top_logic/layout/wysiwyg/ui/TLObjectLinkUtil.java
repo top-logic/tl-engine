@@ -266,26 +266,11 @@ public class TLObjectLinkUtil {
 	 * by a placeholder, see {@link #maskLinks(String, Function)}.
 	 *
 	 * <p>
-	 * For an output that works on the parsed text anyway, so that the text is parsed once.
+	 * For an output that works on the parsed text anyway, so that the text is parsed once. The
+	 * document is parsed with tracked source positions, for example by
+	 * {@link #parseTrackedFragment(String)}, so that the label of a link is masked also where it
+	 * stands in the nodes after its start tag.
 	 * </p>
-	 *
-	 * @param document
-	 *        The parsed formatted text, changed in place.
-	 * @param tokens
-	 *        Gives the token for each masked link element, in the order of the text, from the
-	 *        markup that the placeholder replaces, as the document writes it. <code>null</code> for
-	 *        placeholders without a token.
-	 * @return Whether a link was masked.
-	 */
-	@FrameworkInternal
-	public static boolean maskLinks(Document document, Function<String, String> tokens) {
-		return maskLinks(document, null, tokens);
-	}
-
-	/**
-	 * Replaces each link of the given document to an object that the current user may not discover
-	 * by a placeholder, also where the label of a link stands in the nodes after its start tag, see
-	 * {@link #maskLinks(Document, Function)}.
 	 *
 	 * @param document
 	 *        The parsed formatted text, changed in place.
@@ -293,10 +278,11 @@ public class TLObjectLinkUtil {
 	 *        The text from which the document was parsed with tracked source positions, see
 	 *        {@link Parser#setTrackPosition(boolean)}. It finds the end of a link whose start tag
 	 *        stands in characters and whose label the parser put into the following nodes, see
-	 *        {@link #maskLinksInText(String, Predicate)}. <code>null</code> if there is no such
-	 *        source.
+	 *        {@link #maskLinksInText(String, Predicate)}.
 	 * @param tokens
-	 *        See {@link #maskLinks(Document, Function)}.
+	 *        Gives the token for each masked link element, in the order of the text, from the
+	 *        markup that the placeholder replaces, as the document writes it. <code>null</code> for
+	 *        placeholders without a token.
 	 * @return Whether a link was masked.
 	 */
 	@FrameworkInternal
@@ -372,8 +358,8 @@ public class TLObjectLinkUtil {
 	 * A display offers a link only if a click can open its object. The decision belongs to the UI
 	 * that runs the click, so the caller gives it. The label of the link stays as text: the user may
 	 * see the label of a discoverable object. A link to an object that the user may not discover,
-	 * or to no object, is not changed here: {@link #maskLinks(Document, Function)} masks it, and
-	 * runs first. An editor keeps each link, so that saving the text keeps it.
+	 * or to no object, is not changed here: {@link #maskLinks(Document, String, Function)} masks
+	 * it, and runs first. An editor keeps each link, so that saving the text keeps it.
 	 * </p>
 	 *
 	 * @param document
@@ -511,7 +497,7 @@ public class TLObjectLinkUtil {
 
 			String masked = masking.mask(data);
 			Range range = node.sourceRange();
-			if (masking.hidesOpenLink() && source != null && range.isTracked()) {
+			if (masking.hidesOpenLink() && range.isTracked()) {
 				labelScope = node.parentNode();
 				int endTag = endTagAfter(source, range.endPos());
 				// Without an end tag, the label can reach to the end of the source.
@@ -804,8 +790,13 @@ public class TLObjectLinkUtil {
 	/**
 	 * The given HTML, parsed as the content of a body, as {@link Jsoup#parseBodyFragment(String)}
 	 * does, with the source position of each node, see {@link Parser#setTrackPosition(boolean)}.
+	 *
+	 * <p>
+	 * For an output that masks the parsed text with {@link #maskLinks(Document, String, Function)}.
+	 * </p>
 	 */
-	private static Document parseTrackedFragment(String html) {
+	@FrameworkInternal
+	public static Document parseTrackedFragment(String html) {
 		Document document = Document.createShell("");
 		Element body = document.body();
 		List<Node> nodes = Parser.htmlParser().setTrackPosition(true).parseFragmentInput(html, body, "");

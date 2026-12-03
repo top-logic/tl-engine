@@ -274,6 +274,32 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * The outputs derived from a text mask the label of a link divided by a CDATA section, as the
+	 * display does: the first line, the label and the Excel export.
+	 */
+	public void testDerivedOutputsMaskLabelOfDividedLink() throws IOException {
+		becomeUser(_reader);
+		StructuredText text = new StructuredText("<p><![CDATA[x" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>");
+
+		String preview = WysiwygControlProvider.htmlPreview(text);
+		assertFalse(preview, preview.contains(HIDDEN_LABEL));
+		assertTrue(preview, preview.contains("for details."));
+
+		String label = MetaLabelProvider.INSTANCE.getLabel(text);
+		assertFalse(label, label.contains(HIDDEN_LABEL));
+		assertTrue(label, label.contains("for details."));
+
+		try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+			Cell cell = workbook.createSheet("Data").createRow(0).createCell(0);
+			new StructuredTextExcelHandler().setValue(cell, workbook, text, null);
+
+			String exported = cell.getRichStringCellValue().getString();
+			assertFalse(exported, exported.contains(HIDDEN_LABEL));
+			assertTrue(exported, exported.contains("for details."));
+		}
+	}
+
+	/**
 	 * Escaped link markup whose class is written with a character reference, escaped as well: the
 	 * client shows the reference, and the characters read as HTML give an object link. It is
 	 * masked as well.

@@ -779,14 +779,36 @@ public final class RouteManager {
 	 * Ending the adoption is what makes the user's next navigation a history entry again rather than
 	 * a replacement of the address the refusal restored.
 	 * </p>
+	 *
+	 * @see #refuseAdoption()
 	 */
 	public void cancelAdoption() {
+		endRefusedAdoption();
+		_lastNotifiedUrl = currentUrl();
+	}
+
+	/**
+	 * Ends the adoption of a URL that was refused, leaving the display as it is, and reports the URL
+	 * of the display kept as a replacement of the refused one.
+	 *
+	 * <p>
+	 * Like {@link #cancelAdoption()}, but for a caller that has no answer of its own to carry the
+	 * kept URL to the client - a page loaded for the refused URL into a display that already exists.
+	 * The client shows the refused URL, so the kept one replaces it rather than adding a history
+	 * entry, and the user's next navigation is a history entry again.
+	 * </p>
+	 */
+	public void refuseAdoption() {
+		endRefusedAdoption();
+		reportUrl(true);
+	}
+
+	private void endRefusedAdoption() {
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
-		_lastNotifiedUrl = currentUrl();
 	}
 
 	/**

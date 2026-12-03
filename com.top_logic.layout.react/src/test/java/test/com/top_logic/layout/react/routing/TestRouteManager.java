@@ -880,6 +880,69 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
+	 * Tests that a refused URL without an answer to carry the kept address reports that address as a
+	 * replacement of the refused one, and never the refused URL itself.
+	 */
+	public void testRefusedAdoptionReportsKeptUrl() {
+		RouteManager rm = new RouteManager();
+		MockParticipant sidebar = new MockParticipant(List.of(
+			RoutePattern.compile("/a", "a"),
+			RoutePattern.compile("/b", "b")));
+		ResettableParticipant detail = new ResettableParticipant(List.of(
+			RoutePattern.compile("/detail/:id", "id")));
+		rm.register(sidebar);
+		sidebar.simulateNavigation("a", Map.of());
+		rm.register(detail);
+		detail.simulateNavigation("id", Map.of("id", "x"));
+
+		List<String> urls = new ArrayList<>();
+		List<Boolean> replaceFlags = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> {
+			urls.add(url);
+			replaceFlags.add(replace);
+		});
+
+		// A page loaded for "b" into the existing display, which a form with unsaved input refuses.
+		rm.adoptUrl("b");
+		rm.refuseAdoption();
+
+		assertEquals("What the refusal keeps is what the display shows.", "a/detail/x", rm.currentUrl());
+		assertFalse("A URL that is not taken up resets nothing.", detail.wasReset());
+		assertEquals("The kept URL is reported, the refused one is not.", List.of("a/detail/x"), urls);
+		assertEquals("The kept URL replaces the refused one in the address bar.", List.of(Boolean.TRUE),
+			replaceFlags);
+		assertFalse(rm.isAdopting());
+	}
+
+	/**
+	 * Tests that a navigation after a refused URL that was reported by the {@link RouteManager} is a
+	 * history entry again.
+	 */
+	public void testNavigationAfterRefusalIsHistoryEntry() {
+		RouteManager rm = new RouteManager();
+		List<String> urls = new ArrayList<>();
+		List<Boolean> replaceFlags = new ArrayList<>();
+		MockParticipant sidebar = new MockParticipant(List.of(
+			RoutePattern.compile("/a", "a"),
+			RoutePattern.compile("/b", "b")));
+		rm.register(sidebar);
+		sidebar.simulateNavigation("a", Map.of());
+
+		rm.adoptUrl("b");
+		rm.refuseAdoption();
+
+		rm.setUrlChangeHandler((url, title, replace) -> {
+			urls.add(url);
+			replaceFlags.add(replace);
+		});
+		// The user now reaches the refused page from inside the display.
+		sidebar.simulateNavigation("b", Map.of());
+
+		assertEquals(List.of("b"), urls);
+		assertEquals(List.of(Boolean.FALSE), replaceFlags);
+	}
+
+	/**
 	 * Tests that a participant an activation of the URL brought into the display keeps the segment it
 	 * establishes itself, even though the URL named none for it.
 	 */

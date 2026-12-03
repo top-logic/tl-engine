@@ -70,9 +70,13 @@ public final class AccountRuns {
 	 * future unparks the agent mid-turn, and it may call the next tool before this call has returned.
 	 * A tool approved "for this session" that the run learns of only afterwards would be asked about
 	 * again. The account's other windows that listed the request are told it was answered; the run's
-	 * own window hears that from the run.
+	 * own window hears that from the run. An answer to a sign-in cancels it, and the run sends no
+	 * news of that to its window: so every window of the account is told, the run's own included,
+	 * except the answering window, which closed the card itself.
 	 * </p>
 	 *
+	 * @param window
+	 *        The tracker of the conversation the answer was given in.
 	 * @param responder
 	 *        The acting account.
 	 * @param requestId
@@ -91,8 +95,8 @@ public final class AccountRuns {
 	 *         request of another account alike: the user must not see a failure for answering a
 	 *         question the system already tore down, and the two must not be told apart.
 	 */
-	public static boolean respond(Person responder, String requestId, String response, String toolName,
-			String comment, String ownWords) {
+	public static boolean respond(TaskProgressTracker window, Person responder, String requestId,
+			String response, String toolName, String comment, String ownWords) {
 		if (requestId == null || response == null) {
 			return false;
 		}
@@ -110,7 +114,7 @@ public final class AccountRuns {
 			// return from the page of the service (startSignIn(...)). An answer here cancels it,
 			// whatever it says.
 			store.resolve(requestId, UserInteractionRequest.CANCELLED);
-			notifyInteractionResolved(responder, run.tracker(), requestId, UserInteractionRequest.CANCELLED);
+			notifyInteractionResolved(responder, window, requestId, UserInteractionRequest.CANCELLED);
 			return true;
 		}
 
@@ -153,10 +157,14 @@ public final class AccountRuns {
 	 * The server is the one the waiting request names. The token is tested with one request to the
 	 * server and stored only if the server accepts it (see
 	 * {@link McpServerRegistry#signInWithToken(Person, String, String)}); a refused token leaves the
-	 * request waiting, so that the person can enter another one. The account's other windows that
-	 * listed the request are told it was answered.
+	 * request waiting, so that the person can enter another one. Every window of the account that
+	 * listed the request is told it was answered, the run's own included: the run sends no news of
+	 * the sign-in to its window. Only the window that sent the token is left out, because it closed
+	 * the card itself.
 	 * </p>
 	 *
+	 * @param window
+	 *        The tracker of the conversation the token was entered in.
 	 * @param person
 	 *        The acting account.
 	 * @param requestId
@@ -166,7 +174,7 @@ public final class AccountRuns {
 	 * @return What came of it. A request of another account is {@link SignInStatus#IGNORED}, exactly
 	 *         like one that does not exist.
 	 */
-	public static SignInStatus signIn(Person person, String requestId, String token) {
+	public static SignInStatus signIn(TaskProgressTracker window, Person person, String requestId, String token) {
 		if (requestId == null || !McpServerRegistry.Module.INSTANCE.isActive()) {
 			return SignInStatus.IGNORED;
 		}
@@ -185,7 +193,7 @@ public final class AccountRuns {
 				return SignInStatus.FAILED;
 			case ACCEPTED:
 				run.store().resolve(requestId, UserInteractionRequest.SIGNED_IN);
-				notifyInteractionResolved(person, run.tracker(), requestId, UserInteractionRequest.SIGNED_IN);
+				notifyInteractionResolved(person, window, requestId, UserInteractionRequest.SIGNED_IN);
 				return SignInStatus.SIGNED_IN;
 		}
 		throw new IllegalStateException("Unknown answer of the token check.");
@@ -284,7 +292,7 @@ public final class AccountRuns {
 	/**
 	 * What came of a sign-in at a service that a running agent asked for.
 	 *
-	 * @implNote The answer of {@link AccountRuns#signIn(Person, String, String)}.
+	 * @implNote The answer of {@link AccountRuns#signIn(TaskProgressTracker, Person, String, String)}.
 	 */
 	public enum SignInStatus {
 		/** The token is stored, and the run goes on. */
@@ -308,16 +316,16 @@ public final class AccountRuns {
 	 * and a window that misses this frame shows a stale card until it next lists what is pending.
 	 * </p>
 	 *
-	 * @param runWindow
+	 * @param knowingWindow
 	 *        The window to leave out, because it learns of the answer otherwise; <code>null</code>
 	 *        to tell every window.
 	 */
-	private static void notifyInteractionResolved(Person responder, TaskProgressTracker runWindow,
+	private static void notifyInteractionResolved(Person responder, TaskProgressTracker knowingWindow,
 			String requestId, String outcome) {
 		InteractionResolvedEvent event = InteractionResolvedEvent.create()
 			.setRequestId(requestId)
 			.setOutcome(outcome);
-		for (ChatEventHandler handler : ChatEventHandlerRegistry.findOthers(responder, runWindow)) {
+		for (ChatEventHandler handler : ChatEventHandlerRegistry.findOthers(responder, knowingWindow)) {
 			try {
 				handler.sendInteractionResolved(event);
 			} catch (RuntimeException ex) {

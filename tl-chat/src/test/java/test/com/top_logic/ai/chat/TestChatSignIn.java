@@ -288,13 +288,17 @@ public class TestChatSignIn extends BasicTestCase {
 
 	/**
 	 * A token the service accepts is stored, and the card is answered: the run goes on. Another
-	 * window of the account than the one of the run may send it.
+	 * window of the account than the one of the run may send it. The run's own window is then told,
+	 * the sending window is not: it closed the card itself.
 	 */
 	public void testAcceptedTokenAnswersTheCard() throws Exception {
+		Window sending = newWindow(anna);
+		Watching runWindow = watching(_windowA);
+		Watching sendingWindow = watching(sending);
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
 		String status;
 		try {
-			status = signIn(newWindow(anna), anna, _annaToken);
+			status = signIn(sending, anna, _annaToken);
 		} finally {
 			log.deactivate();
 		}
@@ -304,6 +308,23 @@ public class TestChatSignIn extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		assertTrue(McpServerRegistry.getInstance().isSignedIn(anna, SERVER));
 		assertNoTokenLogged(log, _annaToken);
+		assertEquals("The card in the window of the run stays open.", List.of(_card.getId()), runWindow.resolved());
+		assertEquals(List.of(), sendingWindow.resolved());
+	}
+
+	/**
+	 * A token sent from the window of the run answers the card there without a frame: that window
+	 * closed the card itself. The account's other windows are told.
+	 */
+	public void testAcceptedTokenFromTheWindowOfTheRun() throws Exception {
+		Watching runWindow = watching(_windowA);
+		Watching otherWindow = watching(newWindow(anna));
+
+		assertEquals(ChatControl.STATUS_OK, signIn(_windowA, anna, _annaToken));
+
+		assertEquals(UserInteractionRequest.SIGNED_IN, _card.getFuture().get(5, TimeUnit.SECONDS));
+		assertEquals(List.of(), runWindow.resolved());
+		assertEquals(List.of(_card.getId()), otherWindow.resolved());
 	}
 
 	/** A token the service refuses is not stored, and the card waits for the next try. */
@@ -349,15 +370,24 @@ public class TestChatSignIn extends BasicTestCase {
 		}
 	}
 
-	/** An answer to the card with {@link ChatControl#CMD_RESPOND} cancels the sign-in. */
+	/**
+	 * An answer to the card with {@link ChatControl#CMD_RESPOND} cancels the sign-in. Sent from
+	 * another window of the account, the run's own window is told, the answering window is not: it
+	 * closed the card itself.
+	 */
 	public void testRespondCancelsTheSignIn() throws Exception {
+		Window answering = newWindow(anna);
+		Watching runWindow = watching(_windowA);
+		Watching answeringWindow = watching(answering);
 		Map<String, Object> arguments = new HashMap<>();
 		arguments.put(ChatControl.ARG_REQUEST_ID, _card.getId());
 		arguments.put(ChatControl.ARG_RESPONSE, "APPROVED");
 
-		assertEquals(ChatControl.STATUS_OK, status(_windowA.command(anna, ChatControl.CMD_RESPOND, arguments)));
+		assertEquals(ChatControl.STATUS_OK, status(answering.command(anna, ChatControl.CMD_RESPOND, arguments)));
 
 		assertEquals(UserInteractionRequest.CANCELLED, _card.getFuture().get(5, TimeUnit.SECONDS));
+		assertEquals("The card in the window of the run stays open.", List.of(_card.getId()), runWindow.resolved());
+		assertEquals(List.of(), answeringWindow.resolved());
 	}
 
 	/** A sign-in does not answer a request that is no sign-in. */

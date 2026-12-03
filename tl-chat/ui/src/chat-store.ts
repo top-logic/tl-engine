@@ -1556,8 +1556,8 @@ export class ChatStore {
         // whose run it is hears the same news as `approval_resolved` from the run itself; this
         // frame is what reaches a window that only listed the request (a second tab, a reloaded
         // page). Both message kinds are addressed by the same id, so one of the two takes effect.
-        // A sign-in answered by the return from the page of the service reaches every window this
-        // way, the run's own included.
+        // A sign-in reaches the run's own window this way too, because the run sends no news of
+        // it; only the window that sent the answer is left out.
         const data = frameData<{ requestId?: string; outcome?: string }>(e.data, {})
         if (!data.requestId) return
         const outcome = approvalOutcome(data.outcome)

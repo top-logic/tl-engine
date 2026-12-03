@@ -352,7 +352,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * another account is answered with too.
 	 * </p>
 	 *
-	 * @see AccountRuns#respond(Person, String, String, String, String, String)
+	 * @see AccountRuns#respond(TaskProgressTracker, Person, String, String, String, String, String)
 	 */
 	public static final String CMD_RESPOND = "respond";
 
@@ -377,7 +377,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * person signs in with.
 	 * </p>
 	 *
-	 * @see AccountRuns#signIn(Person, String, String)
+	 * @see AccountRuns#signIn(TaskProgressTracker, Person, String, String)
 	 */
 	public static final String CMD_SIGN_IN = "signIn";
 
@@ -1086,7 +1086,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (refused != null) {
 			return statusReply(refused);
 		}
-		boolean answered = person != null && AccountRuns.respond(person, requestId,
+		boolean answered = person != null && AccountRuns.respond(_binding.tracker(), person, requestId,
 			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_TOOL_NAME), stringArg(args, ARG_COMMENT),
 			stringArg(args, ARG_OWN_WORDS));
 		return statusReply(answered ? STATUS_OK : STATUS_IGNORED);
@@ -1112,7 +1112,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null) {
 			return statusReply(STATUS_IGNORED);
 		}
-		switch (AccountRuns.signIn(person, requestId, stringArg(args, ARG_TOKEN))) {
+		switch (AccountRuns.signIn(_binding.tracker(), person, requestId, stringArg(args, ARG_TOKEN))) {
 			case SIGNED_IN:
 				return statusReply(STATUS_OK);
 			case REJECTED:

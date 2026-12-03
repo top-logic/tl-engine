@@ -131,7 +131,7 @@ public final class McpSignInTool implements Tool {
 			}
 		}
 		List<Tool> tools = _registry.getTools(person, _serverName);
-		String label = McpSignInPrompt.quoted(McpSignInPrompt.label(_registry.getSignIn(_serverName), _serverName));
+		String label = McpSignInPrompt.quoted(_registry.getLabel(_serverName));
 		if (tools == null || tools.isEmpty()) {
 			return ToolResult.failure("Error: the user is signed in at " + label
 				+ ", but the service offers no tools to the user. Answer without this service.");

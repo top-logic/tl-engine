@@ -7,6 +7,7 @@ package com.top_logic.ai.core.mcp;
 
 import java.util.Date;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.connection.Connection;
 import com.top_logic.knowledge.wrap.person.Person;
 
@@ -74,15 +75,31 @@ public interface McpSignInConnection extends Connection {
 	}
 
 	/**
-	 * Removes the sign-in and its token from the application.
+	 * Removes the sign-in and its token from the application, and closes the connection of the
+	 * person to the server, so that no further request goes out with the token.
 	 *
 	 * <p>
-	 * The token stays valid at the service: the person revokes it there.
+	 * The token stays valid at the service: the person revokes it there, as
+	 * {@link #revokeConsequence()} says.
 	 * </p>
 	 */
 	@Override
 	default void revoke() {
+		Person person = getPerson();
+		String server = getServer();
 		McpSignInService.getInstance().remove(this);
+		if (McpServerRegistry.Module.INSTANCE.isActive()) {
+			McpServerRegistry.getInstance().disconnect(person, server);
+		}
+	}
+
+	/**
+	 * This application no longer acts as the person at the service, but the token stays valid
+	 * there.
+	 */
+	@Override
+	default ResKey revokeConsequence() {
+		return I18NConstants.REVOKE_KEEPS_TOKEN__SERVICE.fill(getConnectionName());
 	}
 
 }

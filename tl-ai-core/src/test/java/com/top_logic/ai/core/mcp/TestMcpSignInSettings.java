@@ -1,0 +1,434 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.mcp;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.crypto.KeyGenerator;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.basic.util.ComputationEx2;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.view.connection.ConnectionFunctions;
+import com.top_logic.util.Resources;
+import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.model.ModelService;
+
+/**
+ * The sign-in of a person at an MCP server in the context of the person from the settings
+ * ("Connected applications"): connecting with {@link McpSignInFunctions#withToken(String, String)},
+ * and revoking the sign-in there with {@link ConnectionFunctions#revoke(Object)}.
+ *
+ * <p>
+ * A local HTTP server plays the MCP server: it accepts the token of Anna and refuses every other
+ * request. The registry is started with this one server, in the context of the person, with a
+ * label and a hint for its sign-in.
+ * </p>
+ */
+public class TestMcpSignInSettings extends BasicTestCase {
+
+	/** The name of the MCP server of the test. */
+	private static final String SERVER = "settings-sign-in-test";
+
+	/** What the person calls the server. */
+	private static final String LABEL = "Test service";
+
+	/** The secret holding the key of the sign-ins in the test configuration, a system property. */
+	private static final String KEY_SECRET = "test_mcp_sign_in_key";
+
+	/** The timeout of a call to the server, which also limits the check of a token. */
+	private static final int TOOL_TIMEOUT_SECONDS = 2;
+
+	private static final String SESSION_HEADER = "Mcp-Session-Id";
+
+	private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\"[^\"]*\"|\\d+)");
+
+	private static final Pattern METHOD = Pattern.compile("\"method\"\\s*:\\s*\"([^\"]*)\"");
+
+	private static final Pattern PROTOCOL_VERSION = Pattern.compile("\"protocolVersion\"\\s*:\\s*\"([^\"]*)\"");
+
+	private final List<Person> _persons = new ArrayList<>();
+
+	/** The requests the server received: the method, or the HTTP method, and the session. */
+	private final List<String> _requests = new ArrayList<>();
+
+	private ExecutorService _executor;
+
+	private HttpServer _server;
+
+	private Map<String, McpServerRegistry.McpServerConfig> _serversBefore;
+
+	private Person _anna;
+
+	private Person _bob;
+
+	private String _annaToken;
+
+	/** Whether the server answers every request with an error (HTTP 503). */
+	private volatile boolean _unavailable;
+
+	/** How long the server waits before it answers, in milliseconds. */
+	private volatile long _delay;
+
+	private int _sessionCount;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		System.setProperty(KEY_SECRET, newKey());
+		_executor = Executors.newCachedThreadPool();
+		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		_server.setExecutor(_executor);
+		_server.createContext("/", this::handle);
+		_server.start();
+		_anna = newPerson("anna");
+		_bob = newPerson("bob");
+		_annaToken = "token-" + UUID.randomUUID();
+		startRegistry();
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		update(registryConfig(), McpServerRegistry.Config.MCP_SERVERS, _serversBefore);
+		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
+		_server.stop(0);
+		_executor.shutdownNow();
+		for (Person person : _persons) {
+			if (person.tValid()) {
+				TestPerson.deletePersonAndUser(person);
+			}
+		}
+		System.clearProperty(KEY_SECRET);
+		super.tearDown();
+	}
+
+	/**
+	 * The person is offered the server, signs in with a token the server accepts, and finds the
+	 * sign-in among the connections by the label of the server. The server is no longer offered.
+	 */
+	public void testSignInWithAcceptedToken() throws Exception {
+		assertTrue(McpSignInFunctions.available());
+		assertEquals(List.of(SERVER), as(_anna, McpSignInFunctions::servers));
+		assertEquals(LABEL, text(McpSignInFunctions.label(SERVER)));
+		assertNotNull(McpSignInFunctions.hint(SERVER));
+
+		assertTrue(as(_anna, () -> McpSignInFunctions.withToken(SERVER, _annaToken)));
+
+		assertTrue(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
+		assertEquals(List.of(), as(_anna, McpSignInFunctions::servers));
+		assertEquals("Bob is not signed in by the sign-in of Anna.", List.of(SERVER),
+			as(_bob, McpSignInFunctions::servers));
+		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
+		assertEquals(LABEL, as(_anna, signIn::getConnectionName));
+		assertEquals(McpSignInMethod.TOKEN.getConnectionKind(), signIn.getConnectionKind());
+	}
+
+	/**
+	 * A token the server refuses, and a token the server does not answer for, are errors that name
+	 * the service, and nothing is stored. No log line and no error holds the token.
+	 */
+	public void testRefusedTokenStoresNothing() throws Exception {
+		String wrong = "token-" + UUID.randomUUID();
+		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
+		try {
+			TopLogicException refused = signInFails(_bob, wrong);
+			assertEquals(I18NConstants.ERROR_TOKEN_REJECTED__SERVICE.fill(label()), refused.getErrorKey());
+			assertNoToken(refused, wrong);
+
+			_unavailable = true;
+			TopLogicException unanswered = signInFails(_anna, _annaToken);
+			assertEquals(I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(label()), unanswered.getErrorKey());
+			assertNoToken(unanswered, _annaToken);
+		} finally {
+			log.deactivate();
+		}
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(_bob, SERVER));
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
+		assertNoTokenLogged(log, wrong);
+		assertNoTokenLogged(log, _annaToken);
+	}
+
+	/**
+	 * A server that does not answer in time does not hold the person up: the check ends after the
+	 * timeout of a call to the server, as a server that gives no answer.
+	 */
+	public void testSlowServerEndsTheCheckInTime() throws Exception {
+		_delay = TimeUnit.SECONDS.toMillis(4 * TOOL_TIMEOUT_SECONDS);
+
+		long start = System.nanoTime();
+		TopLogicException unanswered = signInFails(_anna, _annaToken);
+		long seconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start);
+
+		assertEquals(I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(label()), unanswered.getErrorKey());
+		assertTrue("The check took " + seconds + " seconds.", seconds < 2 * TOOL_TIMEOUT_SECONDS);
+		_delay = 0;
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
+	}
+
+	/** A server that takes no sign-in with a token is refused before anybody is asked. */
+	public void testUnknownServerIsRefused() throws Exception {
+		TopLogicException ex = refused(_anna, () -> McpSignInFunctions.withToken("no-such-server", _annaToken));
+
+		assertEquals(I18NConstants.ERROR_NO_TOKEN_SIGN_IN__SERVER.fill("no-such-server"), ex.getErrorKey());
+		synchronized (_requests) {
+			assertEquals(List.of(), _requests);
+		}
+	}
+
+	/**
+	 * Revoking the sign-in removes it and closes the connection of the person to the server. The
+	 * question before it names the service, at which the token stays valid.
+	 */
+	public void testRevokeRemovesTheSignInAndClosesTheConnection() throws Exception {
+		as(_anna, () -> McpSignInFunctions.withToken(SERVER, _annaToken));
+		// Opens the connection of Anna to the server.
+		assertNotNull(McpServerRegistry.getInstance().getTools(_anna, SERVER));
+		String session = lastSession();
+		assertNotNull("Anna has a connection.", session);
+		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
+		assertTrue(as(_anna, () -> text(ConnectionFunctions.revokeConsequence(signIn))).contains(LABEL));
+
+		assertTrue(as(_anna, () -> ConnectionFunctions.revoke(signIn)));
+
+		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
+		assertNull(McpSignInService.getInstance().getSignIn(_anna, SERVER));
+		awaitRequest("DELETE " + session);
+	}
+
+	/** Nobody but the person and an administrator revokes the sign-in of the person. */
+	public void testOtherPersonCannotRevoke() throws Exception {
+		as(_anna, () -> McpSignInFunctions.withToken(SERVER, _annaToken));
+		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
+
+		refused(_bob, () -> ConnectionFunctions.revoke(signIn));
+
+		assertTrue(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
+	}
+
+	private static TopLogicException signInFails(Person person, String token) {
+		return refused(person, () -> McpSignInFunctions.withToken(SERVER, token));
+	}
+
+	/** Runs the given job as the given person, which must refuse it. */
+	private static TopLogicException refused(Person person, ComputationEx2<?, RuntimeException, RuntimeException> job) {
+		try {
+			as(person, job);
+		} catch (TopLogicException ex) {
+			return ex;
+		}
+		fail("Not refused.");
+		return null;
+	}
+
+	private static <T> T as(Person person, ComputationEx2<T, RuntimeException, RuntimeException> job) {
+		return TLContextManager.inPersonContext(person, job);
+	}
+
+	private static ResKey label() {
+		return McpServerRegistry.getInstance().getLabel(SERVER);
+	}
+
+	private static String text(ResKey key) {
+		return Resources.getInstance().getString(key);
+	}
+
+	private static void assertNoToken(Throwable ex, String token) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			assertFalse("Token in error: " + cause, String.valueOf(cause).contains(token));
+		}
+	}
+
+	private static void assertNoTokenLogged(CollectingLogListener log, String token) {
+		for (LogEntry entry : log.getLogEntries()) {
+			assertFalse("Token in log: " + entry.getMessage(), entry.getMessage().contains(token));
+			if (entry.getException().hasValue()) {
+				assertNoToken(entry.getException().get(), token);
+			}
+		}
+	}
+
+	/**
+	 * Waits until the server received the given request: the pool closes a connection in the
+	 * background.
+	 */
+	private void awaitRequest(String request) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (true) {
+			synchronized (_requests) {
+				if (_requests.contains(request)) {
+					return;
+				}
+				if (System.nanoTime() > deadline) {
+					fail("The server did not receive " + request + ": " + _requests);
+				}
+			}
+			Thread.sleep(20);
+		}
+	}
+
+	private String lastSession() {
+		synchronized (_requests) {
+			return _sessionCount == 0 ? null : "session-" + _sessionCount;
+		}
+	}
+
+	/**
+	 * Starts the registry with the one server of the test, keeping what was configured for
+	 * {@link #tearDown()}.
+	 */
+	private void startRegistry() throws Exception {
+		String xml = "<server xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+			+ " config:interface='" + McpServerRegistry.McpServerConfig.class.getName() + "'"
+			+ " name='" + SERVER + "' tool-timeout-seconds='" + TOOL_TIMEOUT_SECONDS + "'>"
+			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='http://127.0.0.1:"
+			+ _server.getAddress().getPort() + "/mcp'>"
+			+ "<sign-in class='" + TokenSignIn.class.getName() + "' description='A test service.'>"
+			+ "<label><en>" + LABEL + "</en><de>" + LABEL + "</de></label>"
+			+ "<hint><en>Create a token at the test service.</en><de>Erstellen Sie ein Token beim Testdienst.</de></hint>"
+			+ "</sign-in></transport></server>";
+		McpServerRegistry.McpServerConfig server =
+			(McpServerRegistry.McpServerConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
+		McpServerRegistry.Config<?> registry = registryConfig();
+		_serversBefore = new HashMap<>(registry.getMcpServers());
+		update(registry, McpServerRegistry.Config.MCP_SERVERS, Map.of(SERVER, server));
+		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
+	}
+
+	private static McpServerRegistry.Config<?> registryConfig() throws Exception {
+		return (McpServerRegistry.Config<?>) ApplicationConfig.getInstance()
+			.getServiceConfiguration(McpServerRegistry.class);
+	}
+
+	private static void update(ConfigurationItem item, String property, Object value) {
+		item.update(item.descriptor().getProperty(property), value);
+	}
+
+	/**
+	 * Plays the MCP server: answers the requests that carry the token of Anna, refuses all others.
+	 */
+	private void handle(HttpExchange exchange) throws IOException {
+		String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+		String authorization = exchange.getRequestHeaders().getFirst(CredentialProvider.AUTHORIZATION);
+		String session = exchange.getRequestHeaders().getFirst(SESSION_HEADER);
+		Matcher method = METHOD.matcher(body);
+		boolean post = "POST".equals(exchange.getRequestMethod());
+		String name = post ? (method.find() ? method.group(1) : null) : exchange.getRequestMethod();
+		synchronized (_requests) {
+			_requests.add(name + " " + session);
+		}
+		if (_delay > 0) {
+			try {
+				Thread.sleep(_delay);
+			} catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+		}
+		if (_unavailable) {
+			reply(exchange, HttpURLConnection.HTTP_UNAVAILABLE, null);
+			return;
+		}
+		if (!post) {
+			// The stream of server messages (GET) and the end of a session (DELETE): not offered.
+			reply(exchange, HttpURLConnection.HTTP_BAD_METHOD, null);
+			return;
+		}
+		if (!(CredentialProvider.BEARER + " " + _annaToken).equals(authorization)) {
+			reply(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, null);
+			return;
+		}
+		Matcher id = ID.matcher(body);
+		if (name == null || !id.find()) {
+			reply(exchange, HttpURLConnection.HTTP_ACCEPTED, null);
+		} else if ("initialize".equals(name)) {
+			Matcher version = PROTOCOL_VERSION.matcher(body);
+			String protocolVersion = version.find() ? version.group(1) : "2025-06-18";
+			synchronized (_requests) {
+				exchange.getResponseHeaders().set(SESSION_HEADER, "session-" + ++_sessionCount);
+			}
+			reply(exchange, HttpURLConnection.HTTP_OK, "{\"jsonrpc\":\"2.0\",\"id\":" + id.group(1)
+				+ ",\"result\":{\"protocolVersion\":\"" + protocolVersion + "\",\"capabilities\":{\"tools\":{}},"
+				+ "\"serverInfo\":{\"name\":\"mock\",\"version\":\"1.0.0\"}}}");
+		} else {
+			reply(exchange, HttpURLConnection.HTTP_OK,
+				"{\"jsonrpc\":\"2.0\",\"id\":" + id.group(1) + ",\"result\":{\"tools\":[]}}");
+		}
+	}
+
+	private static void reply(HttpExchange exchange, int status, String json) throws IOException {
+		if (json == null) {
+			exchange.sendResponseHeaders(status, -1);
+			exchange.close();
+			return;
+		}
+		byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().set("Content-Type", "application/json");
+		exchange.sendResponseHeaders(status, bytes.length);
+		try (OutputStream out = exchange.getResponseBody()) {
+			out.write(bytes);
+		}
+	}
+
+	private Person newPerson(String name) {
+		Person person = TestPerson.createPerson("mcp-settings-" + name + "-" + UUID.randomUUID());
+		_persons.add(person);
+		return person;
+	}
+
+	private static String newKey() throws Exception {
+		KeyGenerator generator = KeyGenerator.getInstance("AES");
+		generator.init(256);
+		return new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII);
+	}
+
+	/**
+	 * Creates the test suite: the sign-ins need persons and their model, and the registry runs as
+	 * the service of the application, as the script functions use it.
+	 */
+	public static Test suite() {
+		Test test = new TestSuite(TestMcpSignInSettings.class);
+		test = ServiceTestSetup.createSetup(test, ModelService.Module.INSTANCE, SecretStoreService.Module.INSTANCE,
+			McpSignInService.Module.INSTANCE, McpServerRegistry.Module.INSTANCE);
+		return PersonManagerSetup.createPersonManagerSetup(test);
+	}
+
+}

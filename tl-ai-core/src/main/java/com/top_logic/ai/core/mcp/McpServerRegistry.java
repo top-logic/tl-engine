@@ -36,6 +36,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.error.TopLogicException;
 
@@ -264,6 +265,16 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	public SignIn<?> getSignIn(String serverName) {
 		McpUserContextServer server = _userContextServers.get(serverName);
 		return server == null ? null : server.signIn();
+	}
+
+	/**
+	 * What a person calls the named server: the {@link SignIn.Config#getLabel() label} of its
+	 * sign-in, else its name.
+	 */
+	public ResKey getLabel(String serverName) {
+		SignIn<?> signIn = getSignIn(serverName);
+		ResKey label = signIn == null ? null : signIn.getConfig().getLabel();
+		return label == null ? ResKey.text(serverName) : label;
 	}
 
 	/**

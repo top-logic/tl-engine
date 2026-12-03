@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog of the command "Sign in to service" of the connected applications (connections.view.xml,
+	overlay of tl-ai-core): signs the logged-in person in at an MCP server that runs in the context
+	of the person, the same sign-in as the card of the chat.
+	
+	It offers the servers whose sign-in takes a token and at which the person has no usable sign-in
+	(mcpSignInServers, by what the person calls them, mcpSignInLabel), shows where to get a token for
+	the chosen one (mcpSignInHint), and takes the token in a masked input. The token is a value of
+	the view (value-input on the channel token): no model object holds it, and the dialog shows it
+	nowhere else. Sign in passes it to mcpSignInWithToken, which asks the service with it and stores
+	it only once the service accepted it. A refused token, or a service that does not answer, is an
+	error of the command and leaves the dialog open.
+-->
+<view>
+	<channels>
+		<!-- The chosen server, preselected where only one is offered. -->
+		<channel name="server"
+			init="{ servers = mcpSignInServers(); if($servers.size() == 1, $servers.firstElement(), null) }"
+		/>
+		<!-- Where to get a token for the chosen server. -->
+		<derived-channel name="hint"
+			expr="mcpSignInHint($server)"
+			inputs="server"
+		/>
+		<channel name="token"/>
+	</channels>
+	<window
+		resizable="false"
+		width="480px"
+	>
+		<title>
+			<en>Sign in to service</en>
+			<de>Dienst anmelden</de>
+		</title>
+		<fields
+			label-position="top"
+			max-columns="1"
+			with-inset="true"
+		>
+			<text>
+				<label>
+					<en>This application then acts as you at the service, with the rights of your account there. Enter a token the service issued to you. The token is stored encrypted and never shown again.</en>
+					<de>Diese Anwendung handelt dann beim Dienst mit den Rechten des Kontos dort. Dafür ist ein Token nötig, das der Dienst für dieses Konto ausgestellt hat. Das Token wird verschlüsselt gespeichert und nie wieder angezeigt.</de>
+				</label>
+			</text>
+			<value-input
+				mandatory="true"
+				options="mcpSignInServers()"
+				value="server"
+			>
+				<label>
+					<en>Service</en>
+					<de>Dienst</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
+					<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
+						label="server -> mcpSignInLabel($server)"
+					/>
+				</input-control>
+			</value-input>
+			<text input="hint"/>
+			<value-input
+				mandatory="true"
+				type="tl.core:String"
+				value="token"
+			>
+				<label>
+					<en>Token</en>
+					<de>Token</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.PasswordInputControlProvider"/>
+			</value-input>
+		</fields>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-box-arrow-in-right"
+					inputs="server, token"
+				>
+					<label>
+						<en>Sign in</en>
+						<de>Anmelden</de>
+					</label>
+					<executability>
+						<null-input-disabled inputs="server, token"/>
+					</executability>
+					<execute-script function="mcpSignInWithToken($server, $token)"/>
+					<close-dialog/>
+				</action>
+			</button>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

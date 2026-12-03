@@ -87,7 +87,7 @@ final class McpSignInPrompt {
 	 */
 	String signIn(McpServerRegistry registry, Person person, String server, ToolExecutionContext context) {
 		SignIn<?> signIn = registry.getSignIn(server);
-		ResKey label = label(signIn, server);
+		ResKey label = registry.getLabel(server);
 		if (person == null) {
 			return "Error: this run acts for no person, so it cannot use " + quoted(label)
 				+ ", which needs the sign-in of a person. Answer without this service.";
@@ -148,14 +148,6 @@ final class McpSignInPrompt {
 			// The future is only ever completed with an answer.
 			throw new IllegalStateException(ex);
 		}
-	}
-
-	/**
-	 * What the person calls the given server: the label of its sign-in, else its name.
-	 */
-	static ResKey label(SignIn<?> signIn, String server) {
-		ResKey label = signIn == null ? null : signIn.getConfig().getLabel();
-		return label == null ? ResKey.text(server) : label;
 	}
 
 	/**

@@ -171,9 +171,8 @@ public class McpTool implements Tool {
 			// The token was tested when the person signed in, so this is rare. One sign-in per call:
 			// the next call asks again.
 			forget(_registry, person, _serverName);
-			throw new McpSignInFailed("Error: " + McpSignInPrompt.quoted(McpSignInPrompt.label(_registry.getSignIn(
-				_serverName), _serverName)) + " did not accept the new sign-in of the user. Answer without this "
-				+ "service.");
+			throw new McpSignInFailed("Error: " + McpSignInPrompt.quoted(_registry.getLabel(_serverName))
+				+ " did not accept the new sign-in of the user. Answer without this service.");
 		}
 	}
 
@@ -209,7 +208,7 @@ public class McpTool implements Tool {
 	 *        The missing scope the server named, or <code>null</code>.
 	 */
 	static String permissionDenied(McpServerRegistry registry, String server, String scope) {
-		return "Error: " + McpSignInPrompt.quoted(McpSignInPrompt.label(registry.getSignIn(server), server))
+		return "Error: " + McpSignInPrompt.quoted(registry.getLabel(server))
 			+ " refused the call: the account of the user there lacks the permission for it"
 			+ (scope == null ? "" : " (scope \"" + scope + "\")")
 			+ ". Signing in again does not help. Tell the user which permission is missing, and answer "

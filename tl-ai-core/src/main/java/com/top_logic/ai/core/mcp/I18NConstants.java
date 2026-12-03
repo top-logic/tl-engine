@@ -130,6 +130,53 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CONNECTION_KIND_OAUTH;
 
 	/**
+	 * What revoking the sign-in of the person at a service means for the person, at the end of the
+	 * question before it.
+	 *
+	 * @en This application then no longer acts for you at {0}. The token stays valid there: revoke
+	 *     it at {0} as well.
+	 * @de Diese Anwendung handelt dann bei {0} nicht mehr für das Konto. Das Token bleibt dort
+	 *     gültig und muss auch bei {0} widerrufen werden.
+	 */
+	public static ResKey1 REVOKE_KEEPS_TOKEN__SERVICE;
+
+	/**
+	 * Error when the token a person entered to sign in at a service is refused by the service.
+	 *
+	 * @en {0} did not accept the token. Check the token and enter it again.
+	 * @de {0} hat das Token nicht angenommen. Token prüfen und erneut eingeben.
+	 */
+	public static ResKey1 ERROR_TOKEN_REJECTED__SERVICE;
+
+	/**
+	 * Error when the token a person entered to sign in at a service cannot be checked, because the
+	 * service gave no answer.
+	 *
+	 * @en {0} did not answer, so the token could not be checked. Nothing was stored. Try again
+	 *     later.
+	 * @de {0} hat nicht geantwortet, daher ließ sich das Token nicht prüfen. Es wurde nichts
+	 *     gespeichert. Später erneut versuchen.
+	 */
+	public static ResKey1 ERROR_TOKEN_NOT_CHECKED__SERVICE;
+
+	/**
+	 * Error when a person signs in with a token at a server that is no MCP server in the context
+	 * of the person, or whose sign-in takes no token.
+	 *
+	 * @en There is no service "{0}" to sign in to with a token.
+	 * @de Es gibt keinen Dienst "{0}", bei dem man sich mit einem Token anmelden kann.
+	 */
+	public static ResKey1 ERROR_NO_TOKEN_SIGN_IN__SERVER;
+
+	/**
+	 * Error when a sign-in at a service is requested without a logged-in person.
+	 *
+	 * @en Only a logged-in person signs in at a service.
+	 * @de Nur eine angemeldete Person meldet sich bei einem Dienst an.
+	 */
+	public static ResKey ERROR_SIGN_IN_WITHOUT_PERSON;
+
+	/**
 	 * @en Signed in "{1}" at the MCP server "{0}".
 	 * @de "{1}" am MCP-Server "{0}" angemeldet.
 	 */

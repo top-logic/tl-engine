@@ -35,8 +35,10 @@ import {
   regenerate as regenerateTurn,
   removeAttachment,
   respond,
+  readSignIn,
   sendMessage,
   setApprovalMode,
+  signIn,
   startPromptImprovement,
   STATE_DRAFT_ATTACHMENTS,
   readRunState,
@@ -51,6 +53,7 @@ import {
   type RunWaiting,
   type SendRequest,
   type SessionDetail,
+  type SignInOutcome,
   type TurnAnswer,
   type TurnSettings,
 } from './api'
@@ -628,6 +631,12 @@ export interface ChatActions {
    * @throws when the answer did not reach the server.
    */
   respond(answer: InteractionAnswer): Promise<void>
+  /**
+   * Signs in at the service a waiting run asked for, with the token the user entered.
+   *
+   * @throws when the command did not reach the server.
+   */
+  signIn(requestId: string, token: string): Promise<SignInOutcome>
   /**
    * Improves the draft with the conversation's prompt improver: starts the improvement and settles
    * with its result, which the server sends on the stream when the model is done.
@@ -1551,7 +1560,8 @@ export class ChatStore {
           requestId?: string
           question?: string
           header?: string
-          type?: 'text' | 'choice'
+          type?: 'text' | 'choice' | 'sign_in'
+          signIn?: unknown
           options?: { label: string; description?: string }[]
           multiSelect?: boolean
           remainingMs?: number
@@ -1565,6 +1575,7 @@ export class ChatStore {
           question: data.question ?? '',
           header: data.header,
           interactionType: data.type,
+          signIn: readSignIn(data.signIn),
           options: data.options,
           multiSelect: data.multiSelect,
           remainingMs: data.remainingMs,
@@ -1985,7 +1996,7 @@ export class ChatStore {
         })
         continue
       }
-      if (item.type !== 'question' && item.type !== 'choice') continue
+      if (item.type !== 'question' && item.type !== 'choice' && item.type !== 'sign_in') continue
       // The card is rebuilt with the shape the agent asked in, not with a default: a multi-select
       // question drawn as a radio group would take a different answer from the one it asked for
       // (#466). The shape comes off the waiting run, so an item that reaches here has one.
@@ -1994,7 +2005,8 @@ export class ChatStore {
         requestId: item.requestId,
         question: item.prompt,
         header: item.header,
-        interactionType: item.type === 'choice' ? 'choice' : 'text',
+        interactionType: item.type === 'choice' ? 'choice' : item.type === 'sign_in' ? 'sign_in' : 'text',
+        signIn: item.signIn,
         options: item.options.length > 0 ? item.options : undefined,
         multiSelect: item.multiSelect,
         remainingMs: item.remainingMs,
@@ -2436,6 +2448,8 @@ export class ChatStore {
       },
 
       respond: (answer: InteractionAnswer) => respond(this.command, answer),
+
+      signIn: (requestId: string, token: string) => signIn(this.command, requestId, token),
 
       improvePrompt: (draft: string, requestId: string) =>
         new Promise<PromptImproved>((resolve, reject) => {

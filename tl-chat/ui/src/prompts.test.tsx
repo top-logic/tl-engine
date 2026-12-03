@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoot } from 'react-dom/client'
 import { approvalOutcomeText, PromptStack } from './prompts'
 import { bundle, type Language } from './i18n'
-import type { InteractionAnswer } from './api'
+import type { InteractionAnswer, SignInOutcome } from './api'
+import type { ChatAction } from './reducer'
 import type { ApprovalRequest, InteractionRequest } from './types'
 import { eventually } from '../test/eventually'
 
@@ -33,6 +34,7 @@ function card(item: ApprovalRequest, language: Language = 'de'): string {
       approvals: [item],
       questions: [],
       onRespond: async () => undefined,
+      onSignIn: async () => 'signed_in' as const,
       labels: bundle(language),
       dispatch: () => undefined,
     }),
@@ -104,6 +106,7 @@ describe('the approval card', () => {
         approvals: [approval({ argsJson: JSON.stringify({ newText: 'weiterer Text. '.repeat(55) + tail }) })],
         questions: [],
         onRespond: async () => undefined,
+        onSignIn: async () => 'signed_in' as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -241,6 +244,7 @@ describe('the question card', () => {
         onRespond: async (given: InteractionAnswer) => {
           sent.push(given)
         },
+        onSignIn: async () => 'signed_in' as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -346,6 +350,7 @@ describe('a card a subagent raised', () => {
         approvals,
         questions,
         onRespond: async () => undefined,
+        onSignIn: async () => 'signed_in' as const,
         labels: bundle('en'),
         dispatch: () => undefined,
       }),
@@ -366,3 +371,226 @@ describe('a card a subagent raised', () => {
     expect(html([approval()], [question()])).not.toContain('prompt-card-asker')
   })
 })
+
+/** A sign-in card as the store builds one from the server's request. */
+function signInRequest(over: Partial<InteractionRequest> = {}): InteractionRequest {
+  return {
+    type: 'interaction_request',
+    id: 'interaction-7',
+    requestId: 'interaction-7',
+    question: 'Recherche möchte Gitea nutzen. Bitte melden Sie sich an.',
+    header: 'Anmeldung',
+    answered: false,
+    timestamp: 0,
+    interactionType: 'sign_in',
+    signIn: {
+      server: 'gitea',
+      label: 'Gitea',
+      method: 'token',
+      hint: 'Create a token under Settings > Applications.',
+      agent: 'Recherche',
+    },
+    ...over,
+  }
+}
+
+/**
+ * The card that asks the user to sign in at a service an agent wants to use, and the dialog that
+ * takes the token. The token goes to the server in the sign-in command and nowhere else.
+ */
+describe('the sign-in card', () => {
+  const TOKEN = 'tok-0123456789-secret'
+
+  /** The card on the page, with every answer, sign-in and store action it gives recorded. */
+  function mount(item: InteractionRequest, outcomes: SignInOutcome[] = ['signed_in']) {
+    const answers: InteractionAnswer[] = []
+    const signIns: { requestId: string; token: string }[] = []
+    const actions: ChatAction[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [],
+        questions: [item],
+        onRespond: async (given: InteractionAnswer) => {
+          answers.push(given)
+        },
+        onSignIn: async (requestId: string, token: string) => {
+          signIns.push({ requestId, token })
+          return outcomes.shift() ?? 'signed_in'
+        },
+        labels: bundle('de'),
+        dispatch: (action: ChatAction) => {
+          actions.push(action)
+        },
+      }),
+    )
+    return {
+      container,
+      answers,
+      signIns,
+      actions,
+      dialog: () => container.querySelector('dialog'),
+      field: () => container.querySelector<HTMLInputElement>('dialog input'),
+      button: (text: string, scope: ParentNode = container) => {
+        const found = [...scope.querySelectorAll('button')].find((b) => b.textContent === text)
+        if (!found) throw new Error(`No button "${text}".`)
+        return found
+      },
+      unmount: () => {
+        root.unmount()
+        container.remove()
+      },
+    }
+  }
+
+  async function enter(field: HTMLInputElement, text: string) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await eventually(() => expect(field.value).toBe(text))
+  }
+
+  it('names the agent and the service, and asks for the token only once the user signs in', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      const text = page.container.textContent ?? ''
+      expect(text).toContain('Recherche')
+      expect(text).toContain('Gitea')
+      expect(page.dialog()).toBeNull()
+
+      page.button('Anmelden').click()
+
+      await eventually(() => expect(page.field()).not.toBeNull())
+      expect(page.field()!.type).toBe('password')
+      expect(page.dialog()!.textContent).toContain('Create a token under Settings > Applications.')
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('signs in with the token and answers the card', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, `  ${TOKEN} `)
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7' }]))
+      expect(page.signIns).toEqual([{ requestId: 'interaction-7', token: TOKEN }])
+      expect(page.answers).toEqual([])
+      await eventually(() => expect(page.dialog()).toBeNull())
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('writes the token into no attribute of the page while the dialog is open', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, TOKEN)
+      await eventually(() => expect(page.button('Anmelden', page.dialog()!).disabled).toBe(false))
+
+      expect(page.container.innerHTML).not.toContain(TOKEN)
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('keeps the dialog open and says so when the service refuses the token', async () => {
+    const page = mount(signInRequest(), ['rejected', 'signed_in'])
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, 'wrong-token')
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.container.querySelector('[role="alert"]')).not.toBeNull())
+      expect(page.dialog()).not.toBeNull()
+      expect(page.field()!.getAttribute('aria-invalid')).toBe('true')
+      expect(page.actions).toEqual([])
+
+      await enter(page.field()!, TOKEN)
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      expect(page.signIns.map((call) => call.token)).toEqual(['wrong-token', TOKEN])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('cancels the sign-in without a token', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Abbrechen').click()
+
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      expect(page.answers).toEqual([{ requestId: 'interaction-7', response: 'cancelled' }])
+      expect(page.signIns).toEqual([])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('closing the dialog leaves the card waiting', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      page.button('Abbrechen', page.dialog()!).click()
+
+      await eventually(() => expect(page.dialog()).toBeNull())
+      expect(page.answers).toEqual([])
+      expect(page.actions).toEqual([])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('keeps the token out of the store and out of every answer', async () => {
+    const page = mount(signInRequest(), ['rejected', 'failed', 'signed_in'])
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await enter(page.field()!, TOKEN)
+        // The dialog takes the next try once it has the answer to the last one.
+        await eventually(() => expect(page.button('Anmelden', page.dialog()!).disabled).toBe(false))
+        page.button('Anmelden', page.dialog()!).click()
+        await eventually(() => expect(page.signIns).toHaveLength(attempt))
+      }
+
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      await eventually(() => expect(page.dialog()).toBeNull())
+      expect(JSON.stringify(page.actions)).not.toContain(TOKEN)
+      expect(JSON.stringify(page.answers)).not.toContain(TOKEN)
+      expect(page.container.innerHTML).not.toContain(TOKEN)
+    } finally {
+      page.unmount()
+    }
+  })
+
+  /** Only a token is a way to sign in so far; a card for another way offers no button it cannot serve. */
+  it('offers no sign-in for a method it does not know', async () => {
+    const page = mount(signInRequest({ signIn: { ...signInRequest().signIn!, method: 'unknown' } }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      expect(() => page.button('Anmelden')).toThrow()
+      expect(() => page.button('Abbrechen')).not.toThrow()
+    } finally {
+      page.unmount()
+    }
+  })
+})
+

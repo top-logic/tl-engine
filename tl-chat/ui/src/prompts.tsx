@@ -1,11 +1,18 @@
 import { React, isCompositionKey } from 'tl-react-bridge'
-import type { InteractionAnswer } from './api'
+import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome } from './api'
 import type { bundle } from './i18n'
 import type { ChatAction } from './reducer'
 import { ToolId } from './tool-id'
-import type { ApprovalOutcome, ApprovalRequest, Asker, InteractionRequest } from './types'
+import {
+  SIGN_IN_METHOD_TOKEN,
+  type ApprovalOutcome,
+  type ApprovalRequest,
+  type Asker,
+  type InteractionRequest,
+  type SignInPrompt,
+} from './types'
 
-const { useEffect, useState } = React
+const { useEffect, useId, useRef, useState } = React
 
 type Labels = ReturnType<typeof bundle>
 
@@ -15,6 +22,7 @@ export function PromptStack({
   approvals,
   questions,
   onRespond,
+  onSignIn,
   labels,
   dispatch,
 }: {
@@ -22,6 +30,8 @@ export function PromptStack({
   questions: InteractionRequest[]
   /** Answers a card; throws when the answer did not reach the server. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
+  /** Signs in for a sign-in card with the token entered; throws when the command did not reach the server. */
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
@@ -31,9 +41,21 @@ export function PromptStack({
       {approvals.map((item) => (
         <ApprovalCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
       ))}
-      {questions.map((item) => (
-        <QuestionCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
-      ))}
+      {questions.map((item) =>
+        item.interactionType === 'sign_in' && item.signIn ? (
+          <SignInCard
+            key={item.id}
+            item={item}
+            signIn={item.signIn}
+            onRespond={onRespond}
+            onSignIn={onSignIn}
+            labels={labels}
+            dispatch={dispatch}
+          />
+        ) : (
+          <QuestionCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
+        ),
+      )}
     </div>
   )
 }
@@ -488,5 +510,191 @@ function QuestionCard({
         />
       )}
     </OverlayCard>
+  )
+}
+
+/**
+ * Asks the user to sign in at a service an agent wants to use for them.
+ *
+ * The run waits until the service has accepted a token. The token goes from the dialog to the
+ * server in one command and nowhere else - not into the store, the transcript or an answer - and
+ * the server answers the card once the token works. Cancelling answers the card like a question.
+ */
+function SignInCard({
+  item,
+  signIn,
+  onRespond,
+  onSignIn,
+  labels,
+  dispatch,
+}: {
+  item: InteractionRequest
+  signIn: SignInPrompt
+  onRespond: (answer: InteractionAnswer) => Promise<void>
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  labels: Labels
+  dispatch: React.Dispatch<ChatAction>
+}) {
+  const [entering, setEntering] = useState(false)
+  const resolve = () => dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
+  const cancel = async () => {
+    setEntering(false)
+    await onRespond({ requestId: item.requestId, response: SIGN_IN_CANCELLED })
+    resolve()
+  }
+  return (
+    <>
+      <OverlayCard
+        kind={labels.signInKind}
+        title={labels.signInRequest(signIn.agent, signIn.label)}
+        labels={labels}
+        countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+        footer={
+          <>
+            <button type="button" className="text-button" onClick={() => void cancel()}>
+              {labels.cancel}
+            </button>
+            {/*
+             * One button per way of signing in. A token is the only way so far; a sign-in in the
+             * browser at the service itself adds its button here, for its own method.
+             */}
+            {signIn.method === SIGN_IN_METHOD_TOKEN ? (
+              <button type="button" className="prompt-continue" onClick={() => setEntering(true)}>
+                {labels.signInAction}
+              </button>
+            ) : null}
+          </>
+        }
+      >
+        <AskedBy asker={item.askedBy} labels={labels} />
+      </OverlayCard>
+      {entering ? (
+        <TokenDialog
+          signIn={signIn}
+          labels={labels}
+          onSubmit={(token) => onSignIn(item.requestId, token)}
+          onDone={() => {
+            setEntering(false)
+            resolve()
+          }}
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * The dialog in which the user enters the token for a service, over the page in the browser's modal
+ * dialog.
+ *
+ * A token the service refuses keeps the dialog open with the reason, so that the user can correct
+ * it. The token is kept only in the field, and only until the dialog closes: the field is not
+ * controlled, so the token is neither in a state of the component nor written into the page as the
+ * `value` attribute a controlled field gets.
+ */
+function TokenDialog({
+  signIn,
+  labels,
+  onSubmit,
+  onDone,
+  onClose,
+}: {
+  signIn: SignInPrompt
+  labels: Labels
+  onSubmit: (token: string) => Promise<SignInOutcome>
+  /** The card is answered: the user signed in, or no run waits for it any more. */
+  onDone: () => void
+  onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const titleId = useId()
+  const [filled, setFilled] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<'rejected' | 'failed' | null>(null)
+
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return undefined
+    if (typeof el.showModal === 'function') {
+      if (!el.open) el.showModal()
+    } else {
+      el.setAttribute('open', '')
+    }
+    return () => {
+      if (typeof el.close === 'function' && el.open) el.close()
+    }
+  }, [])
+
+  const submit = async () => {
+    const value = field.current?.value.trim() ?? ''
+    if (!value || busy) return
+    setBusy(true)
+    setProblem(null)
+    let outcome: SignInOutcome
+    try {
+      outcome = await onSubmit(value)
+    } catch {
+      outcome = 'failed'
+    }
+    setBusy(false)
+    if (outcome === 'rejected' || outcome === 'failed') {
+      setProblem(outcome)
+      return
+    }
+    if (field.current) field.current.value = ''
+    onDone()
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="sign-in-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        // Escape: closed by the component, not by the browser, so the state follows.
+        event.preventDefault()
+        onClose()
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <h3 id={titleId} className="sign-in-title">
+          {labels.signInDialogTitle(signIn.label)}
+        </h3>
+        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        <label className="sign-in-field">
+          <span>{labels.signInToken}</span>
+          <input
+            className="prompt-input"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            ref={field}
+            aria-invalid={problem === 'rejected'}
+            onChange={(event) => setFilled(event.target.value.trim() !== '')}
+            autoFocus
+          />
+        </label>
+        {problem ? (
+          <p className="sign-in-problem" role="alert">
+            {problem === 'rejected' ? labels.signInRejected : labels.signInFailed}
+          </p>
+        ) : null}
+        <footer className="prompt-card-footer">
+          <button type="button" className="text-button" onClick={onClose}>
+            {labels.cancel}
+          </button>
+          <button type="submit" className="prompt-continue" disabled={!filled || busy}>
+            {labels.signInAction}
+          </button>
+        </footer>
+      </form>
+    </dialog>
   )
 }

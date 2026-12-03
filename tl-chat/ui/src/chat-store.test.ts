@@ -880,6 +880,32 @@ describe('the stream', () => {
     release()
   })
 
+  /** A sign-in card is a card of its own kind: it names the service, the agent and the hint. */
+  it('keeps what a sign-in card shows', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    streams[0].emit('user_interaction', {
+      requestId: 'interaction-s-1',
+      question: 'Recherche möchte Gitea nutzen. Bitte melden Sie sich an.',
+      header: 'Anmeldung',
+      type: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+    })
+
+    expect(store.getState().messages.find((m) => m.id === 'interaction-s-1')).toMatchObject({
+      type: 'interaction_request',
+      interactionType: 'sign_in',
+      answered: false,
+      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+    })
+
+    await settle()
+    release()
+  })
+
   /*
    * Two subagents at work: each one's steps and text go to its own card, none into the lead's
    * transcript, where they used to be drawn flat and nameless (#702). Its approval still reaches the
@@ -1635,6 +1661,36 @@ describe('recovering a run on boot', () => {
 
     expect(store.getState().busy).toBe(true)
     expect(store.getState().tasks.map((task) => task.subject)).toEqual(['Rechnungen lesen'])
+
+    release()
+  })
+
+  it('puts an open sign-in back in front of the user', async () => {
+    waiting = [
+      {
+        requestId: 'interaction-s-2',
+        type: 'sign_in',
+        header: 'Anmeldung',
+        prompt: 'Recherche möchte Gitea nutzen. Bitte melden Sie sich an.',
+        signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: '', agent: 'Recherche' },
+        sessionId: 's1',
+        remainingMs: 40_000,
+      },
+    ]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    const cards = store.getState().messages.filter((m) => m.type === 'interaction_request')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({
+      requestId: 'interaction-s-2',
+      interactionType: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', agent: 'Recherche' },
+    })
 
     release()
   })

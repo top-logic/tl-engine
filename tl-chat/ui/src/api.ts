@@ -12,6 +12,7 @@ import type {
   DraftAttachment,
   InteractionOption,
   SessionSummary,
+  SignInPrompt,
   MessageFeedback,
   Rating,
   SubagentActivity,
@@ -506,7 +507,7 @@ function readDraftAttachments(data: unknown): DraftAttachment[] | undefined {
 /** One human-in-the-loop request waiting for this user, as the `run_state` frame lists it. */
 export interface PendingInteraction {
   requestId: string
-  /** `approval`, `question` or `choice`. */
+  /** `approval`, `question`, `choice` or `sign_in`. */
   type: string
   /** Short label; for an approval the tool's name. */
   header: string
@@ -527,6 +528,8 @@ export interface PendingInteraction {
   multiSelect: boolean
   /** For a question of type `choice`, the options to offer, in the order the agent gave them. */
   options: InteractionOption[]
+  /** For a request of type `sign_in`, what its card shows. */
+  signIn?: SignInPrompt
   sessionId: string
   /** How long the requester is still waiting; zero or less means nobody is listening any more. */
   remainingMs: number
@@ -611,6 +614,7 @@ export function readRunState(data: unknown): RunState {
       toolMode: item.toolMode ?? '',
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
+      signIn: readSignIn(item.signIn),
       sessionId: item.sessionId ?? '',
       remainingMs: typeof item.remainingMs === 'number' ? item.remainingMs : 0,
       askedBySubagentId: item.askedBySubagentId ?? '',
@@ -630,6 +634,9 @@ export const CMD_CANCEL = 'cancel'
 
 /** Command that answers an approval or a question. Must match `ChatControl#CMD_RESPOND`. */
 export const CMD_RESPOND = 'respond'
+
+/** Command that signs in at a service with a token. Must match `ChatControl#CMD_SIGN_IN`. */
+export const CMD_SIGN_IN = 'signIn'
 
 /** Command that switches auto-approve. Must match `ChatControl#CMD_SET_APPROVAL_MODE`. */
 export const CMD_SET_APPROVAL_MODE = 'setApprovalMode'
@@ -654,6 +661,9 @@ export const ARG_REQUEST_ID = 'requestId'
 
 /** Argument: the decision or the answer. Must match `ChatControl#ARG_RESPONSE`. */
 export const ARG_RESPONSE = 'response'
+
+/** Argument: the token of a sign-in. Must match `ChatControl#ARG_TOKEN`. */
+export const ARG_TOKEN = 'token'
 
 /** Argument: the tool an approval is about. Must match `ChatControl#ARG_TOOL_NAME`. */
 export const ARG_TOOL_NAME = 'toolName'
@@ -705,6 +715,9 @@ export const STATUS_IGNORED = 'ignored'
 
 /** Status: the improvement runs. Must match `ChatControl#STATUS_STARTED`. */
 export const STATUS_STARTED = 'started'
+
+/** Status: the request could not be carried out; trying again later may work. Must match `ChatControl#STATUS_ERROR`. */
+export const STATUS_ERROR = 'error'
 
 /**
  * Name of the frame with the result of an improvement. Must match `ChatSSEHandler#PROMPT_IMPROVED`.
@@ -759,6 +772,57 @@ export async function respond(command: ChatCommand, answer: InteractionAnswer): 
   })
   const status = statusOf(reply)
   if (status !== STATUS_OK && status !== STATUS_IGNORED) throw new Error('respond failed')
+}
+
+/**
+ * The answer that cancels a sign-in. The server cancels a sign-in whatever the answer says; this
+ * one says what the user meant.
+ */
+export const SIGN_IN_CANCELLED = 'cancelled'
+
+/**
+ * How a sign-in with a token ended: `signed_in` once the service accepted the token and the run
+ * goes on, `rejected` when the service refused the token, `failed` when the service could not be
+ * asked, and `gone` when no run waits for the sign-in any more.
+ */
+export type SignInOutcome = 'signed_in' | 'rejected' | 'failed' | 'gone'
+
+/**
+ * Signs in at the service a waiting run asked for, with the token the user entered.
+ *
+ * The token goes to the server in this one command and nowhere else; the server names the service
+ * from the waiting request, not from anything this window sends.
+ *
+ * @throws when the command did not reach the server.
+ */
+export async function signIn(command: ChatCommand, requestId: string, token: string): Promise<SignInOutcome> {
+  const reply = await command(CMD_SIGN_IN, { [ARG_REQUEST_ID]: requestId, [ARG_TOKEN]: token })
+  switch (statusOf(reply)) {
+    case STATUS_OK:
+      return 'signed_in'
+    case STATUS_REJECTED:
+      return 'rejected'
+    case STATUS_ERROR:
+      return 'failed'
+    case STATUS_IGNORED:
+      return 'gone'
+    default:
+      throw new Error('sign-in failed')
+  }
+}
+
+/** Reads the `signIn` part of an interaction, `undefined` for an interaction that has none. */
+export function readSignIn(data: unknown): SignInPrompt | undefined {
+  if (data == null || typeof data !== 'object') return undefined
+  const raw = data as Partial<Record<keyof SignInPrompt, unknown>>
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  return {
+    server: text(raw.server),
+    label: text(raw.label) || text(raw.server),
+    method: text(raw.method),
+    hint: text(raw.hint),
+    agent: text(raw.agent),
+  }
 }
 
 /**

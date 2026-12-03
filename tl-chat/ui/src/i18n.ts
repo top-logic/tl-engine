@@ -177,6 +177,15 @@ const EN = {
   leftToAnswer: ' left to answer',
   collapse: (kind: string) => `Collapse ${kind}`,
   expand: (kind: string) => `Expand ${kind}`,
+  /** The kind of card that asks the user to sign in at a service an agent wants to use. */
+  signInKind: 'Sign-in',
+  signInRequest: (agent: string, service: string) =>
+    `${agent || 'The agent'} wants to use ${service}. Please sign in.`,
+  signInAction: 'Sign in',
+  signInDialogTitle: (service: string) => `Sign in to ${service}`,
+  signInToken: 'Access token',
+  signInRejected: 'The service did not accept this token. Please check it and try again.',
+  signInFailed: 'The token could not be checked, because the service did not answer. Please try again later.',
 
   trace: 'Trace',
   toolsUsed: (count: number) => `${count} tool${count === 1 ? '' : 's'} used`,
@@ -481,6 +490,14 @@ const DE: Bundle = {
   leftToAnswer: ' verbleiben zum Antworten',
   collapse: (kind: string) => `${kind} einklappen`,
   expand: (kind: string) => `${kind} ausklappen`,
+  signInKind: 'Anmeldung',
+  signInRequest: (agent: string, service: string) =>
+    `${agent || 'Der Agent'} möchte ${service} nutzen. Bitte melden Sie sich an.`,
+  signInAction: 'Anmelden',
+  signInDialogTitle: (service: string) => `Bei ${service} anmelden`,
+  signInToken: 'Zugangstoken',
+  signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Bitte prüfen Sie es und versuchen Sie es erneut.',
+  signInFailed: 'Das Token konnte nicht geprüft werden, weil der Dienst nicht geantwortet hat. Bitte versuchen Sie es später erneut.',
 
   trace: 'Verlauf',
   toolsUsed: (count: number) => `${count} Tool${count === 1 ? '' : 's'} benutzt`,

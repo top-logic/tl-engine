@@ -11,6 +11,7 @@ import type {
   NoticeKind,
   NoticeMessage,
   RunMeta,
+  SignInPrompt,
   ThinkingBlock,
   ToolCall,
   ToolCallStatus,
@@ -56,7 +57,8 @@ export type ChatAction =
       requestId: string
       question: string
       header?: string
-      interactionType?: 'text' | 'choice'
+      interactionType?: 'text' | 'choice' | 'sign_in'
+      signIn?: SignInPrompt
       options?: InteractionOption[]
       multiSelect?: boolean
       remainingMs?: number
@@ -256,6 +258,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
         const completed: InteractionRequest = {
           ...asked,
           interactionType: action.interactionType ?? asked.interactionType,
+          signIn: action.signIn ?? asked.signIn,
           options: action.options ?? asked.options,
           multiSelect: action.multiSelect ?? asked.multiSelect,
           remainingMs: action.remainingMs,
@@ -273,6 +276,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
         answered: false,
         timestamp: Date.now(),
         interactionType: action.interactionType,
+        signIn: action.signIn,
         options: action.options,
         multiSelect: action.multiSelect,
         remainingMs: action.remainingMs,

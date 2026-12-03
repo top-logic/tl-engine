@@ -1,6 +1,6 @@
 import { React, useStandaloneKeyboardScope } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
-import type { InteractionAnswer, PromptImproved } from './api'
+import type { InteractionAnswer, PromptImproved, SignInOutcome } from './api'
 import { ACCEPT_ATTRIBUTE, dragHasFiles } from './attachments'
 import { ContextUsage, formatTokens } from './context-usage'
 import type { RunStore } from './store'
@@ -256,6 +256,7 @@ export const Composer = React.memo(
   onImprovePrompt,
   onCancelImprovePrompt,
   onRespond,
+  onSignIn,
   agents,
   models,
   agent,
@@ -319,6 +320,8 @@ export const Composer = React.memo(
   onCancelImprovePrompt: (requestId: string) => void
   /** Answers an approval or a question of the cards above the field. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
+  /** Signs in for a sign-in card above the field with the token the user entered. */
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
   agents: AgentOption[]
   models: ModelOption[]
   agent: string
@@ -710,6 +713,7 @@ export const Composer = React.memo(
           approvals={pendingApprovals}
           questions={pendingQuestions}
           onRespond={onRespond}
+          onSignIn={onSignIn}
           labels={labels}
           dispatch={dispatch}
         />

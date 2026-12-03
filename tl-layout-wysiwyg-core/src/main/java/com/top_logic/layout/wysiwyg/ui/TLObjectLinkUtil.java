@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -100,6 +101,15 @@ public class TLObjectLinkUtil {
 	 * the client <code>&amp;#</code> in escaped markup, see {@link #mayContainLink(String)}.
 	 */
 	private static final Pattern POSSIBLE_CLASS = Pattern.compile("(?i)tlobject|&#|&amp|&num;");
+
+	/**
+	 * The names of the block elements that the HTML check allows. Such an element ends the label
+	 * of a hidden link whose start tag stands in characters, see
+	 * {@link #maskLinkMarkup(Document, String, Predicate, Predicate)}.
+	 */
+	private static final Set<String> BLOCK_ELEMENTS = Set.of("address", "blockquote", "caption", "col", "colgroup",
+		"dd", "div", "dl", "dt", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "table", "tbody",
+		"td", "tfoot", "th", "thead", "tr", "ul");
 
 	/** Keeps the markup of each link to a discoverable object. */
 	private static final Predicate<TLObject> ALL = object -> true;
@@ -456,9 +466,10 @@ public class TLObjectLinkUtil {
 	 * following nodes up to the next end tag <code>&lt;/a</code> in the source, or to the end of the
 	 * source where no end tag follows, is masked as well, and so is the value of each attribute of
 	 * an element in this range. The label ends at the end of the element that holds the start tag,
-	 * and at the next link, as the browser ends a link where the next one starts. So a start tag
-	 * without its end tag does not clear the text of the next paragraph or the label of another
-	 * link.
+	 * at the next link, as the browser ends a link where the next one starts, and at the start of
+	 * the next block element, for example a paragraph. So a start tag without its end tag does not
+	 * clear the text of the next paragraph or the label of another link, also where the start tag
+	 * stands between two paragraphs.
 	 * </p>
 	 *
 	 * @see #maskLinksInText(String, Predicate)
@@ -521,11 +532,15 @@ public class TLObjectLinkUtil {
 	/**
 	 * Whether the given node, which follows the start tag of a hidden link in the document, belongs
 	 * to its label: it stands in the given scope, before the given source position, and no other
-	 * link starts before it.
+	 * link and no block element starts before it.
 	 */
 	private static boolean inLabel(Node node, Node scope, int end) {
 		if (node instanceof Element element && (element.normalName().equals(ANCHOR) || element.hasAttr(DATA_MASKED))) {
 			// The browser ends a link where the next one starts. A placeholder stands for a link.
+			return false;
+		}
+		if (node instanceof Element element && BLOCK_ELEMENTS.contains(element.normalName())) {
+			// A start tag outside a paragraph must not clear the paragraphs after it.
 			return false;
 		}
 		Range range = node.sourceRange();

@@ -400,6 +400,37 @@ public class TestStructuredTextControlMasking extends TestControl {
 	}
 
 	/**
+	 * The label of a link whose start tag stands in a comment between two paragraphs, without an
+	 * end tag, ends at the start of the next paragraph: the text and the image of the following
+	 * paragraphs stay, in the display and in the text that a save in the editor stores.
+	 */
+	public void testLabelAfterStartTagAtTopLevelEndsAtNextBlock() {
+		becomeUser(_reader);
+		String text = "<p>Intro</p><!--" + startTag(_hidden) + ">-->" + HIDDEN_LABEL
+			+ "<p>Report text <img src=\"data:image/png;base64,AAAA\" alt=\"chart\" /></p><p>Conclusion</p>";
+
+		String display = writeControl(control(field(new StructuredText(text), false)));
+		assertNoTraceOfHidden(display);
+		assertRestOfReportKept(display);
+
+		FormField field = field(new StructuredText(text), true);
+		StructuredTextControl editor = control(field);
+		send(editor, clientText(writeControl(editor)));
+		assertRestOfReportKept(storedSource(field));
+	}
+
+	/**
+	 * Asserts that the given output holds the paragraphs after the masked label in
+	 * {@link #testLabelAfterStartTagAtTopLevelEndsAtNextBlock()}.
+	 */
+	private static void assertRestOfReportKept(String output) {
+		assertTrue(output, output.contains("Report text "));
+		assertTrue(output, output.contains("src=\"data:image/png;base64,AAAA\""));
+		assertTrue(output, output.contains("alt=\"chart\""));
+		assertTrue(output, output.contains("Conclusion"));
+	}
+
+	/**
 	 * The characters of a wrapper around the markup of a hidden link, with the icon of its type, are
 	 * masked together with the link.
 	 */

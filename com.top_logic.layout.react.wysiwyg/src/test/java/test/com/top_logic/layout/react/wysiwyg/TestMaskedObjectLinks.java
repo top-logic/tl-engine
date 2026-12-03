@@ -364,6 +364,26 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A start tag of a hidden link in a comment between two paragraphs, without end tag: its label
+	 * ends at the start of the next paragraph, so the text and the image of the following
+	 * paragraphs stay.
+	 */
+	public void testLabelAfterStartTagAtTopLevelEndsAtNextBlock() {
+		becomeUser(_reader);
+		String text = "<p>Intro</p><!--" + link(_hidden, "").replace("</a>", "") + "-->" + HIDDEN_LABEL
+			+ "<p>Report text <img src=\"data:image/png;base64,AAAA\" alt=\"chart\"></p><p>Conclusion</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertFalse(value, value.contains(HIDDEN_LABEL));
+		assertFalse(value, value.contains(idArgument(_hidden)));
+		assertTrue(value, value.contains("Report text"));
+		assertTrue(value, value.contains("data:image/png;base64,AAAA"));
+		assertTrue(value, value.contains("chart"));
+		assertTrue(value, value.contains("Conclusion"));
+	}
+
+	/**
 	 * Asserts that the read-only display of the given text masks the link to {@link #_hidden} that
 	 * the text holds in the given spelling.
 	 */

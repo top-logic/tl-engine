@@ -160,7 +160,7 @@ public class GenericStructureCreateHandler extends AbstractCommandHandler {
 		} else {
 			String structureName = createContext.getStructureName();
 			StructuredElementFactory factory = StructuredElementFactory.getInstanceForStructure(structureName);
-			type = factory.getNodeType(createContext, getNodeType());
+			type = factory.getNodeType(getNodeType());
 			typeName = ElementSchema.getElementType(structureName, getNodeType());
 		}
 		grid.startCreation(typeName, type,

@@ -46,7 +46,6 @@ import com.top_logic.dob.meta.MORepository;
 import com.top_logic.element.boundsec.attribute.AttributeClassifierManager;
 import com.top_logic.element.boundsec.manager.ElementAccessHelper;
 import com.top_logic.element.config.annotation.FolderType;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.config.annotation.TLConstraint;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.config.annotation.TLValidityCheck;
@@ -1305,43 +1304,6 @@ public class AttributeOperations {
 	public static boolean isNumberAttribute(TLStructuredTypePart attribute) {
 		return isDataTypeAttribute(TypeSpec.LONG_TYPE, attribute)
 				|| isDataTypeAttribute(TypeSpec.DOUBLE_TYPE, attribute);
-	}
-
-	/**
-	 * The annotated {@link ScopeRef scope reference}.
-	 */
-	public static ScopeRef getScopeRef(TLType type) {
-		ScopeRef annotation = TLAnnotations.getAnnotation(type, ScopeRef.class);
-		if (annotation != null) {
-			return annotation;
-		}
-		return globalTypeRef(type.getName());
-	}
-
-	/**
-	 * The annotated scope reference.
-	 * 
-	 * @see ScopeRef
-	 */
-	public static ScopeRef getScopeRef(TLStructuredTypePart containment) {
-		ScopeRef annotation = TLAnnotations.getAnnotation(containment, ScopeRef.class);
-		if (annotation != null) {
-			return annotation;
-		}
-
-		return globalTypeRef(containment.getType().getName());
-	}
-
-	/**
-	 * Creates a {@link ScopeRef} that creates instances of the global type with the given name.
-	 *
-	 * @param createType
-	 *        The name of the type to create.
-	 */
-	public static ScopeRef globalTypeRef(String createType) {
-		ScopeRef result = TypedConfiguration.newConfigItem(ScopeRef.class);
-		result.setCreateType(createType);
-		return result;
 	}
 
 	/**

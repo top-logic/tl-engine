@@ -5,9 +5,6 @@
  */
 package test.com.top_logic.element.meta.form.overlay;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import junit.framework.Test;
 
 import test.com.top_logic.element.model.typed.AbstractTypedObjectTest;
@@ -28,10 +25,7 @@ import com.top_logic.layout.ResPrefix;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLNamed;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
-import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TypedObjectClasses;
-import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Test for the form buffers {@link ObjectEditing} and {@link ObjectCreation} of an
@@ -40,8 +34,6 @@ import com.top_logic.model.util.TLModelUtil;
  */
 @SuppressWarnings("javadoc")
 public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
-
-	private static final String LOCAL_TYPE = "LocalType";
 
 	private AttributeFormContext _form;
 
@@ -152,12 +144,11 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 	/**
 	 * The buffer of a persistent object of a type below <code>tl.element:StructuredElement</code>
 	 * implements {@link StructuredElement}: The name and {@link Wrapper#getValue(String)},
-	 * {@link Wrapper#setValue(String, Object)} access the buffer, the handle and the types are
-	 * those of the persistent object.
+	 * {@link Wrapper#setValue(String, Object)} access the buffer, the handle is the one of the
+	 * persistent object.
 	 */
 	public void testStructuredElementEditing() {
 		TLObject object = persistent("Node", "n1");
-		TLClass localType = localType(object);
 		TLFormObject overlay = _form.editObject(object);
 
 		assertTrue(overlay instanceof ObjectEditing);
@@ -177,15 +168,11 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		assertNull(object.tValueByName(Node.LABEL_ATTR));
 
 		assertSame(object.tHandle(), node.tHandle());
-		assertSame(localType, node.getType(LOCAL_TYPE));
-		assertEquals(list(((TLScope) object).getTypes()), list(node.getTypes()));
-		assertTrue(node.getTypes().contains(localType));
 	}
 
 	/**
 	 * The buffer of a new object of a type below <code>tl.element:StructuredElement</code> has
-	 * neither handle nor types before it is allocated; afterwards both are those of the allocated
-	 * object.
+	 * no handle before it is allocated; afterwards the handle of the allocated object.
 	 */
 	public void testStructuredElementCreation() {
 		TLFormObject overlay = create("Node");
@@ -204,15 +191,10 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		} catch (UnsupportedOperationException ex) {
 			// Expected.
 		}
-		assertTrue(node.getTypes().isEmpty());
-		assertNull(node.getType(LOCAL_TYPE));
 
 		TLObject created = allocate(overlay);
-		TLClass localType = localType(created);
 
 		assertSame(created.tHandle(), node.tHandle());
-		assertSame(localType, node.getType(LOCAL_TYPE));
-		assertEquals(list(((TLScope) created).getTypes()), list(node.getTypes()));
 	}
 
 	/**
@@ -251,23 +233,6 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		assertEquals(created.getCreated(), node.getCreated());
 		assertEquals(created.getCreator(), node.getCreator());
 		assertEquals(created.getModified(), node.getModified());
-	}
-
-	/**
-	 * Creates a type in the scope of the given persistent object.
-	 */
-	private TLClass localType(TLObject scope) {
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			TLClass result = TLModelUtil.addClass(module(MODULE), (TLScope) scope, LOCAL_TYPE);
-			tx.commit();
-			return result;
-		}
-	}
-
-	private static List<TLType> list(Iterable<TLType> types) {
-		List<TLType> result = new ArrayList<>();
-		types.forEach(result::add);
-		return result;
 	}
 
 	/**

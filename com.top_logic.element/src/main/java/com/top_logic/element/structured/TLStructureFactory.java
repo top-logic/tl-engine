@@ -40,15 +40,12 @@ public interface TLStructureFactory extends TLFactory {
 	}
 
 	/**
-	 * Looks up the {@link TLClass concrete type} for an object with the given element name in the
-	 * context of the given object.
+	 * Looks up the {@link TLClass concrete type} with the given name in {@link #getModule()}.
 	 * 
-	 * @param context
-	 *        The context in which the type lookup should be performed.
 	 * @param elementName
-	 *        The element name to resolve.
-	 * @return The concrete type of an object with the given element name.
+	 *        The name of the type to resolve.
+	 * @return The type with the given name.
 	 */
-	TLClass getNodeType(StructuredElement context, String elementName);
+	TLClass getNodeType(String elementName);
 
 }

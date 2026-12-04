@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import junit.framework.Test;
 
+import com.top_logic.element.meta.kbbased.PersistentTLScope;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
 import com.top_logic.knowledge.searching.FullTextBuBuffer;
@@ -42,7 +43,8 @@ import com.top_logic.model.impl.TypedObjectClasses;
  * <code>Node</code> below <code>tl.element:StructuredElement</code> has the Java interface
  * {@link Node} extending the framework interface {@link StructuredElement}, and
  * <code>ModelClass</code> is bound to the framework interface {@link TLClass} that a transient
- * object cannot implement.
+ * object cannot implement, and <code>ScopeHolder</code> is bound to the mixin
+ * {@link PersistentTLScope}.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -189,17 +191,16 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 	}
 
 	/**
-	 * A transient object without persistent counterpart defines no types.
+	 * A Java interface that opts into {@link PersistentTLScope} is implemented by the generated
+	 * class through its default methods.
 	 */
-	public void testScopeOfTransient() {
-		Node node = (Node) newTransient("Node");
+	public void testPersistentScopeMixin() {
+		TLClass scopeHolder = type(MODULE + ":ScopeHolder");
 
-		assertTrue(node.getTypes().isEmpty());
-		assertTrue(node.getClasses().isEmpty());
-		assertTrue(node.getAssociations().isEmpty());
-		assertTrue(node.getEnumerations().isEmpty());
-		assertTrue(node.getDatatypes().isEmpty());
-		assertNull(node.getType("x"));
+		Class<?> generated = TypedObjectClasses.classFor(TransientTLObjectImpl.class, scopeHolder);
+		assertTrue(PersistentTLScope.class.isAssignableFrom(generated));
+		assertTrue(newTransient("ScopeHolder") instanceof PersistentTLScope);
+		assertTrue(declaredMethods(generated).isEmpty());
 	}
 
 	/**
@@ -253,24 +254,12 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 				abstractMethods.add(signature(method));
 			}
 		}
-		assertEquals(new TreeSet<>(List.of(
-			"getClasses():Collection",
-			"getAssociations():Collection",
-			"getEnumerations():Collection",
-			"getDatatypes():Collection",
-			"getTypes():Collection",
-			"getType(String):TLType")), abstractMethods);
+		assertEquals(new TreeSet<>(), abstractMethods);
 
 		Class<?> generated = newTransient("Node").getClass();
 		assertEquals(new TreeSet<>(List.of(
 			"getValue(String)",
-			"setValue(String,Object)",
-			"getClasses()",
-			"getAssociations()",
-			"getEnumerations()",
-			"getDatatypes()",
-			"getTypes()",
-			"getType(String)")), declaredMethods(generated).keySet());
+			"setValue(String,Object)")), declaredMethods(generated).keySet());
 
 		Method getValue = Wrapper.class.getMethod("getValue", String.class);
 		Method setValue = Wrapper.class.getMethod("setValue", String.class, Object.class);

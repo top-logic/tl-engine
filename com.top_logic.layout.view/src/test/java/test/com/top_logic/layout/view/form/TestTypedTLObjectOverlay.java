@@ -5,9 +5,6 @@
  */
 package test.com.top_logic.layout.view.form;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import junit.framework.Test;
 
 import test.com.top_logic.layout.view.form.typed.TypedItem;
@@ -19,8 +16,6 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.gui.ThemeFactory;
-import com.top_logic.knowledge.service.I18NConstants;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -30,10 +25,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
-import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TypedObjectClasses;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
@@ -56,33 +48,12 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 
 	private static final String TYPED_NODE = TYPED_MODULE + ":TypedNode";
 
-	private static final String LOCAL_TYPE = "LocalType";
-
-	/**
-	 * Types created in the scope of a test object, deleted after the test.
-	 */
-	private final List<TLClass> _localTypes = new ArrayList<>();
-
 	/**
 	 * The tests are about the buffers, not about the access rights.
 	 */
 	@Override
 	protected boolean checksSecurity() {
 		return false;
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (!_localTypes.isEmpty()) {
-			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-				for (TLClass localType : _localTypes) {
-					localType.tDelete();
-				}
-				tx.commit();
-			}
-			_localTypes.clear();
-		}
-		super.tearDown();
 	}
 
 	/**
@@ -156,11 +127,10 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 	 * The buffer of a persistent object of a type below <code>tl.element:StructuredElement</code>
 	 * implements {@link StructuredElement}: The name, the typed accessors and
 	 * {@link StructuredElement#getValue(String)}, {@link StructuredElement#setValue(String, Object)}
-	 * access the buffer, the handle and the types are those of the persistent object.
+	 * access the buffer, the handle is the one of the persistent object.
 	 */
 	public void testStructuredElementBuffer() {
 		TLObject object = newObject(TYPED_NODE, "n1");
-		TLClass localType = localType(object);
 		TLObject buffer = new EditLevel().buffer(object);
 
 		assertTrue(buffer instanceof TLObjectOverlay);
@@ -179,14 +149,11 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 		assertNull(object.tValueByName(TypedNode.LABEL_ATTR));
 
 		assertSame(object.tHandle(), node.tHandle());
-		assertSame(localType, node.getType(LOCAL_TYPE));
-		assertEquals(list(((TLScope) object).getTypes()), list(node.getTypes()));
-		assertTrue(node.getTypes().contains(localType));
 	}
 
 	/**
-	 * The buffer of a new object of a type below <code>tl.element:StructuredElement</code> has
-	 * neither handle nor types.
+	 * The buffer of a new object of a type below <code>tl.element:StructuredElement</code> has no
+	 * handle.
 	 */
 	public void testStructuredElementNewObject() {
 		TLObjectOverlay buffer = new EditLevel().create(typedType(TYPED_NODE), null);
@@ -202,8 +169,6 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 		} catch (UnsupportedOperationException ex) {
 			// Expected.
 		}
-		assertTrue(node.getTypes().isEmpty());
-		assertNull(node.getType(LOCAL_TYPE));
 	}
 
 	/**
@@ -230,25 +195,6 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 
 	private static TLClass typedType(String qualifiedName) {
 		return (TLClass) TLModelUtil.findType(model(), qualifiedName);
-	}
-
-	/**
-	 * Creates a type in the scope of the given persistent object.
-	 */
-	private TLClass localType(TLObject scope) {
-		TLModule module = typedType(TYPED_NODE).getModule();
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			TLClass result = TLModelUtil.addClass(module, (TLScope) scope, LOCAL_TYPE);
-			tx.commit();
-			_localTypes.add(result);
-			return result;
-		}
-	}
-
-	private static List<TLType> list(Iterable<TLType> types) {
-		List<TLType> result = new ArrayList<>();
-		types.forEach(result::add);
-		return result;
 	}
 
 	/**

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Removes the definitions of types local to an object from the stored model baseline and the stored
+	type annotations: types nested in a class, the scope of a generalization, and the annotation
+	create-scope. Types in the scope of an object are created by the application, the model
+	configuration no longer declares them.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30513_remove_local_type_definitions"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30617_create_connection"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<processor class="com.top_logic.element.model.migration.XsltModelBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_30513_remove_local_type_definitions.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="annotations"
+			table="MetaElement"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_30513_remove_local_type_definitions.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="annotations"
+			table="MetaAttribute"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_30513_remove_local_type_definitions.transform.xslt"
+		/>
+	</processors>
+	<migration/>
+	<post-processors/>
+</migration>

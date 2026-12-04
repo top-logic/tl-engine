@@ -16,13 +16,10 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.NameValueBuffer;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.dob.ex.NoSuchAttributeException;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.core.CreateElementException;
 import com.top_logic.element.core.TLElementComparator;
 import com.top_logic.element.meta.AssociationStorage;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.MetaElementFactory;
-import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.meta.kbbased.MetaElementPreload;
 import com.top_logic.element.meta.kbbased.storage.LinkStorage;
 import com.top_logic.element.structured.StructuredElement;
@@ -36,17 +33,13 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
-import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.export.PreloadOperation;
 import com.top_logic.model.factory.TLFactory;
-import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Factory to create {@link StructuredElement} based on Wrappers.
@@ -175,7 +168,6 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 				child.setElementName(name);
 			}
 
-			setupLocalScope(child);
 			if (parentElement != null) {
 				AttributeOperations.addValue(parentElement, StructuredElement.CHILDREN_ATTR, child);
 			}
@@ -189,74 +181,10 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 		}
 	}
 
-	@Override
-	public TLObject createObject(TLClass type, TLObject context, ValueProvider initialValues, TLID id) {
-		TLObject result = super.createObject(type, context, initialValues, id);
-		if (result instanceof TLScope) {
-			setupLocalScope((TLScope) result);
-		}
-		return result;
-	}
-
-	private void setupLocalScope(TLScope child) {
-		MetaElementFactory factory = MetaElementFactory.getInstance();
-		factory.setupLocalScope(getModule(), child, child.tType().getName());
-	}
-
 	private void checkStructure(String moduleName) {
 		if (!moduleName.equals(getModuleName())) {
 			throw new IllegalArgumentException("Request for non-existent structure: " + moduleName);
 		}
-	}
-
-	/**
-	 * The scope reference to search the concrete type of new child of the given parent element with
-	 * the given type.
-	 */
-	public static ScopeRef getScopeRef(StructuredElement parent, String targetType) {
-		if (parent == null) {
-			return AttributeOperations.globalTypeRef(targetType);
-		}
-		return getScopeRef(parent.getStructureName(), parent.getElementType(), targetType);
-	}
-
-	/**
-	 * The scope to search the concrete target type for a new object of the given target type in the
-	 * context of an instance of the given class type.
-	 * 
-	 * @param moduleName
-	 *        The module of the given class type.
-	 * @param className
-	 *        The (local) class name of the parent object.
-	 * @param targetType
-	 *        The type of the new object to create.
-	 * 
-	 * @return The specification of the target type.
-	 */
-	public static ScopeRef getScopeRef(String moduleName, String className, String targetType) {
-		TLClass type = MetaElementUtil.getGlobalType(moduleName, className);
-		
-		for (TLStructuredTypePart containment : MetaElementUtil.getContainments(type)) {
-			TLClass containmentType = (TLClass) containment.getType();
-			if (!containmentType.getModule().getName().equals(moduleName)) {
-				continue;
-			}
-			/* When there is no "FooChild" type, the ScopeRef is directly on the type of the
-			 * attribute. */
-			if (containmentType.getName().equals(targetType)) {
-				return AttributeOperations.getScopeRef(containmentType);
-			}
-			/* When there is a "FooChild" type, the ScopeRef is on the subtypes of the attribute's
-			 * type. */
-			for (TLClass subtype : containmentType.getSpecializations()) {
-				if (subtype.getName().equals(targetType)) {
-					return AttributeOperations.getScopeRef(subtype);
-				}
-			}
-		}
-		throw new IllegalArgumentException("In '" + moduleName + TLModelUtil.QUALIFIED_NAME_SEPARATOR + className
-			+ "' there is no containment of type '" + targetType
-			+ "', allowed types are '" + MetaElementUtil.getContainmentNodeNames(type) + "'.");
 	}
 
     /**

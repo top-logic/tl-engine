@@ -6,23 +6,20 @@
 package com.top_logic.element.structured.wrap;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.element.meta.MetaElementHolder;
 import com.top_logic.element.meta.kbbased.AttributedObject;
 import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
-import com.top_logic.element.meta.kbbased.PersistentTLScope;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.db2.KnowledgeItemImpl;
 
 /**
- * Enhances {@link StructuredElementWrapper} with an implementation of {@link MetaElementHolder}
- * interfaces.
+ * Enhances {@link StructuredElementWrapper} with an implementation of {@link AttributedObject}.
  * 
  * @author <a href="mailto:kbu@top-logic.com">Karsten Buch</a>
  */
 public class AttributedStructuredElementWrapper extends
-		StructuredElementWrapper implements AttributedObject, PersistentTLScope {
+		StructuredElementWrapper implements AttributedObject {
 
     /** Type of the {@link KnowledgeObject} used */
     public static final String OBJECT_NAME = "StructuredElement";

@@ -902,8 +902,9 @@ A view embedded into a `<form>` - a `<dynamic-view>` or a `<view-ref>` among the
 shares the form: its `<field>`s edit the form's object, and `<store-form-state>` in its commands
 stores the form. A form whose fields depend on the type of its object, a creation form for a type
 chosen in the same dialog say, embeds them with `viewFields(type)`, a view with a `<fields>` grid
-holding a `<field>` for each attribute the type declares itself (`FieldElement.writeFields` writes
-the same fields into a view built as XML text):
+holding a `<field>` for each attribute of the type, the inherited ones included; an attribute the
+model hides (`<visibility value="hidden"/>`) gets no field, as it gets no column in a table
+(`FieldElement.writeFields` writes the same fields into a view built as XML text):
 
 ```xml
 <channels>

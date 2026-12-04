@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useSyncExternalStore, useCallback, useLayoutEffect, useRef, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import type { TLCellProps } from './types';
 import { getComponent } from './registry';
 import { wrapRoot } from './root-wrapper';
 import { installTouchDrag } from './touch-drag';

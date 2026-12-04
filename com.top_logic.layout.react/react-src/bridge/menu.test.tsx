@@ -332,14 +332,19 @@ describe('MenuItem description', () => {
   it('stands as a second line below the label', () => {
     act(() => root.render(<MenuItem id="described" label="Model" description="model-id" onSelect={() => {}} />));
 
-    const text = byId('described').querySelector('.tl-menu__text')!;
+    const item = byId('described');
+    const text = item.querySelector('.tl-menu__text')!;
+    const description = text.lastElementChild!;
     expect(text.innerHTML).toBe('<span class="tl-menu__label">Model</span>'
-      + '<span class="tl-menu__description tl-type-label">model-id</span>');
+      + `<span class="tl-menu__description tl-type-label" id="${description.id}" aria-hidden="true">model-id</span>`);
+    // The description describes the entry and is no part of its name.
+    expect(item.getAttribute('aria-describedby')).toBe(description.id);
   });
 
   it('is absent from an entry without one, whose label stands alone', () => {
     act(() => root.render(<MenuItem id="plain" label="Plain" onSelect={() => {}} />));
 
     expect(byId('plain').innerHTML).toBe('<span class="tl-menu__label">Plain</span>');
+    expect(byId('plain').hasAttribute('aria-describedby')).toBe(false);
   });
 });

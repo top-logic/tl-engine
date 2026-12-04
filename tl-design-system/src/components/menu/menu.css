@@ -88,8 +88,9 @@
 
 /* Ein Eintrag, der eine Seite weiter führt (U88): Beschriftung links, am Zeilenende der Wert leise und das Chevron.
    Fläche, Zeigen, Drücken und Fokus kommen vom Eintrag; der Modifier malt keine eigene. Wert und Chevron schrumpfen nicht,
-   die Beschriftung gibt nach (Ellipse). Das Chevron ist ein Icon mit tl-icon-sm in der Farbe des Griffs. */
-.tl-menu__item--nav .tl-menu__value {
+   die Beschriftung gibt nach (Ellipse). Das Chevron ist ein Icon mit tl-icon-sm in der Farbe des Griffs. Einen Wert am
+   Zeilenende trägt auch ein gewöhnlicher Eintrag (die Größe des Kontextfensters eines Modells) in derselben Gestalt. */
+.tl-menu__value {
   flex-shrink: 0;
   margin-inline-start: auto;
   color: var(--tl-text-secondary);
@@ -123,9 +124,11 @@
   white-space: nowrap;
 }
 
-/* Ein Eintrag mit Beschreibung (z. B. der technischen ID einer Wahl): Beschriftung und Beschreibung untereinander in
-   tl-menu__text, jede auf einer Zeile mit Ellipse. Die Zeile wächst über --tl-size-row hinaus und hält oben und unten
-   den Abstand einer Kopfzeile. Die Beschreibung ist leise. */
+/* Ein Eintrag mit Beschreibung (z. B. der technischen ID einer Wahl, der Zusammenfassung eines Agenten): Beschriftung und
+   Beschreibung untereinander in tl-menu__text. Die Zeile wächst über --tl-size-row hinaus und hält oben und unten den
+   Abstand einer Kopfzeile. Die Beschreibung ist leise und bricht um statt abzuschneiden: sie ist verfasster Text
+   beliebiger Länge, den eine Ellipse verstecken würde. Ihr Maß ist das eines Inhalts-Popovers, damit eine lange
+   Beschreibung das Menü nicht über die Breite des Viewports zieht; eine ID ohne Trennstelle bricht irgendwo. */
 .tl-menu__text {
   display: flex;
   flex: 1 1 auto;
@@ -135,9 +138,8 @@
 }
 
 .tl-menu__description {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-inline-size: var(--tl-size-popover-content-max);
+  overflow-wrap: anywhere;
   color: var(--tl-text-secondary);
 }
 

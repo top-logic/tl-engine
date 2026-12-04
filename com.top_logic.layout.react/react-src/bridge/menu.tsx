@@ -168,12 +168,15 @@ const DESCRIPTION_CLASS = 'tl-menu__description tl-type-label';
  * drawn after the label) that is on or off; it replaces `current`, which marks a choice among alternatives.
  * `leading` stands before the icon and label (the chevron of the way back); `labelClassName` goes on the label (the
  * title of the way back reads strong). `description` is a second line below the label (e.g. the technical ID of a
- * choice); label and description then stand in tl-menu__text, one above the other.
+ * choice, the summary of an agent); label and description then stand in tl-menu__text, one above the other. The
+ * description is the accessible description of the entry (`aria-describedby`), not part of its name: a screen reader
+ * says the label and the value after it, then the description.
  */
 export const MenuItem: React.FC<{ id?: string; icon?: string; label: string; description?: string; disabled?: boolean;
   current?: boolean | 'page'; checked?: boolean; danger?: boolean; className?: string; leading?: React.ReactNode;
   labelClassName?: string; trailing?: React.ReactNode; tooltip?: string; onSelect: () => void }> =
   ({ id, icon, label, description, disabled, current, checked, danger, className, leading, labelClassName, trailing, tooltip, onSelect }) => {
+    const descriptionId = useId();
     const labelElement = <span className={labelClassName ? 'tl-menu__label ' + labelClassName : 'tl-menu__label'}>{label}</span>;
     return (
     <button
@@ -183,6 +186,7 @@ export const MenuItem: React.FC<{ id?: string; icon?: string; label: string; des
       role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
       aria-checked={checked}
       aria-current={current === 'page' ? 'page' : current ? 'true' : undefined}
+      aria-describedby={description ? descriptionId : undefined}
       disabled={disabled}
       tabIndex={-1}
       onClick={onSelect}
@@ -191,7 +195,7 @@ export const MenuItem: React.FC<{ id?: string; icon?: string; label: string; des
       {leading}
       {icon && <ThemeIcon encoded={icon} className="tl-menu__icon tl-icon-sm" />}
       {description
-        ? <span className="tl-menu__text">{labelElement}<span className={DESCRIPTION_CLASS}>{description}</span></span>
+        ? <span className="tl-menu__text">{labelElement}<span className={DESCRIPTION_CLASS} id={descriptionId} aria-hidden="true">{description}</span></span>
         : labelElement}
       {checked !== undefined && <span className="tl-checkbox tl-checkbox--switch" aria-hidden="true" />}
       {trailing}

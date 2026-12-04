@@ -7,8 +7,8 @@
  *
  * `React` is the real one (a dev dependency), so a test may render a component with
  * `react-dom/server` and assert on what it produced. The keyboard scopes run on the bridge's own
- * dispatcher (its source in `com.top_logic.layout.react`), so a test in a live DOM presses a key and
- * sees which scope answers it. Everything else is the smallest stand-in that behaves: the control
+ * dispatcher and the menus are the bridge's own (their source in `com.top_logic.layout.react`), so a
+ * test in a live DOM presses a key and sees which scope answers it and where the focus goes. Everything else is the smallest stand-in that behaves: the control
  * state a test sets, a command sink it can read back, and a marker element in place of a mounted
  * child control - mounting one needs a module registry, an SSE subscription and a store of its own,
  * none of which exists outside a browser.
@@ -23,6 +23,81 @@ import {
   registerScope,
   type KeyboardScope,
 } from '../../../com.top_logic.layout.react/react-src/bridge/keyboard-dispatcher'
+
+/**
+ * The menus of the chat are the bridge's own (its source in `com.top_logic.layout.react`): a test in a live DOM opens
+ * one, presses its keys and sees where the focus goes, as on the page. Their module brings the bridge's runtime along,
+ * which listens on the window and the document as soon as it is loaded; a suite without a DOM (rendering to markup
+ * only) therefore never loads it, and its menus stay closed and draw nothing. The document-wide listeners of the menus are installed as
+ * the bridge installs them when the page loads.
+ */
+const bridgeMenus =
+  typeof document === 'undefined'
+    ? null
+    : await (async () => {
+        const [menu, trigger, icon, icons, parts, focusTrap, outsidePress] = await Promise.all([
+          import('../../../com.top_logic.layout.react/react-src/bridge/menu'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/popup-trigger'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/ThemeIcon'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/icons'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/parts'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/focus-trap'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/outside-press'),
+        ])
+        initKeyboardDispatcher()
+        focusTrap.initFocusTrap()
+        outsidePress.initOutsidePress()
+        // The line between the sections of a menu.
+        parts.registerPart('Divider', () => RealReact.createElement('hr', { className: 'tl-divider' }))
+        return { ...menu, ...trigger, ...icon, ...icons }
+      })()
+
+type MenuModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/menu')
+type TriggerModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/popup-trigger')
+type IconModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/ThemeIcon')
+
+/**
+ * A menu rendered to markup only: it is closed, as every menu is when a component is first drawn, and draws nothing.
+ * Asked to draw an open menu without a DOM, it says what the suite lacks.
+ */
+export const Menu: MenuModule['Menu'] = (props) => {
+  if (bridgeMenus !== null) return RealReact.createElement(bridgeMenus.Menu, props)
+  if (props.open) throw new Error('An open menu of the bridge needs a DOM (`@vitest-environment jsdom`).')
+  return null
+}
+export const MenuItem: MenuModule['MenuItem'] = (props) =>
+  bridgeMenus === null ? null : RealReact.createElement(bridgeMenus.MenuItem, props)
+export const MenuHeader: MenuModule['MenuHeader'] = (props) =>
+  bridgeMenus === null ? null : RealReact.createElement(bridgeMenus.MenuHeader, props)
+export const MenuSeparator: MenuModule['MenuSeparator'] = () =>
+  bridgeMenus === null ? null : RealReact.createElement(bridgeMenus.MenuSeparator)
+export const ThemeIcon: IconModule['ThemeIcon'] = (props) =>
+  bridgeMenus === null ? null : RealReact.createElement(bridgeMenus.ThemeIcon, props)
+
+/** The pages of a menu drawn to markup only: always the first level, as a menu opens. */
+const FIRST_LEVEL: ReturnType<MenuModule['useMenuPages']> = {
+  page: null,
+  openPage: () => {},
+  goBack: () => {},
+  rowId: (pageId) => pageId,
+  rowProps: (pageId) => ({ id: pageId, className: '', onSelect: () => {} }),
+  menuProps: { id: '', style: undefined, onKeyDown: () => {}, layoutKey: null },
+  level: (entries) => entries,
+}
+
+export const useMenuPages: MenuModule['useMenuPages'] = (options) =>
+  bridgeMenus === null ? FIRST_LEVEL : bridgeMenus.useMenuPages(options)
+
+export const usePopupTrigger: TriggerModule['usePopupTrigger'] = (open, setOpen, kind) =>
+  bridgeMenus === null
+    ? { onClick: () => setOpen(!open), expanded: open, haspopup: kind }
+    : bridgeMenus.usePopupTrigger(open, setOpen, kind)
+
+/** See `ICON_NEXT` of the real bridge. */
+export const ICON_NEXT = 'css:fa-solid fa-chevron-right'
+
+/** See `ICON_SEARCH` of the real bridge. */
+export const ICON_SEARCH = 'css:fa-solid fa-magnifying-glass'
 
 export const React = RealReact
 
@@ -346,7 +421,37 @@ function ButtonStub({
   })
 }
 
-/** See `usePart` of the real bridge; only the part `Button` is drawn in a test run. */
-export function usePart(_name: 'Button'): typeof ButtonStub {
-  return ButtonStub
+/** The part `TextInput` as a plain input passing on what the component gave the part. */
+function TextInputStub({
+  value,
+  type,
+  placeholder,
+  onChange,
+  onKeyDown,
+  ...attributes
+}: {
+  value: string
+  type?: string
+  icon?: string
+  placeholder?: string
+  onChange?: (value: string) => void
+  onKeyDown?: (event: RealReact.KeyboardEvent<HTMLInputElement>) => void
+  [attribute: string]: unknown
+}) {
+  const aria = Object.fromEntries(Object.entries(attributes).filter(([name]) => name.startsWith('aria-')))
+  return RealReact.createElement('input', {
+    ...aria,
+    type: type ?? 'text',
+    value,
+    placeholder,
+    onChange: (event: RealReact.ChangeEvent<HTMLInputElement>) => onChange?.(event.target.value),
+    onKeyDown,
+  })
+}
+
+/** See `usePart` of the real bridge; the parts `Button` and `TextInput` are drawn in a test run. */
+export function usePart(name: 'Button'): typeof ButtonStub
+export function usePart(name: 'TextInput'): typeof TextInputStub
+export function usePart(name: 'Button' | 'TextInput'): typeof ButtonStub | typeof TextInputStub {
+  return name === 'TextInput' ? TextInputStub : ButtonStub
 }

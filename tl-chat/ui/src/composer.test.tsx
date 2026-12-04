@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { EscapeToClose, KeyboardScopeProvider, React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { Composer } from './composer'
@@ -425,6 +425,82 @@ describe('a host placeholder on the composer', () => {
   })
 })
 
+/** A click, as the browser delivers it: the button pressed takes the focus first. */
+function click(element: Element) {
+  if (element instanceof HTMLElement) element.focus()
+  element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+}
+
+/** A key on the focused element, as the browser delivers it. */
+function pressKey(key: string) {
+  const target = document.activeElement ?? document.body
+  target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+}
+
+/** Types `text` into an input, as React learns of it. */
+function type(input: HTMLInputElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+  setter.call(input, text)
+  input.dispatchEvent(new window.Event('input', { bubbles: true }))
+}
+
+/** The trigger of a menu of the composer. */
+function trigger(selector: string): HTMLElement {
+  return mounted!.container.querySelector<HTMLElement>(selector)!
+}
+
+/** The menu that is open; it stands in the body, over the page. */
+function openedMenu(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="menu"]')
+}
+
+/** Opens the menu of the given trigger, the focus on the trigger as after a press. */
+async function openMenu(selector: string) {
+  click(trigger(selector))
+  await eventually(() => expect(openedMenu()).not.toBeNull())
+}
+
+/** The search field of the "+" menu. */
+function searchField(): HTMLInputElement {
+  return openedMenu()!.querySelector<HTMLInputElement>('input')!
+}
+
+/** The way back of the page shown. */
+function wayBack(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="menu"] .tl-menu__item--back')
+}
+
+/** The name a screen reader gives an element: its text without what is hidden from it. */
+function accessibleName(element: Element): string {
+  const copy = element.cloneNode(true) as Element
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove())
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/** The description of an element, the text of the elements its `aria-describedby` names. */
+function description(element: Element): string {
+  return (element.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+}
+
+/** The entry of the open menu whose label is `label`, if it shows one. */
+function menuEntry(label: string): HTMLElement | null {
+  return (
+    Array.from(openedMenu()?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []).find(
+      (item) => item.querySelector('.tl-menu__label')?.textContent === label,
+    ) ?? null
+  )
+}
+
+/** The entry of the open menu whose label is `label`, once the menu shows it. */
+async function entry(label: string): Promise<HTMLElement> {
+  await eventually(() => expect(menuEntry(label)).not.toBeNull())
+  return menuEntry(label)!
+}
+
 /**
  * What a row of the "+" menu tells the person reading it (#635).
  *
@@ -444,60 +520,33 @@ describe('a row of the "+" menu', () => {
     { name: 'invoices', label: 'Rechnungsprüfung', summary: SUMMARY },
   ]
 
-  function click(element: Element) {
-    element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  }
-
-  /** The text the ids of an `aria-labelledby` / `aria-describedby` point at, as a screen reader joins it. */
-  function referenced(row: Element, attribute: string): string {
-    return (row.getAttribute(attribute) ?? '')
-      .split(' ')
-      .filter(Boolean)
-      .map((id) => document.getElementById(id)?.textContent ?? '')
-      .join(' ')
-  }
-
-  function rows(): HTMLElement[] {
-    return Array.from(mounted!.container.querySelectorAll<HTMLElement>('.plus-popover .plus-row'))
-  }
-
-  async function openMenu() {
-    click(mounted!.container.querySelector('.plus-trigger')!)
-    await eventually(() => expect(rows().length).toBeGreaterThan(0))
-  }
-
-  /** The row named `name`, once the menu shows it. */
-  async function row(name: string): Promise<HTMLElement> {
-    await eventually(() => expect(rows().find((item) => referenced(item, 'aria-labelledby') === name)).toBeTruthy())
-    return rows().find((item) => referenced(item, 'aria-labelledby') === name)!
-  }
-
   it('describes an agent by its whole summary, however long it is', async () => {
     await mount({ agents, labels: bundle('de') })
-    await openMenu()
-    click(rows().find((item) => referenced(item, 'aria-labelledby').startsWith('Agent'))!)
+    await openMenu('.plus-trigger')
+    click(await entry('Agent'))
 
-    const invoices = await row('Rechnungsprüfung')
-    expect(referenced(invoices, 'aria-describedby')).toBe(SUMMARY)
+    const invoices = await entry('Rechnungsprüfung')
+    expect(accessibleName(invoices)).toBe('Rechnungsprüfung')
+    expect(description(invoices)).toBe(SUMMARY)
     expect(invoices.textContent).toContain(SUMMARY)
   })
 
   it('names a setting by its label and value and describes it by its hint', async () => {
     const de = bundle('de')
     await mount({ agents, labels: de, traceMode: 'summary' })
-    await openMenu()
+    await openMenu('.plus-trigger')
 
-    const trace = rows().find((row) => referenced(row, 'aria-labelledby').startsWith(de.traceLevel))!
-    expect(referenced(trace, 'aria-labelledby')).toBe(`${de.traceLevel} ${de.traceSummary}`)
-    expect(referenced(trace, 'aria-describedby')).toBe(de.traceHint)
+    const trace = await entry(de.traceLevel)
+    expect(accessibleName(trace)).toBe(`${de.traceLevel} ${de.traceSummary}`)
+    expect(description(trace)).toBe(de.traceHint)
   })
 
   it('gives a row without a hint no description', async () => {
     await mount({ agents })
-    await openMenu()
-    click(rows().find((item) => referenced(item, 'aria-labelledby').startsWith('Agent'))!)
+    await openMenu('.plus-trigger')
+    click(await entry('Agent'))
 
-    const albert = await row('Albert')
+    const albert = await entry('Albert')
     expect(albert.hasAttribute('aria-describedby')).toBe(false)
   })
 })
@@ -662,7 +711,7 @@ describe('the Enter that ends a composition', () => {
  * Escape in a menu of the composer, inside a surface that Escape closes itself - the panel of the
  * chat dock (#30668).
  *
- * The open menu is a keyboard scope above the panel's: Escape leaves a sub-pane for the menu's root,
+ * The open menu is a keyboard scope above the panel's: Escape leaves a page for the first level of the menu,
  * closes the menu from its root and hands the focus back to the button that opened it, and only the
  * Escape after that reaches the panel.
  */
@@ -679,82 +728,214 @@ describe('Escape in a menu of the composer', () => {
     closed = 0
   })
 
-  function click(element: Element) {
-    element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  }
-
-  /** Escape on the focused element, as the browser delivers it. */
-  function pressEscape() {
-    const target = document.activeElement ?? document.body
-    target.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-  }
-
-  function query<T extends Element = HTMLElement>(selector: string): T | null {
-    return mounted!.container.querySelector<T>(selector as never) as T | null
-  }
-
-  /** The row of the open menu whose label starts with `label`. */
-  function rowLabelled(popover: string, label: string): HTMLElement {
-    return Array.from(mounted!.container.querySelectorAll<HTMLElement>(`${popover} .plus-row`)).find((row) =>
-      (row.textContent ?? '').startsWith(label),
-    )!
-  }
-
   it('closes the "+" menu and leaves the surface around it open; the next Escape closes the surface', async () => {
     await mount({}, closeSurface)
-    click(query('.plus-trigger')!)
-    await eventually(() => expect(query('.plus-popover')).not.toBeNull())
+    await openMenu('.plus-trigger')
 
-    pressEscape()
-    await eventually(() => expect(query('.plus-popover')).toBeNull())
+    pressKey('Escape')
+    await eventually(() => expect(openedMenu()).toBeNull())
     expect(closed).toBe(0)
-    expect(document.activeElement).toBe(query('.plus-trigger'))
+    expect(document.activeElement).toBe(trigger('.plus-trigger'))
 
-    pressEscape()
+    pressKey('Escape')
     expect(closed).toBe(1)
   })
 
-  it('goes back from a sub-pane of the "+" menu to its root and keeps the menu open', async () => {
+  it('goes back from a page of the "+" menu to its first level and keeps the menu open', async () => {
     await mount({ agents: [{ name: 'assistant', label: 'Albert' }] }, closeSurface)
-    click(query('.plus-trigger')!)
-    await eventually(() => expect(query('.plus-popover')).not.toBeNull())
-    click(rowLabelled('.plus-popover', bundle('en').agent))
-    await eventually(() => expect(query('.plus-popover .plus-back')).not.toBeNull())
+    await openMenu('.plus-trigger')
+    click(await entry(bundle('en').agent))
+    await eventually(() => expect(wayBack()).not.toBeNull())
 
-    pressEscape()
-    await eventually(() => expect(query('.plus-popover .plus-back')).toBeNull())
-    expect(query('.plus-popover')).not.toBeNull()
+    pressKey('Escape')
+    await eventually(() => expect(wayBack()).toBeNull())
+    expect(openedMenu()).not.toBeNull()
     expect(closed).toBe(0)
 
-    pressEscape()
-    await eventually(() => expect(query('.plus-popover')).toBeNull())
+    pressKey('Escape')
+    await eventually(() => expect(openedMenu()).toBeNull())
     expect(closed).toBe(0)
   })
 
   it('closes the model menu and leaves the surface around it open; the next Escape closes the surface', async () => {
     await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
-    click(query('.model-trigger')!)
-    await eventually(() => expect(query('.model-popover')).not.toBeNull())
+    await openMenu('.model-trigger')
 
-    pressEscape()
-    await eventually(() => expect(query('.model-popover')).toBeNull())
+    pressKey('Escape')
+    await eventually(() => expect(openedMenu()).toBeNull())
     expect(closed).toBe(0)
-    expect(document.activeElement).toBe(query('.model-trigger'))
+    expect(document.activeElement).toBe(trigger('.model-trigger'))
 
-    pressEscape()
+    pressKey('Escape')
     expect(closed).toBe(1)
   })
 
-  it('goes back from a sub-pane of the model menu to its root and keeps the menu open', async () => {
+  it('goes back from a page of the model menu to its first level and keeps the menu open', async () => {
     await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
-    click(query('.model-trigger')!)
-    await eventually(() => expect(query('.model-popover')).not.toBeNull())
-    click(rowLabelled('.model-popover', bundle('en').model))
-    await eventually(() => expect(query('.model-popover .plus-back')).not.toBeNull())
+    await openMenu('.model-trigger')
+    click(await entry(bundle('en').model))
+    await eventually(() => expect(wayBack()).not.toBeNull())
 
-    pressEscape()
-    await eventually(() => expect(query('.model-popover .plus-back')).toBeNull())
-    expect(query('.model-popover')).not.toBeNull()
+    pressKey('Escape')
+    await eventually(() => expect(wayBack()).toBeNull())
+    expect(openedMenu()).not.toBeNull()
     expect(closed).toBe(0)
+  })
+})
+
+/**
+ * The focus in the menus of the composer (#30674).
+ *
+ * The "+" menu and the model menu are the menus of the UI: the focus goes into a menu when it opens, into a page when
+ * it opens, back to the row of a page when going back from it, and back to the trigger when the menu closes - never
+ * to the document, from where the next Tab would start at the top of the page.
+ */
+describe('the focus in a menu of the composer', () => {
+  const en = bundle('en')
+
+  // jsdom lays nothing out; a menu only moves the focus to entries that are rendered.
+  let originalGetClientRects: typeof Element.prototype.getClientRects
+  beforeAll(() => {
+    originalGetClientRects = Element.prototype.getClientRects
+    Element.prototype.getClientRects = function () {
+      return [{}] as unknown as DOMRectList
+    }
+  })
+  afterAll(() => {
+    Element.prototype.getClientRects = originalGetClientRects
+  })
+  const models = [
+    { id: 'claude-sonnet-4-6', provider: 'anthropic', contextWindow: 200_000 },
+    { id: 'claude-opus-5', provider: 'anthropic' },
+  ]
+  const agents = [
+    { name: 'assistant', label: 'Albert' },
+    { name: 'invoices', label: 'Rechnungsprüfung' },
+  ]
+
+  it('is in the search field when the "+" menu opens', async () => {
+    await mount({ agents })
+    await openMenu('.plus-trigger')
+    expect(document.activeElement).toBe(searchField())
+  })
+
+  it('goes to the first entry with ArrowDown from the search field, and on with ArrowDown', async () => {
+    await mount({ agents, attachmentsEnabled: true })
+    await openMenu('.plus-trigger')
+
+    pressKey('ArrowDown')
+    expect(document.activeElement).toBe(await entry(en.uploadFile))
+    pressKey('ArrowDown')
+    expect(document.activeElement).toBe(await entry(en.agent))
+  })
+
+  it('is on the entry in force when a page opens by a click', async () => {
+    await mount({ models, model: 'claude-opus-5' })
+    await openMenu('.plus-trigger')
+    click(await entry(en.model))
+
+    await eventually(() => expect(document.activeElement).toBe(menuEntry('Claude Opus 5')))
+    expect(menuEntry('Claude Opus 5')!.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('is on the entry in force when a page opens with ArrowRight', async () => {
+    await mount({ agents, agent: 'invoices' })
+    await openMenu('.plus-trigger')
+    const row = await entry(en.agent)
+    row.focus()
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(document.activeElement).toBe(menuEntry('Rechnungsprüfung')))
+  })
+
+  it('is on the row of the page when going back by the way back, by ArrowLeft and by Escape', async () => {
+    await mount({ agents })
+    await openMenu('.plus-trigger')
+    const row = () => menuEntry(en.agent)
+
+    click(row()!)
+    await eventually(() => expect(wayBack()).not.toBeNull())
+    click(wayBack()!)
+    await eventually(() => expect(document.activeElement).toBe(row()))
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(wayBack()).not.toBeNull())
+    pressKey('ArrowLeft')
+    await eventually(() => expect(document.activeElement).toBe(row()))
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(wayBack()).not.toBeNull())
+    pressKey('Escape')
+    await eventually(() => expect(document.activeElement).toBe(row()))
+    expect(openedMenu()).not.toBeNull()
+  })
+
+  it('goes back to the trigger when a model is chosen in the "+" menu', async () => {
+    const chosen: string[] = []
+    await mount({ models, model: 'claude-opus-5', onModel: (id: string) => chosen.push(id) })
+    await openMenu('.plus-trigger')
+    click(await entry(en.model))
+    click(await entry('Claude Sonnet 4.6'))
+
+    await eventually(() => expect(openedMenu()).toBeNull())
+    expect(chosen).toEqual(['claude-sonnet-4-6'])
+    expect(document.activeElement).toBe(trigger('.plus-trigger'))
+  })
+
+  it('is on the first entry of the model menu when it opens, on the model in force on its page, on the trigger after a choice', async () => {
+    const chosen: string[] = []
+    await mount({ models, model: 'claude-opus-5', onModel: (id: string) => chosen.push(id) })
+    await openMenu('.model-trigger')
+    expect(document.activeElement).toBe(await entry(en.model))
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(document.activeElement).toBe(menuEntry('Claude Opus 5')))
+    pressKey('ArrowUp')
+    expect(document.activeElement).toBe(menuEntry('Claude Sonnet 4.6'))
+    click(document.activeElement!)
+
+    await eventually(() => expect(openedMenu()).toBeNull())
+    expect(chosen).toEqual(['claude-sonnet-4-6'])
+    expect(document.activeElement).toBe(trigger('.model-trigger'))
+  })
+
+  it('stays in the search field while a term is typed, which lists the hits', async () => {
+    await mount({ models, model: 'claude-opus-5' })
+    await openMenu('.plus-trigger')
+    type(searchField(), 'opus')
+
+    await eventually(() => expect(menuEntry('Claude Opus 5')).not.toBeNull())
+    expect(document.activeElement).toBe(searchField())
+    expect(menuEntry('Claude Sonnet 4.6')).toBeNull()
+
+    pressKey('ArrowDown')
+    expect(document.activeElement).toBe(menuEntry('Claude Opus 5'))
+  })
+
+  it('leaves Home and End to the search field', async () => {
+    await mount({ agents })
+    await openMenu('.plus-trigger')
+
+    pressKey('End')
+    expect(document.activeElement).toBe(searchField())
+  })
+
+  it('marks the alternatives as menu entries and the MCP servers as switches', async () => {
+    await mount({
+      mcp: true,
+      mcpServers: [
+        { name: 'files', status: 'connected' },
+        { name: 'web', status: 'disconnected' },
+      ],
+      selectedMcp: ['files'],
+    })
+    await openMenu('.plus-trigger')
+    expect((await entry(en.mcpServers)).getAttribute('role')).toBe('menuitem')
+    click(await entry(en.mcpServers))
+
+    const files = await entry('files')
+    expect(files.getAttribute('role')).toBe('menuitemcheckbox')
+    expect(files.getAttribute('aria-checked')).toBe('true')
+    expect(menuEntry('web')!.getAttribute('aria-checked')).toBe('false')
   })
 })

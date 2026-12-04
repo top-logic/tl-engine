@@ -12,7 +12,6 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,21 +19,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.NamingStrategy;
-import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.dynamic.loading.MultipleParentClassLoader;
 import net.bytebuddy.dynamic.scaffold.subclass.ConstructorStrategy;
-import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.implementation.MethodCall;
 
-import com.top_logic.basic.annotation.FrameworkInternal;
-import com.top_logic.knowledge.wrap.ValueProvider;
-import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.binding.DynamicBinding;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -65,25 +56,14 @@ import com.top_logic.model.util.TLModelUtil;
  * </p>
  *
  * <p>
- * A generated interface may extend framework interfaces (e.g. {@link Wrapper}) whose methods do not
- * work on an object without persistent storage. The generated class implements these methods by
- * fixed rules:
- * </p>
- * <ul>
- * <li>{@link Wrapper#getValue(String)} and {@link Wrapper#setValue(String, Object)} read and write
- * the value of the object itself through {@link TLObject#tValueByName(String)} and
- * {@link TLObject#tUpdateByName(String, Object)}, see {@link Methods}.</li>
- * </ul>
- *
- * <p>
  * The life-cycle methods (e.g. {@link TLObject#tCreator()}, {@link TLObject#tCreationDate()})
- * need no rule: a base class derived from {@link TransientObject} answers them from its persistent
+ * are answered by a base class derived from {@link TransientObject} from its persistent
  * counterpart.
  * </p>
  *
  * <p>
- * A generated interface with an abstract method that neither the base class, nor a default method,
- * nor one of these rules implements is not added to the generated class.
+ * A generated interface with an abstract method that neither the base class nor a default method
+ * implements is not added to the generated class.
  * </p>
  *
  * <p>
@@ -98,16 +78,6 @@ public final class TypedObjectClasses {
 	 * Suffix of the names of the generated classes.
 	 */
 	private static final String CLASS_NAME_SUFFIX = "Typed";
-
-	/**
-	 * Implementations of the generated classes for methods of framework interfaces, indexed by the
-	 * signature of the implemented method.
-	 *
-	 * <p>
-	 * An implementation is created for the base class of the generated class.
-	 * </p>
-	 */
-	private static final Map<Signature, Function<Class<?>, Implementation>> RULES = createRules();
 
 	/**
 	 * Generated classes by base class and implemented interfaces.
@@ -126,21 +96,6 @@ public final class TypedObjectClasses {
 
 	private TypedObjectClasses() {
 		// Utility class.
-	}
-
-	private static Map<Signature, Function<Class<?>, Implementation>> createRules() {
-		Map<Signature, Function<Class<?>, Implementation>> result = new HashMap<>();
-		for (Method staticMethod : Methods.class.getDeclaredMethods()) {
-			int modifiers = staticMethod.getModifiers();
-			if (!Modifier.isPublic(modifiers) || !Modifier.isStatic(modifiers)) {
-				continue;
-			}
-			Class<?>[] parameterTypes = staticMethod.getParameterTypes();
-			Signature signature = new Signature(staticMethod.getName(),
-				List.of(parameterTypes).subList(1, parameterTypes.length), staticMethod.getReturnType());
-			result.put(signature, base -> MethodCall.invoke(staticMethod).withThis().withAllArguments());
-		}
-		return result;
 	}
 
 	/**
@@ -248,8 +203,8 @@ public final class TypedObjectClasses {
 	}
 
 	/**
-	 * Whether every abstract method of the given interface is implemented by the given base class,
-	 * by a default method of the interface, or by a rule of the generated class.
+	 * Whether every abstract method of the given interface is implemented by the given base class or
+	 * by a default method of the interface.
 	 */
 	private static boolean implementable(Class<?> base, Class<?> intf) {
 		Set<Signature> concrete = new HashSet<>();
@@ -260,7 +215,7 @@ public final class TypedObjectClasses {
 				continue;
 			}
 			Signature signature = Signature.of(method);
-			if (!concrete.contains(signature) && !RULES.containsKey(signature)) {
+			if (!concrete.contains(signature)) {
 				return false;
 			}
 		}
@@ -330,46 +285,13 @@ public final class TypedObjectClasses {
 			.appendMostSpecific(interfaces)
 			.build();
 
-		DynamicType.Builder<?> builder = new ByteBuddy()
+		return new ByteBuddy()
 			.with(new NamingStrategy.SuffixingRandom(CLASS_NAME_SUFFIX))
 			.subclass(base, ConstructorStrategy.Default.IMITATE_SUPER_CLASS_OPENING)
-			.implement(interfaces);
-		for (Signature signature : rulesFor(base, interfaces)) {
-			// Defined explicitly with the signature of the interface method: Matching the inherited
-			// method would find the method of the base class for a method with a narrowed return
-			// type.
-			builder = builder
-				.defineMethod(signature.name(), signature.returnType(), Visibility.PUBLIC)
-				.withParameters(signature.parameterTypes())
-				.intercept(RULES.get(signature).apply(base));
-		}
-		return builder
+			.implement(interfaces)
 			.make()
 			.load(parent, ClassLoadingStrategy.Default.WRAPPER)
 			.getLoaded();
-	}
-
-	/**
-	 * The signatures of the {@link #RULES} that the generated class implements: methods of the
-	 * given interfaces that no class of the base class hierarchy implements.
-	 */
-	private static List<Signature> rulesFor(Class<?> base, List<Class<?>> interfaces) {
-		Set<Signature> implementedByClass = new HashSet<>();
-		for (Method method : base.getMethods()) {
-			if (!method.getDeclaringClass().isInterface() && !Modifier.isAbstract(method.getModifiers())) {
-				implementedByClass.add(Signature.of(method));
-			}
-		}
-		Set<Signature> result = new LinkedHashSet<>();
-		for (Class<?> intf : interfaces) {
-			for (Method method : intf.getMethods()) {
-				Signature signature = Signature.of(method);
-				if (RULES.containsKey(signature) && !implementedByClass.contains(signature)) {
-					result.add(signature);
-				}
-			}
-		}
-		return new ArrayList<>(result);
 	}
 
 	/**
@@ -398,44 +320,6 @@ public final class TypedObjectClasses {
 
 		static Signature of(Method method) {
 			return new Signature(method.getName(), List.of(method.getParameterTypes()), method.getReturnType());
-		}
-
-	}
-
-	/**
-	 * Implementations of framework interface methods in classes generated by
-	 * {@link TypedObjectClasses}.
-	 *
-	 * <p>
-	 * Each method implements the interface method of the same name. Its first parameter is the
-	 * object the interface method is called on, followed by the parameters of the interface method.
-	 * </p>
-	 */
-	@FrameworkInternal
-	public static final class Methods {
-
-		private Methods() {
-			// Static methods only.
-		}
-
-		/**
-		 * Implementation of {@link ValueProvider#getValue(String)} reading the value of the object
-		 * itself.
-		 *
-		 * @see TLObject#tValueByName(String)
-		 */
-		public static Object getValue(TLObject self, String attributeName) {
-			return self.tValueByName(attributeName);
-		}
-
-		/**
-		 * Implementation of {@link ValueProvider#setValue(String, Object)} writing the value of the
-		 * object itself.
-		 *
-		 * @see TLObject#tUpdateByName(String, Object)
-		 */
-		public static void setValue(TLObject self, String attributeName, Object value) {
-			self.tUpdateByName(attributeName, value);
 		}
 
 	}

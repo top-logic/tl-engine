@@ -127,7 +127,7 @@ public class DocumentVersion extends AbstractBoundWrapper {
      * the revision number of this {@link DocumentVersion}
      */
     public int getRevision(){
-        return getInteger(REVISION).intValue();
+        return tGetDataInt(REVISION);
     }
 
 	/**

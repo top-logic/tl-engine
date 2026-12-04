@@ -74,9 +74,9 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		{
 			Transaction tx = begin();
 			b1 = BObj.newBObj(kb(), "b1");
-			b1.setValue("flexValue", "a1");
+			b1.tSetData("flexValue", "a1");
 			c1 = CObj.newCObj(kb(), "c1");
-			c1.setValue("flexValue", "a2");
+			c1.tSetData("flexValue", "a2");
 			commit(tx);
 		}
 
@@ -104,9 +104,9 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		{
 			Transaction tx = begin();
 			b1 = BObj.newBObj(kb(), "b1");
-			b1.setValue("flexValue", "a1");
+			b1.tSetData("flexValue", "a1");
 			b2 = BObj.newBObj(kb(), "b2");
-			b2.setValue("flexValue", "a2");
+			b2.tSetData("flexValue", "a2");
 			commit(tx);
 		}
 
@@ -144,7 +144,7 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 			b1 = BObj.newBObj(kb(), "referenceObject");
 			for (int i = 0; i < numberObjects; i++) {
 				BObj b = BObj.newBObj(kb(), "b1");
-				b.setValue("flexValue", String.valueOf(i));
+				b.tSetData("flexValue", String.valueOf(i));
 				bs.add(b);
 			}
 			commit(tx);
@@ -276,13 +276,13 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		
 		{
 			Transaction tx = begin();
-			b1.setValue(attributeName, value);
+			b1.tSetData(attributeName, value);
 			commit(tx, (supplementary ? "Surrogate" : (bmp ? "Base multilingual plant" : (latin ? "Latin" : "ASCII"))) + " character storage test", expectFailure);
 		}
 		
 		if (! expectFailure) {
 			refetchNode2();
-			assertEquals(value, b1Node2.getValue(attributeName));
+			assertEquals(value, b1Node2.tGetData(attributeName));
 		}
 	}
 	

@@ -147,7 +147,7 @@ public abstract class AbstractMatrixChartProducer implements ExtendedChartProduc
     /** 
      * Return the requested axis value from the given object.
      * 
-     * This implementation will try to use the {@link Wrapper#getValue(String)} method from the given object.
+     * This implementation will try to use the {@link Wrapper#tValueByName(String)} method from the given object.
      * 
      * @param    anObject    The object to get the value from, must not be <code>null</code>.
      * @param    aString     The requested axis name (took from {@link #getMetaAttribute4XAxis()} and {@link #getMetaAttribute4YAxis()}). 
@@ -156,7 +156,7 @@ public abstract class AbstractMatrixChartProducer implements ExtendedChartProduc
     @SuppressWarnings("unchecked")
     protected FastListElement getFastListElement(Object anObject, String aString) {
         if (anObject instanceof Wrapper) { 
-            return (FastListElement)CollectionUtil.getSingleValueFromCollection((Collection) ((Wrapper) anObject).getValue(aString));
+            return (FastListElement)CollectionUtil.getSingleValueFromCollection((Collection) ((Wrapper) anObject).tValueByName(aString));
         }
         else {
             return null;

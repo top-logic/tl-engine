@@ -144,7 +144,7 @@ public class ReportingCommandSupport implements ReportConstants{
 			publish(theSelectedReport, theCtx);
 			try {
     			String theString = ReportWriter.writeReportConfig(theCCComp.getReportConfiguration());
-    			theSelectedReport.setValue(StoredReport.ATTRIBUTE_REPORT, theString);
+    			theSelectedReport.tSetData(StoredReport.ATTRIBUTE_REPORT, theString);
     			theSelectedReport.setBOType(theRSQComp.getObjectType());
     			PersistencyLayer.getKnowledgeBase().commit();
     			theRSQComp.getFormContext().getField(REPORT_SELECTION_FIELD).setDisabled(false);

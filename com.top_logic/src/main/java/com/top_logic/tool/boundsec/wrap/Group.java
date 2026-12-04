@@ -303,7 +303,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 	 */
     @Override
 	public void setName(String aName) {
-        this.setValue(NAME_ATTRIBUTE, aName);
+        this.tSetData(NAME_ATTRIBUTE, aName);
     }
 
     /**

@@ -115,8 +115,7 @@ public abstract class PDFUploadBatch extends BatchImpl {
      */
     protected void ocrDocument(Document aDocument) throws Exception {
 
-        String language = (String) aDocument
-                .getValue(DCMetaData.LANGUAGE);
+        String language = (String) aDocument.tValueByName(DCMetaData.LANGUAGE);
 
         File tmpIn  = null;
         File tmpOut = null;

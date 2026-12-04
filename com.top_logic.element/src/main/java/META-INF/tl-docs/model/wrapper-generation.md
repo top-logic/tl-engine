@@ -1,5 +1,5 @@
 ---
-description: Read before generating or regenerating the Java binding of model types (goal generate-java of tl-maven-plugin, WrapperGenerator) - the generated interface, the Base interface and Impl class, the module factory, the annotations package-binding and implementation-binding - or when the generated code does not compile because an access method clashes with an inherited method (getClass), which the annotation <java-name> (JavaName) resolves - or when using the generated interface on a form buffer or transient object (TLObjectOverlay, ObjectEditing, ObjectCreation, TransientObjectFactory, TypedObjectClasses), e.g. what tHandle and getValue/setValue return there.
+description: Read before generating or regenerating the Java binding of model types (goal generate-java of tl-maven-plugin, WrapperGenerator) - the generated interface, the Base interface and Impl class, the module factory, the annotations package-binding and implementation-binding - or when the generated code does not compile because an access method clashes with an inherited method (getClass), which the annotation <java-name> (JavaName) resolves - or when using the generated interface on a form buffer or transient object (TLObjectOverlay, ObjectEditing, ObjectCreation, TransientObjectFactory, TypedObjectClasses), e.g. what tHandle and the life-cycle methods return there.
 order: 40
 ---
 
@@ -154,22 +154,23 @@ exactly one object per buffer: the buffer is still an instance of its base class
 itself on receives the typed object. The classes are created at runtime by `TypedObjectClasses` as
 subclasses of the buffer classes and cached per base class and set of interfaces.
 
-The generated interface of a type below `tl.element:StructuredElement` extends `StructuredElement`
-and thereby `Wrapper`. On a buffer or transient object their methods behave as
+The generated interface of a type below `tl.element:StructuredElement` extends `StructuredElement`,
+which combines `TLObject`, `TLNamed` and the persistence life cycle (`Wrapper`). Attribute values
+are read and written through the `TLObject` API (`tValueByName`, `tUpdateByName`) and the generated
+accessors. On a buffer or transient object the methods of `TLObject` and `TLNamed` behave as
 follows:
 
 | Method | Result |
 |--------|--------|
 | `tHandle()` | The handle of the persistent counterpart (the edited object, or the object created from an `ObjectCreation`); an `UnsupportedOperationException` for an object without one, as for every transient `TLObject`. |
-| `getValue(String)`, `setValue(String, Object)` | Read and write the value of the buffer, like `tValueByName` and `tUpdateByName`. |
 | `tCreator()`, `tCreationDate()`, `tLastModifier()`, `tLastModificationDate()`, `tLastModificationTime()` | The creation and last modification of the persistent counterpart; `null` (`0` for a time stamp) for a new object, which has not been stored yet. A derived attribute computed from them (e.g. `<method-call method="com.top_logic.model.TLObject#tCreator()"/>`) is empty in a create form. |
 | `getName()` | Read the buffered name. |
 
 A transient object answers the single-valued backwards reference `parent` with the object that
 refers to it in its `children`, so `getParent()` works on a draft below a transient container.
 
-A generated interface with an abstract method that neither the buffer class, nor a default method,
-nor one of the rules above implements is not added; the buffer then lacks only this interface and
+A generated interface with an abstract method that neither the buffer class nor a default method
+implements is not added; the buffer then lacks only this interface and
 keeps the others of its type. This applies to the framework interfaces of the `tl.model` types
 (`TLClass`, `TLModule`, ...), and to a hand-written interface extending one with abstract methods
 of its own: the demo interface `A` extends `WebFolderAware` and `MailFolderAware`, so a buffer of

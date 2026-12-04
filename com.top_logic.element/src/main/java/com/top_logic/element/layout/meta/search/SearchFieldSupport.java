@@ -576,7 +576,7 @@ public class SearchFieldSupport {
 
                 if (theNewValue != null) {
                     boolean theCompMode = theComponent.isExtendedSearch();
-                    Boolean isExtended  = (Boolean) ((StoredQuery) theNewValue).getValue(QueryUtils.IS_EXTENDED);
+                    Boolean isExtended  = (Boolean) ((StoredQuery) theNewValue).tValueByName(QueryUtils.IS_EXTENDED);
 
                     if (theCompMode != Utils.isTrue(isExtended)) {
                         theComponent.getSwitchSearchScopeCommand().switchSearchScope(theComponent);

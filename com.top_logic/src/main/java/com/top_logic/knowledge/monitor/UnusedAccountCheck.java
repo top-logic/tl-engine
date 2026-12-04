@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.util.Utils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -127,13 +128,13 @@ public class UnusedAccountCheck extends AbstractConfiguredInstance<UnusedAccount
 				continue; // ignore never created user
 
 			int dayDiff = DateUtil.dayDiff(lastLogin, now, DateUtil.EXCLUDE_FIRST_DATE);
-			boolean notified = person.getBooleanValue(Person.ATTR_UNUSED_NOTIFIED);
+			boolean notified = Utils.isTrue((Boolean) person.tValueByName(Person.ATTR_UNUSED_NOTIFIED));
 			boolean notifyEnabled = notifyDayCount > 0, deleteEnabled = deleteDayCount > 0;
 
 			if (notifyEnabled && dayDiff <= notifyDayCount) {
 				if (notified) {
 					if (!checkOnly) {
-						person.setBoolean(Person.ATTR_UNUSED_NOTIFIED, false);
+						person.tSetData(Person.ATTR_UNUSED_NOTIFIED, Boolean.FALSE);
 					}
 					resetCount++;
 				}
@@ -141,7 +142,7 @@ public class UnusedAccountCheck extends AbstractConfiguredInstance<UnusedAccount
 				if (notifyEnabled && !notified) {
 					if (!checkOnly) {
 						notifyUnused(person, dayDiff);
-						person.setBoolean(Person.ATTR_UNUSED_NOTIFIED, true);
+						person.tSetData(Person.ATTR_UNUSED_NOTIFIED, Boolean.TRUE);
 					}
 					notifiedCount++;
 				}

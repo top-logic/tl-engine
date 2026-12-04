@@ -107,7 +107,7 @@
 										sum++;
 										if (commit) {
 											theDAP.delete(false);
-											theFolder.setValue(KOAttributes.PHYSICAL_RESOURCE, null);
+											theFolder.tSetData(KOAttributes.PHYSICAL_RESOURCE, null);
 											if(sum % 100 == 0) {
 												Thread.sleep(10);
 												try {

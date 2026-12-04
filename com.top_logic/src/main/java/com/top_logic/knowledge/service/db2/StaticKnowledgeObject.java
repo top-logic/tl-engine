@@ -25,7 +25,6 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -177,16 +176,6 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public Object getValue(String attributeName) {
-		return getKOValue(attributeName);
-	}
-
-	@Override
-	public void setValue(String attributeName, Object aValue) {
-		setKOValue(attributeName, aValue);
-	}
-
-	@Override
 	public Object tValue(TLStructuredTypePart part) {
 		return tGetData(part.getName());
 	}
@@ -207,17 +196,6 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 			Logger.error("Access to unknown attribute '" + attributeName + "' in '" + this + "'.", ex,
 				AbstractWrapper.class);
 			return null;
-		}
-	}
-
-	private boolean setKOValue(String attributeName, Object newValue) {
-		if (!tValid()) {
-			throw new WrapperRuntimeException("Access to invalid object.");
-		}
-
-		{
-			setAttributeValue(attributeName, newValue);
-			return true;
 		}
 	}
 

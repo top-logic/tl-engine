@@ -404,7 +404,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	private void createDAP() {
 		WebFolderFactory webFolderFactory = WebFolderFactory.getInstance();
 		if (webFolderFactory.getCreateMode() == CreatePhysicalResource.DEFERRED) {
-			this.setString(KOAttributes.PHYSICAL_RESOURCE, webFolderFactory.createUniqueFolderDSN());
+			this.tSetData(KOAttributes.PHYSICAL_RESOURCE, webFolderFactory.createUniqueFolderDSN());
 		}
 	}
 
@@ -537,7 +537,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * @return the foldertype
 	 */
 	public String getFolderType() {
-		return (String) this.getValue(FOLDER_TYPE);
+		return tGetDataString(FOLDER_TYPE);
 	}
 
 	private Iterator<KnowledgeAssociation> getLinksTo(TLObject child) {

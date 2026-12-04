@@ -38,7 +38,6 @@ import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.objects.LifecycleAttributes;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -580,36 +579,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return false;
     }
     
-    /**
-     * @see com.top_logic.knowledge.wrap.Wrapper#getValue(java.lang.String)
-     */
-    @Override
-	public Object getValue(String aKey) {
-        if ("changed".equals(aKey)) {
-            try {
-				return tGetDataLong(LifecycleAttributes.MODIFIED);
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else if ("size".equals(aKey)) {
-            try {
-				return (this.getSize());
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else {
-            return (super.getValue(aKey));
-        }
-    }
-
     /**
 	 * Create a new Document with the specified name, physical resource, and size 0.
 	 * 

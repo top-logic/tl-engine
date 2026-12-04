@@ -180,7 +180,7 @@ public class WrapperImportParser {
             StringBuilder theBuilder = null;
 
             for (String theKey : this.ids) {
-                Object theValue = aContact.getValue(theKey);
+                Object theValue = aContact.tValueByName(theKey);
 
                 if (theBuilder == null) {
                     theBuilder = new StringBuilder(theValue.toString());

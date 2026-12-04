@@ -197,14 +197,14 @@ public class FlexReport extends AttributedWrapper {
         if (StringServices.isEmpty(aType)) {
             throw new IllegalArgumentException("Given business object type is null");
         }
-        this.setValue(FlexReport.ATTRIBUTE_BO_TYPE, aType);
+        this.tSetData(FlexReport.ATTRIBUTE_BO_TYPE, aType);
     }
     
     /**
 	 * The names of the types this report is about, empty if not set.
 	 */
 	public String getBOType() {
-    	Object theVal = this.getValue(FlexReport.ATTRIBUTE_BO_TYPE);
+    	Object theVal = this.tGetData(FlexReport.ATTRIBUTE_BO_TYPE);
     	if(theVal instanceof String) {
     		return (String) theVal;
     	}
@@ -215,7 +215,7 @@ public class FlexReport extends AttributedWrapper {
 	 * The version of the format of the stored report configuration, 0 if not set.
 	 */
 	public double getFormatVersion() {
-		Object value = getValue(ATTRIBUTE_VERSION);
+		Object value = tValueByName(ATTRIBUTE_VERSION);
 		if (value instanceof Number) {
 			return ((Number) value).doubleValue();
 		}

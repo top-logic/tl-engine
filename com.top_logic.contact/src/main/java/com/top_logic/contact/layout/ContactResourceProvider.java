@@ -109,7 +109,7 @@ public class ContactResourceProvider extends WrapperResourceProvider
      */
 	protected ResKey getTooltipForCompany(CompanyContact aCompany) {
 		String theText = quote(aCompany.getName());
-		String theKey = quote((String) aCompany.getValue(CompanyContact.FKEY2_ATTRIBUTE));
+		String theKey = quote((String) aCompany.tValueByName(CompanyContact.FKEY2_ATTRIBUTE));
 
 		return I18NConstants.COMPANY_TOOLTIP__NAME_KEY.fill(theText, theKey);
     }
@@ -119,8 +119,8 @@ public class ContactResourceProvider extends WrapperResourceProvider
      */
 	protected ResKey getTooltipForPerson(PersonContact aPersonContact) {
 		String theText = quote(this.getLabel(aPersonContact));
-		String theMail = quote((String) aPersonContact.getValue(PersonContact.EMAIL));
-		String thePhone = quote((String) aPersonContact.getValue(PersonContact.PHONE));
+		String theMail = quote((String) aPersonContact.tValueByName(PersonContact.EMAIL));
+		String thePhone = quote((String) aPersonContact.tValueByName(PersonContact.PHONE));
 
 		return I18NConstants.PERSON_TOOLTIP__NAME_MAIL_PHONE.fill(theText, theMail, thePhone);
     }
@@ -153,7 +153,7 @@ public class ContactResourceProvider extends WrapperResourceProvider
      */
     protected String getLabelForCompany(CompanyContact aCompany) {
         try {
-            return aCompany.getName() + " (" + aCompany.getValue(AddressHolder.CITY) + ")";
+            return aCompany.getName() + " (" + aCompany.tValueByName(AddressHolder.CITY) + ")";
         }
         catch (Exception ex) {
             return ex.getMessage();

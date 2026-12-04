@@ -69,32 +69,32 @@ public class IMAPMail extends AbstractContainerWrapper implements Mail, Attribut
 
     @Override
     public String[] getFrom() {
-    	return this.toArray(this.getString(ATTR_FROM));
+    	return this.toArray((String) this.tValueByName(ATTR_FROM));
     }
     
     @Override
     public String[] getTo() {
-    	return this.toArray(this.getString(ATTR_TO));
+    	return this.toArray((String) this.tValueByName(ATTR_TO));
     }
     
     @Override
 	public String[] getCC() {
-    	return this.toArray(this.getString(ATTR_CC));
+    	return this.toArray((String) this.tValueByName(ATTR_CC));
     }
     
     @Override
 	public String[] getBCC() {
-    	return this.toArray(this.getString(ATTR_BCC));
+    	return this.toArray((String) this.tValueByName(ATTR_BCC));
     }
 
     @Override
 	public Date getSentDate() {
-    	return this.getDate(ATTR_SENT_DATE);
+    	return (Date) this.tValueByName(ATTR_SENT_DATE);
     }
 
     @Override
 	public String getMailID() {
-		return this.getString(Mail.MAIL_ID);
+		return (String) this.tValueByName(Mail.MAIL_ID);
     }
 
     @Override
@@ -132,7 +132,7 @@ public class IMAPMail extends AbstractContainerWrapper implements Mail, Attribut
 
     @Override
 	public boolean hasAttachments() {
-		return Utils.isTrue((Boolean) this.getValue(Mail.HAS_ATTACHMENT));
+		return Utils.isTrue((Boolean) this.tValueByName(Mail.HAS_ATTACHMENT));
     }
 
     @Override
@@ -156,7 +156,7 @@ public class IMAPMail extends AbstractContainerWrapper implements Mail, Attribut
 
 	@Override
 	public void setAddress(String aKey, Address[] someAddresses) {
-		this.setValue(aKey, MailFactory.toString(someAddresses));
+		this.tSetData(aKey, MailFactory.toString(someAddresses));
 	}
 
     @Override
@@ -181,7 +181,7 @@ public class IMAPMail extends AbstractContainerWrapper implements Mail, Attribut
 	 * @return <code>true</code> when BCC has been set in original mail.
 	 */
 	public boolean hasBCC() {
-		return this.getBooleanValue(ATTR_BCC);
+		return Utils.isTrue((Boolean) this.tValueByName(ATTR_BCC));
 	}
 
     /** 

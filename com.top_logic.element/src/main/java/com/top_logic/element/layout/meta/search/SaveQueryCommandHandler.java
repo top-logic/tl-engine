@@ -47,7 +47,7 @@ public class SaveQueryCommandHandler extends SaveExpressionCommand {
                 StoredQuery theSQ = this.storeQuery(theComp, theContext, someArguments);
                 if (theSQ != null) {
 					Boolean isExtended = Boolean.valueOf(theComp.getRelevantAndNegate());
-					theSQ.setValue(QueryUtils.IS_EXTENDED, isExtended);
+					theSQ.tSetData(QueryUtils.IS_EXTENDED, isExtended);
                     if (this.commit(theSQ)) {
                         this.notifyComponent(theComp, theSQ);
                     }

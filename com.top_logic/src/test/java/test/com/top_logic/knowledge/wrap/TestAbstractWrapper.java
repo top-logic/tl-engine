@@ -109,7 +109,7 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 			public void run() throws Exception {
 				TLContextManager.<Void, Exception, RuntimeException> inPersonContext(p2, () -> {
 					Transaction tx = begin();
-					wrapper.get().setValue(KBTestMeta.TEST_B_NAME, "change");
+					wrapper.get().tSetData(KBTestMeta.TEST_B_NAME, "change");
 					tx.commit();
 					changeRev.set(tx.getCommitRevision());
 					return null;
@@ -194,7 +194,7 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 					// On behalf of p2.
 					Transaction tx = begin();
 					{
-						w1[0].setInteger(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
+						w1[0].tSetData(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
 					}
 					tx.commit();
 					return null;

@@ -105,7 +105,7 @@ public class DummyWrapper implements Wrapper {
 
 	@Override
 	public String getName() throws WrapperRuntimeException {
-		return (String) getValue(AbstractWrapper.NAME_ATTRIBUTE);
+		return (String) tValueByName(AbstractWrapper.NAME_ATTRIBUTE);
 	}
 
 	/**
@@ -113,12 +113,7 @@ public class DummyWrapper implements Wrapper {
 	 */
 	@Override
 	public void setName(String name) {
-		setValue(AbstractWrapper.NAME_ATTRIBUTE, name);
-	}
-
-	@Override
-	public Object getValue(String attributeName) {
-		return tValueByName(attributeName);
+		tUpdateByName(AbstractWrapper.NAME_ATTRIBUTE, name);
 	}
 
 	@Override
@@ -140,11 +135,6 @@ public class DummyWrapper implements Wrapper {
 	@Override
 	public boolean tValid() {
 		return true;
-	}
-
-	@Override
-	public void setValue(String attributeName, Object value) {
-		tUpdateByName(attributeName, value);
 	}
 
 	@Override

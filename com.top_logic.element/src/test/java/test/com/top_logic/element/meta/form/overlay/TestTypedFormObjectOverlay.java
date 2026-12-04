@@ -143,8 +143,8 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 
 	/**
 	 * The buffer of a persistent object of a type below <code>tl.element:StructuredElement</code>
-	 * implements {@link StructuredElement}: The name and {@link Wrapper#getValue(String)},
-	 * {@link Wrapper#setValue(String, Object)} access the buffer, the handle is the one of the
+	 * implements {@link StructuredElement}: The name and {@link TLObject#tValueByName(String)},
+	 * {@link TLObject#tUpdateByName(String, Object)} access the buffer, the handle is the one of the
 	 * persistent object.
 	 */
 	public void testStructuredElementEditing() {
@@ -157,9 +157,9 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		Node node = (Node) overlay;
 
 		assertEquals("n1", node.getName());
-		node.setValue(TLNamed.NAME_ATTRIBUTE, "n2");
+		node.tUpdateByName(TLNamed.NAME_ATTRIBUTE, "n2");
 		assertEquals("n2", node.getName());
-		assertEquals("n2", node.getValue(TLNamed.NAME_ATTRIBUTE));
+		assertEquals("n2", node.tValueByName(TLNamed.NAME_ATTRIBUTE));
 		assertEquals("n2", overlay.tValueByName(TLNamed.NAME_ATTRIBUTE));
 		assertEquals("n1", object.tValueByName(TLNamed.NAME_ATTRIBUTE));
 
@@ -181,7 +181,7 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		assertTrue(overlay instanceof Node);
 		Node node = (Node) overlay;
 
-		node.setValue(TLNamed.NAME_ATTRIBUTE, "c1");
+		node.tUpdateByName(TLNamed.NAME_ATTRIBUTE, "c1");
 		assertEquals("c1", node.getName());
 		assertEquals("c1", overlay.tValueByName(TLNamed.NAME_ATTRIBUTE));
 

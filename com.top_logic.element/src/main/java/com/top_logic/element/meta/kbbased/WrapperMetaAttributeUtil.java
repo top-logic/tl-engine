@@ -744,7 +744,7 @@ public class WrapperMetaAttributeUtil extends KBBasedManagedClass<WrapperMetaAtt
     public static Date getNextTimeout(Wrapper aAttributed, TLStructuredTypePart aMA) {
 		Date lastTouch = AttributeOperations.getLastChangeDate(aAttributed, aMA);
         if ((lastTouch == null) && AttributeOperations.getValidityCheck(aMA).isActive()) {
-            Long theTime = (Long)aAttributed.getValue(LifecycleAttributes.CREATED);
+            Long theTime = (Long)aAttributed.tValueByName(LifecycleAttributes.CREATED);
             lastTouch = (theTime != null) ? new Date(theTime.longValue()) : null;
         }
         return AttributeOperations.getValidityCheck(aMA).getNextTimeout(lastTouch);

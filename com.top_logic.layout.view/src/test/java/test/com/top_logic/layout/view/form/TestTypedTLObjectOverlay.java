@@ -126,7 +126,7 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 	/**
 	 * The buffer of a persistent object of a type below <code>tl.element:StructuredElement</code>
 	 * implements {@link StructuredElement}: The name, the typed accessors and
-	 * {@link StructuredElement#getValue(String)}, {@link StructuredElement#setValue(String, Object)}
+	 * {@link TLObject#tValueByName(String)}, {@link TLObject#tUpdateByName(String, Object)}
 	 * access the buffer, the handle is the one of the persistent object.
 	 */
 	public void testStructuredElementBuffer() {
@@ -138,9 +138,9 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 		TypedNode node = (TypedNode) buffer;
 
 		assertEquals("n1", node.getName());
-		node.setValue(NAME, "n2");
+		node.tUpdateByName(NAME, "n2");
 		assertEquals("n2", node.getName());
-		assertEquals("n2", node.getValue(NAME));
+		assertEquals("n2", node.tValueByName(NAME));
 		assertEquals("n2", buffer.tValueByName(NAME));
 		assertEquals("n1", object.tValueByName(NAME));
 
@@ -160,7 +160,7 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 
 		assertTrue(buffer instanceof TypedNode);
 		TypedNode node = (TypedNode) buffer;
-		node.setValue(NAME, "c1");
+		node.tUpdateByName(NAME, "c1");
 		assertEquals("c1", node.getName());
 
 		try {

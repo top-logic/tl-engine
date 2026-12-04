@@ -328,11 +328,11 @@ public class PersBoundComp extends AbstractWrapper {
 
 	@Override
 	public String getName() {
-		return getString(IDENTIFIER);
+		return tGetDataString(IDENTIFIER);
 	}
 
 	@Override
 	public void setName(String value) {
-		setString(IDENTIFIER, value);
+		tSetData(IDENTIFIER, value);
 	}
 }

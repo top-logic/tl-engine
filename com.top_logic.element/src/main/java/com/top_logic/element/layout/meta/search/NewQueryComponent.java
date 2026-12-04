@@ -181,7 +181,7 @@ public class NewQueryComponent extends AbstractCreateComponent implements Expand
                     this.fillStoredQuery(theDialogParent, theQuery, (AttributeFormContext) theOuter, theRel.booleanValue());
                 }
             }
-            theQuery.setValue(QueryUtils.IS_EXTENDED, isExtended);
+            theQuery.tSetData(QueryUtils.IS_EXTENDED, isExtended);
 
             return (theQuery);
         }

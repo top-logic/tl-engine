@@ -124,7 +124,23 @@ A script declaring only the first three parameters keeps working; it ignores the
 scripts send the HTML content as `text/html` by wrapping it in
 `binary(name: "mail.html", contentType: "text/html", data: ...)`, since `sendMail` sends a plain
 string as `text/plain`. An application redefines the scripts in its own configuration of the
-service. `reset-password-mail`, `reset-mfa-mail` and `verification-mail` run before anyone is
+service.
+
+Instead of a script, each mail option also takes the name of a Java class implementing the function
+the option stands for, nested in the configuration interface declaring it: `invitation-mail`
+`InvitationModule.Config.InvitationMail`, `verification-mail`
+`InvitationModule.Config.VerificationMail`, `reset-password-mail`, `reset-mfa-mail` and
+`registration-mail` `InvitationModule.Config.CodeMail`, `registration-exists-mail`
+`SelfRegistration.Config.RegistrationExistsMail` and `approval-mail`
+`SelfRegistration.Config.ApprovalMail`. The parameters of their method `send(...)` are the arguments
+of the script in the same order, the subject and content of the text as `ResKey`; its result is
+the result of the script.
+
+```xml
+<reset-password-mail>com.example.mail.MyCodeMail</reset-password-mail>
+```
+
+`reset-password-mail`, `reset-mfa-mail` and `verification-mail` run before anyone is
 logged in and are therefore executed without access checks; `invitation-mail` runs with the access
 rights of the administrator sending it.
 
@@ -545,7 +561,7 @@ updates the `<self-registration>` element of an earlier one instead of replacing
 |---|---|
 | `mode` | `off`, `direct` or `approval`, see above; set in the shipped configuration from the variable `tl_self_registration`. |
 | `captcha` | Whether a code request needs a solved captcha, checked by `CaptchaService` of `tl-security-captcha` (see [Captcha](doc:authentication/captcha)); set in the shipped configuration from the variable `tl_self_registration_captcha`, default `true`. |
-| `callback` | Function called with each registered account in the transaction creating it, e.g. to assign roles or groups. It answers `null` to accept the account, or an internationalizable value as the reason to refuse it (`ERROR_ACCOUNT_CREATION_DENIED` with the answer as details), which rolls the registration back. |
+| `callback` | Function called with each registered account in the transaction creating it, e.g. to assign roles or groups. It answers `null` to accept the account, or an internationalizable value (a `ResKey` or a string) as the reason to refuse it (`ERROR_ACCOUNT_CREATION_DENIED` with the answer as details), which rolls the registration back. A TL-Script `account -> ...`, or the name of a Java class implementing `SelfRegistration.Config.AccountCallback`. |
 | `registration-text` | Subject and content of the mail with the verification code; `{0}` is the application title, `{1}` the code. |
 | `registration-mail` | Called with the e-mail address, the application title, the verification code and subject and content of `registration-text`. |
 | `registration-exists-text` | Subject and content of the mail sent instead of the code when the address is [taken](doc:authentication/self-service#taken-addresses) or has an open invitation; `{0}` is the application title. The shipped text points to "Forgot password". |

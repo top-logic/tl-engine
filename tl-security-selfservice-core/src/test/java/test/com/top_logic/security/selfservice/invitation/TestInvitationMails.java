@@ -23,6 +23,7 @@ import com.top_logic.base.mail.MailText;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -35,7 +36,6 @@ import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.provider.CurrentUserLanguageDefault;
-import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.security.selfservice.invitation.InvitationModule;
 import com.top_logic.security.selfservice.model.Invitation;
@@ -263,7 +263,8 @@ public class TestInvitationMails extends BasicTestCase {
 
 	private static void setScript(InvitationModule.Config config, String property, String script)
 			throws ConfigurationException {
-		config.update(config.descriptor().getProperty(property), ExprFormat.INSTANCE.getValue(property, script));
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		config.update(descriptor, descriptor.getValueProvider().getValue(property, script));
 	}
 
 	/**

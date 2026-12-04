@@ -214,6 +214,11 @@ public class WindowElement extends CommandScopeElement {
 	}
 
 	@Override
+	public ResKey getContentTitle() {
+		return _title;
+	}
+
+	@Override
 	public List<ChildGroup> getChildGroups() {
 		List<ChildGroup> result = new ArrayList<>(super.getChildGroups());
 		result.add(ChildGroup.elements(_actions));

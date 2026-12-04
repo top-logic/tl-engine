@@ -26,7 +26,7 @@ public class TestAliasedXMLReader extends TestCase {
 
 	private static final String ALIAS = "%SECRET%";
 
-	private static final String VALUE = "unencrypted:the-secret";
+	private static final String VALUE = "the-secret";
 
 	private static final IVariableExpander EXPANDER = s -> s.replace(ALIAS, VALUE);
 

@@ -14,7 +14,9 @@
     "outDir": "dist",
     "paths": {
       "tl-react-bridge": ["../com.top_logic.layout.react/react-src/bridge-entry.ts"],
-      "tl-react-mui": ["../com.top_logic.layout.react.mui/react-src/mui-entry.ts"]
+      "tl-react-mui": ["../com.top_logic.layout.react.mui/react-src/mui-entry.ts"],
+      "react": ["../com.top_logic.layout.react.mui/node_modules/@types/react"],
+      "react/*": ["../com.top_logic.layout.react.mui/node_modules/@types/react/*"]
     }
   },
   "include": ["react-src"]

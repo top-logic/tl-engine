@@ -12,9 +12,9 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -38,7 +38,7 @@ public class TestBedrockConverseProviderConfig extends TestCase {
 		BedrockConverseProviderConfig.Config config =
 			TypedConfiguration.newConfigItem(BedrockConverseProviderConfig.Config.class);
 		config.setBaseUrl("https://genai-nexus.api.corpinter.net");
-		config.setApiKey(FixedCredentials.secret("test-key"));
+		config.setApiKey(FixedSecretSource.config("test-key"));
 		config.setModels(List.of("claude-sonnet-4.6"));
 
 		BedrockConverseProviderConfig providerConfig =

@@ -4,6 +4,7 @@ import type { ButtonAppearance } from './button-defaults';
 import { menuItemProps } from './button-defaults';
 import type { BadgeJson, ButtonStateJson } from '../state/control-state';
 import type { ReorderItemProps } from './list-reorder';
+import type { PopoverPlacement } from './popover';
 import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host';
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
@@ -1091,6 +1092,18 @@ export interface ListboxEntry {
 
   /** The text the entry shows. */
   label: string;
+
+  /**
+   * The icon before the label, e.g. the kind of an object offered; drawn hidden from assistive technology. Absent:
+   * none, and no space is kept for one.
+   */
+  icon?: React.ReactNode;
+
+  /**
+   * A second, quiet line below the label, e.g. where an object offered lives. It is the accessible description of the
+   * entry (`aria-describedby`), not part of its name. Absent: the label stands alone.
+   */
+  description?: string;
 }
 
 /**
@@ -1111,7 +1124,9 @@ export interface ListboxEntry {
  * {@link className} and the passed-through attributes (e.g. `aria-labelledby` naming the label of
  * the field), and each entry as an element of the role `option` with the {@link ListboxEntry.id}
  * of the entry, `aria-selected="true"` on the active entry and `aria-selected="false"` on every
- * other. The active entry is highlighted and scrolled into view.</p>
+ * other. The active entry is highlighted and scrolled into view. An entry with a
+ * {@link ListboxEntry.description} names it by `aria-describedby`; its {@link ListboxEntry.icon} is
+ * hidden from assistive technology.</p>
  */
 export interface ListboxPartProps extends PartAttributes {
   /** The ID of the list, which `aria-controls` of the controlling element names. */
@@ -1119,6 +1134,13 @@ export interface ListboxPartProps extends PartAttributes {
 
   /** The element the list stands at, e.g. the text box it offers suggestions for. */
   anchor: Element | null;
+
+  /**
+   * The side of the {@link anchor} the list prefers; it moves to the other side where it does not fit. Default
+   * `bottom-start`: below the anchor, e.g. under a text field. An input at the foot of its area, with its own
+   * controls below it, opens the list above it (`top-start`).
+   */
+  placement?: PopoverPlacement;
 
   /** The entries, in the order shown. */
   entries: readonly ListboxEntry[];

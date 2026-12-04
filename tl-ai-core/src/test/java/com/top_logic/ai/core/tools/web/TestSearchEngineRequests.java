@@ -16,10 +16,11 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
+
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
 
 import junit.framework.TestCase;
@@ -265,10 +266,8 @@ public class TestSearchEngineRequests extends TestCase {
 		return new TavilySearchEngine(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config, _waits::add);
 	}
 
-	private static LiteralSecretSource.Config apiKey() {
-		LiteralSecretSource.Config result = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		result.setValue("test-key");
-		return result;
+	private static FixedSecretSource.Config apiKey() {
+		return FixedSecretSource.config("test-key");
 	}
 
 	private static void set(ConfigurationItem config, String property, Object value) {

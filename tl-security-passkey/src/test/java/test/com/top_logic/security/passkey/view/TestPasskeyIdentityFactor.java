@@ -33,6 +33,7 @@ import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.webauthn.ReactWebAuthnControl;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.login.IdentityFactor;
@@ -267,6 +268,16 @@ public class TestPasskeyIdentityFactor extends BasicTestCase {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			// One dialog only.
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 
 		/** Leaves the dialog, as Escape or the cancel button do. */

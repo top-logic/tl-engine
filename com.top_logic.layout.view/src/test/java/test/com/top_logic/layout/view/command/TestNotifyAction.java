@@ -28,6 +28,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -367,6 +368,16 @@ public class TestNotifyAction extends TestCase {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			throw new UnsupportedOperationException("Nothing is stacked on the dialog of a notice.");
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 
 		/** The dialog the user is shown, or {@code null} if there is none. */

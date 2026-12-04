@@ -985,8 +985,8 @@ public class ChatConversationControl extends ChatControl {
 		}
 		for (Fact fact : facts.getFacts()) {
 			// Compiled here, so that an expression that does not compile fails the page.
-			AgentFact compiled =
-				new AgentFact(fact.getName(), fact.getStable(), QueryExecutor.compile(fact.getValue()));
+			QueryExecutor value = QueryExecutor.compile(fact.getValue());
+			AgentFact compiled = new AgentFact(fact.getName(), fact.getStable(), value::execute);
 			_facts.add(compiled::evaluate);
 		}
 		for (ChannelRef ref : facts.getInputs()) {

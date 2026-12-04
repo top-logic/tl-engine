@@ -20,6 +20,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.ServiceConfigFixture;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
@@ -277,7 +278,7 @@ public class TestSubjectTypes extends BasicTestCase {
 	}
 
 	private static SubjectTypes types(String... entries) throws ConfigurationException {
-		return new SubjectTypes(configs(entries));
+		return new SubjectTypes(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, configs(entries));
 	}
 
 	private static List<SubjectTypeConfig> configs(String... entries) throws ConfigurationException {

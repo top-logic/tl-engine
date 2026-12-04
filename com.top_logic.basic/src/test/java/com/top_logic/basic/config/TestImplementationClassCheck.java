@@ -123,6 +123,61 @@ public class TestImplementationClassCheck extends AbstractTypedConfigurationTest
 		}
 	}
 
+	/**
+	 * Class that does not implement {@link Fun} but provides a {@link Fun} singleton.
+	 */
+	public static final class FunSingletonHolder {
+
+		public static final Fun INSTANCE = () -> "singleton";
+
+		private FunSingletonHolder() {
+			// Holder only.
+		}
+	}
+
+	/**
+	 * Class that does not implement {@link Fun} but provides a {@link Fun} through a singleton
+	 * lookup method.
+	 */
+	public static final class FunLookupHolder {
+
+		private static final Fun FUN = () -> "lookup";
+
+		private FunLookupHolder() {
+			// Holder only.
+		}
+
+		public static Fun getInstance() {
+			return FUN;
+		}
+	}
+
+	/**
+	 * Class whose singleton is not a {@link Fun}.
+	 */
+	public static final class NotFunSingletonHolder {
+
+		public static final String INSTANCE = "not a fun";
+
+		private NotFunSingletonHolder() {
+			// Holder only.
+		}
+	}
+
+	/**
+	 * Class whose singleton lookup method does not return a {@link Fun}.
+	 */
+	public static final class NotFunLookupHolder {
+
+		private NotFunLookupHolder() {
+			// Holder only.
+		}
+
+		public static String getInstance() {
+			return "not a fun";
+		}
+	}
+
 	public interface Holder extends ConfigurationItem {
 
 		String FUN = "fun";
@@ -174,6 +229,32 @@ public class TestImplementationClassCheck extends AbstractTypedConfigurationTest
 	public void testElementFormFactoryMethod() throws ConfigurationException {
 		Holder holder = read("<Holder><fun class='" + FunFactory.class.getName() + "'/></Holder>");
 		assertEquals("proxy", getInstance(holder.getFun()).call());
+	}
+
+	public void testSingletonField() throws ConfigurationException {
+		Holder holder = read("<Holder fun='" + FunSingletonHolder.class.getName() + "'>"
+			+ "<funs><fun class='" + FunSingletonHolder.class.getName() + "'/></funs></Holder>");
+		assertSame(FunSingletonHolder.INSTANCE, getInstance(holder.getFun()));
+		assertSame(FunSingletonHolder.INSTANCE, getInstance(holder.getFuns().get(0)));
+	}
+
+	public void testSingletonLookup() throws ConfigurationException {
+		Holder holder = read("<Holder><fun class='" + FunLookupHolder.class.getName() + "'/></Holder>");
+		assertSame(FunLookupHolder.getInstance(), getInstance(holder.getFun()));
+	}
+
+	public void testIncompatibleSingletonField() {
+		assertIllegalXml("Singleton of incompatible type must be rejected.",
+			"<Holder fun='" + NotFunSingletonHolder.class.getName() + "'/>", NOT_A_SUBTYPE, Holder.class);
+		assertIllegalXml("Singleton of incompatible type must be rejected.",
+			"<Holder><fun class='" + NotFunSingletonHolder.class.getName() + "'/></Holder>", NOT_A_SUBTYPE,
+			Holder.class);
+	}
+
+	public void testIncompatibleSingletonLookup() {
+		assertIllegalXml("Singleton of incompatible type must be rejected.",
+			"<Holder><fun class='" + NotFunLookupHolder.class.getName() + "'/></Holder>", NOT_A_SUBTYPE,
+			Holder.class);
 	}
 
 	public void testUntypedProperty() throws ConfigurationException {

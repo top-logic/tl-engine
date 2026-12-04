@@ -68,6 +68,26 @@ public class DefaultConfigConstructorScheme {
 		 * Whether this factory can be used to create instances.
 		 */
 		boolean isConcrete();
+
+		/**
+		 * The declared type of the instances this factory creates.
+		 *
+		 * <p>
+		 * This is the implementation class itself, the declared type of its singleton field, or
+		 * the declared return type of its singleton lookup or factory method.
+		 * </p>
+		 */
+		Class<?> getInstanceType();
+
+		/**
+		 * Whether the instances this factory creates may be instances of the given type.
+		 *
+		 * @param type
+		 *        The type of instances expected.
+		 */
+		default boolean mayCreate(Class<?> type) {
+			return type.isAssignableFrom(getInstanceType());
+		}
 	}
 
 	private static final String FACTORY_METHOD = "newInstance";
@@ -232,10 +252,8 @@ public class DefaultConfigConstructorScheme {
 	 * instances of the given type.
 	 *
 	 * <p>
-	 * This is the case, if the implementation class is a subtype of the given type, or if it
-	 * declares a factory method whose result may be of the given type. A factory method declared to
-	 * return an interface or {@link Object} may create instances of any type, e.g. dynamic proxies,
-	 * so its result is checked only where the instance is used.
+	 * The decision is taken by the {@link #getFactory(Class) factory} that creates the instances
+	 * for the implementation class, see {@link Factory#mayCreate(Class)}.
 	 * </p>
 	 *
 	 * @param implementationClass
@@ -247,15 +265,7 @@ public class DefaultConfigConstructorScheme {
 	 */
 	public static boolean mayCreateInstanceOf(Class<?> implementationClass, Class<?> type)
 			throws ConfigurationException {
-		if (type.isAssignableFrom(implementationClass)) {
-			return true;
-		}
-		Factory factory = getFactory(implementationClass);
-		if (!(factory instanceof FactoryMethodFactory)) {
-			return false;
-		}
-		Class<?> resultType = ((FactoryMethodFactory) factory).getResultType();
-		return type.isAssignableFrom(resultType) || resultType.isInterface() || resultType == Object.class;
+		return getFactory(implementationClass).mayCreate(type);
 	}
 
 	private static Factory lookupFactoryMethod(Class<?> implementationClass) throws ConfigurationException {
@@ -346,6 +356,11 @@ public class DefaultConfigConstructorScheme {
 		}
 
 		@Override
+		public Class<?> getInstanceType() {
+			return defaultConstructor.getDeclaringClass();
+		}
+
+		@Override
 		public boolean isSharedInstance() {
 			return sharedInstance;
 		}
@@ -377,6 +392,11 @@ public class DefaultConfigConstructorScheme {
 		}
 
 		@Override
+		public Class<?> getInstanceType() {
+			return instanceField.getType();
+		}
+
+		@Override
 		public boolean isSharedInstance() {
 			return true;
 		}
@@ -404,6 +424,11 @@ public class DefaultConfigConstructorScheme {
 
 		public GetInstanceLookup(Method aGetInstanceMethod) {
 			this.getInstanceMethod = aGetInstanceMethod;
+		}
+
+		@Override
+		public Class<?> getInstanceType() {
+			return getInstanceMethod.getReturnType();
 		}
 
 		@Override
@@ -458,6 +483,11 @@ public class DefaultConfigConstructorScheme {
 		@Override
 		public Class<?> getConfigurationInterface() {
 			return _configInterface;
+		}
+
+		@Override
+		public Class<?> getInstanceType() {
+			return _declaringClass;
 		}
 
 		@Override
@@ -517,6 +547,11 @@ public class DefaultConfigConstructorScheme {
 		}
 
 		protected abstract Class<?> getImplementationClass();
+
+		@Override
+		public Class<?> getInstanceType() {
+			return getImplementationClass();
+		}
 
 		@Override
 		public boolean isSharedInstance() {
@@ -602,11 +637,19 @@ public class DefaultConfigConstructorScheme {
 			return _factoryMethod.getDeclaringClass();
 		}
 
-		/**
-		 * The declared return type of the factory method.
-		 */
-		public Class<?> getResultType() {
+		@Override
+		public Class<?> getInstanceType() {
 			return _factoryMethod.getReturnType();
+		}
+
+		/**
+		 * A factory method declared to return an interface or {@link Object} may create instances
+		 * of any type, e.g. dynamic proxies. Its result is checked where the instance is used.
+		 */
+		@Override
+		public boolean mayCreate(Class<?> type) {
+			Class<?> resultType = getInstanceType();
+			return type.isAssignableFrom(resultType) || resultType.isInterface() || resultType == Object.class;
 		}
 
 		@Override

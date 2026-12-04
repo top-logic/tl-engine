@@ -33,6 +33,7 @@ import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.protocol.RouteResumeEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.util.Resources;
@@ -137,10 +138,10 @@ public class TestRefusedNavigation extends TestCase {
 		open("edited", dirtyChannel(form));
 		open("plain", null);
 
-		RefusedNavigation.askAndResume(_queue, OTHER,
+		RefusedNavigation.askAndResume(_queue,
 			new ChannelVetoException(List.of(form), () -> {
 				// Not retried.
-			}));
+			}), resume());
 		click(topDialog(), Resources.getInstance().getString(I18NConstants.BUTTON_DISCARD));
 
 		assertTrue("The input is discarded.", form._discarded);
@@ -155,10 +156,10 @@ public class TestRefusedNavigation extends TestCase {
 		StubHandler form = new StubHandler("form");
 		open("edited", dirtyChannel(form));
 
-		RefusedNavigation.askAndResume(_queue, OTHER,
+		RefusedNavigation.askAndResume(_queue,
 			new ChannelVetoException(List.of(form), () -> {
 				// Not retried.
-			}));
+			}), resume());
 		click(topDialog(), Resources.getInstance().getString(ButtonType.CANCEL.getButtonLabelKey()));
 
 		assertFalse("The input is kept.", form._discarded);
@@ -224,7 +225,7 @@ public class TestRefusedNavigation extends TestCase {
 		ChannelVetoException veto = new ChannelVetoException(List.of(pageForm, dialogForm), () -> {
 			// Not retried.
 		});
-		RefusedNavigation.askAndResume(_queue, OTHER, veto);
+		RefusedNavigation.askAndResume(_queue, veto, resume());
 
 		assertEquals("The question opens above the dialog.", 2, openDialogs());
 		assertEquals(List.of("• dialog form", "• page form"), entries(topDialog()));
@@ -243,6 +244,10 @@ public class TestRefusedNavigation extends TestCase {
 		routeManager.finishAdoption();
 		assertEquals(url, routeManager.currentUrl());
 		return participant;
+	}
+
+	private static RouteResumeEvent resume() {
+		return RouteResumeEvent.create().setUrl(OTHER);
 	}
 
 	private static void click(ReactControl control, String label) {

@@ -18,7 +18,9 @@ import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
+import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 
 /**
@@ -148,13 +150,16 @@ public class RefusedNavigation {
 	 * The move belongs to the browser: the client knows whether the URL is an entry of its history
 	 * to travel to or an address to move to, and the display then takes it up like any other move of
 	 * the user. Reaching the URL from the server instead would leave a second history entry for a page
-	 * the history already holds.
+	 * the history already holds. The client is told how to make the move by the given event: a
+	 * {@link RouteResumeEvent} for a URL the displayed tree takes up, a {@link PageNavigationEvent}
+	 * for a URL that loads a page of its own - another view file, for instance, which replaces the
+	 * tree once nothing in it is left unsaved.
 	 * </p>
 	 *
 	 * <p>
-	 * The {@link RouteResumeEvent} is enqueued from the dialog button the user pressed and reaches
-	 * the client when that command's interaction closes. Where the user cancels, nothing is sent and
-	 * the display stays as it is.
+	 * The event is enqueued from the dialog button the user pressed and reaches the client when that
+	 * command's interaction closes. Where the user cancels, nothing is sent and the display stays as
+	 * it is.
 	 * </p>
 	 *
 	 * <p>
@@ -165,19 +170,19 @@ public class RefusedNavigation {
 	 *
 	 * @param queue
 	 *        The update queue of the window whose display refused the URL.
-	 * @param url
-	 *        The refused URL (without leading slash, with the page path and the query string).
 	 * @param veto
 	 *        The refusal, naming the handlers of the unsaved changes. The unsaved changes of the open
 	 *        dialogs, which the move would close, are asked about together with them.
+	 * @param resume
+	 *        The event telling the client to make the refused move again.
 	 */
-	public static void askAndResume(SSEUpdateQueue queue, String url, ChannelVetoException veto) {
+	public static void askAndResume(SSEUpdateQueue queue, ChannelVetoException veto, SSEEvent resume) {
 		DialogManager dialogManager = queue.getDialogManager();
 		ReactControl root = queue.getRootControl();
 		ReactContext context = root != null ? root.getReactContext() : null;
 		if (dialogManager == null || context == null) {
-			Logger.warn("Nothing can ask about the unsaved changes refusing url '" + url
-				+ "', which is therefore not reached.", RefusedNavigation.class);
+			Logger.warn("Nothing can ask about the unsaved changes refusing a move of the browser, which is"
+				+ " therefore not made: " + resume, RefusedNavigation.class);
 			return;
 		}
 
@@ -190,7 +195,7 @@ public class RefusedNavigation {
 			// The user decided to leave the page: a dialog whose input was saved or discarded has
 			// nothing left to show, and must not stay behind should the move be refused once more.
 			closeDialogs(queue);
-			queue.enqueue(RouteResumeEvent.create().setUrl(url));
+			queue.enqueue(resume);
 		}, null);
 	}
 

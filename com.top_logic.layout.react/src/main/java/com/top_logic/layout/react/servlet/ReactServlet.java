@@ -915,7 +915,7 @@ public class ReactServlet extends TopLogicServlet {
 					// on the page that is kept, so the user stays on it whatever they answer.
 					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 
-					RefusedNavigation.askAndResume(queue, url, veto);
+					RefusedNavigation.askAndResume(queue, veto, RouteResumeEvent.create().setUrl(url));
 				} catch (Exception ex) {
 					Logger.info("Route navigation failed for url '" + url + "': " + ex.getMessage(),
 						ReactServlet.class);

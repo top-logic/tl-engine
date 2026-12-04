@@ -97,6 +97,24 @@
 				<fulltext-relevant value="false"/>
 			</annotations>
 		</add-annotations>
+		<!-- The text of the content of a document is part of its full text. -->
+		<create-property name="tl.folder:Document#content"
+			type="tl.core:Binary"
+		>
+			<annotations>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.knowledge.wrap.Document#getData()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+				<fulltext-relevant value="true"/>
+				<full-text>
+					<extractor class="com.top_logic.knowledge.searching.BinaryContentFullText"/>
+				</full-text>
+			</annotations>
+		</create-property>
 	</processors>
 	<post-processors/>
 </migration>

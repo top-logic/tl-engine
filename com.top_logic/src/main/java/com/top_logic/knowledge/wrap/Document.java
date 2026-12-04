@@ -89,6 +89,14 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public static final String DOCUMENT_TYPE = "tl.folder:Document";
 
 	/**
+	 * Name of the derived attribute of {@link #DOCUMENT_TYPE} holding the content of the current
+	 * version of the document.
+	 *
+	 * @see #getData()
+	 */
+	public static final String CONTENT_ATTR = "content";
+
+	/**
 	 * Resolves {@link #DOCUMENT_TYPE}.
 	 * 
 	 * @implNote Casts result of {@link TLModelUtil#resolveQualifiedName(String)} to
@@ -150,8 +158,24 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	}
 
 	/**
+	 * The content of the current version of this document as {@link BinaryData} with the name and
+	 * content type of this document.
+	 *
+	 * <p>
+	 * Value of the derived attribute {@link #CONTENT_ATTR}.
+	 * </p>
+	 *
+	 * @return This document, or <code>null</code>, if it has no physical representation.
+	 *
+	 * @see #exists()
+	 */
+	public BinaryData getData() {
+		return exists() ? this : null;
+	}
+
+	/**
 	 * Updates this document.
-	 * 
+	 *
 	 * This method takes care of the physical existence of the document. If it's not present in the
 	 * data source, it'll be created with the given data, if it exists, the entry will be updated
 	 * using the {@link DataAccessProxy#putEntry(InputStream)} method.

@@ -269,9 +269,11 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 		RenewalKey key = new RenewalKey(person.tId(), server.name());
 		FutureTask<String> task = new FutureTask<>(
 			() -> ThreadContext.inSystemContext(OAuthSignIn.class, () -> renewNow(person, server, rejected)));
-		FutureTask<String> running = _renewals.putIfAbsent(key, task);
-		if (running == null) {
-			running = task;
+		// A finished renewal counts as none. Its thread unregisters it only after the waiting calls
+		// woke up, and a call that got the rejected token back must not join the same renewal again.
+		FutureTask<String> running =
+			_renewals.compute(key, (k, current) -> current == null || current.isDone() ? task : current);
+		if (running == task) {
 			Thread thread = new Thread(() -> {
 				try {
 					task.run();

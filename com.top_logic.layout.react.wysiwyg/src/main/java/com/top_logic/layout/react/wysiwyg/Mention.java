@@ -10,14 +10,13 @@ import java.util.List;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.layout.wysiwyg.ui.TLObjectLinkUtil;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * A way of referring to objects in an HTML text by typing a trigger character: the editor offers
@@ -25,7 +24,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * {@link TLObjectLinkUtil#TL_OBJECT link to the object} picked.
  *
  * <p>
- * The objects offered are computed by a TL-Script function, see {@link Config#getOptions()}.
+ * The objects offered are computed by a configured function, see {@link Config#getOptions()}.
  * </p>
  */
 public final class Mention {
@@ -62,16 +61,14 @@ public final class Mention {
 		 * Function computing the objects offered while the mention is typed.
 		 *
 		 * <p>
-		 * The function has the signature {@code self -> query -> objects}: {@code self} is the
-		 * edited object (empty for a field editing no attribute of an object), {@code query} the
-		 * text typed after the trigger character. The result is a single object or a collection
-		 * of objects, offered in their order by their labels. The function decides which objects
+		 * A TL-Script function has the signature {@code self -> query -> objects}, see
+		 * {@link MentionOptions#getOptions(TLObject, String)}. The function decides which objects
 		 * match the query.
 		 * </p>
 		 */
 		@Name(OPTIONS)
 		@Mandatory
-		Expr getOptions();
+		PolymorphicConfiguration<? extends MentionOptions> getOptions();
 
 		/**
 		 * How the editor shows a reference to an object picked.
@@ -80,19 +77,42 @@ public final class Mention {
 		@FormattedDefault(DEFAULT_PRESENTATION)
 		MentionPresentation getPresentation();
 
+		/**
+		 * Computation of the objects a {@link Mention} offers for the text typed after its trigger
+		 * character.
+		 *
+		 * @see Config#getOptions()
+		 */
+		interface MentionOptions {
+
+			/**
+			 * The objects offered for the given query.
+			 *
+			 * @param self
+			 *        The edited object, <code>null</code> for a field editing no attribute of an
+			 *        object.
+			 * @param query
+			 *        The text typed after the trigger character.
+			 * @return The objects offered, in their order, by their labels. A value that is no
+			 *         {@link TLObject} cannot be linked to and is skipped.
+			 */
+			List<?> getOptions(TLObject self, String query);
+
+		}
+
 	}
 
 	private final String _trigger;
 
 	private final MentionPresentation _presentation;
 
-	private final QueryExecutor _options;
+	private final Config.MentionOptions _options;
 
 	/**
 	 * Creates a {@link Mention} from its configuration.
 	 */
-	public Mention(Config config) {
-		this(config.getTrigger(), config.getPresentation(), QueryExecutor.compile(config.getOptions()));
+	public Mention(InstantiationContext context, Config config) {
+		this(config.getTrigger(), config.getPresentation(), context.getInstance(config.getOptions()));
 	}
 
 	/**
@@ -103,9 +123,9 @@ public final class Mention {
 	 * @param presentation
 	 *        See {@link #getPresentation()}.
 	 * @param options
-	 *        The compiled function computing the objects, see {@link Config#getOptions()}.
+	 *        The function computing the objects, see {@link Config#getOptions()}.
 	 */
-	public Mention(String trigger, MentionPresentation presentation, QueryExecutor options) {
+	public Mention(String trigger, MentionPresentation presentation, Config.MentionOptions options) {
 		_trigger = trigger;
 		_presentation = presentation;
 		_options = options;
@@ -138,8 +158,11 @@ public final class Mention {
 	 * @param query
 	 *        The text typed after the trigger character.
 	 */
-	public List<TLObject> options(Object self, String query) {
-		List<?> values = SearchExpression.asList(_options.execute(self, query));
+	public List<TLObject> options(TLObject self, String query) {
+		List<?> values = _options.getOptions(self, query);
+		if (values == null) {
+			return List.of();
+		}
 		List<TLObject> result = new ArrayList<>(values.size());
 		for (Object value : values) {
 			if (value instanceof TLObject object) {

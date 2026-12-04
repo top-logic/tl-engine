@@ -70,9 +70,9 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
   an entry shows the label of its object.
 - `<leading name="row -> …" image="row -> …"/>` stands in front of the lines: an avatar (part
   `Avatar`) showing the picture of the row or the initials of its `name`, on the color category the
-  name maps to. `image` follows the rules of an icon expression: an icon, the text of an icon
-  resource (`css:bi bi-building`) or image data of at most 32 KB. An icon of an icon font is drawn
-  as icon instead of the avatar; a picture is drawn in the avatar.
+  name maps to. `image` computes an icon, the text of an icon resource (`css:bi bi-building`),
+  image data of at most 32 KB or an object, which stands for its icon. An icon of an icon font is
+  drawn as icon instead of the avatar; a picture is drawn in the avatar.
 - `<trailing attribute="…" | value="row -> …" display="text|badge"/>` stands after the lines:
   metadata text (`text`, the default, e.g. a date) or a badge (part `Badge`) for a count or a short
   status. An empty value - and `0` as badge - shows nothing. A number is written in the number

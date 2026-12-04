@@ -29,6 +29,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.config.XmlDateTimeFormat;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.thread.StackTrace;
 import com.top_logic.basic.thread.ThreadContext;
@@ -1107,8 +1108,8 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * 
 	 * @param value
 	 *        The value to convert to {@link ThemeImage} instance; either a {@link ThemeImage},
-	 *        <code>null</code>, a {@link String} with the encoded form of an image, or an object
-	 *        whose icon is used.
+	 *        <code>null</code>, a {@link String} with the encoded form of an image, image data
+	 *        (see {@link ThemeImage#data(BinaryDataSource)}), or an object whose icon is used.
 	 * @return A {@link ThemeImage} for the given value, <code>null</code> for <code>null</code>.
 	 */
 	public static ThemeImage asImageOptional(Object value) {
@@ -1120,6 +1121,9 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 		}
 		if (value instanceof String) {
 			return ThemeImage.internalDecode((String) value);
+		}
+		if (value instanceof BinaryDataSource data) {
+			return ThemeImage.data(data);
 		}
 		return MetaResourceProvider.INSTANCE.getImage(value, Flavor.DEFAULT);
 	}

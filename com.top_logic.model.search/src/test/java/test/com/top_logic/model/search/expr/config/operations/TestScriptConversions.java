@@ -13,6 +13,7 @@ import java.util.Set;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyTemplate;
 import com.top_logic.layout.basic.ThemeImage;
@@ -107,6 +108,15 @@ public class TestScriptConversions extends TestCase {
 		assertSame(image, convert(ThemeImage.class, image));
 		assertEquals("css:fas fa-bug", ((ThemeImage) convert(ThemeImage.class, "css:fas fa-bug")).toEncodedForm());
 		assertNull(convert(ThemeImage.class, null));
+	}
+
+	public void testThemeImageFromData() {
+		ThemeImage image = (ThemeImage) convert(ThemeImage.class,
+			BinaryDataFactory.createBinaryData(new byte[] { 1, 2, 3 }, "image/png"));
+		assertNotNull("Image data is an image.", image);
+		assertTrue(image.toEncodedForm(), image.toEncodedForm().startsWith("data:image/png"));
+		assertNull("Data that is no image is no image.",
+			convert(ThemeImage.class, BinaryDataFactory.createBinaryData(new byte[] { 1, 2, 3 }, "text/plain")));
 	}
 
 	public void testSingleElement() {

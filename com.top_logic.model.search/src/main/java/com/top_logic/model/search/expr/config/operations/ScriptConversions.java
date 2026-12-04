@@ -50,8 +50,8 @@ public final class ScriptConversions {
 	 * A {@link ScriptConversion} annotation of the given element takes precedence over the default
 	 * conversion for the given type. The default conversion supports numbers (primitive and boxed),
 	 * booleans, strings, {@link ResKey}s (a string as literal text), {@link ThemeImage}s (a string
-	 * as encoded image, e.g. <code>css:fas fa-bug</code>, another object as its icon, see
-	 * {@link SearchExpression#asImageOptional(Object)}), enums (by their external name), arrays,
+	 * as encoded image, e.g. <code>css:fas fa-bug</code>, image data as the image it contains,
+	 * another object as its icon, see {@link SearchExpression#asImageOptional(Object)}), enums (by their external name), arrays,
 	 * {@link List}s and {@link Set}s (with their elements converted to the element type) and checks
 	 * other types to be an instance of the expected class. A {@link TypeVariable} is converted to
 	 * its first bound, a {@link WildcardType} to its first upper bound that requires a conversion.

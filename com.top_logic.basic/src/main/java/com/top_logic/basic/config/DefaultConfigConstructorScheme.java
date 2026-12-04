@@ -227,6 +227,37 @@ public class DefaultConfigConstructorScheme {
 			|| returnType == Object.class;
 	}
 
+	/**
+	 * Whether instances created for a configuration of the given implementation class may be
+	 * instances of the given type.
+	 *
+	 * <p>
+	 * This is the case, if the implementation class is a subtype of the given type, or if it
+	 * declares a factory method whose result may be of the given type. A factory method declared to
+	 * return an interface or {@link Object} may create instances of any type, e.g. dynamic proxies,
+	 * so its result is checked only where the instance is used.
+	 * </p>
+	 *
+	 * @param implementationClass
+	 *        The configured implementation class.
+	 * @param type
+	 *        The type of instances expected.
+	 * @throws ConfigurationException
+	 *         If the implementation class has no valid factory.
+	 */
+	public static boolean mayCreateInstanceOf(Class<?> implementationClass, Class<?> type)
+			throws ConfigurationException {
+		if (type.isAssignableFrom(implementationClass)) {
+			return true;
+		}
+		Factory factory = getFactory(implementationClass);
+		if (!(factory instanceof FactoryMethodFactory)) {
+			return false;
+		}
+		Class<?> resultType = ((FactoryMethodFactory) factory).getResultType();
+		return type.isAssignableFrom(resultType) || resultType.isInterface() || resultType == Object.class;
+	}
+
 	private static Factory lookupFactoryMethod(Class<?> implementationClass) throws ConfigurationException {
 		Factory factory = null;
 		Method[] declaredMethods = implementationClass.getDeclaredMethods();
@@ -569,6 +600,13 @@ public class DefaultConfigConstructorScheme {
 		@Override
 		protected Class<?> getImplementationClass() {
 			return _factoryMethod.getDeclaringClass();
+		}
+
+		/**
+		 * The declared return type of the factory method.
+		 */
+		public Class<?> getResultType() {
+			return _factoryMethod.getReturnType();
 		}
 
 		@Override

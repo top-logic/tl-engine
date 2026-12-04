@@ -8,6 +8,7 @@ package com.top_logic.base.context;
 import static com.top_logic.basic.shared.collection.factory.CollectionFactoryShared.*;
 
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -36,6 +37,8 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 	private final ContentHandlersRegistry _contentHandler;
 
 	private Person _originalUser;
+
+	private Locale _requestLocale;
 
 	/**
 	 * Creates a new {@link DefaultSessionContext}.
@@ -125,6 +128,18 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 	public void setOriginalUser(Person user) {
 		_originalUser = user;
 		setOriginalContextId(TLSessionContext.contextId(user));
+	}
+
+	@Override
+	public Locale getRequestLocale() {
+		return _requestLocale;
+	}
+
+	/**
+	 * @see #getRequestLocale()
+	 */
+	public void setRequestLocale(Locale requestLocale) {
+		_requestLocale = requestLocale;
 	}
 
 }

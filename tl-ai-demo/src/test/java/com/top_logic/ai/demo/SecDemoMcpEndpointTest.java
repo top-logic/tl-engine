@@ -25,6 +25,8 @@ import java.util.function.BiFunction;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
+
 import com.top_logic.ai.mcp.server.MCPServerService;
 import com.top_logic.ai.mcp.server.McpSessionServerAdapter;
 import com.top_logic.ai.mcp.server.authentication.McpAuthenticationFilter;
@@ -49,6 +51,7 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
@@ -1364,8 +1367,9 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			+ API_KEY_HEADER + "\"/>\n"
 			+ "        </authentications>\n"
 			+ "        <secrets>\n"
-			+ "          <api-key-server-secret domain=\"mcp\" api-key=\"unencrypted:" + API_KEY + "\""
-			+ " user-id=\"" + login + "\"/>\n"
+			+ "          <api-key-server-secret domain=\"mcp\" user-id=\"" + login + "\">\n"
+			+ "            " + FixedSecretSource.element(APIKeySecret.API_KEY, API_KEY) + "\n"
+			+ "          </api-key-server-secret>\n"
 			+ "        </secrets>\n"
 			+ "      </instance>\n"
 			+ "    </config>\n"

@@ -179,18 +179,18 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 		StructuredElement object = (StructuredElement) newObject(TYPED_NODE, "n1");
 		StructuredElement buffer = (StructuredElement) new EditLevel().buffer(object);
 
-		assertNotNull(object.getCreated());
-		assertEquals(object.getCreated(), buffer.getCreated());
-		assertEquals(object.getCreator(), buffer.getCreator());
-		assertEquals(object.getModified(), buffer.getModified());
-		assertEquals(object.getModifier(), buffer.getModifier());
+		assertNotNull(object.tCreationDate());
+		assertEquals(object.tCreationDate(), buffer.tCreationDate());
+		assertEquals(object.tCreator(), buffer.tCreator());
+		assertEquals(object.tLastModificationDate(), buffer.tLastModificationDate());
+		assertEquals(object.tLastModifier(), buffer.tLastModifier());
 
 		StructuredElement newBuffer =
 			(StructuredElement) new EditLevel().create(typedType(TYPED_NODE), null);
-		assertNull(newBuffer.getCreator());
-		assertNull(newBuffer.getCreated());
-		assertNull(newBuffer.getModifier());
-		assertNull(newBuffer.getModified());
+		assertNull(newBuffer.tCreator());
+		assertNull(newBuffer.tCreationDate());
+		assertNull(newBuffer.tLastModifier());
+		assertNull(newBuffer.tLastModificationDate());
 	}
 
 	private static TLClass typedType(String qualifiedName) {

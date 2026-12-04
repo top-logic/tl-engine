@@ -405,8 +405,8 @@ public class StoredQuery extends AttributedWrapper {
     }
 
     @Override
-	public Person getCreator() {
-        Person theP = super.getCreator();
+	public Person tCreator() {
+        Person theP = super.tCreator();
         if (theP == null) {
             return PersonManager.getManager().getRoot();
         }

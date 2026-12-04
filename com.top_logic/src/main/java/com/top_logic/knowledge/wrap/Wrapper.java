@@ -25,16 +25,13 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.SourceIterator;
 import com.top_logic.knowledge.service.KBUtils;
-import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
 import com.top_logic.knowledge.service.db2.OrderedLinkQuery;
-import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLNamed;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
-import com.top_logic.util.TLContext;
 
 /**
  * Interface for Wrapper.
@@ -110,55 +107,6 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, ValueProvider {
 	}
     
     /**
-     * Return the last modification date of the {@link KnowledgeObject}.
-     * 
-     * @return    The last modification date.
-     */
-	default Long getLastModified() {
-		return tLastModificationTime();
-	}
-
-	/**
-	 * Return the date of the last modification of this wrapper.
-	 * 
-	 * This method first tries to find the date via it's properties. If this fails, the life cycle
-	 * attribute will be used.
-	 * 
-	 * @return The modification date of the wrapper.
-	 */
-	default Date getModified() {
-		return tLastModificationDate();
-	}
-    
-    /**
-     * Returns the Person who modified this instance the last time.
-     * 
-     * Will <em>not</em> Work when {@link TLContext#setContextId(String)} was used.
-     */
-	default Person getModifier() {
-		return tLastModifier();
-	}
-
-    /**
-     * Return the date of the creation of this wrapper.
-     * 
-     * This method first tries to find the date via it's properties. If this
-     * fails, the lifecycle attribute will be used.
-     *  
-     * @return    The modification date of the wrapper.
-     */
-	default Date getCreated() {
-		return tCreationDate();
-	}
-
-	/**
-     * Returns the Person who created this instance the last time.
-     */
-	default Person getCreator() {
-		return tCreator();
-	}
-	
-    /**
 	 * Get the physical representation of this Wrapper.
 	 * <p>
 	 * Note that the result is <code>null</code> when no physical representation is present. This is
@@ -191,19 +139,6 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, ValueProvider {
 		}
 
 		return theDSN;
-	}
-    
-    /**
-     * Get the {@link KnowledgeBase} of the wrapped object.
-     * 
-     * Always use this {@link KnowledgeBase} when you need a {@link KnowledgeBase} to
-     * create new Objects. This will make your wrapper multi-knowledge-base
-     * aware.
-     * 
-     * @return {@link KnowledgeBase}
-     */
-	default KnowledgeBase getKnowledgeBase() {
-		return tKnowledgeBase();
 	}
     
 	/**

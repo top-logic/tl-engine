@@ -187,7 +187,7 @@ public class PublishableNewStoredReportComponent extends AbstractCreateComponent
 	            if (theContext.checkAll()) {
 	                try {
 	                    theReport = this.createNewReport(theContext, aComponent);
-	                    KnowledgeBase theKB = theReport.getKnowledgeBase();
+	                    KnowledgeBase theKB = theReport.tKnowledgeBase();
 					{
 	                        if (theKB.commit()) {
 //	                            theComp.acceptModel(theReport);

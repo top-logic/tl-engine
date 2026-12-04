@@ -55,7 +55,7 @@ public class CompanyContactTest extends BasicTestCase {
             assertNotNull(newCompany);
             newCompany.setValue("state","Hessen");
 
-            theBase = newCompany.getKnowledgeBase();
+            theBase = newCompany.tKnowledgeBase();
             
             JournalEntry jEntry = newCompany.getJournalEntry(null, null, null);
             

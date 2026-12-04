@@ -60,7 +60,7 @@ public class TestPDFUploadBatch extends BasicTestCase {
         
 		ThreadContext.withoutSecurityChecks(() -> {
 			Person ocrPerson = Person.byName("root");
-			assertTrue(ocrPerson.getKnowledgeBase().commit());
+			assertTrue(ocrPerson.tKnowledgeBase().commit());
 		});
         
         Document        theDoc = null;
@@ -83,7 +83,7 @@ public class TestPDFUploadBatch extends BasicTestCase {
             theDoc.setValue(DCMetaData.LANGUAGE, "en");
             assertEquals(entry, theDoc.getDAP());
             assertTrue(entry.unlock());
-            assertTrue(theDoc.getKnowledgeBase().commit());
+            assertTrue(theDoc.tKnowledgeBase().commit());
             
             PDFUploadBatch.addUpload(theDoc, "root");
             assertNull(TLContext.getContext());
@@ -114,7 +114,7 @@ public class TestPDFUploadBatch extends BasicTestCase {
         
 		ThreadContext.withoutSecurityChecks(() -> {
 			Person ocrPerson = Person.byName("dau");
-			assertTrue(ocrPerson.getKnowledgeBase().commit());
+			assertTrue(ocrPerson.tKnowledgeBase().commit());
 		});
         
         Document        theDoc = null;
@@ -137,7 +137,7 @@ public class TestPDFUploadBatch extends BasicTestCase {
             theDoc.setValue(DCMetaData.LANGUAGE, "de");
             assertEquals(entry, theDoc.getDAP());
             assertTrue(entry.unlock());
-            assertTrue(theDoc.getKnowledgeBase().commit());
+            assertTrue(theDoc.tKnowledgeBase().commit());
             
             PDFUploadBatch.addUpload(theDoc, "dau");
             assertNull(TLContext.getContext());
@@ -168,7 +168,7 @@ public class TestPDFUploadBatch extends BasicTestCase {
         
 		ThreadContext.withoutSecurityChecks(() -> {
 			Person ocrPerson = Person.byName("dau");
-			assertTrue(ocrPerson.getKnowledgeBase().commit());
+			assertTrue(ocrPerson.tKnowledgeBase().commit());
 		});
         
         Document        theDoc1 = null;

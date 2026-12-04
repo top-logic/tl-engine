@@ -287,7 +287,7 @@ public class TestWebFolder extends BasicTestCase {
 		WebFolder theFolder1 = this.getFolder();
 		WebFolder theFolder2 = WebFolder.findFolderByDSN(kb, theURL);
 		assertNotNull("Unable to get folder via URL: " + theURL + " in " + kb, theFolder2);
-		assertEquals("Not from the right knowledge base!", kb, theFolder2.getKnowledgeBase());
+		assertEquals("Not from the right knowledge base!", kb, theFolder2.tKnowledgeBase());
 
 		assertTrue("Not the same WebFolder when requested via object and URL!", (theFolder1 == theFolder2));
 

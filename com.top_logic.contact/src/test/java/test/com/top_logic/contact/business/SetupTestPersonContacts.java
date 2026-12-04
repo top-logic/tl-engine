@@ -39,7 +39,7 @@ public class SetupTestPersonContacts extends BasicTestCase {
             }
         }
         if (newContact != null) {
-            newContact.getKnowledgeBase().commit();
+            newContact.tKnowledgeBase().commit();
         }
     }
     
@@ -52,7 +52,7 @@ public class SetupTestPersonContacts extends BasicTestCase {
             newContact = fac.createNewCompanyContact(names[i],addresses[i]);
         }
         if (newContact != null) {
-            newContact.getKnowledgeBase().commit();
+            newContact.tKnowledgeBase().commit();
         }
     }
     

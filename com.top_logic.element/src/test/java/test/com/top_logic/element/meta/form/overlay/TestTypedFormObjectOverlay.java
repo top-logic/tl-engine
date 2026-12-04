@@ -198,20 +198,20 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 	}
 
 	/**
-	 * The {@link Wrapper} life-cycle accessors of the buffer of a persistent object report the
-	 * creation and modification of the persistent object.
+	 * The life-cycle accessors (e.g. {@link TLObject#tCreator()}) of the buffer of a persistent
+	 * object report the creation and modification of the persistent object.
 	 */
 	public void testLifecycleEditing() {
 		TLObject object = persistent("Node", "n1");
 		Wrapper persistent = (Wrapper) object;
 		Wrapper node = (Wrapper) _form.editObject(object);
 
-		assertNotNull(persistent.getCreated());
-		assertEquals(persistent.getCreated(), node.getCreated());
-		assertEquals(persistent.getCreator(), node.getCreator());
-		assertEquals(persistent.getModified(), node.getModified());
-		assertEquals(persistent.getModifier(), node.getModifier());
-		assertEquals(persistent.getLastModified(), node.getLastModified());
+		assertNotNull(persistent.tCreationDate());
+		assertEquals(persistent.tCreationDate(), node.tCreationDate());
+		assertEquals(persistent.tCreator(), node.tCreator());
+		assertEquals(persistent.tLastModificationDate(), node.tLastModificationDate());
+		assertEquals(persistent.tLastModifier(), node.tLastModifier());
+		assertEquals(persistent.tLastModificationTime(), node.tLastModificationTime());
 	}
 
 	/**
@@ -222,17 +222,17 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		TLFormObject overlay = create("Node");
 		Wrapper node = (Wrapper) overlay;
 
-		assertNull(node.getCreator());
-		assertNull(node.getCreated());
-		assertNull(node.getModifier());
-		assertNull(node.getModified());
-		assertEquals(Long.valueOf(0L), node.getLastModified());
+		assertNull(node.tCreator());
+		assertNull(node.tCreationDate());
+		assertNull(node.tLastModifier());
+		assertNull(node.tLastModificationDate());
+		assertEquals(0L, node.tLastModificationTime());
 
 		Wrapper created = (Wrapper) allocate(overlay);
-		assertNotNull(created.getCreated());
-		assertEquals(created.getCreated(), node.getCreated());
-		assertEquals(created.getCreator(), node.getCreator());
-		assertEquals(created.getModified(), node.getModified());
+		assertNotNull(created.tCreationDate());
+		assertEquals(created.tCreationDate(), node.tCreationDate());
+		assertEquals(created.tCreator(), node.tCreator());
+		assertEquals(created.tLastModificationDate(), node.tLastModificationDate());
 	}
 
 	/**

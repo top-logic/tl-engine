@@ -417,7 +417,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 			} else {
 				DataAccessProxy theProxy = theDAP.getChildProxy(aName);
 				String theDocDSN = theProxy.getPath();
-				KnowledgeBase kBase = this.getKnowledgeBase();
+				KnowledgeBase kBase = this.tKnowledgeBase();
 
 				// Synchronized to avoid deadlocks with DBKB
 				// See testWebFolder.testThreadUpload()
@@ -487,10 +487,10 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	public WebFolder createSubFolder(String aName) {
 		WebFolder subfolder;
 		if (WebFolderFactory.getInstance().getCreateMode() == CreatePhysicalResource.IMMEDIATE) {
-			subfolder = createFolder(getKnowledgeBase(), aName, getDSN());
+			subfolder = createFolder(tKnowledgeBase(), aName, getDSN());
 		}
 		else {
-			subfolder = createRootFolderNoDSN(getKnowledgeBase(), aName);
+			subfolder = createRootFolderNoDSN(tKnowledgeBase(), aName);
 		}
 		subfolder.setFolderType(WebFolderFactory.SUB_FOLDER);
 		createLinkTo(subfolder, OWNER);
@@ -575,7 +575,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 
 	private KnowledgeAssociation createLinkTo(TLObject newChild, LinkType linkType) {
 		{
-			KnowledgeBase kb = this.getKnowledgeBase();
+			KnowledgeBase kb = this.tKnowledgeBase();
 			KnowledgeObject thisKO = tHandle();
 			KnowledgeObject newChildKO = (KnowledgeObject) newChild.tHandle();
 
@@ -595,7 +595,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
      * @return   The new created {@link WebFolder}.
      */
 	protected TLObject createWebFolderKO(String aName, String anDSN) {
-		return this.createKO(this.getKnowledgeBase(), OBJECT_NAME, aName, anDSN);
+		return this.createKO(this.tKnowledgeBase(), OBJECT_NAME, aName, anDSN);
     }
 
 	/**

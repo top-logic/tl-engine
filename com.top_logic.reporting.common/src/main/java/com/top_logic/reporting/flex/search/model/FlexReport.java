@@ -153,11 +153,11 @@ public class FlexReport extends AttributedWrapper {
 
 
 	/**
-	 * @see com.top_logic.knowledge.wrap.AbstractWrapper#getCreator()
+	 * @see com.top_logic.model.TLObject#tCreator()
 	 */
     @Override
-	public Person getCreator() {
-        Person theP = super.getCreator();
+	public Person tCreator() {
+        Person theP = super.tCreator();
         if (theP == null) {
             return PersonManager.getManager().getRoot();
         }

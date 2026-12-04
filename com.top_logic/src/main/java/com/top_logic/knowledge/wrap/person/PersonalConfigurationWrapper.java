@@ -107,7 +107,7 @@ public class PersonalConfigurationWrapper extends AbstractBoundWrapper implement
     	}
     	else{ // create a new Config object
     		try{
-	            KnowledgeBase   kb = aPerson.getKnowledgeBase();  
+	            KnowledgeBase   kb = aPerson.tKnowledgeBase();  
 				KnowledgeObject ko = kb.createKnowledgeObject(OBJECT_NAME);
 				kb.createAssociation(aPerson.tHandle(), ko, HAS_CONFIGURATION);
 				return (PersonalConfigurationWrapper) WrapperFactory.getWrapper(ko);

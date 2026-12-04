@@ -169,7 +169,7 @@ public abstract class PDFUploadBatch extends BatchImpl {
 					finally {
 					    input.close();
 					}
-                    if (!aDocument.getKnowledgeBase().commit()) {
+                    if (!aDocument.tKnowledgeBase().commit()) {
                         Logger.error("Failed commit document " + aDocument, this);
                     }
                     else {

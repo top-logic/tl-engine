@@ -282,7 +282,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public Person getUpdater() {
 		final Revision updateRevision = getUpdateRevision();
-		return WrapperHistoryUtils.getWrapper(updateRevision, this).getModifier();
+		return WrapperHistoryUtils.getWrapper(updateRevision, this).tLastModifier();
 	}
 
 	/**
@@ -298,7 +298,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	private Revision getUpdateRevision() {
 		final Long updateRevisionNumber = getUpdateRevisionNumber();
-		return getKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
+		return tKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
 	}
 
 	/**

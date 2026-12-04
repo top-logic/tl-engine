@@ -185,7 +185,7 @@ public class ReportingCommandSupport implements ReportConstants{
 			if (!(model instanceof StoredReport)) {
 				return ExecutableState.NO_EXEC_NOT_SUPPORTED;
 			}
-			Person creator = ((StoredReport) model).getCreator();
+			Person creator = ((StoredReport) model).tCreator();
 			Person currentUser = TLContext.getContext().getCurrentPersonWrapper();
 
 			if (!WrapperHistoryUtils.equalsUnversioned(currentUser, creator) || ThreadContext.isAdmin()) {

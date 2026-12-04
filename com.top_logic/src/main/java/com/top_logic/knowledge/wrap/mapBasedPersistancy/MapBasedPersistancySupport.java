@@ -292,7 +292,7 @@ public class MapBasedPersistancySupport {
 	public static void deleteGroupAssociation(Wrapper aKO, Group aGroup) {
 		{
 			Iterator theIt = ((KnowledgeObject) aKO.tHandle()).getOutgoingAssociations(PUBLISHING_ASSOCIATION);
-			KnowledgeBase theKB = aKO.getKnowledgeBase();
+			KnowledgeBase theKB = aKO.tKnowledgeBase();
 			while (theIt.hasNext()) {
 				KnowledgeAssociation theKA = (KnowledgeAssociation) theIt.next();
 				KnowledgeObject destinationObject = theKA.getDestinationObject();

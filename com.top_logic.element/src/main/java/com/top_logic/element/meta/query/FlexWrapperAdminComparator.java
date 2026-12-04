@@ -31,8 +31,8 @@ public class FlexWrapperAdminComparator implements Comparator {
 		Wrapper sq2 = (Wrapper) o2;
 		
 		{
-			Person creator1 = sq1.getCreator();
-			Person creator2 = sq2.getCreator();
+			Person creator1 = sq1.tCreator();
+			Person creator2 = sq2.tCreator();
 			
 			if (currentUser == creator1 && currentUser == creator2) {
 				return TLObjectComparator.INSTANCE.compare(sq1, sq2);

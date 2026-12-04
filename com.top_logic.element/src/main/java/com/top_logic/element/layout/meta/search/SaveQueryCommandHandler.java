@@ -115,7 +115,7 @@ public class SaveQueryCommandHandler extends SaveExpressionCommand {
      * @param    aStoredQuery    The query to be commited, must not be <code>null</code>.
      */
     protected boolean commit(StoredQuery aStoredQuery) {
-        return aStoredQuery.getKnowledgeBase().commit();
+        return aStoredQuery.tKnowledgeBase().commit();
     }
 
     /** 

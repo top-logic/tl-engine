@@ -627,7 +627,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
             }
             else {  // is not bound -> bind it
                 try {
-					this.getKnowledgeBase().createAssociation(theABW_KO, theGroupKO, DEFINES_GROUP_ASSOCIATION);
+					this.tKnowledgeBase().createAssociation(theABW_KO, theGroupKO, DEFINES_GROUP_ASSOCIATION);
                     /* Reset the bound object (failed commit could result in a wrong binding otherwise). */
                     this.boundObject = null;
                 } catch (Exception ex) {

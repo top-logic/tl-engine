@@ -1,5 +1,5 @@
 ---
-description: Read before generating or regenerating the Java binding of model types (goal generate-java of tl-maven-plugin, WrapperGenerator) - the generated interface, the Base interface and Impl class, the module factory, the annotations package-binding and implementation-binding - or when the generated code does not compile because an access method clashes with an inherited method (getLastModified, getTypes), which the annotation <java-name> (JavaName) resolves - or when using the generated interface on a form buffer or transient object (TLObjectOverlay, ObjectEditing, ObjectCreation, TransientObjectFactory, TypedObjectClasses), e.g. what tHandle, getValue/setValue, the TLScope methods and compareTo return there.
+description: Read before generating or regenerating the Java binding of model types (goal generate-java of tl-maven-plugin, WrapperGenerator) - the generated interface, the Base interface and Impl class, the module factory, the annotations package-binding and implementation-binding - or when the generated code does not compile because an access method clashes with an inherited method (getTypes, getClass), which the annotation <java-name> (JavaName) resolves - or when using the generated interface on a form buffer or transient object (TLObjectOverlay, ObjectEditing, ObjectCreation, TransientObjectFactory, TypedObjectClasses), e.g. what tHandle, getValue/setValue, the TLScope methods and compareTo return there.
 order: 40
 ---
 
@@ -101,8 +101,7 @@ All access methods of the attribute are built from the Java name: `getConfigurat
 `<java-name value="itemTypes"/>` the methods are `getItemTypes()`, `setItemTypes(...)`,
 `addItemType(...)`, `removeItemType(...)` and `getItemTypesModifiable()`. The name of the
 attribute in the model, its name constant (`LAST_MODIFIED_ATTR`), and its storage stay unchanged -
-TL-Script, views and the database still use `lastModified`, and `Wrapper.getLastModified()` keeps
-returning the technical modification time of the object.
+TL-Script, views and the database still use `lastModified`.
 
 An attribute overriding the annotated attribute in a subclass inherits the Java name, since its
 getter overrides the getter of the overridden attribute; the annotation cannot be redefined on the
@@ -114,12 +113,12 @@ Before writing any file, the generator checks every access method against the me
 the generated interface and by the implementation class. It reports a clash and stops, if an
 inherited method with the same signature
 
-- has an incompatible return type - e.g. `java.util.Date getLastModified()` for an attribute
-  `lastModified` against `Long Wrapper.getLastModified()`, or `Set<? extends Item> getTypes()` for a
-  reference `types` of a specialization of `tl.element:StructuredElement` against
-  `Collection<TLType> TLScope.getTypes()`;
+- has an incompatible return type - e.g. `Set<? extends Item> getTypes()` for a reference `types`
+  of a specialization of `tl.element:StructuredElement` against `Collection<TLType>
+  TLScope.getTypes()`;
 - is declared in a class the implementation class extends - it would silently take precedence over
-  the generated default method, so the getter would not return the attribute value;
+  the generated default method, so the getter would not return the attribute value; e.g.
+  `getClass()` for an attribute `class` against `Object.getClass()`;
 - is inherited by the implementation class from an interface the generated interface does not
   extend - the implementation class would inherit two unrelated methods with the same signature.
 
@@ -127,7 +126,7 @@ Attributes overriding another attribute and the attribute `name` (implemented th
 are not checked. The message names the type, the attribute, both methods, and the declaring class:
 
 ```
-Generated method 'java.util.Date getLastModified()' for attribute 'lastModified' of type 'my.module:Device' clashes with method 'public default java.lang.Long com.top_logic.knowledge.wrap.Wrapper.getLastModified()' declared in 'com.top_logic.knowledge.wrap.Wrapper': the return types are incompatible. Choose a different Java name for the attribute with the annotation <java-name value="..."/>.
+Generated method 'java.lang.String getClass()' for attribute 'class' of type 'my.module:Device' clashes with method 'public final native java.lang.Class<?> java.lang.Object.getClass()' declared in 'java.lang.Object': the method is declared in a class the implementation class 'com.example.model.impl.DeviceImpl' inherits from. Choose a different Java name for the attribute with the annotation <java-name value="..."/>.
 ```
 
 Annotate the attribute with `<java-name>` and generate again; renaming the attribute in the model
@@ -165,7 +164,7 @@ follows:
 | `tHandle()` | The handle of the persistent counterpart (the edited object, or the object created from an `ObjectCreation`); an `UnsupportedOperationException` for an object without one, as for every transient `TLObject`. |
 | `getValue(String)`, `setValue(String, Object)` | Read and write the value of the buffer, like `tValueByName` and `tUpdateByName`. |
 | `getTypes()`, `getType(String)`, `getClasses()`, ... (`TLScope`) | The types of the persistent counterpart; empty collections and `null` for a new object. |
-| `getCreator()`, `getCreated()`, `getModifier()`, `getModified()`, `getLastModified()` (`tCreator()`, `tCreationDate()`, `tLastModifier()`, ...) | The creation and last modification of the persistent counterpart; `null` (`0` for a time stamp) for a new object, which has not been stored yet. A derived attribute computed from them (e.g. `<method-call method="com.top_logic.knowledge.wrap.Wrapper#getCreator()"/>`) is empty in a create form. |
+| `tCreator()`, `tCreationDate()`, `tLastModifier()`, `tLastModificationDate()`, `tLastModificationTime()` | The creation and last modification of the persistent counterpart; `null` (`0` for a time stamp) for a new object, which has not been stored yet. A derived attribute computed from them (e.g. `<method-call method="com.top_logic.model.TLObject#tCreator()"/>`) is empty in a create form. |
 | `compareTo(Wrapper)` | Orders by name. Objects with the same name: two persistent objects by their object keys, a persistent object before a transient one, two transient objects by their identity hash codes (stable while the objects live). The buffer of a persistent object shares its identity and is ordered like it. |
 | `getName()` | Read the buffered name. |
 

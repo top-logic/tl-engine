@@ -372,7 +372,7 @@ public class SearchFieldSupport {
 		if (theQuery != null && QueryUtils.allowWriteAndPublish(aComponent)) {
 			{
 				List   groupAssociations = MapBasedPersistancySupport.getGroupAssociation(theQuery);
-				Person theCreator        = theQuery.getCreator();
+				Person theCreator        = theQuery.tCreator();
 				Person theCurrentUser    = TLContext.getContext().getCurrentPersonWrapper();
 				
 				List visibleGroups = Group.getAll();

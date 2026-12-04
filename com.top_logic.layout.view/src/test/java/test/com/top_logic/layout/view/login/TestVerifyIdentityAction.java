@@ -423,7 +423,7 @@ public class TestVerifyIdentityAction extends BasicTestCase {
 		Person account = TestPerson.createPerson("verifyIdentityWithPassword");
 		try {
 			AuthenticationDevice device = account.getAuthenticationDevice();
-			try (Transaction tx = account.getKnowledgeBase().beginTransaction(NO_COMMIT_MESSAGE)) {
+			try (Transaction tx = account.tKnowledgeBase().beginTransaction(NO_COMMIT_MESSAGE)) {
 				device.setPassword(account, "Secret-1234".toCharArray());
 				tx.commit();
 			}

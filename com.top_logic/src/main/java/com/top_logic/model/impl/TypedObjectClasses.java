@@ -76,10 +76,9 @@ import com.top_logic.model.util.TLModelUtil;
  * </ul>
  *
  * <p>
- * The life-cycle methods of {@link Wrapper} (e.g. {@link Wrapper#getCreator()},
- * {@link Wrapper#getCreated()}) need no rule: they call {@link TLObject#tCreator()},
- * {@link TLObject#tCreationDate()}, ..., which a base class derived from {@link TransientObject}
- * answers from its persistent counterpart.
+ * The life-cycle methods (e.g. {@link TLObject#tCreator()}, {@link TLObject#tCreationDate()})
+ * need no rule: a base class derived from {@link TransientObject} answers them from its persistent
+ * counterpart.
  * </p>
  *
  * <p>

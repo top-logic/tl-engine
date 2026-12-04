@@ -480,7 +480,7 @@ public class TestFlexWrapper extends BasicTestCase {
 		FlexTestC myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
         assertTrue(theKB.commit());
 
-        Date creationDate = myDoc.getModified();
+        Date creationDate = myDoc.tLastModificationDate();
         assertNotNull("No modified attribute found.", creationDate);
         
         Thread.sleep(500);
@@ -491,7 +491,7 @@ public class TestFlexWrapper extends BasicTestCase {
         
         Thread.sleep(500);
         
-        Date modification1Date = myDoc.getModified();
+        Date modification1Date = myDoc.tLastModificationDate();
         
         assertTrue(modification1Date.compareTo(creationDate) > 0);
         
@@ -501,7 +501,7 @@ public class TestFlexWrapper extends BasicTestCase {
         myDoc.getString("flexString");
         
         assertTrue(theKB.commit());
-        Date modification2Date = myDoc.getModified();
+        Date modification2Date = myDoc.tLastModificationDate();
         
         assertEquals(modification1Date, modification2Date);
         
@@ -512,7 +512,7 @@ public class TestFlexWrapper extends BasicTestCase {
         
         assertTrue(theKB.commit());
         
-        Date modification3Date = myDoc.getModified();
+        Date modification3Date = myDoc.tLastModificationDate();
         
         // there was a commit between the modification -> d1 < d2
         assertTrue(modification3Date.compareTo(modification2Date) > 0);

@@ -122,7 +122,7 @@ public class UnusedAccountCheck extends AbstractConfiguredInstance<UnusedAccount
 
 			Date lastLogin = latestLogins.get(person.getName());
 			if (lastLogin == null)
-				lastLogin = person.getCreated();
+				lastLogin = person.tCreationDate();
 			if (lastLogin == null)
 				continue; // ignore never created user
 

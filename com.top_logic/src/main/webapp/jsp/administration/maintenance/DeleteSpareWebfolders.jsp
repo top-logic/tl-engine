@@ -100,7 +100,7 @@
 										out.println("Folder " + theDAP.getName() + " can be deleted");
 									}
 									if (theTX == null && commit) {
-										theTX = theFolder.getKnowledgeBase().beginTransaction();
+										theTX = theFolder.tKnowledgeBase().beginTransaction();
 									}
 									
 									try {

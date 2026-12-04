@@ -119,18 +119,19 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public Long getLastModified() {
-		return ((Long) this.getKOValue(LifecycleAttributes.MODIFIED));
+	public long tLastModificationTime() {
+		Long modified = (Long) this.getKOValue(LifecycleAttributes.MODIFIED);
+		return modified != null ? modified.longValue() : 0L;
 	}
 
 	@Override
-	public Date getModified() {
+	public Date tLastModificationDate() {
 		Long modified = (Long) this.getKOValue(LifecycleAttributes.MODIFIED);
 		return ((modified != null) ? new Date(modified.longValue()) : null);
 	}
 
 	@Override
-	public Person getModifier() {
+	public Person tLastModifier() {
 		try {
 			KnowledgeObject wrappedObject = this.tHandle();
 			String contextId = (String) wrappedObject.getAttributeValue(LifecycleAttributes.MODIFIER);
@@ -142,7 +143,7 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public Person getCreator() {
+	public Person tCreator() {
 		try {
 			KnowledgeObject wrappedObject = this.tHandle();
 			String contextId = (String) wrappedObject.getAttributeValue(LifecycleAttributes.CREATOR);
@@ -164,7 +165,7 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public Date getCreated() {
+	public Date tCreationDate() {
 		Long theVal = (Long) this.getKOValue(LifecycleAttributes.CREATED);
 
 		return ((theVal != null) ? new Date(theVal.longValue()) : null);

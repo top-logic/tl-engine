@@ -34,7 +34,7 @@ public class PersonContactTest extends BasicTestCase {
         thePerson.setValue(PersonContact.TITLE,"Prof.Dr.");
         
         assertEquals ("Prof.Dr. Seppl Herberger",thePerson.getFullname());
-        KnowledgeBase theBase = thePerson.getKnowledgeBase();
+        KnowledgeBase theBase = thePerson.tKnowledgeBase();
         theBase.commit();
         
         PersonContactFilter pfc = new PersonContactFilter();

@@ -21,6 +21,7 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.util.error.TopLogicException;
 
@@ -47,10 +48,11 @@ public final class ScriptConversions {
 	 * <p>
 	 * A {@link ScriptConversion} annotation of the given element takes precedence over the default
 	 * conversion for the given type. The default conversion supports numbers (primitive and boxed),
-	 * booleans, strings, enums (by their external name), arrays, {@link List}s and {@link Set}s (with
-	 * their elements converted to the element type) and checks other types to be an instance of the
-	 * expected class. A {@link TypeVariable} is converted to its first bound, a {@link WildcardType}
-	 * to its first upper bound that requires a conversion.
+	 * booleans, strings, {@link ResKey}s (a string as literal text), enums (by their external name),
+	 * arrays, {@link List}s and {@link Set}s (with their elements converted to the element type) and
+	 * checks other types to be an instance of the expected class. A {@link TypeVariable} is
+	 * converted to its first bound, a {@link WildcardType} to its first upper bound that requires a
+	 * conversion.
 	 * </p>
 	 *
 	 * @param type
@@ -191,6 +193,8 @@ public final class ScriptConversions {
 		} else if (type == String.class) {
 			return input -> input instanceof String ? input
 				: (input == null ? null : SearchExpression.asString(input));
+		} else if (type == ResKey.class) {
+			return input -> asResKey(site, input);
 		} else if (type.isEnum()) {
 			return input -> asEnum(site, type, input);
 		} else if (type.isArray()) {
@@ -228,6 +232,20 @@ public final class ScriptConversions {
 		} else {
 			return null;
 		}
+	}
+
+	/**
+	 * Converts a script value to a {@link ResKey}, see {@link SearchExpression#asResKey(Object)}.
+	 */
+	private static Object asResKey(ConversionSite site, Object input) {
+		if (input == null) {
+			return null;
+		}
+		ResKey result = SearchExpression.asResKey(input);
+		if (result == null) {
+			throw new TopLogicException(site.wrongValue(ResKey.class.getSimpleName(), input));
+		}
+		return result;
 	}
 
 	private static Object asEnum(ConversionSite site, Class<?> type, Object input) {

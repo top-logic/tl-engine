@@ -5,30 +5,18 @@
  */
 package com.top_logic.layout.formeditor.parts;
 
-import java.io.StringWriter;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 import junit.framework.Test;
 
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
-import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.ConfigurationError;
-import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.ConfigurationReader;
-import com.top_logic.basic.config.ConfigurationWriter;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 
 /**
@@ -36,7 +24,7 @@ import com.top_logic.model.TLObject;
  * reading scripts of persisted form definitions, writing them back, and Java implementations.
  */
 @SuppressWarnings("javadoc")
-public class TestForeignElementFunctions extends AbstractSearchExpressionTest {
+public class TestForeignElementFunctions extends AbstractConfiguredFunctionTest {
 
 	private static final String FOREIGN_OBJECTS_TAG = "foreign-objects";
 
@@ -158,57 +146,19 @@ public class TestForeignElementFunctions extends AbstractSearchExpressionTest {
 		}
 	}
 
-	private static Person root() {
-		return PersonManager.getManager().getRoot();
-	}
-
 	private static String foreignObjects(String attributes) {
 		return "<" + FOREIGN_OBJECTS_TAG + attributes + attribute(ForeignObjects.TYPE, PERSON_TYPE) + "/>";
 	}
 
-	private static String attribute(String name, String value) {
-		return " " + name + "=\"" + value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
-			+ "\"";
-	}
-
-	/**
-	 * Asserts that the given XML contains the given attribute with the given script, in the
-	 * escaping of the {@link ConfigurationWriter}.
-	 */
-	private static void assertAttribute(String xml, String name, String script) {
-		assertTrue(xml, xml.contains(attribute(name, script)) || xml.contains(attribute(name, script).replace(">", "&gt;")));
-	}
-
-	private static <T> T instance(PolymorphicConfiguration<? extends T> config) {
-		return SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
-	}
-
 	private static ForeignObjects readForeignObjects(String xml) throws ConfigurationException {
-		return (ForeignObjects) read(FOREIGN_OBJECTS_TAG, ForeignObjects.class, xml);
+		return read(FOREIGN_OBJECTS_TAG, ForeignObjects.class, xml);
 	}
 
 	private static ForeignAttributeDefinition readForeignAttribute(String attributes) throws ConfigurationException {
 		String xml = attributes.startsWith("<") ? attributes
 			: "<" + FOREIGN_ATTRIBUTE_TAG + attributes + attribute(ForeignAttributeDefinition.NAME_ATTRIBUTE, "name")
 				+ attribute(ForeignAttributeDefinition.TYPE, PERSON_TYPE) + "/>";
-		return (ForeignAttributeDefinition) read(FOREIGN_ATTRIBUTE_TAG, ForeignAttributeDefinition.class, xml);
-	}
-
-	private static ConfigurationItem read(String tag, Class<? extends ConfigurationItem> type, String xml)
-			throws ConfigurationException {
-		Map<String, ConfigurationDescriptor> descriptors =
-			Collections.singletonMap(tag, TypedConfiguration.getConfigurationDescriptor(type));
-		return new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, descriptors)
-			.setSource(CharacterContents.newContent(xml)).read();
-	}
-
-	private static String toXML(String tag, Class<? extends ConfigurationItem> type, ConfigurationItem config)
-			throws Exception {
-		StringWriter buffer = new StringWriter();
-		try (ConfigurationWriter writer = new ConfigurationWriter(buffer)) {
-			writer.write(tag, type, config);
-		}
-		return buffer.toString();
+		return read(FOREIGN_ATTRIBUTE_TAG, ForeignAttributeDefinition.class, xml);
 	}
 
 	/**

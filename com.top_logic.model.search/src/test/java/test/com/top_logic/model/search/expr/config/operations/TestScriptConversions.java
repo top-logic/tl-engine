@@ -92,6 +92,15 @@ public class TestScriptConversions extends TestCase {
 		assertNull(convert(String.class, null));
 	}
 
+	public void testResKey() {
+		ResKey key = I18NConstants.ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL.fill("fun", "arg", "x", "y");
+		assertSame(key, convert(ResKey.class, key));
+		assertEquals(ResKey.text("abc"), convert(ResKey.class, "abc"));
+		assertNull(convert(ResKey.class, null));
+		TopLogicException ex = assertFails(ResKey.class, 3.0);
+		assertError(I18NConstants.ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL, ex, "fun", "arg", "ResKey", 3.0);
+	}
+
 	public void testEnum() {
 		assertEquals(Color.GREEN, convert(Color.class, "GREEN"));
 		assertEquals(Color.RED, convert(Color.class, Color.RED));

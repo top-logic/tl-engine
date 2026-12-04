@@ -193,7 +193,7 @@ public class PersonContact extends AbstractContact implements UserInterface {
      */
     public Person getPerson() {
     	if (!tValid()) return null;
-		Iterator<Account> theIt = resolveLinks(PERSON_ATTR).iterator();
+		Iterator<Account> theIt = resolveLinks(this, PERSON_ATTR).iterator();
     	Person           thePerson = null;
 
         if (theIt.hasNext()) {
@@ -215,7 +215,7 @@ public class PersonContact extends AbstractContact implements UserInterface {
      */
 	public Collection<Account> getPersons() {
         try{
-			return new ArrayList<>(resolveLinks(PERSON_ATTR));
+			return new ArrayList<>(resolveLinks(this, PERSON_ATTR));
         }catch(Exception e){
 			return Collections.emptyList();
         }

@@ -263,7 +263,7 @@ public class PersBoundComp extends AbstractWrapper {
     		}
     	}
 
-		return (Set<? extends BoundedRole>) resolveWrappers(theQuery);
+		return (Set<? extends BoundedRole>) resolveWrappers(this, theQuery);
     }
 
     /**

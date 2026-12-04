@@ -64,7 +64,7 @@ public class IMAPMail extends AbstractContainerWrapper implements Mail, Attribut
 
 	@Override
 	public Collection<? extends Document> getContent() {
-		return CollectionUtil.dynamicCastView(Document.class, this.resolveWrappers(DOCUMENTS));
+		return CollectionUtil.dynamicCastView(Document.class, resolveWrappers(this, DOCUMENTS));
     }
 
     @Override

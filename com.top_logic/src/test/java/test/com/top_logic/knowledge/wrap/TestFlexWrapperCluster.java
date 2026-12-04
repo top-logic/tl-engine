@@ -26,6 +26,7 @@ import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.CObj;
 
 import com.top_logic.dob.attr.MOAttributeImpl;
 import com.top_logic.dob.attr.MOPrimitive;
+import com.top_logic.dob.meta.IdentifiedObject;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.AttributeLoader;
@@ -83,7 +84,7 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		assertSame(flexDataManager, c1.tHandle().getFlexDataManager());
 
 		TestingAttributeLoader callback = new TestingAttributeLoader();
-		flexDataManager.loadAll(callback, Wrapper.KEY_MAPPING, list(b1, c1), kb());
+		flexDataManager.loadAll(callback, IdentifiedObject.KEY_MAPPING, list(b1, c1), kb());
 
 		assertTrue(callback.loaded.containsKey(b1));
 		assertTrue(callback.loaded.containsKey(c1));
@@ -112,7 +113,7 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		FlexDataManager flexDataManager = b1.tHandle().getFlexDataManager();
 		assertSame(flexDataManager, b2.tHandle().getFlexDataManager());
 		TestingAttributeLoader callback = new TestingAttributeLoader();
-		flexDataManager.loadAll(callback, Wrapper.KEY_MAPPING, list(b1, b2), kb());
+		flexDataManager.loadAll(callback, IdentifiedObject.KEY_MAPPING, list(b1, b2), kb());
 		assertTrue(callback.loaded.containsKey(b2));
 		FlexData loadedValues = callback.loaded.get(b2);
 		assertNotNull("Ticket #7976: last element in list was loaded empty.", loadedValues);
@@ -127,7 +128,7 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		tx.commit();
 		TestingAttributeLoader callback = new TestingAttributeLoader();
 		b1.tHandle().getFlexDataManager()
-			.loadAll(callback, Wrapper.KEY_MAPPING, Collections.<BObj> emptyList(), kb());
+			.loadAll(callback, IdentifiedObject.KEY_MAPPING, Collections.<BObj> emptyList(), kb());
 		assertEquals(Collections.emptySet(), callback.loaded.keySet());
 	}
 
@@ -150,7 +151,7 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		}
 
 		TestingAttributeLoader callback = new TestingAttributeLoader();
-		b1.tHandle().getFlexDataManager().loadAll(callback, Wrapper.KEY_MAPPING, bs, kb());
+		b1.tHandle().getFlexDataManager().loadAll(callback, IdentifiedObject.KEY_MAPPING, bs, kb());
 		assertEquals(toSet(bs), callback.loaded.keySet());
 	}
 

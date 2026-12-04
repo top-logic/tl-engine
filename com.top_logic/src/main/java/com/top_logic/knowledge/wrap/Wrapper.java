@@ -5,28 +5,12 @@
  */
 package com.top_logic.knowledge.wrap;
 
-import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.top_logic.basic.TLID;
-import com.top_logic.basic.col.Mapping;
-import com.top_logic.dob.identifier.ObjectKey;
-import com.top_logic.dob.util.MetaObjectUtils;
-import com.top_logic.dsa.DataAccessProxy;
-import com.top_logic.dsa.DatabaseAccessException;
-import com.top_logic.knowledge.objects.DestinationIterator;
-import com.top_logic.knowledge.objects.KOAttributes;
-import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
-import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.objects.SourceIterator;
-import com.top_logic.knowledge.service.KBUtils;
-import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
-import com.top_logic.knowledge.service.db2.OrderedLinkQuery;
 import com.top_logic.model.TLNamed;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -104,41 +88,6 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, ValueProvider {
 	 */
 	default Set<String> getAllAttributeNames() {
 		return tHandle().getAllAttributeNames();
-	}
-    
-    /**
-	 * Get the physical representation of this Wrapper.
-	 * <p>
-	 * Note that the result is <code>null</code> when no physical representation is present. This is
-	 * the same as {@code new DataAccessProxy(getDSN())} except for a null DSN. The {@link
-	 * DataAccessProxy} may be cached, so access should be faster.
-	 * </p>
-	 *
-	 * @return the physical representation; may be null
-	 * @implNote The default implementation returns <code>null</code>.
-	 */
-	default DataAccessProxy getDAP() throws DatabaseAccessException {
-		return null;
-	}
-    
-    /**
-	 * Get a Data Source Name identifying the physical representation of this Wrapper.
-	 * <p>
-	 * Note that the result may be e.g <code>null</code> or an empty String depending on the
-	 * underlying {@link KnowledgeObject}.
-	 * </p>
-	 *
-	 * @return the DSN; may be null
-	 * @implNote The default implementation reads the {@link KOAttributes#PHYSICAL_RESOURCE}
-	 *           attribute, if the table of this object has one.
-	 */
-	default String getDSN() {
-		String theDSN = null;
-		if (MetaObjectUtils.hasAttribute(this.tTable(), KOAttributes.PHYSICAL_RESOURCE)) {
-			theDSN = tGetDataString(KOAttributes.PHYSICAL_RESOURCE);
-		}
-
-		return theDSN;
 	}
     
 	/**
@@ -403,133 +352,4 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, ValueProvider {
 		AbstractWrapper.setReference(this, attributeName, value);
 	}
 
-	/**
-	 * Resolve the given query with this as base object.
-	 * 
-	 * @return The resulting set of opposite objects.
-	 */
-	default <C extends Collection<KnowledgeAssociation>> Set<? extends TLObject> resolveWrappers(
-			AbstractAssociationQuery<? extends KnowledgeAssociation, C> query) {
-		return AbstractWrapper.resolveWrappers(this, query);
-	}
-
-	/**
-	 * Resolve the given query with this as base object.
-	 * 
-	 * @return The resulting set of opposite objects.
-	 */
-	default <C extends Collection<KnowledgeAssociation>, T extends TLObject> Set<T> resolveWrappersTyped(
-			AbstractAssociationQuery<? extends KnowledgeAssociation, C> query, Class<T> wrapperType) {
-		return AbstractWrapper.resolveWrappersTyped(this, query, wrapperType);
-	}
-
-	/**
-	 * Resolve the given query with this as base object.
-	 * 
-	 * @param query
-	 *        The query to resolve.
-	 * 
-	 * @return The resulting unmodifiable set of wrappers that directly point to this wrapper via
-	 *         the reference attribute {@link AbstractAssociationQuery#getReferenceAttribute()} of the given query.
-	 *         query.
-	 */
-	default <T extends TLObject, C> C resolveLinks(AbstractAssociationQuery<T, C> query) {
-		return AbstractWrapper.resolveLinks(this, query);
-	}
-
-	/**
-	 * Updates the ordered link set attribute specified by the given {@link OrderedLinkQuery}.
-	 * 
-	 * <p>
-	 * Note: The (virtual) attribute is implemented by a foreign key and order attribute in the
-	 * target object pointing to this instance. Those attributes are updated by this call.
-	 * </p>
-	 * 
-	 * @param <L>
-	 *        The type of the link object being updated.
-	 * @param attribute
-	 *        The attribute (implemented by a foreign key and an order attribute in the in the
-	 *        values).
-	 * @param newOrder
-	 *        The ordered set of values (must not contain the same value more than once).
-	 */
-	default <L extends TLObject> void updateOrderedLinkSet(OrderedLinkQuery<L> attribute, List<? extends L> newOrder) {
-		AbstractWrapper.updateOrderedLinkSet(this, attribute, newOrder);
-	}
-
-    /**
-	 * Get the wrappers on the destination side of the associations of the given type.
-	 *
-	 * @param anKAType
-	 *        the name of the association used.
-	 * @param aKOType
-	 *        the type of KOS to return null means all.
-	 * 
-	 * @return the partners or an empty List if none is found; never null
-	 */
-	default List getOutgoingWrappers(String anKAType, String aKOType) {
-		DestinationIterator theAssociations = new DestinationIterator((KnowledgeObject) tHandle(), anKAType);
-
-		return AbstractWrapper.getWrappersFromAssociations(theAssociations, aKOType);
-	}
-
-    /**
-	 * Get the wrappers on the source side of the associations of the given type.
-	 *
-	 * @param anKAType
-	 *        the name of the association used.
-	 * @param aKOType
-	 *        the type of KOS to return null means all.
-	 * 
-	 * @return the partners or an empty List if none is found; never null
-	 */
-	default List getIncomingWrappers(String anKAType, String aKOType) {
-		SourceIterator theAssociations = new SourceIterator((KnowledgeObject) tHandle(), anKAType);
-
-		return AbstractWrapper.getWrappersFromAssociations(theAssociations, aKOType);
-	}
-    
-	/**
-	 * Map {@link Wrapper}s to their {@link #tHandle()}.
-	 */
-	public static final Mapping<TLObject, KnowledgeObject> KO_MAPPING = new Mapping<>() {
-		@Override
-		public KnowledgeObject map(TLObject aInput) {
-			return (KnowledgeObject) aInput.tHandle();
-		}
-	};
-
-    /**
-     * Map {@link Wrapper}s to their {@link #getName() name}.
-     */
-    public static final Mapping NAME_MAPPING = new Mapping() {
-         @Override
-		public Object map(Object aInput) {
-            return ((Wrapper)aInput).getName();
-         }
-    };
-
-    /**
-	 * Map {@link Wrapper}s to their {@link KBUtils#getWrappedObjectName(TLObject)}.
-	 * 
-	 * @see WrapperByIDMapping
-	 */
-	public static final Mapping<Wrapper, TLID> IDENTIFIER_MAPPING = new Mapping<>() {
-         @Override
-		public TLID map(Wrapper aInput) {
-			return KBUtils.getWrappedObjectName(aInput);
-         }
-    };
-
-	/**
-	 * Map {@link Wrapper}s to their {@link ObjectKey}.
-	 */
-	public static final Mapping<Wrapper, ObjectKey> KEY_MAPPING = new Mapping<>() {
-		@Override
-		public ObjectKey map(Wrapper aInput) {
-			return aInput.tId();
-		}
-	};
-
 }
-

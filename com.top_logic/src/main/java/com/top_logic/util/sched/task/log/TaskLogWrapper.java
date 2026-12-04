@@ -417,7 +417,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 * </p>
 	 */
 	public Collection<? extends TaskResultWrapper> getOwnResults() {
-		return resolveWrappersTyped(RESULTS_QUERY, TaskResultWrapper.class);
+		return resolveWrappersTyped(this, RESULTS_QUERY, TaskResultWrapper.class);
 	}
 
 	@Override

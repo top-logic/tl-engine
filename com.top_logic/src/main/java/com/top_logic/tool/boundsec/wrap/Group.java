@@ -232,7 +232,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 	 * The direct members ({@link Person}s or {@link Group}s) of this {@link Group}.
 	 */
 	public final Set<? extends TLObject> getDirectMembers() {
-		return resolveWrappers(MEMBERS_ATTR);
+		return resolveWrappers(this, MEMBERS_ATTR);
 	}
 
 	private void addMembersRecursive(Collection<? super Person> result, Set<Group> seen) {
@@ -240,7 +240,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 			return;
 		}
 		
-		Set<? extends TLObject> directMembers = resolveWrappers(MEMBERS_ATTR);
+		Set<? extends TLObject> directMembers = resolveWrappers(this, MEMBERS_ATTR);
 		for (Object directMember : directMembers){
 			if (directMember instanceof Group){
 				Group innerGroup = (Group) directMember;

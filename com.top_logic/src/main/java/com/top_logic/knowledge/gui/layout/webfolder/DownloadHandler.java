@@ -8,7 +8,6 @@ package com.top_logic.knowledge.gui.layout.webfolder;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URL;
 import java.util.Map;
 
 import com.top_logic.basic.ArrayUtil;
@@ -21,6 +20,7 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.EmptyBinaryData;
 import com.top_logic.dsa.DataAccessProxy;
+import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.DocumentVersion;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
@@ -102,35 +102,32 @@ public class DownloadHandler extends AbstractDownloadHandler {
 				return BinaryDataFactory.createBinaryData(theFile);
 	        }
 	        
-	        InputStream theData;
-	        if (theWrap.tHandle().isInstanceOf("Link")) {
-	            theData = this.getLinkData(thePack.wrapper);
-				return BinaryDataFactory.createFileBasedBinaryData(theData);
+	        if (theWrap instanceof DocumentVersion) {
+	            theWrap = ((DocumentVersion) theWrap).getDocument();
 	        }
-	        else {
-	            if (theWrap instanceof DocumentVersion) {
-	                theWrap = ((DocumentVersion) theWrap).getDocument();
-	            } 
-	            // And a Wrap and a DAP and DibbeDabbeDub ;-)
-	            DataAccessProxy theDAP = theWrap.getDAP();
+	        if (!(theWrap instanceof Document)) {
+	            return EmptyBinaryData.INSTANCE;
+	        }
+	        // And a Wrap and a DAP and DibbeDabbeDub ;-)
+	        DataAccessProxy theDAP = ((Document) theWrap).getDAP();
 	
-	            if (theDAP != null) {
-	                String theVersion = thePack.version;
-	    
-	                if (Logger.isDebugEnabled (this)) {
-	                    Logger.debug ("Downloading from " + theDAP, this);
-	                }
-	    
-	                if (StringServices.isEmpty(theVersion)) {
-	                    theData = theDAP.getEntry();
-	                }
-	                else {
-	                    theData = theDAP.getEntry(theVersion);
-	                }      
-	    			return BinaryDataFactory.createFileBasedBinaryData(theData);
-				} else {
-					return EmptyBinaryData.INSTANCE;
+	        if (theDAP != null) {
+	            String theVersion = thePack.version;
+	
+	            if (Logger.isDebugEnabled (this)) {
+	                Logger.debug ("Downloading from " + theDAP, this);
 	            }
+	
+	            InputStream theData;
+	            if (StringServices.isEmpty(theVersion)) {
+	                theData = theDAP.getEntry();
+	            }
+	            else {
+	                theData = theDAP.getEntry(theVersion);
+	            }
+				return BinaryDataFactory.createFileBasedBinaryData(theData);
+			} else {
+				return EmptyBinaryData.INSTANCE;
 	        }
     	}
     }
@@ -151,27 +148,6 @@ public class DownloadHandler extends AbstractDownloadHandler {
     	}
     }
     
-    /**
-     * Special for data objects of type "LINK".
-     */
-	protected final InputStream getLinkData(Wrapper theWrap) throws IOException {
-        String theDSN = theWrap.getDSN();
-
-        if (theDSN != null) {
-            if (theDSN.startsWith("http://")) {
-                URL theURL = new URL(theDSN);
-
-                Logger.info("Trying download from " + theDSN, this);
-
-                return theURL.openStream();
-            }
-            else {
-                return theWrap.getDAP().getEntry();
-            } 
-        }
-        return null;
-    }
-
     /**
      * Nothing to cleanup here, thanks for asking.
      */

@@ -557,10 +557,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * </p>
 	 * 
 	 * @return physical resource, never null
-	 * 
-	 * @see com.top_logic.knowledge.wrap.AbstractWrapper#getDAP()
 	 */
-	@Override
 	public DataAccessProxy getDAP() {
 		if (hasDAP()) {
 			return resolveDAP();
@@ -570,7 +567,22 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	}
 
 	private DataAccessProxy resolveDAP() {
-		return super.getDAP();
+		String dsn = getDSN();
+		if (dsn == null) {
+			return null;
+		}
+		return new DataAccessProxy(dsn);
+	}
+
+	/**
+	 * The name of the data source holding the physical representation of this
+	 * {@link WebFolder}.
+	 * 
+	 * @return The data source name, or <code>null</code> if this {@link WebFolder} has no
+	 *         physical resource.
+	 */
+	public String getDSN() {
+		return tGetDataString(KOAttributes.PHYSICAL_RESOURCE);
 	}
 
 	private KnowledgeAssociation createLinkTo(TLObject newChild, LinkType linkType) {
@@ -1010,7 +1022,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 		if (contents == null) {
 			return Collections.emptySet();
 		} else {
-			return contents.resolveWrappers(OWNERS);
+			return resolveWrappers(contents, OWNERS);
 		}
 	}
 
@@ -1018,12 +1030,12 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * All links that point to the {@link #getContent()} objects.
 	 */
 	protected Set<KnowledgeAssociation> getContentLinks() {
-		return resolveLinks(WebFolder.CHILDREN);
+		return resolveLinks(this, WebFolder.CHILDREN);
 	}
 
 	@Override
 	public Collection<? extends TLObject> getContent() {
-		return resolveWrappers(CHILDREN);
+		return resolveWrappers(this, CHILDREN);
 	}
 
 	/**
@@ -1034,7 +1046,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * </p>
 	 */
 	public Set<? extends TLObject> getOwnedContent() {
-		return resolveWrappers(OWNED_CONTENT);
+		return resolveWrappers(this, OWNED_CONTENT);
 	}
 
 	private static TopLogicException errorDeleteFailed(Throwable cause) {

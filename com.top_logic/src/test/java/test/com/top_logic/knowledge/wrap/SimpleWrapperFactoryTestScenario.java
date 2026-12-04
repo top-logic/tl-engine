@@ -131,11 +131,11 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 		
 		public Set getAB() {
-			return resolveWrappers(AB_ATTR);
+			return resolveWrappers(this, AB_ATTR);
 		}
 	
 		public Set getABSources() {
-			return resolveWrappers(AB_REFERENCES_ATTR);
+			return resolveWrappers(this, AB_REFERENCES_ATTR);
 		}
 		
 		public void setAB(Set newValue) {
@@ -174,11 +174,11 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 		
 		public Set getBC() {
-			return resolveWrappers(BC_ATTR);
+			return resolveWrappers(this, BC_ATTR);
 		}
 		
 		public Set getBCSources() {
-			return resolveWrappers(BC_REFERENCES_ATTR);
+			return resolveWrappers(this, BC_REFERENCES_ATTR);
 		}
 		
 		public void setBC(Set newValue) {

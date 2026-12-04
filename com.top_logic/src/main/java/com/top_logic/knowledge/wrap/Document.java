@@ -143,6 +143,30 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
     }
 
 	/**
+	 * The name of the data source holding the content of this document.
+	 * 
+	 * @return The data source name, or <code>null</code> if this document has no physical
+	 *         resource.
+	 */
+	public String getDSN() {
+		return tGetDataString(KOAttributes.PHYSICAL_RESOURCE);
+	}
+
+	/**
+	 * The physical representation of this document.
+	 * 
+	 * @return The {@link DataAccessProxy} of {@link #getDSN()}, or <code>null</code> if this
+	 *         document has no physical resource.
+	 */
+	public DataAccessProxy getDAP() throws DatabaseAccessException {
+		String dsn = getDSN();
+		if (dsn == null) {
+			return null;
+		}
+		return new DataAccessProxy(dsn);
+	}
+
+	/**
 	 * Method returns the content of the represented document.
 	 * 
 	 * @return The content of the document. Must be {@link InputStream#close() closed} after
@@ -151,7 +175,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public InputStream getContent() throws DatabaseAccessException {
 		DataAccessProxy theDap = getDAP();
 		if (theDap != null && theDap.exists() && theDap.isEntry()) {
-			return dap.getEntry(String.valueOf(getVersionNumber()));
+			return theDap.getEntry(String.valueOf(getVersionNumber()));
 		} else {
 			return null;
 		}
@@ -439,7 +463,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public boolean exists() {
         DataAccessProxy theDAP = getDAP();
-		if (dap == null) {
+		if (theDAP == null) {
 			return false;
 		}
 

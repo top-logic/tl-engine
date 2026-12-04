@@ -5,13 +5,22 @@
  */
 package com.top_logic.layout.react.routing;
 
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
+import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 
 /**
@@ -24,6 +33,14 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
  * page it shows, and the client is to show the address of that page again. Where unsaved changes
  * refused the URL, the user is asked what is to become of them, and the client makes the refused
  * move again once they answered.
+ * </p>
+ *
+ * <p>
+ * A move of the browser {@link #leavesPage(RouteManager, String) leaves the page} together with the
+ * dialogs opened on it: unsaved input in an open dialog refuses the move like a form of the page
+ * does ({@link #refuseForDialogs(SSEUpdateQueue)}), and once the move is taken up, the dialogs are
+ * closed ({@link #closeDialogs(SSEUpdateQueue)}). A move started by a command of the application -
+ * from within a dialog, say - is no move of the browser and leaves the dialogs alone.
  * </p>
  */
 public class RefusedNavigation {
@@ -54,6 +71,78 @@ public class RefusedNavigation {
 	}
 
 	/**
+	 * Whether the browser moving to the given URL leaves the page the display shows.
+	 *
+	 * <p>
+	 * Any URL other than the one the client {@link RouteManager#shownUrl() shows} leaves the page,
+	 * also one leading to another route of the same view. A reload of the URL shown stays on the
+	 * page: it keeps the dialogs open and asks nothing about their input.
+	 * </p>
+	 *
+	 * <p>
+	 * The URL is compared with the one the client was told rather than with the one the display
+	 * {@link RouteManager#currentUrl() composes}: a reloaded page has its tree detached by the
+	 * unload of the old page, and a detached tree composes no URL.
+	 * </p>
+	 *
+	 * @param routeManager
+	 *        The route manager of the window, before the URL is handed to it.
+	 * @param url
+	 *        The URL the browser moved to (without leading slash, with the page path and the query
+	 *        string).
+	 */
+	public static boolean leavesPage(RouteManager routeManager, String url) {
+		return !url.equals(routeManager.shownUrl());
+	}
+
+	/**
+	 * Refuses a move of the browser that {@link #leavesPage(RouteManager, String) leaves the page}
+	 * while a dialog opened on it holds unsaved changes.
+	 *
+	 * <p>
+	 * Called before the URL is taken up, so that the refusal is handled exactly like the veto of a
+	 * form of the page, and leaves the display as it is.
+	 * </p>
+	 *
+	 * @param queue
+	 *        The update queue of the window.
+	 * @throws ChannelVetoException
+	 *         If an open dialog of the window {@link DialogManager#dirtyHandlers() holds unsaved
+	 *         changes}, naming their handlers.
+	 */
+	public static void refuseForDialogs(SSEUpdateQueue queue) throws ChannelVetoException {
+		DialogManager dialogManager = queue.getDialogManager();
+		if (dialogManager == null) {
+			return;
+		}
+		List<StateHandler> dirty = dialogManager.dirtyHandlers();
+		if (!dirty.isEmpty()) {
+			// The browser makes the move again once the user has decided, see askAndResume().
+			throw new ChannelVetoException(dirty, () -> {
+				// Nothing to retry on the server.
+			});
+		}
+	}
+
+	/**
+	 * Closes the dialogs of the page a move of the browser has left.
+	 *
+	 * <p>
+	 * Every {@link DialogHandle#isClosable() closable} dialog is cancelled, whether it holds input or
+	 * not: what it was opened on is no longer displayed.
+	 * </p>
+	 *
+	 * @param queue
+	 *        The update queue of the window.
+	 */
+	public static void closeDialogs(SSEUpdateQueue queue) {
+		DialogManager dialogManager = queue.getDialogManager();
+		if (dialogManager != null) {
+			dialogManager.closeAllDialogs(DialogResult.cancelled());
+		}
+	}
+
+	/**
 	 * Asks the user about the unsaved changes that refused a URL, and lets the client make the
 	 * refused move again once they answered.
 	 *
@@ -61,34 +150,53 @@ public class RefusedNavigation {
 	 * The move belongs to the browser: the client knows whether the URL is an entry of its history
 	 * to travel to or an address to move to, and the display then takes it up like any other move of
 	 * the user. Reaching the URL from the server instead would leave a second history entry for a page
-	 * the history already holds.
+	 * the history already holds. The client is told how to make the move by the given event: a
+	 * {@link RouteResumeEvent} for a URL the displayed tree takes up, a {@link PageNavigationEvent}
+	 * for a URL that loads a page of its own - another view file, for instance, which replaces the
+	 * tree once nothing in it is left unsaved.
 	 * </p>
 	 *
 	 * <p>
-	 * The {@link RouteResumeEvent} is enqueued from the dialog button the user pressed and reaches
-	 * the client when that command's interaction closes. Where the user cancels, nothing is sent and
-	 * the display stays as it is.
+	 * The event is enqueued from the dialog button the user pressed and reaches the client when that
+	 * command's interaction closes. Where the user cancels, nothing is sent and the display stays as
+	 * it is.
+	 * </p>
+	 *
+	 * <p>
+	 * Once the user saved or discarded, the dialogs of the page are {@link #closeDialogs(SSEUpdateQueue)
+	 * closed} right away: their input is settled, and a dialog whose input was discarded has nothing
+	 * left to display, also when the resumed move is refused again by a form of the page.
 	 * </p>
 	 *
 	 * @param queue
 	 *        The update queue of the window whose display refused the URL.
-	 * @param url
-	 *        The refused URL (without leading slash, with the page path and the query string).
 	 * @param veto
-	 *        The refusal, naming the handlers of the unsaved changes.
+	 *        The refusal, naming the handlers of the unsaved changes. The unsaved changes of the open
+	 *        dialogs, which the move would close, are asked about together with them.
+	 * @param resume
+	 *        The event telling the client to make the refused move again.
 	 */
-	public static void askAndResume(SSEUpdateQueue queue, String url, ChannelVetoException veto) {
+	public static void askAndResume(SSEUpdateQueue queue, ChannelVetoException veto, SSEEvent resume) {
 		DialogManager dialogManager = queue.getDialogManager();
 		ReactControl root = queue.getRootControl();
 		ReactContext context = root != null ? root.getReactContext() : null;
 		if (dialogManager == null || context == null) {
-			Logger.warn("Nothing can ask about the unsaved changes refusing url '" + url
-				+ "', which is therefore not reached.", RefusedNavigation.class);
+			Logger.warn("Nothing can ask about the unsaved changes refusing a move of the browser, which is"
+				+ " therefore not made: " + resume, RefusedNavigation.class);
 			return;
 		}
 
-		DirtyConfirmDialogControl.openDialog(context, dialogManager, veto.getDirtyHandlers(),
-			() -> queue.enqueue(RouteResumeEvent.create().setUrl(url)), null);
+		// The move would close the dialogs, so their unsaved changes are asked about as well - each
+		// handler once, also one of a dialog that is bound to the page and vetoed the move itself.
+		Set<StateHandler> handlers = new LinkedHashSet<>(dialogManager.dirtyHandlers());
+		handlers.addAll(veto.getDirtyHandlers());
+
+		DirtyConfirmDialogControl.openDialog(context, dialogManager, List.copyOf(handlers), () -> {
+			// The user decided to leave the page: a dialog whose input was saved or discarded has
+			// nothing left to show, and must not stay behind should the move be refused once more.
+			closeDialogs(queue);
+			queue.enqueue(resume);
+		}, null);
 	}
 
 }

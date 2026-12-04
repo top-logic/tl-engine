@@ -20,12 +20,15 @@ import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
+import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
  * Tests that a {@link ReactDialogManagerControl} keeps a dialog on screen that its opener has
- * marked as not {@link DialogHandle#isClosable() closable}.
+ * marked as not {@link DialogHandle#isClosable() closable}, reports the unsaved changes of its
+ * dialogs, and closes all of them for a page that is left.
  *
  * <p>
  * A dialog hosting work that is still running must not disappear under that work: neither Escape,
@@ -138,12 +141,109 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(List.of("closed"), _closed);
 	}
 
+	/** The unsaved changes of the open dialogs are reported, each handler once. */
+	public void testDirtyHandlersOfOpenDialogs() {
+		DirtyChannel clean = new DirtyChannel();
+		DirtyChannel edited = new DirtyChannel();
+		StubHandler form = new StubHandler("form");
+		edited.updateState(form, true);
+
+		open("clean", clean);
+		open("plain", null);
+		open("edited", edited);
+
+		assertEquals(List.of(form), _manager.dirtyHandlers());
+	}
+
+	/** A dialog that is closed no longer reports its unsaved changes. */
+	public void testClosedDialogReportsNoDirtyHandlers() {
+		DirtyChannel edited = new DirtyChannel();
+		edited.updateState(new StubHandler("form"), true);
+		open("edited", edited);
+
+		_manager.closeTopDialog(DialogResult.cancelled());
+
+		assertEquals(List.of(), _manager.dirtyHandlers());
+	}
+
+	/** Without unsaved input, no dialog reports a handler. */
+	public void testNoDirtyHandlersWithoutInput() {
+		open("clean", new DirtyChannel());
+
+		assertEquals(List.of(), _manager.dirtyHandlers());
+	}
+
+	/** Closing all dialogs closes them top-down with the given result. */
+	public void testCloseAllDialogs() {
+		open("bottom");
+		open("top");
+
+		_manager.closeAllDialogs(DialogResult.cancelled());
+
+		assertEquals(List.of("top:cancelled", "bottom:cancelled"), _closed);
+		assertEquals(0, openDialogs());
+	}
+
+	/** Closing all dialogs stops at a dialog that is not closable, keeping it and those below. */
+	public void testCloseAllDialogsStopsAtASuspendedDialog() {
+		open("bottom");
+		DialogHandle suspended = open("suspended");
+		open("top");
+		suspended.setClosable(false);
+
+		_manager.closeAllDialogs(DialogResult.cancelled());
+
+		assertEquals("The dialog below the suspended one stays open.", List.of("top:cancelled"), _closed);
+		assertEquals(2, openDialogs());
+	}
+
 	private DialogHandle open(String name) {
+		return open(name, null);
+	}
+
+	private DialogHandle open(String name, DirtyChannel dirtyChannel) {
 		ReactWindowControl window = new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
 			// The window's own close button is not exercised here.
 		});
-		return _manager.openDialog(true, window,
+		return _manager.openDialog(true, window, dirtyChannel,
 			result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled")));
+	}
+
+	/**
+	 * A form with unsaved input, as far as the dialogs are concerned.
+	 */
+	private static class StubHandler implements StateHandler {
+
+		private final String _description;
+
+		StubHandler(String description) {
+			_description = description;
+		}
+
+		@Override
+		public boolean isDirty() {
+			return true;
+		}
+
+		@Override
+		public boolean hasErrors() {
+			return false;
+		}
+
+		@Override
+		public void executeSave() {
+			// Not exercised.
+		}
+
+		@Override
+		public void executeDiscard() {
+			// Not exercised.
+		}
+
+		@Override
+		public String getDescription() {
+			return _description;
+		}
 	}
 
 	/**

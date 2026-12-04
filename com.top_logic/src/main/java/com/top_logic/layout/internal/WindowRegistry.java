@@ -356,7 +356,10 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 		return URLPathBuilder.newLayoutServletURLBuilder(context);
 	}
 
-	private String getID(ContentHandler handler) {
+	/**
+	 * The window name of the given window handler.
+	 */
+	protected String getID(ContentHandler handler) {
 		return cast(handler).getWindowId().getWindowName();
 	}
 

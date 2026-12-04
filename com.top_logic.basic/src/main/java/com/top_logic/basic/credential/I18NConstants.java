@@ -45,11 +45,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_USER_PASSWORD_SECRET_WITHOUT_SEPARATOR;
 
 	/**
-	 * @en No secret has been configured.
-	 */
-	public static ResKey ERROR_SECRET_NOT_CONFIGURED;
-
-	/**
 	 * @en The secret "{0}" is not available in the secret storage.
 	 */
 	public static ResKey1 ERROR_SECRET_UNDEFINED__NAME;
@@ -82,6 +77,18 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SECRET_OVERRIDE_CYCLE__NAME;
 
 	/**
+	 * Error reported when a secret is given as value of a configuration property holding a
+	 * {@link SecretSource}, instead of being referenced by its name.
+	 *
+	 * @en The property "{0}" must not hold a secret. Store the secret in the secret storage of the
+	 *     installation and reference it by its name: &lt;{0} name="..."/&gt;
+	 * @de Die Eigenschaft „{0}“ darf kein Geheimnis enthalten. Legen Sie das Geheimnis in der
+	 *     Geheimnisablage der Installation ab und verweisen Sie über seinen Namen darauf:
+	 *     &lt;{0} name="..."/&gt;
+	 */
+	public static ResKey1 ERROR_SECRET_VALUE_IN_CONFIGURATION__PROPERTY;
+
+	/**
 	 * Error reported when a consumer of an external service is configured with both explicit
 	 * credentials and an API key.
 	 *
@@ -90,14 +97,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     eines von beiden darf angegeben werden.
 	 */
 	public static ResKey1 ERROR_CREDENTIALS_AND_API_KEY__OWNER;
-
-	/**
-	 * Description of a secret that is kept in the configuration itself.
-	 *
-	 * @en In the configuration
-	 * @de In der Konfiguration
-	 */
-	public static ResKey SECRET_IN_CONFIGURATION;
 
 	/**
 	 * Description of a secret source or store by its kind and the non-secret details identifying

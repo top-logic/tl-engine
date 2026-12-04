@@ -20,6 +20,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -116,8 +117,9 @@ public class TestGiteaIssueTool extends TestCase {
 	/** The credentials configured on the tool of the factory are used. */
 	public void testConfiguredCredentials() throws ConfigurationException {
 		Tool tool = tool("<tool class='" + GiteaIssueTool.class.getName() + "'>"
-			+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'"
-			+ " secret='unencrypted:configured-token'/>"
+			+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
+			+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "configured-token")
+			+ "</credentials>"
 			+ "</tool>");
 
 		ToolResult result = tool.execute(Map.of("title", "T", "category", "tool-misuse", "severity", "low",

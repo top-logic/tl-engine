@@ -3188,7 +3188,3 @@ div.sifSearchElementSelected:focus {
     box-shadow: inset 0px 0px 0px 2px var(--focus),inset 0px 0px 0px 3px var(--focus-inset);
     outline: none !important;
 }
-
-span.cTokenFieldValue.noValue {
-	font-style: italic;
-}

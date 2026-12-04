@@ -21,6 +21,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -450,7 +451,9 @@ public class TestVertexProvider extends TestCase {
 			+ " config:interface='" + VertexProviderConfig.Config.class.getName() + "'"
 			+ " class='" + VertexProviderConfig.class.getName() + "' name='test'"
 			+ " base-url='" + baseUrl + "' project='my-project' location='eu'"
-			+ " api-key='unencrypted:vertex-key'" + models + " " + attributes + ">" + content + "</provider>";
+			+ models + " " + attributes + ">"
+			+ FixedSecretSource.element(VertexProviderConfig.Config.API_KEY, "vertex-key")
+			+ content + "</provider>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}
 

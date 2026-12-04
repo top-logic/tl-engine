@@ -25,6 +25,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.credential.tls.TLSTestMaterial;
 import test.com.top_logic.credential.tls.TLSTestMaterial.Identity;
@@ -172,7 +173,9 @@ public class TestRemoteAgentClientTLS extends TestCase {
 			+ source(SecretClientTLS.Config.KEY, KEY)
 			+ "</" + ClientTLSConfig.TLS + ">"
 			+ "<" + RemoteAgentConfig.CREDENTIALS + " class='" + HeaderCredentials.class.getName() + "'"
-			+ " scheme='" + CredentialProvider.BEARER + "' secret='unencrypted:" + TOKEN + "'/>"
+			+ " scheme='" + CredentialProvider.BEARER + "'>"
+			+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, TOKEN)
+			+ "</" + RemoteAgentConfig.CREDENTIALS + ">"
 			+ "</remote-agent>";
 		RemoteAgentConfig config = (RemoteAgentConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
 		RemoteAgents agents =

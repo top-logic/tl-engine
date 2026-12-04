@@ -213,7 +213,7 @@ Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *
 ## Web research
 
 Ask Albert to research a topic on the web ("Vergleiche die Wärmepumpen-Förderung in Deutschland,
-Österreich und Dänemark"). It loads `TL_deepResearch`, shows a plan, starts research workers that
+Österreich und Dänemark"). It loads `tl-deep-research`, shows a plan, starts research workers that
 search and read the web, and answers with one report whose statements link to the pages the
 workers read (developer article `ai/deep-research`).
 

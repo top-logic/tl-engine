@@ -69,13 +69,17 @@ public class CompiledContext extends CompiledExpression {
 	 * defining it nor for any of its specializations (see
 	 * {@link ModelAccessRights#hasGrant(TLStructuredTypePart, com.top_logic.tool.boundsec.BoundCommandGroup)}),</li>
 	 * <li>the attribute is not a reference (the interpreted access filters undiscoverable targets,
-	 * which a comparison on the stored reference would not),</li>
-	 * <li>for the declaring class and all its concrete specializations, the roles granted Discover
-	 * are a subset of the roles granted Read, and</li>
-	 * <li>none of these classes has an access parent (readability would depend on another
-	 * object), and</li>
-	 * <li>no singleton of these classes has rights of its own (they replace the class rights the
-	 * subset check relies on).</li>
+	 * which a comparison on the stored reference would not), and</li>
+	 * <li>each concrete class among the declaring class and its specializations either has the
+	 * attribute among its {@link ModelAccessRights#getDiscoverAttributes(TLClass) discover
+	 * attributes} (reading it then requires exactly the Discover right the result filter checks), or
+	 * <ul>
+	 * <li>the roles granted Discover on it are a subset of the roles granted Read,</li>
+	 * <li>it has no access parent (readability would depend on another object), and</li>
+	 * <li>no singleton of it has rights of its own (they replace the class rights the subset check
+	 * relies on).</li>
+	 * </ul>
+	 * </li>
 	 * </ul>
 	 */
 	@Override
@@ -99,6 +103,11 @@ public class CompiledContext extends CompiledExpression {
 		}
 		for (TLClass type : TLModelUtil.getConcreteReflexiveTransitiveSpecializations(owner)) {
 			if (rights.isWithoutSecurity(type)) {
+				continue;
+			}
+			if (rights.getDiscoverAttributes(type).contains(part.getName())) {
+				// Reading a discover attribute requires Discover on the object, which is exactly what
+				// the result filter checks.
 				continue;
 			}
 			if (rights.getAccessParent(type) != null) {

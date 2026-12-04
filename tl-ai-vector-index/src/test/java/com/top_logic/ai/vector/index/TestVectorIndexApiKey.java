@@ -16,6 +16,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.vector.index.VectorIndex.VectorIndexingConfig;
@@ -27,7 +28,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -68,11 +68,12 @@ public class TestVectorIndexApiKey extends TestCase {
 		super.tearDown();
 	}
 
-	/** The attribute form of a key still loads, as encrypted value with the prefix for plain text. */
-	public void testAttributeApiKey() throws Exception {
-		VectorIndexingConfig config = config("mistral-api-key='unencrypted:x'", "");
+	/** A key of a configured source builds the model, without contacting Mistral. */
+	public void testConfiguredApiKey() throws Exception {
+		VectorIndexingConfig config =
+			config("", FixedSecretSource.element(VectorIndexingConfig.MISTRAL_API_KEY, "x"));
 
-		assertEquals("x", ((LiteralSecretSource.Config) config.getMistralApiKey()).getValue());
+		assertEquals("x", ((FixedSecretSource.Config) config.getMistralApiKey()).getValue());
 		assertTrue(VectorIndex.createEmbeddingModel(context(), config) instanceof MistralAiEmbeddingModel);
 	}
 

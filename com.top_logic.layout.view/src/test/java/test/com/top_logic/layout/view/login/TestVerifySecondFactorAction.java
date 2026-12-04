@@ -331,7 +331,8 @@ public class TestVerifySecondFactorAction extends TestCase {
 		}
 
 		@Override
-		protected boolean isValidCode(Password secret, String code) {
+		protected boolean isValidCode(Person account, Password secret, String code) {
+			assertSame("The code is checked for the session account.", _account, account);
 			_checkedSecrets.add(secret);
 			return secret == SECRET && VALID_CODE.equals(code);
 		}

@@ -1,5 +1,5 @@
 ---
-description: Read before writing a tool that reads or discloses model objects, or when an agent sees too much or nothing - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (filterSecurity), which tools disclose what, and how tool RBAC on the security root and per-object rights combine.
+description: Read before writing a tool that reads or discloses model objects, or when an agent sees too much or nothing - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (canRead, filterSecurity), which tools disclose what, and how tool RBAC on the security root and per-object rights combine.
 order: 30
 ---
 
@@ -92,14 +92,16 @@ Only TL-Script's **attribute** access (`AccessLike.lookupValue`) consults `Model
 
 A label discloses whatever the model's label provider renders. A type with a `name` attribute is labelled by its name; a type without one gets the generic *"Unnamed object of type Ticket"*, so coercing such objects discloses how many of them the account may discover and nothing else.
 
-**The caller narrows further with `filterSecurity(...)`** - the engine's TL-Script function behind `SearchExpression.filterSecurity` - which applies the current user's *Read* permissions to a value, dropping the objects the user may discover but not read, recursively through collections and maps. Applied *before* the coercion, there is no object left to label:
+**The caller narrows further with `canRead()`** - the engine's TL-Script function that tells whether the current user may read an object. Filtering with it *before* the coercion or the count leaves no object the user may discover but not read:
 
 ```
-filterSecurity(all(`pm:Project`)).map(p -> toString($p))   // the labels of the projects the user may read
-all(`pm:Project`).map(p -> toString($p))                   // the labels of the projects the user may discover
+all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))   // the labels of the projects the user may read
+all(`pm:Project`).map(p -> toString($p))                              // the labels of the projects the user may discover
 ```
 
-The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `TL_writingDataChanges` carries) and that skill's security section say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
+`filterSecurity(...)` does not narrow to readable objects: it applies the *Discover* right (`SearchExpression.filterSecurity`), the safety net for a value assembled from unsecured sources. On a value of a secured script, whose sources deliver discoverable objects only, it changes nothing.
+
+The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `tl-change-data` carries), that skill's security section and the skill `tl-query-data` say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
 
 ## What the tools disclose
 

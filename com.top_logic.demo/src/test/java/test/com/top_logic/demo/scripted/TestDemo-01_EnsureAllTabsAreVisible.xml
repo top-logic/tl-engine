@@ -3258,22 +3258,6 @@
 								>
 									<selection>
 										<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
-											string="/jsp/administration/maintenance/DecodeString.jsp"
-										/>
-										<selection-state boolean="true"/>
-									</selection>
-									<selection-model-name config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
-										<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-											name="com.top_logic/admin/technical/maintenancePages/maintenanceView.layout.xml#Maintenance_List"
-											tab-path="Administration > Tech. Administration > Wartung"
-										/>
-									</selection-model-name>
-								</action>
-								<action class="com.top_logic.layout.scripting.runtime.action.SelectActionOp"
-									change-kind="ABSOLUTE"
-								>
-									<selection>
-										<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
 											string="/jsp/administration/maintenance/DeleteSpareWebfolders.jsp"
 										/>
 										<selection-state boolean="true"/>
@@ -3291,38 +3275,6 @@
 									<selection>
 										<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
 											string="/jsp/administration/maintenance/Dummy.jsp"
-										/>
-										<selection-state boolean="true"/>
-									</selection>
-									<selection-model-name config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
-										<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-											name="com.top_logic/admin/technical/maintenancePages/maintenanceView.layout.xml#Maintenance_List"
-											tab-path="Administration > Tech. Administration > Wartung"
-										/>
-									</selection-model-name>
-								</action>
-								<action class="com.top_logic.layout.scripting.runtime.action.SelectActionOp"
-									change-kind="ABSOLUTE"
-								>
-									<selection>
-										<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
-											string="/jsp/administration/maintenance/EncodeConfigurationValues.jsp"
-										/>
-										<selection-state boolean="true"/>
-									</selection>
-									<selection-model-name config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
-										<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-											name="com.top_logic/admin/technical/maintenancePages/maintenanceView.layout.xml#Maintenance_List"
-											tab-path="Administration > Tech. Administration > Wartung"
-										/>
-									</selection-model-name>
-								</action>
-								<action class="com.top_logic.layout.scripting.runtime.action.SelectActionOp"
-									change-kind="ABSOLUTE"
-								>
-									<selection>
-										<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
-											string="/jsp/administration/maintenance/EncodeString.jsp"
 										/>
 										<selection-state boolean="true"/>
 									</selection>

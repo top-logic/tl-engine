@@ -79,7 +79,7 @@ public class TextPromptContributor extends AbstractConfiguredInstance<TextPrompt
 		 *
 		 * <p>
 		 * {@value #APPLICATION_CONTEXT} marks the application context: the text that Albert's
-		 * {@code TL_init} skill writes and revises. Leave it empty for any other text.
+		 * {@code tl-init} skill writes and revises. Leave it empty for any other text.
 		 * </p>
 		 *
 		 * @see #NAME

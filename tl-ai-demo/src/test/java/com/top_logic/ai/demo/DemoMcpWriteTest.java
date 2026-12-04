@@ -34,7 +34,9 @@ import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
 import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpToolDefinition;
+import com.top_logic.ai.mcp.server.publication.McpToolResult;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
@@ -48,9 +50,6 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * Writing over the MCP endpoint under the tool access policy of the demo's regular configuration.
@@ -136,7 +135,7 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 
 		List<TLObject> seeded = tickets();
 		try {
-			McpSchema.CallToolResult result = callChangeData(ANNA, CREATE_TICKET);
+			McpToolResult result = callChangeData(ANNA, CREATE_TICKET);
 
 			assertFalse("The change must be made, not refused: " + text(result),
 				Boolean.TRUE.equals(result.isError()));
@@ -147,7 +146,7 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 		}
 	}
 
-	private static McpSchema.CallToolResult callChangeData(String login, String script) {
+	private static McpToolResult callChangeData(String login, String script) {
 		return callChangeData(account(login), script);
 	}
 
@@ -155,22 +154,21 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	 * Calls {@link #SCRIPT_TOOL} as published to MCP under the name {@link #CHANGE_DATA}, as the
 	 * given account, the way the MCP endpoint does for an authenticated request.
 	 */
-	static McpSchema.CallToolResult callChangeData(Person account, String script) {
+	static McpToolResult callChangeData(Person account, String script) {
 		ExposedTool entry = TypedConfiguration.newConfigItem(ExposedTool.class);
 		entry.setTool(SCRIPT_TOOL);
 		entry.setName(CHANGE_DATA);
 		List<McpExposure.Published> published = McpExposure.resolve(List.of(entry));
 		assertEquals("The live registry publishes " + SCRIPT_TOOL, 1, published.size());
-		McpServerFeatures.SyncToolSpecification specification = McpToolAdapter.adapt(published.get(0));
+		McpToolDefinition definition = McpToolAdapter.define(published.get(0));
 
 		Map<String, Object> arguments = new HashMap<>();
 		arguments.put(SCRIPT_ARGUMENT, script);
-		// What the authentication filter binds for a request: the account itself with the tool
-		// groups of its token, and the account as the person of the thread's context.
+		// What the endpoint hands the handler for a request: the account itself with the tool groups
+		// of its token, and the account as the person of the thread's context.
 		actAs(account);
-		return McpCallerContext.withCaller(account, Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE),
-			() -> specification.callHandler().apply(null,
-				McpSchema.CallToolRequest.builder(CHANGE_DATA).arguments(arguments).build()));
+		return definition.handler().call(new McpCaller(account, Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE)),
+			arguments);
 	}
 
 	/**
@@ -228,14 +226,8 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	}
 
 	/** The text contents of the given tool result. */
-	static String text(McpSchema.CallToolResult result) {
-		StringBuilder buffer = new StringBuilder();
-		for (McpSchema.Content content : result.content()) {
-			if (content instanceof McpSchema.TextContent textContent) {
-				buffer.append(textContent.text());
-			}
-		}
-		return buffer.toString();
+	static String text(McpToolResult result) {
+		return result.text();
 	}
 
 	/**

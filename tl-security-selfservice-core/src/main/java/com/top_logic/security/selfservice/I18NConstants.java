@@ -59,6 +59,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_NO_PUBLIC_ADDRESS;
 
 	/**
+	 * @en The password reset has taken too long. Please request a new verification code.
+	 */
+	public static ResKey ERROR_PASSWORD_RESET_EXPIRED;
+
+	/**
 	 * @en The verification code has expired or was entered wrongly too often. Please request a new
 	 *     code.
 	 */

@@ -32,11 +32,12 @@ import com.nimbusds.oauth2.sdk.auth.ClientSecretBasic;
 import com.nimbusds.oauth2.sdk.token.RefreshToken;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethods;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -100,28 +101,26 @@ public class TestOidcClientSecret extends AbstractTypedConfigurationTestCase {
 		super.tearDown();
 	}
 
-	/** The attribute with prefix <code>unencrypted:</code> keeps working. */
-	public void testUnencryptedAttribute() throws Exception {
-		assertEquals(SECRET, clientSecret(read(xml("secret='unencrypted:" + SECRET + "'", ""))));
+	/** The secret of a configured source is used. */
+	public void testConfiguredSource() throws Exception {
+		assertEquals(SECRET, clientSecret(read(xml("", fixedSecret()))));
 	}
 
 	/**
-	 * The secret given as element text, e.g. through an alias of the application
-	 * (<code>&lt;secret&gt;%MY_PAC_SECRET%&lt;/secret&gt;</code>), keeps working.
+	 * A secret given as element text, e.g. through an alias of the application
+	 * (<code>&lt;secret&gt;%MY_PAC_SECRET%&lt;/secret&gt;</code>), is rejected without reporting it.
 	 */
-	public void testUnencryptedElementText() throws Exception {
-		assertEquals(SECRET, clientSecret(read(xml("", "<secret>unencrypted:" + SECRET + "</secret>"))));
+	public void testElementTextRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(xml("", "<" + DefaultOidcClientConfigurator.Config.SECRET + ">" + SECRET + "</"
+				+ DefaultOidcClientConfigurator.Config.SECRET + ">")),
+			SECRET);
 	}
 
-	/** An encrypted value given as element text keeps working. */
-	public void testEncryptedElementText() throws Exception {
-		assertEquals(SECRET,
-			clientSecret(read(xml("", "<secret>" + ConfigurationEncryption.encrypt(SECRET) + "</secret>"))));
-	}
-
-	/** An encrypted attribute keeps working. */
-	public void testEncryptedAttribute() throws Exception {
-		assertEquals(SECRET, clientSecret(read(xml("secret='" + ConfigurationEncryption.encrypt(SECRET) + "'", ""))));
+	/** A secret given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(xml(DefaultOidcClientConfigurator.Config.SECRET + "='" + SECRET + "'", "")), SECRET);
 	}
 
 	/** A secret from a variable is read from the variable. */
@@ -148,17 +147,19 @@ public class TestOidcClientSecret extends AbstractTypedConfigurationTestCase {
 		assertEquals(SECRET, clientSecret(copy));
 	}
 
-	/** A configured secret is written encrypted. */
-	public void testWriteLiteralSecret() throws Exception {
-		Config config = read(xml("secret='unencrypted:" + SECRET + "'", ""));
+	/** A configured secret source is written with its class and read back. */
+	public void testWriteConfiguredSource() throws Exception {
+		Config config = read(xml("", fixedSecret()));
 
 		String written = toXML(config);
-		assertFalse("Secret written in plain text: " + written, written.contains(SECRET));
-		assertTrue("Not written as encrypted attribute: " + written,
-			written.contains(DefaultOidcClientConfigurator.Config.SECRET + "=\""
-				+ ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + written,
+			written.contains(FixedSecretSource.class.getName()));
 
 		assertEquals(SECRET, clientSecret((Config) fromXML(written)));
+	}
+
+	private static String fixedSecret() {
+		return FixedSecretSource.element(DefaultOidcClientConfigurator.Config.SECRET, SECRET);
 	}
 
 	/** The client is created and initialized without the secret being available. */

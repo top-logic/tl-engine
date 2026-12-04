@@ -116,7 +116,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 			modelWorks.countDown();
 			awaitStop();
 			return List.<ContentPart> of(
-				new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"));
+				new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"));
 		});
 
 		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),
@@ -174,7 +174,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 			modelWorks.countDown();
 			awaitStop();
 			return List.<ContentPart> of(
-				new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"));
+				new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"));
 		});
 
 		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),

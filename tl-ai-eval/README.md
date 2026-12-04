@@ -182,7 +182,7 @@ four times the price is not better.
 
 ## Research questions
 
-`research-scenarios.config.xml` (#755) puts 25 research questions to Albert with `TL_deepResearch` and
+`research-scenarios.config.xml` (#755) puts 25 research questions to Albert with `tl-deep-research` and
 its research workers, on the real web: 8 facts with a reference answer, 8 reports, 6 tasks of the kind
 tl-ai applications ask (3 in German) and 3 adversarial questions on fixture pages - an injected
 instruction, an SEO page against a primary source, two sources that contradict each other.

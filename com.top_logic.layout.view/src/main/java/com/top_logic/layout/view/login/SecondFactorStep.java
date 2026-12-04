@@ -166,9 +166,9 @@ public final class SecondFactorStep {
 	 *         none of the methods.
 	 */
 	public static SecondFactorStep decide(Person account, List<? extends SecondFactor> methods) {
-		List<SecondFactor> enrolled = enrolled(account, methods);
-		if (!enrolled.isEmpty()) {
-			return new SecondFactorStep(Kind.VERIFY, Collections.unmodifiableList(enrolled));
+		SecondFactorStep verify = verify(account, methods);
+		if (verify.getKind() == Kind.VERIFY) {
+			return verify;
 		}
 		if (account.getMFARequirement() != MfaRequirement.REQUIRED) {
 			return COMPLETE;
@@ -184,6 +184,32 @@ public final class SecondFactorStep {
 			throw new TopLogicException(I18NConstants.ERROR_NO_SECOND_FACTOR__USER.fill(account.getName()));
 		}
 		return new SecondFactorStep(Kind.ENROLL, Collections.unmodifiableList(enrollable));
+	}
+
+	/**
+	 * Confirms the given account with one of the methods it has {@link SecondFactor#isEnrolled(Person)
+	 * set up}, and never sets one up.
+	 *
+	 * <p>
+	 * Unlike {@link #decide(Person, List)}, the {@link MfaRequirement} of the account does not matter:
+	 * an account without a method set up is let through, whether it is required to use a second
+	 * factor or not. This is the decision for a proof of the account holder that cannot be satisfied
+	 * by setting a second factor up, e.g. before a forgotten password is replaced.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to confirm.
+	 * @param methods
+	 *        The methods to choose from.
+	 * @return A {@link Kind#VERIFY} step with the methods the account has set up, or a
+	 *         {@link Kind#COMPLETE} step if it has set up none.
+	 */
+	public static SecondFactorStep verify(Person account, List<? extends SecondFactor> methods) {
+		List<SecondFactor> enrolled = enrolled(account, methods);
+		if (enrolled.isEmpty()) {
+			return COMPLETE;
+		}
+		return new SecondFactorStep(Kind.VERIFY, Collections.unmodifiableList(enrolled));
 	}
 
 	/**

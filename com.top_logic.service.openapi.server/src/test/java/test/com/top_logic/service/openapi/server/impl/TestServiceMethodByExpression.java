@@ -227,6 +227,36 @@ public class TestServiceMethodByExpression extends TestCase {
 		}
 	}
 
+	/**
+	 * By default, the operation is executed with the rights of the calling user (ticket #30675).
+	 */
+	public void testOperationSecuredByDefault() throws Exception {
+		assertTrue(buildOperation(false).getOperation().isSecurityEnabled());
+	}
+
+	/**
+	 * An operation configured without security is executed without checking access rights, and is
+	 * still executable (ticket #30675).
+	 */
+	public void testOperationWithoutSecurity() throws Exception {
+		ServiceMethodByExpression method = buildOperation(true);
+		assertFalse(method.getOperation().isSecurityEnabled());
+
+		CapturingHttpServletResponse resp = new CapturingHttpServletResponse();
+		method.handleRequest(null, Map.of("text", "abc"), resp);
+		assertEquals(200, resp.getStatus());
+		assertEquals("abc", resp.bodyString());
+	}
+
+	private static ServiceMethodByExpression buildOperation(boolean withoutSecurity) throws Exception {
+		ServiceMethodBuilderByExpression.Config impl =
+			TypedConfiguration.newConfigItem(ServiceMethodBuilderByExpression.Config.class);
+		impl.setOperation(ExprFormat.INSTANCE.getValue(ServiceMethodBuilderByExpression.Config.OPERATION, "$text"));
+		impl.setWithoutSecurity(withoutSecurity);
+		return (ServiceMethodByExpression) ThreadContext.inSystemContext(TestServiceMethodByExpression.class,
+			() -> TypedConfigUtil.createInstance(impl).build("/text", List.of("text")));
+	}
+
 	private static HeaderParameter.Config header(String name) {
 		HeaderParameter.Config config = TypedConfiguration.newConfigItem(HeaderParameter.Config.class);
 		config.setName(name);

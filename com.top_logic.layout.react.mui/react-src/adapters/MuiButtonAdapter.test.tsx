@@ -413,7 +413,7 @@ describe('TLButton with a badge as MUI Button', () => {
   });
 
   it('puts the badge over the corner of the icon of a toggle showing its icon alone and into its name', () => {
-    render(<MuiButtonAdapter label="Group" image={IMAGE_EDIT} display="icon-only" checked
+    render(<MuiButtonAdapter label="Group" image={IMAGE_EDIT} display="icon-only" appearance="ghost" checked
       badge={{ content: '2', label: 'Level' }} onClick={() => {}} />);
 
     const button = screen.getByRole('button', { name: 'Group, Level: 2' });

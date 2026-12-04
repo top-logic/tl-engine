@@ -205,8 +205,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		 * Recommended is a reference to the secret by its name, so that the secret is not part of
 		 * the configuration, e.g. <code>&lt;secret name="OIDC_CLIENT_SECRET"/&gt;</code>, which
 		 * the default secret store reads from the environment variable of that name holding the
-		 * plain secret. An attribute value is an encrypted secret, or a plain secret with the
-		 * prefix <code>unencrypted:</code>.
+		 * plain secret.
 		 * </p>
 		 * 
 		 * <p>

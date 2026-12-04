@@ -286,7 +286,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	 */
 	public void testTurnLimitFails() throws Exception {
 		ScriptedModel.install((request, turn) -> turn == 0
-			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"))
+			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"))
 			: List.<ContentPart> of(new TextContent("Done.")));
 		ProbeTask task = task("<task %s name='Limited' agent='TestTurnLimitedAgent' run-as='" + account.getName()
 			+ "'><prompt>Work on it.</prompt></task>");

@@ -58,7 +58,6 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.model.util.TLObjectComparator;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -488,8 +487,7 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 			: new CombinedResourceProvider(MetaResourceProvider.INSTANCE, optionLabels);
 		Comparator<?> optionOrder =
 			_order == null ? field.getOptionOrder() : AttributeOptions.comparator(_order);
-		if (optionLabels != null
-			&& (optionOrder instanceof LabelComparator || optionOrder == TLObjectComparator.INSTANCE)) {
+		if (optionLabels != null && optionOrder instanceof LabelComparator) {
 			// An order by label sorts by the labels the options are displayed with, whichever
 			// labels the order was made for.
 			optionOrder = LabelComparator.newCachingInstance(optionLabels);

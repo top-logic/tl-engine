@@ -48,7 +48,7 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * A web research run of Albert's {@code TL_deepResearch} skill that needs no chat window (#767).
+ * A web research run of Albert's {@code tl-deep-research} skill that needs no chat window (#767).
  *
  * <p>
  * The run is started by TL-Script - {@code aiResearch}, also from a scheduled {@code ScriptTask} -
@@ -76,7 +76,7 @@ public final class HeadlessResearch {
 	static final String LEAD = AgentRuntimeService.DEFAULT_CHAT_ENTRY_POINT;
 
 	/** The skill that tells the lead how to research. */
-	static final String SKILL = "TL_deepResearch";
+	static final String SKILL = "tl-deep-research";
 
 	/** The effort a research gets when the caller names none. */
 	static final String DEFAULT_EFFORT = ResearchReport.STANDARD;

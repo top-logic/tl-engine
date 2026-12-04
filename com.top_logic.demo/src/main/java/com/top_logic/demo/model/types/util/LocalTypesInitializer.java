@@ -38,6 +38,12 @@ import com.top_logic.model.util.TLModelUtil;
  * {@link Config#getTypes() types}, defined in the module of the object's type. Optionally, one of
  * these types is stored in a reference of the new object, see {@link Config#getTypeReference()}.
  * </p>
+ *
+ * <p>
+ * A type that already exists in the scope of the object is kept. This is the case for an object
+ * that is not new but restored, e.g. by reverting its deletion: the types in its scope are restored
+ * with it.
+ * </p>
  */
 public class LocalTypesInitializer extends AbstractConfiguredInstance<LocalTypesInitializer.Config>
 		implements TLObjectInitializer {
@@ -143,6 +149,11 @@ public class LocalTypesInitializer extends AbstractConfiguredInstance<LocalTypes
 		TLModule module = object.tType().getModule();
 
 		for (LocalTypeConfig typeConfig : getConfig().getTypes()) {
+			if (scope.getType(typeConfig.getName()) != null) {
+				// The object is not new but restored (e.g. by reverting its deletion), together with
+				// the types in its scope.
+				continue;
+			}
 			TLClass type = TLModelUtil.addClass(module, scope, typeConfig.getName());
 			type.setAbstract(typeConfig.isAbstract());
 			for (TLTypeAnnotation annotation : typeConfig.getAnnotations()) {

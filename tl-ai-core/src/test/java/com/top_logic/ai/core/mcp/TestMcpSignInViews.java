@@ -17,45 +17,25 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.layout.view.ReferenceElement;
 import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FormElement;
-import com.top_logic.layout.view.element.PanelElement;
-import com.top_logic.layout.view.element.TabBarElement;
 
 /**
- * The overlays of this module put the sign-in at MCP servers into the views of tl-layout-view: the
- * command "Sign in to service" beside "New token" in the connected applications, and the section
- * of the sign-ins in the administration. The dialog of the command loads.
+ * The dialog of the command "Sign in to service" loads with the overlays of every module, and takes
+ * the token as a field of its form.
  *
  * <p>
- * Reads the views the way the application does ({@link ViewLoader#loadConfig(String)}), so the test
- * fails when an overlay stops merging onto the ids tl-layout-view ships.
+ * That the overlays of this module merge onto the views of tl-layout-view (the command beside "New
+ * token", the section of the sign-ins in the administration) is checked by loading every view of
+ * the module ({@link com.top_logic.ai.core.TestAiCoreViewScripts}): a merge onto an id the base no
+ * longer has fails there.
  * </p>
  */
 public class TestMcpSignInViews extends TestCase {
 
-	/** The connected applications in the settings dialog. */
-	private static final String CONNECTIONS = "/WEB-INF/views/connections.view.xml";
-
-	/** The administration. */
-	private static final String ADMIN = "/WEB-INF/views/admin/admin.view.xml";
-
 	/** The dialog of the command "Sign in to service". */
 	private static final String SIGN_IN_DIALOG = "/WEB-INF/views/tl-ai-core/mcp-sign-in.view.xml";
-
-	/** The command of the sign-in stands right after "New token", and "Revoke" stays. */
-	public void testSignInCommandStandsBesideNewToken() throws Exception {
-		PanelElement.Config panel = search(ViewLoader.loadConfig(CONNECTIONS), PanelElement.Config.class,
-			p -> "connections".equals(p.getId()));
-		assertNotNull("The connected applications have their panel.", panel);
-		List<String> names = panel.getCommands().stream().map(ViewCommand.Config::getName).toList();
-
-		assertEquals(names.toString(), names.indexOf("new-token") + 1, names.indexOf("sign-in-service"));
-		assertTrue(names.toString(), names.contains("revoke"));
-	}
 
 	/**
 	 * The dialog loads with the overlays of every module, and the token is a field of its form, so
@@ -67,20 +47,6 @@ public class TestMcpSignInViews extends TestCase {
 		assertNotNull("The dialog has a form.", form);
 		assertNotNull("The token is a field of the form.",
 			search(form, FieldElement.Config.class, f -> McpSignInWithTokenAction.TOKEN_ATTR.equals(f.getAttribute())));
-	}
-
-	/** The administration has the section of the sign-ins, and its view is a table of them. */
-	public void testAdministrationHasTheSection() throws Exception {
-		TabBarElement.Config sections = search(ViewLoader.loadConfig(ADMIN), TabBarElement.Config.class,
-			t -> "sections".equals(t.getId()));
-		assertNotNull("The administration has its sections.", sections);
-		TabBarElement.TabConfig section = sections.getTabs().stream()
-			.filter(tab -> "mcp-sign-ins".equals(tab.getId())).findFirst().orElse(null);
-		assertNotNull("The section of the sign-ins is contributed.", section);
-
-		ReferenceElement.Config ref = search(section, ReferenceElement.Config.class, r -> true);
-		assertNotNull("The section embeds its view.", ref);
-		assertNotNull(ViewLoader.loadConfig(ref.getView().fullPath()));
 	}
 
 	/**

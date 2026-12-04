@@ -5,26 +5,26 @@
  */
 package com.top_logic.ai.core.mcp;
 
+import static com.top_logic.ai.core.mcp.FakeMcpServer.initializeResult;
+import static com.top_logic.ai.core.mcp.FakeMcpServer.reply;
+import static com.top_logic.ai.core.mcp.FakeMcpServer.result;
+import static com.top_logic.ai.core.mcp.McpTestSupport.KEY_SECRET;
+import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecret;
+import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecretLogged;
+import static com.top_logic.ai.core.mcp.McpTestSupport.bearer;
+import static com.top_logic.ai.core.mcp.McpTestSupport.newKey;
+import static com.top_logic.ai.core.mcp.McpTestSupport.stackTrace;
+
 import java.io.IOException;
-import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-import javax.crypto.KeyGenerator;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -35,14 +35,12 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
+import com.top_logic.ai.core.mcp.FakeMcpServer.McpRequest;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
-import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
@@ -92,28 +90,15 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	/** The name of a server with a sign-in by OAuth and without a hint, for the dialog only. */
 	private static final String OAUTH_SERVER = "settings-sign-in-oauth-test";
 
-	/** The secret holding the key of the sign-ins in the test configuration, a system property. */
-	private static final String KEY_SECRET = "test_mcp_sign_in_key";
-
 	/** The timeout of a call to the server, which also limits the check of a token. */
 	private static final int TOOL_TIMEOUT_SECONDS = 2;
-
-	private static final String SESSION_HEADER = "Mcp-Session-Id";
-
-	private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\"[^\"]*\"|\\d+)");
-
-	private static final Pattern METHOD = Pattern.compile("\"method\"\\s*:\\s*\"([^\"]*)\"");
-
-	private static final Pattern PROTOCOL_VERSION = Pattern.compile("\"protocolVersion\"\\s*:\\s*\"([^\"]*)\"");
 
 	private final List<Person> _persons = new ArrayList<>();
 
 	/** The requests the server received: the method, or the HTTP method, and the session. */
 	private final List<String> _requests = new ArrayList<>();
 
-	private ExecutorService _executor;
-
-	private HttpServer _server;
+	private FakeMcpServer _server;
 
 	private Map<String, McpServerRegistry.McpServerConfig> _serversBefore;
 
@@ -135,11 +120,8 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		System.setProperty(KEY_SECRET, newKey());
-		_executor = Executors.newCachedThreadPool();
-		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-		_server.setExecutor(_executor);
-		_server.createContext("/", this::handle);
-		_server.start();
+		_server = new FakeMcpServer();
+		_server.handle("/", this::handle);
 		_anna = newPerson("anna");
 		_bob = newPerson("bob");
 		_annaToken = "token-" + UUID.randomUUID();
@@ -150,8 +132,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	protected void tearDown() throws Exception {
 		update(registryConfig(), McpServerRegistry.Config.MCP_SERVERS, _serversBefore);
 		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
-		_server.stop(0);
-		_executor.shutdownNow();
+		_server.stop();
 		for (Person person : _persons) {
 			if (person.tValid()) {
 				TestPerson.deletePersonAndUser(person);
@@ -209,27 +190,27 @@ public class TestMcpSignInSettings extends BasicTestCase {
 
 	/**
 	 * A token the server refuses, and a token the server does not answer for, are errors that name
-	 * the service, and nothing is stored. No log line and no error holds the token.
+	 * the service. No log line and no error holds the token. That nothing is stored then is the
+	 * rule of {@link McpServerRegistry#signInWithToken(Person, String, String)}, which
+	 * {@link TestMcpUserContext#testSignInWithTokenStoresOnlyAnAcceptedToken()} checks.
 	 */
-	public void testRefusedTokenStoresNothing() throws Exception {
+	public void testRefusedTokenIsAnErrorThatNamesTheService() throws Exception {
 		String wrong = "token-" + UUID.randomUUID();
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
 		try {
 			TopLogicException refused = signInFails(_bob, wrong);
 			assertEquals(I18NConstants.ERROR_TOKEN_REJECTED__SERVICE.fill(label()), refused.getErrorKey());
-			assertNoToken(refused, wrong);
+			assertNoSecret("error", stackTrace(refused), wrong);
 
 			_unavailable = true;
 			TopLogicException unanswered = signInFails(_anna, _annaToken);
 			assertEquals(I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(label()), unanswered.getErrorKey());
-			assertNoToken(unanswered, _annaToken);
+			assertNoSecret("error", stackTrace(unanswered), _annaToken);
 		} finally {
 			log.deactivate();
 		}
-		assertFalse(McpServerRegistry.getInstance().isSignedIn(_bob, SERVER));
-		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
-		assertNoTokenLogged(log, wrong);
-		assertNoTokenLogged(log, _annaToken);
+		assertNoSecretLogged(log, wrong);
+		assertNoSecretLogged(log, _annaToken);
 	}
 
 	/**
@@ -435,21 +416,6 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		return Resources.getInstance().getString(key);
 	}
 
-	private static void assertNoToken(Throwable ex, String token) {
-		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-			assertFalse("Token in error: " + cause, String.valueOf(cause).contains(token));
-		}
-	}
-
-	private static void assertNoTokenLogged(CollectingLogListener log, String token) {
-		for (LogEntry entry : log.getLogEntries()) {
-			assertFalse("Token in log: " + entry.getMessage(), entry.getMessage().contains(token));
-			if (entry.getException().hasValue()) {
-				assertNoToken(entry.getException().get(), token);
-			}
-		}
-	}
-
 	/**
 	 * Waits until the server received the given request: the pool closes a connection in the
 	 * background.
@@ -509,15 +475,14 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 */
 	private McpServerRegistry.McpServerConfig oauthServer() throws Exception {
 		return server(OAUTH_SERVER, "<sign-in class='" + OAuthSignIn.class.getName() + "' description='A test service.'"
-			+ " client-id='settings-test' issuer='http://127.0.0.1:" + _server.getAddress().getPort() + "/realm'/>");
+			+ " client-id='settings-test' issuer='" + _server.baseUrl() + "/realm'/>");
 	}
 
 	private McpServerRegistry.McpServerConfig server(String name, String signIn) throws Exception {
 		String xml = "<server xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + McpServerRegistry.McpServerConfig.class.getName() + "'"
 			+ " name='" + name + "' tool-timeout-seconds='" + TOOL_TIMEOUT_SECONDS + "'>"
-			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='http://127.0.0.1:"
-			+ _server.getAddress().getPort() + "/mcp'>"
+			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='" + _server.baseUrl() + "/mcp'>"
 			+ signIn
 			+ "</transport></server>";
 		return (McpServerRegistry.McpServerConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
@@ -543,14 +508,9 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 * Plays the MCP server: answers the requests that carry the token of Anna, refuses all others.
 	 */
 	private void handle(HttpExchange exchange) throws IOException {
-		String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-		String authorization = exchange.getRequestHeaders().getFirst(CredentialProvider.AUTHORIZATION);
-		String session = exchange.getRequestHeaders().getFirst(SESSION_HEADER);
-		Matcher method = METHOD.matcher(body);
-		boolean post = "POST".equals(exchange.getRequestMethod());
-		String name = post ? (method.find() ? method.group(1) : null) : exchange.getRequestMethod();
+		McpRequest request = FakeMcpServer.read(exchange);
 		synchronized (_requests) {
-			_requests.add(name + " " + session);
+			_requests.add(request.method() + " " + request.session());
 		}
 		if (_delay > 0) {
 			try {
@@ -563,44 +523,24 @@ public class TestMcpSignInSettings extends BasicTestCase {
 			reply(exchange, HttpURLConnection.HTTP_UNAVAILABLE, null);
 			return;
 		}
-		if (!post) {
+		if (!request.post()) {
 			// The stream of server messages (GET) and the end of a session (DELETE): not offered.
 			reply(exchange, HttpURLConnection.HTTP_BAD_METHOD, null);
 			return;
 		}
-		if (!(CredentialProvider.BEARER + " " + _annaToken).equals(authorization)) {
+		if (!bearer(_annaToken).equals(request.authorization())) {
 			reply(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, null);
 			return;
 		}
-		Matcher id = ID.matcher(body);
-		if (name == null || !id.find()) {
+		if (request.method() == null || request.id() == null) {
 			reply(exchange, HttpURLConnection.HTTP_ACCEPTED, null);
-		} else if ("initialize".equals(name)) {
-			Matcher version = PROTOCOL_VERSION.matcher(body);
-			String protocolVersion = version.find() ? version.group(1) : "2025-06-18";
+		} else if ("initialize".equals(request.method())) {
 			synchronized (_requests) {
-				exchange.getResponseHeaders().set(SESSION_HEADER, "session-" + ++_sessionCount);
+				exchange.getResponseHeaders().set(FakeMcpServer.SESSION_HEADER, "session-" + ++_sessionCount);
 			}
-			reply(exchange, HttpURLConnection.HTTP_OK, "{\"jsonrpc\":\"2.0\",\"id\":" + id.group(1)
-				+ ",\"result\":{\"protocolVersion\":\"" + protocolVersion + "\",\"capabilities\":{\"tools\":{}},"
-				+ "\"serverInfo\":{\"name\":\"mock\",\"version\":\"1.0.0\"}}}");
+			reply(exchange, HttpURLConnection.HTTP_OK, initializeResult(request, false));
 		} else {
-			reply(exchange, HttpURLConnection.HTTP_OK,
-				"{\"jsonrpc\":\"2.0\",\"id\":" + id.group(1) + ",\"result\":{\"tools\":[]}}");
-		}
-	}
-
-	private static void reply(HttpExchange exchange, int status, String json) throws IOException {
-		if (json == null) {
-			exchange.sendResponseHeaders(status, -1);
-			exchange.close();
-			return;
-		}
-		byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-		exchange.getResponseHeaders().set("Content-Type", "application/json");
-		exchange.sendResponseHeaders(status, bytes.length);
-		try (OutputStream out = exchange.getResponseBody()) {
-			out.write(bytes);
+			reply(exchange, HttpURLConnection.HTTP_OK, result(request.id(), "{\"tools\":[]}"));
 		}
 	}
 
@@ -608,12 +548,6 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		Person person = TestPerson.createPerson("mcp-settings-" + name + "-" + UUID.randomUUID());
 		_persons.add(person);
 		return person;
-	}
-
-	private static String newKey() throws Exception {
-		KeyGenerator generator = KeyGenerator.getInstance("AES");
-		generator.init(256);
-		return new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII);
 	}
 
 	/**

@@ -5,8 +5,9 @@
  */
 package com.top_logic.ai.core.mcp;
 
-import java.nio.charset.StandardCharsets;
-import java.security.NoSuchAlgorithmException;
+import static com.top_logic.ai.core.mcp.McpTestSupport.KEY_SECRET;
+import static com.top_logic.ai.core.mcp.McpTestSupport.newKey;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -14,8 +15,6 @@ import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
-
-import javax.crypto.KeyGenerator;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -46,12 +45,6 @@ import com.top_logic.util.model.ModelService;
  */
 @SuppressWarnings("javadoc")
 public class TestMcpSignInService extends BasicTestCase {
-
-	/**
-	 * Name of the secret holding the key in the test configuration, delivered as system property
-	 * by the environment store.
-	 */
-	private static final String KEY_SECRET = "test_mcp_sign_in_key";
 
 	private static final String GITEA = "gitea";
 
@@ -432,12 +425,6 @@ public class TestMcpSignInService extends BasicTestCase {
 
 	private static String newToken() {
 		return "token-" + UUID.randomUUID();
-	}
-
-	private static String newKey() throws NoSuchAlgorithmException {
-		KeyGenerator generator = KeyGenerator.getInstance("AES");
-		generator.init(256);
-		return new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII);
 	}
 
 	public static Test suite() {

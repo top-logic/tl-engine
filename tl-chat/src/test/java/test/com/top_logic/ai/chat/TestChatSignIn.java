@@ -327,7 +327,10 @@ public class TestChatSignIn extends BasicTestCase {
 		assertEquals(List.of(_card.getId()), otherWindow.resolved());
 	}
 
-	/** A token the service refuses is not stored, and the card waits for the next try. */
+	/**
+	 * A token the service refuses is answered as refused, and the card waits for the next try. That
+	 * nothing is stored then is the rule of the registry, checked in tl-ai-core.
+	 */
 	public void testRefusedTokenKeepsTheCardWaiting() throws Exception {
 		String wrong = "token-" + UUID.randomUUID();
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
@@ -340,7 +343,6 @@ public class TestChatSignIn extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_REJECTED, status);
 		assertTrue(_store.isPending(_card.getId()));
-		assertFalse(McpServerRegistry.getInstance().isSignedIn(anna, SERVER));
 		assertNoTokenLogged(log, wrong);
 	}
 

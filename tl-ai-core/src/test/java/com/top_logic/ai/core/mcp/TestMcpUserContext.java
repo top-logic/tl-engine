@@ -5,16 +5,27 @@
  */
 package com.top_logic.ai.core.mcp;
 
+import static com.top_logic.ai.core.mcp.FakeMcpServer.initializeResult;
+import static com.top_logic.ai.core.mcp.FakeMcpServer.reply;
+import static com.top_logic.ai.core.mcp.FakeMcpServer.replyStream;
+import static com.top_logic.ai.core.mcp.FakeMcpServer.result;
+import static com.top_logic.ai.core.mcp.FakeMcpServer.textResult;
+import static com.top_logic.ai.core.mcp.McpTestSupport.KEY_SECRET;
+import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecret;
+import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecretLogged;
+import static com.top_logic.ai.core.mcp.McpTestSupport.awaitCard;
+import static com.top_logic.ai.core.mcp.McpTestSupport.bearer;
+import static com.top_logic.ai.core.mcp.McpTestSupport.chat;
+import static com.top_logic.ai.core.mcp.McpTestSupport.execute;
+import static com.top_logic.ai.core.mcp.McpTestSupport.executeAnswering;
+import static com.top_logic.ai.core.mcp.McpTestSupport.newKey;
+import static com.top_logic.ai.core.mcp.McpTestSupport.stackTrace;
+
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -28,16 +39,10 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-import javax.crypto.KeyGenerator;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -48,28 +53,24 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
 
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
-import com.top_logic.ai.core.agent.approval.ApprovalRequest;
-import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
+import com.top_logic.ai.core.mcp.FakeMcpServer.McpRequest;
 import com.top_logic.ai.core.mcp.McpServerRegistry.TokenCheck;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolResult;
-import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -107,12 +108,6 @@ import io.modelcontextprotocol.spec.McpSchema;
  */
 public class TestMcpUserContext extends BasicTestCase {
 
-	/**
-	 * Name of the secret holding the key of the sign-ins in the test configuration, delivered as
-	 * system property by the environment store.
-	 */
-	static final String KEY_SECRET = "test_mcp_sign_in_key";
-
 	/** The name of the MCP server in the registry of a test. */
 	private static final String SERVER = "test";
 
@@ -122,22 +117,15 @@ public class TestMcpUserContext extends BasicTestCase {
 	private static final String SIGN_IN = "<sign-in class='" + TokenSignIn.class.getName() + "'"
 		+ " description='The test server.'/>";
 
-	private static final String SESSION_HEADER = "Mcp-Session-Id";
+	/** The description of the tools of the test server. */
+	private static final String DESCRIPTION = "Answers with the owner of the token.";
 
 	/** How long a run waits for a sign-in, where the test does not wait for the timeout. */
 	private static final Duration LONG_WAIT = Duration.ofSeconds(30);
 
-	private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\"[^\"]*\"|\\d+)");
-
-	private static final Pattern METHOD = Pattern.compile("\"method\"\\s*:\\s*\"([^\"]*)\"");
-
-	private static final Pattern PROTOCOL_VERSION = Pattern.compile("\"protocolVersion\"\\s*:\\s*\"([^\"]*)\"");
-
 	private final List<Person> _persons = new ArrayList<>();
 
-	private ExecutorService _executor;
-
-	private HttpServer _server;
+	private FakeMcpServer _server;
 
 	private McpServerRegistry _registry;
 
@@ -153,7 +141,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	private final Object _lock = new Object();
 
 	/** All requests the server received. */
-	private final List<Request> _requests = new ArrayList<>();
+	private final List<McpRequest> _requests = new ArrayList<>();
 
 	/** The owner of each <code>Authorization</code> header the server accepts. */
 	private final Map<String, String> _owners = new HashMap<>();
@@ -207,11 +195,8 @@ public class TestMcpUserContext extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		System.setProperty(KEY_SECRET, newKey());
-		_executor = Executors.newCachedThreadPool();
-		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-		_server.setExecutor(_executor);
-		_server.createContext("/", this::handle);
-		_server.start();
+		_server = new FakeMcpServer();
+		_server.handle("/", this::handle);
 
 		_anna = newPerson("anna");
 		_bob = newPerson("bob");
@@ -228,8 +213,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		if (_registry != null) {
 			_registry.shutDown();
 		}
-		_server.stop(0);
-		_executor.shutdownNow();
+		_server.stop();
 		for (Person person : _persons) {
 			if (person.tValid()) {
 				TestPerson.deletePersonAndUser(person);
@@ -285,7 +269,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertEquals("One session for Anna.", 1, initializations(bearer(_annaToken)));
 		assertEquals("One session for Bob.", 1, initializations(bearer(_bobToken)));
 		Set<String> tokens = new HashSet<>(List.of(bearer(_annaToken), bearer(_bobToken)));
-		for (Request request : requests()) {
+		for (McpRequest request : requests()) {
 			assertTrue("Request without the token of Anna or Bob: " + request.method(),
 				tokens.contains(request.authorization()));
 		}
@@ -317,9 +301,9 @@ public class TestMcpUserContext extends BasicTestCase {
 		// No call of the test until the library started the new session.
 		waitUntil("The library starts no new session.", () -> sessionCount() > sessions);
 
-		List<Request> after = requests().subList(before, requests().size());
+		List<McpRequest> after = requests().subList(before, requests().size());
 		assertTrue(after.stream().anyMatch(request -> "initialize".equals(request.method())));
-		for (Request request : after) {
+		for (McpRequest request : after) {
 			assertEquals("Request " + request.method() + " after the loss of the session of Anna.",
 				bearer(_annaToken), request.authorization());
 		}
@@ -354,11 +338,11 @@ public class TestMcpUserContext extends BasicTestCase {
 		waitUntil("The tools of Anna are not refreshed.", () -> toolNames(_anna).size() == 2);
 
 		assertEquals(List.of("mcp__test__anna_tool", "mcp__test__anna_second"), toolNames(_anna));
-		List<Request> lists = requests().subList(before, requests().size()).stream()
+		List<McpRequest> lists = requests().subList(before, requests().size()).stream()
 			.filter(request -> "tools/list".equals(request.method()))
 			.toList();
 		assertFalse("The library asks for the new list.", lists.isEmpty());
-		for (Request request : lists) {
+		for (McpRequest request : lists) {
 			assertEquals(bearer(_annaToken), request.authorization());
 		}
 		assertEquals("Bob never gets the tools of Anna.", List.of("mcp__test__bob_tool"), toolNames(_bob));
@@ -644,16 +628,11 @@ public class TestMcpUserContext extends BasicTestCase {
 
 		assertEquals("Anna gets the tools without sign-in.", List.of("mcp__test__anonymous_tool"), annaTools);
 		assertNoSecret("error", errorText, revoked);
-		for (LogEntry entry : log.getLogEntries()) {
-			assertNoSecret("log", entry.getMessage(), revoked);
-			if (entry.getException().hasValue()) {
-				assertNoSecret("logged error", stackTrace(entry.getException().get()), revoked);
-			}
-		}
+		assertNoSecretLogged(log, revoked);
 
 		signIn(_anna, _annaToken);
 		assertEquals("anna", call(_anna));
-		for (Request request : requests()) {
+		for (McpRequest request : requests()) {
 			assertTrue("Request with the token of another person.", request.authorization() == null
 				|| request.authorization().equals(bearer(revoked))
 				|| request.authorization().equals(bearer(_annaToken)));
@@ -1042,7 +1021,7 @@ public class TestMcpUserContext extends BasicTestCase {
 
 	/** The tool that calls the tool <code>tool</code> of the test server, asking with the given wait. */
 	private static McpTool tool(McpServerRegistry registry, Duration wait) {
-		return new McpTool(SERVER, "tool", "Answers with the owner of the token.", "{}", registry,
+		return new McpTool(SERVER, "tool", DESCRIPTION, "{}", registry,
 			new McpSignInPrompt(() -> wait));
 	}
 
@@ -1055,80 +1034,11 @@ public class TestMcpUserContext extends BasicTestCase {
 		return executeAnswering(person, store, tool(_registry, LONG_WAIT), context, answer);
 	}
 
-	/**
-	 * Runs the given tool as the given person in a run with the given store, while a window answers
-	 * the sign-in card of the run.
-	 */
-	static ToolResult executeAnswering(Person person, UserInteractionStore store, Tool tool,
-			ToolContext context, Consumer<UserInteractionRequest> answer) throws InterruptedException {
-		List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
-		Thread window = new Thread(() -> {
-			try {
-				answer.accept(awaitCard(store));
-			} catch (Throwable ex) {
-				failures.add(ex);
-			}
-		}, "window");
-		window.start();
-		try {
-			return execute(person, store, tool, context);
-		} finally {
-			window.join(TimeUnit.SECONDS.toMillis(10));
-			if (!failures.isEmpty()) {
-				throw new AssertionError("The window failed.", failures.get(0));
-			}
-		}
-	}
-
-	/** Runs the given tool as the given person in a run with the given store. */
-	static ToolResult execute(Person person, UserInteractionStore store, Tool tool, ToolContext context) {
-		try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
-			return TLContextManager.inPersonContext(person, () -> tool.execute(Map.of(), context));
-		}
-	}
-
-	/** The sign-in card of the run, once it is there. */
-	static UserInteractionRequest awaitCard(UserInteractionStore store) throws InterruptedException {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-		while (true) {
-			for (UserInteractionRequest request : store.getPendingRequests()) {
-				if (request.getSignIn() != null) {
-					return request;
-				}
-			}
-			if (System.nanoTime() > deadline) {
-				throw new AssertionError("No sign-in card.");
-			}
-			Thread.sleep(10);
-		}
-	}
-
 	/** Signs in with the given token at the server of the card, then answers the card, as the chat does. */
 	private static void signInInWindow(McpServerRegistry registry, UserInteractionStore store,
 			UserInteractionRequest card, Person person, String token) {
 		assertEquals(TokenCheck.ACCEPTED, registry.signInWithToken(person, card.getSignIn().server(), token));
 		store.resolve(card.getId(), UserInteractionRequest.SIGNED_IN);
-	}
-
-	/** The context of a run the person sees in a chat window. */
-	static ToolContext chat(CancellationToken cancellation) {
-		return chat(cancellation, TransactionScope.NOOP);
-	}
-
-	/** The context of a run the person sees in a chat window, in the given turn. */
-	static ToolContext chat(CancellationToken cancellation, TransactionScope turn) {
-		ApprovalCallback window = new ApprovalCallback() {
-			@Override
-			public ApprovalResult requestApproval(ApprovalRequest request) {
-				return new ApprovalResult.Approved();
-			}
-
-			@Override
-			public boolean hasChat() {
-				return true;
-			}
-		};
-		return new ToolContext(SecurityContext.UNRESTRICTED, window, turn, cancellation);
 	}
 
 	/** The number of <code>tools/call</code> requests with the given <code>Authorization</code> header. */
@@ -1137,15 +1047,6 @@ public class TestMcpUserContext extends BasicTestCase {
 			.filter(request -> "tools/call".equals(request.method()))
 			.filter(request -> Objects.equals(authorization, request.authorization()))
 			.count();
-	}
-
-	static void assertNoSecretLogged(CollectingLogListener log, String secret) {
-		for (LogEntry entry : log.getLogEntries()) {
-			assertNoSecret("log", entry.getMessage(), secret);
-			if (entry.getException().hasValue()) {
-				assertNoSecret("logged error", stackTrace(entry.getException().get()), secret);
-			}
-		}
 	}
 
 	private Thread caller(Person person, String expected, int rounds, CyclicBarrier start, List<String> failures) {
@@ -1206,7 +1107,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	}
 
 	private String url() {
-		return "http://127.0.0.1:" + _server.getAddress().getPort() + "/mcp";
+		return _server.baseUrl() + "/mcp";
 	}
 
 	private void signIn(Person person, String token) {
@@ -1220,7 +1121,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		}
 	}
 
-	private List<Request> requests() {
+	private List<McpRequest> requests() {
 		synchronized (_lock) {
 			return new ArrayList<>(_requests);
 		}
@@ -1264,18 +1165,16 @@ public class TestMcpUserContext extends BasicTestCase {
 	}
 
 	private void handle(HttpExchange exchange) throws IOException {
-		String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-		String authorization = exchange.getRequestHeaders().getFirst(CredentialProvider.AUTHORIZATION);
-		String session = exchange.getRequestHeaders().getFirst(SESSION_HEADER);
-		boolean post = "POST".equals(exchange.getRequestMethod());
-		Matcher methodMatch = METHOD.matcher(body);
-		String method = !post ? exchange.getRequestMethod() : methodMatch.find() ? methodMatch.group(1) : null;
+		McpRequest request = FakeMcpServer.read(exchange);
+		String authorization = request.authorization();
+		String session = request.session();
+		String method = request.method();
 		boolean initialize = "initialize".equals(method);
 
 		String owner;
 		boolean knownSession;
 		synchronized (_lock) {
-			_requests.add(new Request(authorization, method, session));
+			_requests.add(request);
 			String sessionOwner = session == null ? null : _sessionOwners.get(session);
 			if (session != null && !Objects.equals(sessionOwner, authorization)) {
 				_mixups.add(method + " of " + ownerName(authorization) + " in the session of " + ownerName(sessionOwner));
@@ -1286,7 +1185,7 @@ public class TestMcpUserContext extends BasicTestCase {
 				session = "session-" + ++_sessionCount;
 				_sessionOwners.put(session, authorization);
 				_liveSessions.add(session);
-				exchange.getResponseHeaders().set(SESSION_HEADER, session);
+				exchange.getResponseHeaders().set(FakeMcpServer.SESSION_HEADER, session);
 			}
 		}
 		boolean unavailable;
@@ -1303,7 +1202,7 @@ public class TestMcpUserContext extends BasicTestCase {
 			reply(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, null);
 			return;
 		}
-		if (!post) {
+		if (!request.post()) {
 			// The stream of server messages (GET) and the end of a session (DELETE): not offered.
 			reply(exchange, HttpURLConnection.HTTP_BAD_METHOD, null);
 			return;
@@ -1312,8 +1211,7 @@ public class TestMcpUserContext extends BasicTestCase {
 			reply(exchange, HttpURLConnection.HTTP_NOT_FOUND, null);
 			return;
 		}
-		Matcher id = ID.matcher(body);
-		if (method == null || !id.find()) {
+		if (method == null || request.id() == null) {
 			reply(exchange, HttpURLConnection.HTTP_ACCEPTED, null);
 			return;
 		}
@@ -1324,11 +1222,7 @@ public class TestMcpUserContext extends BasicTestCase {
 				} catch (InterruptedException ex) {
 					Thread.currentThread().interrupt();
 				}
-				Matcher version = PROTOCOL_VERSION.matcher(body);
-				String protocolVersion = version.find() ? version.group(1) : "2025-06-18";
-				reply(exchange, HttpURLConnection.HTTP_OK, result(id.group(1),
-					"{\"protocolVersion\":\"" + protocolVersion + "\",\"capabilities\":{\"tools\":{\"listChanged\":true}},"
-						+ "\"serverInfo\":{\"name\":\"mock\",\"version\":\"1.0.0\"}}"));
+				reply(exchange, HttpURLConnection.HTTP_OK, initializeResult(request, true));
 				return;
 			}
 			case "tools/list": {
@@ -1336,8 +1230,9 @@ public class TestMcpUserContext extends BasicTestCase {
 				synchronized (_lock) {
 					changed = _changedTools.contains(authorization);
 				}
-				reply(exchange, HttpURLConnection.HTTP_OK, result(id.group(1),
-					"{\"tools\":[" + tool(owner + "_tool") + (changed ? "," + tool(owner + "_second") : "") + "]}"));
+				reply(exchange, HttpURLConnection.HTTP_OK, result(request.id(),
+					"{\"tools\":[" + FakeMcpServer.tool(owner + "_tool", DESCRIPTION)
+						+ (changed ? "," + FakeMcpServer.tool(owner + "_second", DESCRIPTION) : "") + "]}"));
 				return;
 			}
 			case "tools/call": {
@@ -1353,8 +1248,7 @@ public class TestMcpUserContext extends BasicTestCase {
 				} catch (InterruptedException ex) {
 					Thread.currentThread().interrupt();
 				}
-				String answer = result(id.group(1),
-					"{\"content\":[{\"type\":\"text\",\"text\":\"" + owner + "\"}],\"isError\":false}");
+				String answer = result(request.id(), textResult(owner));
 				boolean change;
 				synchronized (_lock) {
 					change = authorization != null && authorization.equals(_changeToolsOf);
@@ -1374,40 +1268,6 @@ public class TestMcpUserContext extends BasicTestCase {
 			}
 			default:
 				reply(exchange, HttpURLConnection.HTTP_ACCEPTED, null);
-		}
-	}
-
-	private static String tool(String name) {
-		return "{\"name\":\"" + name + "\",\"description\":\"Answers with the owner of the token.\","
-			+ "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}";
-	}
-
-	private static String result(String id, String result) {
-		return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + result + "}";
-	}
-
-	private static void reply(HttpExchange exchange, int status, String json) throws IOException {
-		if (json == null) {
-			exchange.sendResponseHeaders(status, -1);
-			exchange.close();
-			return;
-		}
-		byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-		exchange.getResponseHeaders().set("Content-Type", "application/json");
-		exchange.sendResponseHeaders(status, bytes.length);
-		try (OutputStream out = exchange.getResponseBody()) {
-			out.write(bytes);
-		}
-	}
-
-	/** Answers with a stream of server messages (Server-Sent Events). */
-	private static void replyStream(HttpExchange exchange, String... messages) throws IOException {
-		exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
-		exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, 0);
-		try (OutputStream out = exchange.getResponseBody()) {
-			for (String message : messages) {
-				out.write(("event: message\ndata: " + message + "\n\n").getBytes(StandardCharsets.UTF_8));
-			}
 		}
 	}
 
@@ -1431,50 +1291,14 @@ public class TestMcpUserContext extends BasicTestCase {
 		return result;
 	}
 
-	static void assertNoSecret(String where, String text, String secret) {
-		assertFalse("Secret in " + where + ": " + text, text.contains(secret));
-	}
-
-	static String stackTrace(Throwable ex) {
-		StringBuilder result = new StringBuilder();
-		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-			result.append(cause).append('\n');
-		}
-		return result.toString();
-	}
-
 	private Person newPerson(String name) {
 		Person person = TestPerson.createPerson("mcp-user-context-" + name + "-" + UUID.randomUUID());
 		_persons.add(person);
 		return person;
 	}
 
-	private static String bearer(String token) {
-		return CredentialProvider.BEARER + " " + token;
-	}
-
 	private static String newToken() {
 		return "token-" + UUID.randomUUID();
-	}
-
-	static String newKey() throws NoSuchAlgorithmException {
-		KeyGenerator generator = KeyGenerator.getInstance("AES");
-		generator.init(256);
-		return new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII);
-	}
-
-	/**
-	 * One request the test server received.
-	 *
-	 * @param authorization
-	 *        The <code>Authorization</code> header, <code>null</code> for none.
-	 * @param method
-	 *        The JSON-RPC method of a POST request, else the HTTP method.
-	 * @param session
-	 *        The session the request named, <code>null</code> for none.
-	 */
-	record Request(String authorization, String method, String session) {
-		// Pure data.
 	}
 
 	/**

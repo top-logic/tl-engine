@@ -9,8 +9,6 @@ import java.util.Hashtable;
 
 import javax.naming.Context;
 
-import com.top_logic.base.security.util.CryptSupport;
-import com.top_logic.base.security.util.CryptSupportSecretSourceFormat;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -18,6 +16,7 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 
 /**
  * Configuration object for instantiating {@link LDAPAccessService}.
@@ -50,11 +49,8 @@ public class ServiceProviderInfo extends Hashtable {
 		 * The password of the master account used to access the directory.
 		 * 
 		 * <p>
-		 * Recommended is a reference to the password by its secret name, so that the password is
-		 * not part of the configuration, e.g. <code>&lt;master-credential
-		 * name="ldap_credential"/&gt;</code>, which the default secret store reads from the
-		 * environment variable of that name holding the plain password. An attribute value is the
-		 * password encoded by {@link CryptSupport}, or the password in plain text.
+		 * The password is referenced by the name of its secret in the secret store of the
+		 * installation, e.g. <code>&lt;master-credential name="ldap_credential"/&gt;</code>.
 		 * </p>
 		 * 
 		 * <p>
@@ -62,7 +58,7 @@ public class ServiceProviderInfo extends Hashtable {
 		 * </p>
 		 */
 		@Name(MASTER_CREDENTIAL)
-		@Format(CryptSupportSecretSourceFormat.class)
+		@Format(SecretSourceFormat.class)
 		PolymorphicConfiguration<? extends SecretSource> getMasterCredential();
 
 		/**

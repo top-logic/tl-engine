@@ -1,5 +1,5 @@
 ---
-description: Read before configuring a single password, API key or token (NamedSecretSource - the short form <api-key name="..."/> resolved through the secret store of the installation -, EnvironmentSecretSource, FileSecretSource, LiteralSecretSource, KeyVaultSecretSource of tl-credential-azure on the Azure SDK, CryptSupportSecretSource), or before adding a secret property to an own service - SecretSourceFormat, PolymorphicConfiguration<? extends SecretSource>, reading the secret at use, SecretSource#matches for constant-time comparison, TokenEditor for generated tokens.
+description: Read before configuring a single password, API key or token (NamedSecretSource - the short form <api-key name="..."/> resolved through the secret store of the installation -, EnvironmentSecretSource, FileSecretSource, LiteralSecretSource, KeyVaultSecretSource of tl-credential-azure on the Azure SDK), or before adding a secret property to an own service - SecretSourceFormat, PolymorphicConfiguration<? extends SecretSource>, reading the secret at use, SecretSource#matches for constant-time comparison, TokenEditor for generated tokens.
 order: 10
 ---
 
@@ -114,10 +114,6 @@ Module `tl-credential-azure` (`com.top-logic:tl-credential-azure`), based on the
 ```
 
 In AKS with workload identity, the default credentials already use the pod's federated token, see [credential providers](doc:credentials/credential-providers#azure-managed-identity).
-
-## CryptSupportSecretSource (LDAP)
-
-The master credential of an LDAP device (`master-credential` of `ServiceProviderInfo`) uses the `CryptSupportSecretSourceFormat`: an attribute value is decoded with `CryptSupport` (the list of decimal numbers this property always used) or taken as plain text. The element forms are those of all other secret properties, e.g. `<master-credential name="ldap_credential"/>`.
 
 ## A secret property in an own service
 

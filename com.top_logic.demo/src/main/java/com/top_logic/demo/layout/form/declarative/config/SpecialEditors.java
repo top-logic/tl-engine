@@ -7,7 +7,6 @@ package com.top_logic.demo.layout.form.declarative.config;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.Encrypted;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -22,14 +21,10 @@ import com.top_logic.layout.form.values.edit.editor.TokenEditor;
  * {@link TypeDemos} part for demonstrating special editors.
  */
 @DisplayOrder({
-	SpecialEditors.PASSWORD,
 	SpecialEditors.TOKEN,
 	SpecialEditors.TOKEN_MANDATORY,
 })
 public interface SpecialEditors extends ConfigurationItem {
-
-	/** Configuration name for {@link #getPassword()}. */
-	String PASSWORD = "password";
 
 	/** Configuration name for {@link #getToken()}. */
 	String TOKEN = "token";
@@ -63,17 +58,5 @@ public interface SpecialEditors extends ConfigurationItem {
 	@PropertyEditor(TokenEditor.class)
 	@Name(TOKEN)
 	PolymorphicConfiguration<? extends SecretSource> getToken();
-
-	/**
-	 * A password that is stored encrypted.
-	 *
-	 * <p>
-	 * The {@link Encrypted} annotation ensures that the value is encrypted when persisted and
-	 * displayed in the UI as a password field with masked characters.
-	 * </p>
-	 */
-	@Encrypted
-	@Name(PASSWORD)
-	String getPassword();
 
 }

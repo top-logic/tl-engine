@@ -179,7 +179,7 @@ Files read by a `FileSecretSource` or `DirectorySecretStore` hold the plain valu
 Before, the value of the variable was put into the attribute through the alias and decrypted there if it was encrypted. The default store decrypts a value in the authenticated format with the prefix `{gcm}` only:
 
 - A value with the prefix `{gcm}` is decrypted, with a warning in the log once per variable. A value that cannot be decrypted is an error naming the variable; the overview of the secrets (*System > Secrets*) shows it as error.
-- A value in the old encrypted format without prefix cannot be told apart from a plain value. It is passed on unchanged, e.g. as database password, and the login fails. Encrypt such a value again with the maintenance page `EncodeConfigurationValues.jsp`, which writes the `{gcm}` format, or - better - replace it with the plain value or keep the secret in a store for secrets (directory, key vault).
+- A value in the old encrypted format without prefix cannot be told apart from a plain value. It is passed on unchanged, e.g. as database password, and the login fails. Replace it with the plain value or keep the secret in a store for secrets (directory, key vault).
 
 ### No default in a production installation
 
@@ -202,7 +202,7 @@ An application that set one of the removed aliases in its own configuration (e.g
 
 ## Other passwords
 
-The attribute forms are unchanged: `<encrypted-option name="..." value="..."/>` of a data source, the `password` of `MailSenderService` and `MailReceiver`, the `secret` of the pac4j OIDC client, the `pepper` of `Argon2Hashing`, the Kafka SSL and SASL settings, the JMS passwords, the passwords and client secrets of the OpenAPI client and server. Each now also takes the element forms, e.g. `<value name="db_password"/>` in an `encrypted-option`. The LDAP `master-credential` keeps its attribute form encoded with `CryptSupport` (or plain).
+The attribute forms are unchanged: `<encrypted-option name="..." value="..."/>` of a data source, the `password` of `MailSenderService` and `MailReceiver`, the `secret` of the pac4j OIDC client, the `pepper` of `Argon2Hashing`, the Kafka SSL and SASL settings, the JMS passwords, the passwords and client secrets of the OpenAPI client and server. Each now also takes the element forms, e.g. `<value name="db_password"/>` in an `encrypted-option`.
 
 ## Java API
 

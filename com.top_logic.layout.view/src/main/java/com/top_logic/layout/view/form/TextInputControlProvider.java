@@ -94,13 +94,16 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 		 *
 		 * <p>
 		 * A TL-Script function has the signature {@code self -> text -> caret -> entries}, see
-		 * {@link SuggestionFunction#getSuggestions(TLObject, String, int)}.
+		 * {@link SuggestionFunction}.
 		 * </p>
 		 *
 		 * <p>
 		 * The function decides which suggestions fit what is typed: its entries are offered as
 		 * they are, in their order. Without a function, the field offers no suggestions.
 		 * </p>
+		 *
+		 * @implNote The function is called through
+		 *           {@link SuggestionFunction#getSuggestions(TLObject, String, int)}.
 		 */
 		@Name(SUGGESTIONS)
 		@Nullable

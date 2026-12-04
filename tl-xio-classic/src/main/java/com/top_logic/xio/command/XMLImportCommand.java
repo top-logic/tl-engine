@@ -247,7 +247,7 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 		 * 
 		 * <p>
 		 * A TL-Script function receives the imported object as first argument and the command's
-		 * target model as second argument, see {@link PostProcessing#process(Object, Object)}:
+		 * target model as second argument, see {@link PostProcessing}:
 		 * </p>
 		 * 
 		 * <pre>
@@ -260,6 +260,8 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 		 * action is required to transform the transient import result to a persistent object for
 		 * the import to have any effect.
 		 * </p>
+		 * 
+		 * @implNote The function is called through {@link PostProcessing#process(Object, Object)}.
 		 */
 		@Name(POST_PROCESSING)
 		PolymorphicConfiguration<? extends PostProcessing> getPostProcessing();

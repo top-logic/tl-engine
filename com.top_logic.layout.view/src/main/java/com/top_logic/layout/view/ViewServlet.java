@@ -484,7 +484,7 @@ public class ViewServlet extends TopLogicServlet {
 				new ReactStackControl(displayContext, List.of(content, snackbar, menu, dialogs));
 			windowEntry.setRootControl(rootControl);
 			sseQueue.setRootControl(rootControl);
-			renderPage(request, response, rootControl, displayContext, address);
+			renderPage(request, response, rootControl, displayContext, address, false);
 			return;
 		}
 
@@ -570,7 +570,7 @@ public class ViewServlet extends TopLogicServlet {
 		windowEntry.setRootControl(rootControl);
 		RenderedView.store(subSession, new RenderedView(viewPath, view, locale, user));
 
-		renderPage(request, response, rootControl, displayContext, address);
+		renderPage(request, response, rootControl, displayContext, address, false);
 	}
 
 	/**
@@ -598,17 +598,22 @@ public class ViewServlet extends TopLogicServlet {
 	 *        {@link #wireRouteManager(ReactContext, SSEUpdateQueue, String, String, boolean, boolean)}.
 	 * @param address
 	 *        The URL requested for the window, as the client shows it - see
-	 *        {@link #renderPage(HttpServletRequest, HttpServletResponse, ReactControl, ReactContext, String)}.
+	 *        {@link #renderPage(HttpServletRequest, HttpServletResponse, ReactControl, ReactContext, String, boolean)}.
 	 */
 	private void renderAgain(HttpServletRequest request, HttpServletResponse response,
 			ReactControl rootControl, SSEUpdateQueue sseQueue, String pagePath, String url,
 			boolean holdUrl, boolean fixedUrl, String address) throws IOException {
 		ReactContext context = rootControl.getReactContext();
 
+		// Decided against the URL the tree shows, before the requested one is handed to it.
+		RouteManager routeManager = context.getRouteManager();
+		boolean leavesPage =
+			routeManager != null && RefusedNavigation.leavesPage(routeManager, url == null ? "" : url);
+
 		sseQueue.setRootControl(rootControl);
 		wireRouteManager(context, sseQueue, pagePath, url, holdUrl, fixedUrl);
 
-		renderPage(request, response, rootControl, context, address);
+		renderPage(request, response, rootControl, context, address, leavesPage);
 	}
 
 	/**
@@ -1317,13 +1322,23 @@ public class ViewServlet extends TopLogicServlet {
 	 * taken up for any other reason keeps the page in the same way, without a question.
 	 * </p>
 	 *
+	 * <p>
+	 * A URL that leaves the page the tree shows leaves the dialogs opened on it as well: unsaved
+	 * input in one of them refuses the URL like a form of the page does, and once the URL is taken
+	 * up, the dialogs are closed. A reload of the URL shown keeps them open and asks nothing.
+	 * </p>
+	 *
 	 * @param address
 	 *        The URL requested for the window, as the client shows it: the view file naming the page
 	 *        if any, the route inside it and the query, without leading slash; {@code null} where it
 	 *        names no page.
+	 * @param leavesPage
+	 *        Whether the URL {@link RefusedNavigation#leavesPage(RouteManager, String) leaves the
+	 *        page} the given tree showed before - never for a tree built for this request.
 	 */
 	private void renderPage(HttpServletRequest request, HttpServletResponse response,
-			ReactControl rootControl, ReactContext context, String address) throws IOException {
+			ReactControl rootControl, ReactContext context, String address, boolean leavesPage)
+			throws IOException {
 		rootControl.attach();
 
 		// The page rendered here is the one the window displays from now on: the unload report of a
@@ -1339,6 +1354,9 @@ public class ViewServlet extends TopLogicServlet {
 		boolean refused = false;
 		if (routeManager != null) {
 			try {
+				if (leavesPage) {
+					RefusedNavigation.refuseForDialogs(context.getSSEQueue());
+				}
 				routeManager.resolvePending();
 			} catch (ChannelVetoException ex) {
 				Logger.info("Page load refused by unsaved changes for url '" + address + "'.",
@@ -1354,6 +1372,9 @@ public class ViewServlet extends TopLogicServlet {
 				// The display keeps the page it shows, and the browser, which moved to the refused URL
 				// already, is told the address of that page in place of it.
 				routeManager.refuseAdoption();
+			} else if (leavesPage) {
+				// Closed before the page is written, so that it is rendered without them.
+				RefusedNavigation.closeDialogs(context.getSSEQueue());
 			}
 		}
 

@@ -142,6 +142,12 @@ public class CardState_Impl extends com.top_logic.layout.react.state.impl.Contro
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.CardState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return CARD_STATE__TYPE;
 	}

@@ -81,6 +81,12 @@ public class ImageSourceState_Impl extends com.top_logic.layout.react.state.impl
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.ImageSourceState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return IMAGE_SOURCE_STATE__TYPE;
 	}

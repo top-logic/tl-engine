@@ -402,9 +402,16 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	/**
 	 * Whether the given script compiles to a single database query, without a filter evaluated in
 	 * memory.
+	 *
+	 * <p>
+	 * A filter that is not compiled into the database query is either kept as a filter around the
+	 * {@link KBQuery} or carried by the {@link KBQuery} itself as one of its
+	 * {@link KBQuery#getFilters() filters}.
+	 * </p>
 	 */
 	private static boolean isCompiled(String script) throws Exception {
-		return QueryExecutor.compile(kb(), model(), search(script)).getSearch() instanceof KBQuery;
+		return QueryExecutor.compile(kb(), model(), search(script)).getSearch() instanceof KBQuery query
+			&& query.getFilters().isEmpty();
 	}
 
 	/**

@@ -8,7 +8,7 @@
 			<instance class="test.com.top_logic.basic.TestingConnectionPoolRegistryAccess" />
 		</config>
 
-		<!-- Passwords of the test databases (test-with-*.xml); a variable of the same name, e.g. set by the build server, takes precedence. -->
+		<!-- Secrets of the tests: the passwords of the test databases (test-with-*.xml) and the secrets the scripted tests configure by name. A variable of the same name, e.g. set by the build server, takes precedence. -->
 		<config service-class="com.top_logic.basic.credential.SecretStoreService">
 			<instance class="com.top_logic.basic.credential.SecretStoreService">
 				<store class="com.top_logic.basic.credential.ChainSecretStore">
@@ -22,6 +22,7 @@
 								<secret name="mysql_passwd" value="passwd"/>
 								<secret name="oracle19_passwd" value="passwd"/>
 								<secret name="postgresql_passwd" value="passwd"/>
+								<secret name="tl_test_testopenapi_basic_password" value="TestOpenAPI1234"/>
 							</secrets>
 						</memory-store>
 					</stores>

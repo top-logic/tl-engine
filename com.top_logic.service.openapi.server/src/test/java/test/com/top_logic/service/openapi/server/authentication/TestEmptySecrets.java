@@ -13,6 +13,7 @@ import junit.framework.TestCase;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
@@ -20,7 +21,6 @@ import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
@@ -116,7 +116,7 @@ public class TestEmptySecrets extends TestCase {
 
 	public void testAPIKeyEmptyKeyRejectedAtRequest() {
 		Authenticator authenticator = new APIKeyAuthenticator(APIKeyPosition.HEADER, HEADER,
-			List.of(new AllowedKey(TypedConfigUtil.createInstance(literal("")), "")));
+			List.of(new AllowedKey(() -> "", "")));
 
 		assertFails(authenticator, apiKeyRequest(""), invalidAPIKey());
 	}
@@ -169,20 +169,14 @@ public class TestEmptySecrets extends TestCase {
 	private static LoginCredentials credentials(String user, String password) {
 		LoginCredentials login = TypedConfiguration.newConfigItem(LoginCredentials.class);
 		login.setUser(user);
-		login.setPassword(password.isEmpty() ? null : literal(password));
+		login.setPassword(password.isEmpty() ? null : FixedSecretSource.config(password));
 		return login;
-	}
-
-	private static LiteralSecretSource.Config literal(String secret) {
-		LiteralSecretSource.Config result = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		result.setValue(secret);
-		return result;
 	}
 
 	private static ServerSecret apiKeySecret(String apiKey) {
 		ServerAPIKeySecret secret = TypedConfiguration.newConfigItem(ServerAPIKeySecret.class);
 		set(secret, APIKeySecret.DOMAIN, DOMAIN);
-		set(secret, APIKeySecret.API_KEY, apiKey.isEmpty() ? null : literal(apiKey));
+		set(secret, APIKeySecret.API_KEY, apiKey.isEmpty() ? null : FixedSecretSource.config(apiKey));
 		return secret;
 	}
 

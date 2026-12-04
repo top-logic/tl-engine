@@ -14,6 +14,7 @@ import junit.framework.TestCase;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
@@ -24,12 +25,14 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeyPosition;
+import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
+import com.top_logic.service.openapi.common.authentication.http.LoginCredentials;
+import com.top_logic.service.openapi.common.authentication.oauth.ClientSecret;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthenticator;
@@ -65,9 +68,8 @@ public class TestServerSecretSources extends TestCase {
 		super.tearDown();
 	}
 
-	public void testBasicAttributeForm() throws Exception {
-		Authenticator authenticator = basicAuthenticator(
-			"<login user='" + USER + "' password='unencrypted:" + PASSWORD + "'/>");
+	public void testBasicConfiguredSource() throws Exception {
+		Authenticator authenticator = basicAuthenticator(fixedLogin(PASSWORD));
 
 		assertNull(authenticator.authenticate(basicRequest(USER, PASSWORD), null));
 		assertWrongData(authenticator, basicRequest(USER, "wrong"));
@@ -110,7 +112,7 @@ public class TestServerSecretSources extends TestCase {
 	public void testBasicSeveralPasswordsOfUser() throws Exception {
 		System.setProperty(VARIABLE, "next-password");
 		Authenticator authenticator = basicAuthenticator(
-			"<login user='" + USER + "' password='unencrypted:" + PASSWORD + "'/>",
+			fixedLogin(PASSWORD),
 			"<login user='" + USER + "'>"
 				+ "<password class='" + EnvironmentSecretSource.class.getName() + "' name='" + VARIABLE + "'/>"
 				+ "</login>");
@@ -120,8 +122,9 @@ public class TestServerSecretSources extends TestCase {
 		assertWrongData(authenticator, basicRequest(USER, "wrong"));
 	}
 
-	public void testAPIKeyAttributeForm() throws Exception {
-		Authenticator authenticator = apiKeyAuthenticator("api-key='unencrypted:" + API_KEY + "'", "");
+	public void testAPIKeyConfiguredSource() throws Exception {
+		Authenticator authenticator =
+			apiKeyAuthenticator("", FixedSecretSource.element(APIKeySecret.API_KEY, API_KEY));
 
 		assertNull(authenticator.authenticate(apiKeyRequest(API_KEY), null));
 		assertInvalidKey(authenticator, apiKeyRequest("wrong"));
@@ -156,15 +159,22 @@ public class TestServerSecretSources extends TestCase {
 		assertInvalidKey(authenticator, apiKeyRequest(API_KEY));
 	}
 
-	public void testClientSecretAttributeForm() throws Exception {
+	public void testClientSecretConfiguredSource() throws Exception {
 		ServerCredentialSecret secret = parse("client-credentials-server-secret", ServerCredentialSecret.class,
 			"<client-credentials-server-secret domain='" + DOMAIN + "'>"
-				+ "<client-secret client-id='my-app' password='unencrypted:client-s3cr3t'/>"
+				+ "<client-secret client-id='my-app'>"
+				+ FixedSecretSource.element(ClientSecret.PASSWORD, "client-s3cr3t")
+				+ "</client-secret>"
 				+ "</client-credentials-server-secret>");
 
 		assertEquals("my-app", secret.getClientSecret().getClientId());
-		LiteralSecretSource.Config password = (LiteralSecretSource.Config) secret.getClientSecret().getPassword();
+		FixedSecretSource.Config password = (FixedSecretSource.Config) secret.getClientSecret().getPassword();
 		assertEquals("client-s3cr3t", password.getValue());
+	}
+
+	private static String fixedLogin(String password) {
+		return "<login user='" + USER + "'>" + FixedSecretSource.element(LoginCredentials.PASSWORD, password)
+			+ "</login>";
 	}
 
 	private static void assertInvalidKey(Authenticator authenticator, HttpServletRequest request) {

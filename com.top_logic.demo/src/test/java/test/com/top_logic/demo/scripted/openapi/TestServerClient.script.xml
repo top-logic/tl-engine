@@ -1571,7 +1571,7 @@
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
 												<values>
 													<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
-														value="com.top_logic.basic.credential.LiteralSecretSource"
+														value="com.top_logic.basic.credential.NamedSecretSource"
 													/>
 												</values>
 											</value>
@@ -1604,11 +1604,11 @@
 													<named-member name="outerContainer"/>
 													<named-member name="contentContainer"/>
 													<named-member name="content"/>
-													<labeled-member label="Wert"/>
+													<labeled-member label="Name"/>
 												</path>
 											</field>
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
-												value="TestOpenAPI1234"
+												value="tl_test_testopenapi_basic_password"
 											/>
 										</action>
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
@@ -2710,7 +2710,7 @@
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
 												<values>
 													<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
-														value="com.top_logic.basic.credential.LiteralSecretSource"
+														value="com.top_logic.basic.credential.NamedSecretSource"
 													/>
 												</values>
 											</value>
@@ -2718,13 +2718,22 @@
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 											user-id="root"
 										>
-											<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-												label="Wert"
-											>
-												<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+												<path>
+													<labeled-member label="Anmeldung"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Passwort"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+												</path>
 											</field>
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
-												value="TestOpenAPI1234"
+												value="tl_test_testopenapi_basic_password"
 											/>
 										</action>
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
@@ -2790,11 +2799,11 @@
 													<named-member name="outerContainer"/>
 													<named-member name="contentContainer"/>
 													<named-member name="content"/>
-													<labeled-member label="Wert"/>
+													<labeled-member label="Name"/>
 												</path>
 											</field>
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
-												value="TestOpenAPI1234"
+												value="tl_test_testopenapi_basic_password"
 											/>
 										</action>
 									</actions>

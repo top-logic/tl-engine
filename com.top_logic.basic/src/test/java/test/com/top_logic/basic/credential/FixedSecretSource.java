@@ -82,6 +82,20 @@ public class FixedSecretSource extends AbstractConfiguredInstance<FixedSecretSou
 		return config;
 	}
 
+	/**
+	 * The XML element configuring a {@link FixedSecretSource} delivering the given secret in the
+	 * given property, for a test writing its configuration as XML text.
+	 *
+	 * @param property
+	 *        The name of the property holding the {@link SecretSource}.
+	 * @param value
+	 *        See {@link Config#getValue()}. It is inserted as attribute value without escaping.
+	 */
+	public static String element(String property, String value) {
+		return "<" + property + " class='" + FixedSecretSource.class.getName() + "' " + Config.VALUE + "='" + value
+			+ "'/>";
+	}
+
 	@Override
 	public String getSecret() {
 		return getConfig().getValue();

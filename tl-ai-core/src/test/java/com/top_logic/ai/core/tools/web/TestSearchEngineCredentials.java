@@ -22,6 +22,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.ConfigurationError;
@@ -76,20 +77,21 @@ public class TestSearchEngineCredentials extends TestCase {
 		super.tearDown();
 	}
 
-	/** The <code>api-key</code> attribute of Brave is sent as bare subscription token. */
+	/** The API key of Brave is sent as bare subscription token. */
 	public void testBraveApiKey() throws Exception {
 		try (RecordingServer api = RecordingServer.start(target -> json(BRAVE_OK))) {
-			engine(BraveSearchEngine.class, api, "api-key='unencrypted:brave-key'", "").search(query());
+			engine(BraveSearchEngine.class, api, "", braveKey("brave-key")).search(query());
 
 			assertEquals("brave-key", header(api, 0, BraveSearchEngine.API_KEY_HEADER));
 			assertNull(header(api, 0, CredentialProvider.AUTHORIZATION));
 		}
 	}
 
-	/** The <code>api-key</code> attribute of Tavily is sent as bearer token. */
+	/** The API key of Tavily is sent as bearer token. */
 	public void testTavilyApiKey() throws Exception {
 		try (RecordingServer api = RecordingServer.start(target -> json(TAVILY_OK))) {
-			engine(TavilySearchEngine.class, api, "api-key='unencrypted:tavily-key'", "").search(query());
+			engine(TavilySearchEngine.class, api, "",
+				FixedSecretSource.element(TavilySearchEngine.Config.API_KEY, "tavily-key")).search(query());
 
 			assertEquals("Bearer tavily-key", header(api, 0, CredentialProvider.AUTHORIZATION));
 		}
@@ -110,9 +112,7 @@ public class TestSearchEngineCredentials extends TestCase {
 	/** Configured credentials define the header themselves. */
 	public void testCredentials() throws Exception {
 		try (RecordingServer api = RecordingServer.start(target -> json(BRAVE_OK))) {
-			engine(BraveSearchEngine.class, api, "",
-				"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'"
-					+ " secret='unencrypted:gateway-token'/>").search(query());
+			engine(BraveSearchEngine.class, api, "", gatewayCredentials()).search(query());
 
 			assertEquals("gateway-token", header(api, 0, "X-Gateway"));
 			assertNull(header(api, 0, BraveSearchEngine.API_KEY_HEADER));
@@ -132,9 +132,7 @@ public class TestSearchEngineCredentials extends TestCase {
 	public void testCredentialsAndApiKey() throws Exception {
 		try (RecordingServer api = RecordingServer.start(target -> json(BRAVE_OK))) {
 			try {
-				engine(BraveSearchEngine.class, api, "api-key='unencrypted:brave-key'",
-					"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'"
-						+ " secret='unencrypted:gateway-token'/>");
+				engine(BraveSearchEngine.class, api, "", braveKey("brave-key") + gatewayCredentials());
 				fail("Credentials and API key must not be accepted together.");
 			} catch (RuntimeException ex) {
 				assertTrue("Not refused for credentials and API key: " + ex,
@@ -175,7 +173,7 @@ public class TestSearchEngineCredentials extends TestCase {
 	public void testRejectedSearchFails() throws Exception {
 		try (RecordingServer api = RecordingServer.start(target -> unauthorized())) {
 			try {
-				engine(BraveSearchEngine.class, api, "api-key='unencrypted:wrong-key'", "").search(query());
+				engine(BraveSearchEngine.class, api, "", braveKey("wrong-key")).search(query());
 				fail("A rejected search must fail.");
 			} catch (IOException ex) {
 				assertTrue(ex.getMessage(), ex.getMessage().contains("HTTP 401"));
@@ -237,6 +235,16 @@ public class TestSearchEngineCredentials extends TestCase {
 
 	private static WebSearchQuery query() {
 		return WebSearchQuery.of("q", 5);
+	}
+
+	private static String braveKey(String key) {
+		return FixedSecretSource.element(BraveSearchEngine.Config.API_KEY, key);
+	}
+
+	private static String gatewayCredentials() {
+		return "<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'>"
+			+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "gateway-token")
+			+ "</credentials>";
 	}
 
 	private static WebSearchEngine engine(Class<? extends WebSearchEngine> type, RecordingServer api,

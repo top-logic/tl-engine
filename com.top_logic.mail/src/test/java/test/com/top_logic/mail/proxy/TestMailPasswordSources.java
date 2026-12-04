@@ -24,6 +24,7 @@ import jakarta.mail.Transport;
 import jakarta.mail.URLName;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.basic.ConfigurationEncryption;
@@ -174,9 +175,9 @@ public class TestMailPasswordSources extends AbstractTypedConfigurationTestCase 
 		super.tearDown();
 	}
 
-	/** The SMTP password attribute with prefix <code>unencrypted:</code> keeps working. */
-	public void testSenderUnencryptedAttribute() throws Exception {
-		assertEquals(List.of(PASSWORD), senderPasswords("password='unencrypted:" + PASSWORD + "'", ""));
+	/** The SMTP password of a configured source is used. */
+	public void testSenderConfiguredSource() throws Exception {
+		assertEquals(List.of(PASSWORD), senderPasswords("", fixedPassword()));
 	}
 
 	/** An encrypted SMTP password attribute keeps working. */
@@ -205,9 +206,9 @@ public class TestMailPasswordSources extends AbstractTypedConfigurationTestCase 
 		assertEquals(List.of(PASSWORD, ROTATED_PASSWORD), PASSWORDS);
 	}
 
-	/** The IMAP password attribute with prefix <code>unencrypted:</code> keeps working. */
-	public void testReceiverUnencryptedAttribute() throws Exception {
-		assertEquals(List.of(PASSWORD), receiverPasswords("password='unencrypted:" + PASSWORD + "'", ""));
+	/** The IMAP password of a configured source is used. */
+	public void testReceiverConfiguredSource() throws Exception {
+		assertEquals(List.of(PASSWORD), receiverPasswords("", fixedPassword()));
 	}
 
 	/** An encrypted IMAP password attribute keeps working. */
@@ -244,15 +245,13 @@ public class TestMailPasswordSources extends AbstractTypedConfigurationTestCase 
 		assertEquals(written, toXML(copy));
 	}
 
-	/** Configured passwords are written encrypted. */
-	public void testWriteLiteralPasswords() throws Exception {
-		String attribute = "password='unencrypted:" + PASSWORD + "'";
-		Config config = read(xml(sender(attribute, ""), receiver(attribute, "")));
+	/** Configured password sources are written with their class and read back. */
+	public void testWriteConfiguredSources() throws Exception {
+		Config config = read(xml(sender("", fixedPassword()), receiver("", fixedPassword())));
 
 		String written = toXML(config);
-		assertFalse("Password written in plain text: " + written, written.contains(PASSWORD));
-		assertTrue("Not written as encrypted attribute: " + written,
-			written.contains(MailSenderService.Config.PASSWORD + "=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + written,
+			written.contains(FixedSecretSource.class.getName()));
 
 		Config copy = (Config) fromXML(written);
 		assertEquals(config, copy);
@@ -301,6 +300,10 @@ public class TestMailPasswordSources extends AbstractTypedConfigurationTestCase 
 			+ "<option name='mail.store.protocol' value='" + STORE_PROTOCOL + "'/>"
 			+ "</options>"
 			+ "</" + Config.RECEIVER + ">";
+	}
+
+	private static String fixedPassword() {
+		return FixedSecretSource.element(MailSenderService.Config.PASSWORD, PASSWORD);
 	}
 
 	private static String environmentPassword() {

@@ -12,6 +12,7 @@ import java.util.Map;
 import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -21,7 +22,7 @@ import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.kafka.services.common.CommonClientConfig;
 
 /**
- * Tests the secrets of a {@link CommonClientConfig} given by a secret source: the attribute forms,
+ * Tests the secrets of a {@link CommonClientConfig} given by a secret source: the configured sources,
  * the reference to an environment variable read each time the client properties are built, and
  * the written form of the configuration.
  */
@@ -60,13 +61,13 @@ public class TestKafkaClientSecrets extends AbstractTypedConfigurationTestCase {
 		super.tearDown();
 	}
 
-	/** Secret attributes with prefix <code>unencrypted:</code> reach the client properties. */
-	public void testUnencryptedAttributes() throws Exception {
-		StringBuilder attributes = new StringBuilder();
+	/** The secrets of all secret properties reach the client properties. */
+	public void testSecretSources() throws Exception {
+		StringBuilder content = new StringBuilder();
 		for (String property : SECRET_PROPERTIES) {
-			attributes.append(property).append("='unencrypted:").append(secretOf(property)).append("' ");
+			content.append(FixedSecretSource.element(property, secretOf(property)));
 		}
-		ClientConfig config = read(xml(attributes.toString(), ""));
+		ClientConfig config = read(xml("", content.toString()));
 		Map<String, Object> properties = config.getAllProperties();
 		for (String property : SECRET_PROPERTIES) {
 			assertEquals(property, secretOf(property), properties.get(property));
@@ -116,15 +117,14 @@ public class TestKafkaClientSecrets extends AbstractTypedConfigurationTestCase {
 		assertEquals(written, toXML(copy));
 	}
 
-	/** Configured secrets are written encrypted. */
-	public void testWriteLiteralSecret() throws Exception {
+	/** Configured secret sources are written with their class and read back. */
+	public void testWriteConfiguredSource() throws Exception {
 		String property = CommonClientConfig.SSL_KEY_PASSWORD_CONFIG;
-		ClientConfig config = read(xml(property + "='unencrypted:" + SECRET + "'", ""));
+		ClientConfig config = read(xml("", FixedSecretSource.element(property, SECRET)));
 
 		String written = toXML(config);
-		assertFalse("Secret written in plain text: " + written, written.contains(SECRET));
-		assertTrue("Not written as encrypted attribute: " + written,
-			written.contains(property + "=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + written,
+			written.contains(FixedSecretSource.class.getName()));
 
 		ClientConfig copy = (ClientConfig) fromXML(written);
 		assertEquals(SECRET, copy.getAllProperties().get(property));

@@ -13,6 +13,7 @@ import junit.framework.Test;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -22,7 +23,7 @@ import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.services.jms.activemq.ActiveMQClient;
 
 /**
- * Tests the password of an {@link ActiveMQClient} given by a secret source: the attribute forms,
+ * Tests the password of an {@link ActiveMQClient} given by a secret source: a configured source,
  * the reference to an environment variable read for each connection factory, and the written form
  * of the configuration.
  *
@@ -51,9 +52,9 @@ public class TestActiveMQPassword extends AbstractTypedConfigurationTestCase {
 		super.tearDown();
 	}
 
-	/** The password attribute with prefix <code>unencrypted:</code> keeps working. */
-	public void testUnencryptedAttribute() throws Exception {
-		ActiveMQConnectionFactory factory = factory(client(ActiveMQClient.Config.PASSWORD + "='unencrypted:" + PASSWORD + "'", ""));
+	/** The password of a configured source is used. */
+	public void testConfiguredSource() throws Exception {
+		ActiveMQConnectionFactory factory = factory(client("", fixedPassword()));
 		assertEquals(USER, factory.getUser());
 		assertEquals(PASSWORD, factory.getPassword());
 	}
@@ -95,14 +96,13 @@ public class TestActiveMQPassword extends AbstractTypedConfigurationTestCase {
 		assertEquals(written, toXML(copy));
 	}
 
-	/** A configured password is written encrypted. */
-	public void testWriteLiteralPassword() throws Exception {
-		ActiveMQClient.Config<?> config = read(client(ActiveMQClient.Config.PASSWORD + "='unencrypted:" + PASSWORD + "'", ""));
+	/** A configured password source is written with its class and read back. */
+	public void testWriteConfiguredSource() throws Exception {
+		ActiveMQClient.Config<?> config = read(client("", fixedPassword()));
 
 		String written = toXML(config);
-		assertFalse("Password written in plain text: " + written, written.contains(PASSWORD));
-		assertTrue("Not written as encrypted attribute: " + written,
-			written.contains(ActiveMQClient.Config.PASSWORD + "=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + written,
+			written.contains(FixedSecretSource.class.getName()));
 
 		ActiveMQClient.Config<?> copy = (ActiveMQClient.Config<?>) fromXML(written);
 		assertEquals(PASSWORD, factory(copy).getPassword());
@@ -124,6 +124,10 @@ public class TestActiveMQPassword extends AbstractTypedConfigurationTestCase {
 			+ " " + ActiveMQClient.Config.PORT + "='61616'"
 			+ " " + ActiveMQClient.Config.USER + "='" + USER + "' "
 			+ attributes + ">" + content + "</" + ROOT_TAG + ">";
+	}
+
+	private static String fixedPassword() {
+		return FixedSecretSource.element(ActiveMQClient.Config.PASSWORD, PASSWORD);
 	}
 
 	private static String environmentPassword() {

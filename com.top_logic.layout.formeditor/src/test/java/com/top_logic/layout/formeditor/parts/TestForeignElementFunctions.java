@@ -18,6 +18,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.script.AbstractConfiguredFunctionTest;
 
 /**
  * Test of the functions configured in {@link ForeignObjects} and {@link ForeignAttributeDefinition}:

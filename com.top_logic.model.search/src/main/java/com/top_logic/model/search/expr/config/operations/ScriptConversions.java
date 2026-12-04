@@ -22,6 +22,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.util.error.TopLogicException;
 
@@ -48,11 +49,19 @@ public final class ScriptConversions {
 	 * <p>
 	 * A {@link ScriptConversion} annotation of the given element takes precedence over the default
 	 * conversion for the given type. The default conversion supports numbers (primitive and boxed),
-	 * booleans, strings, {@link ResKey}s (a string as literal text), enums (by their external name),
-	 * arrays, {@link List}s and {@link Set}s (with their elements converted to the element type) and
-	 * checks other types to be an instance of the expected class. A {@link TypeVariable} is
-	 * converted to its first bound, a {@link WildcardType} to its first upper bound that requires a
-	 * conversion.
+	 * booleans, strings, {@link ResKey}s (a string as literal text), {@link ThemeImage}s (a string
+	 * as encoded image, e.g. <code>css:fas fa-bug</code>, another object as its icon, see
+	 * {@link SearchExpression#asImageOptional(Object)}), enums (by their external name), arrays,
+	 * {@link List}s and {@link Set}s (with their elements converted to the element type) and checks
+	 * other types to be an instance of the expected class. A {@link TypeVariable} is converted to
+	 * its first bound, a {@link WildcardType} to its first upper bound that requires a conversion.
+	 * </p>
+	 *
+	 * <p>
+	 * A collection converted to a {@link ResKey}, a {@link ThemeImage}, or a type checked by
+	 * instance, which is not a collection type, stands for its single element: an empty collection
+	 * is converted to <code>null</code>, a collection with more than one element cannot be
+	 * converted.
 	 * </p>
 	 *
 	 * @param type
@@ -195,6 +204,8 @@ public final class ScriptConversions {
 				: (input == null ? null : SearchExpression.asString(input));
 		} else if (type == ResKey.class) {
 			return input -> asResKey(site, input);
+		} else if (type == ThemeImage.class) {
+			return input -> asThemeImage(site, input);
 		} else if (type.isEnum()) {
 			return input -> asEnum(site, type, input);
 		} else if (type.isArray()) {
@@ -238,14 +249,45 @@ public final class ScriptConversions {
 	 * Converts a script value to a {@link ResKey}, see {@link SearchExpression#asResKey(Object)}.
 	 */
 	private static Object asResKey(ConversionSite site, Object input) {
-		if (input == null) {
+		Object value = singleElement(site, ResKey.class, input);
+		if (value == null) {
 			return null;
 		}
-		ResKey result = SearchExpression.asResKey(input);
+		ResKey result = SearchExpression.asResKey(value);
 		if (result == null) {
-			throw new TopLogicException(site.wrongValue(ResKey.class.getSimpleName(), input));
+			throw new TopLogicException(site.wrongValue(ResKey.class.getSimpleName(), value));
 		}
 		return result;
+	}
+
+	/**
+	 * Converts a script value to a {@link ThemeImage}, see
+	 * {@link SearchExpression#asImageOptional(Object)}.
+	 */
+	private static Object asThemeImage(ConversionSite site, Object input) {
+		return SearchExpression.asImageOptional(singleElement(site, ThemeImage.class, input));
+	}
+
+	/**
+	 * The value a script value stands for, when converted to the given type that is no collection
+	 * type.
+	 *
+	 * @return The given value, if it is no collection or an instance of the given type, otherwise
+	 *         the single element of the given collection, <code>null</code> for an empty
+	 *         collection.
+	 */
+	private static Object singleElement(ConversionSite site, Class<?> type, Object input) {
+		if (input instanceof Collection<?> collection && !type.isInstance(input)) {
+			switch (collection.size()) {
+				case 0:
+					return null;
+				case 1:
+					return collection.iterator().next();
+				default:
+					throw new TopLogicException(site.wrongValue(type.getSimpleName(), input));
+			}
+		}
+		return input;
 	}
 
 	private static Object asEnum(ConversionSite site, Class<?> type, Object input) {
@@ -297,13 +339,14 @@ public final class ScriptConversions {
 	}
 
 	private static Object asType(ConversionSite site, Class<?> type, Object input) {
-		if (input == null) {
+		Object value = singleElement(site, type, input);
+		if (value == null) {
 			return null;
 		}
-		if (type.isInstance(input)) {
-			return input;
+		if (type.isInstance(value)) {
+			return value;
 		}
-		throw new TopLogicException(site.wrongValue(type.getSimpleName(), input));
+		throw new TopLogicException(site.wrongValue(type.getSimpleName(), value));
 	}
 
 	private static Number asNumber(ConversionSite site, Object input) {

@@ -1091,10 +1091,11 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * 
 	 * @param value
 	 *        The value to convert to {@link ThemeImage} instance; either a {@link ThemeImage},
-	 *        <code>null</code>, or a {@link String}.
+	 *        <code>null</code>, a {@link String} with the encoded form of an image, or an object
+	 *        whose icon is used.
 	 * @return A {@link ThemeImage} for the given value.
 	 */
-	public ThemeImage asImage(Object value) {
+	public static ThemeImage asImage(Object value) {
 		if (value == null) {
 			return ThemeImage.none();
 		}
@@ -1106,10 +1107,11 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * 
 	 * @param value
 	 *        The value to convert to {@link ThemeImage} instance; either a {@link ThemeImage},
-	 *        <code>null</code>, or a {@link String}.
+	 *        <code>null</code>, a {@link String} with the encoded form of an image, or an object
+	 *        whose icon is used.
 	 * @return A {@link ThemeImage} for the given value, <code>null</code> for <code>null</code>.
 	 */
-	public ThemeImage asImageOptional(Object value) {
+	public static ThemeImage asImageOptional(Object value) {
 		if (value == null) {
 			return null;
 		}

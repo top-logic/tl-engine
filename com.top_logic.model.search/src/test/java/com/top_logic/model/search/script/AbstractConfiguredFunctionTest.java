@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.layout.formeditor.parts;
+package com.top_logic.model.search.script;
 
 import java.io.StringWriter;
 import java.util.Collections;
@@ -24,7 +24,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 
 /**
- * Base class for tests of function properties of form elements: reading configurations from XML,
+ * Base class for tests of function properties of configurations: reading configurations from XML,
  * instantiating their functions and writing them back.
  */
 public abstract class AbstractConfiguredFunctionTest extends AbstractSearchExpressionTest {

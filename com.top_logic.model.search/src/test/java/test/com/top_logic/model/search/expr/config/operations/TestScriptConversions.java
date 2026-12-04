@@ -15,6 +15,7 @@ import junit.framework.TestCase;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyTemplate;
+import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.ConversionSite;
 import com.top_logic.model.search.expr.config.operations.I18NConstants;
@@ -99,6 +100,28 @@ public class TestScriptConversions extends TestCase {
 		assertNull(convert(ResKey.class, null));
 		TopLogicException ex = assertFails(ResKey.class, 3.0);
 		assertError(I18NConstants.ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL, ex, "fun", "arg", "ResKey", 3.0);
+	}
+
+	public void testThemeImage() {
+		ThemeImage image = ThemeImage.forTest("css:fas fa-bug");
+		assertSame(image, convert(ThemeImage.class, image));
+		assertEquals("css:fas fa-bug", ((ThemeImage) convert(ThemeImage.class, "css:fas fa-bug")).toEncodedForm());
+		assertNull(convert(ThemeImage.class, null));
+	}
+
+	public void testSingleElement() {
+		Runnable runnable = () -> {
+			// Nothing to do.
+		};
+		assertSame(runnable, convert(Runnable.class, List.of(runnable)));
+		assertNull(convert(Runnable.class, List.of()));
+		assertEquals(ResKey.text("abc"), convert(ResKey.class, List.of("abc")));
+		assertEquals("css:fas fa-bug",
+			((ThemeImage) convert(ThemeImage.class, List.of("css:fas fa-bug"))).toEncodedForm());
+		List<Runnable> twoElements = List.of(runnable, runnable);
+		TopLogicException ex = assertFails(Runnable.class, twoElements);
+		assertError(I18NConstants.ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL, ex, "fun", "arg", "Runnable",
+			twoElements);
 	}
 
 	public void testEnum() {

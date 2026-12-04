@@ -24,6 +24,7 @@ import com.top_logic.layout.formeditor.parts.template.ValueComputation;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.search.script.AbstractConfiguredFunctionTest;
 import com.top_logic.model.util.TLModelUtil;
 
 /**

@@ -1,11 +1,11 @@
 ---
-description: Read before configuring a single password, API key or token (NamedSecretSource - the short form <api-key name="..."/> resolved through the secret store of the installation -, EnvironmentSecretSource, FileSecretSource, LiteralSecretSource, KeyVaultSecretSource of tl-credential-azure on the Azure SDK), or before adding a secret property to an own service - SecretSourceFormat, PolymorphicConfiguration<? extends SecretSource>, reading the secret at use, SecretSource#matches for constant-time comparison, TokenEditor for generated tokens.
+description: Read before configuring a single password, API key or token (NamedSecretSource - the short form <api-key name="..."/> resolved through the secret store of the installation -, EnvironmentSecretSource, FileSecretSource, KeyVaultSecretSource of tl-credential-azure on the Azure SDK), or before adding a secret property to an own service - SecretSourceFormat rejecting a value in the configuration, PolymorphicConfiguration<? extends SecretSource>, reading the secret at use, SecretSource#matches for constant-time comparison, TokenEditor for generated tokens.
 order: 10
 ---
 
 # Secret sources
 
-A `SecretSource` delivers one secret at the moment it is used (`getSecret()`). The consumer does not keep the value, so a secret rotated in its source takes effect without a restart. The usual source is a `NamedSecretSource`, which names the secret and leaves its storage to the [secret store](doc:credentials/secret-stores) of the installation. The other sources of `com.top_logic.basic.credential` read one particular variable, file or configuration value; `tl-credential-azure` adds one particular secret of an Azure Key Vault. They are the exception for a secret that lives apart from the others.
+A `SecretSource` delivers one secret at the moment it is used (`getSecret()`). The consumer does not keep the value, so a secret rotated in its source takes effect without a restart. The usual source is a `NamedSecretSource`, which names the secret and leaves its storage to the [secret store](doc:credentials/secret-stores) of the installation. The other sources of `com.top_logic.basic.credential` read one particular variable or file; `tl-credential-azure` adds one particular secret of an Azure Key Vault. They are the exception for a secret that lives apart from the others. No source holds the secret in the configuration itself, see [no secret in the configuration](doc:credentials#no-secret-in-the-configuration).
 
 A missing secret (an unset variable, an unreadable or empty file) fails the use of the secret with a message naming the secret, variable or file, never the secret. A consumer reading its secret at use therefore does not stop the start of the application; only its requests fail while the secret is missing.
 
@@ -75,16 +75,6 @@ secrets:
     file: ./secrets/openai-api-key
 ```
 
-## LiteralSecretSource
-
-The secret is part of the configuration. It is written as attribute value of the secret property, either encrypted with the configuration key or in plain text with the prefix `unencrypted:`:
-
-```xml
-<instance class="..." api-key="unencrypted:sk-..."/>
-```
-
-This is the form every encrypted `String` property had, so existing configurations with an attribute value keep working. As element (rare) it is `<api-key class="com.top_logic.basic.credential.LiteralSecretSource" value="..."/>`.
-
 ## KeyVaultSecretSource (Azure)
 
 Module `tl-credential-azure` (`com.top-logic:tl-credential-azure`), based on the Azure SDK for Java (`SecretClient` of `azure-security-keyvault-secrets`, sending with the JDK HTTP client). Reads one secret from Azure Key Vault - an installation keeping all its secrets in one vault uses the `KeyVaultSecretStore` instead (see [secret stores](doc:credentials/secret-stores#keyvaultsecretstore-azure)) - authenticated by default with the managed identity of the machine, container app or pod the application runs on; that identity needs the role *Key Vault Secrets User* on the vault or the secret:
@@ -129,9 +119,8 @@ public interface Config<I extends MyService> extends ServiceConfiguration<I> {
 	 * The key for the requests to the external service.
 	 *
 	 * <p>
-	 * Recommended is a reference to the key by its secret name, e.g.
-	 * <code>&lt;api-key name="my_service_api_key"/&gt;</code>. An attribute value is an
-	 * encrypted key, or a plain key with the prefix <code>unencrypted:</code>.
+	 * The configuration names the key, which lives in the secret storage of the
+	 * installation: <code>&lt;api-key name="my_service_api_key"/&gt;</code>.
 	 * </p>
 	 */
 	@Name(API_KEY)
@@ -144,9 +133,9 @@ public interface Config<I extends MyService> extends ServiceConfiguration<I> {
 }
 ```
 
-- The `SecretSourceFormat` makes the attribute form (`api-key="unencrypted:..."` or encrypted) possible and marks the property as encrypted, so its value is never reported in an error message.
-- Without `@Mandatory`, an unconfigured property is `null`; `context.getInstance(null)` returns `null`, so the service checks for it.
-- The Service Editor preselects the `NamedSecretSource` for a new mandatory secret. `@ImplementationClassDefault(LiteralSecretSource.class)` on the property preselects the literal source instead, e.g. for a generated token.
+- The `SecretSourceFormat` accepts only the element forms. An attribute value or text content of the property is a configuration error naming the property, never the value (see [no secret in the configuration](doc:credentials#no-secret-in-the-configuration)); a source is always written as element. `SecretSourceFormat.isSecretSource(property)` identifies such a property, whose value is never reported.
+- Without `@Mandatory`, an unconfigured property (the element omitted) is `null`; `context.getInstance(null)` returns `null`, so the service checks for it.
+- The Service Editor preselects the `NamedSecretSource` for a new mandatory secret.
 
 The service declares a dependency on the `SecretStoreService`, because a named secret is read through it (see [secret stores](doc:credentials/secret-stores#a-service-reading-a-named-secret)):
 

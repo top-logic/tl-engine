@@ -83,9 +83,9 @@ This is the recommended form of a key, because the configuration then holds the 
 
 The variables `tl_openai_api_key`, `tl_anthropic_api_key`, `tl_mistral_api_key` and `tl_xai_api_key` hold the plain key. `tl-ai-core` defines no alias for them; a configuration names the secret with the `<api-key>` element above. An application that referenced one of the former aliases `%OPENAI_API_KEY%`, `%ANTHROPIC_API_KEY%`, `%MISTRAL_API_KEY%` or `%XAI_API_KEY%` replaces it by that element ([migration](doc:credentials/migration#aliases-referencing-a-key)).
 
-A key given directly in the configuration is an `api-key` attribute. It is an encrypted configuration value, so a key in plain text carries the prefix `unencrypted:` - with no space after the colon, which would become part of the key: `api-key="unencrypted:sk-..."`.
+The key itself is never part of the configuration: an `api-key` attribute is a configuration error, see [no secret in the configuration](doc:credentials#no-secret-in-the-configuration).
 
-An `api-key` is a shorthand: the provider sends the key in the header its API expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, otherwise `Authorization: Bearer`). The attribute form is a literal key; an `<api-key>` element selects a secret source (`SecretSource`), read at each request, like the variable above or a mounted secret file:
+An `api-key` is a shorthand: the provider sends the key in the header its API expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, otherwise `Authorization: Bearer`). The `<api-key>` element selects a secret source (`SecretSource`), read at each request, like the named secret above or a mounted secret file:
 
 ```xml
 <provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai">

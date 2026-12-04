@@ -25,19 +25,21 @@ import {
 } from '../../../com.top_logic.layout.react/react-src/bridge/keyboard-dispatcher'
 
 /**
- * The menus of the chat are the bridge's own (its source in `com.top_logic.layout.react`): a test in a live DOM opens
- * one, presses its keys and sees where the focus goes, as on the page. Their module brings the bridge's runtime along,
- * which listens on the window and the document as soon as it is loaded; a suite without a DOM (rendering to markup
- * only) therefore never loads it, and its menus stay closed and draw nothing. The document-wide listeners of the menus are installed as
+ * The menus and popups of the chat are the bridge's own (their source in `com.top_logic.layout.react`): a test in a
+ * live DOM opens one, presses its keys and sees where the focus goes, as on the page. Their modules bring the bridge's
+ * runtime along, which listens on the window and the document as soon as it is loaded; a suite without a DOM
+ * (rendering to markup only) therefore never loads it, and its menus and popups stay closed and draw nothing. The document-wide listeners of the menus are installed as
  * the bridge installs them when the page loads.
  */
 const bridgeMenus =
   typeof document === 'undefined'
     ? null
     : await (async () => {
-        const [menu, trigger, icon, icons, parts, focusTrap, outsidePress] = await Promise.all([
+        const [menu, trigger, surface, popover, icon, icons, parts, focusTrap, outsidePress] = await Promise.all([
           import('../../../com.top_logic.layout.react/react-src/bridge/menu'),
           import('../../../com.top_logic.layout.react/react-src/bridge/popup-trigger'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/popup-surface'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/popover'),
           import('../../../com.top_logic.layout.react/react-src/bridge/ThemeIcon'),
           import('../../../com.top_logic.layout.react/react-src/bridge/icons'),
           import('../../../com.top_logic.layout.react/react-src/bridge/parts'),
@@ -49,12 +51,15 @@ const bridgeMenus =
         outsidePress.initOutsidePress()
         // The line between the sections of a menu.
         parts.registerPart('Divider', () => RealReact.createElement('hr', { className: 'tl-divider' }))
-        return { ...menu, ...trigger, ...icon, ...icons }
+        return { ...menu, ...trigger, ...surface, ...popover, ...icon, ...icons, ...focusTrap }
       })()
 
 type MenuModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/menu')
 type TriggerModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/popup-trigger')
 type IconModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/ThemeIcon')
+type SurfaceModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/popup-surface')
+type PopoverModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/popover')
+type FocusTrapModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/focus-trap')
 
 /**
  * A menu rendered to markup only: it is closed, as every menu is when a component is first drawn, and draws nothing.
@@ -87,6 +92,23 @@ const FIRST_LEVEL: ReturnType<MenuModule['useMenuPages']> = {
 
 export const useMenuPages: MenuModule['useMenuPages'] = (options) =>
   bridgeMenus === null ? FIRST_LEVEL : bridgeMenus.useMenuPages(options)
+
+/** A popup drawn to markup only is closed: no place, no focus, no listeners. */
+const CLOSED_SURFACE = { surfaceRef: { current: null }, setRefs: () => {}, style: {} }
+
+export const usePopupSurface: SurfaceModule['usePopupSurface'] = (options) =>
+  bridgeMenus === null ? CLOSED_SURFACE : bridgeMenus.usePopupSurface(options)
+
+export const usePopover: PopoverModule['usePopover'] = (options) =>
+  bridgeMenus === null ? { setFloating: () => {}, style: {} } : bridgeMenus.usePopover(options)
+
+export const firstFocusable: FocusTrapModule['firstFocusable'] = (container, fieldsOnly) =>
+  bridgeMenus === null ? null : bridgeMenus.firstFocusable(container, fieldsOnly)
+
+/** See `anchoredOverlayProps` of the real bridge. */
+export const anchoredOverlayProps = { 'data-tl-anchored-overlay': '' } as const
+
+export { createPortal } from 'react-dom'
 
 export const usePopupTrigger: TriggerModule['usePopupTrigger'] = (open, setOpen, kind) =>
   bridgeMenus === null
@@ -449,9 +471,73 @@ function TextInputStub({
   })
 }
 
-/** See `usePart` of the real bridge; the parts `Button` and `TextInput` are drawn in a test run. */
+/** An entry of the part `Listbox`, see the real bridge. */
+export interface ListboxEntry {
+  id: string
+  label: string
+  icon?: RealReact.ReactNode
+  description?: string
+}
+
+/**
+ * The part `Listbox` as the plain list its contract describes: `role="listbox"` with the ID, one `role="option"` per
+ * entry with `aria-selected` on the active one, the description named by `aria-describedby`. A press keeps the focus
+ * where it is and picks the entry.
+ */
+function ListboxStub({
+  id,
+  entries,
+  activeIndex = -1,
+  onPick,
+  onActivate,
+  anchor: _anchor,
+  placement: _placement,
+  onDismiss: _onDismiss,
+  className,
+  ...attributes
+}: {
+  id: string
+  anchor: Element | null
+  placement?: string
+  entries: readonly ListboxEntry[]
+  activeIndex?: number
+  onPick: (index: number) => void
+  onActivate?: (index: number) => void
+  onDismiss?: () => void
+  className?: string
+  [attribute: string]: unknown
+}) {
+  return RealReact.createElement(
+    'div',
+    { ...attributes, id, role: 'listbox', className, onMouseDown: (event: RealReact.MouseEvent) => event.preventDefault() },
+    entries.map((entry, index) =>
+      RealReact.createElement(
+        'div',
+        {
+          key: entry.id,
+          id: entry.id,
+          role: 'option',
+          'aria-selected': index === activeIndex,
+          'aria-describedby': entry.description ? `${entry.id}-description` : undefined,
+          onClick: () => onPick(index),
+          onMouseEnter: onActivate ? () => onActivate(index) : undefined,
+        },
+        entry.icon,
+        entry.label,
+        entry.description
+          ? RealReact.createElement('span', { id: `${entry.id}-description`, 'aria-hidden': 'true' }, entry.description)
+          : null,
+      ),
+    ),
+  )
+}
+
+/** See `usePart` of the real bridge; the parts `Button`, `TextInput` and `Listbox` are drawn in a test run. */
 export function usePart(name: 'Button'): typeof ButtonStub
 export function usePart(name: 'TextInput'): typeof TextInputStub
-export function usePart(name: 'Button' | 'TextInput'): typeof ButtonStub | typeof TextInputStub {
-  return name === 'TextInput' ? TextInputStub : ButtonStub
+export function usePart(name: 'Listbox'): typeof ListboxStub
+export function usePart(
+  name: 'Button' | 'TextInput' | 'Listbox',
+): typeof ButtonStub | typeof TextInputStub | typeof ListboxStub {
+  return name === 'TextInput' ? TextInputStub : name === 'Listbox' ? ListboxStub : ButtonStub
 }

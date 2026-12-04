@@ -1,4 +1,4 @@
-import { React, useStandaloneKeyboardScope } from 'tl-react-bridge'
+import { React, anchoredOverlayProps, createPortal, firstFocusable, usePopover, useStandaloneKeyboardScope } from 'tl-react-bridge'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { excerptFields, kindIcon, sourceDetail, sourceHref, sourceOrigin } from './citations'
@@ -7,6 +7,7 @@ import { ImagePreview, previewHook, previewOf, previewTarget, type PreviewImage 
 import type { bundle } from './i18n'
 import type { CitationRender } from './extensions'
 import type { ChatMessage, Citation } from './types'
+import { CHAT_POPUP_CLASS } from './popup'
 
 const { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
@@ -23,22 +24,22 @@ type Labels = ReturnType<typeof bundle>
  */
 const LIVE_MARKDOWN_LIMIT = 60_000
 
-/** The space between a marker and its popover. */
-const GAP = 4
+/** What takes the focus with Tab, in the order of the document. */
+const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), ' +
+  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
- * The box a popover has to stay inside: the scrolling ancestor of the marker, or the window when
- * it has none.
- *
- * What bounds it is the transcript, not the viewport - the composer sits over the bottom of the
- * page, so a popover on the last answer is cut off long before the window ends.
+ * The element Tab goes on to after `element`, outside `skip`: the popover of a marker stands in the body, after
+ * everything else, and leaving it forwards goes on after its marker rather than at the end of the page.
  */
-function visibleBox(el: HTMLElement): { top: number; bottom: number } {
-  for (let node = el.parentElement; node; node = node.parentElement) {
-    const overflow = window.getComputedStyle(node).overflowY
-    if (overflow === 'auto' || overflow === 'scroll') return node.getBoundingClientRect()
+function tabbableAfter(element: HTMLElement, skip: HTMLElement | null): HTMLElement | null {
+  for (const candidate of document.querySelectorAll<HTMLElement>(TABBABLE)) {
+    if (skip?.contains(candidate)) continue
+    if (!(element.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
+    if (element.contains(candidate) || candidate.getClientRects().length === 0) continue
+    return candidate
   }
-  return { top: 0, bottom: window.innerHeight }
+  return null
 }
 
 const renderer = new marked.Renderer()
@@ -443,24 +444,12 @@ export function Markdown({
   const [activated, setActivated] = useState<number | null>(null)
   /** The picture shown in full size, opened from one of the answer's thumbnails. */
   const [preview, setPreview] = useState<PreviewImage | null>(null)
-  /**
-   * Where the marker sits inside the answer, so the popover opens at it and not below.
-   *
-   * `height` is the marker's own; `room` and `above` are the space under and over it inside the
-   * transcript, which is what decides whether the popover opens downwards or upwards.
-   */
-  const [anchor, setAnchor] = useState<
-    { top: number; left: number; height: number; room: number; above: number } | null
-  >(null)
-  /** The popover container, measured once rendered to decide whether it still fits below. */
-  const popover = useRef<HTMLDivElement>(null)
-  /**
-   * Whether the popover opens above its marker.
-   *
-   * The last answer of a thread sits right over the composer, so a popover that opens downwards
-   * there is cut off at the bottom and its "open the source" action is unreachable (#495).
-   */
-  const [flipped, setFlipped] = useState(false)
+  /** The marker element the popover stands at. */
+  const [marker, setMarker] = useState<HTMLElement | null>(null)
+  /** The popover, once rendered. */
+  const surface = useRef<HTMLDivElement | null>(null)
+  /** Set while the popover gives the focus back to its marker, which must not open it again. */
+  const returningFocus = useRef(false)
   /**
    * Where the answer's finished blocks end while it streams.
    *
@@ -528,32 +517,11 @@ export function Markdown({
     [citations],
   )
 
-  const show = useCallback((marker: number, el: HTMLElement) => {
-    const wrap = container.current?.parentElement
-    if (wrap) {
-      const box = wrap.getBoundingClientRect()
-      const at = el.getBoundingClientRect()
-      const visible = visibleBox(el)
-      setAnchor({
-        top: at.bottom - box.top + GAP,
-        // Clamped, so a marker at the right edge does not push the popover out of the answer.
-        left: Math.max(0, Math.min(at.left - box.left, box.width - 320)),
-        height: at.height,
-        room: visible.bottom - at.bottom,
-        above: at.top - visible.top,
-      })
-    }
-    setFlipped(false)
-    setOpen(marker)
+  const show = useCallback((index: number, el: HTMLElement) => {
+    setMarker(el)
+    setOpen(index)
   }, [])
-
-  // Measured after it rendered, because nothing knows how tall an excerpt makes it beforehand.
-  useLayoutEffect(() => {
-    const el = popover.current
-    if (open == null || !anchor || !el) return
-    const height = el.getBoundingClientRect().height
-    setFlipped(height + GAP > anchor.room && height + GAP < anchor.above)
-  }, [open, anchor])
+  const close = useCallback(() => setOpen(null), [])
 
   /** What a click on a marker does: hand the source to the host, or open the web page. */
   const openSource = useCallback(
@@ -588,15 +556,29 @@ export function Markdown({
       const hit = marker(event)
       if (hit) show(Number(hit.dataset.citationIndex), hit)
     }
-    const onOut = (event: MouseEvent) => {
-      const to = event.relatedTarget as HTMLElement | null
-      // The popover is a sibling of the answer, so leaving the marker for it must not close it.
-      if (to?.closest('.cite-anchor')) return
-      if (marker(event)) setOpen(null)
-    }
     const onFocus = (event: FocusEvent) => {
       const hit = marker(event)
-      if (hit) show(Number(hit.dataset.citationIndex), hit)
+      if (!hit) return
+      if (returningFocus.current) {
+        returningFocus.current = false
+        return
+      }
+      show(Number(hit.dataset.citationIndex), hit)
+    }
+    // Leaving the marker for its popover keeps it open; leaving both closes it.
+    const onOut = (event: FocusEvent) => {
+      if (!marker(event)) return
+      const to = event.relatedTarget as Node | null
+      if (to && surface.current?.contains(to)) return
+      close()
+    }
+    // Tab from the marker goes into its popover, which stands in the body, far from the marker in the tab order.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || event.shiftKey || !marker(event) || !surface.current) return
+      const first = firstFocusable(surface.current)
+      if (!first) return
+      event.preventDefault()
+      first.focus()
     }
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null
@@ -624,21 +606,94 @@ export function Markdown({
         })
     }
     el.addEventListener('mouseover', onOver)
-    el.addEventListener('mouseout', onOut)
     el.addEventListener('focusin', onFocus)
-    el.addEventListener('focusout', onOut as EventListener)
+    el.addEventListener('focusout', onOut)
+    el.addEventListener('keydown', onKey)
     el.addEventListener('click', onClick)
     return () => {
       el.removeEventListener('mouseover', onOver)
-      el.removeEventListener('mouseout', onOut)
       el.removeEventListener('focusin', onFocus)
-      el.removeEventListener('focusout', onOut as EventListener)
+      el.removeEventListener('focusout', onOut)
+      el.removeEventListener('keydown', onKey)
       el.removeEventListener('click', onClick)
     }
-  }, [openSource, show])
+  }, [close, openSource, show])
 
-  // Escape closes the popover, like every other overlay in the chat.
-  useStandaloneKeyboardScope(open != null, { ESCAPE: () => setOpen(null) })
+  /** Gives the focus back to the marker, without opening the popover again. */
+  const focusMarker = useCallback(() => {
+    if (!marker?.isConnected) return
+    returningFocus.current = true
+    marker.focus()
+    returningFocus.current = false
+  }, [marker])
+
+  // Escape closes the popover, like every other overlay in the chat. The focus that was in it, or on the marker,
+  // goes to the marker; one elsewhere (the pointer opened the popover) stays where it is.
+  useStandaloneKeyboardScope(open != null, {
+    ESCAPE: () => {
+      const active = document.activeElement
+      const focused = active != null && (active === marker || surface.current?.contains(active) === true)
+      close()
+      if (focused) focusMarker()
+    },
+  })
+
+  /**
+   * The popover stands at its marker, placed by the bridge (`usePopover`): below it, or above where the room below is
+   * short - the last answer sits right over the composer (#495). The pointer leaving marker and popover closes it,
+   * unless the keyboard is working in it.
+   */
+  const { setFloating, style: popoverStyle } = usePopover({
+    open: open != null,
+    anchor: marker,
+    placement: 'bottom-start',
+    hover: {
+      onOpenChange: (next) => {
+        if (next) return
+        const active = document.activeElement
+        if (active != null && (active === marker || surface.current?.contains(active))) return
+        close()
+      },
+    },
+  })
+  const setSurface = useCallback(
+    (el: HTMLDivElement | null) => {
+      surface.current = el
+      setFloating(el)
+    },
+    [setFloating],
+  )
+
+  /** Tab and Shift+Tab at the ends of the popover go on from its marker, as if the popover stood right after it. */
+  const onSurfaceKey = useCallback(
+    (event: React.KeyboardEvent) => {
+      const el = surface.current
+      if (event.key !== 'Tab' || !el || !marker) return
+      const inside = Array.from(el.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+        (item) => item.getClientRects().length > 0,
+      )
+      if (event.shiftKey && document.activeElement === inside[0]) {
+        event.preventDefault()
+        focusMarker()
+      } else if (!event.shiftKey && document.activeElement === inside[inside.length - 1]) {
+        event.preventDefault()
+        const next = tabbableAfter(marker, el)
+        close()
+        next?.focus()
+      }
+    },
+    [close, focusMarker, marker],
+  )
+
+  /** The focus leaving the popover for anything but its marker closes it. */
+  const onSurfaceBlur = useCallback(
+    (event: React.FocusEvent) => {
+      const to = event.relatedTarget as Node | null
+      if (to == null || to === marker || surface.current?.contains(to)) return
+      close()
+    },
+    [close, marker],
+  )
 
   /** Whether anything can actually open this source: a host node, or a web address. */
   const canOpen = useCallback(
@@ -701,33 +756,26 @@ export function Markdown({
   return (
     <div className="md-wrap" onClick={onPreviewClick} onKeyDown={onPreviewKey}>
       <Surface html={initial.current} forward={container} />
-      {hovered ? (
-        <div
-          ref={popover}
-          className="cite-anchor"
-          style={
-            anchor
-              ? {
-                  top: anchor.top,
-                  left: anchor.left,
-                  // Flipped without measuring twice: from the position under the marker, "above"
-                  // is its own height plus the marker's plus the two gaps.
-                  ...(flipped
-                    ? { transform: `translateY(calc(-100% - ${anchor.height + 2 * GAP}px))` }
-                    : null),
-                }
-              : undefined
-          }
-          onMouseLeave={() => setOpen(null)}
-        >
-          <SourcePopover
-            citation={hovered}
-            labels={labels}
-            canOpen={canOpen(hovered)}
-            onOpen={() => openSource(hovered.index)}
-          />
-        </div>
-      ) : null}
+      {hovered
+        ? createPortal(
+            <div
+              ref={setSurface}
+              className={`tl-popover tl-popover--content ${CHAT_POPUP_CLASS}`}
+              style={popoverStyle}
+              onKeyDown={onSurfaceKey}
+              onBlur={onSurfaceBlur}
+              {...anchoredOverlayProps}
+            >
+              <SourcePopover
+                citation={hovered}
+                labels={labels}
+                canOpen={canOpen(hovered)}
+                onOpen={() => openSource(hovered.index)}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
       {hostNode}
       {preview ? <ImagePreview image={preview} labels={labels} onClose={closePreview} /> : null}
     </div>

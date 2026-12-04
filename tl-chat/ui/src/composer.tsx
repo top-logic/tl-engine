@@ -11,6 +11,7 @@ import {
   usePart,
   usePopupTrigger,
 } from 'tl-react-bridge'
+import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
 import type { InteractionAnswer, PromptImproved } from './api'
 import { ACCEPT_ATTRIBUTE, dragHasFiles } from './attachments'
@@ -266,6 +267,12 @@ function MenuSearch({
   )
 }
 
+/** The "@" list: the part `Listbox`, drawn while it is open. */
+function MentionList(props: ListboxPartProps) {
+  const Listbox = usePart('Listbox')
+  return <Listbox {...props} />
+}
+
 /** Whether the plus menu has anything to offer. Used by {@code <chat-conversation/>} when every picker is off. */
 export function plusMenuVisible(flags: {
   attachmentsEnabled: boolean
@@ -466,6 +473,8 @@ export const Composer = React.memo(
   /** The "@…" being typed, or null when the picker is closed. */
   const [mention, setMention] = useState<string | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
+  // The box around the input, at which the "@" list stands.
+  const [inputBox, setInputBox] = useState<HTMLDivElement | null>(null)
   const area = useRef<TokenInputHandle>(null)
   const file = useRef<HTMLInputElement>(null)
   /**
@@ -598,7 +607,11 @@ export const Composer = React.memo(
         (item) => !q || item.label.toLocaleLowerCase().includes(q) || item.description.toLocaleLowerCase().includes(q),
       )
     : []
-  const effortHits = thinking ? effortLevels.filter((level) => !q || level.includes(q)) : []
+  const effortHits = thinking
+    ? effortLevels.filter(
+        (level) => !q || effortLabel(level, labels).toLocaleLowerCase().includes(q) || level.toLocaleLowerCase().includes(q),
+      )
+    : []
   // With a search term the root pane is a result list across all four sections, as in a command
   // palette: typing "opus" must find the model without first walking into the model pane.
   const searching = q.length > 0
@@ -627,6 +640,19 @@ export const Composer = React.memo(
     () => (mention == null ? [] : (referenceCandidates?.(mentionQuery) ?? []).slice(0, 8)),
     [mention, mentionQuery, referenceCandidates],
   )
+
+  // The "@" list is the part Listbox at the input, which keeps the focus: the input is a combobox naming the list and
+  // its active entry.
+  const mentionOpen = mention != null && candidates.length > 0
+  const mentionListId = React.useId()
+  const mentionOptionId = (index: number) => `${mentionListId}-${index}`
+  const mentionEntries: ListboxEntry[] = candidates.map((candidate, index) => ({
+    id: mentionOptionId(index),
+    label: candidate.label,
+    // The drawing, in the chat's stroke style; the part draws the space for it.
+    icon: <span className="chat-menu-icon">{candidate.icon ?? DefaultSourceIcon}</span>,
+    description: candidate.hint,
+  }))
 
   const takeCandidate = (candidate: ReferenceCandidate) => {
     // The "@query" the user typed is replaced by the token it stood for.
@@ -1029,9 +1055,18 @@ export const Composer = React.memo(
           controls beneath. One row made the text column collapse to 45 px beside a document
           pane, which broke German compounds over twenty lines.
         */}
-        <div className="composer-input">
+        <div className="composer-input" ref={setInputBox}>
           <TokenInput
             ref={area}
+            combobox={
+              referenceCandidates
+                ? {
+                    expanded: mentionOpen,
+                    controls: mentionOpen ? mentionListId : undefined,
+                    activeDescendant: mentionOpen ? mentionOptionId(mentionIndex) : undefined,
+                  }
+                : undefined
+            }
             value={text}
             onBlur={() => onDraft?.(text, true)}
             onChange={(next) => {
@@ -1088,30 +1123,19 @@ export const Composer = React.memo(
               }
             }}
           />
-          {mention != null && candidates.length > 0 ? (
-            <div className="mention-popover" role="listbox" aria-label={labels.addSource}>
-              {candidates.map((candidate, index) => (
-                <button
-                  type="button"
-                  key={candidate.id}
-                  role="option"
-                  aria-selected={index === mentionIndex}
-                  className={`mention-row${index === mentionIndex ? ' is-active' : ''}`}
-                  onMouseEnter={() => setMentionIndex(index)}
-                  onMouseDown={(event) => {
-                    // mousedown, not click: the editor must not lose its caret before the insert.
-                    event.preventDefault()
-                    takeCandidate(candidate)
-                  }}
-                >
-                  <span className="mention-icon" aria-hidden="true">
-                    {candidate.icon ?? DefaultSourceIcon}
-                  </span>
-                  <span className="mention-label">{candidate.label}</span>
-                  {candidate.hint ? <span className="mention-hint">{candidate.hint}</span> : null}
-                </button>
-              ))}
-            </div>
+          {mentionOpen ? (
+            <MentionList
+              id={mentionListId}
+              aria-label={labels.addSource}
+              anchor={inputBox}
+              // Above the input, as the controls of the composer stand below it.
+              placement="top-start"
+              entries={mentionEntries}
+              activeIndex={mentionIndex}
+              onPick={(index) => takeCandidate(candidates[index])}
+              onActivate={setMentionIndex}
+              onDismiss={() => setMention(null)}
+            />
           ) : null}
         </div>
 

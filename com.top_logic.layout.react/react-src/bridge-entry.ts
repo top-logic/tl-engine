@@ -259,15 +259,17 @@ export { jsx, jsxs, Fragment } from 'react/jsx-runtime';
 
 // Expose bridge functions on window so that server-generated inline scripts
 // (e.g. TLReact.mount(...) from ReactControl), FunctionCall events of the server
-// (e.g. TLReact.webAuthnSignal(...) from ReactWebAuthnControl) and GWT-compiled code
-// (e.g. ReactBridge.subscribe()) can call them.
+// (e.g. TLReact.webAuthnSignal(...) from ReactWebAuthnControl), GWT-compiled code
+// (e.g. ReactBridge.subscribe()) and a page hosting React controls among its own
+// (TLReact.dispatchKeydown(...) from a classic page's host script) can call them.
 import { mount, mountField, discoverAndMount } from './bridge/tl-react-bridge';
 import { subscribe as sseSubscribe, unsubscribe as sseUnsubscribe } from './bridge/sse-client';
 import { scrollToAnchor } from './bridge/scroll';
 import { webAuthnSignal } from './bridge/webauthn-signals';
+import { dispatchKeydown } from './bridge/keyboard-dispatcher';
 (window as any).TLReact = {
   mount, mountField, discoverAndMount, subscribe: sseSubscribe, unsubscribe: sseUnsubscribe, scrollToAnchor,
-  webAuthnSignal,
+  webAuthnSignal, dispatchKeydown,
 };
 
 // Initialize window self-close notification for multi-window support.

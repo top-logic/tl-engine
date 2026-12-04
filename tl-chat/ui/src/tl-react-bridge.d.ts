@@ -206,9 +206,79 @@ declare module 'tl-react-bridge' {
     [attribute: `aria-${string}`]: string | number | boolean | undefined
   }
 
+  /** An entry of the part `Listbox`. */
+  export interface ListboxEntry {
+    /** The ID of the drawn entry, which `aria-activedescendant` of the controlling element names. */
+    id: string
+    label: string
+    /** The icon before the label, hidden from assistive technology. */
+    icon?: ReactTypes.ReactNode
+    /** The quiet second line below the label, the accessible description of the entry. */
+    description?: string
+  }
+
+  /**
+   * The props of the part `Listbox`: a list of entries floating at an element, one of which may be active, from
+   * which the user picks one. It never takes the focus: the element controlling it keeps it and names the active
+   * entry by `aria-activedescendant`.
+   */
+  export interface ListboxPartProps {
+    /** The ID of the list, which `aria-controls` of the controlling element names. */
+    id: string
+    anchor: Element | null
+    /** The side of the anchor the list prefers, moving to the other side where it does not fit; default below. */
+    placement?: PopoverPlacement
+    entries: readonly ListboxEntry[]
+    activeIndex?: number
+    onPick: (index: number) => void
+    onActivate?: (index: number) => void
+    /** Called for a press outside the list and its anchor. */
+    onDismiss?: () => void
+    className?: string
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+  }
+
   /** The drawing of a part, which a component library may replace. */
   export function usePart(name: 'Button'): ReactTypes.FC<ButtonPartProps>
   export function usePart(name: 'TextInput'): ReactTypes.FC<TextInputPartProps>
+  export function usePart(name: 'Listbox'): ReactTypes.FC<ListboxPartProps>
+
+  /** Renders `children` into `container`, outside the element tree around it (React's `createPortal`). */
+  export function createPortal(children: ReactTypes.ReactNode, container: Element): ReactTypes.ReactPortal
+
+  /**
+   * The mark of a surface floating at an anchor: a modal surface around the anchor accepts the focus in it, and a
+   * press in it is no press outside the surface it was opened from.
+   */
+  export const anchoredOverlayProps: Record<string, string>
+
+  /** The first visible element in `container` that takes the focus, or `null`. */
+  export function firstFocusable(container: HTMLElement, fieldsOnly?: boolean): HTMLElement | null
+
+  /**
+   * The position of a floating surface at its anchor. With `hover`, the pointer resting on the anchor asks to open
+   * the surface and the pointer leaving anchor and surface asks to close it.
+   */
+  export function usePopover(options: {
+    open: boolean
+    anchor: PopoverAnchor | null
+    placement?: PopoverPlacement
+    hover?: { onOpenChange: (open: boolean) => void }
+  }): { setFloating: (el: HTMLElement | null) => void; style: ReactTypes.CSSProperties }
+
+  /**
+   * The shell of a floating surface: placed at its anchor, closed by Escape and a press outside, the focus moved
+   * into it when it opens and given back when it closes (closed with Escape: to the anchor).
+   */
+  export function usePopupSurface<T extends HTMLElement = HTMLDivElement>(options: {
+    open: boolean
+    anchor: PopoverAnchor | null
+    placement?: PopoverPlacement
+    onClose: () => void
+    initialFocus: 'first' | 'field' | 'container' | ((surface: HTMLElement) => HTMLElement | null)
+    trapFocus?: boolean
+    layoutKey?: unknown
+  }): { surfaceRef: ReactTypes.RefObject<T | null>; setRefs: (element: T | null) => void; style: ReactTypes.CSSProperties }
 
   /** The encoded theme image of the "next" arrow, e.g. the chevron of a row opening a page of a menu. */
   export const ICON_NEXT: string

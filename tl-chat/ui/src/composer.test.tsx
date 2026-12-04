@@ -365,11 +365,12 @@ describe('the composer under a burst of input', () => {
 
     await burst(field, 'Bitte ')
     await burst(field, '@Konz')
-    await eventually(() => expect(document.querySelector('.mention-popover button')).toBeTruthy())
+    await eventually(() => expect(document.querySelector('[role="listbox"] [role="option"]')).toBeTruthy())
 
-    const option = document.querySelector('.mention-popover button') as HTMLButtonElement
-    // The row takes the candidate on mousedown, so the editor keeps its caret.
+    const option = document.querySelector('[role="listbox"] [role="option"]') as HTMLElement
+    // The press into the list keeps the editor's caret; the click takes the candidate.
     option.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    option.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
     await settle()
 
     await burst(field, ' kürzen und den Rest der Seite so lassen, wie er im Entwurf steht, bitte.')
@@ -500,6 +501,82 @@ async function entry(label: string): Promise<HTMLElement> {
   await eventually(() => expect(menuEntry(label)).not.toBeNull())
   return menuEntry(label)!
 }
+
+/**
+ * The "@" list of the composer (#30674): the part Listbox at the input, which keeps the focus. The input is a combobox
+ * naming the list and the entry the arrows moved to, so that a screen reader says the suggestion.
+ */
+describe('the "@" list', () => {
+  const candidates: ReferenceCandidate[] = [
+    {
+      id: 'doc-1',
+      label: 'Konzept.docx',
+      hint: 'Dokumente',
+      token: { kind: 'document', id: 'doc-1', label: 'Konzept.docx', location: '', text: '' },
+    },
+    {
+      id: 'doc-2',
+      label: 'Konzept-alt.docx',
+      token: { kind: 'document', id: 'doc-2', label: 'Konzept-alt.docx', location: '', text: '' },
+    },
+  ]
+
+  function list(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[role="listbox"]')
+  }
+
+  function options(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'))
+  }
+
+  it('makes the input a combobox naming the list and its active entry', async () => {
+    const { field } = await mount({ referenceCandidates: () => candidates })
+    expect(field.getAttribute('role')).toBe('combobox')
+    expect(field.getAttribute('aria-expanded')).toBe('false')
+    expect(field.hasAttribute('aria-controls')).toBe(false)
+
+    await burst(field, '@')
+    await eventually(() => expect(options().length).toBe(2))
+    expect(field.getAttribute('aria-expanded')).toBe('true')
+    expect(field.getAttribute('aria-autocomplete')).toBe('list')
+    expect(field.getAttribute('aria-controls')).toBe(list()!.id)
+    expect(field.getAttribute('aria-activedescendant')).toBe(options()[0].id)
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+
+    field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    await eventually(() => expect(field.getAttribute('aria-activedescendant')).toBe(options()[1].id))
+    expect(options()[1].getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('describes a suggestion by its hint', async () => {
+    const { field } = await mount({ referenceCandidates: () => candidates })
+    await burst(field, '@')
+    await eventually(() => expect(options().length).toBe(2))
+
+    const described = options()[0]
+    const hint = document.getElementById(described.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe('Dokumente')
+    expect(options()[1].hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('closes on Escape, and the input says so', async () => {
+    const { field } = await mount({ referenceCandidates: () => candidates })
+    await burst(field, '@')
+    await eventually(() => expect(list()).not.toBeNull())
+
+    field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await eventually(() => expect(list()).toBeNull())
+    expect(field.getAttribute('aria-expanded')).toBe('false')
+    expect(field.hasAttribute('aria-activedescendant')).toBe(false)
+  })
+
+  it('leaves the input a multi-line text box where the host offers nothing to reference', async () => {
+    const { field } = await mount()
+    expect(field.getAttribute('role')).toBe('textbox')
+    expect(field.getAttribute('aria-multiline')).toBe('true')
+    expect(field.hasAttribute('aria-expanded')).toBe(false)
+  })
+})
 
 /**
  * What a row of the "+" menu tells the person reading it (#635).
@@ -696,7 +773,7 @@ describe('the Enter that ends a composition', () => {
     await burst(field, '@')
     field.dispatchEvent(new window.CompositionEvent('compositionstart', { bubbles: true }))
     await burst(field, 'Konz')
-    await eventually(() => expect(document.querySelector('.mention-popover button')).toBeTruthy())
+    await eventually(() => expect(document.querySelector('[role="listbox"] [role="option"]')).toBeTruthy())
     endWithEnter(field, form)
     await settle()
 
@@ -910,6 +987,27 @@ describe('the focus in a menu of the composer', () => {
 
     pressKey('ArrowDown')
     expect(document.activeElement).toBe(menuEntry('Claude Opus 5'))
+  })
+
+  it('finds an effort level by the label it shows, not only by its identifier', async () => {
+    await mount({ labels: bundle('de'), effortLevels: ['low', 'medium', 'high'], effort: 'medium' })
+    await openMenu('.plus-trigger')
+    type(searchField(), 'lang')
+
+    await eventually(() => expect(menuEntry('Lang')).not.toBeNull())
+    expect(menuEntry('Kurz')).toBeNull()
+
+    type(searchField(), 'high')
+    await eventually(() => expect(menuEntry('Lang')).not.toBeNull())
+  })
+
+  it('says that nothing matches a term no entry has', async () => {
+    await mount({ labels: bundle('de'), effortLevels: ['low', 'medium', 'high'], effort: 'medium' })
+    await openMenu('.plus-trigger')
+    type(searchField(), 'xyzzy')
+
+    await eventually(() => expect(openedMenu()!.textContent).toContain(bundle('de').nothingMatches('xyzzy')))
+    expect(openedMenu()!.querySelector('[role^="menuitem"]')).toBeNull()
   })
 
   it('leaves Home and End to the search field', async () => {

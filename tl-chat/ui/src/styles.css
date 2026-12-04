@@ -16,7 +16,8 @@
  *
  * `<chat-conversation/>`, `<chat-dock/>`, `<presentation-pane/>` and the section elements are
  * placed by a view wherever it likes, with no common root around them, so the component tokens
- * below and the base CSS after them are scoped to each of them. Their buttons would otherwise fall
+ * below and the base CSS after them are scoped to each of them. A popup of the chat
+ * (`.tl-chat-popup`) stands in the body, outside every one of them, and is a root as well. Their buttons would otherwise fall
  * back to browser chrome (grey, square, bordered) and every `var(--r-1)` to nothing. One rule for
  * all of them rather than a copy per root, so a token added here reaches every element.
  */
@@ -24,17 +25,20 @@
 .tl-chat-dock,
 .tl-chat-presentation,
 .tl-chat-section,
+.tl-chat-popup,
 .tl-chat-conversation *,
 .tl-chat-dock *,
 .tl-chat-presentation *,
-.tl-chat-section *{
+.tl-chat-section *,
+.tl-chat-popup *{
   box-sizing: border-box;
 }
 
 .tl-chat-conversation,
 .tl-chat-dock,
 .tl-chat-presentation,
-.tl-chat-section{
+.tl-chat-section,
+.tl-chat-popup{
   /* Geometry of the chat itself. */
   --chat-column: 49rem;
   --chat-conversation-min-width: 20rem;
@@ -106,7 +110,8 @@
 .tl-chat-conversation :focus-visible,
 .tl-chat-dock :focus-visible,
 .tl-chat-presentation :focus-visible,
-.tl-chat-section :focus-visible{
+.tl-chat-section :focus-visible,
+.tl-chat-popup :focus-visible{
   outline: 2px solid var(--focus, var(--button-primary));
   outline-offset: 2px;
   border-radius: var(--r-1);
@@ -2482,17 +2487,10 @@
   background: var(--layer-hover);
 }
 
+/* The content of the popup of the context usage; the surface is the popover of the UI (ChatPopup). */
 .context-popover {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 0.5rem);
   width: min(23rem, calc(100vw - 2.5rem));
-  background: var(--layer-01);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-3);
-  box-shadow: var(--chat-shadow);
   padding: 0.75rem 0.875rem 0.625rem;
-  z-index: 5;
 }
 
 .context-popover-head {
@@ -2684,18 +2682,9 @@
   animation: chat-pulse 1.2s ease-in-out infinite;
 }
 
+/* The content of the panel of the subagents; the surface is the popover of the UI (ChatPopup). */
 .activity-panel {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 0.5rem);
   width: min(24rem, calc(100vw - 2.5rem));
-  max-height: min(20rem, 50vh);
-  overflow: auto;
-  background: var(--layer-01);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-3);
-  box-shadow: var(--chat-shadow);
-  z-index: 5;
 }
 
 .activity-header {
@@ -2880,24 +2869,6 @@
 }
 
 /*
- * A phone, not a narrow chat: a popover that spans the full width and sits on the bottom edge is a
- * touch idiom, so this one keeps the viewport as its measure. `position: fixed` now resolves
- * against the stage (see the containment note there), which is what puts it over the chat rather
- * than over the application around it.
- */
-@media (max-width: 1100px) {
-  .context-popover,
-  .activity-panel {
-    position: fixed;
-    left: 0.75rem;
-    right: 0.75rem;
-    bottom: 0.75rem;
-    width: auto;
-    max-height: 70vh;
-  }
-}
-
-/*
  * Every chat element is a root of its own, so this list is the same one the top of this file
  * carries: a composed `<chat-conversation/>`, `<presentation-pane/>` or section is placed by a view
  * wherever it likes, and the person who asked for less motion still gets it everywhere.
@@ -3001,27 +2972,13 @@
   text-decoration: underline;
 }
 
-/*
- * Anchored under the chip that was clicked rather than parked at the end of the answer, which in a
- * long answer is off screen.
- */
-.cite-anchor {
-  position: absolute;
-  z-index: 3;
-  max-width: 100%;
-}
-
+/* The content of the popover of a source; the surface is the popover of the UI, at the marker. */
 .cite-popover {
   display: flex;
   flex-direction: column;
-  margin-top: 0;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-1);
-  background: var(--layer);
-  box-shadow: var(--chat-shadow);
   width: max-content;
-  max-width: min(22rem, 100%);
+  max-width: 22rem;
 }
 
 .md-wrap {
@@ -3141,78 +3098,6 @@
 .bubble-user-edit.token-input {
   width: 100%;
   max-height: none;
-}
-
-/* The "@" picker: what the host offers, under the caret's line. */
-.mention-popover {
-  position: absolute;
-  inset-inline-start: 0;
-  bottom: calc(100% + 0.35rem);
-  z-index: 5;
-  /* Wide enough to read a source's name in, whatever the composer's column has shrunk to. */
-  width: max-content;
-  min-width: min(18rem, 90vw);
-  max-width: min(26rem, 90vw);
-  max-height: 14rem;
-  overflow: auto;
-  padding: 0.25rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-2);
-  background: var(--layer-01);
-  box-shadow: var(--chat-shadow);
-}
-
-.mention-row {
-  display: flex;
-  /* A long name wraps; the icon and the kind stay on its first line. */
-  align-items: baseline;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.35rem 0.5rem;
-  border: 0;
-  border-radius: var(--r-1);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: start;
-}
-
-.mention-row.is-active {
-  background: var(--layer-hover, color-mix(in srgb, var(--button-primary) 10%, transparent));
-}
-
-.mention-icon {
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  height: 1lh;
-}
-
-.mention-icon svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.3;
-  display: block;
-  color: var(--text-secondary);
-}
-
-.mention-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  /*
-   * Wrapped, not cut off: two objects whose names differ only at the end were two identical rows
-   * (#635). The popover grows to its 26 rem before a name wraps at all.
-   */
-  overflow-wrap: anywhere;
-}
-
-.mention-hint {
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-  white-space: nowrap;
 }
 
 /* --- Citation presentation: popover, sources, run summary (Issue #408) --- */

@@ -34,6 +34,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
+import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Declarative {@link UIElement} that creates an {@link AttributeFieldControl} for a single model
@@ -209,6 +210,11 @@ public class FieldElement implements UIElement {
 	 * the inherited ones.
 	 *
 	 * <p>
+	 * The inherited attributes come first, starting with the root of the type hierarchy, see
+	 * {@link TLModelUtil#getAllPartsInheritedFirst(TLClass)}.
+	 * </p>
+	 *
+	 * <p>
 	 * Attributes {@link DisplayAnnotations#isHidden(com.top_logic.model.annotate.AnnotationLookup)
 	 * hidden} by the model get no field, as they get no column in a table.
 	 * </p>
@@ -220,7 +226,7 @@ public class FieldElement implements UIElement {
 	 *        The type whose attributes are edited.
 	 */
 	public static void writeFields(TagWriter out, TLClass type) {
-		for (TLStructuredTypePart part : type.getAllParts()) {
+		for (TLStructuredTypePart part : TLModelUtil.getAllPartsInheritedFirst(type)) {
 			if (DisplayAnnotations.isHidden(part)) {
 				continue;
 			}

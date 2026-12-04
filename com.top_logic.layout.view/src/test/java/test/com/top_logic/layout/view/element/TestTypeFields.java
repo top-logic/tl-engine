@@ -10,7 +10,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import junit.framework.Test;
 
@@ -63,8 +62,8 @@ import com.top_logic.model.util.TLModelUtil;
  * The test model {@value #TYPE_FIELDS_MODULE}:
  * </p>
  * <ul>
- * <li><code>Base</code> with the attributes <code>name</code> and <code>internalNote</code> (hidden
- * by its display annotation), and its subtype <code>Sub</code> with the attribute
+ * <li><code>Base</code> with the attributes <code>name</code>, <code>internalNote</code> (hidden
+ * by its display annotation) and <code>remark</code>, and its subtype <code>Sub</code> with the attribute
  * <code>extra</code>; neither is annotated.</li>
  * <li><code>Documented</code> with the attribute <code>name</code>, naming the view
  * <code>test/type-fields/documented.view.xml</code> (a field for <code>name</code>) as its form;
@@ -88,7 +87,7 @@ public class TestTypeFields extends AbstractModelAccessTest {
 
 	private static final String EXTRA = "extra";
 
-	private static final String INTERNAL_NOTE = "internalNote";
+	private static final String REMARK = "remark";
 
 	private static final String FORM = "form";
 
@@ -139,7 +138,8 @@ public class TestTypeFields extends AbstractModelAccessTest {
 
 	/**
 	 * {@link ViewFunctions#fields(TLClass)} writes a field for each attribute of the type, the
-	 * inherited ones included, and none for an attribute the model hides.
+	 * inherited ones first, each type's attributes in declaration order, and none for an attribute
+	 * the model hides.
 	 */
 	public void testViewFieldsIncludesInheritedAttributes() {
 		ViewElement.Config view = ViewFunctions.fields(typeFieldsType(SUB));
@@ -149,11 +149,8 @@ public class TestTypeFields extends AbstractModelAccessTest {
 			.map(FieldElement.Config.class::cast)
 			.map(FieldElement.Config::getAttribute)
 			.toList();
-		assertTrue("Inherited attribute missing: " + attributes, attributes.contains(NAME));
-		assertTrue("Own attribute missing: " + attributes, attributes.contains(EXTRA));
-		assertFalse("Hidden attribute shown: " + attributes, attributes.contains(INTERNAL_NOTE));
-		assertEquals("Each attribute once: " + attributes, attributes.size(),
-			attributes.stream().distinct().count());
+		assertEquals("The inherited attributes first in declaration order, then the own ones, the hidden one left out.",
+			List.of(NAME, REMARK, EXTRA), attributes);
 	}
 
 	/**
@@ -164,7 +161,7 @@ public class TestTypeFields extends AbstractModelAccessTest {
 		_input.set(newObject(qualifiedTypeFields(SUB), "sub"));
 		TypeFieldsControl typeFields = typeFields(display());
 
-		assertEquals(Set.of(NAME, EXTRA), fields(typeFields).keySet());
+		assertEquals(List.of(NAME, REMARK, EXTRA), List.copyOf(fields(typeFields).keySet()));
 	}
 
 	/**
@@ -220,7 +217,7 @@ public class TestTypeFields extends AbstractModelAccessTest {
 
 		_input.set(first);
 		assertFalse(typeFields.isHidden());
-		assertEquals(Set.of(NAME, EXTRA), fields(typeFields).keySet());
+		assertEquals(List.of(NAME, REMARK, EXTRA), List.copyOf(fields(typeFields).keySet()));
 	}
 
 	/**

@@ -22,6 +22,9 @@
 								<visibility value="hidden"/>
 							</annotations>
 						</property>
+						<property name="remark"
+							type="tl.core:String"
+						/>
 					</attributes>
 				</class>
 

@@ -1474,6 +1474,40 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(list("A", "B", "C"), execute(search("list('A','B','C').sort(desc(desc(comparator(x -> $x))))")));
 	}
 
+	/**
+	 * Persistent objects are sorted and compared in their default order, by label.
+	 */
+	public void testSortPersistentObjects() throws ParseException {
+		TLObject b = newObject("TestSearchExpression:A", "b");
+		TLObject c = newObject("TestSearchExpression:A", "c");
+		TLObject a = newObject("TestSearchExpression:A", "a");
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(b, c, a)));
+		assertEquals(list(c, b, a), execute(search("x -> $x.sort(desc(comparator(y -> $y)))"), list(b, a, c)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, b));
+		assertEquals(Boolean.FALSE, execute(search("x -> y -> $x > $y"), a, b));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x <= $y"), a, a));
+	}
+
+	/**
+	 * Transient objects are sorted and compared in their default order, by label.
+	 */
+	public void testSortTransientObjects() throws ParseException {
+		SearchExpression create = search(
+			"n -> {o = new(`TestSearchExpression:A`, transient: true); $o.set(`TestSearchExpression:A#name`, $n); $o;}");
+		TLObject b = (TLObject) execute(create, "b");
+		TLObject c = (TLObject) execute(create, "c");
+		TLObject a = (TLObject) execute(create, "a");
+		assertTrue(a.tTransient());
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(c, a, b)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, c));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x > $y"), c, b));
+
+		TLObject persistentB = newObject("TestSearchExpression:A", "b");
+		assertEquals(list(a, persistentB, b, c), execute(search("x -> sort($x)"), list(b, c, persistentB, a)));
+	}
+
 	public void testRecursion() {
 		with("TestSearchExpression-testRecursion.scenario.xml",
 			scenario -> {

@@ -41,7 +41,7 @@ import com.top_logic.util.TLContext;
  * 
  * @author    <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
-public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>, ValueProvider {
+public interface Wrapper extends WrapperLifecycle, TLNamed, ValueProvider {
 
     /**
 	 * Return the attribute value for the given key.
@@ -222,76 +222,6 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 			result.put(attributeName, getValue(attributeName));
 		}
 		return result;
-	}
-
-    /**
-     * Stable comparison along the name of the Wrappers.
-     * 
-     * Will care for invalid Wrappers. In case of equal names the object identity
-     * will be used to discriminate them, see {@link #compareIdentity(TLObject, TLObject)}.
-     * 
-     * In case you want to sort Wrappers by {@link #getName()} use the {@link WrapperNameComparator}. 
-     */
-    @Override
-	default int compareTo(Wrapper anOtherWrapper) {
-
-        if (this == anOtherWrapper) {
-            return 0;
-        }
-        if (!this.tValid()) {
-            if (!anOtherWrapper.tValid()) {
-                return 0;
-            }
-            return 1;
-        }
-        if (!anOtherWrapper.tValid()) {
-            return -1;
-        }
-        
-        String  theOtherName    = anOtherWrapper.getName();
-        String  theName         = getName();
-        
-        int result = 0;
-        if (theName != null) {
-            if (theOtherName != null) {
-                result = theName.compareTo(theOtherName);
-            } else { // theOtherName == null 
-                return  -1;
-            }
-        } else { // theName == null
-            if (theOtherName != null) {
-                return 1;
-            } // else { // both are null
-        }
-        if (result == 0) { // Not the same wrapper, but the same name ?
-			result = compareIdentity(this, anOtherWrapper);
-        }
-        return result;
-    }
-
-	/**
-	 * Stable order of two objects with the same name.
-	 * 
-	 * <p>
-	 * Two persistent objects are ordered by their {@link #tId() object keys}. A persistent object
-	 * is ordered before a {@link #tTransient() transient} one. Two transient objects are ordered by
-	 * their {@link System#identityHashCode(Object) identity hash codes}, which is stable as long as
-	 * the objects live.
-	 * </p>
-	 */
-	private static int compareIdentity(TLObject left, TLObject right) {
-		boolean leftPersistent = !left.tTransient();
-		boolean rightPersistent = !right.tTransient();
-		if (leftPersistent) {
-			if (rightPersistent) {
-				return left.tId().toString().compareTo(right.tId().toString());
-			}
-			return -1;
-		}
-		if (rightPersistent) {
-			return 1;
-		}
-		return Integer.compare(System.identityHashCode(left), System.identityHashCode(right));
 	}
 
 	/**

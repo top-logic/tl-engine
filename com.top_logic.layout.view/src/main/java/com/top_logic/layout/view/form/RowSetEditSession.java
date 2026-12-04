@@ -23,7 +23,6 @@ import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -39,6 +38,7 @@ import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.ValidationResult;
 import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.util.TLObjectComparator;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -1489,7 +1489,7 @@ public class RowSetEditSession implements FormParticipant {
 				result.add(type);
 			}
 		}
-		result.sort(LabelComparator.newCachingInstance(MetaLabelProvider.INSTANCE));
+		result.sort(TLObjectComparator.INSTANCE);
 		return result;
 	}
 

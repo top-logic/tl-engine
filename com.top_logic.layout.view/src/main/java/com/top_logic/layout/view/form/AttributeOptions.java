@@ -41,6 +41,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
 import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.util.Pointer;
+import com.top_logic.model.util.TLObjectComparator;
 
 /**
  * Resolves the selectable options for a model attribute from the attribute itself (its type or
@@ -248,8 +249,8 @@ public class AttributeOptions {
 	 * annotation states its own order through {@link Generator#getOptionOrder()}, where
 	 * {@link OptionsByExpression} keeps the order its expression computes unless it is asked to
 	 * sort alphabetically. The classifiers of an enumeration and the constants of an enum datatype
-	 * have an order of their own and are offered in it. The instances of a class have none and are
-	 * sorted by their labels.
+	 * have an order of their own and are offered in it. The instances of a class are offered in
+	 * their default order, see {@link TLObjectComparator}.
 	 * </p>
 	 *
 	 * @param part
@@ -269,7 +270,7 @@ public class AttributeOptions {
 		if (type instanceof TLEnumeration) {
 			return null;
 		}
-		return byLabel();
+		return TLObjectComparator.INSTANCE;
 	}
 
 	/**
@@ -301,7 +302,8 @@ public class AttributeOptions {
 	 * <p>
 	 * The counterpart of {@link #orderFor(TLStructuredTypePart)} for a value that no attribute
 	 * holds: the classifiers of an enumeration and the constants of an enum datatype are offered in
-	 * their own order, the instances of a class sorted by their labels.
+	 * their own order, the instances of a class in their default order, see
+	 * {@link TLObjectComparator}.
 	 * </p>
 	 *
 	 * @param type
@@ -309,7 +311,7 @@ public class AttributeOptions {
 	 */
 	public static Comparator<?> orderFor(TLType type) {
 		if (type instanceof TLClass) {
-			return byLabel();
+			return TLObjectComparator.INSTANCE;
 		}
 		return null;
 	}

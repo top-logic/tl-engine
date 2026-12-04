@@ -9,6 +9,7 @@ import java.util.Comparator;
 
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.util.TLObjectComparator;
 import com.top_logic.util.TLContext;
 
 /**
@@ -34,7 +35,7 @@ public class FlexWrapperUserComparator implements Comparator {
 				Person c2 = sq2.getCreator();
 
 				if (user == c1 && user == c2) {
-					return sq1.compareTo(sq2);
+					return TLObjectComparator.INSTANCE.compare(sq1, sq2);
 				}
 				else if(c1 == user) {
 					return -1;
@@ -43,7 +44,7 @@ public class FlexWrapperUserComparator implements Comparator {
 					return 1;
 				}
 				else {
-					return sq1.compareTo(sq2);
+					return TLObjectComparator.INSTANCE.compare(sq1, sq2);
 				}
 			}
 		}

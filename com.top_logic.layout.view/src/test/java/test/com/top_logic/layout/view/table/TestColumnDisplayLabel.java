@@ -44,7 +44,9 @@ import com.top_logic.layout.view.table.ScriptedCell;
 import com.top_logic.layout.view.table.ScriptedFilter;
 import com.top_logic.layout.view.table.ScriptedFilterState;
 import com.top_logic.layout.view.table.ScriptedFilterUI;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.util.TLObjectComparator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
@@ -241,6 +243,34 @@ public class TestColumnDisplayLabel extends AbstractModelAccessTest {
 	public void testScriptedFilterOverTypedValuesKeepsTheType() throws ConfigurationException {
 		assertEquals("Numeric order, not the one of the labels.", List.of(_otherProject, _project),
 			sorted(column(SCRIPTED_HEIGHT_COLUMN)));
+	}
+
+	/**
+	 * A column without a display sorts objects by their own labels compared with a collator, and
+	 * objects with equal labels in the stable order of their identity, see
+	 * {@link TLObjectComparator}; an unreadable or empty cell comes after every object.
+	 */
+	public void testColumnWithoutDisplaySortsInTheObjectOrder() throws ConfigurationException {
+		TLObject birne = newObject(qualified(PROJECT), "Birne");
+		TLObject umlaut = newObject(qualified(PROJECT), "\u00C4pfel");
+		TLObject apfel1 = newObject(qualified(PROJECT), "apfel");
+		TLObject apfel2 = newObject(qualified(PROJECT), "apfel");
+		Column<Object, ?> column = column(PLAIN_COLUMN);
+		@SuppressWarnings("unchecked")
+		Comparator<Object> order = (Comparator<Object>) column.sort().get().comparator();
+
+		List<TLObject> objects = new ArrayList<>(List.of(birne, apfel2, umlaut, apfel1));
+		objects.sort(order);
+		TLObject firstApfel = TLObjectComparator.compareIdentity(apfel1, apfel2) < 0 ? apfel1 : apfel2;
+		TLObject secondApfel = firstApfel == apfel1 ? apfel2 : apfel1;
+		assertEquals("By label with a collator, not by the character codes of the labels.",
+			List.of(firstApfel, secondApfel, umlaut, birne), objects);
+		assertTrue(order.compare(firstApfel, secondApfel) < 0);
+		assertTrue(order.compare(secondApfel, firstApfel) > 0);
+
+		assertTrue("An unreadable cell comes after every object.",
+			order.compare(ColumnProviderService.UNREADABLE, birne) > 0);
+		assertTrue("An empty cell comes after every object.", order.compare(null, birne) > 0);
 	}
 
 	/** A column without a display sorts, filters and exports the objects by their own labels. */

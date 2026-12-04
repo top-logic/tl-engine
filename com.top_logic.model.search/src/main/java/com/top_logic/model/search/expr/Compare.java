@@ -9,6 +9,8 @@ import java.util.Comparator;
 import java.util.List;
 
 import com.top_logic.basic.col.NumberComparator;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.util.TLObjectComparator;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
@@ -58,8 +60,12 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 	}
 
 	/**
-	 * Compares two potentially <code>null</code> {@link Comparable}s in a way that
-	 * <code>null</code> is the greatest value.
+	 * Compares two potentially <code>null</code> {@link Comparable}s or {@link TLObject}s in a way
+	 * that <code>null</code> is the greatest (or smallest) value.
+	 * 
+	 * <p>
+	 * Objects are compared in their default order, see {@link TLObjectComparator}.
+	 * </p>
 	 */
 	public static abstract class Cmp implements Comparator<Object> {
 
@@ -153,6 +159,9 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 		private static int compareDirect(Object key1, Object key2) {
 			if (key1 instanceof Number && key2 instanceof Number) {
 				return NumberComparator.INSTANCE.compare((Number) key1, (Number) key2);
+			}
+			if (key1 instanceof TLObject object1 && key2 instanceof TLObject object2) {
+				return TLObjectComparator.INSTANCE.compare(object1, object2);
 			}
 			return ((Comparable) key1).compareTo(key2);
 		}

@@ -7,7 +7,6 @@ package com.top_logic.layout.table.provider;
 
 import com.top_logic.basic.col.ComparableComparator;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.wrap.WrapperNameComparator;
 import com.top_logic.layout.Accessor;
 import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.form.template.SelectionControlProvider;
@@ -53,13 +52,9 @@ public class ReferenceColumn extends ColumnInfo {
 	@Override
 	protected
 	void setComparators(ColumnConfiguration column) {
-		if (isMultiple()) {
-			column.setComparator(ComparableComparator.INSTANCE);
-			column.setDescendingComparator(null);
-		} else {
-			column.setComparator(WrapperNameComparator.getInstanceNullsafe());
-			column.setDescendingComparator(null);
-		}
+		// Compares the referenced objects in their default order.
+		column.setComparator(ComparableComparator.INSTANCE);
+		column.setDescendingComparator(null);
 	}
 
 	@Override

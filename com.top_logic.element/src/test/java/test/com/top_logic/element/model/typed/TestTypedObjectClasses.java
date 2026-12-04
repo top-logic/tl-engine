@@ -262,10 +262,6 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 		Method setValue = Wrapper.class.getMethod("setValue", String.class, Object.class);
 		assertTrue(getValue.isDefault());
 		assertTrue(setValue.isDefault());
-
-		Method compareTo = generated.getMethod("compareTo", Wrapper.class);
-		assertTrue(compareTo.isDefault());
-		assertEquals(Wrapper.class, compareTo.getDeclaringClass());
 	}
 
 	private static Set<String> concreteSignatures(Method[] methods) {

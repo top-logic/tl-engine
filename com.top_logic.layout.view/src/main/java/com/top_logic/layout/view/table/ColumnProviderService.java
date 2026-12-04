@@ -43,7 +43,6 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.UICategory;
 import com.top_logic.basic.type.PrimitiveTypeUtil;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.wrap.list.FastListElementComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.CollectionLabelProvider;
@@ -58,6 +57,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.PasswordInputControlProvider;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLFormObjectBase;
@@ -75,6 +75,7 @@ import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.model.util.TLObjectComparator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
@@ -92,7 +93,6 @@ import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.OptionsColumnFilter;
 import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
-import com.top_logic.util.TLCollator;
 
 /**
  * Resolves the {@link ColumnProvider} for a kind of value, turning a datatype into a green-field
@@ -505,7 +505,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	/**
 	 * Builds a column whose filter is an application-defined override matching against the given
 	 * text of a cell value, as {@link #createColumn(String, ResKey, ColumnType, Function, ColumnFilter)}
-	 * does, sorting by that text.
+	 * does, sorting objects in their default order and other values by that text, see
+	 * {@link #objectOrder(Function)}.
 	 *
 	 * @param text
 	 *        The text a value is sorted and filtered by, see {@link ColumnSetup#text()}. It is given
@@ -514,7 +515,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	public Column<Object, ?> createColumn(String name, ResKey label, ColumnType type, Function<Object, Object> value,
 			ColumnFilter<String> customFilter, Function<Object, String> text) {
 		return valueColumn(name, label, type, defaultWidth(type), value)
-			.sort(cellSort(() -> Comparator.comparing(text)))
+			.sort(cellSort(() -> objectOrder(text)))
 			.filter(byText(customFilter, text))
 			.build();
 	}
@@ -604,7 +605,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		if (AttributeOptions.labelsFor(type.part()) != null) {
 			// Options displayed by labels of their own are sorted and searched by these labels,
 			// not by the values the labels stand for.
-			return labelColumn(name, label, type, width, value, text, maxValues, labelFilters);
+			return labelColumn(name, label, type, width, value, text, maxValues, labelFilters, false);
 		}
 		if (type.multiple() && type.type() instanceof TLEnumeration enumeration) {
 			return multipleOptionsColumn(name, label, type, width, value, text, enumeration);
@@ -657,7 +658,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 			case ENUMERATION:
 				return optionsColumn(name, label, type, width, value, (TLEnumeration) type.type());
 			default:
-				return labelColumn(name, label, type, width, value, text, maxValues, labelFilters);
+				return labelColumn(name, label, type, width, value, text, maxValues, labelFilters, true);
 		}
 	}
 
@@ -1165,10 +1166,67 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	}
 
 	/**
+	 * The order of the cell values of a column sorting by the given text.
+	 *
+	 * <p>
+	 * A column whose values are shown as their type derives (see {@link TypeText}) shows objects
+	 * by their own labels:
+	 * a cell holding an object, or several objects, is ordered in the default order of objects (see
+	 * {@link TLObjectComparator}), element by element for several objects (see
+	 * {@link ColumnSetup#elementwise(Comparator)}). Two cells of which one holds no object are ordered
+	 * by the given text, e.g. a cell holding texts or values of no known type. A column showing its
+	 * values by another text, e.g. labels a display of its own computes, is ordered by that text.
+	 * </p>
+	 *
+	 * <p>
+	 * The result is applied to ordinary cell values only, see {@link #cellOrder(Comparator)}.
+	 * </p>
+	 *
+	 * @param text
+	 *        The text a cell value is ordered by that does not hold objects.
+	 */
+	private static Comparator<Object> objectOrder(Function<Object, String> text) {
+		Comparator<Object> texts = Comparator.comparing(text);
+		if (!(text instanceof TypeText)) {
+			return texts;
+		}
+		Comparator<Object> objects = ColumnSetup.elementwise(ColumnProviderService::compareObjects);
+		return (left, right) -> holdsObjects(left) && holdsObjects(right)
+			? objects.compare(left, right)
+			: texts.compare(left, right);
+	}
+
+	/**
+	 * Compares two objects in their default order, see {@link TLObjectComparator}.
+	 */
+	private static int compareObjects(Object left, Object right) {
+		return TLObjectComparator.INSTANCE.compare((TLObject) left, (TLObject) right);
+	}
+
+	/**
+	 * Whether the given cell value is an object or a collection of objects, in which an element
+	 * the user may not read is shown by the {@link #UNREADABLE} marker.
+	 */
+	private static boolean holdsObjects(Object value) {
+		if (value instanceof TLObject) {
+			return true;
+		}
+		if (value instanceof Collection<?> collection && !collection.isEmpty()) {
+			for (Object element : collection) {
+				if (!(element instanceof TLObject) && !isUnreadable(element)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		return false;
+	}
+
+	/**
 	 * A column over classifiers of an enumeration: an options filter offering the enumeration's
-	 * classifiers in their declaration order, sorted in the enumeration's order - the declaration
-	 * order of its classifiers, or their display labels for an enumeration that is not
-	 * {@link TLEnumeration#isOrdered() ordered}.
+	 * classifiers in their declaration order, sorted in their default order (see
+	 * {@link TLObjectComparator}) - the declaration order of its classifiers, or their display
+	 * labels for an enumeration that is not {@link TLEnumeration#isOrdered() ordered}.
 	 *
 	 * @implNote The comparator is created per sort, so that labels are compared in the locale of
 	 *           the user sorting the table. A value that is no classifier sorts as an empty one, after
@@ -1179,8 +1237,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		List<Option> options = classifierOptions(enumeration);
 		return valueColumn(name, label, type, width, value)
 			.sort(cellSort(
-				() -> Comparator.comparing((Object cellValue) -> (TLClassifier) cellValue,
-					new FastListElementComparator(new TLCollator())),
+				() -> ColumnProviderService::compareObjects,
 				cellValue -> !(cellValue instanceof TLClassifier)))
 			.filter(optionsFilter(options))
 			.build();
@@ -1198,42 +1255,54 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	}
 
 	/**
-	 * The fallback column: offers the values occurring in it and sorts and text-filters by the given
-	 * text of the cell value, the text the cell shows, which for a cell holding several values is
-	 * the text of all of them. Which of the two filters it offers is decided by the type of its
-	 * values, see {@link #labelFilters(ColumnType)}.
+	 * The fallback column: offers the values occurring in it and text-filters by the given text of
+	 * the cell value, the text the cell shows, which for a cell holding several values is the text
+	 * of all of them. Which of the two filters it offers is decided by the type of its values, see
+	 * {@link #labelFilters(ColumnType)}.
+	 *
+	 * @param byObjectOrder
+	 *        Whether objects are sorted in their default order, see {@link #objectOrder(Function)}.
+	 *        Otherwise, all cells are sorted by their text, e.g. for options shown by labels of
+	 *        their own.
 	 */
 	private static Column<Object, Object> labelColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, Function<Object, String> text, int maxValues, LabelFilters offered) {
+			Function<Object, Object> value, Function<Object, String> text, int maxValues, LabelFilters offered,
+			boolean byObjectOrder) {
 		// An unreadable cell is searched by the placeholder it shows, which reveals nothing.
 		BiFunction<Object, Object, String> elementText = elementText(type);
 		List<ColumnFilter<Object>> filters = new ArrayList<>(2);
 		if (offered.values()) {
 			filters.add(OptionsColumnFilter.<Object, Object> occurring(ColumnProviderService::elementKeys,
 				new ObjectValueCodec(element -> elementText.apply(null, element), storageMapping(type)),
-				maxValues, elementOrder(type)));
+				maxValues, byObjectOrder || !(type.type() instanceof TLClass) ? elementOrder(type) : null));
 		}
 		if (offered.text()) {
 			filters.add(new TextColumnFilter<>(text));
 		}
 		return valueColumn(name, label, type, width, value)
-			.sort(cellSort(() -> Comparator.comparing(text)))
+			.sort(cellSort(() -> byObjectOrder ? objectOrder(text) : Comparator.comparing(text)))
 			.filters(filters)
 			.build();
 	}
 
 	/**
 	 * The order of single values of the described type in a list of values, {@code null} to list
-	 * them in the order of the column, by their text.
+	 * them by their text.
 	 *
 	 * <p>
 	 * A column holding several numbers or points in time in a cell sorts the cells by their text,
-	 * but a list of its values orders them by size respectively in time.
+	 * but a list of its values orders them by size respectively in time. Objects are listed in
+	 * their default order, see {@link TLObjectComparator}.
 	 * </p>
 	 */
 	private static Comparator<Object> elementOrder(ColumnType type) {
 		if (type.type() == null) {
 			return null;
+		}
+		if (type.type() instanceof TLClass) {
+			return (left, right) -> left instanceof TLObject && right instanceof TLObject
+				? compareObjects(left, right)
+				: String.valueOf(left).compareTo(String.valueOf(right));
 		}
 		switch (columnKind(ColumnType.of(type.type(), false))) {
 			case NUMBER:
@@ -1278,14 +1347,15 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	}
 
 	/**
-	 * A column over several classifiers of an enumeration per cell: sorted and searched by the text
-	 * it shows, filtered by the classifiers of the enumeration, a cell matching if one of its
-	 * classifiers is selected.
+	 * A column over several classifiers of an enumeration per cell: sorted element by element in the
+	 * order of the classifiers (see {@link #objectOrder(Function)}), searched by the text it shows,
+	 * filtered by the classifiers of the enumeration, a cell matching if one of its classifiers is
+	 * selected.
 	 */
 	private static Column<Object, Object> multipleOptionsColumn(String name, ResKey label, ColumnType type, int width,
 			Function<Object, Object> value, Function<Object, String> text, TLEnumeration enumeration) {
 		return valueColumn(name, label, type, width, value)
-			.sort(cellSort(() -> Comparator.comparing(text)))
+			.sort(cellSort(() -> objectOrder(text)))
 			.filter(new OptionsColumnFilter<>(classifierOptions(enumeration), ColumnProviderService::elementKeys))
 			.build();
 	}
@@ -1325,8 +1395,32 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * @see #cellText(ColumnType)
 	 */
 	static Function<Object, String> displayText(ColumnType type) {
-		BiFunction<Object, Object, String> cellText = cellText(type);
-		return value -> cellText.apply(null, value);
+		return new TypeText(cellText(type));
+	}
+
+	/**
+	 * The {@link #displayText(ColumnType) text} a value is shown as by its type, so that a cell
+	 * holding objects shows them by their own labels.
+	 *
+	 * <p>
+	 * A column sorting by such a text sorts objects in their default order instead, see
+	 * {@link #objectOrder(Function)}; a column sorting by another text, e.g. the labels a display
+	 * of its own computes, sorts by that text.
+	 * </p>
+	 */
+	private static final class TypeText implements Function<Object, String> {
+
+		private final BiFunction<Object, Object, String> _cellText;
+
+		TypeText(BiFunction<Object, Object, String> cellText) {
+			_cellText = cellText;
+		}
+
+		@Override
+		public String apply(Object value) {
+			return _cellText.apply(null, value);
+		}
+
 	}
 
 	/**

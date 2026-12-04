@@ -26,6 +26,7 @@ import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelFactory;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLScope;
 import com.top_logic.model.TLType;
@@ -140,6 +141,8 @@ public abstract class StructuredElementUtil {
 	 * 
 	 * <p>
 	 * This search respects context local classes (that are only valid within their contexts).
+	 * Other types not defined in a {@link TLModule} but in the scope of some object are not
+	 * offered.
 	 * </p>
 	 * 
 	 * @param self
@@ -161,7 +164,9 @@ public abstract class StructuredElementUtil {
 			result.add(localSubtype);
 			return;
 		}
-		if (!type.isAbstract()) {
+		if (!type.isAbstract() && type.getScope() instanceof TLModule) {
+			// A type defined in the scope of an object is only offered, where an application
+			// explicitly configures it.
 			result.add(type);
 		}
 		collectPotentialInstantiationSubTypes(result, self, type);

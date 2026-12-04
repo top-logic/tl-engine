@@ -362,19 +362,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * <p>
 	 * Takes {@link #ARG_REQUEST_ID} and {@link #ARG_TOKEN}. The server is the one of the waiting
-	 * request, never one the browser names. The token is tested with one request to the server
-	 * before it is stored. Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK}
-	 * once the token is stored and the run goes on, {@link #STATUS_REJECTED} when the server refused
-	 * the token, {@link #STATUS_ERROR} when the server gave no answer, and {@link #STATUS_IGNORED}
-	 * when no run of the account waits for such a request - which a request of another account is
-	 * answered with too. The sign-in is cancelled through {@link #CMD_RESPOND}.
+	 * request, never one the browser names. Answered with {@link ChatStatusReply#getStatus()}:
+	 * {@link #STATUS_OK}, {@link #STATUS_REJECTED} (the server refused the token),
+	 * {@link #STATUS_ERROR} (no answer from the server) or {@link #STATUS_IGNORED} (no such waiting
+	 * request of the account). The sign-in is cancelled through {@link #CMD_RESPOND}.
 	 * </p>
 	 *
 	 * <p>
-	 * A technical command: the script recorder does not record it, so the token never reaches a
-	 * script. Only the browser of the person sends it: sent by a script or by an agent that
-	 * operates the page, it is refused, so that nobody but the person chooses the account the
-	 * person signs in with.
+	 * A technical command, so the token never reaches a recorded script. Only the browser of the
+	 * person may send it, so that nobody but the person chooses the account to sign in with.
 	 * </p>
 	 *
 	 * @see AccountRuns#signIn(TaskProgressTracker, Person, String, String)
@@ -386,19 +382,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * (OAuth), for a sign-in a run of the account waits for.
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID}. The server is the one of the waiting request, never one the
-	 * browser names. Answered with a {@link SignInStartReply}: {@link #STATUS_OK} with the address
-	 * of the page of the service, which the browser opens in a window of its own;
-	 * {@link #STATUS_ERROR} with the reason when the sign-in cannot start; {@link #STATUS_IGNORED}
-	 * when no run of the account waits for such a request - which a request of another account is
-	 * answered with too. Once the person signed in there, the service sends the browser back to the
-	 * application, which stores the sign-in and lets the run go on. The sign-in is cancelled
-	 * through {@link #CMD_RESPOND}.
+	 * Takes {@link #ARG_REQUEST_ID}. Answered with a {@link SignInStartReply}: {@link #STATUS_OK}
+	 * with the address of the page of the service, which the browser opens in a window of its own;
+	 * {@link #STATUS_ERROR} with the reason; {@link #STATUS_IGNORED} as for {@link #CMD_SIGN_IN}.
+	 * The sign-in is cancelled through {@link #CMD_RESPOND}.
 	 * </p>
 	 *
 	 * <p>
-	 * A technical command, which only the browser of the person sends, like {@link #CMD_SIGN_IN}:
-	 * the address holds the state of the login, which no script and no agent gets.
+	 * Technical and browser only like {@link #CMD_SIGN_IN}: the address holds the state of the
+	 * login, which no script and no agent gets.
 	 * </p>
 	 *
 	 * @see AccountRuns#startSignIn(Person, String)
@@ -1157,13 +1149,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/**
 	 * Refuses a sign-in command that does not come from the browser of the person, but from a
-	 * script or from an agent that operates the page.
-	 *
-	 * <p>
-	 * Such a consumer could otherwise sign the person in with a token of an account of its choice,
-	 * or get the address of a sign-in at the page of a service. The commands are technical, so a
-	 * consumer of the page is not offered them; this is the refusal for one that sends them anyway.
-	 * </p>
+	 * script or from an agent that operates the page. Technical commands are not offered to such a
+	 * consumer; this refuses one that sends them anyway.
 	 *
 	 * @throws TopLogicException
 	 *         The refusal, unless the command comes from the browser.

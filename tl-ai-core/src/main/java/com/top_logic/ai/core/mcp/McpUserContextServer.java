@@ -86,14 +86,8 @@ final class McpUserContextServer {
 	private boolean _probeFailed;
 
 	/**
-	 * Creates a {@link McpUserContextServer}.
-	 *
-	 * @param name
-	 *        The name of the server as configured.
-	 * @param transport
-	 *        The transport of the server, with a {@link HttpMcpTransport#signIn() sign-in}.
-	 * @param toolTimeoutSeconds
-	 *        The timeout of a call to the server.
+	 * Creates a {@link McpUserContextServer} for a transport with a {@link HttpMcpTransport#signIn()
+	 * sign-in}.
 	 */
 	McpUserContextServer(String name, HttpMcpTransport transport, int toolTimeoutSeconds) {
 		_name = name;
@@ -101,16 +95,12 @@ final class McpUserContextServer {
 		_toolTimeoutSeconds = toolTimeoutSeconds;
 	}
 
-	/**
-	 * The name of the server as configured.
-	 */
+	/** The name of the server as configured. */
 	String name() {
 		return _name;
 	}
 
-	/**
-	 * How a person signs in at the server.
-	 */
+	/** How a person signs in at the server. */
 	SignIn<?> signIn() {
 		return _transport.signIn();
 	}
@@ -152,16 +142,10 @@ final class McpUserContextServer {
 	 * The tools the server lists without sign-in.
 	 *
 	 * <p>
-	 * The server is asked once, with a connection of its own that sends no credentials and is
-	 * closed right after. Only when it gives no answer, e.g. because it is not reachable, it is
-	 * asked again, but not before {@link #PROBE_RETRY} has passed: the build of every agent with
-	 * this server asks for its tools.
-	 * </p>
-	 *
-	 * <p>
-	 * The question runs on a thread of its own. Callers that come while it runs wait for the same
-	 * answer, each at most {@link #probeTimeout()}, and the stop of the run of a caller ends its
-	 * wait. An answer that comes later counts for the next caller.
+	 * The server is asked once, without credentials. Only when it gives no answer is it asked again,
+	 * but not before {@link #PROBE_RETRY} has passed: the build of every agent with this server asks
+	 * for its tools. Callers that come while the question runs wait for the same answer, each at
+	 * most {@link #probeTimeout()}. An answer that comes later counts for the next caller.
 	 * </p>
 	 *
 	 * @return The tools, empty when the server refused the request (HTTP 401 or 403) or listed no
@@ -245,23 +229,15 @@ final class McpUserContextServer {
 	}
 
 	/**
-	 * Asks the server with the given token whether it accepts it: one connect, which opens an MCP
-	 * session and lists the tools, then the connection is closed again.
+	 * Asks the server with one connect whether it accepts the given token.
 	 *
 	 * <p>
 	 * The person waits for the answer in a window that handles no other command meanwhile. So the
-	 * check runs on a thread of its own and is waited for at most {@link #TOKEN_CHECK_TIMEOUT}, or
-	 * the timeout of a call to this server if that is shorter. When the time is up, the thread of
-	 * the check is interrupted and closes its connection.
+	 * wait ends after {@link #TOKEN_CHECK_TIMEOUT}, or the timeout of a call to this server if that
+	 * is shorter. A failure of the library may hold the request with its headers, so only the kind
+	 * of such a failure is logged.
 	 * </p>
 	 *
-	 * <p>
-	 * The token goes into no log line. A failure of the library may hold the request with its
-	 * headers, so only the kind of such a failure is logged.
-	 * </p>
-	 *
-	 * @param token
-	 *        The token the person entered.
 	 * @return How the server answered. {@link McpServerRegistry.TokenCheck#FAILED} also when the
 	 *         server did not answer in time, and when the MCP client cannot run at all, e.g. because
 	 *         the application has no JSON mapper of the MCP library on its class path.

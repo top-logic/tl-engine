@@ -245,11 +245,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Whether the named server currently has an open connection for all persons.
-	 *
-	 * <p>
-	 * A server in the context of the person has none, see {@link #isUserContext(String)}.
-	 * </p>
+	 * Whether the named server currently has an open connection for all persons. A server in the
+	 * context of the person has none, see {@link #isUserContext(String)}.
 	 */
 	public boolean isConnected(String serverName) {
 		McpClientConnection connection = _connections.get(serverName);
@@ -300,12 +297,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 
 	/**
 	 * Whether the given person has a usable sign-in at the named server: one is stored, and it can
-	 * be decrypted.
-	 *
-	 * <p>
-	 * Whether the server accepts it shows on the next call: then
-	 * {@link McpSignInRequiredException#isRejected()}.
-	 * </p>
+	 * be decrypted. Whether the server accepts it shows only on the next call.
 	 *
 	 * @return <code>false</code> also for a server that does not run in the context of the person:
 	 *         such a server has no sign-ins.
@@ -324,10 +316,6 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * Whether the named server in the context of the person lists no tools without a sign-in: an
 	 * agent of a person without a sign-in knows the server only by the
 	 * {@link SignIn.Config#getDescription() description} of its sign-in.
-	 *
-	 * <p>
-	 * The server is asked once, see {@link #getTools(Person, String)}.
-	 * </p>
 	 *
 	 * @return <code>false</code> also for a server that does not run in the context of the person,
 	 *         and when the server gave no answer in time.
@@ -349,9 +337,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *
 	 * <p>
 	 * For a server in the context of the person: a person with a sign-in gets the tools of their
-	 * own connection, which opens if needed. A person without a sign-in, or whose connection fails
-	 * to open, gets the tools the server lists without a sign-in; the server is asked for them once.
-	 * A call of such a tool still needs the sign-in of the person.
+	 * own connection. A person without a sign-in, or whose connection fails to open, gets the tools
+	 * the server lists without a sign-in.
 	 * </p>
 	 *
 	 * @param person
@@ -445,11 +432,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Closes the connection of the given person to the named server, if there is one.
-	 *
-	 * <p>
-	 * For a new or removed sign-in of the person: the next call starts a new MCP session.
-	 * </p>
+	 * Closes the connection of the given person to the named server, if there is one, so that the
+	 * next call starts a new MCP session, e.g. after a new or removed sign-in.
 	 */
 	public void disconnect(Person person, String serverName) {
 		_userConnections.close(person, serverName);
@@ -460,9 +444,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * accepts it.
 	 *
 	 * <p>
-	 * The token is tested with one connect to the server before anything is stored. Only an
-	 * accepted token is stored, and the connection of the person is closed then, so that the next
-	 * call starts a new MCP session with it. A rejected token changes nothing.
+	 * Only an accepted token is stored. Then the connection of the person closes, so that the next
+	 * call starts a new MCP session with it.
 	 * </p>
 	 *
 	 * @param person
@@ -508,16 +491,14 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * Starts the sign-in of the given person at the named server with OAuth.
 	 *
 	 * <p>
-	 * The browser of the person opens the returned address in a window of its own: the page of the
-	 * service, at which the person signs in and agrees. The service then sends the browser back to
-	 * the {@link McpSignInServlet}, which completes the sign-in for the person of the session, if
-	 * this is the given person. Nothing is stored before.
+	 * The round trip: the browser of the person opens the returned address in a window of its own.
+	 * This is the page of the service, at which the person signs in and agrees. The service then
+	 * sends the browser back to the {@link McpSignInServlet}, which completes the sign-in for the
+	 * person of the session, if this is the given person. Nothing is stored before. The address holds the state of the login, which binds the return to the given person,
+	 * the server and the given answer. It goes only to the browser of the person.
 	 * </p>
 	 *
-	 * <p>
-	 * The address holds the state of the login, which binds the return to the given person, the
-	 * server and the given action. It goes only to the browser of the person.
-	 * </p>
+	 * @see OAuthSignIn
 	 *
 	 * @param person
 	 *        The person who signs in.
@@ -553,23 +534,12 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * Completes an OAuth sign-in when the authorization server sent the browser back.
 	 *
 	 * <p>
-	 * The state names the login. The login counts once, whatever the outcome. Only the person who
-	 * started it completes it: the session the browser returns in must be this person's. Then the
-	 * issuer of the response is checked and the code is exchanged for the tokens, which are stored
-	 * as the sign-in of the person. The connection of the person to the server closes, so that the
-	 * next call starts a new MCP session with the sign-in.
-	 * </p>
-	 *
-	 * <p>
-	 * No log line and no message holds the state, the code or a token.
+	 * The state names the login, which counts once, whatever the outcome. Only the person who
+	 * started it completes it. No log line and no message holds the state, the code or a token.
 	 * </p>
 	 *
 	 * @param person
 	 *        The person logged in to the session in which the browser returned.
-	 * @param state
-	 *        The parameter <code>state</code> of the response.
-	 * @param code
-	 *        The parameter <code>code</code> of the response.
 	 * @param issuer
 	 *        The parameter <code>iss</code> of the response, <code>null</code> if it has none.
 	 * @param error

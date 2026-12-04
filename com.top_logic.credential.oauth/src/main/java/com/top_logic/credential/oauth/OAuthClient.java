@@ -139,8 +139,6 @@ public class OAuthClient {
 	 * Creates the HTTP request to the token endpoint for the given grant, with the given scope and
 	 * resource, the configured parameters and the client authentication.
 	 *
-	 * @param grant
-	 *        The authorization grant.
 	 * @param scope
 	 *        The scope to request, <code>null</code> for none, e.g. when exchanging an
 	 *        authorization code, whose scope the authorization request fixed already.
@@ -188,15 +186,8 @@ public class OAuthClient {
 	}
 
 	/**
-	 * Requests a token for the given grant, with the given scope and resource.
-	 *
-	 * @param grant
-	 *        The authorization grant.
-	 * @param scope
-	 *        See {@link #newTokenRequest(AuthorizationGrant, Scope, URI)}.
-	 * @param resource
-	 *        See {@link #newTokenRequest(AuthorizationGrant, Scope, URI)}.
-	 * @return The issued token.
+	 * Requests a token for the given grant, with the given scope and resource, see
+	 * {@link #newTokenRequest(AuthorizationGrant, Scope, URI)}.
 	 *
 	 * @throws OAuthErrorException
 	 *         If the authorization server answered with an error.

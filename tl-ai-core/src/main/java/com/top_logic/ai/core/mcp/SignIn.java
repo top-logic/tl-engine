@@ -104,15 +104,11 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	 * The credentials of the requests of the given person to the given server.
 	 *
 	 * <p>
-	 * They read the sign-in of the person from the {@link McpSignInService} for each request, so a
-	 * new or removed sign-in counts from the next request on. They send the token as bearer token.
-	 * They may run on a thread of the MCP library, which has no context of the application.
+	 * They read the sign-in of the person for each request, so a new or removed sign-in counts from
+	 * the next request on. They may run on a thread of the MCP library, which has no context of the
+	 * application.
 	 * </p>
 	 *
-	 * @param person
-	 *        The person the requests are made for.
-	 * @param server
-	 *        The MCP server.
 	 * @return Credentials that throw a {@link McpSignInRequiredException} when the person has no
 	 *         usable sign-in at the server.
 	 */

@@ -521,11 +521,9 @@ function QuestionCard({
 /**
  * Asks the user to sign in at a service an agent wants to use for them.
  *
- * The run waits until the service has accepted the sign-in. With a token, the token goes from the
- * dialog to the server in one command and nowhere else - not into the store, the transcript or an
- * answer - and the server answers the card once the token works. With OAuth, the page of the service
- * opens in a window of its own; the service sends that window back to the server, which answers the
- * card (`interaction_resolved`). Cancelling answers the card like a question.
+ * The server answers the card (`interaction_resolved`) once the sign-in is stored, with a token
+ * from the dialog or after the return from the page of the service. The token goes to the server
+ * in one command and nowhere else. Cancelling answers the card like a question.
  */
 function SignInCard({
   item,
@@ -670,15 +668,11 @@ function isWebAddress(url: string): boolean {
 }
 
 /**
- * The dialog in which the user enters the token for a service, over the page in the browser's modal
- * dialog.
+ * The dialog in which the user enters the token for a service, in the browser's modal dialog.
  *
- * A token the service refuses keeps the dialog open with the reason, so that the user can correct
- * it. A request that ended before the token arrived (the wait ran out, the run stopped) keeps it
- * open too: nothing was stored, and the dialog says where the sign-in still works, instead of
- * closing as if it had worked. The token is kept only in the field, and only until the dialog
- * closes: the field is not controlled, so the token is neither in a state of the component nor
- * written into the page as the `value` attribute a controlled field gets.
+ * A refused token, and a request that ended before the token arrived, keep the dialog open with
+ * the reason: nothing was stored. The field is not controlled, so the token is neither in a state
+ * of the component nor written into the page as a `value` attribute.
  */
 function TokenDialog({
   signIn,

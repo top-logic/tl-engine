@@ -40,6 +40,13 @@ import com.top_logic.ai.core.session.Part;
  * #465, #769). A run, a request or a subagent of another account is never found, and answered
  * exactly like one that does not exist, so no answer says which ids exist.
  * </p>
+ *
+ * <p>
+ * The account's windows that listed an answered request are told. For an approval or a question,
+ * the run's own window hears that from the run and is left out. A sign-in sends no such news from
+ * the run, so for a sign-in the run's own window is told as well; only the window that answered is
+ * left out, because it closed the card itself.
+ * </p>
  */
 public final class AccountRuns {
 
@@ -70,9 +77,7 @@ public final class AccountRuns {
 	 * future unparks the agent mid-turn, and it may call the next tool before this call has returned.
 	 * A tool approved "for this session" that the run learns of only afterwards would be asked about
 	 * again. The account's other windows that listed the request are told it was answered; the run's
-	 * own window hears that from the run. An answer to a sign-in cancels it, and the run sends no
-	 * news of that to its window: so every window of the account is told, the run's own included,
-	 * except the answering window, which closed the card itself.
+	 * own window hears that from the run. An answer to a sign-in cancels it.
 	 * </p>
 	 *
 	 * @param window
@@ -150,17 +155,11 @@ public final class AccountRuns {
 	}
 
 	/**
-	 * Signs the account in at the MCP server of the sign-in request a run of the account waits for,
-	 * and lets the run go on.
+	 * Signs the account in with a token at the MCP server of the sign-in request a run of the
+	 * account waits for, and lets the run go on.
 	 *
 	 * <p>
-	 * The server is the one the waiting request names. The token is tested with one request to the
-	 * server and stored only if the server accepts it (see
-	 * {@link McpServerRegistry#signInWithToken(Person, String, String)}); a refused token leaves the
-	 * request waiting, so that the person can enter another one. Every window of the account that
-	 * listed the request is told it was answered, the run's own included: the run sends no news of
-	 * the sign-in to its window. Only the window that sent the token is left out, because it closed
-	 * the card itself.
+	 * A refused token leaves the request waiting, so that the person can enter another one.
 	 * </p>
 	 *
 	 * @param window
@@ -173,6 +172,7 @@ public final class AccountRuns {
 	 *        The token the person entered. It goes into no log line and no answer.
 	 * @return What came of it. A request of another account is {@link SignInStatus#IGNORED}, exactly
 	 *         like one that does not exist.
+	 * @see McpServerRegistry#signInWithToken(Person, String, String)
 	 */
 	public static SignInStatus signIn(TaskProgressTracker window, Person person, String requestId, String token) {
 		if (requestId == null || !McpServerRegistry.Module.INSTANCE.isActive()) {
@@ -204,14 +204,8 @@ public final class AccountRuns {
 	 * waits for.
 	 *
 	 * <p>
-	 * The server is the one the waiting request names. The returned address is the page of the
-	 * service, which the browser of the person opens in a window of its own. Once the person signed
-	 * in there, the service sends the browser back to the application, which stores the sign-in and
-	 * then answers the request: the run goes on, and every window of the account that listed the
-	 * request is told it was answered. The run's own window is among them, because no window sent
-	 * this answer. A person who refuses at the service cancels the request the same way. A failed
-	 * sign-in leaves the request waiting, so that the person can try again. A run that stopped
-	 * waiting meanwhile is left alone; the sign-in stays for its next call.
+	 * The return from the page of the service answers the request. A run that stopped waiting
+	 * meanwhile is left alone; the sign-in stays for its next call.
 	 * </p>
 	 *
 	 * @param person
@@ -220,6 +214,7 @@ public final class AccountRuns {
 	 *        The id of the sign-in request.
 	 * @return What came of it. A request of another account is {@link SignInStart#IGNORED}, exactly
 	 *         like one that does not exist, or one whose sign-in takes a token.
+	 * @see McpServerRegistry#startOAuthSignIn(Person, String, java.util.function.Consumer)
 	 */
 	public static SignInStart startSignIn(Person person, String requestId) {
 		if (requestId == null || !McpServerRegistry.Module.INSTANCE.isActive()) {
@@ -247,12 +242,7 @@ public final class AccountRuns {
 
 	/**
 	 * Lets the run go on that waits for the given sign-in request, once the browser returned from
-	 * the page of the service with the sign-in stored or refused.
-	 *
-	 * <p>
-	 * Every window of the account is told, the run's own included: the card there waits for this
-	 * news, and unlike an approval the run sends no answer of its own to that window.
-	 * </p>
+	 * the page of the service. No window sent this answer, so every window is told.
 	 */
 	private static void returned(Person person, PendingInteractionRegistry.Waiting run, String requestId,
 			String response) {
@@ -309,7 +299,8 @@ public final class AccountRuns {
 	}
 
 	/**
-	 * Tells the account's chat windows that a request they may be showing has been answered.
+	 * Tells the account's chat windows that a request they may be showing has been answered, see
+	 * the class comment for which ones.
 	 *
 	 * <p>
 	 * Best effort, and deliberately silent about failures: the answer has already reached the run,

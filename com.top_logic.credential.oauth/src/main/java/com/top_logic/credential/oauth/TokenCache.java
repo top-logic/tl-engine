@@ -116,8 +116,6 @@ public class TokenCache {
 	 * that it renews them at the same time as this cache would.
 	 * </p>
 	 *
-	 * @param token
-	 *        The token as the authorization server issued it.
 	 * @param renewalMargin
 	 *        Time in milliseconds before the end of the lifetime when the token is renewed. At
 	 *        most half of the lifetime is used.

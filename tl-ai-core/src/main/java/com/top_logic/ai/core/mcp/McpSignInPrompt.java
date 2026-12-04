@@ -43,12 +43,13 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The token never passes here: the window stores it (see
- * {@link McpServerRegistry#signInWithToken(Person, String, String)}), or the return from the page of
- * the service does for a sign-in with OAuth (see {@link McpSignInServlet}), and then answers the
- * request with {@link UserInteractionRequest#SIGNED_IN}. Every sentence of this class is a tool
- * result for the model, so none of them holds a token.
+ * The token never passes here: whoever stores the sign-in answers the request with
+ * {@link UserInteractionRequest#SIGNED_IN}. Every sentence of this class is a tool result for the
+ * model, so none of them holds a token.
  * </p>
+ *
+ * @see McpServerRegistry#signInWithToken(Person, String, String)
+ * @see McpServerRegistry#startOAuthSignIn(Person, String, java.util.function.Consumer)
  */
 final class McpSignInPrompt {
 
@@ -59,12 +60,7 @@ final class McpSignInPrompt {
 
 	private final Supplier<Duration> _timeout;
 
-	/**
-	 * Creates a {@link McpSignInPrompt}.
-	 *
-	 * @param timeout
-	 *        How long the run waits for the person.
-	 */
+	/** Creates a {@link McpSignInPrompt} that waits for the person as long as the given timeout. */
 	McpSignInPrompt(Supplier<Duration> timeout) {
 		_timeout = timeout;
 	}
@@ -73,14 +69,8 @@ final class McpSignInPrompt {
 	 * Asks the person to sign in at the given server and waits until the person signed in or the
 	 * wait ended.
 	 *
-	 * @param registry
-	 *        The registry of the server.
 	 * @param person
 	 *        The person of the run, <code>null</code> if the run acts for nobody.
-	 * @param server
-	 *        The name of a server in the context of the person.
-	 * @param context
-	 *        The context of the tool call that needs the sign-in.
 	 * @return <code>null</code> once the person is signed in; otherwise the sentence the call fails
 	 *         with, naming the reason.
 	 * @throws CancellationException

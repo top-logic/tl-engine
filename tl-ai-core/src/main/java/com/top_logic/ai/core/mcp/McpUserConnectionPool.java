@@ -62,12 +62,8 @@ final class McpUserConnectionPool {
 	private ScheduledThreadPoolExecutor _worker;
 
 	/**
-	 * Creates a {@link McpUserConnectionPool}.
-	 *
-	 * @param maxConnections
-	 *        The highest number of open connections, over all persons and servers.
-	 * @param idleSeconds
-	 *        The time without use after which a connection closes.
+	 * Creates a pool of at most the given number of connections, over all persons and servers, each
+	 * closing after the given seconds without use.
 	 */
 	McpUserConnectionPool(int maxConnections, int idleSeconds) {
 		_maxConnections = maxConnections;
@@ -300,16 +296,12 @@ final class McpUserConnectionPool {
 		entry.close();
 	}
 
-	/**
-	 * The key of a connection: the person and the server.
-	 */
+	/** The key of a connection. */
 	private record Key(TLID person, String server) {
 		// Pure data.
 	}
 
-	/**
-	 * The connection of one person to one server.
-	 */
+	/** The connection of one person to one server. */
 	private static final class Entry {
 
 		private final Key _key;

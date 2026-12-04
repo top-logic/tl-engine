@@ -31,9 +31,6 @@ import com.top_logic.basic.exception.I18NRuntimeException;
  */
 public final class EncryptionKeySecret {
 
-	/**
-	 * Algorithm of the encryption key.
-	 */
 	private static final String KEY_ALGORITHM = "AES";
 
 	private static final SecureRandom RANDOM = new SecureRandom();
@@ -47,7 +44,6 @@ public final class EncryptionKeySecret {
 	 *
 	 * @param keySecret
 	 *        Name of the secret holding the key.
-	 * @return The encryption with that key.
 	 * @throws I18NRuntimeException
 	 *         If no secret is named, the secret is not defined, or it holds no AES key. The error
 	 *         names the secret, never its value.

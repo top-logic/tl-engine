@@ -26,14 +26,7 @@ public class McpPermissionDeniedException extends TopLogicException {
 
 	private final String _scope;
 
-	/**
-	 * Creates a {@link McpPermissionDeniedException}.
-	 *
-	 * @param server
-	 *        The name of the MCP server.
-	 * @param scope
-	 *        See {@link #getScope()}.
-	 */
+	/** Creates a {@link McpPermissionDeniedException} for {@link #getServer()} and {@link #getScope()}. */
 	McpPermissionDeniedException(String server, String scope) {
 		super(scope == null
 			? I18NConstants.ERROR_PERMISSION_DENIED__SERVER.fill(server)

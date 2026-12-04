@@ -31,14 +31,7 @@ public class McpSignInRequiredException extends TopLogicException {
 
 	private final boolean _rejected;
 
-	/**
-	 * Creates a {@link McpSignInRequiredException}.
-	 *
-	 * @param server
-	 *        The name of the MCP server.
-	 * @param rejected
-	 *        See {@link #isRejected()}.
-	 */
+	/** Creates a {@link McpSignInRequiredException} for {@link #getServer()} and {@link #isRejected()}. */
 	McpSignInRequiredException(String server, boolean rejected) {
 		super(rejected
 			? I18NConstants.ERROR_SIGN_IN_REJECTED__SERVER.fill(server)

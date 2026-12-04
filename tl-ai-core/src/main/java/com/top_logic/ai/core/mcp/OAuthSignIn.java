@@ -159,8 +159,6 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 *
 	 * @param login
 	 *        The login that {@link #startLogin(McpUserContextServer, URI)} started.
-	 * @param code
-	 *        The parameter <code>code</code> of the response.
 	 * @param issuer
 	 *        The parameter <code>iss</code> of the response, <code>null</code> if it has none.
 	 * @return The tokens to store as the sign-in of the person.
@@ -237,13 +235,11 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 * already.
 	 *
 	 * <p>
-	 * The renewal runs on a thread of its own without the context of the caller. A run reads the
-	 * database as it was at the start of its turn, and it commits only at the end of the turn. Its
-	 * own thread would thus miss the tokens that another thread renewed meanwhile, and the refresh
-	 * token it renewed would not count before the turn commits. With a refresh token that the
-	 * authorization server replaces on each use, either of both ends the sign-in. The thread of the
-	 * renewal reads the newest tokens and stores the new ones at once, also when the caller stops
-	 * waiting.
+	 * The renewal runs on a thread of its own without the context of the caller: a run reads the
+	 * database as of the start of its turn and commits only at its end. On the thread of the run, a
+	 * refresh token that the authorization server replaces on each use would end the sign-in. The
+	 * thread of the renewal reads the newest tokens and stores the new ones at once, also when the
+	 * caller stops waiting.
 	 * </p>
 	 *
 	 * <p>
@@ -268,10 +264,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 		return token;
 	}
 
-	/**
-	 * Starts a renewal for the given rejected token, or joins the one that runs already, and waits
-	 * for its token.
-	 */
+	/** Starts a renewal for the given rejected token, or joins the one that runs, and waits. */
 	private String awaitRenewal(Person person, McpUserContextServer server, String rejected) {
 		RenewalKey key = new RenewalKey(person.tId(), server.name());
 		FutureTask<String> task = new FutureTask<>(
@@ -312,13 +305,8 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 
 	/**
 	 * Renews the access token with the refresh token, unless another connection of the person did
-	 * so meanwhile.
-	 *
-	 * <p>
-	 * The authorization server answers after a while. Meanwhile the person may sign in anew, or
-	 * another node renews the tokens. Then the newer tokens stay and are used: the renewed ones are
-	 * not stored, and a refusal of the old refresh token removes nothing.
-	 * </p>
+	 * so meanwhile. Tokens stored while the authorization server answered stay and are used: a
+	 * refusal of the old refresh token then removes nothing.
 	 */
 	private String renewNow(Person person, McpUserContextServer server, String rejected) {
 		String name = server.name();

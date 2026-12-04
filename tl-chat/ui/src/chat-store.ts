@@ -633,18 +633,9 @@ export interface ChatActions {
    * @throws when the answer did not reach the server.
    */
   respond(answer: InteractionAnswer): Promise<void>
-  /**
-   * Signs in at the service a waiting run asked for, with the token the user entered.
-   *
-   * @throws when the command did not reach the server.
-   */
+  /** See `signIn` in `api.ts`. */
   signIn(requestId: string, token: string): Promise<SignInOutcome>
-  /**
-   * Starts the sign-in at the page of the service a waiting run asked for, and answers the address
-   * of that page. The store keeps the address nowhere.
-   *
-   * @throws when the command did not reach the server.
-   */
+  /** See `startSignIn` in `api.ts`. The store keeps the address nowhere. */
   startSignIn(requestId: string): Promise<SignInStart>
   /**
    * Improves the draft with the conversation's prompt improver: starts the improvement and settles

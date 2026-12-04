@@ -137,11 +137,9 @@ public class DynamicToolCatalog implements ToolRegistry {
 	}
 
 	/**
-	 * Creates a dynamic catalog for the run of the given account.
+	 * Creates a dynamic catalog for the run of the given account, <code>null</code> for no account.
 	 *
-	 * @param account
-	 *        The account whose run builds the catalog, see {@link #serves(TLID)};
-	 *        <code>null</code> for no account.
+	 * @see #serves(TLID)
 	 */
 	public DynamicToolCatalog(ToolCatalog base, TLID account) {
 		this(base, DEFAULT_MAX_SKILL_OVERLAYS, account);
@@ -174,12 +172,8 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 *
 	 * <p>
 	 * Only the account it was built for: its tools are those this account may use, among them the
-	 * tools that MCP servers in the context of the person offer this account. A run of another
-	 * account builds a catalog of its own.
+	 * tools that MCP servers in the context of the person offer this account.
 	 * </p>
-	 *
-	 * @param account
-	 *        The account of the run, <code>null</code> for no account.
 	 */
 	public boolean serves(TLID account) {
 		return Objects.equals(_account, account);
@@ -275,8 +269,6 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 * after a new sign-in.
 	 * </p>
 	 *
-	 * @param server
-	 *        The name of the MCP server.
 	 * @param overlay
 	 *        The tools of the server for the person, frozen.
 	 */
@@ -300,10 +292,6 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 * earlier turn is not taken away.
 	 * </p>
 	 *
-	 * @param server
-	 *        The name of the MCP server.
-	 * @param tools
-	 *        The tools of the server for the person.
 	 * @return The names of the tools appended, empty when the catalog offered all of them.
 	 */
 	public List<String> addMissingServerTools(String server, List<Tool> tools) {

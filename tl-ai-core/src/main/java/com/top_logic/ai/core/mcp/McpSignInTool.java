@@ -53,10 +53,6 @@ public final class McpSignInTool implements Tool {
 	/**
 	 * Creates a {@link McpSignInTool}.
 	 *
-	 * @param serverName
-	 *        The name of the server in the context of the person.
-	 * @param registry
-	 *        The registry of the server.
 	 * @param addTools
 	 *        Hands the tools of the server for the person to the running agent.
 	 */
@@ -87,12 +83,7 @@ public final class McpSignInTool implements Tool {
 		return nameOf(_serverName);
 	}
 
-	/**
-	 * The name of the tool that stands for the given server.
-	 *
-	 * @param serverName
-	 *        The name of the server, as configured in {@link McpServerRegistry}.
-	 */
+	/** The name of the tool that stands for the given server. */
 	public static String nameOf(String serverName) {
 		return "mcp__" + McpTool.sanitize(serverName);
 	}
@@ -107,11 +98,6 @@ public final class McpSignInTool implements Tool {
 	 * <code>b__c</code> of server <code>a</code> and the tool <code>c</code> of server
 	 * <code>a__b</code>.
 	 * </p>
-	 *
-	 * @param toolName
-	 *        The tool name of the policy entry.
-	 * @param serverName
-	 *        The name of the server.
 	 */
 	public static boolean namesToolOf(String toolName, String serverName) {
 		return toolName.startsWith(nameOf(serverName) + "__");

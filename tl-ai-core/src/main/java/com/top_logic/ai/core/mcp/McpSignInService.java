@@ -250,10 +250,6 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	 * node has not read yet makes the commit fail as a concurrent change.
 	 * </p>
 	 *
-	 * @param expected
-	 *        The tokens the renewal started from.
-	 * @param renewed
-	 *        The new tokens.
 	 * @return The tokens stored now: the renewed ones, or the newer ones that were stored meanwhile.
 	 *         <code>null</code> if the person is not signed in there any more, e.g. because the
 	 *         person removed the sign-in meanwhile; then nothing is stored.
@@ -286,8 +282,6 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 	 * {@link #replaceTokens(Person, McpSignInTarget, McpSignInTokens, McpSignInTokens)}.
 	 * </p>
 	 *
-	 * @param expected
-	 *        The tokens that are of no use any more.
 	 * @return The tokens stored now: <code>null</code> if the sign-in is removed or was removed
 	 *         before, else the newer tokens that stay.
 	 */

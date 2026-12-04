@@ -794,10 +794,8 @@ export const SIGN_IN_CANCELLED = 'cancelled'
 export type SignInOutcome = 'signed_in' | 'rejected' | 'failed' | 'gone'
 
 /**
- * Signs in at the service a waiting run asked for, with the token the user entered.
- *
- * The token goes to the server in this one command and nowhere else; the server names the service
- * from the waiting request, not from anything this window sends.
+ * Signs in at the service a waiting run asked for, with the token the user entered. The token goes
+ * to the server in this one command and nowhere else.
  *
  * @throws when the command did not reach the server.
  */
@@ -828,11 +826,9 @@ export const FIELD_URL = 'url'
 export type SignInStart = { kind: 'started'; url: string } | { kind: 'failed'; reason: string } | { kind: 'gone' }
 
 /**
- * Starts the sign-in at the page of the service a waiting run asked for.
- *
- * The address holds the state of the login, which only this window gets: the caller opens it and
- * keeps it nowhere else, not in the store and not in the page. The run goes on once the service
- * sent the browser back; the server then answers the card (`interaction_resolved`).
+ * Starts the sign-in at the page of the service a waiting run asked for. The address holds the
+ * state of the login: the caller opens it and keeps it nowhere else, not in the store and not in
+ * the page.
  *
  * @throws when the command did not reach the server.
  */

@@ -293,8 +293,6 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			registry = catalog;
 			addMissingUserContextTools(agentDef, catalog);
 		} else {
-			// Also for a run of another account than the one the catalog of the session was built for:
-			// the tools of a catalog are those its account may use.
 			registry = buildToolCatalog(agentDef, capabilities);
 		}
 

@@ -75,16 +75,12 @@ public final class AuthorizationCodeLogin {
 	 * names the given resource.
 	 * </p>
 	 *
-	 * @param client
-	 *        The client that signs the person in.
 	 * @param redirectUri
 	 *        The address to which the authorization server sends the browser back. It must be
 	 *        registered for the client at the server.
 	 * @param resource
 	 *        The service the token is meant for (RFC 8707), <code>null</code> for none. It must
 	 *        have no query and no fragment.
-	 * @return The new login.
-	 *
 	 * @throws I18NRuntimeException
 	 *         If the discovery document of the server cannot be fetched or does not announce an
 	 *         authorization endpoint.
@@ -133,13 +129,9 @@ public final class AuthorizationCodeLogin {
 	 * the redirect URI and the resource of the authorization request, and no scope.
 	 * </p>
 	 *
-	 * @param code
-	 *        The code of the authorization response.
 	 * @param issuer
 	 *        The issuer of the authorization response (parameter <code>iss</code>),
 	 *        <code>null</code> if it has none.
-	 * @return The issued token.
-	 *
 	 * @throws OAuthErrorException
 	 *         If the authorization server refused the code.
 	 * @throws I18NRuntimeException

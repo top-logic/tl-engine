@@ -131,20 +131,8 @@ class McpClientConnection {
 
 	/**
 	 * Creates a new connection whose requests carry the given credentials, e.g. those of one
-	 * person.
+	 * person, also the requests that the library sends by itself.
 	 *
-	 * <p>
-	 * The credentials also run for each request that the library sends by itself, on the thread of
-	 * the library. When they fail there, e.g. because the person removed the sign-in, the request
-	 * goes out without credentials.
-	 * </p>
-	 *
-	 * @param serverName
-	 *        Display name of the MCP server (used in log messages).
-	 * @param transport
-	 *        The instantiated transport factory.
-	 * @param toolTimeoutSeconds
-	 *        Timeout in seconds for individual tool calls.
 	 * @param credentials
 	 *        The credentials of all requests, <code>null</code> for requests without credentials.
 	 */

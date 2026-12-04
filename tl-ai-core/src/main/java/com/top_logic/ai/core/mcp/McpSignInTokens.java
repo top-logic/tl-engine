@@ -26,8 +26,7 @@ import java.util.Objects;
  * </p>
  *
  * <p>
- * Visible in the MCP client package only, like the methods of the service that read and write
- * it. {@link #toString()} shows no token.
+ * {@link #toString()} shows no token.
  * </p>
  */
 final class McpSignInTokens {
@@ -60,16 +59,7 @@ final class McpSignInTokens {
 	}
 
 	/**
-	 * The tokens of a sign-in with OAuth.
-	 *
-	 * @param accessToken
-	 *        The access token sent with each request.
-	 * @param refreshToken
-	 *        The token to get a new access token with, or <code>null</code> if the service issued
-	 *        none.
-	 * @param renewAt
-	 *        When the access token is due for renewal, shortly before it expires;
-	 *        <code>null</code> to use it until the service rejects it.
+	 * The tokens of a sign-in with OAuth, see {@link #refreshToken()} and {@link #renewAt()}.
 	 */
 	static McpSignInTokens oauth(String accessToken, String refreshToken, Instant renewAt) {
 		return new McpSignInTokens(accessToken, refreshToken, renewAt);
@@ -83,7 +73,7 @@ final class McpSignInTokens {
 	}
 
 	/**
-	 * The OAuth refresh token, or <code>null</code>.
+	 * The OAuth refresh token, or <code>null</code> if the service issued none.
 	 */
 	String refreshToken() {
 		return _refreshToken;

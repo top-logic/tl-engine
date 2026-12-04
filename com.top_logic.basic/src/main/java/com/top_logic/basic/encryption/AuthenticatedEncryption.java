@@ -115,8 +115,6 @@ public class AuthenticatedEncryption {
 	 * same associated data again.
 	 * </p>
 	 * 
-	 * @param plainText
-	 *        The data to encrypt.
 	 * @param associatedData
 	 *        The context the cipher text belongs to. An empty array is the same as no associated
 	 *        data.

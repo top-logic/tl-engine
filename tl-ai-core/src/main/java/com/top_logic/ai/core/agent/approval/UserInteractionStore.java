@@ -95,12 +95,8 @@ public class UserInteractionStore {
 	 * with anything else when the person cancels.
 	 * </p>
 	 *
-	 * @param signIn
-	 *        The server and the texts of the card.
 	 * @param question
 	 *        The request as a sentence, for the record of the interaction.
-	 * @param header
-	 *        Short label.
 	 * @return The created request with a fresh {@link CompletableFuture}.
 	 */
 	public UserInteractionRequest createSignInRequest(SignInRequest signIn, String question, String header) {

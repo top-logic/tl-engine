@@ -60,12 +60,23 @@ function focusAtEnd(target: HTMLElement): void {
     } catch {
       // An input type without selection: the focus is enough.
     }
-  } else if (target.isContentEditable) {
+  } else if (target.isContentEditable || target.getAttribute('contenteditable') === 'true') {
     const selection = window.getSelection();
     if (selection) {
       selection.selectAllChildren(target);
       selection.collapseToEnd();
     }
+  }
+}
+
+/**
+ * Moves the focus into the control rendered in the given element, as a focus request does: to its
+ * {@link focusRequestTarget target}, a text field with the caret behind its text.
+ */
+export function answerFocusRequest(root: HTMLElement): void {
+  const target = focusRequestTarget(root);
+  if (target) {
+    focusAtEnd(target);
   }
 }
 
@@ -91,10 +102,7 @@ export function useFocusRequest(controlId: string, request: unknown, getRoot?: (
       return;
     }
     answeredRequests.add(key);
-    const target = focusRequestTarget(root);
-    if (target) {
-      focusAtEnd(target);
-    }
+    answerFocusRequest(root);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controlId, request]);
 }

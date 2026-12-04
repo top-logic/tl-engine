@@ -252,6 +252,12 @@ declare module 'tl-react-bridge' {
    */
   export const anchoredOverlayProps: Record<string, string>
 
+  /**
+   * The mark of the element of a component that takes the focus when the server asks to focus the
+   * control, instead of the first form field of the control.
+   */
+  export const focusTargetProps: Record<string, string>
+
   /** The first visible element in `container` that takes the focus, or `null`. */
   export function firstFocusable(container: HTMLElement, fieldsOnly?: boolean): HTMLElement | null
 

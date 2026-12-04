@@ -105,7 +105,11 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	/** The CSS class of the element the React view is written into. */
 	private static final String HOST_CSS_CLASS = "tlReactHost";
 
-	/** Classic script that loads the React view layer into a classic page, see its header. */
+	/**
+	 * Classic script that loads the React view layer into a classic page, see its header. Written
+	 * with its content version ({@link ClientResources#getURL(String, String)}), so that a browser
+	 * loads it anew after a deployment that changed it.
+	 */
 	private static final String HOST_SCRIPT = "/script/tl-react-host.js";
 
 	private ReactWindowRegistry _registry;
@@ -211,7 +215,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		out.writeJsString(buffer.toString());
 		out.append(";if(window.TLReactHost){TLReactHost.boot(head);return;}");
 		out.append("var s=document.createElement('script');s.src=");
-		out.writeJsString(contextPath + HOST_SCRIPT);
+		out.writeJsString(resources.getURL(contextPath, HOST_SCRIPT));
 		out.append(";s.onload=function(){TLReactHost.boot(head);};document.head.appendChild(s);})();");
 		out.endScript();
 	}

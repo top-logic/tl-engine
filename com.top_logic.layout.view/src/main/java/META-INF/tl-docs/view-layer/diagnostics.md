@@ -7,21 +7,24 @@ order: 90
 
 ## UI inspector, diagnostics and assertions
 
-The UI inspector is a side-window that shows the control behind an element of the application window as the *headless projection* sees it — the same view of the display the agent API observes and a recorded assertion is verified against. It is opened by a generic `<open-window>` command configured with its view, gated by `<inspect-enabled/>`:
+The UI inspector is a side-window that shows the control behind an element of the application window as the *headless projection* sees it — the same view of the display the agent API observes and a recorded assertion is verified against. It is opened by a command running the generic action `<open-window>` configured with its view, gated by `<inspect-enabled/>`:
 
 ```xml
-<open-window
-  height="640"
+<generic-command
   image="css:bi bi-search"
   placement="TOOLBAR"
-  singleton-key="ui-inspector"
-  view="ui-inspector.view.xml"
-  width="720"
 >
-  <title><en>UI inspector</en></title>
   <label><en>Inspect</en></label>
   <executability><inspect-enabled/></executability>
-</open-window>
+  <open-window
+    height="640"
+    singleton-key="ui-inspector"
+    view="ui-inspector.view.xml"
+    width="720"
+  >
+    <title><en>UI inspector</en></title>
+  </open-window>
+</generic-command>
 ```
 
 `InspectEnabled` (`com.top_logic.layout.view.command`) asks `GuiInspectorUtil.isGuiInspectorEnabled()`, so the command appears under exactly the configuration that enables the inspection of the classic UI: `DebuggingConfig.inspectEnabled`, wired in `top-logic.config.xml` to the `%tl_enable_debug%` alias (the `tl_enable_debug` environment variable, `false` unless `enable-debug.xml` is in effect), or an enabled scripting recorder. That is a deployment switch, not a permission — whoever works on a system that has it on sees the tooling regardless of their roles. The app bar of `com.top_logic.demo.react` carries it beside the script recorder (`script-recorder.view.xml`, the side-window that starts and stops a recording, lists its steps live and replays them one by one).
@@ -44,7 +47,7 @@ On replay — the recorder's *Step* button (`ReactWindowReplay.verify`) or the a
 
 ## The script recorder side-window
 
-`script-recorder.view.xml` is the side-window the *Record* entry of the development menu opens (`<open-window singleton-key="script-recorder">`). It drives the `ScriptRecorder` of the window that opened it, not its own: `RecorderAccess` reaches the opener's `SSEUpdateQueue` through `ReactContext.getOpenerWindowName()`, so the side-window's own clicks are never part of the script. How steps are captured, made replay-stable and verified is described with the [headless interface](doc:view-layer/headless-interface).
+`script-recorder.view.xml` is the side-window the *Record* entry of the development menu opens (the action `<open-window singleton-key="script-recorder">`). It drives the `ScriptRecorder` of the window that opened it, not its own: `RecorderAccess` reaches the opener's `SSEUpdateQueue` through `ReactContext.getOpenerWindowName()`, so the side-window's own clicks are never part of the script. How steps are captured, made replay-stable and verified is described with the [headless interface](doc:view-layer/headless-interface).
 
 - *Start* / *Stop* (`RecorderAction`, `mode="START"` / `"STOP"`) start a fresh recording, discarding the previous steps, and end it. The boolean `recording` channel and `<visible-if>` show one of the two at a time.
 - `RecordedStepsTable` lists the steps - number, description, address, command, arguments - and listens to the opener's recorder, so a step appears while the user works in the main window, without a refresh. The description is rendered from the recorded item in the locale of the request.

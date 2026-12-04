@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -7,7 +7,7 @@ order: 50
 
 ## A command is a chain of actions over named arguments
 
-`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<write-channel>`, `<download>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
+`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
 
 **The arguments of a chain are named values** (`ActionArguments`), and **they flow unchanged through the chain**: every action of the chain sees the same arguments, whatever the actions before it produced. Which names exist is decided by what triggered the chain:
 
@@ -46,13 +46,13 @@ The result of an action does not reach the actions *following* it. An action wit
 
 - **Actions with a result**: `<execute-script>` and `<evaluate-script>` (the value of the script), `<create-transient>`, `<persist-transient>`, `<read-form-object>`, `<store-form-state>`, `<link-element>`, `<remove-element>`, `<start-job>`, `<create-account>`, `<set-password>`, `<with-transaction>` (the result of its last inner action, see [transactions](#transactions-with-transaction)) and the load actions of the administration views. Chains of producers nest: `<store-form-state><with-result><persist-transient><with-result><write-channel name="selection"/></with-result></persist-transient></with-result></store-form-state>`.
 - An action with a result accepts follow-up actions only inside its `<with-result>`; an action written directly into it is a configuration error.
-- **Actions without a result**: `<open-dialog>` (the chain goes on once the dialog is open), `<write-channel>`, `<close-dialog>`, `<close-popover>`, `<delete-object>`, and the containers `<if>` and `<switch>`. The actions inside a container run with the arguments the container sees; a sibling following the container does not see what happened inside, so an action working with a result produced inside a branch is nested there too.
+- **Actions without a result**: `<open-dialog>` (the chain goes on once the dialog is open), `<open-window>`, `<write-channel>`, `<close-dialog>`, `<close-popover>`, `<delete-object>`, and the containers `<if>` and `<switch>`. The actions inside a container run with the arguments the container sees; a sibling following the container does not see what happened inside, so an action working with a result produced inside a branch is nested there too.
 
 ## Transactions: `<with-transaction>`
 
 `<with-transaction>` (`WithTransactionAction`) runs the actions written inside it in one transaction with the arguments of the chain, commits it with its `<commitMessage>` (filled with the label of the default argument) and results in the result of its last inner action. When an inner action throws, the transaction is rolled back and the command fails.
 
-The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
+The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
 
 ```xml
 <generic-command inputs="model" placement="BUTTON_BAR">
@@ -120,7 +120,7 @@ The declarative way to react on changes within the commit, without writing a `Mo
 
 ## Scripts use the arguments as variables
 
-Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>` and `<notify>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionScript`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
+Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>` and `<notify>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `<channel-values>` of `<open-window>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionScript`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
 
 - The names are known when the view is loaded: every trigger and every action with a result declares the names it defines, and the actions are compiled against the names of their position (`ActionScope`). A script using a name that is not defined there is a **configuration error** reported at load time; the script editor offers exactly the defined names for completion.
 - **An action's own `inputs`** (`<execute-script>`, `<if>`, `<confirm>`, `<notify>`, `<download>`, `<open-url>`, `<start-job>`) add one variable per channel, named after the channel or its `as`, behind the arguments of the chain: ``<execute-script function="$context.add(`m:Container#items`, $ticket)" inputs="context"/>``.
@@ -365,6 +365,26 @@ A toolbar command opening the address of the selected row, and the same as the a
 - An address another application opens — `mailto:`, `tel:` — is handed to the browser like a clicked link, whatever `new-window` says: no empty window opens, and the page of the application stays.
 - An address of a scheme that runs script (`javascript:`, `vbscript:`, `data:`) is never opened, and the `LinkDisplay` of a column shows it without a link (`bridge/address.ts`).
 - A cell that shows the address itself as a link the user clicks is a column `display` (`LinkDisplay`), see [displaying a cell](doc:view-layer/tables#displaying-a-cell-or-a-node-display-and-nodecontent); row activation is described in [tables](doc:view-layer/tables#row-activation).
+
+## Opening a window of a view: `<open-window>`
+
+`<open-window view="…">` (`OpenViewWindowAction`) opens a browser window of its own showing a `.view.xml` - a side window such as the help of the application, the script recorder or a detail pop-out. `view` names the view relative to `/WEB-INF/views/`, `title` the title of the window, `width` and `height` its initial size in pixels, `resizable` whether the user may resize it. With a `singleton-key`, the action brings an open window of the same key to the front instead of opening a second one. Its `<channel-values>` are scripts over the arguments of the chain, computed in the window executing the chain and written into channels of the window's view - also into an already open singleton window, as a navigation of it, see [the values of a window](doc:view-layer/channels). The chain goes on with its value unchanged; a chain running without a window (headless) opens nothing and goes on as well.
+
+A menu entry opening the script recorder - name, image, label and the rules of visibility belong to the command, the properties of the window to the action:
+
+```xml
+<generic-command name="record" image="css:bi bi-record-circle">
+  <label><en>Record</en><de>Aufzeichnen</de></label>
+  <executability>
+    <authenticated-only/>
+  </executability>
+  <open-window view="script-recorder.view.xml" singleton-key="script-recorder" width="420" height="320">
+    <title><en>Script Recorder</en><de>Skript-Rekorder</de></title>
+  </open-window>
+</generic-command>
+```
+
+- **A browser opens a window only shortly after a click of the user**, like for [`<open-url>`](#opening-a-web-address-open-url). Place `<open-window>` in a chain the user triggers, before anything that takes long. A chain run without a click of the user - e.g. a page command an AI agent runs (`<agent-command>`) - may find its window blocked by the browser; the blocked window is not reported back to the chain.
 
 ## Reverting a commit: `<revert-change-set>`
 

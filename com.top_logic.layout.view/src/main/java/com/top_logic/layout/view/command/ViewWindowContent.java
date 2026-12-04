@@ -29,7 +29,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
  * shows what it showed before.
  * </p>
  *
- * @see OpenViewWindowCommand
+ * @see OpenViewWindowAction
  */
 public class ViewWindowContent implements ReactControlProvider {
 

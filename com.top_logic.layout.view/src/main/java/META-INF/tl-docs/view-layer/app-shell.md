@@ -244,14 +244,17 @@ How it is wired, for an application that offers the same for something else:
 
 - The view **anchors** the name of the page at its control (`ReactControl.anchorValue(key, value)`, the key `ViewElement.HELP_KEY`). Any element may anchor a value under a key of its own this way.
 - The window **looks up** the anchored value of its display: `SSEUpdateQueue.displayedValue(key)` walks the visible tree (`VisibleTree.lookup`) - the same walk that composes the URL of the window from its routing participants - and picks the most deeply nested value, the topmost dialog with a value first. A script asks the window it works for with `windowDisplayedValue("help")`.
-- The button is an `<open-window>` whose `<channel-values>` compute the page in the window the button is pressed in, and write it into the channel `doc` of the help window, see [the values of a window](doc:view-layer/channels):
+- The button runs the action `<open-window>`, whose `<channel-values>` compute the page in the window the button is pressed in, and write it into the channel `doc` of the help window, see [the values of a window](doc:view-layer/channels):
 
 ```xml
-<open-window view="app-help.view.xml" singleton-key="app-help">
-	<channel-values>
-		<channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/>
-	</channel-values>
-</open-window>
+<generic-command name="help" image="css:bi bi-question-circle">
+	<label><en>Help</en><de>Hilfe</de></label>
+	<open-window view="app-help.view.xml" singleton-key="app-help">
+		<channel-values>
+			<channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/>
+		</channel-values>
+	</open-window>
+</generic-command>
 ```
 
 ## Login, anonymous sessions and the login view

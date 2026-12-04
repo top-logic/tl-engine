@@ -239,7 +239,7 @@ public class TestPasskeyIdentityFactor extends BasicTestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler) {
+				DialogResultHandler<Void> handler, Runnable dismiss) {
 			_handler = handler;
 			return new DialogHandle() {
 				@Override

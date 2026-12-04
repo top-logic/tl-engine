@@ -282,7 +282,7 @@ public class TestVerifySecondFactorAction extends TestCase {
 		queue.setDialogManager(new DialogManager() {
 			@Override
 			public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-					DialogResultHandler<Void> handler) {
+					DialogResultHandler<Void> handler, Runnable dismiss) {
 				throw new UnsupportedOperationException("The prompt is answered through the fixture.");
 			}
 

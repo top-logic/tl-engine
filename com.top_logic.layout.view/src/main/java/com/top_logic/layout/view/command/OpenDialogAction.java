@@ -321,7 +321,7 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		// channels of the opener are observed while the opener is displayed.
 		ObservingChannels.observeWhileDisplayed(dialogControl, parameterChannels, dialogContext);
 
-		DialogHandle handle = mgr.openDialog(closeOnBackdrop, dialogControl, onClose);
+		DialogHandle handle = mgr.openDialog(closeOnBackdrop, dialogControl, onClose, dialogScope::dismiss);
 
 		if (handle != null) {
 			dialogScope.setHandle(handle);

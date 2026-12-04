@@ -36,6 +36,8 @@ import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
@@ -58,7 +60,9 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The close button (X) in the title bar cancels the dialog via {@link DialogManager}. Footer
+ * The close button (X) in the title bar cancels the dialog via {@link DialogManager}, as do Escape
+ * and - for a dialog closing on a backdrop click - a click on the backdrop. While the dialog holds
+ * unsaved input, the user is asked first whether to save or discard it. Footer
  * actions are declared as child elements inside the {@code <actions>} section. Toolbar commands from
  * child elements (e.g. form edit/save/cancel) are automatically rendered in the title bar.
  * </p>
@@ -219,12 +223,7 @@ public class WindowElement extends CommandScopeElement {
 	@Override
 	protected ToolbarControl createChromeControl(ViewContext context, ReactControl content,
 			ReactToolbarControl toolbar, ReactToolbarControl buttonBar) {
-		DialogManager mgr = context.getDialogManager();
-		Runnable closeHandler = () -> {
-			if (mgr != null) {
-				mgr.closeTopDialog(DialogResult.cancelled());
-			}
-		};
+		Runnable closeHandler = closeHandler(context);
 
 		String title = _title != null ? Resources.getInstance().getString(_title) : "";
 
@@ -254,11 +253,41 @@ public class WindowElement extends CommandScopeElement {
 			window.setActions(actionControls);
 		}
 
-		if (context.getScope(DialogScope.class) != null) {
+		DialogScope dialogScope = context.getScope(DialogScope.class);
+		if (dialogScope != null) {
+			// Escape and a click on the backdrop close the dialog the same way as the close button.
+			dialogScope.setDismiss(closeHandler);
 			addDialogTitleViews(context, window, toolbar);
 		}
 
 		return window;
+	}
+
+	/**
+	 * The action closing the window: the close button, Escape, and a click on the backdrop of the
+	 * dialog it is displayed in.
+	 *
+	 * <p>
+	 * The dialog is cancelled. While input in the window is left unsaved - reported to the
+	 * {@link ViewContext#getDirtyChannel() dirty channel} of the given context -, the action refuses
+	 * with a {@link ChannelVetoException} instead, which asks the user whether to save or discard
+	 * the input, and closes the dialog only after the user decided to.
+	 * </p>
+	 */
+	private static Runnable closeHandler(ViewContext context) {
+		DialogManager mgr = context.getDialogManager();
+		DirtyChannel dirtyChannel = context.getDirtyChannel();
+		Runnable close = () -> {
+			if (mgr != null) {
+				mgr.closeTopDialog(DialogResult.cancelled());
+			}
+		};
+		return () -> {
+			if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
+				throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(), close);
+			}
+			close.run();
+		};
 	}
 
 	/**

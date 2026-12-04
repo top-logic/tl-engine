@@ -348,7 +348,7 @@ public class TestNotifyAction extends TestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler) {
+				DialogResultHandler<Void> handler, Runnable dismiss) {
 			assertNull("One dialog at a time.", _opened);
 			_opened = child;
 			_handler = handler;

@@ -9,18 +9,30 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.DialogState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
@@ -31,6 +43,11 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
  * A dialog hosting work that is still running must not disappear under that work: neither Escape,
  * nor the close button, nor a close from the application, nor the cascade of closing a dialog
  * below it takes it off screen before its opener allows that again.
+ * </p>
+ *
+ * <p>
+ * Dismissing a dialog - a click on the backdrop, Escape outside its content - runs the action its
+ * opener gave, which may refuse to close.
  * </p>
  */
 public class TestReactDialogManagerControl extends TestCase {
@@ -138,12 +155,80 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(List.of("closed"), _closed);
 	}
 
+	/** Dismissing a dialog runs the action its opener gave instead of cancelling the dialog. */
+	public void testTheDismissRunsTheGivenAction() {
+		List<String> dismissed = new ArrayList<>();
+		open("a", () -> dismissed.add("a"));
+
+		dialog(0).executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
+
+		assertEquals(List.of("a"), dismissed);
+		assertEquals("The action decides whether to close the dialog.", List.of(), _closed);
+		assertEquals(1, openDialogs());
+		assertTrue("The dialog stays displayed.", isOpen(dialog(0)));
+	}
+
+	/** Dismissing a dialog opened without an action of its own cancels it. */
+	public void testTheDismissCancelsByDefault() {
+		open("a");
+
+		dialog(0).executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
+
+		assertEquals(List.of("a:cancelled"), _closed);
+		assertEquals(0, openDialogs());
+	}
+
+	/**
+	 * A dismiss refused because of unsaved changes leaves the dialog displayed and asks the user
+	 * about the changes, on top of the dialog.
+	 */
+	public void testAVetoedDismissKeepsTheDialogOpen() {
+		open("a", () -> {
+			throw new ChannelVetoException(List.of(new UnsavedInput()),
+				() -> _manager.closeTopDialog(DialogResult.cancelled()));
+		});
+		ReactDialogControl dialog = dialog(0);
+
+		dialog.executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
+
+		assertEquals(List.of(), _closed);
+		assertEquals("The user is asked about the unsaved changes.", 2, openDialogs());
+		assertSame(dialog, dialog(0));
+		assertTrue("The dismissed dialog stays displayed.", isOpen(dialog));
+	}
+
 	private DialogHandle open(String name) {
 		ReactWindowControl window = new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
 			// The window's own close button is not exercised here.
 		});
 		return _manager.openDialog(true, window,
 			result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled")));
+	}
+
+	private DialogHandle open(String name, Runnable dismiss) {
+		ReactWindowControl window = new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
+			// The window's own close button is not exercised here.
+		});
+		return _manager.openDialog(true, window,
+			result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled")), dismiss);
+	}
+
+	/**
+	 * The overlay of the dialog at the given position of the stack, bottom-most first.
+	 */
+	private ReactDialogControl dialog(int index) {
+		List<ReactControl> dialogs = _manager.displayedChildren();
+		return (ReactDialogControl) dialogs.get(index);
+	}
+
+	private static boolean isOpen(ReactDialogControl dialog) {
+		Map<?, ?> state;
+		try {
+			state = (Map<?, ?>) JSON.fromString(dialog.stateAsJSON());
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("The state sent to the client is not JSON.", ex);
+		}
+		return Boolean.TRUE.equals(state.get(DialogState.OPEN__PROP));
 	}
 
 	/**
@@ -166,6 +251,48 @@ public class TestReactDialogManagerControl extends TestCase {
 
 	private static ReactContext context() {
 		return new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+	}
+
+	/**
+	 * Input a dialog holds unsaved.
+	 */
+	private static class UnsavedInput implements StateHandler {
+
+		@Override
+		public boolean isDirty() {
+			return true;
+		}
+
+		@Override
+		public boolean hasErrors() {
+			return false;
+		}
+
+		@Override
+		public void executeSave() {
+			// Nothing is stored.
+		}
+
+		@Override
+		public void executeDiscard() {
+			// Nothing is held.
+		}
+
+		@Override
+		public String getDescription() {
+			return "input";
+		}
+	}
+
+	/**
+	 * Test suite requiring the {@link TypeIndex} module, the resources the question about unsaved
+	 * changes is labelled from, and the {@link ThemeFactory} its buttons take their icons from.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestReactDialogManagerControl.class, TypeIndex.Module.INSTANCE,
+				ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE));
 	}
 
 }

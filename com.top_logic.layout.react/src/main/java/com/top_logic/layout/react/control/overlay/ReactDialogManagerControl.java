@@ -51,11 +51,10 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 
 	@Override
 	public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-			DialogResultHandler<Void> handler) {
+			DialogResultHandler<Void> handler, Runnable dismiss) {
 		ReactContext ctx = getReactContext();
 
-		ReactDialogControl dialog = new ReactDialogControl(ctx, closeOnBackdrop,
-			() -> closeTopDialog(DialogResult.cancelled()));
+		ReactDialogControl dialog = new ReactDialogControl(ctx, closeOnBackdrop, dismiss);
 		dialog.setChild(child);
 		dialog.open();
 

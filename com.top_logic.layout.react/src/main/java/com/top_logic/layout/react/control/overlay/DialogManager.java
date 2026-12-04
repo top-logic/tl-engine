@@ -21,7 +21,12 @@ import com.top_logic.layout.react.control.ReactControl;
 public interface DialogManager {
 
 	/**
-	 * Opens a new dialog with the given child content.
+	 * Opens a new dialog with the given child content, cancelling it when the user dismisses it.
+	 *
+	 * <p>
+	 * Dismissing the dialog - a click on the backdrop, Escape outside its content - closes the
+	 * topmost dialog with {@link DialogResult#cancelled()}.
+	 * </p>
 	 *
 	 * @param closeOnBackdrop
 	 *        Whether clicking the backdrop dismisses the dialog.
@@ -30,8 +35,31 @@ public interface DialogManager {
 	 * @param handler
 	 *        Called when the dialog is closed with a result.
 	 * @return A handle that can be used to close this specific dialog.
+	 *
+	 * @see #openDialog(boolean, ReactControl, DialogResultHandler, Runnable)
 	 */
-	DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler);
+	default DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler) {
+		return openDialog(closeOnBackdrop, child, handler, () -> closeTopDialog(DialogResult.cancelled()));
+	}
+
+	/**
+	 * Opens a new dialog with the given child content.
+	 *
+	 * @param closeOnBackdrop
+	 *        Whether clicking the backdrop dismisses the dialog.
+	 * @param child
+	 *        The content control to display inside the dialog overlay.
+	 * @param handler
+	 *        Called when the dialog is closed with a result.
+	 * @param dismiss
+	 *        Run when the user dismisses the dialog - a click on the backdrop, Escape outside its
+	 *        content. Decides what dismissing means for the content and closes the dialog, if it is
+	 *        to be closed. A {@link com.top_logic.layout.react.dirty.ChannelVetoException} it
+	 *        throws leaves the dialog open and asks the user about the unsaved changes it names.
+	 * @return A handle that can be used to close this specific dialog.
+	 */
+	DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler,
+			Runnable dismiss);
 
 	/**
 	 * Closes the topmost dialog with the given result.

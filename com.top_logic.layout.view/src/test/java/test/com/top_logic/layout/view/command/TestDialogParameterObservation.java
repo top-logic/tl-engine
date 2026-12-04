@@ -171,7 +171,7 @@ public class TestDialogParameterObservation extends TestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler) {
+				DialogResultHandler<Void> handler, Runnable dismiss) {
 			assertNull("One dialog at a time.", _open);
 			_open = child;
 			return null;

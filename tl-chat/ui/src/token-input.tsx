@@ -61,6 +61,7 @@ export const TokenInput = React.forwardRef(function TokenInput(
     ariaLabel,
     className,
     disabled,
+    combobox,
   }: {
     value: string
     onChange: (next: string) => void
@@ -73,6 +74,11 @@ export const TokenInput = React.forwardRef(function TokenInput(
     ariaLabel: string
     className?: string
     disabled?: boolean
+    /**
+     * Makes the editor a combobox controlling a list of suggestions at it (the "@" list): whether the list is open,
+     * its ID, and the ID of its active entry. The focus stays in the editor, which names the entry the arrows moved to.
+     */
+    combobox?: { expanded: boolean; controls?: string; activeDescendant?: string }
   },
   ref: React.Ref<TokenInputHandle>,
 ) {
@@ -287,8 +293,12 @@ export const TokenInput = React.forwardRef(function TokenInput(
       className={`token-input${empty ? ' is-empty' : ''}${className ? ` ${className}` : ''}`}
       contentEditable={!disabled}
       suppressContentEditableWarning
-      role="textbox"
-      aria-multiline="true"
+      role={combobox ? 'combobox' : 'textbox'}
+      aria-multiline={combobox ? undefined : 'true'}
+      aria-autocomplete={combobox ? 'list' : undefined}
+      aria-expanded={combobox ? combobox.expanded : undefined}
+      aria-controls={combobox?.controls}
+      aria-activedescendant={combobox?.activeDescendant}
       aria-label={ariaLabel}
       data-placeholder={placeholder}
       spellCheck

@@ -234,6 +234,25 @@ public class ClientResources extends ConfiguredManagedClass<ClientResources.Conf
 		return provider().getImports(contextPath);
 	}
 
+	/**
+	 * The URL of a resource the page loads besides the registered ones, versioned as they are.
+	 *
+	 * <p>
+	 * The URL carries the content version of the resource (see {@link DefaultResourceResolver}), so
+	 * a browser that caches it loads the resource anew when its content changed, e.g. after a
+	 * deployment.
+	 * </p>
+	 *
+	 * @param contextPath
+	 *        The web application context path.
+	 * @param resource
+	 *        The context-relative path of the resource.
+	 * @return The URL of the resource.
+	 */
+	public String getURL(String contextPath, String resource) {
+		return contextPath + _resolver.resolvePath(resource);
+	}
+
 	private ClientResourceProvider provider() {
 		return new UnbundledResourceProvider(_ordered, _resolver);
 	}

@@ -7,11 +7,12 @@
 /*
  * Boots the React view layer inside a classic LayoutServlet page, for ReactViewComponent.
  *
- * Temporary workaround for the classic-UI bridge (E1, E3 in tl-chat-classic/CLAUDE.md): the engine
- * offers no way to load the React client resources into a classic page, and its React stylesheets
- * and the classic theme have no style boundary between them. Remove this file when the engine
- * loads React resources into classic pages itself and scopes both stylesheets, or when the classic
- * UI is gone.
+ * Temporary workaround for the classic-UI bridge (E1, E3, E6 in tl-chat-classic/CLAUDE.md): the
+ * engine offers no way to load the React client resources into a classic page, its React
+ * stylesheets and the classic theme have no style boundary between them, and the classic key
+ * handling takes the keys of the React controls. Remove this file when the engine loads React
+ * resources into classic pages itself, scopes both stylesheets and separates the key handling, or
+ * when the classic UI is gone.
  *
  * What it does, once per page:
  *
@@ -34,8 +35,11 @@
  * 3. Adds one unlayered reset that reverts, inside the scope, every declaration of the unlayered
  *    (classic) stylesheets back to the React layer - so "button:focus" and similar rules of the
  *    classic theme no longer recolour React controls.
- * 4. Marks the elements React portals into <body> (tooltips, popups) as scope roots, since they
- *    are rendered outside the host.
+ * 4. Routes the keys of the React elements to the bridge's keyboard dispatcher, past the classic
+ *    page's key handler (routeReactKeys).
+ * 5. Marks the elements React portals into <body> (tooltips, popups) as scope roots, since they
+ *    are rendered outside the host. A rule of the React layer also matches with its first compound
+ *    on such a root (portalRootItem): the root is the popup's own surface (".tl-menu", ".tl-popover").
  */
 (function() {
 	if (window.TLReactHost) {
@@ -50,11 +54,13 @@
 	var THEME_ATTRIBUTES = ['data-theme', 'data-tl-mode', 'data-tl-density'];
 
 	/**
-	 * Cuts the inheritance from the classic page at the scope roots. First in the layer and of zero
-	 * specificity, so every React rule overrides it.
+	 * Cuts the inheritance from the classic page at the scope roots. In a layer of its own, nested in
+	 * the React layer before every other one: a declaration that stands in the React layer directly
+	 * would outrank every layer nested in it ("tl", "mui"), where the engine's stylesheets are - the
+	 * surface of a popup (".tl-popover" on its portal root) kept no background, shadow or width.
 	 */
-	var BASE_CSS =
-		':where(.' + HOST + ', .' + PORTAL + ') { all: initial; display: block; font-size: medium; }';
+	var BASE_CSS = '@layer tl-react { @layer host-base { :where(.' + HOST + ', .' + PORTAL + ')'
+		+ ' { all: initial; display: block; font-size: medium; } } }';
 
 	/**
 	 * Gives every element in the scope the value of the React layer for every property, whatever an
@@ -106,6 +112,67 @@
 	}
 
 	/**
+	 * The variant of a selector item whose first compound selector is a portal root.
+	 *
+	 * Inside @scope a selector that names no :scope matches below the scope root only, every compound
+	 * of it. A popup React portals into <body> is a scope root of its own (markPortal), so without this
+	 * variant ".tl-menu" or ".tl-menu > li" would never apply where the popup's own surface is the
+	 * ".tl-menu": the menu would draw its rows but no surface. The variant marks the first compound
+	 * as the root (":where(:scope.tlReactPortal):is(...)"), keeping the specificity of the item; the
+	 * rest stays below the root. A pseudo-element ending an item of one compound stands after the
+	 * ":is()", which takes none. Host roots get no variant: a host is an element of the classic page,
+	 * not one the React rules describe.
+	 *
+	 * Returns null for an item that names the scope root already or is relative to a parent rule ("&").
+	 */
+	function portalRootItem(item) {
+		if (item.indexOf(':scope') >= 0 || item.indexOf('&') >= 0) {
+			return null;
+		}
+		var end = firstCompoundEnd(item);
+		var first = item.substring(0, end);
+		var rest = item.substring(end);
+		var pseudo = pseudoElementStart(first);
+		if (pseudo >= 0) {
+			rest = first.substring(pseudo) + rest;
+			first = first.substring(0, pseudo);
+		}
+		return ':where(:scope.' + PORTAL + ')' + (first === '' ? '' : ':is(' + first + ')') + rest;
+	}
+
+	/** The end of the first compound selector of an item: its first combinator outside () and []. */
+	function firstCompoundEnd(item) {
+		var depth = 0;
+		for (var i = 0; i < item.length; i++) {
+			var c = item.charAt(i);
+			if (c === '(' || c === '[') {
+				depth++;
+			} else if (c === ')' || c === ']') {
+				depth--;
+			} else if (depth === 0 && (c === ' ' || c === '>' || c === '+' || c === '~')) {
+				return i;
+			}
+		}
+		return item.length;
+	}
+
+	/** The position of the "::" of the pseudo-element at the end of a selector item, -1 for none. */
+	function pseudoElementStart(item) {
+		var depth = 0;
+		for (var i = 0; i < item.length - 1; i++) {
+			var c = item.charAt(i);
+			if (c === '(' || c === '[') {
+				depth++;
+			} else if (c === ')' || c === ']') {
+				depth--;
+			} else if (depth === 0 && c === ':' && item.charAt(i + 1) === ':') {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/**
 	 * The selector a document-level React rule has in the scope.
 	 *
 	 * "html" and "body" become the host as scope root, ":scope.tlReactHost": a selector naming the
@@ -117,15 +184,28 @@
 		var scoped = selector
 			.replace(/:root\b/g, ':scope')
 			.replace(/(^|[\s,>+~(])(html|body)(?=$|[\s,.:#\[>+~)])/g, '$1:scope.' + HOST);
-		var items = selectorItems(scoped);
-		if (!items.some(function(item) { return THEME_SELECTOR.test(item); })) {
-			return scoped;
-		}
-		return items.map(function(item) {
-			return THEME_SELECTOR.test(item) ? ':scope' + item + ', ' + item : item;
-		}).join(', ');
+		var result = [];
+		selectorItems(scoped).forEach(function(item) {
+			if (THEME_SELECTOR.test(item)) {
+				// The theme attributes stand on the scope roots, the host and every portal root.
+				result.push(':scope' + item);
+				result.push(item);
+				return;
+			}
+			result.push(item);
+			var rootItem = portalRootItem(item);
+			if (rootItem) {
+				result.push(rootItem);
+			}
+		});
+		return result.join(', ');
 	}
 
+	/**
+	 * Rewrites the selectors of the style rules in the given list and in the group rules (@media,
+	 * @supports, @layer) in it. A rule nested in a style rule is relative to its parent ("&") and
+	 * keeps its selector.
+	 */
 	function rewriteSelectors(rules) {
 		for (var i = 0; i < rules.length; i++) {
 			var rule = rules[i];
@@ -134,8 +214,7 @@
 				if (scoped !== rule.selectorText) {
 					rule.selectorText = scoped;
 				}
-			}
-			if (rule.cssRules) {
+			} else if (rule.cssRules) {
 				rewriteSelectors(rule.cssRules);
 			}
 		}
@@ -215,9 +294,24 @@
 
 	/**
 	 * Marks the elements React adds directly to <body> - portals and the tooltip host - as scope
-	 * roots. Runs before the first paint after the insertion.
+	 * roots.
+	 *
+	 * An element is marked as it is inserted: React inserts a portal with appendChild or insertBefore
+	 * of its container, and its layout effects measure the element right after, before any observer
+	 * runs (the menu takes its measured width as its least width - unscoped, that was the full width
+	 * of the page). The observer marks what is added in another way, before the next paint.
 	 */
 	function observePortals() {
+		var body = document.body;
+		['appendChild', 'insertBefore'].forEach(function(name) {
+			var insert = body[name];
+			body[name] = function(node) {
+				if (node && node.nodeType === 1 && !node.classList.contains(PORTAL) && isReactElement(node)) {
+					markPortal(node);
+				}
+				return insert.apply(this, arguments);
+			};
+		});
 		new MutationObserver(function(mutations) {
 			mutations.forEach(function(mutation) {
 				mutation.addedNodes.forEach(function(node) {
@@ -227,6 +321,38 @@
 				});
 			});
 		}).observe(document.body, { childList: true });
+	}
+
+	/**
+	 * Whether an event comes from a host or a portal root. Read from the path the event took when it
+	 * was dispatched, not from its target: React's own handler may have removed the target already (a
+	 * menu that goes back to its first level renders the rows of that level in place of the page).
+	 */
+	function fromReact(event) {
+		return event.composedPath().some(function(node) {
+			return node.nodeType === 1 && (node.classList.contains(HOST) || node.classList.contains(PORTAL));
+		});
+	}
+
+	/**
+	 * Gives the keys of the React elements to the React key handling instead of the classic one.
+	 *
+	 * The classic page handles keys on the document (BAL.installKeyBindingHandler): Escape and Enter
+	 * go to the window control on the server, and the handler cancels them and stops their
+	 * propagation. The keyboard dispatcher of the React bridge listens on the document as well, after
+	 * it, and stands down for a cancelled key - so Escape never closed a React menu or popover. This
+	 * listener on <html> runs after React's own handlers (on the root containers: the host, <body>
+	 * for a portal) and before both: a key from a host or a portal root goes to the dispatcher, as on
+	 * a React page, and never to the classic handler.
+	 */
+	function routeReactKeys() {
+		document.documentElement.addEventListener('keydown', function(event) {
+			if (!fromReact(event)) {
+				return;
+			}
+			event.stopPropagation();
+			window.TLReact.dispatchKeydown(event);
+		});
 	}
 
 	/**
@@ -259,7 +385,7 @@
 		});
 		return Promise.all(loads).then(function(sheets) {
 			document.adoptedStyleSheets = document.adoptedStyleSheets
-				.concat([plainSheet('@layer tl-react { ' + BASE_CSS + ' }')])
+				.concat([plainSheet(BASE_CSS)])
 				.concat(sheets)
 				.concat([plainSheet(RESET_CSS)]);
 		});
@@ -421,6 +547,7 @@
 			Promise.all([loadStyles(styles), loadScripts(scripts)])
 				.then(function() {
 					_state = 'booted';
+					routeReactKeys();
 					window.TLReact.discoverAndMount();
 				})
 				.catch(function(error) {

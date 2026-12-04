@@ -10,6 +10,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -215,25 +216,28 @@ public class TestModelRefResolution extends TestCase {
 	private static LLMProviderConfig.Config anthropic(String name, String baseUrl, String models)
 			throws ConfigurationException {
 		return provider(AnthropicProviderConfig.Config.class, AnthropicProviderConfig.class, name,
-			(baseUrl == null ? "" : " base-url='" + baseUrl + "'") + " api-key='unencrypted:key'", models);
+			(baseUrl == null ? "" : " base-url='" + baseUrl + "'"),
+			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key"), models);
 	}
 
 	private static LLMProviderConfig.Config vertex(String name, String models) throws ConfigurationException {
 		return provider(VertexProviderConfig.Config.class, VertexProviderConfig.class, name,
-			" project='my-project' location='eu' api-key='unencrypted:key'", models);
+			" project='my-project' location='eu'",
+			FixedSecretSource.element(VertexProviderConfig.Config.API_KEY, "key"), models);
 	}
 
 	private static LLMProviderConfig.Config gateway(String name, String models) throws ConfigurationException {
 		return provider(OpenAICompatibleProviderConfig.Config.class, OpenAICompatibleProviderConfig.class, name,
-			" base-url='https://gateway.example.com/v1' api-key='unencrypted:key'", models);
+			" base-url='https://gateway.example.com/v1'",
+			FixedSecretSource.element(OpenAICompatibleProviderConfig.Config.API_KEY, "key"), models);
 	}
 
 	private static LLMProviderConfig.Config provider(Class<?> configInterface, Class<?> implementation, String name,
-			String attributes, String models) throws ConfigurationException {
+			String attributes, String content, String models) throws ConfigurationException {
 		String xml = "<provider xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + configInterface.getName() + "'"
 			+ " class='" + implementation.getName() + "' name='" + name + "'"
-			+ attributes + " models='" + models + "'/>";
+			+ attributes + " models='" + models + "'>" + content + "</provider>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}
 }

@@ -55,6 +55,7 @@ import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.model.TracedComputationObserver;
 import com.top_logic.layout.view.security.AccessChecks;
 import com.top_logic.layout.view.security.SecuredObject;
 import com.top_logic.layout.view.security.UnitAccess;
@@ -170,6 +171,12 @@ public class ChatConversationControl extends ChatControl {
 
 	/** The {@link ChatConversationElement.Config#getWritable()} function, <code>null</code> for none. */
 	private final ChatConversationElement.Config.Writable _writable;
+
+	/**
+	 * Decides {@link #STATE_READ_ONLY} for the session shown, and decides it again when a commit
+	 * changes a value the decision read.
+	 */
+	private final TracedComputationObserver<Boolean> _readOnly;
 
 	/**
 	 * Creates the subject of a conversation with its first message, see
@@ -399,8 +406,9 @@ public class ChatConversationControl extends ChatControl {
 		ViewChannel input =
 			inputRef == null ? new DefaultViewChannel(INTERNAL_INPUT) : context.resolveChannel(inputRef);
 		_writable = functions.writable();
+		_readOnly = TracedComputationObserver.bind(this, context, () -> isReadOnly(null), this::writeReadOnly);
 		_selection = new SessionSelection(input, this::putState, ChatConversationControl::currentPerson,
-			this::writeReadOnly);
+			this::observeReadOnly);
 		ViewChannel.ChannelListener listener = _selection.listener();
 		input.addListener(listener);
 		addCleanupAction(() -> input.removeListener(listener));
@@ -548,7 +556,7 @@ public class ChatConversationControl extends ChatControl {
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
 		_sessions.write();
-		writeReadOnly(_selection.selected());
+		observeReadOnly(_selection.selected());
 		Person person = signedInPerson();
 		putState(STATE_CAPABILITIES, person == null ? ChatCapabilitiesResponse.create()
 			: ChatCapabilities.build(person, binding().tracker().getPromptImproverAgentName()));
@@ -613,13 +621,31 @@ public class ChatConversationControl extends ChatControl {
 	}
 
 	/**
-	 * Writes {@link #STATE_READ_ONLY} for the given session, the one the conversation shows.
+	 * Decides {@link #STATE_READ_ONLY} for the given session, the one the conversation shows, and
+	 * follows the values the decision reads from now on.
 	 *
 	 * @param session
 	 *        The session shown, <code>null</code> for a new conversation.
 	 */
-	private void writeReadOnly(TLObject session) {
-		putState(STATE_READ_ONLY, Boolean.valueOf(session != null && !mayWrite(currentPerson(), session)));
+	private void observeReadOnly(TLObject session) {
+		_readOnly.setComputation(() -> isReadOnly(session));
+	}
+
+	/**
+	 * Whether the acting account may not change the given session in this conversation.
+	 *
+	 * @param session
+	 *        The session shown, <code>null</code> for a new conversation, which is never read-only.
+	 */
+	private Boolean isReadOnly(TLObject session) {
+		return Boolean.valueOf(session != null && !mayWrite(currentPerson(), session));
+	}
+
+	/**
+	 * Writes the decided {@link #STATE_READ_ONLY}.
+	 */
+	private void writeReadOnly(Boolean readOnly) {
+		putState(STATE_READ_ONLY, readOnly);
 	}
 
 	@Override

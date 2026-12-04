@@ -29,6 +29,7 @@ import test.com.top_logic.basic.credential.FixedSecretSource;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationOverlay;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -271,8 +272,8 @@ public class TestModelCatalogLoad extends TestCase {
 		ApplicationConfig.Config application = TypedConfiguration.newConfigItem(ApplicationConfig.Config.class);
 		application.getServices().put(LLMProviderService.class,
 			InAppServiceConfigStore.newServiceEntry(LLMProviderService.class, _service.getConfig()));
-		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, application,
-			InAppServiceConfigStore.overrideTypes(false));
+		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG,
+			ConfigurationOverlay.create(TypedConfiguration.newConfigItem(ApplicationConfig.Config.class), application));
 
 		assertTrue(written, written.contains(LLMProviderService.class.getName()));
 		assertFalse(written, written.contains("<model "));

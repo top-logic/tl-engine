@@ -245,7 +245,7 @@ The same holds for DeepL:
 
 `tl-ai-demo` no longer defines `%BRAVE_API_KEY%`; a configuration copied from its `research.config.xml` uses `<api-key name="tl_brave_api_key"/>`.
 
-An `autoconf` file the Service Editor wrote from such a configuration holds the resolved key as attribute value, which stops the start (see [a secret given as value](#a-secret-given-as-value-of-a-secret-property)); replace it by the element naming the secret.
+An `autoconf` file the Service Editor wrote from such a configuration holds the resolved key as attribute value, which stops the start (see [a secret given as value](#a-secret-given-as-value-of-a-secret-property)). Replace it by the element naming the secret, or remove the property from the file when the configuration files name the same secret.
 
 ## A key given as element content
 

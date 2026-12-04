@@ -80,7 +80,7 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Albert's {@code TL_deepResearch} skill with the shipped {@code TL_ResearchWorker}, run end to end
+ * Albert's {@code tl-deep-research} skill with the shipped {@code TL_ResearchWorker}, run end to end
  * on a scripted model and the {@link FixtureWeb} (#723).
  *
  * <p>
@@ -289,7 +289,7 @@ public class TestDeepResearchSkill extends BasicTestCase {
 		switch (turn) {
 			case 0:
 				return Reply.of(new TextContent("I will research this."),
-					call("loadSkill", "{\"skillId\": \"TL_deepResearch\"}"));
+					call("loadSkill", "{\"skillId\": \"tl-deep-research\"}"));
 			case 1: {
 				List<ContentPart> parts = new ArrayList<>();
 				parts.add(new TextContent("Effort: standard. Plan:\n1. Germany\n2. Austria\n3. Denmark\n"

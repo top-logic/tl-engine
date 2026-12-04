@@ -61,7 +61,7 @@ public class TestStoredAgentAccess extends BasicTestCase {
 	private static final String CONFIGURED_AGENT = "TL_ModelExplorer";
 
 	/** A configured skill of this module. */
-	private static final String CONFIGURED_SKILL = "TL_taskManagement";
+	private static final String CONFIGURED_SKILL = "tl-task-management";
 
 	private static final String STORED_AGENT = "stored-access-agent";
 
@@ -70,7 +70,7 @@ public class TestStoredAgentAccess extends BasicTestCase {
 	/** The name of the configured agent in another case, which the reserved prefix does not catch. */
 	private static final String CONFIGURED_AGENT_OTHER_CASE = "tl_modelexplorer";
 
-	private static final String CONFIGURED_SKILL_OTHER_CASE = "tl_taskmanagement";
+	private static final String CONFIGURED_SKILL_OTHER_CASE = "TL-Task-Management";
 
 	private static final String NEW_AGENT = "stored-access-new-agent";
 

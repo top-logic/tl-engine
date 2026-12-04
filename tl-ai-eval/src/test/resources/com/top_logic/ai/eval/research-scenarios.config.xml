@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <!--
-	The research questions (#755): Albert with TL_deepResearch and its research workers, graded on the
+	The research questions (#755): Albert with tl-deep-research and its research workers, graded on the
 	answer they write. Real models and the real web only - behind -Dtl.ai.research.e2e=true, see
 	TestResearchEval and the module README.
 

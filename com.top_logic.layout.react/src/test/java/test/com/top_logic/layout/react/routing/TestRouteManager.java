@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
@@ -880,6 +881,197 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
+	 * Tests that a refused URL without an answer to carry the kept address reports that address as a
+	 * replacement of the refused one, and never the refused URL itself.
+	 */
+	public void testRefusedAdoptionReportsKeptUrl() {
+		RouteManager rm = new RouteManager();
+		MockParticipant sidebar = new MockParticipant(List.of(
+			RoutePattern.compile("/a", "a"),
+			RoutePattern.compile("/b", "b")));
+		ResettableParticipant detail = new ResettableParticipant(List.of(
+			RoutePattern.compile("/detail/:id", "id")));
+		rm.register(sidebar);
+		sidebar.simulateNavigation("a", Map.of());
+		rm.register(detail);
+		detail.simulateNavigation("id", Map.of("id", "x"));
+
+		List<String> urls = new ArrayList<>();
+		List<Boolean> replaceFlags = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> {
+			urls.add(url);
+			replaceFlags.add(replace);
+		});
+
+		// A page loaded for "b" into the existing display, which a form with unsaved input refuses.
+		rm.adoptUrl("b");
+		rm.refuseAdoption();
+
+		assertEquals("What the refusal keeps is what the display shows.", "a/detail/x", rm.currentUrl());
+		assertFalse("A URL that is not taken up resets nothing.", detail.wasReset());
+		assertEquals("The kept URL is reported, the refused one is not.", List.of("a/detail/x"), urls);
+		assertEquals("The kept URL replaces the refused one in the address bar.", List.of(Boolean.TRUE),
+			replaceFlags);
+		assertFalse(rm.isAdopting());
+	}
+
+	/**
+	 * Tests that a navigation after a refused URL that was reported by the {@link RouteManager} is a
+	 * history entry again.
+	 */
+	public void testNavigationAfterRefusalIsHistoryEntry() {
+		RouteManager rm = new RouteManager();
+		List<String> urls = new ArrayList<>();
+		List<Boolean> replaceFlags = new ArrayList<>();
+		MockParticipant sidebar = new MockParticipant(List.of(
+			RoutePattern.compile("/a", "a"),
+			RoutePattern.compile("/b", "b")));
+		rm.register(sidebar);
+		sidebar.simulateNavigation("a", Map.of());
+
+		rm.adoptUrl("b");
+		rm.refuseAdoption();
+
+		rm.setUrlChangeHandler((url, title, replace) -> {
+			urls.add(url);
+			replaceFlags.add(replace);
+		});
+		// The user now reaches the refused page from inside the display.
+		sidebar.simulateNavigation("b", Map.of());
+
+		assertEquals(List.of("b"), urls);
+		assertEquals(List.of(Boolean.FALSE), replaceFlags);
+	}
+
+	/**
+	 * Tests that a participant refusing the URL while it registers - a display re-attached for a page
+	 * loaded into it, holding unsaved input - does not throw from the registration, takes up nothing
+	 * more of the URL, and that {@link RouteManager#resolvePending()} reports the refusal.
+	 */
+	public void testVetoWhileRegisteringIsReportedByResolvePending() {
+		RouteManager rm = new RouteManager();
+		VetoingParticipant sidebar = new VetoingParticipant(List.of(
+			RoutePattern.compile("/a", "a"),
+			RoutePattern.compile("/b", "b")));
+		MockParticipant other = new MockParticipant(List.of(
+			RoutePattern.compile("/b", "b")));
+		rm.register(sidebar);
+		sidebar.simulateNavigation("a", Map.of());
+		rm.register(other);
+		// The page is unloaded, which detaches the display.
+		rm.unregister(sidebar);
+		rm.unregister(other);
+
+		List<String> urls = new ArrayList<>();
+		List<Boolean> replaceFlags = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> {
+			urls.add(url);
+			replaceFlags.add(replace);
+		});
+
+		// A page loaded for "b" re-attaches the display, whose sidebar holds unsaved input.
+		rm.adoptUrl("b");
+		sidebar._veto = true;
+		rm.register(sidebar);
+		rm.register(other);
+
+		assertNull("Nothing more of a refused URL is taken up.", other.lastActivation());
+		try {
+			rm.resolvePending();
+			fail("The refusal must be reported.");
+		} catch (ChannelVetoException ex) {
+			assertSame(sidebar._thrown, ex);
+		}
+
+		rm.refuseAdoption();
+		assertEquals("a", rm.currentUrl());
+		assertEquals(List.of("a"), urls);
+		assertEquals(List.of(Boolean.TRUE), replaceFlags);
+	}
+
+	/**
+	 * Tests that a participant failing to take up the URL while it registers does not throw from the
+	 * registration, and that {@link RouteManager#resolvePending()} reports the failure.
+	 */
+	public void testFailureWhileRegisteringIsReportedByResolvePending() {
+		RouteManager rm = new RouteManager();
+		VetoingParticipant sidebar = new VetoingParticipant(List.of(
+			RoutePattern.compile("/a", "a"),
+			RoutePattern.compile("/b", "b")));
+		rm.register(sidebar);
+		sidebar.simulateNavigation("a", Map.of());
+		rm.unregister(sidebar);
+
+		List<String> urls = new ArrayList<>();
+		List<Boolean> replaceFlags = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> {
+			urls.add(url);
+			replaceFlags.add(replace);
+		});
+
+		rm.adoptUrl("b");
+		sidebar._failure = new IllegalStateException("Cannot show b.");
+		rm.register(sidebar);
+
+		try {
+			rm.resolvePending();
+			fail("The failure must be reported.");
+		} catch (IllegalStateException ex) {
+			assertSame(sidebar._failure, ex);
+		}
+
+		rm.refuseAdoption();
+		assertEquals("a", rm.currentUrl());
+		assertEquals(List.of("a"), urls);
+		assertEquals(List.of(Boolean.TRUE), replaceFlags);
+	}
+
+	/**
+	 * Tests that a participant taking up the URL while it registers reports no refusal.
+	 */
+	public void testRegisteringWithoutVetoResolves() {
+		RouteManager rm = new RouteManager();
+		VetoingParticipant sidebar = new VetoingParticipant(List.of(
+			RoutePattern.compile("/a", "a"),
+			RoutePattern.compile("/b", "b")));
+		rm.register(sidebar);
+		sidebar.simulateNavigation("a", Map.of());
+		rm.unregister(sidebar);
+
+		List<String> urls = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> urls.add(url));
+
+		rm.adoptUrl("b");
+		rm.register(sidebar);
+		rm.resolvePending();
+		rm.finishAdoption();
+
+		assertEquals("b", rm.currentUrl());
+		assertEquals("The client shows the adopted URL already.", List.of(), urls);
+	}
+
+	/**
+	 * Tests that a participant refusing the URL while it registers from inside the activation of
+	 * another one passes the refusal on to the resolution, which throws it.
+	 */
+	public void testVetoWhileRegisteringFromActivationIsThrown() {
+		RouteManager rm = new RouteManager();
+		VetoingParticipant detail = new VetoingParticipant(List.of(
+			RoutePattern.compile("/detail", "detail")));
+		detail._veto = true;
+		MountingParticipant sidebar = new MountingParticipant(List.of(
+			RoutePattern.compile("/m", "m")), rm, detail);
+		rm.register(sidebar);
+
+		try {
+			rm.navigateToRoute("m/detail");
+			fail("The refusal must be reported.");
+		} catch (ChannelVetoException ex) {
+			assertSame(detail._thrown, ex);
+		}
+	}
+
+	/**
 	 * Tests that a participant an activation of the URL brought into the display keeps the segment it
 	 * establishes itself, even though the URL named none for it.
 	 */
@@ -1637,6 +1829,37 @@ public class TestRouteManager extends TestCase {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(new TestSuite(TestRouteManager.class),
 				ResourcesModule.Module.INSTANCE));
+	}
+
+	/**
+	 * A participant that takes up routes like a {@link MockParticipant}, refuses them while it holds
+	 * unsaved input, and fails to take them up while it is given a failure.
+	 */
+	static class VetoingParticipant extends MockParticipant {
+
+		boolean _veto;
+
+		ChannelVetoException _thrown;
+
+		RuntimeException _failure;
+
+		VetoingParticipant(List<RoutePattern> routes) {
+			super(routes);
+		}
+
+		@Override
+		public void activateRoute(RouteMatch match) {
+			if (_failure != null) {
+				throw _failure;
+			}
+			if (_veto) {
+				_thrown = new ChannelVetoException(List.of(), () -> {
+					// Nothing to retry in the test.
+				});
+				throw _thrown;
+			}
+			super.activateRoute(match);
+		}
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic and on vertex, a provider that accepts only some tool choices (tool-choice), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -28,25 +28,45 @@ A configuration that names the service `com.top_logic.ai.core.provider.LLMServic
 - `openai/` - OpenAI,
 - `mistral/` - Mistral,
 - `xai/` - xAI,
-- `bedrock/` - Amazon Bedrock (Converse API),
+- `bedrock/` - Amazon Bedrock (Converse API), see [Claude on Amazon Bedrock](#claude-on-amazon-bedrock),
 - `vertex/` - Google Vertex AI, for Claude (publisher `anthropic`), see [Claude on Google Vertex AI](#claude-on-google-vertex-ai),
 - `chatcompletions/` and `local/` - OpenAI-compatible chat-completions endpoints, for local models and custom providers with a configurable base URL.
 
 All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`). A provider's models are discovered from its endpoint (`ModelDiscoveryHelper`) or listed in its `models` attribute. The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices - from a bundled copy of models.dev, refreshed from the remote catalog (`catalog-url`) in the background only with `fetch-remote-catalog="true"`; `<model-overrides>` add what the catalog does not know. The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (bundled, remote, override) and the state of the remote load (disabled, loading, loaded, failed). Each provider authenticates its requests through one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`: the configured `<credentials>`, else its `api-key` (a `SecretSource`, usually the name of the secret) in the header of its API, else none. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
 
-The catalog looks a model up in the entries of its provider's `catalog-provider-id` under the model name, then under the name with the suffix `@default` - the form in which models.dev lists the models of some providers (`claude-sonnet-5-5@default` on `google-vertex`). An entry under the plain name takes precedence; either way the metadata is stored under the configured model name.
+The catalog looks a model up in the entries of its provider's `catalog-provider-id` under the model name, then under the name with the suffix `@default` - the form in which models.dev lists the models of some providers (`claude-sonnet-5-5@default` on `google-vertex`). An entry under the plain name takes precedence; either way the metadata is stored under the configured model name. A provider without a `catalog-provider-id` (or with an empty one) gets no catalog data.
 
 `ProviderException.Kind` classifies a failure (`ErrorClassifier`): `RATE_LIMITED`, `BILLING`, `OVERLOADED`, `CONTEXT_WINDOW_EXCEEDED`, `AUTHENTICATION` (credentials rejected), `NO_CREDENTIALS` (none available, the provider was not called), `INVALID_REQUEST`, `UNKNOWN`; the chat turns the kind into the message the user reads.
 
 ### The API family of a model
 
-Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `thinking_effort`, `top_k` and `cacheTtl` on `anthropic` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, `EffortLevels`, the provider-specific fields of the agent override).
+Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `bedrock` answers `anthropic` for a model ID containing `claude`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `thinking_effort`, `top_k` and `cacheTtl` on `anthropic`, `bedrock` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, `EffortLevels`, the provider-specific fields of the agent override).
 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 
 ### Restricted tool choice
 
 `LLMProviderConfig#getToolChoices(String)` says which tool choices a provider accepts, all of them by default. A request with another one is restricted before it is sent (`ToolChoice.restrict`): `none` becomes `auto` - the tools stay in the request and the model decides -, `required` fails with `INVALID_REQUEST` without a request. The final turn of a run, which asks for `none`, is therefore sent with `auto` to such a provider. The agent settings (`tool-choice` of an agent override) warn when an agent forces a tool call on a model whose provider does not accept that (`ModelToolChoiceConstraint`). `vertex` takes the accepted tool choices from its attribute `tool-choice`.
+
+### Claude on Amazon Bedrock
+
+`BedrockConverseProviderConfig` reaches the models of Amazon Bedrock through the Converse API (`{base-url}/model/{model}/converse-stream`), directly at `https://bedrock-runtime.{region}.amazonaws.com` or through a gateway. Bedrock has no endpoint that lists models, so the provider lists them in `models`, with their Bedrock model IDs, e.g. `eu.anthropic.claude-opus-5-5` (a cross-region inference profile):
+
+```xml
+<provider class="com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig"
+	name="bedrock"
+	base-url="https://bedrock-runtime.eu-central-1.amazonaws.com"
+	models="eu.anthropic.claude-opus-5-5,eu.anthropic.claude-sonnet-5-5"
+>
+	<api-key name="tl_bedrock_api_key"/>
+</provider>
+```
+
+A model whose ID contains `claude` is of the API family `anthropic` (`BedrockConverseProviderConfig#isClaude`) and is asked as the Anthropic API asks it (`BedrockConverseRequestBuilder`): the thinking configuration, the effort and `top_k` travel in `additionalModelRequestFields` in the Messages API's spelling (`thinking`, `output_config.effort`, `top_k`), decided by the same rules as on `anthropic` (`AnthropicRequestBuilder#thinkingParams`) - a Claude model that thinks unasked thinks on Bedrock too -, and `cacheTtl` becomes the `ttl` of every `cachePoint`. Another model gets none of these fields.
+
+Bedrock streams Claude's thinking as `reasoningContent` deltas (text and signature); the response carries it as a thinking block, which is sent back in the next request as a `reasoningContent` block (`reasoningText` with text and signature) in front of the text and tool calls of its message. A `redactedContent` is not kept, like a `redacted_thinking` block of the Anthropic API.
+
+The default `catalog-provider-id` is `amazon-bedrock`, under which models.dev lists the Bedrock model IDs, so `eu.anthropic.claude-opus-5-5` gets its catalog data without further configuration. A gateway that exposes other model names sets the ID whose entries list them, or `catalog-provider-id=""` and describes its models in `<model-overrides>`.
 
 ### Claude on Google Vertex AI
 

@@ -25,6 +25,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -40,8 +41,8 @@ import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 
 /**
@@ -195,9 +196,7 @@ public class TestSearchEngineCredentials extends TestCase {
 				xmlns:config="http://www.top-logic.com/ns/config/6.0"
 			>
 				<services>
-					<config service-class="com.top_logic.ai.core.tools.web.WebToolsService"
-						config:override="true"
-					>
+					<config service-class="com.top_logic.ai.core.tools.web.WebToolsService">
 						<instance class="com.top_logic.ai.core.tools.web.WebToolsService">
 							<search-engine class="com.top_logic.ai.core.tools.web.BraveSearchEngine">
 								<api-key class="com.top_logic.basic.credential.EnvironmentSecretSource"
@@ -212,19 +211,15 @@ public class TestSearchEngineCredentials extends TestCase {
 		try {
 			FileUtilities.writeStringToFile(stored, file, StringServices.UTF8);
 			ApplicationConfig.Config config = InAppServiceConfigStore.read(file);
-			String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, config,
-				InAppServiceConfigStore.OVERRIDE_SERVICE);
+			String written = storeEffective(file, WebToolsService.class);
 
 			assertTrue(written, written.contains("name=\"" + VARIABLE + "\""));
 			assertFalse(written, written.contains(API_KEY));
-
-			FileUtilities.writeStringToFile(written, file, StringServices.UTF8);
-			String rewritten = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG,
-				InAppServiceConfigStore.read(file), InAppServiceConfigStore.OVERRIDE_SERVICE);
+			String rewritten = storeEffective(file, WebToolsService.class);
 			assertEquals(written, rewritten);
 
-			WebToolsService.Config<?> service = (WebToolsService.Config<?>) InAppServiceConfigStore.read(file)
-				.getServices().get(WebToolsService.class).getInstance();
+			WebToolsService.Config<?> service = (WebToolsService.Config<?>) InAppServiceConfigStore
+				.readOnto(InAppServiceConfigStore.readBase(file), file).getServices().get(WebToolsService.class).getInstance();
 			EnvironmentSecretSource.Config apiKey = (EnvironmentSecretSource.Config)
 				((BraveSearchEngine.Config) service.getSearchEngine()).getApiKey();
 			assertEquals(VARIABLE, apiKey.getName());
@@ -325,6 +320,19 @@ public class TestSearchEngineCredentials extends TestCase {
 			_invalidations++;
 		}
 
+	}
+
+
+	/**
+	 * Stores the configuration of the given service in effect with the given stored file, in the
+	 * same way as the service editor does, and answers the written file.
+	 */
+	private static String storeEffective(File file, Class<? extends ManagedClass> service)
+			throws IOException, ConfigurationException {
+		ApplicationConfig.Config effective =
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file);
+		InAppServiceConfigStore.store(file, service, effective.getServices().get(service).getInstance());
+		return FileUtilities.readFileToString(file);
 	}
 
 }

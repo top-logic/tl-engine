@@ -55,7 +55,7 @@ The engine defines no alias holding a secret; its configurations reference every
 
 ## The Service Editor
 
-The Service Editor stores a service configuration in a file of the application's `autoconf` folder. A secret property is written as element with the name, variable, path or vault secret of its source - the secret is never part of the file, so a stored configuration obeys the [rule above](#no-secret-in-the-configuration) like a hand-written one.
+The Service Editor stores the changes of a service configuration against the configuration files in a file of the application's `autoconf` folder; a property it does not change keeps following the configuration files. A secret property is written as element with the name, variable, path or vault secret of its source - the secret is never part of the file, so a stored configuration obeys the [rule above](#no-secret-in-the-configuration) like a hand-written one.
 
 The editor preselects the named secret for a new mandatory secret and shows its name, not its value. A token the application itself defines (an API key of a client) is generated in the editor and written to the writable secret store of the installation under the configured name, see [generated tokens](doc:credentials/secret-sources#generated-tokens).
 
@@ -64,7 +64,7 @@ The editor preselects the named secret for a new mandatory secret and shows its 
 An alias defined as `<entry name="%MY_KEY%" value="${env:my_key}"/>` and used as `api-key="%MY_KEY%"` would read the same variable as `<api-key name="my_key"/>` with the default environment store. It is an attribute value of a secret property and therefore rejected (see [above](#no-secret-in-the-configuration)), for good reason:
 
 - The alias is resolved once, when the configuration is loaded at startup. The secret would become part of the effective configuration, and a rotated key would need a restart.
-- When the service is saved in the Service Editor, the effective configuration is written: the resolved key would end up in the `autoconf` file, which is often part of a deployment or of the source tree.
+- When the secret property is changed in the Service Editor, its effective value is written: the resolved key would end up in the `autoconf` file, which is often part of a deployment or of the source tree.
 
 Aliases remain the right tool for non-secret values around a secret - the path of a secret file (`path="%SECRETS_DIR%/my-key"`), a token URL, a tenant id.
 

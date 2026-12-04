@@ -363,7 +363,7 @@ Ein Auftrag ist 'offen', bis er abgerechnet ist.]]></de>
 </application>
 ```
 
-The name `application-context` marks the entry that the skill `TL_init` reads and writes. See [prompt contributors](doc:ai/environment#prompt-contributors).
+The name `application-context` marks the entry that the skill `tl-init` reads and writes. See [prompt contributors](doc:ai/environment#prompt-contributors).
 
 ## 7. Check the result
 

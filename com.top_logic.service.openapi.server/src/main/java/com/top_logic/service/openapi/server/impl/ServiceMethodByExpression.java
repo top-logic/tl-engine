@@ -72,6 +72,18 @@ public class ServiceMethodByExpression implements ServiceMethod {
 		_operation = operation;
 	}
 
+	/**
+	 * The script executed upon request.
+	 *
+	 * <p>
+	 * Exposed for direct unit testing; not intended to be called by application code.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public final QueryExecutor getOperation() {
+		return _operation;
+	}
+
 	@Override
 	public void handleRequest(Person account, Map<String, Object> arguments, HttpServletResponse resp)
 			throws IOException, ComputationFailure {

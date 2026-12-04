@@ -68,6 +68,7 @@ Einträge, Kopfzeilen und Trenner werden übersprungen.
 | Wahlzeile, Wert | `--tl-text-secondary`; Wert und Chevron schrumpfen nicht, die Beschriftung gibt nach |
 | Chevron (Wahlzeile, Rückweg) | `--tl-icon-secondary` |
 | Seite, Einblenden | Keyframes aus `slide` (`tl-slide-in-forward`, `tl-slide-in-backward`), `--tl-duration-slow`, `--tl-easing-entrance` |
+| Beschreibung | `--tl-text-secondary`, deaktiviert `--tl-text-disabled`; `--tl-space-2xs` über und unter Beschriftung und Beschreibung |
 | Kopfzeile | `--tl-text-secondary`, Abstände `--tl-space-2xs` und `--tl-space-control-x` |
 | Trenner | `--tl-space-2xs` darüber und darunter; die Linie trägt `tl-divider` |
 
@@ -94,6 +95,8 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `disabled` | am Eintrag, der nicht gewählt werden kann |
 | `tl-menu__icon` | am Icon des Eintrags, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-menu__label` | am Text des Eintrags; er schneidet mit Ellipse ab |
+| `tl-menu__text` | an einem Eintrag mit Beschreibung: ein `<span>` um `tl-menu__label` und `tl-menu__description`, die untereinander stehen |
+| `tl-menu__description` | an der zweiten Zeile eines Eintrags unter der Beschriftung (z. B. die technische ID einer Wahl), mit `tl-type-label`; sie schneidet mit Ellipse ab |
 | `tl-menu__header` | an einer Kopfzeile, `role="presentation"`, mit `tl-type-label` |
 | `tl-divider` | am Trenner zwischen Gruppen (`<hr>`) |
 | `tl-menu-region` | am Auslöser, immer mit `data-tl-trigger` |

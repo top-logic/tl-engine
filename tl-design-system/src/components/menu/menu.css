@@ -123,6 +123,28 @@
   white-space: nowrap;
 }
 
+/* Ein Eintrag mit Beschreibung (z. B. der technischen ID einer Wahl): Beschriftung und Beschreibung untereinander in
+   tl-menu__text, jede auf einer Zeile mit Ellipse. Die Zeile wächst über --tl-size-row hinaus und hält oben und unten
+   den Abstand einer Kopfzeile. Die Beschreibung ist leise. */
+.tl-menu__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: var(--tl-space-2xs);
+}
+
+.tl-menu__description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tl-text-secondary);
+}
+
+.tl-menu__item:disabled .tl-menu__description {
+  color: var(--tl-text-disabled);
+}
+
 .tl-menu__header {
   padding: var(--tl-space-2xs) var(--tl-space-control-x);
   color: var(--tl-text-secondary);

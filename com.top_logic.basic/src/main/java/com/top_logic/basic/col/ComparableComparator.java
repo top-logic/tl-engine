@@ -6,13 +6,11 @@
 package com.top_logic.basic.col;
 
 import java.text.Collator;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
-import java.util.ServiceLoader;
 
 import com.top_logic.basic.Named;
 import com.top_logic.basic.thread.ThreadContext;
@@ -27,11 +25,6 @@ import com.top_logic.basic.thread.ThreadContext;
  * elements at corresponding indexes. The comparison stops at the first index at
  * which the compared lists differ. Shorter lists always appear before longer
  * lists, if the shorter list is a prefix of the longer list.
- * </p>
- * 
- * <p>
- * Values that are not {@link Comparable} themselves are compared by a {@link ValueOrder} registered
- * for them, e.g. objects of the application model by their default order.
  * </p>
  * 
  * <p>
@@ -57,22 +50,6 @@ public class ComparableComparator implements Comparator<Object> {
 	 * Instance comparing in reverse natural (descending) order.
 	 */
 	public static final Comparator<Object> INSTANCE_DESCENDING = Collections.reverseOrder(INSTANCE);
-
-	/**
-	 * Lazy holder of the {@link ValueOrder}s registered through the {@link ServiceLoader}
-	 * mechanism.
-	 */
-	private static final class Orders {
-		static final List<ValueOrder> REGISTERED = lookup();
-
-		private static List<ValueOrder> lookup() {
-			List<ValueOrder> result = new ArrayList<>();
-			for (ValueOrder order : ServiceLoader.load(ValueOrder.class, ComparableComparator.class.getClassLoader())) {
-				result.add(order);
-			}
-			return List.copyOf(result);
-		}
-	}
 
 	/**
 	 * Singleton constructor.
@@ -226,11 +203,6 @@ public class ComparableComparator implements Comparator<Object> {
 			if (Boolean.TRUE.equals(aComparedValue1))
 				return 1;
 			return -1;
-		}
-		for (ValueOrder order : Orders.REGISTERED) {
-			if (order.appliesTo(aComparedValue1) && order.appliesTo(aComparedValue2)) {
-				return order.compareValues(aComparedValue1, aComparedValue2);
-			}
 		}
 		if (aComparedValue1 instanceof Comparable && aComparedValue2 instanceof Comparable) {
 			try {

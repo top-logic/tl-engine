@@ -9,10 +9,14 @@ import java.util.Comparator;
 import java.util.List;
 
 import com.top_logic.basic.col.NumberComparator;
+import com.top_logic.knowledge.wrap.list.FastListElementComparator;
+import com.top_logic.layout.LabelComparator;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.util.TLObjectComparator;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.util.TLCollator;
 
 /**
  * {@link SearchExpression} representing a comparison operation between {@link #getLeft()} and
@@ -64,7 +68,10 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 	 * that <code>null</code> is the greatest (or smallest) value.
 	 * 
 	 * <p>
-	 * Objects are compared in their default order, see {@link TLObjectComparator}.
+	 * Two {@link TLClassifier}s are compared with a {@link FastListElementComparator}: classifiers
+	 * of an ordered enumeration by their position, otherwise by label. Other {@link TLObject}s are
+	 * compared by their labels (see {@link MetaLabelProvider}) in the language of the current user.
+	 * Objects with equal labels are considered equal.
 	 * </p>
 	 */
 	public static abstract class Cmp implements Comparator<Object> {
@@ -160,8 +167,11 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 			if (key1 instanceof Number && key2 instanceof Number) {
 				return NumberComparator.INSTANCE.compare((Number) key1, (Number) key2);
 			}
-			if (key1 instanceof TLObject object1 && key2 instanceof TLObject object2) {
-				return TLObjectComparator.INSTANCE.compare(object1, object2);
+			if (key1 instanceof TLClassifier classifier1 && key2 instanceof TLClassifier classifier2) {
+				return new FastListElementComparator(new TLCollator()).compare(classifier1, classifier2);
+			}
+			if (key1 instanceof TLObject && key2 instanceof TLObject) {
+				return LabelComparator.newInstance(MetaLabelProvider.INSTANCE).compare(key1, key2);
 			}
 			return ((Comparable) key1).compareTo(key2);
 		}

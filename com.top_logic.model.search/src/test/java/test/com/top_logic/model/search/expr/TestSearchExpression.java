@@ -1475,7 +1475,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Persistent objects are sorted and compared in their default order, by label.
+	 * Persistent objects are sorted and compared by label.
 	 */
 	public void testSortPersistentObjects() throws ParseException {
 		TLObject b = newObject("TestSearchExpression:A", "b");
@@ -1490,7 +1490,8 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Transient objects are sorted and compared in their default order, by label.
+	 * Transient objects are sorted and compared by label, objects with equal labels keep their
+	 * order.
 	 */
 	public void testSortTransientObjects() throws ParseException {
 		SearchExpression create = search(
@@ -1505,7 +1506,20 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x > $y"), c, b));
 
 		TLObject persistentB = newObject("TestSearchExpression:A", "b");
-		assertEquals(list(a, persistentB, b, c), execute(search("x -> sort($x)"), list(b, c, persistentB, a)));
+		assertEquals(list(a, b, persistentB, c), execute(search("x -> sort($x)"), list(b, c, persistentB, a)));
+		assertEquals(list(a, persistentB, b, c), execute(search("x -> sort($x)"), list(persistentB, c, b, a)));
+	}
+
+	/**
+	 * Classifiers are sorted and compared within their enumeration.
+	 */
+	public void testSortClassifiers() throws ParseException {
+		Object a = execute(search("`TestSearchExpression:MyEnum#A`"));
+		Object b = execute(search("`TestSearchExpression:MyEnum#B`"));
+		Object c = execute(search("`TestSearchExpression:MyEnum#C`"));
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(c, a, b)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, b));
 	}
 
 	public void testRecursion() {

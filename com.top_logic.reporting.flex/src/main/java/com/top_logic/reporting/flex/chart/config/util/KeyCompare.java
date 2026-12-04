@@ -8,15 +8,18 @@ package com.top_logic.reporting.flex.chart.config.util;
 import java.util.Comparator;
 
 import com.top_logic.basic.col.ComparableComparator;
+import com.top_logic.knowledge.wrap.list.FastListElement;
+import com.top_logic.knowledge.wrap.list.FastListElementComparator;
 import com.top_logic.reporting.flex.chart.config.util.ToStringText.NotSetText;
+import com.top_logic.util.TLCollator;
 
 /**
  * {@link Comparator} of partition keys handling {@link NotSetText} especially (sorting it to the
  * end).
  * 
  * <p>
- * Other keys are compared by {@link ComparableComparator}, so that objects are ordered in their
- * default order.
+ * Two classifiers are compared by {@link FastListElementComparator}, other keys by
+ * {@link ComparableComparator}.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -43,6 +46,8 @@ public class KeyCompare implements Comparator<Object> {
 		} else {
 			if (o2 instanceof NotSetText) {
 				return -1;
+			} else if (o1 instanceof FastListElement classifier1 && o2 instanceof FastListElement classifier2) {
+				return new FastListElementComparator(new TLCollator()).compare(classifier1, classifier2);
 			} else {
 				// Key values can be null (e.g. usage of TreeAxisTimeSeriesDataSetBuilder and
 				// enabled shortening of available options).

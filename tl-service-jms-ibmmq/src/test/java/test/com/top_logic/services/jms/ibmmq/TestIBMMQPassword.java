@@ -15,8 +15,8 @@ import com.ibm.msg.client.jakarta.wmq.WMQConstants;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -60,13 +60,13 @@ public class TestIBMMQPassword extends AbstractTypedConfigurationTestCase {
 		assertEquals(PASSWORD, factory.getStringProperty(WMQConstants.PASSWORD));
 	}
 
-	/** An encrypted password attribute keeps working. */
-	public void testEncryptedAttribute() throws Exception {
-		assertEquals(PASSWORD, factory(client(
-			IBMMQClient.Config.PASSWORD + "='" + ConfigurationEncryption.encrypt(PASSWORD) + "'", "")).getStringProperty(WMQConstants.PASSWORD));
+	/** A password given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(client(IBMMQClient.Config.PASSWORD + "='" + PASSWORD + "'", "")), PASSWORD);
 	}
 
-	/** Without password, the factory has no password, as before. */
+	/** Without password, the factory has no password. */
 	public void testNoPassword() throws Exception {
 		assertNull(factory(client("", "")).getStringProperty(WMQConstants.PASSWORD));
 	}

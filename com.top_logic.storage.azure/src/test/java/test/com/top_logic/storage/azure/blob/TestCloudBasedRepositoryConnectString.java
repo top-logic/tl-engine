@@ -12,8 +12,8 @@ import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -53,10 +53,9 @@ public class TestCloudBasedRepositoryConnectString extends AbstractTypedConfigur
 		assertEquals(CONNECT_STRING, connectString(read(xml("", fixedConnectString()))));
 	}
 
-	/** An encrypted connection string keeps working. */
-	public void testEncryptedAttribute() throws Exception {
-		assertEquals(CONNECT_STRING,
-			connectString(read(xml(attribute(ConfigurationEncryption.encrypt(CONNECT_STRING)), ""))));
+	/** A connection string given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(() -> read(xml(attribute(CONNECT_STRING), "")), CONNECT_STRING);
 	}
 
 	/** The connection string is read from a variable. */

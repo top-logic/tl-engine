@@ -24,6 +24,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -155,12 +156,15 @@ public class TestProviderCredentials extends TestCase {
 		assertNull(headers.get(AUTHORIZATION));
 	}
 
-	/** An API key given by an unset environment variable means no API key. */
-	public void testEmptyApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class,
-			"api-key='unencrypted:'"));
-
-		assertNull(headers.get(X_API_KEY));
+	/**
+	 * An API key given as attribute value is rejected without reporting it, also an empty one:
+	 * without API key, the element is omitted.
+	 */
+	public void testApiKeyAttributeRejected() {
+		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class,
+			AnthropicProviderConfig.Config.API_KEY + "='attribute-key'"), "attribute-key");
+		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class,
+			AnthropicProviderConfig.Config.API_KEY + "=''"), "");
 	}
 
 	/** Configured credentials define the header themselves. */

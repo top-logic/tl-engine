@@ -13,9 +13,9 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -59,9 +59,9 @@ public class TestSecretValue extends TestCase {
 			producer.getValue(null));
 	}
 
-	public void testLiteralAttributeForm() throws Exception {
-		ValueProducer producer = producer("", "secret='" + ConfigurationEncryption.encrypt(SECRET) + "'");
-		assertEquals(SECRET, producer.getValue(null));
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> parse(config("", SecretValue.Config.SECRET + "='" + SECRET + "'")), SECRET);
 	}
 
 	public void testWriteNamedSecretKeepsName() throws Exception {

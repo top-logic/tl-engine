@@ -25,6 +25,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.service.openapi.common.authentication.TestOIDCProvider;
 
@@ -34,7 +35,6 @@ import org.apache.hc.core5.http.message.BasicClassicHttpRequest;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -173,12 +173,9 @@ public class TestClientAuthentication extends TestCase {
 		assertEquals(HEADER + "=" + API_KEY, lastApiRequest().header("Cookie"));
 	}
 
-	public void testAPIKeyAttributeForm() throws Exception {
-		SecurityEnhancer enhancer =
-			enhancer(apiKeyConfig("header", "api-key='" + ConfigurationEncryption.encrypt(API_KEY) + "'", ""));
-
-		assertEquals(200, call(enhancer));
-		assertEquals(API_KEY, lastApiRequest().header(HEADER));
+	public void testAPIKeyAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> parse(apiKeyConfig("header", APIKeySecret.API_KEY + "='" + API_KEY + "'", "")), API_KEY);
 	}
 
 	public void testWriteAPIKeyReference() throws Exception {
@@ -212,12 +209,9 @@ public class TestClientAuthentication extends TestCase {
 		assertEquals(basic(USER, PASSWORD), lastApiRequest().header(AUTHORIZATION));
 	}
 
-	public void testBasicAuthEncryptedAttributeForm() throws Exception {
-		SecurityEnhancer enhancer =
-			enhancer(basicConfig("password='" + ConfigurationEncryption.encrypt(PASSWORD) + "'", ""));
-
-		assertEquals(200, call(enhancer));
-		assertEquals(basic(USER, PASSWORD), lastApiRequest().header(AUTHORIZATION));
+	public void testBasicAuthAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> parse(basicConfig(LoginCredentials.PASSWORD + "='" + PASSWORD + "'", "")), PASSWORD);
 	}
 
 	public void testBasicAuthEnvironmentReadAtUse() throws Exception {

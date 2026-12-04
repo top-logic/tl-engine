@@ -25,9 +25,9 @@ import jakarta.mail.URLName;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
 import com.top_logic.base.mail.MailSenderService;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -180,15 +180,15 @@ public class TestMailPasswordSources extends AbstractTypedConfigurationTestCase 
 		assertEquals(List.of(PASSWORD), senderPasswords("", fixedPassword()));
 	}
 
-	/** An encrypted SMTP password attribute keeps working. */
-	public void testSenderEncryptedAttribute() throws Exception {
-		assertEquals(List.of(PASSWORD),
-			senderPasswords("password='" + ConfigurationEncryption.encrypt(PASSWORD) + "'", ""));
+	/** An SMTP password given as attribute value is rejected without reporting it. */
+	public void testSenderAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(xml(sender(MailSenderService.Config.PASSWORD + "='" + PASSWORD + "'", ""), "")), PASSWORD);
 	}
 
-	/** Without password, the SMTP connection is opened with an empty password, as before. */
+	/** Without password, the SMTP connection is opened with an empty password. */
 	public void testSenderNoPassword() throws Exception {
-		assertEquals(List.of(""), senderPasswords("password=''", ""));
+		assertEquals(List.of(""), senderPasswords("", ""));
 	}
 
 	/** The SMTP password from a variable is read for each new connection. */
@@ -211,10 +211,10 @@ public class TestMailPasswordSources extends AbstractTypedConfigurationTestCase 
 		assertEquals(List.of(PASSWORD), receiverPasswords("", fixedPassword()));
 	}
 
-	/** An encrypted IMAP password attribute keeps working. */
-	public void testReceiverEncryptedAttribute() throws Exception {
-		assertEquals(List.of(PASSWORD),
-			receiverPasswords("password='" + ConfigurationEncryption.encrypt(PASSWORD) + "'", ""));
+	/** An IMAP password given as attribute value is rejected without reporting it. */
+	public void testReceiverAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(xml("", receiver(MailReceiverService.Config.PASSWORD + "='" + PASSWORD + "'", ""))), PASSWORD);
 	}
 
 	/** The IMAP password from a variable is read for each login. */

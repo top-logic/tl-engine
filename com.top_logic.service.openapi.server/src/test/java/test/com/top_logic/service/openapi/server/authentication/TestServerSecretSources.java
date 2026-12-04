@@ -15,11 +15,11 @@ import junit.framework.TestCase;
 import jakarta.servlet.http.HttpServletRequest;
 
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -76,12 +76,9 @@ public class TestServerSecretSources extends TestCase {
 		assertWrongData(authenticator, basicRequest("other-user", PASSWORD));
 	}
 
-	public void testBasicEncryptedAttributeForm() throws Exception {
-		Authenticator authenticator = basicAuthenticator(
-			"<login user='" + USER + "' password='" + ConfigurationEncryption.encrypt(PASSWORD) + "'/>");
-
-		assertNull(authenticator.authenticate(basicRequest(USER, PASSWORD), null));
-		assertWrongData(authenticator, basicRequest(USER, PASSWORD + "x"));
+	public void testBasicAttributeRejected() {
+		SecretAssertions.assertSecretRejected(() -> basicAuthenticator(
+			"<login user='" + USER + "' " + LoginCredentials.PASSWORD + "='" + PASSWORD + "'/>"), PASSWORD);
 	}
 
 	public void testBasicEnvironmentReadAtVerification() throws Exception {
@@ -130,12 +127,9 @@ public class TestServerSecretSources extends TestCase {
 		assertInvalidKey(authenticator, apiKeyRequest("wrong"));
 	}
 
-	public void testAPIKeyEncryptedAttributeForm() throws Exception {
-		Authenticator authenticator =
-			apiKeyAuthenticator("api-key='" + ConfigurationEncryption.encrypt(API_KEY) + "'", "");
-
-		assertNull(authenticator.authenticate(apiKeyRequest(API_KEY), null));
-		assertInvalidKey(authenticator, apiKeyRequest(API_KEY + "x"));
+	public void testAPIKeyAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> apiKeyAuthenticator(APIKeySecret.API_KEY + "='" + API_KEY + "'", ""), API_KEY);
 	}
 
 	public void testAPIKeyEnvironmentReadAtVerification() throws Exception {

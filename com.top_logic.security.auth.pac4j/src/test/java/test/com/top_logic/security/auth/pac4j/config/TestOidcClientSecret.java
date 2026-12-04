@@ -33,11 +33,11 @@ import com.nimbusds.oauth2.sdk.token.RefreshToken;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethods;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -107,22 +107,20 @@ public class TestOidcClientSecret extends AbstractTypedConfigurationTestCase {
 	}
 
 	/**
-	 * The secret given as element text, e.g. through an alias of the application
-	 * (<code>&lt;secret&gt;%MY_PAC_SECRET%&lt;/secret&gt;</code>), keeps working.
+	 * A secret given as element text, e.g. through an alias of the application
+	 * (<code>&lt;secret&gt;%MY_PAC_SECRET%&lt;/secret&gt;</code>), is rejected without reporting it.
 	 */
-	public void testUnencryptedElementText() throws Exception {
-		assertEquals(SECRET, clientSecret(read(xml("", "<secret>unencrypted:" + SECRET + "</secret>"))));
+	public void testElementTextRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(xml("", "<" + DefaultOidcClientConfigurator.Config.SECRET + ">" + SECRET + "</"
+				+ DefaultOidcClientConfigurator.Config.SECRET + ">")),
+			SECRET);
 	}
 
-	/** An encrypted value given as element text keeps working. */
-	public void testEncryptedElementText() throws Exception {
-		assertEquals(SECRET,
-			clientSecret(read(xml("", "<secret>" + ConfigurationEncryption.encrypt(SECRET) + "</secret>"))));
-	}
-
-	/** An encrypted attribute keeps working. */
-	public void testEncryptedAttribute() throws Exception {
-		assertEquals(SECRET, clientSecret(read(xml("secret='" + ConfigurationEncryption.encrypt(SECRET) + "'", ""))));
+	/** A secret given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(xml(DefaultOidcClientConfigurator.Config.SECRET + "='" + SECRET + "'", "")), SECRET);
 	}
 
 	/** A secret from a variable is read from the variable. */

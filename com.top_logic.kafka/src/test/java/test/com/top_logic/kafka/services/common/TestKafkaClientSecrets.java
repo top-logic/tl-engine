@@ -13,8 +13,8 @@ import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -74,12 +74,10 @@ public class TestKafkaClientSecrets extends AbstractTypedConfigurationTestCase {
 		}
 	}
 
-	/** An encrypted secret attribute reaches the client properties decrypted. */
-	public void testEncryptedAttribute() throws Exception {
-		ClientConfig config = read(xml(
-			CommonClientConfig.SSL_TRUSTSTORE_PASSWORD_CONFIG + "='" + ConfigurationEncryption.encrypt(SECRET) + "'",
-			""));
-		assertEquals(SECRET, config.getAllProperties().get(CommonClientConfig.SSL_TRUSTSTORE_PASSWORD_CONFIG));
+	/** A secret given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(xml(CommonClientConfig.SSL_TRUSTSTORE_PASSWORD_CONFIG + "='" + SECRET + "'", "")), SECRET);
 	}
 
 	/** A secret not configured is not passed to the client. */

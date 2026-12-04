@@ -1124,18 +1124,43 @@ public abstract class PropertyDescriptorImpl
 	/**
 	 * Decides whether this property {@link #acceptsScript() accepts scripts} and creates the
 	 * {@link ScriptImplementationFormat} of a property implementing a functional interface.
+	 *
+	 * <p>
+	 * A property accepts scripts, if its values (the entries of a {@link PropertyKind#LIST} or
+	 * {@link PropertyKind#ARRAY} property) are {@link PolymorphicConfiguration}s of an interface,
+	 * or are {@link #isInstanceValued() instances} of an interface created from a
+	 * {@link PolymorphicConfiguration}. The text form is offered for a single valued property
+	 * only, the entries of a collection are given as elements.
+	 * </p>
 	 */
 	private void initScriptImplementation() {
 		_acceptsScript = false;
-		if (kind() != PropertyKind.ITEM || getValueProvider() != null || getValueBinding() != null
-			|| isInstanceValued()) {
+		if (getValueProvider() != null || getValueBinding() != null) {
 			return;
 		}
-		if (!PolymorphicConfiguration.class.isAssignableFrom(getType())) {
-			return;
+		switch (kind()) {
+			case ITEM:
+				break;
+			case LIST:
+			case ARRAY:
+				if (getKeyPropertyConfigurationName() != null) {
+					// A script configuration has no key.
+					return;
+				}
+				break;
+			default:
+				return;
 		}
 		Class<?> instanceType = getInstanceType();
 		if (instanceType == null || !instanceType.isInterface()) {
+			return;
+		}
+		if (isInstanceValued()) {
+			if (ConfiguredInstance.class.isAssignableFrom(instanceType)) {
+				// The instance is created from a specific configuration type.
+				return;
+			}
+		} else if (!PolymorphicConfiguration.class.isAssignableFrom(getElementType())) {
 			return;
 		}
 		ScriptImplementationProvider provider = ScriptImplementations.getProvider();
@@ -1143,7 +1168,7 @@ public abstract class PropertyDescriptorImpl
 			return;
 		}
 		_acceptsScript = true;
-		if (JavaTypeUtil.getAbstractMethods(instanceType).size() == 1) {
+		if (kind() == PropertyKind.ITEM && JavaTypeUtil.getAbstractMethods(instanceType).size() == 1) {
 			setValueProvider(new ScriptImplementationFormat(this, provider));
 		}
 	}

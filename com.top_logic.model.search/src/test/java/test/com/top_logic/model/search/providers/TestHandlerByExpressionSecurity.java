@@ -18,17 +18,17 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.initializer.TLObjectInitializer;
 import com.top_logic.model.search.providers.ChangeHandlerByExpression;
-import com.top_logic.model.search.providers.InitializerByExpression;
 import com.top_logic.model.search.providers.LifecycleHandlerByExpression;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
 
 /**
- * Test that {@link ChangeHandlerByExpression}, {@link LifecycleHandlerByExpression} and
- * {@link InitializerByExpression} run their scripts independently of the rights of the user
- * committing the transaction.
+ * Test that {@link ChangeHandlerByExpression}, {@link LifecycleHandlerByExpression} and an
+ * {@link TLObjectInitializer} implemented in TL-Script run their scripts independently of the rights
+ * of the user committing the transaction.
  *
  * <p>
  * The user of the test has no role, in particular no right to read or write the objects of the

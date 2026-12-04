@@ -157,11 +157,11 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 
 				result = createBuilder(staticType, owningProperty, typeName);
 			} else {
-				result = createUntypedBuilder(staticType, owningProperty, baseItem);
+				result = createUntypedBuilder(staticType, owningProperty, baseItem, firstProperty);
 			}
 		} else {
 			firstProperty = null;
-			result = createUntypedBuilder(staticType, owningProperty, baseItem);
+			result = createUntypedBuilder(staticType, owningProperty, baseItem, null);
 		}
 
 		readProperties(result, baseItem, firstProperty);
@@ -507,8 +507,11 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 	private ConfigBuilder readMonomorphicItem(ConfigurationDescriptor descriptor, PropertyDescriptor owningProperty,
 			ConfigurationItem baseItem)
 			throws IOException, ConfigurationException {
-		ConfigBuilder result = createUntypedBuilder(descriptor, owningProperty, baseItem);
-		readObject(result, baseItem);
+		_input.beginObject();
+		String firstProperty = _input.hasNext() ? _input.nextName() : null;
+		ConfigBuilder result = createUntypedBuilder(descriptor, owningProperty, baseItem, firstProperty);
+		readProperties(result, baseItem, firstProperty);
+		_input.endObject();
 		return result;
 	}
 
@@ -518,12 +521,16 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 	 * <p>
 	 * If the owning property accepts a script implementation in object form, the object is read
 	 * into the builder of the {@link ScriptImplementations#createScriptBuilder(PropertyDescriptor,
-	 * ConfigurationDescriptor) script provider}, unless it updates an item of another type.
+	 * ConfigurationDescriptor) script provider}, unless it updates an item of another type or
+	 * starts with an implementation class (which the writer puts first).
 	 * </p>
+	 *
+	 * @param firstProperty
+	 *        The name of the first property of the object, <code>null</code> for an empty object.
 	 */
 	private ConfigBuilder createUntypedBuilder(ConfigurationDescriptor staticType, PropertyDescriptor owningProperty,
-			ConfigurationItem baseItem) throws ConfigurationException {
-		if (owningProperty != null) {
+			ConfigurationItem baseItem, String firstProperty) throws ConfigurationException {
+		if (owningProperty != null && !PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME.equals(firstProperty)) {
 			ConfigBuilder scriptBuilder = ScriptImplementations.createScriptBuilder(owningProperty, staticType);
 			if (scriptBuilder != null && (baseItem == null || baseItem.descriptor() == scriptBuilder.descriptor())) {
 				return scriptBuilder;

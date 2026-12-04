@@ -31,10 +31,13 @@ import com.top_logic.basic.config.ConfigBuilder;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
@@ -126,6 +129,19 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		@ImplementationClassDefault(JavaFun.class)
 		PolymorphicConfiguration<? extends Fun> getWithDefault();
+
+		@EntryTag(FUN)
+		List<PolymorphicConfiguration<? extends Fun>> getFuns();
+
+		@InstanceFormat
+		Fun getInstance();
+
+		@InstanceFormat
+		@EntryTag(FUN)
+		List<Fun> getInstances();
+
+		@InstanceFormat
+		JavaFun getJavaInstance();
 	}
 
 	/**
@@ -203,12 +219,15 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		 */
 		public static Object newInstance(InstantiationContext context, Config<?> config) {
 			Class<?> type = config.getInterface();
-			return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type },
+			return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type, ConfiguredInstance.class },
 				(proxy, method, args) -> invoke(config, proxy, method, args));
 		}
 
 		private static Object invoke(Config<?> config, Object proxy, Method method, Object[] args)
 				throws Throwable {
+			if (method.getDeclaringClass() == ConfiguredInstance.class) {
+				return config;
+			}
 			if (method.isDefault()) {
 				return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
 			}
@@ -233,7 +252,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		@Override
 		public boolean supports(PropertyDescriptor property) {
-			Class<?> type = property.getType();
+			Class<?> type = ScriptImplementations.getValueConfigType(property);
 			return (type == PolymorphicConfiguration.class || type == FunConfig.class)
 				&& property.getInstanceType().getEnclosingClass() == TestScriptImplementation.class;
 		}
@@ -241,7 +260,8 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		@Override
 		public PolymorphicConfiguration<?> parse(PropertyDescriptor property, CharSequence text)
 				throws ConfigurationException {
-			Class<?> configType = property.getType() == FunConfig.class ? StubScript.FunScript.class : StubScript.Config.class;
+			Class<?> configType = ScriptImplementations.getValueConfigType(property) == FunConfig.class
+				? StubScript.FunScript.class : StubScript.Config.class;
 			StubScript.Config<?> result = (StubScript.Config<?>) TypedConfiguration.newConfigItem(
 				configType.asSubclass(ConfigurationItem.class));
 			result.setText(text.toString());
@@ -531,6 +551,104 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		} finally {
 			ScriptImplementations.installProvider(stub);
 		}
+	}
+
+	public void testAcceptsScriptInCollectionsAndInstances() {
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "funs")));
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "instance")));
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "instances")));
+		assertFalse("Instance type is a class.",
+			ScriptImplementations.acceptsScript(getProperty(A.class, "java-instance")));
+
+		assertNull("No text form for list entries.", getProperty(A.class, "funs").getValueProvider());
+		assertNotNull("Instance of a functional interface has a text form.",
+			getProperty(A.class, "instance").getValueProvider());
+	}
+
+	public void testListEntries() throws Exception {
+		A a = read("<A><funs>"
+			+ "<fun class='" + JAVA_FUN + "' result='r1'/>"
+			+ "<fun text='x -> 1'/>"
+			+ "<fun><text>x -> 2</text></fun>"
+			+ "</funs></A>");
+		List<PolymorphicConfiguration<? extends Fun>> funs = a.getFuns();
+		assertEquals(3, funs.size());
+		assertEquals("r1", assertJava(funs.get(0)).getResult());
+		assertScript("x -> 1", funs.get(1));
+		assertScript("x -> 2", funs.get(2));
+		assertEquals("r1", getInstance(funs.get(0)).call(null));
+		assertEquals("x -> 1", getInstance(funs.get(1)).call(null));
+
+		String xml = toXML(a);
+		assertTrue(xml, xml.contains("<fun class=\"" + JAVA_FUN + "\""));
+		assertEquals("Script entries are written without implementation class: " + xml, 1,
+			xml.split("class=", -1).length - 1);
+		A copy = (A) fromXML(xml);
+		assertEquals(a, copy);
+
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(A.class);
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(staticType, a);
+		String json = buffer.toString();
+		assertFalse("Type implied by the property: " + json, json.contains(StubScript.class.getName()));
+		A jsonCopy = (A) new JsonConfigurationReader(context, staticType)
+			.setSource(CharacterContents.newContent(json))
+			.read();
+		assertEquals(a, jsonCopy);
+	}
+
+	public void testNoTextFormForListEntries() {
+		assertIllegalXml("List entries are no scripts in text form.", "<A funs='x -> 1'/>",
+			Pattern.compile("x -> 1"), A.class);
+	}
+
+	public void testInstanceFormat() throws Exception {
+		Fun attribute = ((A) read("<A instance='x -> 42'/>")).getInstance();
+		assertTrue(Proxy.isProxyClass(attribute.getClass()));
+		assertEquals("x -> 42", attribute.call(null));
+		assertScript("x -> 42", (PolymorphicConfiguration<?>) ((ConfiguredInstance<?>) attribute).getConfig());
+
+		assertEquals("x -> 1", ((A) read("<A><instance>x -> 1</instance></A>")).getInstance().call(null));
+		assertEquals("x -> 2", ((A) read("<A><instance text='x -> 2'/></A>")).getInstance().call(null));
+
+		Fun java = ((A) read("<A instance='" + JAVA_FUN + "'/>")).getInstance();
+		assertTrue(java instanceof JavaFun);
+
+		A a = read("<A instance='x -> 42'/>");
+		String xml = toXML(a);
+		assertTrue(xml, xml.contains("instance=\"x -&gt; 42\"") || xml.contains("instance=\"x -> 42\""));
+		assertEquals("x -> 42", ((A) fromXML(xml)).getInstance().call(null));
+
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(A.class);
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(staticType, a);
+		String json = buffer.toString();
+		assertTrue(json, json.contains("\"x -> 42\""));
+		A jsonCopy = (A) new JsonConfigurationReader(context, staticType)
+			.setSource(CharacterContents.newContent(json))
+			.read();
+		assertEquals("x -> 42", jsonCopy.getInstance().call(null));
+	}
+
+	public void testInstanceList() throws Exception {
+		A a = read("<A><instances>"
+			+ "<fun text='x -> 3'/>"
+			+ "<fun class='" + JAVA_FUN + "' result='r'/>"
+			+ "</instances></A>");
+		List<Fun> instances = a.getInstances();
+		assertEquals(2, instances.size());
+		assertEquals("x -> 3", instances.get(0).call(null));
+		assertEquals("r", instances.get(1).call(null));
+
+		String xml = toXML(a);
+		List<Fun> copy = ((A) fromXML(xml)).getInstances();
+		assertEquals(xml, "x -> 3", copy.get(0).call(null));
+		assertEquals(xml, "r", copy.get(1).call(null));
+	}
+
+	public void testNoScriptForClassInstance() {
+		assertIllegalXml("Instance type is no interface.", "<A java-instance='x -> 1'/>",
+			Pattern.compile("x -> 1"), A.class);
 	}
 
 	public void testIsClassName() {

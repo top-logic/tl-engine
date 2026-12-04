@@ -36,6 +36,8 @@ import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.config.format.JavaTypeFormat;
@@ -239,6 +241,12 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 
 		String DEFAULT_PROVIDER = "default-provider";
 
+		String FILTERS = "filters";
+
+		String INSTANCE_FILTER = "instance-filter";
+
+		String OVERLOADS = "overloads";
+
 		@Name(FILTER)
 		PolymorphicConfiguration<? extends Filter<Object>> getFilter();
 
@@ -298,12 +306,25 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 
 		@Name(DEFAULT_PROVIDER)
 		PolymorphicConfiguration<? extends DefaultProvider> getDefaultProvider();
+
+		@Name(FILTERS)
+		@EntryTag(FILTER)
+		List<PolymorphicConfiguration<? extends Filter<Object>>> getFilters();
+
+		@Name(INSTANCE_FILTER)
+		@InstanceFormat
+		Filter<Object> getInstanceFilter();
+
+		@Name(OVERLOADS)
+		@EntryTag(OVERLOADED)
+		List<PolymorphicConfiguration<? extends Overloaded>> getOverloads();
 	}
 
 	public void testRealProvider() {
 		assertTrue(ScriptImplementations.getProvider() instanceof TLScriptImplementationProvider);
 		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(A.class);
-		for (String property : Arrays.asList(A.FILTER, A.MAPPING, A.INT_FUN, A.FUN1, A.FUN2, A.LEGACY)) {
+		for (String property : Arrays.asList(A.FILTER, A.MAPPING, A.INT_FUN, A.FUN1, A.FUN2, A.LEGACY,
+			A.FILTERS, A.INSTANCE_FILTER)) {
 			assertTrue(property, ScriptImplementations.acceptsScript(descriptor.getProperty(property)));
 		}
 	}
@@ -673,6 +694,106 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 		assertNull("No tooltip.", Resources.getInstance().getString(property.labelKey(null).tooltip(), null));
 		assertEquals(Multi.class.getName().replace('$', '.') + ".is-empty",
 			descriptor.getPropertyLabel("is-empty", null).getKey());
+	}
+
+	/**
+	 * The entries of a list of polymorphic configurations are Java implementations or scripts in
+	 * element form.
+	 */
+	public void testListEntries() throws Exception {
+		A a = read("<a><filters>"
+			+ "<filter class='" + AcceptAll.class.getName() + "'/>"
+			+ "<filter accept=\"x -> $x == 'a'\"/>"
+			+ "<filter><accept><![CDATA[x -> $x < 2]]></accept></filter>"
+			+ "</filters></a>");
+		List<PolymorphicConfiguration<? extends Filter<Object>>> filters = a.getFilters();
+		assertEquals(3, filters.size());
+		assertEquals(AcceptAll.class, filters.get(0).getImplementationClass());
+		assertTrue(filters.get(1) instanceof ScriptImplementation.Config<?>);
+		assertTrue(filters.get(2) instanceof ScriptImplementation.Config<?>);
+		assertEquals("Implemented type of the list entries.",
+			"com.top_logic.basic.col.Filter<java.lang.Object>",
+			JavaTypeUtil.toTypeName(((ScriptImplementation.Config<?>) filters.get(1)).getImplementedType()));
+
+		Filter<Object> java = instance(filters.get(0));
+		assertTrue(java.accept("b"));
+		Filter<Object> first = instance(filters.get(1));
+		assertTrue(first.accept("a"));
+		assertFalse(first.accept("b"));
+		Filter<Object> second = instance(filters.get(2));
+		assertTrue(second.accept(1));
+		assertFalse(second.accept(3));
+
+		String xml = toXML(a);
+		assertFalse(xml, xml.contains(WithImplementedType.IMPLEMENTED_TYPE));
+		assertFalse(xml, xml.contains(ScriptImplementation.class.getName()));
+		A copy = read(xml);
+		assertEquals(a, copy);
+		assertFalse(((Filter<Object>) instance(copy.getFilters().get(1))).accept("b"));
+
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(TypedConfiguration.getConfigurationDescriptor(A.class), a);
+		String json = buffer.toString();
+		assertFalse(json, json.contains(ScriptImplementation.class.getName()));
+		A jsonCopy = (A) new JsonConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			TypedConfiguration.getConfigurationDescriptor(A.class)).setSource(CharacterContents.newContent(json))
+				.read();
+		assertEquals(a, jsonCopy);
+	}
+
+	/**
+	 * A property holding an instance (annotated {@link InstanceFormat}) is given a script in text
+	 * or element form, instantiated when the configuration is read, and written back in the same
+	 * form.
+	 */
+	public void testInstanceFormat() throws Exception {
+		A attribute = read("<a instance-filter=\"x -> $x == 'a'\"/>");
+		Filter<Object> filter = attribute.getInstanceFilter();
+		assertTrue(Proxy.isProxyClass(filter.getClass()));
+		assertTrue(filter.accept("a"));
+		assertFalse(filter.accept("b"));
+
+		String xml = toXML(attribute);
+		assertTrue("Text form: " + xml,
+			xml.contains("instance-filter=\"x -&gt; $x == 'a'\"") || xml.contains("instance-filter=\"x -> $x == 'a'\""));
+		assertFalse(read(xml).getInstanceFilter().accept("b"));
+
+		A text = read("<a><instance-filter><![CDATA[x -> $x < 2]]></instance-filter></a>");
+		assertTrue(text.getInstanceFilter().accept(1));
+		assertFalse(text.getInstanceFilter().accept(3));
+
+		A element = read("<a><instance-filter accept='x -> $x > 2'/></a>");
+		assertTrue(element.getInstanceFilter().accept(3));
+		assertFalse(element.getInstanceFilter().accept(1));
+		assertTrue(read(toXML(element)).getInstanceFilter().accept(3));
+
+		A java = read("<a instance-filter='" + AcceptAll.class.getName() + "'/>");
+		assertTrue(java.getInstanceFilter() instanceof AcceptAll);
+		String javaXml = toXML(java);
+		assertTrue(javaXml, javaXml.contains(AcceptAll.class.getName()));
+		assertTrue(read(javaXml).getInstanceFilter() instanceof AcceptAll);
+	}
+
+	public void testInstanceFormatInvalidScript() {
+		try {
+			read("<a instance-filter='x -> -> 1'/>");
+			fail("Syntax error expected.");
+		} catch (ConfigurationException | ConfigurationError ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("Syntax error"));
+		}
+	}
+
+	/**
+	 * A list entry without implementation class of an interface that cannot be implemented by
+	 * TL-Script is an error.
+	 */
+	public void testListEntryOfUnimplementableInterface() {
+		try {
+			read("<a><overloads><overloaded call='x -> $x'/></overloads></a>");
+			fail("Overloaded methods cannot be implemented by TL-Script.");
+		} catch (ConfigurationException | ConfigurationError ex) {
+			// Expected.
+		}
 	}
 
 	private static Type implementedType(PolymorphicConfiguration<?> config) {

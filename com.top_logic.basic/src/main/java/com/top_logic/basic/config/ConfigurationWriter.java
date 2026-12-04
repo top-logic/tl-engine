@@ -937,9 +937,32 @@ public class ConfigurationWriter implements AutoCloseable {
 			String elementTag = getElementTag(property, entry);
 			
 			writeStartElement(elementTag);
-			writeContent(elementTag, property.getElementDescriptor(elementTag), entry);
+			writeEntryContent(property, elementTag, entry);
 			out.writeEndElement();
 		}
+	}
+
+	/**
+	 * Writes the attributes and contents of the element holding the given entry of the given
+	 * collection-valued property.
+	 *
+	 * <p>
+	 * A script entry whose type is implied by the property is written without implementation
+	 * class, see {@link ScriptImplementations#isImpliedScriptElement(PropertyDescriptor, ConfigurationItem)}.
+	 * </p>
+	 *
+	 * @param property
+	 *        A property of {@link PropertyDescriptor#kind() kind} {@link PropertyKind#LIST},
+	 *        {@link PropertyKind#ARRAY}, or {@link PropertyKind#MAP}.
+	 * @param elementTag
+	 *        The name of the element holding the entry.
+	 * @param entry
+	 *        The configuration of the entry.
+	 */
+	protected void writeEntryContent(PropertyDescriptor property, String elementTag, ConfigurationItem entry)
+			throws XMLStreamException {
+		writeContent(elementTag, property.getElementDescriptor(elementTag), entry,
+			ScriptImplementations.isImpliedScriptElement(property, entry));
 	}
 
 	/**

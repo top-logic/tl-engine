@@ -765,7 +765,8 @@ public class JsonConfigurationWriter {
 		for (int n = 0, cnt = value.size(); n < cnt; n++) {
 			ConfigurationItem entry = property.getConfigurationAccess().getConfig(value.get(n));
 			
-			writeContent(staticType, entry, Collections.emptySet());
+			writeContent(staticType, entry, Collections.emptySet(),
+				ScriptImplementations.isImpliedScriptElement(property, entry));
 		}
 	}
 	

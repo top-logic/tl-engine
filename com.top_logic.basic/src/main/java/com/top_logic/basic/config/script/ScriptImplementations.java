@@ -21,6 +21,7 @@ import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyDescriptorImpl;
+import com.top_logic.basic.config.PropertyKind;
 
 /**
  * Access to the {@link ScriptImplementationProvider} and to the decisions the configuration
@@ -132,6 +133,30 @@ public final class ScriptImplementations {
 	 */
 	public static boolean acceptsScript(PropertyDescriptor property) {
 		return property instanceof PropertyDescriptorImpl && ((PropertyDescriptorImpl) property).acceptsScript();
+	}
+
+	/**
+	 * The configuration type of a single value of the given property.
+	 *
+	 * <p>
+	 * A script configuration for the given property must be an instance of this type: the
+	 * {@link PropertyDescriptor#getType() type} of a {@link PropertyKind#ITEM} property, the
+	 * {@link PropertyDescriptor#getElementType() element type} of a {@link PropertyKind#LIST} or
+	 * {@link PropertyKind#ARRAY} property, and {@link PolymorphicConfiguration} for a property
+	 * whose values are {@link PropertyDescriptor#isInstanceValued() instances}, since those are
+	 * created from a {@link PolymorphicConfiguration}.
+	 * </p>
+	 *
+	 * @param property
+	 *        A property whose values are polymorphic configurations or instances created from
+	 *        them.
+	 * @return The configuration type of a value of the property.
+	 */
+	public static Class<?> getValueConfigType(PropertyDescriptor property) {
+		if (property.isInstanceValued()) {
+			return PolymorphicConfiguration.class;
+		}
+		return property.getElementType();
 	}
 
 	/**

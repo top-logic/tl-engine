@@ -12,6 +12,7 @@ import java.lang.reflect.WildcardType;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigBuilder;
+import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationValueProvider;
@@ -20,6 +21,7 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.layout.ScriptFunction0;
 import com.top_logic.layout.ScriptFunction4;
@@ -115,14 +117,14 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 
 	@Override
 	public boolean supports(PropertyDescriptor property) {
-		return isGeneric(property) || scriptFunction(property.getType()) != null;
+		return isGeneric(property) || scriptFunction(ScriptImplementations.getValueConfigType(property)) != null;
 	}
 
 	/**
 	 * Whether the given property is implemented by a {@link ScriptImplementation}.
 	 */
 	private static boolean isGeneric(PropertyDescriptor property) {
-		return property.getType() == PolymorphicConfiguration.class;
+		return ScriptImplementations.getValueConfigType(property) == PolymorphicConfiguration.class;
 	}
 
 	private static ScriptFunctionType scriptFunction(Class<?> propertyType) {
@@ -205,7 +207,7 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 			return TypedConfiguration.createConfigBuilder(
 				ScriptImplementationType.of(implementedType(property)).getDescriptor());
 		}
-		ScriptFunctionType scriptFunction = scriptFunction(property.getType());
+		ScriptFunctionType scriptFunction = scriptFunction(ScriptImplementations.getValueConfigType(property));
 		if (scriptFunction == null) {
 			return null;
 		}
@@ -220,13 +222,14 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 *
 	 * @param property
 	 *        A {@link #supports(PropertyDescriptor) supported} property.
-	 * @return The type argument of {@link PolymorphicConfiguration} in the generic type of the
-	 *         property, without wildcard and type variables, see
+	 * @return The {@link ConfigUtil#getGenericInstanceType(PropertyDescriptor) generic instance
+	 *         type} of the property (the type argument of {@link PolymorphicConfiguration} in the
+	 *         generic type of the property or of its entries, or the generic type of an
+	 *         instance-valued property), without wildcard and type variables, see
 	 *         {@link WithImplementedType#getImplementedType()}.
 	 */
 	public static Type implementedType(PropertyDescriptor property) {
-		Type type = JavaTypeUtil.resolve(property.getGenericType(),
-			PolymorphicConfiguration.class.getTypeParameters()[0]);
+		Type type = ConfigUtil.getGenericInstanceType(property);
 		while (true) {
 			if (type instanceof WildcardType wildcard) {
 				// A property type with a wildcard: PolymorphicConfiguration<? extends F>.
@@ -356,7 +359,7 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 
 	private static WithExpression newScriptFunctionConfig(PropertyDescriptor property) {
 		ConfigurationItem result =
-			TypedConfiguration.newConfigItem(scriptFunction(property.getType()).configInterface());
+			TypedConfiguration.newConfigItem(scriptFunction(ScriptImplementations.getValueConfigType(property)).configInterface());
 		((WithImplementedType) result).setImplementedType(implementedType(property));
 		return (WithExpression) result;
 	}

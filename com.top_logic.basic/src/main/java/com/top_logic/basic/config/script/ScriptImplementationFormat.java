@@ -10,6 +10,7 @@ import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueProvider;
+import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyDescriptorImpl;
@@ -32,10 +33,17 @@ import com.top_logic.basic.config.TypedConfiguration;
  * functional interface, see {@link PropertyDescriptorImpl}.
  * </p>
  *
+ * <p>
+ * The value of an {@link PropertyDescriptor#isInstanceValued() instance-valued} property is the
+ * instance created from the configuration. The format reads the configuration, which is
+ * instantiated when the owning configuration is created, and writes the
+ * {@link ConfiguredInstance#getConfig() configuration} of an instance.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 @FrameworkInternal
-public final class ScriptImplementationFormat extends AbstractConfigurationValueProvider<PolymorphicConfiguration<?>> {
+public final class ScriptImplementationFormat extends AbstractConfigurationValueProvider<Object> {
 
 	private final PropertyDescriptor _property;
 
@@ -73,7 +81,7 @@ public final class ScriptImplementationFormat extends AbstractConfigurationValue
 	}
 
 	@Override
-	protected PolymorphicConfiguration<?> getValueNonEmpty(String propertyName, CharSequence propertyValue)
+	protected Object getValueNonEmpty(String propertyName, CharSequence propertyValue)
 			throws ConfigurationException {
 		if (ScriptImplementations.isClassName(propertyValue)) {
 			return javaImplementation(propertyValue.toString().trim());
@@ -93,12 +101,25 @@ public final class ScriptImplementationFormat extends AbstractConfigurationValue
 
 	@Override
 	public boolean isLegalValue(Object value) {
-		return value instanceof PolymorphicConfiguration<?> && _provider.isScript((PolymorphicConfiguration<?>) value);
+		PolymorphicConfiguration<?> config = config(value);
+		return config != null && _provider.isScript(config);
 	}
 
 	@Override
-	protected String getSpecificationNonNull(PolymorphicConfiguration<?> configValue) {
-		return _provider.getSpecification(configValue);
+	protected String getSpecificationNonNull(Object value) {
+		return _provider.getSpecification(config(value));
+	}
+
+	/**
+	 * The configuration of the given value: the value itself, or the configuration of an instance
+	 * of an {@link PropertyDescriptor#isInstanceValued() instance-valued} property.
+	 *
+	 * @return The configuration, or <code>null</code>, if the given value has no
+	 *         {@link PolymorphicConfiguration}.
+	 */
+	private static PolymorphicConfiguration<?> config(Object value) {
+		Object config = value instanceof ConfiguredInstance<?> instance ? instance.getConfig() : value;
+		return config instanceof PolymorphicConfiguration<?> polymorphic ? polymorphic : null;
 	}
 
 	@Override

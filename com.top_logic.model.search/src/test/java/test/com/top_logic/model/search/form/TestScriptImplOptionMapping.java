@@ -27,6 +27,7 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.Function3;
@@ -38,6 +39,7 @@ import com.top_logic.layout.ScriptFunction3;
 import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
+import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.OptionMapping;
@@ -83,6 +85,15 @@ public class TestScriptImplOptionMapping extends TestCase {
 
 	private static final String CREATE_DEFAULT = "create-default";
 
+	private static final String FILTERS = "filters";
+
+	/**
+	 * Name of the deprecated script adapter for {@link Filter}s, which is no in-app option.
+	 */
+	private static final String SCRIPTED_FILTER = "com.top_logic.model.search.providers.ScriptedFilter";
+
+	private static final String SELECTION_FILTER = "selection-filter";
+
 	private static final String COMPUTED_IN_TRANSACTION = "is-computed-in-transaction";
 
 	/**
@@ -113,6 +124,15 @@ public class TestScriptImplOptionMapping extends TestCase {
 		@com.top_logic.layout.form.values.edit.annotation.Options(fun = ChosenFilters.class,
 			mapping = ImplOptionMapping.class)
 		PolymorphicConfiguration<? extends Filter<Object>> getChosen();
+
+		@Name(FILTERS)
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		List<PolymorphicConfiguration<? extends Filter<Object>>> getFilters();
+
+		@Name(SELECTION_FILTER)
+		@InstanceFormat
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		Filter<Object> getSelectionFilter();
 	}
 
 	/**
@@ -327,6 +347,27 @@ public class TestScriptImplOptionMapping extends TestCase {
 		assertSame(ScriptFunction1Impl.class, function.mapping().asOption(function.options(), a.getFunction()));
 		assertEquals("x -> $x",
 			ExprFormat.INSTANCE.getSpecification(((WithExpression) a.getFunction()).getExpression()));
+	}
+
+	/**
+	 * The entries of a list and the value of an instance-valued property offer the script option
+	 * once, next to the in-app implementation classes.
+	 */
+	public void testScriptOptionForEntriesAndInstances() throws ConfigurationException {
+		A a = TypedConfiguration.newConfigItem(A.class);
+		for (String name : List.of(FILTERS, SELECTION_FILTER)) {
+			Options options = options(a, name);
+			assertTrue(name, options.mapping() instanceof ScriptImplOptionMapping);
+			assertEquals(name, ScriptImplementation.class, scriptOption(options));
+			assertEquals(name, 1, Collections.frequency(options.options(), ScriptImplementation.class));
+			assertFalse(name + ": The deprecated script adapter is no in-app option.",
+				options.options().stream()
+					.anyMatch(option -> option instanceof Class<?> type && SCRIPTED_FILTER.equals(type.getName())));
+
+			Object script = options.mapping().toSelection(ScriptImplementation.class);
+			assertTrue(name, script instanceof ScriptImplementation.Config<?>);
+			assertEquals(name, ScriptImplementation.class, options.mapping().asOption(options.options(), script));
+		}
 	}
 
 	public void testJavaOptionUnchanged() throws ConfigurationException {

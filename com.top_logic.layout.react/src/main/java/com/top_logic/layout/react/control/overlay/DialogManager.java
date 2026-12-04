@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.overlay;
 import java.util.List;
 
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 
@@ -25,28 +26,6 @@ import com.top_logic.layout.react.dirty.StateHandler;
 public interface DialogManager {
 
 	/**
-	 * Opens a new dialog with the given child content, cancelling it when the user dismisses it.
-	 *
-	 * <p>
-	 * Dismissing the dialog - a click on the backdrop, Escape outside its content - closes the
-	 * topmost dialog with {@link DialogResult#cancelled()}.
-	 * </p>
-	 *
-	 * @param closeOnBackdrop
-	 *        Whether clicking the backdrop dismisses the dialog.
-	 * @param child
-	 *        The content control to display inside the dialog overlay.
-	 * @param handler
-	 *        Called when the dialog is closed with a result.
-	 * @return A handle that can be used to close this specific dialog.
-	 *
-	 * @see #openDialog(boolean, ReactControl, DialogResultHandler, Runnable)
-	 */
-	default DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler) {
-		return openDialog(closeOnBackdrop, child, handler, () -> closeTopDialog(DialogResult.cancelled()));
-	}
-
-	/**
 	 * Opens a new dialog with the given child content.
 	 *
 	 * @param closeOnBackdrop
@@ -55,15 +34,9 @@ public interface DialogManager {
 	 *        The content control to display inside the dialog overlay.
 	 * @param handler
 	 *        Called when the dialog is closed with a result.
-	 * @param dismiss
-	 *        Run when the user dismisses the dialog - a click on the backdrop, Escape outside its
-	 *        content. Decides what dismissing means for the content and closes the dialog, if it is
-	 *        to be closed. A {@link com.top_logic.layout.react.dirty.ChannelVetoException} it
-	 *        throws leaves the dialog open and asks the user about the unsaved changes it names.
 	 * @return A handle that can be used to close this specific dialog.
 	 */
-	DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler,
-			Runnable dismiss);
+	DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler);
 
 	/**
 	 * Opens a new dialog with the given child content, whose unsaved changes are reported to the
@@ -98,6 +71,30 @@ public interface DialogManager {
 	 *         with}, bottom-most dialog first, each handler once.
 	 */
 	List<StateHandler> dirtyHandlers();
+
+	/**
+	 * Dismisses the topmost dialog the way its user does: with the close button of its window, with
+	 * Escape, or with a click on its backdrop.
+	 *
+	 * <p>
+	 * The dialog is closed with {@link DialogResult#cancelled()}. While the {@link DirtyChannel} the
+	 * dialog was {@link #openDialog(boolean, ReactControl, DirtyChannel, DialogResultHandler) opened
+	 * with} holds unsaved changes, a {@link ChannelVetoException} naming them is thrown instead: it
+	 * leaves the dialog open and asks the user whether to save or discard the changes, closing the
+	 * dialog only after the user decided to. Nothing happens while the dialog is not
+	 * {@link DialogHandle#isClosable() closable}.
+	 * </p>
+	 *
+	 * @implSpec Closes the topmost dialog with {@link DialogResult#cancelled()}, matching the
+	 *           default of {@link #openDialog(boolean, ReactControl, DirtyChannel, DialogResultHandler)},
+	 *           which keeps no channel to check.
+	 *
+	 * @throws ChannelVetoException
+	 *         If the dialog holds unsaved changes.
+	 */
+	default void dismissTopDialog() {
+		closeTopDialog(DialogResult.cancelled());
+	}
 
 	/**
 	 * Closes the topmost dialog with the given result.

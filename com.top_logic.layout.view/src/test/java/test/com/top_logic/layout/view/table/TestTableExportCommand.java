@@ -101,7 +101,7 @@ public class TestTableExportCommand extends BasicTestCase {
 		final CountDownLatch _closed = new CountDownLatch(1);
 
 		@Override
-		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler, Runnable dismiss) {
+		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler) {
 			_open.add(child);
 			return new DialogHandle() {
 				@Override

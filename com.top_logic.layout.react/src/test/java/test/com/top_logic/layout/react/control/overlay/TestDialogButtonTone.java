@@ -115,7 +115,7 @@ public class TestDialogButtonTone extends TestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler, Runnable dismiss) {
+				DialogResultHandler<Void> handler) {
 			_opened = child;
 			return null;
 		}

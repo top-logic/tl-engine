@@ -356,7 +356,7 @@ public class TestPeopleView extends BasicTestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler, Runnable dismiss) {
+				DialogResultHandler<Void> handler) {
 			_open.add(child);
 			// Displayed like a dialog of the window.
 			child.attach();

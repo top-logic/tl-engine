@@ -29,7 +29,6 @@ import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
-import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -48,8 +47,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
  * </p>
  *
  * <p>
- * Dismissing a dialog - a click on the backdrop, Escape outside its content - runs the action its
- * opener gave, which may refuse to close.
+ * Dismissing a dialog - a click on the backdrop, Escape outside its content - asks about the unsaved
+ * changes the dialog holds before closing it.
  * </p>
  */
 public class TestReactDialogManagerControl extends TestCase {
@@ -157,21 +156,18 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(List.of("closed"), _closed);
 	}
 
-	/** Dismissing a dialog runs the action its opener gave instead of cancelling the dialog. */
-	public void testTheDismissRunsTheGivenAction() {
-		List<String> dismissed = new ArrayList<>();
-		open("a", () -> dismissed.add("a"));
+	/** Dismissing a dialog without unsaved changes cancels it. */
+	public void testTheDismissCancelsACleanDialog() {
+		open("a", new DirtyChannel());
 
 		dialog(0).executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
 
-		assertEquals(List.of("a"), dismissed);
-		assertEquals("The action decides whether to close the dialog.", List.of(), _closed);
-		assertEquals(1, openDialogs());
-		assertTrue("The dialog stays displayed.", isOpen(dialog(0)));
+		assertEquals(List.of("a:cancelled"), _closed);
+		assertEquals(0, openDialogs());
 	}
 
-	/** Dismissing a dialog opened without an action of its own cancels it. */
-	public void testTheDismissCancelsByDefault() {
+	/** Dismissing a dialog opened without a channel of unsaved changes cancels it. */
+	public void testTheDismissCancelsADialogWithoutInput() {
 		open("a");
 
 		dialog(0).executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
@@ -181,14 +177,13 @@ public class TestReactDialogManagerControl extends TestCase {
 	}
 
 	/**
-	 * A dismiss refused because of unsaved changes leaves the dialog displayed and asks the user
-	 * about the changes, on top of the dialog.
+	 * A dismiss of a dialog with unsaved changes leaves the dialog displayed and asks the user about
+	 * the changes, on top of the dialog.
 	 */
-	public void testAVetoedDismissKeepsTheDialogOpen() {
-		open("a", () -> {
-			throw new ChannelVetoException(List.of(new UnsavedInput()),
-				() -> _manager.closeTopDialog(DialogResult.cancelled()));
-		});
+	public void testTheDismissOfADirtyDialogAsks() {
+		DirtyChannel edited = new DirtyChannel();
+		edited.updateState(new StubHandler("form"), true);
+		open("a", edited);
 		ReactDialogControl dialog = dialog(0);
 
 		dialog.executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
@@ -199,6 +194,31 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertTrue("The dismissed dialog stays displayed.", isOpen(dialog));
 	}
 
+	/** Only the unsaved changes of the dismissed dialog count, not those of a dialog below it. */
+	public void testTheDismissChecksOnlyTheTopDialog() {
+		DirtyChannel edited = new DirtyChannel();
+		edited.updateState(new StubHandler("form"), true);
+		open("bottom", edited);
+		open("top", new DirtyChannel());
+
+		_manager.dismissTopDialog();
+
+		assertEquals(List.of("top:cancelled"), _closed);
+		assertEquals(1, openDialogs());
+	}
+
+	/** A dialog that is not closable is not dismissed, and nobody is asked. */
+	public void testTheDismissIgnoresASuspendedDialog() {
+		DirtyChannel edited = new DirtyChannel();
+		edited.updateState(new StubHandler("form"), true);
+		open("a", edited).setClosable(false);
+
+		_manager.dismissTopDialog();
+
+		assertEquals(List.of(), _closed);
+		assertEquals(1, openDialogs());
+	}
+
 	/** The unsaved changes of the open dialogs are reported, each handler once. */
 	public void testDirtyHandlersOfOpenDialogs() {
 		DirtyChannel clean = new DirtyChannel();
@@ -207,7 +227,7 @@ public class TestReactDialogManagerControl extends TestCase {
 		edited.updateState(form, true);
 
 		open("clean", clean);
-		open("plain", (DirtyChannel) null);
+		open("plain", null);
 		open("edited", edited);
 
 		assertEquals(List.of(form), _manager.dirtyHandlers());
@@ -256,7 +276,7 @@ public class TestReactDialogManagerControl extends TestCase {
 	}
 
 	private DialogHandle open(String name) {
-		return open(name, (DirtyChannel) null);
+		return open(name, null);
 	}
 
 	private DialogHandle open(String name, DirtyChannel dirtyChannel) {
@@ -265,14 +285,6 @@ public class TestReactDialogManagerControl extends TestCase {
 		});
 		return _manager.openDialog(true, window, dirtyChannel,
 			result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled")));
-	}
-
-	private DialogHandle open(String name, Runnable dismiss) {
-		ReactWindowControl window = new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
-			// The window's own close button is not exercised here.
-		});
-		return _manager.openDialog(true, window,
-			result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled")), dismiss);
 	}
 
 	/**
@@ -350,37 +362,6 @@ public class TestReactDialogManagerControl extends TestCase {
 
 	private static ReactContext context() {
 		return new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
-	}
-
-	/**
-	 * Input a dialog holds unsaved.
-	 */
-	private static class UnsavedInput implements StateHandler {
-
-		@Override
-		public boolean isDirty() {
-			return true;
-		}
-
-		@Override
-		public boolean hasErrors() {
-			return false;
-		}
-
-		@Override
-		public void executeSave() {
-			// Nothing is stored.
-		}
-
-		@Override
-		public void executeDiscard() {
-			// Nothing is held.
-		}
-
-		@Override
-		public String getDescription() {
-			return "input";
-		}
 	}
 
 	/**

@@ -568,7 +568,7 @@ public class TestSuspendedCommands extends TestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler, Runnable dismiss) {
+				DialogResultHandler<Void> handler) {
 			Dialog dialog = new Dialog(this, child);
 			_stack.add(dialog);
 			return dialog;

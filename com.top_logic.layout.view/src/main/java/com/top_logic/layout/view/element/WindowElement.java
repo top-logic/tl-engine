@@ -34,10 +34,7 @@ import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
-import com.top_logic.layout.react.dirty.ChannelVetoException;
-import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
@@ -258,10 +255,7 @@ public class WindowElement extends CommandScopeElement {
 			window.setActions(actionControls);
 		}
 
-		DialogScope dialogScope = context.getScope(DialogScope.class);
-		if (dialogScope != null) {
-			// Escape and a click on the backdrop close the dialog the same way as the close button.
-			dialogScope.setDismiss(closeHandler);
+		if (context.getScope(DialogScope.class) != null) {
 			addDialogTitleViews(context, window, toolbar);
 		}
 
@@ -269,29 +263,16 @@ public class WindowElement extends CommandScopeElement {
 	}
 
 	/**
-	 * The action closing the window: the close button, Escape, and a click on the backdrop of the
-	 * dialog it is displayed in.
-	 *
-	 * <p>
-	 * The dialog is cancelled. While input in the window is left unsaved - reported to the
-	 * {@link ViewContext#getDirtyChannel() dirty channel} of the given context -, the action refuses
-	 * with a {@link ChannelVetoException} instead, which asks the user whether to save or discard
-	 * the input, and closes the dialog only after the user decided to.
-	 * </p>
+	 * The action of the close button of the window: {@link DialogManager#dismissTopDialog()
+	 * dismisses} the dialog it is displayed in, as Escape and a click on the backdrop do, which asks
+	 * the user first while the dialog holds unsaved input.
 	 */
 	private static Runnable closeHandler(ViewContext context) {
 		DialogManager mgr = context.getDialogManager();
-		DirtyChannel dirtyChannel = context.getDirtyChannel();
-		Runnable close = () -> {
-			if (mgr != null) {
-				mgr.closeTopDialog(DialogResult.cancelled());
-			}
-		};
 		return () -> {
-			if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
-				throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(), close);
+			if (mgr != null) {
+				mgr.dismissTopDialog();
 			}
-			close.run();
 		};
 	}
 

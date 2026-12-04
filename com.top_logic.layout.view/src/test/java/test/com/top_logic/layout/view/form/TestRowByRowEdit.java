@@ -903,7 +903,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler, Runnable dismiss) {
+				DialogResultHandler<Void> handler) {
 			_open.push(child);
 			return null;
 		}

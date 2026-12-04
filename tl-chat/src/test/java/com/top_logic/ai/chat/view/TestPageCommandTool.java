@@ -561,7 +561,7 @@ public class TestPageCommandTool extends BasicTestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler, Runnable dismiss) {
+				DialogResultHandler<Void> handler) {
 			_open = child;
 			return null;
 		}

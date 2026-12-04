@@ -396,7 +396,7 @@ public class TestCommandDirtyCheck extends TestCase {
 
 		@Override
 		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler, Runnable dismiss) {
+				DialogResultHandler<Void> handler) {
 			_opened++;
 			_open.add(child);
 			return new DialogHandle() {

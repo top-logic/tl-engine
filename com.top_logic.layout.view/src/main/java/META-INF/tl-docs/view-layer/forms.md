@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, when saving, cancelling or switching the edit mode of a form with an action chain (<save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, when saving, cancelling or switching the edit mode of a form with an action chain (<save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -925,6 +925,43 @@ model hides (`<visibility value="hidden"/>`) gets no field, as it gets no column
 The validation of the form covers the constraints of the object's type as always, so a mandatory
 attribute stops `<store-form-state>` with the error at its field. The dynamic view keeps its fields
 as long as the type stays the same.
+
+## Fields matching the type of the object: `<type-fields/>`
+
+A form showing objects of several types - the detail of a list holding objects of different
+subtypes, say - needs no `<switch>` with a case per type. `<type-fields/>` inside the `<form>`
+shows the fields matching the type of the form's object:
+
+- If the type of the object or one of its generalizations names a view file with the model
+  annotation `<form-view view="..."/>` (`TLFormView`), that view is embedded; the most specific
+  annotated type wins. The path is relative to `/WEB-INF/views/`, as for `<view-ref>`. The view is
+  an ordinary view with `<fields>`, `<field>`, panels and so on; its fields edit the object of the
+  form, and the form's commands save them.
+- Otherwise, a field is shown for each attribute of the type, the inherited ones included, as
+  `viewFields(type)` writes them.
+
+```xml
+<form input="item">
+	<field attribute="name"/>
+	<type-fields/>
+</form>
+```
+
+```xml
+<class name="Article">
+	<annotations>
+		<form-view view="forms/article.view.xml"/>
+	</annotations>
+	...
+</class>
+```
+
+When the form shows an object of another type, the content is built anew; for another object of the
+same type it stays and its fields show the new object. Without an object, nothing is shown. As the
+example shows, `<type-fields/>` can be combined with other content of the form, e.g. a fixed head
+above it. A `<form-view>` naming a view file that cannot be loaded shows the placeholder of a view
+that cannot be loaded, as `<view-ref>` does. Outside a `<form>`, `<type-fields/>` is a configuration
+error, as `<field>` is.
 
 ## Reacting to a field change: `<value-listeners>`
 

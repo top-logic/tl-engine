@@ -167,7 +167,7 @@ follows:
 | `getTypes()`, `getType(String)`, `getClasses()`, ... (`TLScope`) | The types of the persistent counterpart; empty collections and `null` for a new object. |
 | `getCreator()`, `getCreated()`, `getModifier()`, `getModified()`, `getLastModified()` (`tCreator()`, `tCreationDate()`, `tLastModifier()`, ...) | The creation and last modification of the persistent counterpart; `null` (`0` for a time stamp) for a new object, which has not been stored yet. A derived attribute computed from them (e.g. `<method-call method="com.top_logic.knowledge.wrap.Wrapper#getCreator()"/>`) is empty in a create form. |
 | `compareTo(Wrapper)` | Orders by name. Objects with the same name: two persistent objects by their object keys, a persistent object before a transient one, two transient objects by their identity hash codes (stable while the objects live). The buffer of a persistent object shares its identity and is ordered like it. |
-| `getName()`, `generateFullText(...)` | Read the buffered name. |
+| `getName()` | Read the buffered name. |
 
 A transient object answers the single-valued backwards reference `parent` with the object that
 refers to it in its `children`, so `getParent()` works on a draft below a transient container.

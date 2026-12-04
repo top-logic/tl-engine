@@ -110,7 +110,6 @@ import com.top_logic.model.annotate.RenderWholeLineAnnotation;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.TLChangeHandler;
 import com.top_logic.model.annotate.TLChangeHandlers;
-import com.top_logic.model.annotate.TLFullTextRelevant;
 import com.top_logic.model.annotate.TLRange;
 import com.top_logic.model.annotate.TLSearchRange;
 import com.top_logic.model.annotate.TLSize;
@@ -1481,13 +1480,6 @@ public class AttributeOperations {
 	 */
 	public static ValidityCheck getValidityCheck(TLStructuredTypePart attribute) {
 		return (ValidityCheck) attribute.tGetData(ConfiguredAttributeImpl.VALIDITY_CHECK_ATTRIBUTE);
-	}
-
-	/**
-	 * @see TLFullTextRelevant
-	 */
-	public static boolean isFullTextRelevant(TLStructuredTypePart attribute) {
-		return AttributeSettings.isFullTextRelevant(attribute);
 	}
 
 	/**

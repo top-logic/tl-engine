@@ -24,8 +24,6 @@ import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.SourceIterator;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
-import com.top_logic.knowledge.searching.FullTextSearchable;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
@@ -43,7 +41,7 @@ import com.top_logic.util.TLContext;
  * 
  * @author    <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
-public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>, ValueProvider, FullTextSearchable {
+public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>, ValueProvider {
 
     /**
 	 * Return the attribute value for the given key.
@@ -208,11 +206,6 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 		return tKnowledgeBase();
 	}
     
-	@Override
-	default void generateFullText(FullTextBuBuffer buffer) {
-		buffer.add(getName());
-	}
-
 	/**
 	 * Returns a mapping contains all values of this wrapper.
 	 * 

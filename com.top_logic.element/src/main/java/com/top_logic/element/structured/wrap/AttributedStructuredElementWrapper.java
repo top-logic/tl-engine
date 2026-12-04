@@ -7,10 +7,8 @@ package com.top_logic.element.structured.wrap;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.element.meta.kbbased.AttributedObject;
-import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.db2.KnowledgeItemImpl;
 
 /**
@@ -31,14 +29,5 @@ public class AttributedStructuredElementWrapper extends
 	public AttributedStructuredElementWrapper(KnowledgeObject ko) {
         super(ko);
     }
-
-	/**
-	 * Indexes the full text of {@link StructuredElementWrapper} and the attribute values.
-	 */
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		super.generateFullText(buffer);
-		PersistentObjectImpl.generateFullText(buffer, this);
-	}
 
 }

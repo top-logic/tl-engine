@@ -20,8 +20,7 @@ import junit.framework.Test;
 
 import com.top_logic.element.meta.kbbased.PersistentTLScope;
 import com.top_logic.element.structured.StructuredElement;
-import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
+import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLNamed;
@@ -185,9 +184,7 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 		Node node = (Node) newTransient("Node");
 		node.setElementName("fullTextName");
 
-		DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-		node.generateFullText(buffer);
-		assertEquals("fullTextName", buffer.toString());
+		assertEquals("fullTextName", FullTexts.getFullText(node));
 	}
 
 	/**
@@ -267,11 +264,8 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 		assertTrue(setValue.isDefault());
 
 		Method compareTo = generated.getMethod("compareTo", Wrapper.class);
-		Method generateFullText = generated.getMethod("generateFullText", FullTextBuBuffer.class);
 		assertTrue(compareTo.isDefault());
-		assertTrue(generateFullText.isDefault());
 		assertEquals(Wrapper.class, compareTo.getDeclaringClass());
-		assertEquals(Wrapper.class, generateFullText.getDeclaringClass());
 	}
 
 	private static Set<String> concreteSignatures(Method[] methods) {

@@ -10,7 +10,7 @@ import com.top_logic.demo.model.types.wrap.ABase;
 import com.top_logic.element.meta.kbbased.PersistentTLScope;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.knowledge.gui.layout.webfolder.WebFolderAware;
-import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
+import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.mail.base.MailFolder;
 import com.top_logic.mail.base.MailFolderAware;
@@ -35,9 +35,7 @@ public interface A extends ABase, WebFolderAware, MailFolderAware, PersistentTLS
 	/** This method is called by the attribute "DemoTypes:DemoTypes.A#toString". */
 	@CalledByReflection
 	default String getFullTextString() {
-		DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-		generateFullText(buffer);
-		return buffer.toString();
+		return FullTexts.getFullText(this);
 	}
 
 	@Override

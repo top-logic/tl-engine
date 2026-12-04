@@ -8,7 +8,6 @@ package com.top_logic.element.meta.kbbased;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.db2.KnowledgeItemImpl;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.model.TLObject;
@@ -26,12 +25,6 @@ public class AttributedDocument extends Document implements AttributedObject {
 	@CalledByReflection
 	public AttributedDocument(KnowledgeObject ko) {
 		super(ko);
-	}
-
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		PersistentObjectImpl.generateFullText(buffer, this);
-		addDocumentContent(buffer);
 	}
 
 	@Override

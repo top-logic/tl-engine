@@ -17,6 +17,8 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.knowledge.searching.FullTextExtractor;
+import com.top_logic.knowledge.searching.LabelFullText;
 import com.top_logic.layout.form.model.DataField;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
@@ -29,6 +31,7 @@ import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.AnnotationInheritance;
 import com.top_logic.model.annotate.ExportColumns;
 import com.top_logic.model.annotate.TLAnnotation;
+import com.top_logic.model.annotate.TLFullText;
 import com.top_logic.model.annotate.TLLifecycleHandler;
 import com.top_logic.model.annotate.TLLifecycleHandlers;
 import com.top_logic.model.annotate.TLObjectInitializers;
@@ -286,6 +289,25 @@ public class TLAnnotations {
 			return Collections.emptyList();
 		}
 		return TypedConfigUtil.createInstanceList(localInitializers.getInitializers());
+	}
+
+	/**
+	 * The {@link FullTextExtractor} for the values of the given attribute.
+	 *
+	 * <p>
+	 * The extractor is defined by the {@link TLFullText} annotation of the attribute, or of its value
+	 * type, if the attribute has none. Without annotation, values contribute their label (see
+	 * {@link LabelFullText}).
+	 * </p>
+	 *
+	 * @see com.top_logic.model.cache.TLModelOperations#getFullTextExtractor(TLStructuredTypePart)
+	 */
+	public static FullTextExtractor getFullTextExtractor(TLStructuredTypePart part) {
+		TLFullText annotation = getAnnotation(part, TLFullText.class);
+		if (annotation == null) {
+			return LabelFullText.INSTANCE;
+		}
+		return TypedConfigUtil.createInstance(annotation.getExtractor());
 	}
 
 	/**

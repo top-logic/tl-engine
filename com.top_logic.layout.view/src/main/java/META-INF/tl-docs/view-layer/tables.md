@@ -340,6 +340,8 @@ Inside a `<form>`, the rows are editable while the form is in edit mode. The edi
 </form>
 ```
 
+Edit of the form puts the cursor into its first input field. Where that field lies in the table - a form showing nothing but the table, or the table before its other fields - the first editor of the selected row takes the focus, also under `row-edit="ALL"`, where every row shows editors; without a selected row, the first editor shown. A field in front of the table keeps the focus, and an `<edit-action>` of the form names another element (see [forms](doc:view-layer/forms#saving-with-an-action-chain)).
+
 The aspect `values` is the one the default lock strategy uses for editing an object, so this form and a form editing one of the items on its own - beside the table, or in another session - exclude each other.
 
 ### Without a form: row by row

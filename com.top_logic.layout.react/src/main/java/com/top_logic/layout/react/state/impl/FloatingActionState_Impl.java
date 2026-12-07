@@ -118,6 +118,12 @@ public class FloatingActionState_Impl extends com.top_logic.layout.react.state.i
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.FloatingActionState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return FLOATING_ACTION_STATE__TYPE;
 	}

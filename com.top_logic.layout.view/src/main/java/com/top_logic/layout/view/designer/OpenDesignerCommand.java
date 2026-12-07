@@ -179,7 +179,7 @@ public class OpenDesignerCommand implements ViewCommand {
 			designerContext.registerChannel(APP_CONTEXT_CHANNEL, appContextChannel);
 
 			// Build the control tree from the designer view.
-			ReactControl designer = (ReactControl) designerView.createControl(designerContext);
+			ReactControl designer = (ReactControl) designerContext.createControl(designerView);
 			designer.addCleanupAction(pathBinding::dispose);
 			ObservingChannels.observeWhileDisplayed(designer,
 				List.of(sessionChannel, pathChannel, appContextChannel), designerContext);

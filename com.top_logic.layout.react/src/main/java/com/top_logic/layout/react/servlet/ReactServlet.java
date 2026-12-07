@@ -837,6 +837,12 @@ public class ReactServlet extends TopLogicServlet {
 	 * </p>
 	 *
 	 * <p>
+	 * A move that {@link RefusedNavigation#leavesPage(RouteManager, String) leaves the page} leaves
+	 * the dialogs opened on it as well: unsaved input in one of them refuses the move like a form of
+	 * the page, and once the move is taken up, the dialogs are closed.
+	 * </p>
+	 *
+	 * <p>
 	 * The resumed move arrives here as an ordinary command again, so a form deeper in the display
 	 * refusing it in turn is asked about exactly like the first one.
 	 * </p>
@@ -887,11 +893,19 @@ public class ReactServlet extends TopLogicServlet {
 			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
 			try {
 				try {
+					boolean leavesPage = RefusedNavigation.leavesPage(routeManager, url);
+					if (leavesPage) {
+						RefusedNavigation.refuseForDialogs(queue);
+					}
+
 					routeManager.navigateToRoute(url);
 
 					// The display has taken the URL as far as it can: a segment it cannot reproduce is
 					// dropped, and what the display adds from here on is a navigation again.
 					routeManager.finishAdoption();
+					if (leavesPage) {
+						RefusedNavigation.closeDialogs(queue);
+					}
 					sendSuccess(response);
 				} catch (ChannelVetoException veto) {
 					Logger.info("Route navigation refused by unsaved changes for url '" + url + "'.",
@@ -901,7 +915,7 @@ public class ReactServlet extends TopLogicServlet {
 					// on the page that is kept, so the user stays on it whatever they answer.
 					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 
-					RefusedNavigation.askAndResume(queue, url, veto);
+					RefusedNavigation.askAndResume(queue, veto, RouteResumeEvent.create().setUrl(url));
 				} catch (Exception ex) {
 					Logger.info("Route navigation failed for url '" + url + "': " + ex.getMessage(),
 						ReactServlet.class);

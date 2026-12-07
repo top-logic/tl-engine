@@ -1381,6 +1381,13 @@
 						>
 							<group-with-name name="user"/>
 						</rule>
+						<rule id="CatalogItemsOfUsers"
+							inherit="true"
+							meta-element="demo.react:CatalogItem"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
 						<rule id="ConstraintTestTypesOfUsers"
 							inherit="true"
 							meta-element="test.constraints:ConstraintTestType"

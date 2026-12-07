@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -332,6 +332,42 @@ While `selectedScope` is empty, the opener is visible but disabled: with `refere
   <delete-object/>
   <write-channel name="project" clear="true"/>
 </generic-command>
+```
+
+## Moving the keyboard focus: `<focus>`
+
+`<focus element="…"/>` (`FocusAction`) moves the keyboard focus to the element of the view whose `id` it names, so that the user can type right away - into the name field of an object a command has just created, say. Every run of the action moves the focus, also when the element had it before.
+
+- **The target** is the first input field of the element: its first enabled form field, or, without one, its first focusable control. A text field gets the caret at the end of its text. A control can name another target by marking it (`focusTargetProps` of `tl-react-bridge`, the attribute `data-tl-focus-target`): the chat names its input field, so a focused chat keeps its draft and the user writes on. A control whose first field is not where the user continues names the field a focus entering it goes to (`useFocusEntry` of `tl-react-bridge`): a table editing its rows names the first editor of its selected row, which takes the focus when the first input field of the focused element lies in the table; fields in front of the table keep it. The id of a part with content of its own - a `<tab>`, an accordion section, a `<pane>`, a `<case>` of a `<switch>`, a `<nav-item>` - names that content.
+- **The scope** is the view file of the command and the overlays of that file. An element of a view embedded with `<view-ref>`, of a dialog or of another window is out of reach; each view file has its own ids.
+- **An element that is not built yet** gets the focus as soon as it appears: a request for the content of a tab the same command reveals, or for a form a `<write-channel>` before it shows, waits until the element is built in that interaction. An element that does not appear in it, because its tab stays hidden or its case is not chosen, is not focused, and the request is dropped (`FocusTargets`).
+- **The load check**: an id that names no element of the view, or a part without content of its own (a menu group, an entry of the bottom bar, a group, section or command of the sidebar), is an error of the view when it is loaded.
+
+The Edit button of a `<form>` puts the cursor into the first input field of the form without a `<focus>`; an `<edit-action>` of the form with a `<focus>` names another element (see [forms](doc:view-layer/forms#saving-with-an-action-chain)).
+
+A command creating a keyword, showing it in the form beside the list and putting the caret into its name field (`keywords.view.xml` of the React demo). The command belongs to the form's `<commands>`, so `<enter-edit-mode>` switches that form:
+
+```xml
+<form id="keywordForm" input="keyword">
+  <field attribute="name"/>
+  <field attribute="catalog"/>
+  <commands>
+    <generic-command image="css:bi bi-plus-circle" placement="TOOLBAR">
+      <label><en>Create</en><de>Anlegen</de></label>
+      <access>
+        <create type="demo.tickets:Keyword"/>
+      </access>
+      <with-transaction>
+        <execute-script function="new(`demo.tickets:Keyword`)..set(`demo.tickets:Keyword#name`, 'Keyword')"/>
+        <with-result>
+          <write-channel name="keyword"/>
+          <enter-edit-mode/>
+          <focus element="keywordForm"/>
+        </with-result>
+      </with-transaction>
+    </generic-command>
+  </commands>
+</form>
 ```
 
 ## Opening a web address: `<open-url>`

@@ -1,4 +1,4 @@
-import { React, isCompositionKey } from 'tl-react-bridge'
+import { React, focusTargetProps, isCompositionKey } from 'tl-react-bridge'
 import { parseDraft, referenceSummary, serializeReference, type ReferenceToken } from './reference'
 
 const { useCallback, useEffect, useImperativeHandle, useRef } = React
@@ -62,6 +62,7 @@ export const TokenInput = React.forwardRef(function TokenInput(
     className,
     disabled,
     combobox,
+    focusTarget,
   }: {
     value: string
     onChange: (next: string) => void
@@ -79,6 +80,11 @@ export const TokenInput = React.forwardRef(function TokenInput(
      * its ID, and the ID of its active entry. The focus stays in the editor, which names the entry the arrows moved to.
      */
     combobox?: { expanded: boolean; controls?: string; activeDescendant?: string }
+    /**
+     * Marks the editor as the element that takes the focus when the server asks to focus the control
+     * around it (a `<focus>` action naming the element).
+     */
+    focusTarget?: boolean
   },
   ref: React.Ref<TokenInputHandle>,
 ) {
@@ -301,6 +307,7 @@ export const TokenInput = React.forwardRef(function TokenInput(
       aria-activedescendant={combobox?.activeDescendant}
       aria-label={ariaLabel}
       data-placeholder={placeholder}
+      {...(focusTarget ? focusTargetProps : undefined)}
       spellCheck
       onBeforeInput={ensureCaret}
       onFocus={ensureCaret}

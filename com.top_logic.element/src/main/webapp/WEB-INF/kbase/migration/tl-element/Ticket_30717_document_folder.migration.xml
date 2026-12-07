@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Creates the reference tl.folder:WebFolder#ownedContent, the contents a folder owns, stored in the
+	existing links of the table hasFolderContent, and its inverse reference tl.folder:Document#folder
+	(Ticket #30717). The links are not changed.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30717_document_folder"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30617_create_connection"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<create-reference name="tl.folder:WebFolder#ownedContent"
+			multiple="true"
+			navigate="true"
+			type="tl.model:TLObject"
+		>
+			<annotations>
+				<storage-algorithm>
+					<set-storage
+						monomorphic-table="true"
+						table="hasFolderContent"
+					>
+						<filter>
+							<column name="linkType"/>
+						</filter>
+					</set-storage>
+				</storage-algorithm>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-reference>
+		<create-inverse-reference name="tl.folder:Document#folder"
+			inverse-reference="tl.folder:WebFolder#ownedContent"
+			navigate="true"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-inverse-reference>
+	</processors>
+</migration>

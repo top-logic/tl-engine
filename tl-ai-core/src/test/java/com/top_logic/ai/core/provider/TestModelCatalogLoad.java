@@ -24,10 +24,12 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationOverlay;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -270,8 +272,8 @@ public class TestModelCatalogLoad extends TestCase {
 		ApplicationConfig.Config application = TypedConfiguration.newConfigItem(ApplicationConfig.Config.class);
 		application.getServices().put(LLMProviderService.class,
 			InAppServiceConfigStore.newServiceEntry(LLMProviderService.class, _service.getConfig()));
-		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, application,
-			InAppServiceConfigStore.overrideTypes(false));
+		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG,
+			ConfigurationOverlay.create(TypedConfiguration.newConfigItem(ApplicationConfig.Config.class), application));
 
 		assertTrue(written, written.contains(LLMProviderService.class.getName()));
 		assertFalse(written, written.contains("<model "));
@@ -390,7 +392,7 @@ public class TestModelCatalogLoad extends TestCase {
 		set(provider, PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME, AnthropicProviderConfig.class);
 		provider.setName("anthropic");
 		set(provider, LLMProviderConfig.Config.MODELS, models);
-		set(provider, AnthropicProviderConfig.Config.API_KEY, FixedCredentials.secret("test"));
+		set(provider, AnthropicProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
 		config.getProviders().put(provider.getName(), provider);
 
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);

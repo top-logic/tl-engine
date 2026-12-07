@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.base.locking.handler.LockHandler;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.service.Transaction;
@@ -41,6 +42,7 @@ import com.top_logic.layout.form.component.I18NConstants;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.util.Resources;
 
 /**
  * Session-scoped form control managing the editing lifecycle (view/edit mode, locking, KB
@@ -140,6 +142,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private VetoListener _inputVeto;
 
 	private DirtyChannel _scopeDirtyChannel;
+
+	/** See {@link #setTitle(ResKey)}. */
+	private ResKey _title;
 
 	/**
 	 * Guard flag to prevent re-entrant loops when publishing to and reacting from the edit mode
@@ -1239,12 +1244,43 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		executeCancel();
 	}
 
+	/**
+	 * The title of the enclosing window or panel, followed by the label of the edited object if it
+	 * has one.
+	 *
+	 * <p>
+	 * The title tells forms on the same object apart, the object label tells the objects of the same
+	 * view apart. Without either, the form is described by
+	 * {@link com.top_logic.layout.react.control.overlay.I18NConstants#DIRTY_CONFIRM_UNNAMED}, never by
+	 * an empty text.
+	 * </p>
+	 */
 	@Override
 	public String getDescription() {
-		if (_currentObject != null) {
-			return MetaLabelProvider.INSTANCE.getLabel(_currentObject);
+		Resources resources = Resources.getInstance();
+		String title = _title != null ? resources.getString(_title) : null;
+		String objectLabel = _currentObject != null ? MetaLabelProvider.INSTANCE.getLabel(_currentObject) : null;
+		if (StringServices.isEmpty(title)) {
+			if (StringServices.isEmpty(objectLabel)) {
+				return resources.getString(com.top_logic.layout.react.control.overlay.I18NConstants.DIRTY_CONFIRM_UNNAMED);
+			}
+			return objectLabel;
 		}
-		return "Form";
+		if (StringServices.isEmpty(objectLabel)) {
+			return title;
+		}
+		return title + ": " + objectLabel;
+	}
+
+	/**
+	 * Sets the title of the window or panel displaying this form, used in its
+	 * {@link #getDescription() description}.
+	 *
+	 * @param title
+	 *        The title, {@code null} for a form displayed without one.
+	 */
+	public void setTitle(ResKey title) {
+		_title = title;
 	}
 
 	/**

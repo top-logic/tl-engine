@@ -5,14 +5,11 @@
  */
 package com.top_logic.ai.core.provider;
 
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 
 /**
- * {@link CredentialProvider}s with a fixed secret for providers constructed directly in tests, and
- * secrets for provider configurations created in code.
+ * {@link CredentialProvider}s with a fixed secret for providers constructed directly in tests.
  */
 public final class FixedCredentials {
 
@@ -46,16 +43,6 @@ public final class FixedCredentials {
 	 */
 	public static CredentialProvider anthropic(String apiKey) {
 		return header(AnthropicMessagesProvider.API_KEY_HEADER, apiKey);
-	}
-
-	/**
-	 * The configuration of a {@link LiteralSecretSource} with the given value, e.g. for the API key
-	 * of a provider configuration created in code.
-	 */
-	public static LiteralSecretSource.Config secret(String value) {
-		LiteralSecretSource.Config result = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		result.setValue(value);
-		return result;
 	}
 
 }

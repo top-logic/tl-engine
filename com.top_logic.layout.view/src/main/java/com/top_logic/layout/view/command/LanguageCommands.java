@@ -10,19 +10,25 @@ import java.util.List;
 import java.util.Locale;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.SimpleCommandModel;
+import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.view.RenderedView;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.util.LanguageFlags;
 import com.top_logic.util.Resources;
@@ -120,6 +126,13 @@ public class LanguageCommands implements ViewCommandSource {
 	 * there is neither a change to write nor a page whose labels would come back different.
 	 * </p>
 	 *
+	 * <p>
+	 * The reload replaces the whole display of the window. Where the window holds unsaved changes
+	 * ({@link RenderedView#unsavedChanges(SubSessionContext, DialogManager)}), the user is asked
+	 * about them first, and nothing changes before they answered: the language is switched once
+	 * they saved or discarded the changes, and stays as it is when they cancel.
+	 * </p>
+	 *
 	 * @param context
 	 *        The context whose update queue carries the reload to the browser.
 	 * @param locale
@@ -134,6 +147,18 @@ public class LanguageCommands implements ViewCommandSource {
 			return;
 		}
 
+		DialogManager dialogs = context.getDialogManager();
+		List<StateHandler> unsaved =
+			RenderedView.unsavedChanges(ThreadContextManager.getSubSession(), dialogs);
+		if (!unsaved.isEmpty() && dialogs != null) {
+			DirtyConfirmDialogControl.openDialog(context, dialogs, unsaved,
+				() -> switchLanguage(context, account, locale), null);
+			return;
+		}
+		switchLanguage(context, account, locale);
+	}
+
+	private static void switchLanguage(ReactContext context, Person account, Locale locale) {
 		try (Transaction tx = account.tKnowledgeBase()
 			.beginTransaction(I18NConstants.CHANGED_LANGUAGE__USER.fill(account.getName()))) {
 			account.setLanguage(locale);

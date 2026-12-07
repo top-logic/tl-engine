@@ -399,7 +399,8 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 	}
 
 	@Override
-	protected TLType composeSource(KBQuery expr, TLType arg) {
+	protected TLType composeSource(KBQuery expr, TLType arg, List<TLType> filtersResult,
+			TLType unrestrictedResult) {
 		return setType(expr, expr.getClassType());
 	}
 

@@ -11,8 +11,9 @@ import java.util.Map;
 import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -21,8 +22,8 @@ import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.storage.azure.blob.CloudBasedRepository;
 
 /**
- * Tests the connection string of a {@link CloudBasedRepository} given by a secret source: the
- * attribute forms, the reference to an environment variable, and the written form of the
+ * Tests the connection string of a {@link CloudBasedRepository} given by a secret source: a
+ * configured source, the reference to an environment variable, and the written form of the
  * configuration.
  *
  * <p>
@@ -47,15 +48,14 @@ public class TestCloudBasedRepositoryConnectString extends AbstractTypedConfigur
 		super.tearDown();
 	}
 
-	/** A connection string with prefix <code>unencrypted:</code> keeps working. */
-	public void testUnencryptedAttribute() throws Exception {
-		assertEquals(CONNECT_STRING, connectString(read(xml(attribute("unencrypted:" + CONNECT_STRING), ""))));
+	/** The connection string of a configured source is used. */
+	public void testConfiguredSource() throws Exception {
+		assertEquals(CONNECT_STRING, connectString(read(xml("", fixedConnectString()))));
 	}
 
-	/** An encrypted connection string keeps working. */
-	public void testEncryptedAttribute() throws Exception {
-		assertEquals(CONNECT_STRING,
-			connectString(read(xml(attribute(ConfigurationEncryption.encrypt(CONNECT_STRING)), ""))));
+	/** A connection string given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(() -> read(xml(attribute(CONNECT_STRING), "")), CONNECT_STRING);
 	}
 
 	/** The connection string is read from a variable. */
@@ -79,15 +79,13 @@ public class TestCloudBasedRepositoryConnectString extends AbstractTypedConfigur
 		assertEquals(written, toXML(copy));
 	}
 
-	/** A configured connection string is written encrypted. */
-	public void testWriteLiteralConnectString() throws Exception {
-		CloudBasedRepository.Config<?> config = read(xml(attribute("unencrypted:" + CONNECT_STRING), ""));
+	/** A configured source of the connection string is written with its class and read back. */
+	public void testWriteConfiguredSource() throws Exception {
+		CloudBasedRepository.Config<?> config = read(xml("", fixedConnectString()));
 
 		String written = toXML(config);
-		assertFalse("Connection string written in plain text: " + written, written.contains(CONNECT_STRING));
-		assertTrue("Not written as encrypted attribute: " + written,
-			written.contains(CloudBasedRepository.Config.CONNECT_STRING + "=\""
-				+ ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + written,
+			written.contains(FixedSecretSource.class.getName()));
 
 		CloudBasedRepository.Config<?> copy = (CloudBasedRepository.Config<?>) fromXML(written);
 		assertEquals(CONNECT_STRING, connectString(copy));
@@ -108,6 +106,10 @@ public class TestCloudBasedRepositoryConnectString extends AbstractTypedConfigur
 			+ " " + CloudBasedRepository.Config.DIRECTORY_NAME + "='directory'"
 			+ " path='repository' "
 			+ attributes + ">" + content + "</" + ROOT_TAG + ">";
+	}
+
+	private static String fixedConnectString() {
+		return FixedSecretSource.element(CloudBasedRepository.Config.CONNECT_STRING, CONNECT_STRING);
 	}
 
 	private static String environmentConnectString() {

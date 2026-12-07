@@ -32,7 +32,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.FileSecretSource;
 import com.top_logic.basic.credential.I18NConstants;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -85,25 +84,49 @@ public class TestSecretSource extends AbstractTypedConfigurationTestCase {
 		super.tearDown();
 	}
 
-	public void testEncryptedAttribute() throws ConfigurationException {
+	/**
+	 * A secret given as attribute value is rejected with an error naming the property but not the
+	 * value.
+	 */
+	public void testAttributeRejected() {
+		assertRejected("<config api-key='PlainTextPassword12345'/>", "PlainTextPassword12345");
+	}
+
+	/**
+	 * An encrypted secret given as attribute value is rejected as well.
+	 */
+	public void testEncryptedAttributeRejected() {
 		String encrypted = ConfigurationEncryption.encrypt("s3cr3t");
-		Config config = read("<config api-key='" + encrypted + "'/>");
-
-		assertTrue(config.getApiKey() instanceof LiteralSecretSource.Config);
-		assertEquals("s3cr3t", secret(config));
+		assertRejected("<config api-key='" + encrypted + "'/>", encrypted);
 	}
 
-	public void testUnencryptedAttribute() throws ConfigurationException {
-		Config config = read("<config api-key='unencrypted:s3cr3t'/>");
-
-		assertEquals("s3cr3t", secret(config));
+	/**
+	 * An empty attribute value is no way to configure "no secret": the element is omitted instead.
+	 */
+	public void testEmptyAttributeRejected() {
+		assertRejected("<config api-key=''/>", "");
 	}
 
-	public void testEmptyAttribute() throws ConfigurationException {
-		Config config = read("<config api-key=''/>");
+	/**
+	 * A secret given as text content of the property element is rejected.
+	 */
+	public void testElementTextRejected() {
+		assertRejected("<config><api-key>PlainTextPassword12345</api-key></config>", "PlainTextPassword12345");
+	}
 
-		assertNull(config.getApiKey());
-		assertNull(getInstance(config.getApiKey()));
+	/**
+	 * The format reports the property and the expected form, never the value.
+	 */
+	public void testFormatError() {
+		try {
+			SecretSourceFormat.INSTANCE.getValue(Config.API_KEY, "s3cr3t");
+			fail("Secret value accepted.");
+		} catch (ConfigurationException ex) {
+			assertEquals(I18NConstants.ERROR_SECRET_VALUE_IN_CONFIGURATION__PROPERTY.fill(Config.API_KEY),
+				ex.getErrorKey());
+			assertNull(ex.getPropertyValue());
+			SecretAssertions.assertNoSecret(ex, "s3cr3t");
+		}
 	}
 
 	public void testNotConfigured() throws ConfigurationException {
@@ -112,32 +135,9 @@ public class TestSecretSource extends AbstractTypedConfigurationTestCase {
 		assertNull(config.getApiKey());
 	}
 
-	public void testPropertyEncrypted() {
-		assertTrue(TypedConfiguration.getConfigurationDescriptor(Config.class).getProperty(Config.API_KEY).isEncrypted());
-	}
-
-	public void testUndecodableAttribute() {
-		Throwable failure = null;
-		try {
-			read("<config api-key='PlainTextPassword12345'/>");
-		} catch (Throwable ex) {
-			failure = ex;
-		}
-		assertNotNull("Plain text value accepted.", failure);
-		assertNoSecret(failure, "PlainTextPassword12345");
-	}
-
-	public void testLiteralElement() throws ConfigurationException {
-		Config config = read("<config><api-key class='" + LiteralSecretSource.class.getName()
-			+ "' value='unencrypted:s3cr3t'/></config>");
-
-		assertEquals("s3cr3t", secret(config));
-	}
-
-	public void testLiteralWithoutValue() throws ConfigurationException {
-		Config config = read("<config><api-key class='" + LiteralSecretSource.class.getName() + "'/></config>");
-
-		assertFailure(I18NConstants.ERROR_SECRET_NOT_CONFIGURED, getInstance(config.getApiKey()));
+	public void testIsSecretSource() {
+		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(Config.class);
+		assertTrue(SecretSourceFormat.isSecretSource(descriptor.getProperty(Config.API_KEY)));
 	}
 
 	public void testEnvironment() throws ConfigurationException {
@@ -255,26 +255,23 @@ public class TestSecretSource extends AbstractTypedConfigurationTestCase {
 		System.setProperty(TEST_VARIABLE, "from-env");
 		Config config = read("<config><sources>"
 			+ "<" + EnvironmentSecretSource.Config.TAG_NAME + " name='" + TEST_VARIABLE + "'/>"
-			+ "<" + LiteralSecretSource.Config.TAG_NAME + " value='unencrypted:literal'/>"
+			+ "<source class='" + FixedSecretSource.class.getName() + "' value='fixed'/>"
 			+ "</sources></config>");
 
 		List<SecretSource> sources = TypedConfiguration.getInstanceList(context, config.getSources());
 		assertEquals(2, sources.size());
 		assertEquals("from-env", sources.get(0).getSecret());
-		assertEquals("literal", sources.get(1).getSecret());
+		assertEquals("fixed", sources.get(1).getSecret());
 	}
 
-	public void testWriteLiteralAsEncryptedAttribute() throws Exception {
-		Config config = read("<config api-key='unencrypted:s3cr3t'/>");
+	public void testWriteNamedAsElement() throws Exception {
+		Config config = read("<config><api-key name='" + TEST_VARIABLE + "'/></config>");
 
 		String xml = toXML(config);
-		assertFalse("Secret written in plain text: " + xml, xml.contains("s3cr3t"));
-		assertTrue("Not written as encrypted attribute: " + xml,
-			xml.contains(Config.API_KEY + "=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Not written as element: " + xml, xml.contains("<" + Config.API_KEY + " "));
 
 		Config copy = (Config) fromXML(xml);
 		assertEquals(config, copy);
-		assertEquals("s3cr3t", secret(copy));
 	}
 
 	public void testWriteFileSourceAsElement() throws Exception {
@@ -291,12 +288,15 @@ public class TestSecretSource extends AbstractTypedConfigurationTestCase {
 		assertEquals("s3cr3t", secret(copy));
 	}
 
-	public void testWriteEmptyLiteralAsElement() throws Exception {
-		Config config = read("<config><api-key class='" + LiteralSecretSource.class.getName() + "'/></config>");
+	public void testWriteExplicitNull() throws Exception {
+		Config config = TypedConfiguration.newConfigItem(Config.class);
+		config.setApiKey(null);
 
-		Config copy = (Config) fromXML(toXML(config));
-		assertEquals(config, copy);
-		assertTrue(copy.getApiKey() instanceof LiteralSecretSource.Config);
+		String xml = toXML(config);
+		assertFalse("Written as attribute: " + xml, xml.contains(Config.API_KEY + "="));
+
+		Config copy = (Config) fromXML(xml);
+		assertNull(copy.getApiKey());
 	}
 
 	public void testWriteNotConfigured() throws Exception {
@@ -329,11 +329,10 @@ public class TestSecretSource extends AbstractTypedConfigurationTestCase {
 		}
 	}
 
-	private static void assertNoSecret(Throwable ex, String secret) {
-		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-			String message = cause.getMessage();
-			assertTrue("Secret in message: " + message, message == null || !message.contains(secret));
-		}
+	private void assertRejected(String xml, String secret) {
+		Throwable failure = SecretAssertions.assertSecretRejected(() -> read(xml), secret);
+		String report = SecretAssertions.report(failure);
+		assertTrue("Property not reported: " + report, report.contains(Config.API_KEY));
 	}
 
 	@Override

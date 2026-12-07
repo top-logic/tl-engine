@@ -408,6 +408,7 @@ public class FormElement extends ContainerElement {
 			new FormControl(context, initialObject, noModelMessage, LockHandlerOptions.createLockHandler(_config));
 		formControl.setCssClass(_config.getCssClass());
 		formControl.setLayout(_maxColumns, _labelPosition);
+		formControl.setTitle(TitleScope.titleOf(context));
 
 		// 5. Wire channels and the edit guard.
 		formControl.setInputChannel(inputChannel);

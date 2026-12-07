@@ -43,9 +43,8 @@ public interface ClientSecret extends ConfigurationItem {
 	 * Password (client secret) to authenticate this client at the token or authentication server.
 	 *
 	 * <p>
-	 * The secret is read each time it is sent to the server. An attribute value is an encrypted
-	 * secret (or a value with the prefix <code>unencrypted:</code>). A secret from the environment
-	 * is referenced by the name of its variable:
+	 * The secret is read each time it is sent to the server. It is referenced by its name in the secret
+	 * storage of the installation:
 	 * </p>
 	 *
 	 * <pre>

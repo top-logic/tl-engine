@@ -5,6 +5,7 @@ import type { ListboxPartProps } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -26,6 +27,11 @@ const PAPER_SX: SxProps<Theme> = {
   maxHeight: theme => `calc(${VISIBLE_ENTRIES} * ${theme.spacing(4.5)} + ${theme.spacing(2)})`,
 };
 
+/** The ID of the description of the entry with the given ID. */
+function descriptionId(entryId: string): string {
+  return entryId + '-description';
+}
+
 /** Keeps the focus where it is when the pointer presses into the list. */
 function keepFocus(event: React.MouseEvent) {
   event.preventDefault();
@@ -39,13 +45,15 @@ function keepFocus(event: React.MouseEvent) {
  * <p>Mapping from the props to the MUI props:</p>
  * <ul>
  * <li>id, className and the passed-through attributes → the `List`;</li>
- * <li>entries → one `ListItemButton` each, with the ID of the entry and its label as
- *     `ListItemText`;</li>
+ * <li>entries → one `ListItemButton` each, with the ID of the entry, its icon as `ListItemIcon`
+ *     (hidden from assistive technology) and its label as primary text of a `ListItemText`; its
+ *     description is the secondary text, which the entry names by `aria-describedby`;</li>
  * <li>activeIndex → `selected` and `aria-selected="true"` of the active entry, scrolled into view;
  *     `aria-selected="false"` on every other entry;</li>
  * <li>onPick → the click of an entry, onActivate → the pointer entering it;</li>
  * <li>onDismiss → a press outside the list and its anchor (useCloseOnOutsidePress);</li>
- * <li>anchor → the position, below the anchor and at least as wide as it.</li>
+ * <li>anchor, placement → the position, at the preferred side of the anchor (default below it) and
+ *     at least as wide as it.</li>
  * </ul>
  *
  * <p>The entries are not in the tab order and a press into the list does not take the focus: the
@@ -53,9 +61,9 @@ function keepFocus(event: React.MouseEvent) {
  * the focus trap of a dialog around the anchor takes a press into it for one inside the dialog.</p>
  */
 const MuiListboxAdapter: React.FC<ListboxPartProps> = ({
-  id, anchor, entries, activeIndex = -1, onPick, onActivate, onDismiss, className, ...attributes
+  id, anchor, placement, entries, activeIndex = -1, onPick, onActivate, onDismiss, className, ...attributes
 }) => {
-  const { setFloating, style } = usePopover({ open: true, anchor });
+  const { setFloating, style } = usePopover({ open: true, anchor, placement });
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const ref = useMergeRefs<HTMLDivElement>([surfaceRef, setFloating]);
 
@@ -92,8 +100,14 @@ const MuiListboxAdapter: React.FC<ListboxPartProps> = ({
             aria-selected={index === activeIndex}
             onClick={() => onPick(index)}
             onMouseEnter={onActivate ? () => onActivate(index) : undefined}
+            aria-describedby={entry.description ? descriptionId(entry.id) : undefined}
           >
-            <ListItemText primary={entry.label} />
+            {entry.icon != null && <ListItemIcon aria-hidden="true">{entry.icon}</ListItemIcon>}
+            <ListItemText
+              primary={entry.label}
+              secondary={entry.description || undefined}
+              slotProps={{ secondary: { id: descriptionId(entry.id), 'aria-hidden': true } }}
+            />
           </ListItemButton>
         ))}
       </List>

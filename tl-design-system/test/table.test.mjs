@@ -163,7 +163,8 @@ test('der Kopf scrollt waagerecht ohne eigenen Balken (Hendrik 12.10.)', () => {
 // --- UI-Durchgang 1, Task 4: Tabelle mit Tiefe (Spec §1) ---------------------------------------------------------
 
 test('Tiefe: die Tabelle steht auf einer abgesetzten Fläche mit Rundung und Rand, ohne Schatten', () => {
-  const d = declarationsOf(css, '.tl-table:not(.tl-fill)') ?? '';
+  // Weder die füllende Tabelle noch die im Fließbereich (#30650), die statt zu füllen so hoch wie ihre Zeilen ist.
+  const d = declarationsOf(css, '.tl-table:not(.tl-fill, [data-tl-state~="flowing"])') ?? '';
   assert.match(d, /background:\s*var\(--tl-surface-layer\)/);
   assert.match(d, /border-radius:\s*var\(--tl-radius-md\)/);
   assert.match(d, /border:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
@@ -196,7 +197,10 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
   // Keine eigene Reveal-Regel in table.css: opacity, :focus-within und @media (hover: none) kommen aus layout.css;
   // table.css regelt nur die Breite des verborgenen Trichters (unten).
   assert.doesNotMatch(alleDeklarationen(css, '.tl-table__filter'), /opacity|transition/);
-  assert.doesNotMatch(ohneKommentar(css), /focus-within|hover: none/);
+  assert.doesNotMatch(ohneKommentar(css), /focus-within/);
+  // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
+  for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
+    assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
   const gefiltert = alleDeklarationen(css, '.tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter');
   assert.match(gefiltert, /opacity:\s*1/);
   assert.match(gefiltert, /color:\s*var\(--tl-text-link\)/); // Markenblau seit #29999

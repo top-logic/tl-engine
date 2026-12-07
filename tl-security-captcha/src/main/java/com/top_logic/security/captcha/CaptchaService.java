@@ -125,8 +125,7 @@ public class CaptchaService extends ConfiguredManagedClass<CaptchaService.Config
 		 *
 		 * <p>
 		 * Recommended is a reference to the key by its secret name, e.g.
-		 * <code>&lt;hmac-key name="tl_captcha_hmac_key"/&gt;</code>. An attribute value is an
-		 * encrypted key, or a plain key with the prefix <code>unencrypted:</code>. The key is read
+		 * <code>&lt;hmac-key name="tl_captcha_hmac_key"/&gt;</code>. The key is read
 		 * whenever a challenge is created or checked; changing it invalidates the challenges
 		 * created before.
 		 * </p>

@@ -68,6 +68,7 @@ Einträge, Kopfzeilen und Trenner werden übersprungen.
 | Wahlzeile, Wert | `--tl-text-secondary`; Wert und Chevron schrumpfen nicht, die Beschriftung gibt nach |
 | Chevron (Wahlzeile, Rückweg) | `--tl-icon-secondary` |
 | Seite, Einblenden | Keyframes aus `slide` (`tl-slide-in-forward`, `tl-slide-in-backward`), `--tl-duration-slow`, `--tl-easing-entrance` |
+| Beschreibung | `--tl-text-secondary`, deaktiviert `--tl-text-disabled`; `--tl-space-2xs` über und unter Beschriftung und Beschreibung; Breite höchstens `--tl-size-popover-content-max` |
 | Kopfzeile | `--tl-text-secondary`, Abstände `--tl-space-2xs` und `--tl-space-control-x` |
 | Trenner | `--tl-space-2xs` darüber und darunter; die Linie trägt `tl-divider` |
 
@@ -90,10 +91,12 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `tl-menu__item--back` | am Rückweg als erster Eintrag der Seite: `<button role="menuitem">` mit `tl-type-body`, davor `<i class="tl-menu__chevron tl-icon-sm …chevron-left…" aria-hidden="true">`, dann `<span class="tl-menu__label tl-type-body-strong">` mit dem Titel; darunter ein `tl-divider` |
 | `tl-menu__page` | an der Seite: ein `<div>` mit dem Rückweg, dem Trenner und den Einträgen der Ebene. Sie gleitet beim Ankommen ein |
 | `data-tl-state="backward"` | an `tl-menu__page`, wenn man zurück blättert; ohne das Wort kommt sie vorwärts. Nur die ankommende Ebene bewegt sich |
-| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse |
+| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse. Einen Wert am Zeilenende (`tl-menu__value tl-type-body`, nach dem Label) trägt auch ein gewöhnlicher Eintrag |
 | `disabled` | am Eintrag, der nicht gewählt werden kann |
 | `tl-menu__icon` | am Icon des Eintrags, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-menu__label` | am Text des Eintrags; er schneidet mit Ellipse ab |
+| `tl-menu__text` | an einem Eintrag mit Beschreibung: ein `<span>` um `tl-menu__label` und `tl-menu__description`, die untereinander stehen |
+| `tl-menu__description` | an der zweiten Zeile eines Eintrags unter der Beschriftung (z. B. die technische ID einer Wahl, die Zusammenfassung eines Agenten), mit `tl-type-label`, `aria-hidden="true"` und einer `id`, auf die `aria-describedby` des Eintrags zeigt: sie beschreibt den Eintrag und gehört nicht zu seinem Namen. Sie bricht um, höchstens so breit wie ein Inhalts-Popover |
 | `tl-menu__header` | an einer Kopfzeile, `role="presentation"`, mit `tl-type-label` |
 | `tl-divider` | am Trenner zwischen Gruppen (`<hr>`) |
 | `tl-menu-region` | am Auslöser, immer mit `data-tl-trigger` |

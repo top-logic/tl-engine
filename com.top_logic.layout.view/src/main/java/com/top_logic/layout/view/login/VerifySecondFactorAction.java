@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.configuration.TotpVerifier;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.view.command.Continuation;
@@ -61,7 +62,7 @@ import com.top_logic.util.TLContext;
  * or a headless context without a dialog manager - the chain aborts rather than passing.
  * </p>
  *
- * @implNote The code is checked by {@link MfaSupport#isValidCode(Password, String)}, the check of
+ * @implNote The code is checked by {@link TotpVerifier#verify(Person, Password, String)}, the check of
  *           the one-time code at the login, guarded by
  *           {@link LoginFailuresModule#attempt(String, com.top_logic.basic.util.ResKey1, LoginFailuresModule.Attempt)}
  *           under the key of the secret ({@link LoginFailuresModule#secretKey(Password)}), so that
@@ -153,7 +154,7 @@ public class VerifySecondFactorAction extends InterruptibleViewAction {
 		openPrompt(context, dialogManager,
 			_title != null ? _title : I18NConstants.VERIFY_SECOND_FACTOR_TITLE,
 			_message != null ? _message : I18NConstants.VERIFY_SECOND_FACTOR_MESSAGE,
-			code -> verify(secret, code),
+			code -> verify(account, secret, code),
 			() -> continuation.resume(input),
 			() -> continuation.abort());
 	}
@@ -184,7 +185,7 @@ public class VerifySecondFactorAction extends InterruptibleViewAction {
 	 *
 	 * @return {@code null} for an accepted code, otherwise the reason of the rejection.
 	 */
-	private ResKey verify(Password secret, char[] entered) {
+	private ResKey verify(Person account, Password secret, char[] entered) {
 		if (entered == null || entered.length == 0) {
 			return I18NConstants.MFA_INVALID_CODE;
 		}
@@ -192,7 +193,7 @@ public class VerifySecondFactorAction extends InterruptibleViewAction {
 		try {
 			boolean valid = LoginFailuresModule.getInstance().attempt(LoginFailuresModule.secretKey(secret),
 				com.top_logic.layout.component.configuration.I18NConstants.CHECK_OTP_TOO_MANY_ATTEMPTS__TIMEOUT,
-				() -> isValidCode(secret, code));
+				() -> isValidCode(account, secret, code));
 			return valid ? null : I18NConstants.MFA_INVALID_CODE;
 		} catch (RetryDeniedException ex) {
 			return ex.getErrorKey();
@@ -200,12 +201,13 @@ public class VerifySecondFactorAction extends InterruptibleViewAction {
 	}
 
 	/**
-	 * Whether the given code is a current one-time code of the given secret.
+	 * Whether the given code is a current one-time code of the given secret that was not accepted
+	 * for the given account before.
 	 *
-	 * @see MfaSupport#isValidCode(Password, String)
+	 * @see TotpVerifier#verify(Person, Password, String)
 	 */
-	protected boolean isValidCode(Password secret, String code) {
-		return MfaSupport.isValidCode(secret, code);
+	protected boolean isValidCode(Person account, Password secret, String code) {
+		return TotpVerifier.getInstance().verify(account, secret, code);
 	}
 
 	/**

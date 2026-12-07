@@ -201,9 +201,9 @@ public class TestResearchPlumbing extends BasicTestCase {
 		List<ContentPart> lead = new ArrayList<>();
 		switch (turn) {
 			case 0:
-				lead.add(call("loadSkill", "{\"skillId\": \"TL_deepResearch\"}"));
+				lead.add(call("loadSkill", "{\"skillId\": \"tl-deep-research\"}"));
 				if (_slip == Slip.READS_ITSELF) {
-					lead.add(call("loadSkill", "{\"skillId\": \"TL_webAccess\"}"));
+					lead.add(call("loadSkill", "{\"skillId\": \"tl-web-access\"}"));
 				}
 				return Reply.of(lead);
 			case 1:

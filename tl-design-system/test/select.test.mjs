@@ -11,7 +11,7 @@ const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)
 test('select.css liest genau diese Farbrollen', () => {
   assert.deepEqual(colorVarsOf(css), [
     'icon-secondary', 'surface-interactive-active', 'surface-interactive-hover',
-    'surface-interactive-strong', 'text-placeholder',
+    'surface-interactive-strong', 'text-placeholder', 'text-secondary',
   ]);
 });
 

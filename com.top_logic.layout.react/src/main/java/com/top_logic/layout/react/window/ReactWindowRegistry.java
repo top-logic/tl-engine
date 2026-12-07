@@ -33,6 +33,7 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.WindowFocusEvent;
 import com.top_logic.layout.react.protocol.WindowOpenEvent;
+import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.listen.ModelScope;
@@ -928,7 +929,15 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		// sweepUnloadedWindows(String).
 		ReactControl rootControl = entry.getRootControl();
 		if (rootControl != null) {
-			inWindowContext(windowId, rootControl::detach);
+			// No page shows the detached tree, so nothing leaving it is a navigation the client is to
+			// be told about: the URL of the unloaded page is the one a reload comes back with.
+			SSEUpdateQueue queue = entry.getQueue();
+			RouteManager routeManager = queue == null ? null : queue.getRouteManager();
+			if (routeManager == null) {
+				inWindowContext(windowId, rootControl::detach);
+			} else {
+				inWindowContext(windowId, () -> routeManager.unreported(rootControl::detach));
+			}
 		}
 	}
 

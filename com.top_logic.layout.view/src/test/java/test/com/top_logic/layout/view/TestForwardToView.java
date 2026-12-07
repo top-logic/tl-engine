@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -25,6 +26,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.monitor.UserSessionCleanup;
 
 import com.meterware.httpunit.GetMethodWebRequest;
+import com.meterware.httpunit.WebRequest;
 import com.meterware.httpunit.WebResponse;
 import com.meterware.servletunit.InvocationContext;
 import com.meterware.servletunit.ServletRunner;
@@ -34,6 +36,7 @@ import com.meterware.servletunit.ServletUnitClient;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -45,6 +48,7 @@ import com.top_logic.layout.react.theme.UIThemeService;
 import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.util.CachePolicy;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TopLogicServlet;
 
 /**
@@ -73,6 +77,11 @@ public class TestForwardToView extends BasicTestCase {
 
 	/** A value of {@link #NR_PARAM} only the rendered view can contain. */
 	private static final String NR_VALUE = "nr-4711-forwarded";
+
+	/** Key of the title of {@link #VIEW}, in the test bundle <code>test.forwardToView.messages</code>. */
+	private static final ResKey TITLE = ResKey.internalCreate("test.forwardToView.title");
+
+	private static final String ACCEPT_LANGUAGE = "Accept-Language";
 
 	/** Script of the bootstrap page, which a forwarded request must not be answered with. */
 	private static final String BOOTSTRAP_MARKER = "window.location.replace";
@@ -167,6 +176,36 @@ public class TestForwardToView extends BasicTestCase {
 		assertNotNull("The visitor is given a session.", session);
 		assertEquals(PersonManager.getManager().getAnonymous(),
 			SessionService.getInstance().getUser(session.getId()));
+	}
+
+	/**
+	 * A visitor without a session asking for German gets the view with German labels.
+	 */
+	public void testWithoutSessionInGerman() throws Exception {
+		assertLabelsIn(Locale.GERMAN, Locale.ENGLISH);
+	}
+
+	/**
+	 * A visitor without a session asking for English gets the view with English labels, although
+	 * German is the default language of the application.
+	 */
+	public void testWithoutSessionInEnglish() throws Exception {
+		assertLabelsIn(Locale.ENGLISH, Locale.GERMAN);
+	}
+
+	private void assertLabelsIn(Locale requested, Locale other) throws Exception {
+		String expected = Resources.getInstance(requested).getString(TITLE);
+		String unexpected = Resources.getInstance(other).getString(TITLE);
+		assertNotEquals("The title must differ between the languages.", expected, unexpected);
+
+		WebRequest request = new GetMethodWebRequest(url(PLAIN_SERVLET));
+		request.setHeaderField(ACCEPT_LANGUAGE, requested.getLanguage());
+		WebResponse response = service(_client.newInvocation(request));
+
+		assertForwardedPage(response);
+		String page = response.getText();
+		assertTrue("The view is labeled in the requested language: " + page, page.contains(expected));
+		assertFalse("The view is labeled in another language: " + page, page.contains(unexpected));
 	}
 
 	/**

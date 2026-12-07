@@ -971,7 +971,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Starts a web research on a background thread and returns at once with a handle (#767).
 	 *
 	 * <p>
-	 * The research is Albert's {@code TL_deepResearch} skill: Albert plans sub-questions, research
+	 * The research is Albert's {@code tl-deep-research} skill: Albert plans sub-questions, research
 	 * workers read the web in parallel, and Albert writes one report that links the pages the workers
 	 * read. This function starts it without a chat window - from a script, or from a scheduled
 	 * {@code ScriptTask}. The developer article {@code ai/deep-research} describes the run.

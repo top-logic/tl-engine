@@ -258,6 +258,12 @@ public class WindowState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.WindowState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return WINDOW_STATE__TYPE;
 	}

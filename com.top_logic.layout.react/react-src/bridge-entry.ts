@@ -34,6 +34,7 @@ export { isCompositionKey } from './bridge/keyboard-dispatcher';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable } from './bridge/focus-trap';
+export { FOCUS_TARGET_ATTR, focusTargetProps, useFocusEntry } from './bridge/focus-request';
 export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, tooltipProps } from './bridge/tooltip-host';
 export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
 export type { CommandOptions, CommandResponse } from './bridge/command-channel';
@@ -51,8 +52,8 @@ export { TabStrip, SCROLL_START_KEY, SCROLL_END_KEY } from './bridge/TabStrip';
 export type { TabStripProps } from './bridge/TabStrip';
 export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
 export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
-export { Menu, MenuItem, MenuHeader, MenuSeparator, useEscapeClose, useRovingMenu, menuItemClassName } from './bridge/menu';
-export type { MenuProps } from './bridge/menu';
+export { Menu, MenuItem, MenuHeader, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
+export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
 export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes } from './bridge/parts';
@@ -259,15 +260,17 @@ export { jsx, jsxs, Fragment } from 'react/jsx-runtime';
 
 // Expose bridge functions on window so that server-generated inline scripts
 // (e.g. TLReact.mount(...) from ReactControl), FunctionCall events of the server
-// (e.g. TLReact.webAuthnSignal(...) from ReactWebAuthnControl) and GWT-compiled code
-// (e.g. ReactBridge.subscribe()) can call them.
+// (e.g. TLReact.webAuthnSignal(...) from ReactWebAuthnControl), GWT-compiled code
+// (e.g. ReactBridge.subscribe()) and a page hosting React controls among its own
+// (TLReact.dispatchKeydown(...) from a classic page's host script) can call them.
 import { mount, mountField, discoverAndMount } from './bridge/tl-react-bridge';
 import { subscribe as sseSubscribe, unsubscribe as sseUnsubscribe } from './bridge/sse-client';
 import { scrollToAnchor } from './bridge/scroll';
 import { webAuthnSignal } from './bridge/webauthn-signals';
+import { dispatchKeydown } from './bridge/keyboard-dispatcher';
 (window as any).TLReact = {
   mount, mountField, discoverAndMount, subscribe: sseSubscribe, unsubscribe: sseUnsubscribe, scrollToAnchor,
-  webAuthnSignal,
+  webAuthnSignal, dispatchKeydown,
 };
 
 // Initialize window self-close notification for multi-window support.

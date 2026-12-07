@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<stack>
+		<menu id="menu">
+			<commands>
+				<generic-command>
+					<label>
+						<en>Focus</en>
+					</label>
+					<focus element="group"/>
+				</generic-command>
+			</commands>
+			<groups>
+				<group id="group"/>
+			</groups>
+		</menu>
+	</stack>
+</view>

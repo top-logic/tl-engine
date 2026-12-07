@@ -331,9 +331,12 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	/**
 	 * The reason why the secret with the given name cannot be stored.
 	 *
-	 * @return The reason, <code>null</code> if the secret can be stored.
+	 * @param name
+	 *        The name of the secret.
+	 * @return The reason, <code>null</code> if the secret {@link #canStore(String) can be
+	 *         stored}.
 	 */
-	private ResKey storeProblem(String name) {
+	public ResKey storeProblem(String name) {
 		if (_overrides.containsKey(name)) {
 			return I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(name);
 		}
@@ -370,6 +373,23 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 */
 	public static boolean canStoreSecret(String name) {
 		return writer().canStore(name);
+	}
+
+	/**
+	 * The reason why the started {@link SecretStoreService} cannot store the secret with the given
+	 * name.
+	 *
+	 * @param name
+	 *        The name of the secret.
+	 * @return The reason, <code>null</code> if the secret can be stored.
+	 *
+	 * @see #storeProblem(String)
+	 */
+	public static ResKey storeSecretProblem(String name) {
+		if (!Module.INSTANCE.isActive()) {
+			return I18NConstants.ERROR_WRITABLE_SECRET_STORE_NOT_STARTED;
+		}
+		return Module.INSTANCE.getImplementationInstance().storeProblem(name);
 	}
 
 	/**

@@ -83,7 +83,7 @@ The [module table](doc:ai#modules) tells what each module gives.
 `tl-ai-core` has four providers: `anthropic`, `openai`, `mistral` and `xai`. A provider without a key is inactive. The application starts without a key, but Albert does not answer.
 
 1. Select the provider and the model together with the owner of the data. The data that Albert reads goes to the provider.
-2. Set the key as the named secret of the provider: `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key` or `tl_xai_api_key`. The default secret store reads the environment variable or system property of that name. The value is the plain key, without the prefix `unencrypted:`.
+2. Set the key as the named secret of the provider: `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key` or `tl_xai_api_key`. The default secret store reads the environment variable or system property of that name. The value is the plain key.
 3. Optional: set the model of the agents with `tl_ai_default_model`. Without it, Albert uses the first model of the first provider that has a key. A model that is not in the default model list of its provider also needs the variable `tl_<provider>_models`, for example `tl_openai_models`. Without it, the start logs the error "No configured provider offers the model ...". A model that two providers offer is written with its provider, for example `tl_ai_default_model="openai/gpt-5.5"` ([model references](doc:ai/providers#model-references)).
 
 ```bash
@@ -392,7 +392,7 @@ Use a new database. Use accounts that are no administrators: an administrator by
 | The start stops after the upgrade to 8.0.0-alpha12. | `<model-catalog>` still has `<llm-configuration>`. | Remove `<llm-configuration>`. |
 | The start stops because a model is ambiguous. | An own provider and a shipped provider have the same model. | Write `<providers config:override="true">`, or write the model with its provider, `provider/model`, as the message of the start suggests. |
 | Albert does not answer. | The provider has no key. | Set the secret of step 2. The chat names the missing secret. |
-| A key does not work as an alias value. | `api-key="%ALIAS%"` reads an encrypted value. | Use `<api-key name="..."/>` (step 2). |
+| The start stops because a property "must not hold a secret". | The key is given as value, e.g. `api-key="%ALIAS%"` or `api-key="sk-..."`. | Use `<api-key name="..."/>` (step 2). |
 | [Classic] An account that is no administrator does not see the Albert tab. | The role has no read right on the tab. | Add the profile entries of step 3 to `conf/security.xml`. |
 | A view fails with "Undefined variable". | A script in a view uses a lambda head, or `rows` of a `<data-list>` uses `$<channel>`. | In views, scripts have no lambda head. Only the row functions of `<data-list>` take their inputs as positional arguments (`session -> ...`). |
 | A view overlay stops the start with a duplicate id. | An `id` is used two times in the merged view. | Make each `id` unique in the complete view. |

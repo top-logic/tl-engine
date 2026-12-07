@@ -6,11 +6,15 @@
 package com.top_logic.layout.react.control.overlay;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 
 /**
  * Manages a stack of modal dialogs that are rendered as overlays on top of the application.
@@ -52,6 +56,12 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 	@Override
 	public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
 			DialogResultHandler<Void> handler) {
+		return openDialog(closeOnBackdrop, child, null, handler);
+	}
+
+	@Override
+	public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DirtyChannel dirtyChannel,
+			DialogResultHandler<Void> handler) {
 		ReactContext ctx = getReactContext();
 
 		ReactDialogControl dialog = new ReactDialogControl(ctx, closeOnBackdrop,
@@ -59,7 +69,7 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		dialog.setChild(child);
 		dialog.open();
 
-		DialogEntry entry = new DialogEntry(dialog, handler);
+		DialogEntry entry = new DialogEntry(dialog, dirtyChannel, handler);
 		_stack.add(entry);
 		patchDialogsState();
 
@@ -105,6 +115,44 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 			top.handler().onResult(DialogResult.cancelled());
 		}
 		patchDialogsState();
+	}
+
+	@Override
+	public List<StateHandler> dirtyHandlers() {
+		Set<StateHandler> result = new LinkedHashSet<>();
+		for (DialogEntry entry : _stack) {
+			DirtyChannel channel = entry.dirtyChannel();
+			if (channel != null) {
+				result.addAll(channel.getDirtyHandlers());
+			}
+		}
+		return List.copyOf(result);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Each closed dialog's handler is called once it is removed from the stack, as when it is closed
+	 * by itself.
+	 * </p>
+	 */
+	@Override
+	public void closeAllDialogs(DialogResult<Void> result) {
+		boolean closed = false;
+		while (!_stack.isEmpty()) {
+			DialogEntry top = _stack.get(_stack.size() - 1);
+			if (!top.isClosable()) {
+				break;
+			}
+			_stack.remove(_stack.size() - 1);
+			top.dialog().cleanupTree();
+			top.handler().onResult(result);
+			closed = true;
+		}
+		if (closed) {
+			patchDialogsState();
+		}
 	}
 
 	/**
@@ -191,11 +239,21 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 
 		private final ReactDialogControl _dialog;
 
+		private final DirtyChannel _dirtyChannel;
+
 		private final DialogResultHandler<Void> _handler;
 
-		DialogEntry(ReactDialogControl dialog, DialogResultHandler<Void> handler) {
+		DialogEntry(ReactDialogControl dialog, DirtyChannel dirtyChannel, DialogResultHandler<Void> handler) {
 			_dialog = dialog;
+			_dirtyChannel = dirtyChannel;
 			_handler = handler;
+		}
+
+		/**
+		 * The channel the dialog's content reports its unsaved changes to, {@code null} if none.
+		 */
+		DirtyChannel dirtyChannel() {
+			return _dirtyChannel;
 		}
 
 		ReactDialogControl dialog() {

@@ -21,6 +21,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -92,9 +93,9 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 		super.tearDown();
 	}
 
-	/** The <code>api-key</code> attribute is sent as bearer token. */
-	public void testAttributeApiKey() throws Exception {
-		embedder("api-key='unencrypted:old-key'", "").embedQuery("q");
+	/** The API key of a configured source is sent as bearer token. */
+	public void testConfiguredApiKey() throws Exception {
+		embedder("", apiKey("old-key")).embedQuery("q");
 
 		assertEquals(List.of("Bearer old-key"), _authorizations);
 	}
@@ -126,8 +127,7 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 
 	/** Configured credentials define the header themselves. */
 	public void testCredentials() throws Exception {
-		embedder("", "<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'"
-			+ " secret='unencrypted:gateway-token'/>").embedQuery("q");
+		embedder("", gatewayCredentials()).embedQuery("q");
 
 		assertEquals(List.of("gateway-token"), _gatewayHeaders);
 		assertEquals(List.of("null"), _authorizations);
@@ -143,8 +143,7 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 	/** Credentials and an API key at the same time are refused. */
 	public void testCredentialsAndApiKey() throws Exception {
 		try {
-			embedder("api-key='unencrypted:key'", "<credentials class='" + HeaderCredentials.class.getName()
-				+ "' header='X-Gateway' secret='unencrypted:gateway-token'/>");
+			embedder("", apiKey("key") + gatewayCredentials());
 			fail("Credentials and API key must not be accepted together.");
 		} catch (RuntimeException ex) {
 			assertTrue("Not refused for credentials and API key: " + ex, isRefused(ex));
@@ -154,7 +153,7 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 	/** A rejected request is repeated once with fresh credentials, not counted as retry. */
 	public void testRetryWithFreshCredentials() throws Exception {
 		_status = n -> n == 1 ? 401 : 200;
-		embedder("api-key='unencrypted:key' retries='0'", "").embedQuery("q");
+		embedder("retries='0'", apiKey("key")).embedQuery("q");
 
 		assertEquals(2, _authorizations.size());
 	}
@@ -163,7 +162,7 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 	public void testRetryOnlyOnce() throws Exception {
 		_status = n -> 401;
 		try {
-			embedder("api-key='unencrypted:wrong-key' retries='3'", "").embedQuery("q");
+			embedder("retries='3'", apiKey("wrong-key")).embedQuery("q");
 			fail("A rejected request must fail.");
 		} catch (EmbeddingException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("HTTP 401"));
@@ -214,6 +213,16 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 		} finally {
 			file.delete();
 		}
+	}
+
+	private static String apiKey(String key) {
+		return FixedSecretSource.element(OpenAiCompatibleEmbedder.Config.API_KEY, key);
+	}
+
+	private static String gatewayCredentials() {
+		return "<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'>"
+			+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "gateway-token")
+			+ "</credentials>";
 	}
 
 	private Embedder embedder(String attributes, String content) throws ConfigurationException {

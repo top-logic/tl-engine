@@ -13,6 +13,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -138,7 +139,7 @@ public class TestApiFamily extends TestCase {
 		result.setName(name);
 		set(result, LLMProviderConfig.Config.BASE_URL, "https://bedrock.example.com");
 		set(result, LLMProviderConfig.Config.MODELS, List.of(models));
-		set(result, BedrockConverseProviderConfig.Config.API_KEY, FixedCredentials.secret("test"));
+		set(result, BedrockConverseProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
 		return result;
 	}
 

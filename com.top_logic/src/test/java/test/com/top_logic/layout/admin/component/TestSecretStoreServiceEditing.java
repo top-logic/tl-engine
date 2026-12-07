@@ -6,8 +6,6 @@
 package test.com.top_logic.layout.admin.component;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -18,7 +16,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.DirectorySecretStore;
-import com.top_logic.basic.credential.LiteralSecretSource;
+import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.layout.admin.component.TLServiceUtils;
@@ -39,7 +37,7 @@ public class TestSecretStoreServiceEditing extends BasicTestCase {
 
 	private static final String OVERRIDE = "db_password";
 
-	private static final String OVERRIDE_VALUE = "override-secret-value";
+	private static final String OVERRIDE_VARIABLE = "TL_TEST_DB_PASSWORD";
 
 	private File _autoconf;
 
@@ -82,8 +80,7 @@ public class TestSecretStoreServiceEditing extends BasicTestCase {
 	}
 
 	/**
-	 * A store and an override written by the service editor are read back; the secret of a literal
-	 * override is written encrypted.
+	 * A store and an override written by the service editor are read back.
 	 */
 	public void testStoreAndRead() throws Exception {
 		SecretStoreService.Module module = SecretStoreService.Module.INSTANCE;
@@ -93,20 +90,19 @@ public class TestSecretStoreServiceEditing extends BasicTestCase {
 		store.setDirectory(SECRET_DIR);
 		config.setStore(store);
 
-		LiteralSecretSource.Config literal = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		literal.setValue(OVERRIDE_VALUE);
+		EnvironmentSecretSource.Config variable =
+			TypedConfiguration.newConfigItem(EnvironmentSecretSource.Config.class);
+		variable.setName(OVERRIDE_VARIABLE);
 		SecretStoreService.SecretOverride override =
 			TypedConfiguration.newConfigItem(SecretStoreService.SecretOverride.class);
 		override.setName(OVERRIDE);
-		override.setSource(literal);
+		override.setSource(variable);
 		config.getOverrides().put(OVERRIDE, override);
 
 		TLServiceUtils.storeServiceConfiguration(module, config);
 
 		File file = InAppServiceConfigStore.fileFor(module);
 		assertTrue(file.exists());
-		String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-		assertFalse("Secret written in plain text: " + content, content.contains(OVERRIDE_VALUE));
 
 		// The stored file is an overlay onto the underlying configuration layers, it is read with them.
 		SecretStoreService.Config read =
@@ -115,7 +111,7 @@ public class TestSecretStoreServiceEditing extends BasicTestCase {
 		assertEquals(SECRET_DIR, ((DirectorySecretStore.Config) read.getStore()).getDirectory());
 		SecretStoreService.SecretOverride readOverride = read.getOverrides().get(OVERRIDE);
 		assertNotNull(readOverride);
-		assertEquals(OVERRIDE_VALUE, ((LiteralSecretSource.Config) readOverride.getSource()).getValue());
+		assertEquals(OVERRIDE_VARIABLE, ((EnvironmentSecretSource.Config) readOverride.getSource()).getName());
 
 		assertTrue(TLServiceUtils.resetServiceConfiguration(module));
 		assertFalse(file.exists());

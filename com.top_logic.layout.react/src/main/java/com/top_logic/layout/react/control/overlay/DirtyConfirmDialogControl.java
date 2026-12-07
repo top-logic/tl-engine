@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.overlay;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -58,7 +59,7 @@ public class DirtyConfirmDialogControl {
 		List<ReactControl> bodyChildren = new ArrayList<>();
 		bodyChildren.add(new ReactTextControl(context, message));
 		for (StateHandler handler : dirtyHandlers) {
-			bodyChildren.add(new ReactTextControl(context, "\u2022 " + handler.getDescription()));
+			bodyChildren.add(new ReactTextControl(context, "\u2022 " + label(handler)));
 		}
 		// The window body is flush, so the content brings its own inset.
 		ReactInsetControl body = new ReactInsetControl(context, new ReactStackControl(context, bodyChildren));
@@ -106,6 +107,23 @@ public class DirtyConfirmDialogControl {
 				rollback.run();
 			}
 		});
+	}
+
+	/**
+	 * The entry naming the given handler in the confirmation.
+	 *
+	 * @param handler
+	 *        A handler holding unsaved changes.
+	 * @return The handler's {@link StateHandler#getDescription() description}, or
+	 *         {@link I18NConstants#DIRTY_CONFIRM_UNNAMED} for a handler describing itself with no
+	 *         text, so that no entry of the list is empty.
+	 */
+	public static String label(StateHandler handler) {
+		String description = handler.getDescription();
+		if (StringServices.isEmpty(description)) {
+			return Resources.getInstance().getString(I18NConstants.DIRTY_CONFIRM_UNNAMED);
+		}
+		return description;
 	}
 
 	/**

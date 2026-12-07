@@ -16,6 +16,7 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.view.ContentPartConfig;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.security.WithAccessControl;
 
@@ -25,7 +26,7 @@ import com.top_logic.layout.view.security.WithAccessControl;
  *
  * @see ContentSection
  */
-public interface ContentSectionConfig extends WithAccessControl, WithVisibility {
+public interface ContentSectionConfig extends WithAccessControl, WithVisibility, ContentPartConfig {
 
 	/** Configuration name for {@link #getId()}. */
 	String ID = "id";

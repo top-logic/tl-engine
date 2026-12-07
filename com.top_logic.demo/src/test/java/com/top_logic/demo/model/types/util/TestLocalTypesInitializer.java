@@ -7,7 +7,9 @@ package com.top_logic.demo.model.types.util;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -21,10 +23,14 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.demo.model.types.A;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.layout.create.CreateTypeOptions;
 import com.top_logic.element.structured.StructuredElement;
+import com.top_logic.knowledge.service.HistoryManager;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.migration.MigrationConfig;
 import com.top_logic.knowledge.service.migration.MigrationUtil;
@@ -148,6 +154,30 @@ public class TestLocalTypesInitializer extends TestCase {
 		for (TLClass type : _a1.getChildrenTypes()) {
 			assertTrue("Not a global type: " + type, type.getScope() instanceof TLModule);
 		}
+	}
+
+	public void testRevertDeletion() {
+		ObjectKey cKey = _a1.getChildType().tId();
+		ObjectKey localInterfaceKey = _a1.getType("DemoTypes.C").tId();
+		ObjectKey key = _a1.tId();
+		HistoryManager hm = kb().getHistoryManager();
+		Revision beforeDelete = hm.getRevision(hm.getLastRevision());
+		inTransaction(() -> _a1.tDelete());
+		assertFalse(_a1.tValid());
+
+		ThreadContext.withoutSecurityChecks(() -> KBUtils.revert(kb(), beforeDelete));
+
+		A restored = (A) root().getChildren().stream()
+			.filter(child -> key.equals(child.tId()))
+			.findFirst()
+			.orElseThrow(() -> new AssertionError("Deletion not reverted."));
+		_created.add(restored);
+		// The restored local types, no new ones.
+		TLClass c = restored.getChildType();
+		assertEquals(cKey, c.tId());
+		assertSame(restored, c.getScope());
+		assertEquals(Set.of(localInterfaceKey, cKey),
+			restored.getClasses().stream().map(TLClass::tId).collect(Collectors.toSet()));
 	}
 
 	public void testMigrationFillsChildType() {

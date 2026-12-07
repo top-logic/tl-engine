@@ -64,11 +64,9 @@ the images stay those of the options.
 <property name="providerType" type="tl.core:String">
 	<annotations>
 		<options>
-			<options-by-expression function="x -> ['gitea', 'git']">
-				<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-					label="key -> if($key == 'git', #('Git server'@en, 'Git-Server'@de), 'Gitea')"
-				/>
-			</options-by-expression>
+			<options-by-expression function="x -> ['gitea', 'git']"
+				option-labels="key -> if($key == 'git', #('Git server'@en, 'Git-Server'@de), 'Gitea')"
+			/>
 		</options>
 	</annotations>
 </property>
@@ -83,13 +81,16 @@ configured at the control. The images stay those of the options.
 
 ```xml
 <field attribute="channel">
-	<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
-		<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-			label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); default: $key; }"
-		/>
-	</input-control>
+	<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+		option-labels="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); default: $key; }"
+	/>
 </field>
 ```
+
+Such a label script is evaluated with the access rights of the user. Labels of objects that read
+attributes the user may not read are configured in element form without access checks
+(`<option-labels without-security="true" get-label="object -> ..."/>`), see
+[script properties](doc:tl-script-properties#access-checks).
 
 An order by label sorts by the labels the field displays: by those of the control where it states
 some, else by those of the options source. This holds for `order="by-label"` at the control as well as

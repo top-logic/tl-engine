@@ -16,16 +16,28 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.AssertProtocol;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.Protocol;
+import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.func.IFunction1;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
+import com.top_logic.element.meta.kbbased.storage.DocumentStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -35,14 +47,19 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.TLLabel;
 import com.top_logic.model.search.constraint.DeleteConstraintByExpression;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.form.WithExpression;
+import com.top_logic.model.search.providers.AttributeValueLocatorByExpression;
 import com.top_logic.model.search.providers.ConstraintCheckByExpression;
 import com.top_logic.model.search.providers.DynamicColumnProviderByExpression;
 import com.top_logic.model.search.providers.I18NConstants;
@@ -50,6 +67,7 @@ import com.top_logic.model.search.providers.LabelByExpression;
 import com.top_logic.model.search.providers.LabelProviderByExpression;
 import com.top_logic.model.search.providers.TitleByExpression;
 import com.top_logic.model.search.providers.TooltipProviderByExpression;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -1061,6 +1079,99 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals("a1", provider.getLabel(_a1));
 		assertNull(tooltipExpr.execute(_a1));
+	}
+
+	private static final String BS_SCRIPT = "x -> $x.get(`TestTLScriptSecurity:PathA#bs`)";
+
+	/**
+	 * Configuration with a function property implemented by a script.
+	 */
+	public interface WithFunction extends ConfigurationItem {
+		/** Configuration name of {@link #getFunction()}. */
+		String FUNCTION = "function";
+
+		@Name(FUNCTION)
+		ScriptFunction1<Object, Object> getFunction();
+	}
+
+	/**
+	 * A script configured directly at a property is evaluated secured, unless its configuration
+	 * switches the security off: the attribute of a discover-only object is only read without
+	 * security.
+	 */
+	public void testDirectScriptWithoutSecurity() throws Exception {
+		LabelProvider secured = instance(read(TLLabel.class,
+			"<config label-provider=\"" + TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/>").getLabelProvider());
+		LabelProvider explicitlySecured = instance(read(TLLabel.class,
+			"<config><label-provider " + WithScriptSecurity.WITHOUT_SECURITY + "=\"false\" get-label=\""
+				+ TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/></config>").getLabelProvider());
+		LabelProvider unsecured = instance(read(TLLabel.class,
+			"<config><label-provider " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\" get-label=\""
+				+ TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/></config>").getLabelProvider());
+
+		LabelProviderByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(LabelProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty(LabelProviderByExpression.Config.LABEL), parse(NAME_SCRIPT));
+		LabelProvider adapter = instance(config);
+
+		becomeUser(_pathUser);
+		assertEquals("", secured.getLabel(_a1));
+		assertEquals("", explicitlySecured.getLabel(_a1));
+		assertEquals("a1", unsecured.getLabel(_a1));
+		assertEquals(adapter.getLabel(_a1), unsecured.getLabel(_a1));
+	}
+
+	/**
+	 * The result of a script configured directly at a property is filtered for the objects the
+	 * current user may discover, unless its configuration switches the security off.
+	 */
+	public void testDirectScriptResultFilter() throws Exception {
+		AttributeValueLocator secured = instance(read(DocumentStorage.TLFolderLocation.class,
+			"<config><value>" + TagUtil.encodeXML(BS_SCRIPT) + "</value></config>").getValue());
+		AttributeValueLocator unsecured = instance(read(DocumentStorage.TLFolderLocation.class,
+			"<config><value " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\"><locate-attribute-value>"
+				+ TagUtil.encodeXML(BS_SCRIPT) + "</locate-attribute-value></value></config>").getValue());
+
+		AttributeValueLocatorByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(AttributeValueLocatorByExpression.Config.class);
+		config.update(config.descriptor().getProperty("expr"), parse(BS_SCRIPT));
+		AttributeValueLocator adapter = instance(config);
+
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList(_b1), asList(secured.locateAttributeValue(_a1)));
+		assertEquals(Arrays.asList(_b1, _b2), asList(unsecured.locateAttributeValue(_a1)));
+		assertEquals(asList(adapter.locateAttributeValue(_a1)), asList(unsecured.locateAttributeValue(_a1)));
+	}
+
+	/**
+	 * A script function is evaluated secured, unless its configuration switches the security off.
+	 */
+	public void testScriptFunctionWithoutSecurity() throws Exception {
+		IFunction1<Object, Object> secured = read(WithFunction.class,
+			"<config function=\"" + TagUtil.encodeXMLAttribute(BS_SCRIPT) + "\"/>").getFunction().impl();
+		IFunction1<Object, Object> unsecured = read(WithFunction.class,
+			"<config><function " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\" " + WithExpression.EXPRESSION
+				+ "=\"" + TagUtil.encodeXMLAttribute(BS_SCRIPT) + "\"/></config>").getFunction().impl();
+
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList(_b1), asList(secured.apply(_a1)));
+		assertEquals(Arrays.asList(_b1, _b2), asList(unsecured.apply(_a1)));
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T extends ConfigurationItem> T read(Class<T> type, String xml) throws Exception {
+		Map<String, ConfigurationDescriptor> descriptors =
+			Collections.singletonMap("config", TypedConfiguration.getConfigurationDescriptor(type));
+		Protocol log = new AssertProtocol();
+		ConfigurationItem result = new ConfigurationReader(new DefaultInstantiationContext(log), descriptors)
+			.setSource(CharacterContents.newContent(xml)).read();
+		log.checkErrors();
+		return (T) result;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T> T instance(PolymorphicConfiguration<?> config) {
+		return (T) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
 	}
 
 	/**

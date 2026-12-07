@@ -25,27 +25,37 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.element.meta.kbbased.storage.DocumentStorage;
+import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.ResourceProvider;
+import com.top_logic.layout.ToLabel;
 import com.top_logic.layout.ToTooltipHtml;
 import com.top_logic.layout.TooltipProvider;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.fragments.Fragments;
+import com.top_logic.layout.form.component.SelectorComponent;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.ui.TLColor;
 import com.top_logic.model.annotate.ui.TLDynamicColor;
+import com.top_logic.model.annotate.ui.TLLabel;
 import com.top_logic.model.annotate.ui.TLTooltip;
 import com.top_logic.model.annotate.ui.ToValueColor;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.annotate.ui.ValueColorProvider;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.search.providers.ColorByExpression;
+import com.top_logic.model.search.providers.LabelProviderByExpression;
+import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.search.providers.TooltipProviderByExpression;
 import com.top_logic.model.search.tiles.DynamicTilePreviewText;
 import com.top_logic.model.search.tiles.ModelBasedTilePreview;
@@ -81,6 +91,8 @@ public class TestAnnotatedResultConversion extends AbstractSearchExpressionTest 
 	private static final String PREVIEW_TAG = "preview";
 
 	private static final String TOOLTIP_TAG = "tooltip";
+
+	private static final String LABEL_TAG = "label";
 
 	public void testPropertiesAcceptScript() {
 		assertAcceptsScript(TLDynamicColor.class, "color-provider");
@@ -180,6 +192,84 @@ public class TestAnnotatedResultConversion extends AbstractSearchExpressionTest 
 		@SuppressWarnings("unchecked")
 		PolymorphicConfiguration<TooltipProvider> adapterConfig = config;
 		return TypedConfigUtil.createInstance(adapterConfig);
+	}
+
+	public void testLabel() throws Exception {
+		assertLabel("<b>bold</b>", "x -> $x", "<b>bold</b>");
+		assertLabel("42", "x -> 42", "some object");
+		assertLabel("1.5", "x -> 1.5", "some object");
+		assertLabel("true", "x -> true", "some object");
+		assertLabel(Resources.getInstance().getString(KEY_WITH_MARKUP), "x -> $x", KEY_WITH_MARKUP);
+		assertLabel(MetaLabelProvider.INSTANCE.getLabel(ROLE), "x -> $x", ROLE);
+		assertLabel("a", "x -> list($x)", "a");
+	}
+
+	/**
+	 * The converter of the method replaces a <code>null</code> result with the empty label.
+	 */
+	public void testEmptyLabel() throws Exception {
+		assertLabel("", "x -> null", "some object");
+		assertLabel("", "x -> list()", "some object");
+	}
+
+	/**
+	 * A script configured directly is also called for <code>null</code>, the script adapter answers
+	 * no label for <code>null</code> without calling its script.
+	 */
+	public void testLabelOfNull() throws Exception {
+		assertEquals("none", labelProvider("x -> 'none'").getLabel(null));
+		assertNull(labelAdapter("x -> 'none'").getLabel(null));
+	}
+
+	/**
+	 * The label method of a sub interface of {@link LabelProvider} implemented by scripts has the
+	 * conversion of the method it inherits.
+	 */
+	public void testLabelOfResourceProvider() throws Exception {
+		ScriptImplementationType type = ScriptImplementationType.of(ResourceProvider.class);
+		MethodProperty label = type.getMethods().stream()
+			.filter(method -> method.getMethod().getName().equals("getLabel")).findFirst().get();
+		assertSame(ToLabel.INSTANCE, ScriptImplementation.resultConverter(ResourceProvider.class, label.getMethod()));
+	}
+
+	private void assertLabel(String expected, String script, Object value) throws Exception {
+		LabelProvider direct = labelProvider(script);
+		assertTrue(Proxy.isProxyClass(direct.getClass()));
+		assertEquals(expected, direct.getLabel(value));
+		assertEquals("Called as mapping.", expected, direct.map(value));
+		assertEquals(expected, labelAdapter(script).getLabel(value));
+	}
+
+	/**
+	 * The label provider of a {@link TLLabel} annotation implemented by the given script, evaluated
+	 * without security like the script adapter.
+	 */
+	private LabelProvider labelProvider(String script) throws Exception {
+		TLLabel annotation = read(TLLabel.class, LABEL_TAG,
+			"<" + LABEL_TAG + "><label-provider " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\" get-label=\""
+				+ TagUtil.encodeXMLAttribute(script) + "\"/></" + LABEL_TAG + ">");
+		return TypedConfigUtil.createInstance(annotation.getLabelProvider());
+	}
+
+	private LabelProvider labelAdapter(String script) throws Exception {
+		@SuppressWarnings("rawtypes")
+		LabelProviderByExpression.Config config =
+			TypedConfiguration.newConfigItem(LabelProviderByExpression.Config.class);
+		TypedConfigUtil.setProperty(config, LabelProviderByExpression.Config.LABEL, parse(script));
+		@SuppressWarnings("unchecked")
+		PolymorphicConfiguration<LabelProvider> adapterConfig = config;
+		return TypedConfigUtil.createInstance(adapterConfig);
+	}
+
+	/**
+	 * The properties the deprecated script adapters for labels and attribute value locators are
+	 * configured at accept a script.
+	 */
+	public void testLabelAndLocatorPropertiesAcceptScript() {
+		assertAcceptsScript(TLLabel.class, "label-provider");
+		assertAcceptsScript(OptionsByExpression.Config.class, OptionsByExpression.Config.OPTION_LABELS);
+		assertAcceptsScript(SelectorComponent.Config.class, SelectorComponent.Config.OPTION_LABEL_PROVIDER);
+		assertAcceptsScript(DocumentStorage.TLFolderLocation.class, "value");
 	}
 
 	public void testPreviewText() throws Exception {

@@ -64,6 +64,7 @@ import com.top_logic.model.search.script.ScriptImplementationType;
 import com.top_logic.model.search.script.TLScriptImplementationProvider;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.script.WithImplementedType;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -946,6 +947,133 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 		assertTrue("Text form of the value: " + xml, xml.contains("flag=\"true\""));
 		assertEquals(element, read(xml));
 		assertFalse(((Flag) instance(read("<a flag='false'/>").getFlag())).isOn());
+	}
+
+	/**
+	 * Interface with a method whose derived property name is the one of the security option.
+	 */
+	public interface SecurityNamed {
+		Object withoutSecurity(Object x);
+	}
+
+	/**
+	 * Interface with a method whose annotated property name is the one of the security option.
+	 */
+	public interface SecurityAnnotated {
+		@Name(WithScriptSecurity.WITHOUT_SECURITY)
+		Object call(Object x);
+	}
+
+	/**
+	 * Interface with a default method whose property name is the one of the security option.
+	 */
+	public interface SecurityDefault {
+		Object call(Object x);
+
+		default boolean withoutSecurity() {
+			return false;
+		}
+	}
+
+	/**
+	 * The security option is a property of every script configuration, a method of the implemented
+	 * interface cannot have its name.
+	 */
+	public void testSecurityOptionNameIsReserved() throws Exception {
+		for (Class<?> type : List.of(SecurityNamed.class, SecurityAnnotated.class, SecurityDefault.class)) {
+			try {
+				ScriptImplementationType.of(type);
+				fail("Method property clashes with the security option: " + type.getName());
+			} catch (ConfigurationException ex) {
+				assertEquals(type.getName(),
+					com.top_logic.basic.config.script.I18NConstants.ERROR_RESERVED_METHOD_PROPERTY__INTERFACE_PROPERTY_METHOD
+						.getKey(),
+					ex.getErrorKey().getKey());
+			}
+		}
+
+		ScriptImplementationType filter = ScriptImplementationType.of(Filter.class);
+		PropertyDescriptor option = filter.getDescriptor().getProperty(WithScriptSecurity.WITHOUT_SECURITY);
+		assertNotNull(option);
+		assertEquals(boolean.class, option.getType());
+		assertNull("No method property.", ScriptImplementations.getImplementedMethod(filter.newConfig(), option));
+	}
+
+	/**
+	 * A script evaluated without security is not expressible in text form: it is read from and
+	 * written in element form.
+	 */
+	public void testWithoutSecurityXmlRoundTrip() throws Exception {
+		A a = read("<a mapping='x -> $x'>"
+			+ "<filter without-security='true' accept=\"x -> $x == 'a'\"/>"
+			+ "<multi without-security='true' name=\"x -> 'a'\" size='x -> 0'/>"
+			+ "<legacy without-security='true' expression='x -> $x'/>"
+			+ "<instance-filter without-security='true'><accept>x -> $x == 'a'</accept></instance-filter>"
+			+ "<filters><filter without-security='true' accept='x -> true'/><filter accept='x -> false'/></filters>"
+			+ "</a>");
+		assertTrue(((WithScriptSecurity) a.getFilter()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) a.getMulti()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) a.getLegacy()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) a.getFilters().get(0)).isWithoutSecurity());
+		assertFalse(((WithScriptSecurity) a.getFilters().get(1)).isWithoutSecurity());
+		assertFalse(((WithScriptSecurity) a.getMapping()).isWithoutSecurity());
+		assertTrue(((Filter<Object>) instance(a.getFilter())).accept("a"));
+		assertTrue(a.getInstanceFilter().accept("a"));
+		assertEquals("v", a.getLegacy().impl().apply("v"));
+
+		String xml = toXML(a);
+		assertTrue("Element form with the option: " + xml,
+			xml.contains("<filter") && xml.contains("<legacy") && xml.contains("<instance-filter"));
+		assertEquals("Option written for each script that has it: " + xml, 5, count(xml, "without-security=\"true\""));
+		assertTrue("Short form without the option: " + xml,
+			xml.contains("mapping=\"x -&gt; $x\"") || xml.contains("mapping=\"x -> $x\""));
+		assertFalse(xml, xml.contains("class="));
+		assertFalse(xml, xml.contains(WithImplementedType.IMPLEMENTED_TYPE));
+
+		A copy = read(xml);
+		assertEquals(a, copy);
+		assertEquals("Written form is stable.", xml, toXML(copy));
+		assertTrue(((WithScriptSecurity) ((ConfiguredInstance<?>) copy.getInstanceFilter()).getConfig())
+			.isWithoutSecurity());
+	}
+
+	/**
+	 * The security option set to its default does not prevent the text form.
+	 */
+	public void testWithSecurityStaysTextForm() throws Exception {
+		A a = read("<a><filter without-security='false' accept=\"x -> $x == 'a'\"/></a>");
+		String xml = toXML(a);
+		assertFalse(xml, xml.contains(WithScriptSecurity.WITHOUT_SECURITY));
+		assertFalse("Text form: " + xml, xml.contains("<filter"));
+	}
+
+	public void testWithoutSecurityJsonRoundTrip() throws Exception {
+		A a = read("<a mapping='x -> $x'>"
+			+ "<filter without-security='true' accept=\"x -> $x == 'a'\"/>"
+			+ "<legacy without-security='true' expression='x -> $x'/>"
+			+ "</a>");
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(A.class);
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(staticType, a);
+		String json = buffer.toString();
+		assertEquals(json, 2, count(json, "\"" + WithScriptSecurity.WITHOUT_SECURITY + "\""));
+		assertFalse("No type annotation: " + json, json.contains(ScriptImplementation.class.getName()));
+		assertFalse("No implemented type: " + json, json.contains(WithImplementedType.IMPLEMENTED_TYPE));
+
+		A copy = (A) new JsonConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			staticType).setSource(CharacterContents.newContent(json)).read();
+		assertEquals(a, copy);
+		assertTrue(((WithScriptSecurity) copy.getFilter()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) copy.getLegacy()).isWithoutSecurity());
+		assertFalse(((WithScriptSecurity) copy.getMapping()).isWithoutSecurity());
+	}
+
+	private static int count(String text, String part) {
+		int result = 0;
+		for (int index = text.indexOf(part); index >= 0; index = text.indexOf(part, index + part.length())) {
+			result++;
+		}
+		return result;
 	}
 
 	private static A read(String xml) throws ConfigurationException {

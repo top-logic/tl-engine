@@ -27,6 +27,7 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.func.Function0;
@@ -55,6 +56,7 @@ import com.top_logic.model.search.form.ScriptFunction3Impl;
 import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.ScriptImplementationType;
 import com.top_logic.model.search.script.TLScriptImplementationProvider;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.ui.model.options.NavigationOptions;
 import com.top_logic.util.Resources;
@@ -391,6 +393,32 @@ public class TestScriptImplOptionMapping extends TestCase {
 			functionConfig instanceof ScriptFunction1<?, ?>);
 		assertSame(javaFunction, function.mapping().asOption(function.options(), functionConfig));
 		a.update(property(FUNCTION), functionConfig);
+	}
+
+	/**
+	 * The script option of a property offers the security option of the script as plain boolean
+	 * property with its own label, for a script implementation as well as for a script function.
+	 */
+	public void testScriptOffersSecurityOption() {
+		A a = TypedConfiguration.newConfigItem(A.class);
+		for (String name : List.of(FILTER, FUNCTION, PROVIDER, FILTERS, SELECTION_FILTER)) {
+			Options options = options(a, name);
+			ConfigurationItem script = (ConfigurationItem) options.mapping().toSelection(scriptOption(options));
+			PropertyDescriptor option = script.descriptor().getProperty(WithScriptSecurity.WITHOUT_SECURITY);
+			assertNotNull(name, option);
+			assertEquals(name, boolean.class, option.getType());
+			assertEquals(name, Boolean.FALSE, script.value(option));
+			assertNull(name + ": Displayed.", option.getAnnotation(Hidden.class));
+			assertNull(name + ": No script.", ScriptImplementationLabels.label(property(name), script, option));
+			assertEquals(name,
+				Resources.getInstance().getString(ResKey.forClass(WithScriptSecurity.class)
+					.suffix(WithScriptSecurity.WITHOUT_SECURITY)),
+				Labels.propertyLabel(option, false));
+
+			script.update(option, Boolean.TRUE);
+			assertSame(name + ": Still the script option.", scriptOption(options),
+				options.mapping().asOption(options.options(), script));
+		}
 	}
 
 	private static Class<?> scriptOption(Options options) {

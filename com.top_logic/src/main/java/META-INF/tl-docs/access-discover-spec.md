@@ -309,7 +309,8 @@ formatted text that a script computes (#30544).
 
 ### R12 - secured and unsecured script kinds
 
-Whether a script is evaluated secured is decided by its kind, not by the script itself:
+Whether a script of one of the following kinds is evaluated secured is decided by its kind, not by
+the script itself:
 
 | Unsecured (on behalf of the system) | Secured (on behalf of the user) |
 |---|---|
@@ -320,6 +321,15 @@ Whether a script is evaluated secured is decided by its kind, not by the script 
 | lock strategies (`LockStrategyByExpression`) | scripts in layouts and views, commands, the script console |
 | BPE execution, scheduled tasks (`ScriptTask`), migration scripts, message consumers | tooltips and titles (`TooltipProviderByExpression`, `TitleByExpression`, the tooltip script of `LabelByExpression`) |
 
+A script configured directly at a configuration property that expects an implementation of a Java
+interface (a filter, a `LabelProvider`, an `AttributeValueLocator`, a script function, described in
+the article `tl-script-properties` of the module `tl-model-search`) has no kind of its own. It is
+evaluated secured, unless its configuration sets `without-security="true"`: then all scripts of that
+implementation are evaluated unsecured and their results are not filtered. A script taking the place
+of one of the unsecured kinds above sets the option, e.g. a label provider
+(`<label-provider without-security="true" get-label="x -> ..."/>`) or the locator of a derived
+value.
+
 A called function - built-in or configured (`ConfiguredTLScriptFunctions`) - has no setting of its
 own: it takes over the setting of the calling script.
 Exception: a privileged function (`privileged-script`) called from a secured script checks its
@@ -328,7 +338,8 @@ command group once and runs unsecured, see [privileged TL-Script functions](doc:
 Rules for the individual kinds:
 
 - **Labels are computed unsecured.** By R1 the label belongs to `Discover`; a secured label script
-  reading `A#name` would deliver an empty label for a user holding only `Discover` on `A`.
+  reading `A#name` would deliver an empty label for a user holding only `Discover` on `A`. A label
+  provider configured as a script directly at its property therefore sets `without-security="true"`.
 
   The header label of a dynamic table column is a label as well and is computed unsecured like a
   `LabelProviderByExpression`: the `column-label` of `<dynamic-columns>`, the `columnLabel` of

@@ -251,8 +251,9 @@
 						<annotations>
 							<options>
 								<options-by-expression function="t -&gt; ['email', 'phone', 'portal']">
-									<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-										label="key -&gt; switch ($key) { 'email': #('E-mail'@en, 'E-Mail'@de); 'phone': #('Telephone'@en, 'Telefon'@de); 'portal': #('Customer portal'@en, 'Kundenportal'@de); default: $key; }"
+									<option-labels
+										get-label="key -&gt; switch ($key) { 'email': #('E-mail'@en, 'E-Mail'@de); 'phone': #('Telephone'@en, 'Telefon'@de); 'portal': #('Customer portal'@en, 'Kundenportal'@de); default: $key; }"
+										without-security="true"
 									/>
 								</options-by-expression>
 							</options>
@@ -314,8 +315,9 @@
 			<class name="Comment">
 				<annotations>
 					<label>
-						<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression"
-							label="comment -> { a = $comment.get(`demo.tickets:Comment#author`); d = $comment.get(`demo.tickets:Comment#date`); if($a == null, #(&quot;Kommentar&quot;@de, &quot;Comment&quot;@en), label($a) + if($d != null, &quot; · &quot; + dateFormat(&quot;dd.MM.yyyy HH:mm&quot;).format($d), &quot;&quot;)); }"
+						<label-provider
+							get-label="comment -> { a = $comment.get(`demo.tickets:Comment#author`); d = $comment.get(`demo.tickets:Comment#date`); if($a == null, #(&quot;Kommentar&quot;@de, &quot;Comment&quot;@en), label($a) + if($d != null, &quot; · &quot; + dateFormat(&quot;dd.MM.yyyy HH:mm&quot;).format($d), &quot;&quot;)); }"
+							without-security="true"
 						/>
 					</label>
 				</annotations>

@@ -49,8 +49,10 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  *
  * <p>
  * The arguments are passed to the script unfiltered, they are values the calling application code
- * provides. Like for any {@link QueryExecutor}, the script result is filtered for objects the
- * current user must not discover.
+ * provides. Like for any {@link QueryExecutor}, the scripts are evaluated with the access rights of
+ * the current user and the script result is filtered for objects the current user must not
+ * discover, unless the configuration switches this off for all scripts of the implementation, see
+ * {@link WithScriptSecurity#isWithoutSecurity()}.
  * </p>
  *
  * <p>
@@ -78,7 +80,7 @@ public final class ScriptImplementation {
 	 * @param <T>
 	 *        The implemented interface.
 	 */
-	public interface Config<T> extends PolymorphicConfiguration<T>, WithImplementedType {
+	public interface Config<T> extends PolymorphicConfiguration<T>, WithImplementedType, WithScriptSecurity {
 
 		@Override
 		@ClassDefault(ScriptImplementation.class)
@@ -110,6 +112,7 @@ public final class ScriptImplementation {
 		if (implementedType == null) {
 			implementedType = type.getImplementedType();
 		}
+		boolean withoutSecurity = config.isWithoutSecurity();
 		Map<List<Object>, MethodImplementation> implementations = new LinkedHashMap<>();
 		for (MethodProperty method : type.getMethods()) {
 			PropertyDescriptor property = type.getProperty(method);
@@ -128,12 +131,30 @@ public final class ScriptImplementation {
 			}
 			implementations.put(method.getSignature(),
 				new MethodImplementation(method, ExprFormat.INSTANCE.getSpecification(expression),
-					QueryExecutor.compile(expression), resultConverter(implementedType, method.getMethod()), null));
+					compile(expression, withoutSecurity), resultConverter(implementedType, method.getMethod()), null));
 		}
 		Class<?> implementedInterface = type.getImplementedInterface();
 		Handler handler = new Handler(config, implementedInterface, implementations);
 		return Proxy.newProxyInstance(classLoader(implementedInterface), new Class<?>[] {
 			implementedInterface, ConfiguredInstance.class }, handler);
+	}
+
+	/**
+	 * Compiles a script of a script implementation.
+	 *
+	 * @param expression
+	 *        The script.
+	 * @param withoutSecurity
+	 *        Whether the script is evaluated without access checks, see
+	 *        {@link WithScriptSecurity#isWithoutSecurity()}.
+	 * @return The executor of the script.
+	 */
+	public static QueryExecutor compile(Expr expression, boolean withoutSecurity) {
+		QueryExecutor result = QueryExecutor.compile(expression);
+		if (withoutSecurity) {
+			result.disableSecurity();
+		}
+		return result;
 	}
 
 	/**

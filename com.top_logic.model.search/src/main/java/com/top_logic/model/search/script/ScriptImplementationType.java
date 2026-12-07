@@ -81,8 +81,9 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * value overrides the Java implementation of the default method.</li>
  * <li>An interface cannot be implemented by TL-Script, if one of its abstract methods is overloaded
  * or generic, or if the property name of a method clashes with the one of another method or with
- * the {@link PolymorphicConfiguration#IMPLEMENTATION_CLASS_NAME implementation class} or
- * {@link WithImplementedType#IMPLEMENTED_TYPE implemented type} properties. Overloaded or generic
+ * the {@link PolymorphicConfiguration#IMPLEMENTATION_CLASS_NAME implementation class},
+ * {@link WithImplementedType#IMPLEMENTED_TYPE implemented type} or
+ * {@link WithScriptSecurity#WITHOUT_SECURITY security} properties. Overloaded or generic
  * default methods are no properties and keep their Java implementation.</li>
  * </ul>
  *
@@ -105,6 +106,7 @@ public final class ScriptImplementationType {
 	private static final Set<String> RESERVED_NAMES = Set.of(
 		PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME,
 		WithImplementedType.IMPLEMENTED_TYPE,
+		WithScriptSecurity.WITHOUT_SECURITY,
 		ConfigurationItem.CONFIGURATION_INTERFACE_NAME);
 
 	/**

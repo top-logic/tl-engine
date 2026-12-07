@@ -71,6 +71,15 @@ import com.top_logic.model.search.form.WithExpression;
  * </p>
  *
  * <p>
+ * A script configuration evaluated {@link WithScriptSecurity#isWithoutSecurity() without access
+ * checks} is given in element form, since the text form consists of the script alone:
+ * <code>&lt;filter without-security="true" test="x -&gt; ..."/&gt;</code>, with the property
+ * <code>test</code> of the implemented method {@link java.util.function.Predicate#test(Object)}.
+ * This holds for all script configurations, including the script functions below
+ * (<code>&lt;function without-security="true" expression="x -&gt; ..."/&gt;</code>).
+ * </p>
+ *
+ * <p>
  * A property of type {@link ScriptFunction0} to {@link ScriptFunction4} is implemented by the
  * corresponding {@link ScriptFunction1Impl ScriptFunctionNImpl}, which is configured by its text
  * form or in element form with its {@link WithExpression#EXPRESSION expression} attribute.
@@ -170,14 +179,23 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 		if (type != null) {
 			return config.getImplementationClass() == ScriptImplementation.class
 				&& !config.valueSet(config.descriptor().getProperty(WithImplementedType.IMPLEMENTED_TYPE))
+				&& !isWithoutSecurity(config)
 				&& type.isFunctional(config);
 		}
 		for (ScriptFunctionType scriptFunction : SCRIPT_FUNCTIONS) {
 			if (scriptFunction.isInstance(config)) {
-				return true;
+				return !isWithoutSecurity(config);
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the given script configuration switches the security of its scripts off, which the
+	 * text form of a script cannot express.
+	 */
+	private static boolean isWithoutSecurity(PolymorphicConfiguration<?> config) {
+		return config instanceof WithScriptSecurity security && security.isWithoutSecurity();
 	}
 
 	@Override

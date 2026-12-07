@@ -17,8 +17,9 @@
 				<annotations>
 					<main-properties properties="name, from, to"/>
 					<label>
-						<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression"
-							label="request -> { name = $request.get(`demo.process:LeaveRequest#name`); from = $request.get(`demo.process:LeaveRequest#from`); to = $request.get(`demo.process:LeaveRequest#to`); format = dateFormat(&quot;dd.MM.yyyy&quot;); if($name == null, #(&quot;Urlaubsantrag&quot;@de, &quot;Leave request&quot;@en), $name + if($from == null, &quot;&quot;, &quot;: &quot; + $format.format($from) + if($to == null, &quot;&quot;, &quot; – &quot; + $format.format($to)))); }"
+						<label-provider
+							get-label="request -> { name = $request.get(`demo.process:LeaveRequest#name`); from = $request.get(`demo.process:LeaveRequest#from`); to = $request.get(`demo.process:LeaveRequest#to`); format = dateFormat(&quot;dd.MM.yyyy&quot;); if($name == null, #(&quot;Urlaubsantrag&quot;@de, &quot;Leave request&quot;@en), $name + if($from == null, &quot;&quot;, &quot;: &quot; + $format.format($from) + if($to == null, &quot;&quot;, &quot; – &quot; + $format.format($to)))); }"
+							without-security="true"
 						/>
 					</label>
 				</annotations>
@@ -52,8 +53,9 @@
 			<class name="Rejection">
 				<annotations>
 					<label>
-						<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression"
-							label="rejection -> $rejection.get(`demo.process:Rejection#reason`)"
+						<label-provider
+							get-label="rejection -> $rejection.get(`demo.process:Rejection#reason`)"
+							without-security="true"
 						/>
 					</label>
 				</annotations>

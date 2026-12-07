@@ -7,10 +7,12 @@ package com.top_logic.basic.config.script;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.ConfigBuilder;
@@ -256,30 +258,54 @@ public final class ScriptImplementations {
 	 * @return Whether the type of the given value is implied by the property.
 	 */
 	public static boolean isImpliedScriptElement(PropertyDescriptor property, ConfigurationItem value) {
+		return getImpliedScriptProperties(property, value) != null;
+	}
+
+	/**
+	 * The properties of the given value of the given property that are not written, because the
+	 * reader derives their values from the property.
+	 *
+	 * @param property
+	 *        The property whose value is written.
+	 * @param value
+	 *        The value to write.
+	 * @return The names of the properties the
+	 *         {@link #createScriptBuilder(PropertyDescriptor, ConfigurationDescriptor) script
+	 *         builder} of the property sets. <code>null</code>, if the type of the given value is
+	 *         not {@link #isImpliedScriptElement(PropertyDescriptor, ConfigurationItem) implied by
+	 *         the property}.
+	 */
+	public static Set<String> getImpliedScriptProperties(PropertyDescriptor property, ConfigurationItem value) {
 		if (!(value instanceof PolymorphicConfiguration<?>) || !acceptsScript(property)) {
-			return false;
+			return null;
 		}
 		ConfigBuilder builder;
 		try {
 			builder = createScriptBuilder(property, property.getDefaultDescriptor());
 		} catch (ConfigurationException ex) {
-			return false;
+			return null;
 		}
 		if (builder == null) {
-			return false;
+			return null;
 		}
 		ConfigurationDescriptor descriptor = value.descriptor();
 		if (builder.descriptor() != descriptor) {
-			return false;
+			return null;
 		}
+		Set<String> result = new HashSet<>();
 		for (PropertyDescriptor builderProperty : descriptor.getProperties()) {
-			if (builder.valueSet(builderProperty)
-				&& !Objects.equals(builder.value(builderProperty), value.value(builderProperty))) {
-				return false;
+			if (builder.valueSet(builderProperty)) {
+				if (!Objects.equals(builder.value(builderProperty), value.value(builderProperty))) {
+					return null;
+				}
+				result.add(builderProperty.getPropertyName());
 			}
 		}
 		PropertyDescriptor classProperty = descriptor.getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME);
-		return Objects.equals(value.value(classProperty), classProperty.getDefaultValue());
+		if (!Objects.equals(value.value(classProperty), classProperty.getDefaultValue())) {
+			return null;
+		}
+		return result;
 	}
 
 	/**

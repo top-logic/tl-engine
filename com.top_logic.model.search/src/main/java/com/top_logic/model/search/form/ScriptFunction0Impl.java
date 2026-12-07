@@ -22,6 +22,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.WithImplementedType;
+import com.top_logic.model.search.script.WithScriptSecurity;
 
 /**
  * {@link Function0} which executes a configured {@link Expr}.
@@ -39,7 +40,7 @@ public class ScriptFunction0Impl<R> extends Function0<R> implements ConfiguredIn
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
-	public interface Config<r1> extends WithExpression, WithImplementedType, ScriptFunction0<r1> {
+	public interface Config<r1> extends WithExpression, WithImplementedType, WithScriptSecurity, ScriptFunction0<r1> {
 
 		@ClassDefault(ScriptFunction0Impl.class)
 		@Override
@@ -70,7 +71,7 @@ public class ScriptFunction0Impl<R> extends Function0<R> implements ConfiguredIn
 	@CalledByReflection
 	public ScriptFunction0Impl(InstantiationContext context, Config<R> config) {
 		_config = config;
-		_query = QueryExecutor.compile(config.getExpression());
+		_query = ScriptImplementation.compile(config.getExpression(), config.isWithoutSecurity());
 		_result = ScriptImplementation.resultConverter(config.getImplementedType(), APPLY);
 	}
 

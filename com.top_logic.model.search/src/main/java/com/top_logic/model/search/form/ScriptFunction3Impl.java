@@ -22,6 +22,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.WithImplementedType;
+import com.top_logic.model.search.script.WithScriptSecurity;
 
 /**
  * {@link Function3} which executes a configured {@link Expr}.
@@ -40,7 +41,7 @@ public class ScriptFunction3Impl<R, A1, A2, A3> extends Function3<R, A1, A2, A3>
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
-	public interface Config<r1, a1, a2, a3> extends WithExpression, WithImplementedType, ScriptFunction3<r1, a1, a2, a3> {
+	public interface Config<r1, a1, a2, a3> extends WithExpression, WithImplementedType, WithScriptSecurity, ScriptFunction3<r1, a1, a2, a3> {
 
 		@ClassDefault(ScriptFunction3Impl.class)
 		@Override
@@ -71,7 +72,7 @@ public class ScriptFunction3Impl<R, A1, A2, A3> extends Function3<R, A1, A2, A3>
 	@CalledByReflection
 	public ScriptFunction3Impl(InstantiationContext context, Config<R, A1, A2, A3> config) {
 		_config = config;
-		_query = QueryExecutor.compile(config.getExpression());
+		_query = ScriptImplementation.compile(config.getExpression(), config.isWithoutSecurity());
 		_result = ScriptImplementation.resultConverter(config.getImplementedType(), APPLY);
 	}
 

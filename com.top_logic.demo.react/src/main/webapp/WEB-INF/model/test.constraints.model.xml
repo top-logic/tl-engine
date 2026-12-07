@@ -181,9 +181,9 @@
 				>
 					<annotations>
 						<value-listeners>
-							<script>
-								<operation><![CDATA[object -> newValue -> oldValue -> $object.set(`test.constraints:ConstraintTestType#codeInCategory`, null)]]></operation>
-							</script>
+							<listener>
+								<value-changed><![CDATA[object -> attribute -> oldValue -> newValue -> $object.set(`test.constraints:ConstraintTestType#codeInCategory`, null)]]></value-changed>
+							</listener>
 						</value-listeners>
 					</annotations>
 				</property>
@@ -235,9 +235,9 @@
 				>
 					<annotations>
 						<value-listeners>
-							<script>
-								<operation><![CDATA[item -> newValue -> oldValue -> $item.set(`test.constraints:ConstraintTestItem#unitPrice`, null)]]></operation>
-							</script>
+							<listener>
+								<value-changed><![CDATA[item -> attribute -> oldValue -> newValue -> $item.set(`test.constraints:ConstraintTestItem#unitPrice`, null)]]></value-changed>
+							</listener>
 						</value-listeners>
 					</annotations>
 				</property>

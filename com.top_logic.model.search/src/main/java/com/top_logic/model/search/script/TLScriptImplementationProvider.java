@@ -294,16 +294,16 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 
 	/**
 	 * The expression to start the implementation of the given method with: a function taking the
-	 * arguments of the method and returning <code>null</code>, e.g.
-	 * <code>context -&gt; attribute -&gt; null</code> for a method with the parameters
-	 * <code>context</code> and <code>attribute</code>, and <code>null</code> for a method without
-	 * arguments.
+	 * arguments a script receives (see {@link MethodProperty#getScriptParameters(Method)}) and
+	 * returning <code>null</code>, e.g. <code>context -&gt; attribute -&gt; null</code> for a method
+	 * with the parameters <code>context</code> and <code>attribute</code>, and <code>null</code> for
+	 * a method whose script receives no arguments.
 	 *
 	 * <p>
 	 * An argument is named like its parameter, see
 	 * {@link ScriptImplementationLabels#argumentName(Method, int)}. A parameter name that is no
-	 * valid TL-Script variable name is replaced with the generic name
-	 * {@link ScriptImplementationLabels#ARGUMENT_PREFIX argN}.
+	 * valid TL-Script variable name is replaced with the generic name of the argument, see
+	 * {@link ScriptImplementationLabels#genericArgumentName(Method, int)}.
 	 * </p>
 	 *
 	 * @param method
@@ -314,8 +314,8 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 */
 	public static Expr skeleton(Method method) throws ConfigurationException {
 		StringBuilder text = new StringBuilder();
-		for (int n = 0, cnt = method.getParameterCount(); n < cnt; n++) {
-			text.append(variableName(method, n)).append(" -> ");
+		for (Integer parameter : MethodProperty.getScriptParameters(method)) {
+			text.append(variableName(method, parameter.intValue())).append(" -> ");
 		}
 		text.append("null");
 		return ExprFormat.INSTANCE.getValue(method.getName(), text);
@@ -328,7 +328,7 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 			return name;
 		} catch (ConfigurationException | RuntimeException ex) {
 			// Not a valid variable name in TL-Script, e.g. a keyword.
-			return ScriptImplementationLabels.ARGUMENT_PREFIX + (index + 1);
+			return ScriptImplementationLabels.genericArgumentName(method, index);
 		}
 	}
 

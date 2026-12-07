@@ -216,8 +216,7 @@
 				<main-properties properties="name,boolean,string,float,date"/>
 				<legacy-qualified-name qualified-name="DemoTypes.A"/>
 				<dynamic-icon>
-					<icon-by-expression>
-						<icon><![CDATA[x -> {
+					<icon-provider><![CDATA[x -> {
   icon = $x.get(`DemoTypes:A#icon`);
   important = $x.get(`DemoTypes:A#float`) >= 0.9;
   if ($important, {
@@ -225,8 +224,7 @@
   }, {
     $icon;
   })
-}]]></icon>
-					</icon-by-expression>
+}]]></icon-provider>
 				</dynamic-icon>
 			</annotations>
 			<attributes>

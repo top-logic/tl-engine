@@ -39,6 +39,7 @@ import com.top_logic.basic.config.format.JavaIdentifier;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.func.IFunction0;
@@ -81,6 +82,7 @@ import com.top_logic.util.Resources;
  * @author <a href="mailto:mga@top-logic.com">Michael G&auml;nsler</a>
  */
 @Label("Command")
+@NoScriptImplementation
 public interface CommandHandler
 		extends ConfiguredInstance<CommandHandler.ConfigBase<? extends CommandHandler>>, BoundCommand,
 		ExecutabilityRuleSPI {

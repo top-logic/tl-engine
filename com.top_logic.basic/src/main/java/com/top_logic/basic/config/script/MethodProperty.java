@@ -7,6 +7,7 @@ package com.top_logic.basic.config.script;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -71,9 +72,9 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
  * </p>
  *
  * <ul>
- * <li>one of its abstract methods is overloaded with the same property name, i.e. another method
- * has the same name and no {@link Name} annotation gives them different property names, or one of
- * its abstract methods is generic (declares type parameters), or</li>
+ * <li>two of its abstract methods are overloads with the same property name, i.e. they have the
+ * same name and no {@link Name} annotation gives them different property names, or one of its
+ * abstract methods is generic (declares type parameters), or</li>
  * <li>methods with different names have the same property name (e.g. <code>getUrl</code> and
  * <code>getURL</code>), or</li>
  * <li>the property name of a method is reserved for another property of the implementing
@@ -84,7 +85,15 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
  * Overloaded and generic default methods are no properties, they keep their Java implementation.
  * Therefore, e.g. {@link java.util.Comparator} with its overloaded generic default methods
  * <code>thenComparing</code> can be implemented through its single abstract method
- * <code>compare</code>.
+ * <code>compare</code>. This also holds for the default methods overloading an abstract method:
+ * among the methods with the same property name, a single abstract method is the property, and
+ * its default overloads (typically convenience variants delegating to it) keep their Java
+ * implementation.
+ * </p>
+ *
+ * <p>
+ * A parameter annotated {@link ScriptHidden} is not passed to a script implementing the method,
+ * see {@link #getScriptParameters(Method)}.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -99,11 +108,27 @@ public final class MethodProperty {
 
 	private final List<Object> _signature;
 
-	private MethodProperty(String propertyName, Method method, boolean isAbstract, List<Object> signature) {
+	private final List<Integer> _scriptParameters;
+
+	private MethodProperty(String propertyName, Method method, boolean isAbstract, List<Object> signature,
+			List<Integer> scriptParameters) {
 		_propertyName = propertyName;
 		_method = method;
 		_abstract = isAbstract;
 		_signature = signature;
+		_scriptParameters = scriptParameters;
+	}
+
+	/**
+	 * The parameters of {@link #getMethod()} that are passed to a script implementing it.
+	 *
+	 * @return The indexes of the parameters that no declaration of the method in the analyzed
+	 *         interface annotates {@link ScriptHidden}, in ascending order.
+	 *
+	 * @see #getScriptParameters(Method)
+	 */
+	public List<Integer> getScriptParameters() {
+		return _scriptParameters;
 	}
 
 	/**
@@ -217,6 +242,60 @@ public final class MethodProperty {
 	}
 
 	/**
+	 * The parameters of the given method that are passed to a script implementing it.
+	 *
+	 * <p>
+	 * A parameter is not passed, if it is annotated {@link ScriptHidden} in the given declaration
+	 * of the method, or in a declaration of a super interface that the given declaration
+	 * overrides.
+	 * </p>
+	 *
+	 * @param method
+	 *        A method of an interface.
+	 * @return The indexes of the passed parameters in the parameter list of the given method, in
+	 *         ascending order.
+	 */
+	public static List<Integer> getScriptParameters(Method method) {
+		return scriptParameters(method.getDeclaringClass(), method);
+	}
+
+	/**
+	 * The indexes of the parameters of the given method that are not annotated {@link ScriptHidden}
+	 * in any declaration of the method in the hierarchy of the given interface.
+	 */
+	private static List<Integer> scriptParameters(Class<?> context, Method method) {
+		int count = method.getParameterCount();
+		boolean[] hidden = new boolean[count];
+		if (count > 0) {
+			List<Object> signature = JavaTypeUtil.getResolvedSignature(context, method);
+			for (Class<?> declaringInterface : hierarchy(context)) {
+				for (Method declaration : declaringInterface.getDeclaredMethods()) {
+					if (declaration.getParameterCount() != count || !declaration.getName().equals(method.getName())
+						|| !isInstanceMethod(declaration)) {
+						continue;
+					}
+					if (!JavaTypeUtil.getResolvedSignature(context, declaration).equals(signature)) {
+						continue;
+					}
+					Parameter[] parameters = declaration.getParameters();
+					for (int n = 0; n < count; n++) {
+						if (parameters[n].isAnnotationPresent(ScriptHidden.class)) {
+							hidden[n] = true;
+						}
+					}
+				}
+			}
+		}
+		List<Integer> result = new ArrayList<>(count);
+		for (int n = 0; n < count; n++) {
+			if (!hidden[n]) {
+				result.add(Integer.valueOf(n));
+			}
+		}
+		return result;
+	}
+
+	/**
 	 * The methods of the given interface that are implemented through configuration properties.
 	 *
 	 * @param type
@@ -272,7 +351,7 @@ public final class MethodProperty {
 				propertyName = ConfigurationDescriptorBuilder.getDefaultConfigurationName(method.getName());
 			}
 			byName.computeIfAbsent(propertyName, x -> new ArrayList<>())
-				.add(new MethodProperty(propertyName, method, isAbstract, signature));
+				.add(new MethodProperty(propertyName, method, isAbstract, signature, scriptParameters(type, method)));
 		}
 
 		List<MethodProperty> abstractProperties = new ArrayList<>();
@@ -302,8 +381,9 @@ public final class MethodProperty {
 	/**
 	 * Checks the methods with the same property name.
 	 *
-	 * @return The property for the given methods, or <code>null</code>, if the methods are
-	 *         overloaded or generic default methods that are not implemented through a property.
+	 * @return The property for the given methods: the single method, or the single abstract one
+	 *         among overloads. <code>null</code>, if the methods are overloaded or generic default
+	 *         methods that are not implemented through a property.
 	 */
 	private static MethodProperty checkGroup(Class<?> type, String propertyName, List<MethodProperty> group)
 			throws ConfigurationException {
@@ -320,18 +400,29 @@ public final class MethodProperty {
 				I18NConstants.ERROR_METHOD_PROPERTY_CLASH__INTERFACE_PROPERTY_METHODS.fill(type.getName(),
 					propertyName, methods));
 		}
+		MethodProperty property;
 		if (group.size() > 1) {
-			for (MethodProperty property : group) {
-				if (property.isAbstract()) {
+			MethodProperty abstractProperty = null;
+			for (MethodProperty overload : group) {
+				if (!overload.isAbstract()) {
+					continue;
+				}
+				if (abstractProperty != null) {
 					throw new ConfigurationException(
 						I18NConstants.ERROR_OVERLOADED_SCRIPT_METHOD__INTERFACE_METHOD.fill(type.getName(),
-							property.getMethod().toGenericString()));
+							overload.getMethod().toGenericString()));
 				}
+				abstractProperty = overload;
 			}
-			// Overloaded default methods keep their Java implementation.
-			return null;
+			if (abstractProperty == null) {
+				// Overloaded default methods keep their Java implementation.
+				return null;
+			}
+			// The default overloads of the abstract method keep their Java implementation.
+			property = abstractProperty;
+		} else {
+			property = group.get(0);
 		}
-		MethodProperty property = group.get(0);
 		if (property.getMethod().getTypeParameters().length > 0) {
 			if (property.isAbstract()) {
 				throw new ConfigurationException(

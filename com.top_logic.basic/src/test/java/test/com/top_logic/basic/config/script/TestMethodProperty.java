@@ -27,6 +27,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.script.I18NConstants;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.script.MethodProperty;
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.util.ResKey;
 
@@ -88,6 +89,56 @@ public class TestMethodProperty extends TestCase {
 		default Object call(Object x, Object y) {
 			return call(x);
 		}
+	}
+
+	public interface OverloadedAbstractWithDefault {
+		Object call(Object x);
+
+		Object call(Object x, Object y);
+
+		default Object call() {
+			return call(null);
+		}
+	}
+
+	public interface OverloadedWithGenericDefault {
+		Object call(Object x);
+
+		default <T> T call(Object x, Class<T> type) {
+			return type.cast(call(x));
+		}
+	}
+
+	public interface GenericAbstractWithDefaultOverload {
+		<T> T call(Object x, Class<T> type);
+
+		default Object call(Object x) {
+			return call(x, Object.class);
+		}
+	}
+
+	public interface Hidden {
+		Object visible(Object x, Object y);
+
+		Object middle(Object x, @ScriptHidden Object context, Object y);
+
+		Object all(@ScriptHidden Object context);
+
+		Object none();
+	}
+
+	public interface HiddenRedeclared extends Hidden {
+		@Override
+		String middle(Object x, Object context, Object y);
+	}
+
+	public interface HiddenGeneric<S, T> {
+		Object apply(@ScriptHidden S context, T value);
+	}
+
+	public interface HiddenBound extends HiddenGeneric<String, String> {
+		@Override
+		Object apply(String context, String value);
 	}
 
 	public interface OverloadedDefaults {
@@ -338,7 +389,63 @@ public class TestMethodProperty extends TestCase {
 
 	public void testOverloadedAbstract() {
 		assertError(OverloadedAbstract.class, I18NConstants.ERROR_OVERLOADED_SCRIPT_METHOD__INTERFACE_METHOD.getKey());
-		assertError(OverloadedWithDefault.class, I18NConstants.ERROR_OVERLOADED_SCRIPT_METHOD__INTERFACE_METHOD.getKey());
+		assertError(OverloadedAbstractWithDefault.class,
+			I18NConstants.ERROR_OVERLOADED_SCRIPT_METHOD__INTERFACE_METHOD.getKey());
+	}
+
+	/**
+	 * An abstract method overloaded by default methods only is the property, its default
+	 * overloads keep their Java implementation.
+	 */
+	public void testAbstractWithDefaultOverloads() throws Exception {
+		List<MethodProperty> properties = MethodProperty.getMethodProperties(OverloadedWithDefault.class, RESERVED);
+		assertEquals(List.of("call"), names(properties));
+		MethodProperty call = properties.get(0);
+		assertTrue(call.isAbstract());
+		assertEquals(OverloadedWithDefault.class.getMethod("call", Object.class), call.getMethod());
+	}
+
+	public void testAbstractWithGenericDefaultOverload() throws Exception {
+		assertEquals(List.of("call"),
+			names(MethodProperty.getMethodProperties(OverloadedWithGenericDefault.class, RESERVED)));
+		assertError(GenericAbstractWithDefaultOverload.class,
+			I18NConstants.ERROR_GENERIC_SCRIPT_METHOD__INTERFACE_METHOD.getKey());
+	}
+
+	public void testScriptParameters() throws Exception {
+		Method visible = Hidden.class.getMethod("visible", Object.class, Object.class);
+		assertEquals(List.of(0, 1), MethodProperty.getScriptParameters(visible));
+
+		Method middle = Hidden.class.getMethod("middle", Object.class, Object.class, Object.class);
+		assertEquals(List.of(0, 2), MethodProperty.getScriptParameters(middle));
+
+		Method all = Hidden.class.getMethod("all", Object.class);
+		assertEquals(List.of(), MethodProperty.getScriptParameters(all));
+
+		Method none = Hidden.class.getMethod("none");
+		assertEquals(List.of(), MethodProperty.getScriptParameters(none));
+
+		for (MethodProperty property : MethodProperty.getMethodProperties(Hidden.class, RESERVED)) {
+			assertEquals(property.getPropertyName(), MethodProperty.getScriptParameters(property.getMethod()),
+				property.getScriptParameters());
+		}
+	}
+
+	/**
+	 * A parameter hidden in the declaration of a super interface stays hidden in a re-declaration
+	 * of the method that does not repeat the annotation.
+	 */
+	public void testScriptParametersOfRedeclaration() throws Exception {
+		Method redeclared = HiddenRedeclared.class.getMethod("middle", Object.class, Object.class, Object.class);
+		assertEquals(HiddenRedeclared.class, redeclared.getDeclaringClass());
+		assertEquals(List.of(0, 2), MethodProperty.getScriptParameters(redeclared));
+
+		Method bound = HiddenBound.class.getMethod("apply", String.class, String.class);
+		assertEquals(List.of(1), MethodProperty.getScriptParameters(bound));
+
+		List<MethodProperty> properties = MethodProperty.getMethodProperties(HiddenBound.class, RESERVED);
+		assertEquals(List.of("apply"), names(properties));
+		assertEquals(List.of(1), properties.get(0).getScriptParameters());
 	}
 
 	public void testOverloadedDefaults() throws ConfigurationException {

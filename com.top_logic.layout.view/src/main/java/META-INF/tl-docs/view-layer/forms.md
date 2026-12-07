@@ -738,13 +738,13 @@ Any other normalization is a script, one entry of the list like the built-ins:
 
 ```xml
 <value-normalizer>
-	<normalize-by-expression function="value -> obj -> $value.trim()"/>
+	<normalizer normalize="obj -> attribute -> value -> $value.trim()"/>
 </value-normalizer>
 ```
 
-The function receives the entered value and the form's overlay of the edited object as `obj`, so it reads the values entered for the other attributes, not the stored ones. Only a value the user enters is normalized: the stored value is shown as it is, even if it is not in canonical form.
+The script implements `ValueNormalizer` (see [script properties](doc:tl-script-properties)). It receives the form's overlay of the edited object as `obj`, the attribute and the entered value, so it reads the values entered for the other attributes, not the stored ones. Only a value the user enters is normalized: the stored value is shown as it is, even if it is not in canonical form.
 
-A `<value-input>` declares the normalizers in its own `<annotations>`; a script receives `null` as `obj`, since the input is bound to no object.
+A `<value-input>` declares the normalizers in its own `<annotations>`; a script receives `null` as `obj` and as `attribute`, since the input is bound to no object.
 
 A text or password field with a normalizer sends its value when the input is left, not while the user types: a canonical form sent back mid-typing would replace what is being typed (a number field always does so).
 
@@ -928,7 +928,7 @@ as long as the type stays the same.
 
 ## Reacting to a field change: `<value-listeners>`
 
-Options, visibility, constraints and derived fields follow the entered values by themselves (see [derived fields](#derived-fields)). An editable field that depends on another one does not: a branch entered for a repository stays when the user picks another repository, although it belongs to the previous one. The model annotation `<value-listeners>` (`TLValueListeners`) on the attribute that changes names what happens then. A `<script>` listener (`ValueListenerByExpression`) receives the edited object, the new value, the old value and the changed attribute, and writes other attributes of the object with `$object.set(...)`:
+Options, visibility, constraints and derived fields follow the entered values by themselves (see [derived fields](#derived-fields)). An editable field that depends on another one does not: a branch entered for a repository stays when the user picks another repository, although it belongs to the previous one. The model annotation `<value-listeners>` (`TLValueListeners`) on the attribute that changes names what happens then. A `<listener>` with a script implements `AttributeValueListener` (see [script properties](doc:tl-script-properties)): it receives the edited object, the changed attribute, the old value and the new value, and writes other attributes of the object with `$object.set(...)`:
 
 ```xml
 <property name="repository"
@@ -936,12 +936,12 @@ Options, visibility, constraints and derived fields follow the entered values by
 >
 	<annotations>
 		<value-listeners>
-			<script>
-				<operation><![CDATA[project -> newValue -> oldValue -> attribute -> {
+			<listener>
+				<value-changed><![CDATA[project -> attribute -> oldValue -> newValue -> {
   $project.set(`my.module:Project#branch`, null);
   $project.set(`my.module:Project#module`, null);
-}]]></operation>
-			</script>
+}]]></value-changed>
+			</listener>
 		</value-listeners>
 	</annotations>
 </property>

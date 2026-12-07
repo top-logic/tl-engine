@@ -110,8 +110,8 @@
 								<classifier value="open"/>
 							</default-value>
 							<change-handlers>
-								<script>
-									<operation><![CDATA[ticket -> newValue -> oldValue -> attribute -> {
+								<handler without-security="true">
+									<changed><![CDATA[ticket -> attribute -> oldValue -> newValue -> {
 	from = if($oldValue == null, "–", label($oldValue));
 	to = if($newValue == null, "–", label($newValue));
 	comment = new(`demo.tickets:Comment`, $ticket);
@@ -119,24 +119,24 @@
 	$comment.set(`demo.tickets:Comment#author`, currentUser());
 	$comment.set(`demo.tickets:Comment#date`, now());
 	$ticket.add(`demo.tickets:Ticket#comments`, $comment);
-}]]></operation>
-								</script>
-								<script>
-									<operation><![CDATA[ticket -> newValue -> oldValue -> attribute ->
+}]]></changed>
+								</handler>
+								<handler without-security="true">
+									<changed><![CDATA[ticket -> attribute -> oldValue -> newValue ->
 	if($oldValue == `demo.tickets:TicketStatus#closed` && !demoTicketsIsClosed($ticket),
-		$ticket.set(`demo.tickets:Ticket#resolution`, null))]]></operation>
-								</script>
+		$ticket.set(`demo.tickets:Ticket#resolution`, null))]]></changed>
+								</handler>
 							</change-handlers>
 							<value-listeners>
-								<script>
-									<operation><![CDATA[t -> newValue -> oldValue ->
+								<listener>
+									<value-changed><![CDATA[t -> attribute -> oldValue -> newValue ->
 	if($newValue == `demo.tickets:TicketStatus#closed`,
 		if($t.get(`demo.tickets:Ticket#resolution`) == null, $t.set(`demo.tickets:Ticket#resolution`, 'Fixed')),
-		$t.set(`demo.tickets:Ticket#resolution`, null))]]></operation>
-								</script>
-								<script>
-									<operation><![CDATA[t -> newValue -> oldValue -> $t.set(`demo.tickets:Ticket#publicStatus`, null)]]></operation>
-								</script>
+		$t.set(`demo.tickets:Ticket#resolution`, null))]]></value-changed>
+								</listener>
+								<listener>
+									<value-changed><![CDATA[t -> attribute -> oldValue -> newValue -> $t.set(`demo.tickets:Ticket#publicStatus`, null)]]></value-changed>
+								</listener>
 							</value-listeners>
 						</annotations>
 					</reference>

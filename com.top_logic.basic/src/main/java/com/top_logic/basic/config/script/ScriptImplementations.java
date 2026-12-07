@@ -138,6 +138,76 @@ public final class ScriptImplementations {
 	}
 
 	/**
+	 * Whether the given interface may be implemented by a script.
+	 *
+	 * @param type
+	 *        The interface to check.
+	 * @return <code>false</code>, if the given interface or one of its super interfaces is
+	 *         annotated {@link NoScriptImplementation}.
+	 */
+	public static boolean isScriptImplementable(Class<?> type) {
+		return getScriptExclusion(type) == null;
+	}
+
+	/**
+	 * The interface that excludes the given interface from being implemented by a script.
+	 *
+	 * @param type
+	 *        The interface to check.
+	 * @return The given interface or the super interface of it that is annotated
+	 *         {@link NoScriptImplementation}, <code>null</code> if there is none.
+	 */
+	public static Class<?> getScriptExclusion(Class<?> type) {
+		if (type.isAnnotationPresent(NoScriptImplementation.class)) {
+			return type;
+		}
+		for (Class<?> superInterface : type.getInterfaces()) {
+			Class<?> exclusion = getScriptExclusion(superInterface);
+			if (exclusion != null) {
+				return exclusion;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The explanation to add to the error reported for a value of the given property that is no
+	 * valid Java implementation, if a script is not an option for the property.
+	 *
+	 * @param property
+	 *        The property whose value is read, may be <code>null</code>.
+	 * @return The explanation, <code>null</code> if the interface of the property is not excluded
+	 *         from being implemented by a script.
+	 *
+	 * @see NoScriptImplementation
+	 */
+	public static String getScriptExclusionHint(PropertyDescriptor property) {
+		if (property == null) {
+			return null;
+		}
+		Class<?> instanceType = property.getInstanceType();
+		if (instanceType == null || !instanceType.isInterface()) {
+			return null;
+		}
+		Class<?> exclusion = getScriptExclusion(instanceType);
+		if (exclusion == null) {
+			return null;
+		}
+		StringBuilder result = new StringBuilder();
+		result.append("Property '");
+		result.append(property.getPropertyName());
+		result.append("' accepts no script, only an implementation class: the interface '");
+		result.append(instanceType.getName());
+		result.append("' cannot be implemented by a script");
+		if (exclusion != instanceType) {
+			result.append(" (it extends '");
+			result.append(exclusion.getName());
+			result.append("')");
+		}
+		return result.toString();
+	}
+
+	/**
 	 * The configuration type of a single value of the given property.
 	 *
 	 * <p>

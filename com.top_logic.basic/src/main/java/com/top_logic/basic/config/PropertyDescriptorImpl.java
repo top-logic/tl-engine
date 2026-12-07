@@ -65,6 +65,7 @@ import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.format.BuiltInFormats;
 import com.top_logic.basic.config.xml.AbstractListBinding;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
@@ -1106,7 +1107,8 @@ public abstract class PropertyDescriptorImpl
 	 * {@link PropertyKind#ARRAY} property) are {@link PolymorphicConfiguration}s of an interface,
 	 * or are {@link #isInstanceValued() instances} of an interface created from a
 	 * {@link PolymorphicConfiguration}. The text form is offered for a single valued property
-	 * only, the entries of a collection are given as elements.
+	 * only, the entries of a collection are given as elements. A property of an interface
+	 * annotated {@link NoScriptImplementation} (or of a sub interface of it) accepts no script.
 	 * </p>
 	 */
 	private void initScriptImplementation() {
@@ -1129,6 +1131,9 @@ public abstract class PropertyDescriptorImpl
 		}
 		Class<?> instanceType = getInstanceType();
 		if (instanceType == null || !instanceType.isInterface()) {
+			return;
+		}
+		if (!ScriptImplementations.isScriptImplementable(instanceType)) {
 			return;
 		}
 		if (isInstanceValued()) {

@@ -43,6 +43,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.json.JsonConfigurationReader;
 import com.top_logic.basic.config.json.JsonConfigurationWriter;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -142,6 +143,49 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		@InstanceFormat
 		JavaFun getJavaInstance();
+	}
+
+	/**
+	 * Interface that must not be implemented by a script.
+	 */
+	@NoScriptImplementation
+	public interface JavaOnly {
+		Object call(Object arg);
+	}
+
+	/**
+	 * Sub interface of an interface that must not be implemented by a script.
+	 */
+	public interface JavaOnlySub extends JavaOnly {
+		// Inherits the exclusion.
+	}
+
+	/**
+	 * Properties of interfaces that must not be implemented by a script.
+	 */
+	public interface B extends ConfigurationItem {
+		String JAVA_ONLY = "java-only";
+
+		String JAVA_ONLY_SUB = "java-only-sub";
+
+		String JAVA_ONLY_LIST = "java-only-list";
+
+		String JAVA_ONLY_INSTANCE = "java-only-instance";
+
+		@Name(JAVA_ONLY)
+		PolymorphicConfiguration<? extends JavaOnly> getJavaOnly();
+
+		@Name(JAVA_ONLY_SUB)
+		PolymorphicConfiguration<? extends JavaOnlySub> getJavaOnlySub();
+
+		@Name(JAVA_ONLY_LIST)
+		List<PolymorphicConfiguration<? extends JavaOnly>> getJavaOnlyList();
+
+		@Name(JAVA_ONLY_INSTANCE)
+		@InstanceFormat
+		JavaOnlySub getJavaOnlyInstance();
+
+		PolymorphicConfiguration<? extends Fun> getFun();
 	}
 
 	/**
@@ -377,6 +421,55 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 			"<A><fun class='" + JAVA_FUN + "' result='r1'/></A>",
 			"<A fun='x -> 42'/>");
 		assertScript("x -> 42", a.getFun());
+	}
+
+	public void testNoScriptImplementation() {
+		assertFalse(ScriptImplementations.isScriptImplementable(JavaOnly.class));
+		assertFalse("The exclusion holds for sub interfaces.",
+			ScriptImplementations.isScriptImplementable(JavaOnlySub.class));
+		assertSame(JavaOnly.class, ScriptImplementations.getScriptExclusion(JavaOnlySub.class));
+		assertTrue(ScriptImplementations.isScriptImplementable(Fun.class));
+
+		for (String name : new String[] { B.JAVA_ONLY, B.JAVA_ONLY_SUB, B.JAVA_ONLY_LIST, B.JAVA_ONLY_INSTANCE }) {
+			PropertyDescriptor property = getProperty(B.class, name);
+			assertFalse(name, ScriptImplementations.acceptsScript(property));
+			assertNull("No text form: " + name, property.getValueProvider());
+			try {
+				assertNull("No script to edit: " + name, ScriptImplementations.createScriptConfig(property));
+			} catch (ConfigurationException ex) {
+				fail("No script configuration is created: " + ex.getMessage());
+			}
+		}
+		assertTrue("An unmarked interface is not affected.",
+			ScriptImplementations.acceptsScript(getProperty(B.class, "fun")));
+	}
+
+	public void testNoScriptImplementationRejectsScriptAttribute() {
+		Pattern error = Pattern.compile("Property 'java-only' accepts no script, only an implementation class: "
+			+ "the interface '" + Pattern.quote(JavaOnly.class.getName()) + "' cannot be implemented by a script");
+		assertIllegalXml("Script in attribute form.", "<B java-only='x -> 42'/>", error, B.class);
+		assertIllegalXml("Script as element text.", "<B><java-only>x -> 42</java-only></B>", error, B.class);
+	}
+
+	public void testNoScriptImplementationRejectsScriptElement() {
+		assertIllegalXml("Script in element form.", "<B><java-only text='x -> 42'/></B>",
+			Pattern.compile("has no property 'text'.*Property 'java-only' accepts no script"), B.class);
+		assertIllegalXml("Script as list entry.", "<B><java-only-list><entry text='x'/></java-only-list></B>",
+			Pattern.compile("Property 'java-only-list' accepts no script"), B.class);
+	}
+
+	public void testNoScriptImplementationOfSubInterface() {
+		Pattern error = Pattern.compile("accepts no script, only an implementation class: the interface '"
+			+ Pattern.quote(JavaOnlySub.class.getName()) + "' cannot be implemented by a script \\(it extends '"
+			+ Pattern.quote(JavaOnly.class.getName()) + "'\\)");
+		assertIllegalXml("Script for a sub interface.", "<B java-only-sub='x -> 42'/>", error, B.class);
+		assertIllegalXml("Script for an instance of a sub interface.",
+			"<B><java-only-instance text='x -> 42'/></B>", error, B.class);
+	}
+
+	public void testNoScriptImplementationKeepsClassNameError() {
+		assertIllegalXml("A class name that does not resolve is reported as such.",
+			"<B java-only='no.such.Clazz'/>", Pattern.compile("no\\.such\\.Clazz.*not found"), B.class);
 	}
 
 	public void testScriptAttribute() throws ConfigurationException {

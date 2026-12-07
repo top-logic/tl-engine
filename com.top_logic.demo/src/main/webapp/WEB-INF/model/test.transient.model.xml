@@ -177,8 +177,8 @@
 				>
 					<annotations>
 						<value-listeners>
-							<script>
-								<operation><![CDATA[setting -> newValue -> oldValue -> 
+							<listener>
+								<value-changed><![CDATA[setting -> attribute -> oldValue -> newValue -> 
   if ($newValue != null && $oldValue != null, {
     currentUntil = $setting.get(`test.transient:SettingsForm#bis`);
     if ($currentUntil != null, {
@@ -186,8 +186,8 @@
       $setting.set(`test.transient:SettingsForm#bis`, $newUntilMillis.toDate());
       info(#("Value of attribute ''{0}'' was adjusted to retain the currently set time period."@en, "Der Wert des Attributes ''{0}'' wurde angepasst um den gegenwärtig eingestellten Zeitraum beizubehalten."@de).fill(`test.transient:SettingsForm#bis`.label()));
     })
-  })]]></operation>
-							</script>
+  })]]></value-changed>
+							</listener>
 						</value-listeners>
 					</annotations>
 				</property>

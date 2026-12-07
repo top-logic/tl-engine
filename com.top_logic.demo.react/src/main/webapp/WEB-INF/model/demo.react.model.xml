@@ -672,9 +672,7 @@
 			<class name="Symbol">
 				<annotations>
 					<instance-presentation icon="css:bi bi-bookmark-star"/>
-					<dynamic-icon>
-						<icon-by-expression icon="symbol -> $symbol.get(`demo.react:Symbol#icon`)"/>
-					</dynamic-icon>
+					<dynamic-icon icon-provider="symbol -> $symbol.get(`demo.react:Symbol#icon`)"/>
 					<lifecycle-handlers>
 						<script>
 							<created><![CDATA[symbol ->
@@ -692,10 +690,10 @@
 					>
 						<annotations>
 							<change-handlers>
-								<script>
-									<operation><![CDATA[symbol -> newValue -> oldValue -> attribute ->
-	$symbol.set(`demo.react:Symbol#icon`, $newValue.binaryScaleImage(32, 32))]]></operation>
-								</script>
+								<handler without-security="true">
+									<changed><![CDATA[symbol -> attribute -> oldValue -> newValue ->
+	$symbol.set(`demo.react:Symbol#icon`, $newValue.binaryScaleImage(32, 32))]]></changed>
+								</handler>
 							</change-handlers>
 						</annotations>
 					</property>

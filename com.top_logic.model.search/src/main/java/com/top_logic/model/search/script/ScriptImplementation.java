@@ -9,6 +9,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -231,27 +232,38 @@ public final class ScriptImplementation {
 	/**
 	 * Converts the arguments of a Java call to the arguments passed to the script.
 	 *
+	 * <p>
+	 * The script receives the arguments of the given parameters in their Java order. The values of
+	 * a variable arity parameter are passed as separate arguments.
+	 * </p>
+	 *
 	 * @param method
 	 *        The called method.
+	 * @param scriptParameters
+	 *        The indexes of the parameters whose arguments are passed to the script, see
+	 *        {@link MethodProperty#getScriptParameters()}.
 	 * @param args
 	 *        The arguments of the call, <code>null</code> for no arguments.
 	 * @return The script arguments.
 	 */
-	static Object[] scriptArguments(Method method, Object[] args) {
+	static Object[] scriptArguments(Method method, List<Integer> scriptParameters, Object[] args) {
 		if (args == null) {
 			return new Object[0];
 		}
-		Object[] arguments = args;
-		if (method.isVarArgs() && args.length > 0 && args[args.length - 1] instanceof Object[] varArgs) {
-			arguments = new Object[args.length - 1 + varArgs.length];
-			System.arraycopy(args, 0, arguments, 0, args.length - 1);
-			System.arraycopy(varArgs, 0, arguments, args.length - 1, varArgs.length);
+		int last = args.length - 1;
+		List<Object> result = new ArrayList<>(args.length);
+		for (Integer parameter : scriptParameters) {
+			int index = parameter.intValue();
+			Object argument = args[index];
+			if (index == last && method.isVarArgs() && argument instanceof Object[] varArgs) {
+				for (Object varArg : varArgs) {
+					result.add(ScriptConversions.toScript(varArg, false));
+				}
+			} else {
+				result.add(ScriptConversions.toScript(argument, false));
+			}
 		}
-		Object[] result = new Object[arguments.length];
-		for (int n = 0; n < arguments.length; n++) {
-			result[n] = ScriptConversions.toScript(arguments[n], false);
-		}
-		return result;
+		return result.toArray();
 	}
 
 	/**
@@ -275,7 +287,7 @@ public final class ScriptImplementation {
 			if (query == null) {
 				return value;
 			}
-			Object result = query.execute(scriptArguments(called, args));
+			Object result = query.execute(scriptArguments(called, method.getScriptParameters(), args));
 			if (called.getReturnType() == void.class) {
 				return null;
 			}

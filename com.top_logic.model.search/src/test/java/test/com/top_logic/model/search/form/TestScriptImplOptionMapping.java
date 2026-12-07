@@ -24,6 +24,7 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -98,6 +99,25 @@ public class TestScriptImplOptionMapping extends TestCase {
 
 	private static final String COMPUTED_IN_TRANSACTION = "is-computed-in-transaction";
 
+	private static final String JAVA_ONLY = "java-only";
+
+	private static final String JAVA_ONLY_SUB = "java-only-sub";
+
+	/**
+	 * Filter that must not be implemented by a script.
+	 */
+	@NoScriptImplementation
+	public interface JavaOnlyFilter extends Filter<Object> {
+		// Pure marker interface.
+	}
+
+	/**
+	 * Sub interface inheriting the exclusion of {@link JavaOnlyFilter}.
+	 */
+	public interface JavaOnlySubFilter extends JavaOnlyFilter {
+		// Pure sub interface.
+	}
+
 	/**
 	 * Sub interface of {@link PolymorphicConfiguration} that the TL-Script provider does not
 	 * support.
@@ -126,6 +146,15 @@ public class TestScriptImplOptionMapping extends TestCase {
 		@com.top_logic.layout.form.values.edit.annotation.Options(fun = ChosenFilters.class,
 			mapping = ImplOptionMapping.class)
 		PolymorphicConfiguration<? extends Filter<Object>> getChosen();
+
+		@Name(JAVA_ONLY)
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		PolymorphicConfiguration<? extends JavaOnlyFilter> getJavaOnly();
+
+		@Name(JAVA_ONLY_SUB)
+		@InstanceFormat
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		JavaOnlySubFilter getJavaOnlySub();
 
 		@Name(FILTERS)
 		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
@@ -310,6 +339,48 @@ public class TestScriptImplOptionMapping extends TestCase {
 		Options options = options(a, CUSTOM);
 		assertSame(ImplOptionMapping.INSTANCE, options.mapping());
 		assertFalse(options.options().contains(ScriptImplementation.class));
+	}
+
+	/**
+	 * A property of an interface annotated {@link NoScriptImplementation}, or of a sub interface of
+	 * it, offers no script option, and a script configured for it is rejected.
+	 */
+	public void testNoScriptOptionForExcludedInterfaces() {
+		A a = TypedConfiguration.newConfigItem(A.class);
+		for (String name : List.of(JAVA_ONLY, JAVA_ONLY_SUB)) {
+			PropertyDescriptor excluded = property(name);
+			assertFalse(name, ScriptImplementations.acceptsScript(excluded));
+			assertNull(name, ScriptImplOptionMapping.forProperty(excluded));
+
+			Options options = options(a, name);
+			assertFalse(name, options.mapping() instanceof ScriptImplOptionMapping);
+			assertFalse(name, options.options().contains(ScriptImplementation.class));
+		}
+		assertNotNull("An unmarked interface is not affected.",
+			ScriptImplOptionMapping.forProperty(property(FILTER)));
+
+		try {
+			read("<a java-only='x -> true'/>");
+			fail("A script must be rejected.");
+		} catch (ConfigurationException | RuntimeException ex) {
+			assertTrue(ex.getMessage(), messages(ex).contains("Property 'java-only' accepts no script"));
+		}
+		try {
+			read("<a><java-only-sub test='x -> true'/></a>");
+			fail("A script must be rejected.");
+		} catch (ConfigurationException | RuntimeException ex) {
+			String messages = messages(ex);
+			assertTrue(messages, messages.contains("Property 'java-only-sub' accepts no script"));
+			assertTrue(messages, messages.contains("it extends '" + JavaOnlyFilter.class.getName() + "'"));
+		}
+	}
+
+	private static String messages(Throwable ex) {
+		StringBuilder result = new StringBuilder();
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			result.append(cause.getMessage()).append('\n');
+		}
+		return result.toString();
 	}
 
 	public void testSelectScriptOption() throws ConfigurationException {

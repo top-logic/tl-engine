@@ -16,9 +16,9 @@
 			<en>Edit profile</en>
 			<de>Profil bearbeiten</de>
 		</name>
-		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script expr="currentUser().get(`tl.accounts:Person#contact`)"/>
-		</model>
+		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+			impl="currentUser().get(`tl.accounts:Person#contact`)"
+		/>
 		<buttons>
 			<button id="resetPersonalConfiguration"
 				class="com.top_logic.knowledge.gui.layout.person.ResetPersonalConfiguration"

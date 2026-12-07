@@ -5,9 +5,7 @@
 		<class name="PersonContact">
 			<annotations>
 				<dynamic-icon>
-					<icon-by-expression>
-						<icon>contact -&gt; if ($contact.get(`Contacts:PersonContact#account`) == null, icon("css:far fa-user"))</icon>
-					</icon-by-expression>
+					<icon-provider>contact -&gt; if ($contact.get(`Contacts:PersonContact#account`) == null, icon("css:far fa-user"))</icon-provider>
 				</dynamic-icon>
 				<form-definition>
 					<form>

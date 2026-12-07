@@ -99,25 +99,26 @@ one, and the instance of an entry that left the list is disposed.
 </trailing>
 ```
 
-The referenced view derives the status from the row object and shows it as a pill with a tooltip
-(see [Colored values](doc:view-layer/display#colored-values)):
+The referenced view computes the status from the row object and shows it as a pill with a tooltip
+(see [Colored values](doc:view-layer/display#colored-values)). `value` computes the displayed
+value - here a classifier, drawn in its color - from the input, while the tooltip still sees the
+row object and explains the status from it:
 
 ```xml
 <view>
 	<channels>
 		<channel name="ticket"/>
-		<derived-channel name="status"
-			expr="$ticket.get(`my.module:Ticket#status`)"
-			inputs="ticket"
-		/>
 	</channels>
 	<text
 		appearance="pill"
-		input="status as s"
-		tooltip="#('Status {0}'@en, 'Status {0}'@de).fill($s)"
+		input="ticket as t"
+		tooltip="$t.get(`my.module:Ticket#statusReason`)"
+		value="$t.get(`my.module:Ticket#status`)"
 	/>
 </view>
 ```
+
+A change of the row object recomputes the text, its color and the tooltip together.
 
 - With a template, `attribute`, `value` and `display` are ignored: the template takes their place.
 - The template stands beside the button of the entry, not in it. A click on interactive content of

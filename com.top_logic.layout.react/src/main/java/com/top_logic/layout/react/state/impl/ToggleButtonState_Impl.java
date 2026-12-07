@@ -63,6 +63,12 @@ public class ToggleButtonState_Impl extends com.top_logic.layout.react.state.imp
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.ToggleButtonState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return TOGGLE_BUTTON_STATE__TYPE;
 	}

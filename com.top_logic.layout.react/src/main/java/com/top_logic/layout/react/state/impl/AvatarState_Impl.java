@@ -105,6 +105,12 @@ public class AvatarState_Impl extends com.top_logic.layout.react.state.impl.Imag
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.AvatarState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return AVATAR_STATE__TYPE;
 	}

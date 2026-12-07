@@ -102,11 +102,12 @@ public class FormCommandModel implements CommandModel {
 	}
 
 	/**
-	 * Creates the "Edit" command model.
+	 * Creates the "Edit" command model with default behavior.
 	 *
 	 * <p>
 	 * Executable when a current object exists, the form is not in edit mode, and the form's
-	 * {@link FormControl#editPermission() edit permission} grants editing it.
+	 * {@link FormControl#editPermission() edit permission} grants editing it. Calls
+	 * {@link FormControl#executeEdit()}.
 	 * </p>
 	 *
 	 * @param form
@@ -114,9 +115,27 @@ public class FormCommandModel implements CommandModel {
 	 * @return The edit command model.
 	 */
 	public static FormCommandModel editCommand(FormControl form) {
+		return editCommand(form, ctx -> form.executeEdit());
+	}
+
+	/**
+	 * Creates the "Edit" command model with a custom action chain.
+	 *
+	 * <p>
+	 * Executable under the same conditions as the {@link #editCommand(FormControl) default Edit
+	 * command}. Executes the given action instead of calling {@link FormControl#executeEdit()}.
+	 * </p>
+	 *
+	 * @param form
+	 *        The form control for executability tracking.
+	 * @param action
+	 *        The custom action to execute on edit.
+	 * @return The edit command model.
+	 */
+	public static FormCommandModel editCommand(FormControl form, Consumer<ReactContext> action) {
 		return new FormCommandModel(FormControl.CMD_EDIT, I18NConstants.FORM_EDIT, Icons.FORM_EDIT,
 			CommandPlacement.TOOLBAR, form,
-			ctx -> form.enterEditMode(),
+			action,
 			f -> f.getCurrentObject() != null && !f.isEditMode() && f.editPermission().isExecutable(),
 			f -> f.getCurrentObject() != null && !f.isEditMode() && f.editPermission().isVisible(),
 			FormControl::editPermission);

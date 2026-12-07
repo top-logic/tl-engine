@@ -89,7 +89,7 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 		String segment = compact ? COMPACT_SEGMENT : REGULAR_SEGMENT;
 		ViewContext contentContext = getViewContext().childContext(DISPLAY_SWITCH_SEGMENT).childContext(segment)
 			.withChildSlotPath(segment);
-		showContent(compact ? _compact : _regular, contentContext);
+		showContent(compact ? _compact : _regular, contentContext, null);
 	}
 
 }

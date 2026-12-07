@@ -18,7 +18,7 @@ import com.top_logic.layout.view.ViewUnitControl;
  *
  * <p>
  * A subclass decides which branch to show and when, and calls
- * {@link #showContent(List, ViewContext)} with the elements of that branch. Only the shown branch
+ * {@link #showContent(List, ViewContext, String)} with the elements of that branch. Only the shown branch
  * exists as controls: a swap builds the elements of the new branch and retires the previously shown
  * content (see {@link ContentControls#retire(ReactControl)}) instead of caching it, so a hidden
  * branch leaves no contributions (e.g. a form's edit/save/cancel commands) behind in the enclosing
@@ -64,7 +64,7 @@ public abstract class ReactContentSwapControl extends ReactControl {
 	}
 
 	/**
-	 * Whether a branch has been {@link #showContent(List, ViewContext) shown} yet.
+	 * Whether a branch has been {@link #showContent(List, ViewContext, String) shown} yet.
 	 */
 	protected final boolean hasContent() {
 		return _current != null;
@@ -79,9 +79,13 @@ public abstract class ReactContentSwapControl extends ReactControl {
 	 *        The context the branch is built in, a child of {@link #getViewContext()} that names the
 	 *        branch in its {@link ViewContext#getPersonalizationKey() personalization key}, so that
 	 *        stateful elements in two branches keep apart personalizations.
+	 * @param partId
+	 *        The id of the branch (the id of a case), under which a command can move the focus into
+	 *        the branch, {@code null} for a branch without id.
 	 */
-	protected final void showContent(List<UIElement> elements, ViewContext contentContext) {
-		ReactControl built = ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx));
+	protected final void showContent(List<UIElement> elements, ViewContext contentContext, String partId) {
+		ReactControl built =
+			ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId));
 		ReactControl old = _current;
 		_current = built;
 

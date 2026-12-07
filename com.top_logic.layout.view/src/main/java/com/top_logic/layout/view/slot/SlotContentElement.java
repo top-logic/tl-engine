@@ -137,7 +137,7 @@ public class SlotContentElement implements UIElement {
 		for (int i = 0; i < _children.size(); i++) {
 			String segment = Integer.toString(i);
 			ViewContext childContext = context.childContext(segment).withChildSlotPath(segment);
-			childControls.add((ReactControl) _children.get(i).createControl(childContext));
+			childControls.add((ReactControl) childContext.createControl(_children.get(i)));
 		}
 		SlotContentControl result = new SlotContentControl(context, _slotName, context.getSlotPath(),
 			context.getSlotRegistry(), childControls, _optional, _source);

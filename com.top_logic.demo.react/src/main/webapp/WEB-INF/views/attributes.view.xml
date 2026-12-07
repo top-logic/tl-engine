@@ -598,6 +598,7 @@
 										<field attribute="htmlSource"/>
 										<field attribute="markdownSource"/>
 										<field attribute="plainSource"/>
+										<field attribute="htmlCode"/>
 										<field attribute="script"/>
 									</group>
 									<group

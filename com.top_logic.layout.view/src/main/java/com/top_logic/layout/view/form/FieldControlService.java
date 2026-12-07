@@ -844,7 +844,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setMaxCount(multiple ? maxCount(annotations) : 0)
 			.setWidth(dimension(annotations, TLDimensions::getWidth))
 			.setHeight(dimension(annotations, TLDimensions::getHeight))
-			.setSendValueOnBlur(ValueNormalizer.isAnnotated(annotations));
+			.setSendValueOnBlur(ValueNormalizer.isAnnotated(annotations))
+			.setAnnotations(annotations);
 	}
 
 	/**

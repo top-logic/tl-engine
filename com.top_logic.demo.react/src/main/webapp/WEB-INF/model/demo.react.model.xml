@@ -186,6 +186,14 @@
 							</input-control>
 						</annotations>
 					</property>
+					<!-- Edited in the code editor of its type, in the language of its annotation. -->
+					<property name="htmlCode"
+						type="tl.model.search:Code"
+					>
+						<annotations>
+							<code-editor-language value="ace/mode/html"/>
+						</annotations>
+					</property>
 					<property name="script"
 						type="tl.model.search:Expr"
 					/>

@@ -8,6 +8,7 @@ import { connect, subscribe, unsubscribe } from './sse-client';
 import { getApiBase, setMountContext } from './page-context';
 import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
 import { pushTrap, firstFocusable } from './focus-trap';
+import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
 import type { CommandOptions, CommandResponse } from './command-channel';
 import type { ChildControlJson } from '../state/control-state';
@@ -374,6 +375,9 @@ export function mount(
     useLayoutEffect(() => {
       element.style.display = state.hidden === true ? 'none' : '';
     }, [state.hidden]);
+
+    // A request of the server to focus the control, answered once the control is rendered.
+    useFocusRequest(controlId, state[FOCUS_STATE], () => element);
 
     return React.createElement(
       TLControlContext.Provider,

@@ -102,6 +102,9 @@ public interface TypingFieldState extends com.top_logic.layout.react.state.Field
 	@Override
 	com.top_logic.layout.react.state.TypingFieldState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.TypingFieldState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.TypingFieldState readTypingFieldState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.TypingFieldState_Impl result = new com.top_logic.layout.react.state.impl.TypingFieldState_Impl();

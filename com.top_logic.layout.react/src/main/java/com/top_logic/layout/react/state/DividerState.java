@@ -245,6 +245,9 @@ public interface DividerState extends com.top_logic.layout.react.state.ControlSt
 	@Override
 	com.top_logic.layout.react.state.DividerState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.DividerState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.DividerState readDividerState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.DividerState_Impl result = new com.top_logic.layout.react.state.impl.DividerState_Impl();

@@ -63,6 +63,12 @@ public class ProgressState_Impl extends com.top_logic.layout.react.state.impl.Co
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.ProgressState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return PROGRESS_STATE__TYPE;
 	}

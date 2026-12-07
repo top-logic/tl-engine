@@ -108,6 +108,9 @@ export const firstFocusable: FocusTrapModule['firstFocusable'] = (container, fie
 /** See `anchoredOverlayProps` of the real bridge. */
 export const anchoredOverlayProps = { 'data-tl-anchored-overlay': '' } as const
 
+/** See `focusTargetProps` of the real bridge. */
+export const focusTargetProps = { 'data-tl-focus-target': '' } as const
+
 export { createPortal } from 'react-dom'
 
 export const usePopupTrigger: TriggerModule['usePopupTrigger'] = (open, setOpen, kind) =>

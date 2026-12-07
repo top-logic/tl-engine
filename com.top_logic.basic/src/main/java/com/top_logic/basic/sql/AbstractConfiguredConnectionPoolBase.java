@@ -174,8 +174,7 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 			 * Recommended is a reference to the secret by its name, so that the secret is not part
 			 * of the configuration, e.g. <code>&lt;value name="DB_PASSWORD"/&gt;</code>, which the
 			 * default secret store reads from the environment variable of that name holding the
-			 * plain password. An attribute value is an encrypted secret, or a plain secret with
-			 * the prefix <code>unencrypted:</code>.
+			 * plain password.
 			 * </p>
 			 * 
 			 * <p>

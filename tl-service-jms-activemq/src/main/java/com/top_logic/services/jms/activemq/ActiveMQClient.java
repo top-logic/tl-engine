@@ -100,8 +100,7 @@ public class ActiveMQClient extends JMSClient {
 		 * Recommended is a reference to the password by its secret name, so that the password is
 		 * not part of the configuration, e.g. <code>&lt;password name="MQ_PASSWORD"/&gt;</code>,
 		 * which the default secret store reads from the environment variable of that name holding
-		 * the plain password. An attribute value is an encrypted password, or a plain password
-		 * with the prefix <code>unencrypted:</code>.
+		 * the plain password.
 		 * </p>
 		 * 
 		 * <p>

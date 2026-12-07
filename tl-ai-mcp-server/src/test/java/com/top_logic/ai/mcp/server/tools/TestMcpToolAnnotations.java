@@ -11,6 +11,7 @@ import java.util.Map;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.mcp.server.McpSessionServerAdapter;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolGroups;
@@ -22,7 +23,6 @@ import com.top_logic.ai.core.mcp.McpTool;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
-import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
 /**
@@ -232,8 +232,7 @@ public class TestMcpToolAnnotations extends TestCase {
 		entry.setTool(configName);
 		List<McpExposure.Published> published =
 			McpExposure.resolve(List.of(entry), Map.of(configName, tool), name -> null);
-		McpServerFeatures.SyncToolSpecification specification = McpToolAdapter.adapt(published.get(0));
-		return specification.tool();
+		return McpSessionServerAdapter.tool(McpToolAdapter.define(published.get(0))).tool();
 	}
 
 	/**

@@ -231,7 +231,7 @@ A server that accepts a short-lived token as basic authentication password, e.g.
 </credentials>
 ```
 
-- `invalidate()` of `BasicCredentials` and `HeaderCredentials` is passed on to their secret source (`SecretSource#invalidate()`), so a request rejected with 401 drops the cached token and the repeated request obtains a new one. Static sources (variable, file, literal, named secret) ignore it. A token of the Azure instance metadata service or of an App Service is the exception, as for `ManagedIdentityCredentials` itself: the Azure SDK keeps it in its cache shared by the whole JVM until shortly before it expires (see [Azure managed identity](#azure-managed-identity)).
+- `invalidate()` of `BasicCredentials` and `HeaderCredentials` is passed on to their secret source (`SecretSource#invalidate()`), so a request rejected with 401 drops the cached token and the repeated request obtains a new one. Static sources (variable, file, named secret) ignore it. A token of the Azure instance metadata service or of an App Service is the exception, as for `ManagedIdentityCredentials` itself: the Azure SDK keeps it in its cache shared by the whole JVM until shortly before it expires (see [Azure managed identity](#azure-managed-identity)).
 - Asking whether the secret is present (`SecretSource#lookup()`) answers only from the cache and never contacts the authorization server or starts a device login.
 - The [secret overview](doc:credentials/secret-stores#checking-the-secrets-of-an-installation) lists the secrets a token provider uses, e.g. its client secret, not the provider itself.
 

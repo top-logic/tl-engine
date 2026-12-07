@@ -22,6 +22,8 @@ import org.h2.jdbcx.JdbcDataSource;
 import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.ConfigurationEncryption;
@@ -38,7 +40,6 @@ import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.credential.FileSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -206,33 +207,43 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 		}
 	}
 
-	/** The attribute with prefix <code>unencrypted:</code> keeps working. */
-	public void testUnencryptedAttribute() throws Exception {
-		assertConnects(read(config("", encryptedOption("unencrypted:" + PASSWORD))));
+	/** A password from a secret source given as element is used. */
+	public void testFixedPassword() throws Exception {
+		assertConnects(read(config("", fixedOption(PASSWORD))));
 	}
 
-	/** An encrypted attribute keeps working. */
-	public void testEncryptedAttribute() throws Exception {
-		assertConnects(read(config("", encryptedOption(ConfigurationEncryption.encrypt(PASSWORD)))));
+	/** A password given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		assertRejected(attributeOption(PASSWORD), PASSWORD);
 	}
 
-	/** An alias resolved to an encoded password keeps working. */
-	public void testAliasAttribute() throws Exception {
+	/** An encrypted password given as attribute value is rejected without reporting it. */
+	public void testEncryptedAttributeRejected() {
+		String encrypted = ConfigurationEncryption.encrypt(PASSWORD);
+		assertRejected(attributeOption(encrypted), encrypted);
+	}
+
+	/** A password given as alias in the attribute value is rejected without reporting it. */
+	public void testAliasAttributeRejected() {
 		VariableExpander expander = new VariableExpander();
-		AliasManager.putVariable(expander, ALIAS, "unencrypted:" + PASSWORD);
+		AliasManager.putVariable(expander, ALIAS, PASSWORD);
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestSecretDriverOptions.class);
-		ConfigurationReader reader = new ConfigurationReader(context, getDescriptors());
-		reader.setVariableExpander(expander);
-		reader.setSource(CharacterContents.newContent(config("", encryptedOption(ALIAS))));
-		Config config = (Config) reader.read();
-		context.checkErrors();
-
-		assertConnects(config);
+		SecretAssertions.assertSecretRejected(() -> {
+			ConfigurationReader reader = new ConfigurationReader(context, getDescriptors());
+			reader.setVariableExpander(expander);
+			reader.setSource(CharacterContents.newContent(config("", attributeOption(ALIAS))));
+			reader.read();
+			context.checkErrors();
+		}, PASSWORD);
 	}
 
-	/** An empty encrypted option is passed as empty value, as before. */
+	private void assertRejected(String option, String secret) {
+		SecretAssertions.assertSecretRejected(() -> read(config("", option)), secret);
+	}
+
+	/** An encrypted option without value is passed as empty value. */
 	public void testEmptyPassword() throws Exception {
-		Config config = read(config("", encryptedOption("")));
+		Config config = read(config("", "<encrypted-option name='" + PASSWORD_OPTION + "'/>"));
 		DataSource dataSource = dataSource(config);
 		assertFalse("No secret to read.", dataSource instanceof SecretOptionsDataSource);
 		try (Connection connection = dataSource.getConnection()) {
@@ -253,20 +264,6 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 		Config copy = (Config) fromXML(xml);
 		assertTrue(password(copy) instanceof NamedSecretSource.Config);
 		assertEquals(xml, toXML(copy));
-		assertConnects(copy);
-	}
-
-	/** A configured password is written encrypted. */
-	public void testWriteLiteralPassword() throws Exception {
-		Config config = read(config("", encryptedOption("unencrypted:" + PASSWORD)));
-
-		String xml = toXML(config);
-		assertFalse("Password written in plain text: " + xml, xml.contains(PASSWORD));
-		assertTrue("Not written as encrypted attribute: " + xml,
-			xml.contains(EncryptedDriverOption.VALUE + "=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
-
-		Config copy = (Config) fromXML(xml);
-		assertTrue(password(copy) instanceof LiteralSecretSource.Config);
 		assertConnects(copy);
 	}
 
@@ -298,7 +295,7 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 			assertConnected(connection);
 
 			// The database was created with the given password, a different one is refused.
-			DataSource sameDatabase = dataSource(read(config("", encryptedOption("unencrypted:other"))));
+			DataSource sameDatabase = dataSource(read(config("", fixedOption("other"))));
 			try (Connection other = sameDatabase.getConnection()) {
 				fail("Connection opened with a wrong password.");
 			} catch (SQLException ex) {
@@ -366,8 +363,14 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 		return result[0];
 	}
 
-	private static String encryptedOption(String value) {
-		return "<encrypted-option name='" + PASSWORD_OPTION + "' value='" + value + "'/>";
+	private static String fixedOption(String password) {
+		return "<encrypted-option name='" + PASSWORD_OPTION + "'>"
+			+ FixedSecretSource.element(EncryptedDriverOption.VALUE, password) + "</encrypted-option>";
+	}
+
+	private static String attributeOption(String value) {
+		return "<encrypted-option name='" + PASSWORD_OPTION + "' " + EncryptedDriverOption.VALUE + "='" + value
+			+ "'/>";
 	}
 
 	@Override

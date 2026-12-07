@@ -28,6 +28,7 @@
 		<channel name="selectedContact"
 			config:operation="add"
 			config:position="begin"
+			type="Contacts:PersonContact"
 		/>
 		<!-- The login of the selected person; writing an account selects its contact. -->
 		<derived-channel name="selectedAccount"
@@ -36,6 +37,7 @@
 			inputs="selectedContact"
 			observed-types="tl.accounts:Person"
 			reverse="if($value == null, null, $value.get(`tl.accounts:Person#contact`))"
+			type="tl.accounts:Person"
 		/>
 	</channels>
 	<!-- The master-detail follows the selected person, also one without login. -->
@@ -131,7 +133,6 @@
 						<de>Login entfernen</de>
 					</label>
 					<executability>
-						<null-input-disabled/>
 						<disabled-if expr="if($selectedAccount == currentUser(), #('A user cannot remove his own login.'@en, 'Ein Benutzer kann seinen eigenen Login nicht entfernen.'@de), null)"/>
 						<disabled-if expr="if($selectedAccount.get(`tl.accounts:Person#admin`), #('The login of an administrator cannot be removed.'@en, 'Der Login eines Administrators kann nicht entfernt werden.'@de), null)"/>
 					</executability>
@@ -152,7 +153,6 @@
 						<de>Kontakt löschen</de>
 					</label>
 					<executability>
-						<null-input-disabled/>
 						<disabled-if expr="if($selectedContact.get(`Contacts:PersonContact#account`) != null, #('Remove the login of the person first.'@en, 'Entfernen Sie zuerst den Login der Person.'@de), null)"/>
 					</executability>
 					<confirm expr="#('Delete the contact {0}?'@en, 'Den Kontakt {0} löschen?'@de).fill($selectedContact.get(`Contacts:PersonContact#fullName`))"/>

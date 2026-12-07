@@ -1,7 +1,8 @@
 import {
   BACKGROUND_REPORT,
-  React, useTLState, useTLCommand, useI18N, TLChild, useFill, FillBarrier, startPointerDrag, rootClassName, stateAttr,
-  separatorMove, separatorStep, movedSize, useElementWidth, useTokenPx,
+  React, useTLState, useTLCommand, useI18N, TLChild, useFill, useFillHost, FillProvider, FillBarrier, FlowRegion,
+  useFlowRegion, useFlowHeight, startPointerDrag, rootClassName, stateAttr,
+  separatorMove, separatorStep, movedSize, useElementWidth, useElementHeight, useTokenPx,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
@@ -123,6 +124,44 @@ function resized(children: ChildDescriptor[], pixels: number[]): ChildDescriptor
 }
 
 /**
+ * A pane of a split panel: a bounded region (tl-region) that ends the fill chain. Rendered inside a FillBarrier, so
+ * that the fill request of its content, which it follows, reaches no container.
+ */
+const SplitPane: React.FC<{
+  id: string;
+  /** Whether the pane is the narrow strip of a collapsed pane of a horizontal split panel. */
+  collapsedStrip: boolean;
+  style: React.CSSProperties;
+  /** Whether the content of the pane stands in a flow region: the panes are stacked. */
+  flowing: boolean;
+  /** The visible height of the pane's split panel where it is the scrolling column, given to its flow region. */
+  columnHeight: number | undefined;
+  /**
+   * The height in pixels the pane takes while its content fills, `0` for the height the design system gives it: in a
+   * split panel stacked in a flow region the visible height of the scrolling column.
+   */
+  fillHeight: number;
+  control: unknown;
+}> = ({ id, collapsedStrip, style, flowing, columnHeight, fillHeight, control }) => {
+  const [fillClass, fillHost] = useFillHost();
+  const paneStyle = fillClass !== '' && fillHeight > 0 ? { ...style, flex: `0 0 ${fillHeight}px` } : style;
+  return (
+    <div
+      id={id}
+      className="tl-split__pane tl-region"
+      data-tl-state={stateAttr(collapsedStrip && 'collapsed')}
+      style={paneStyle}
+    >
+      <FillProvider host={fillHost}>
+        <FlowRegion flowing={flowing} height={columnHeight}>
+          <TLChild control={control} />
+        </FlowRegion>
+      </FillProvider>
+    </div>
+  );
+};
+
+/**
  * A split panel that arranges children along a single axis with resizable handles between them (tl-split).
  *
  * State:
@@ -135,16 +174,21 @@ function resized(children: ChildDescriptor[], pixels: number[]): ChildDescriptor
  * click. The sizes of the open panes reach the server, each in the unit of its pane, when a drag ends and when a key
  * is released.
  *
- * Always fills its container: a pane sized in pixels keeps its size while there is room for it, the panes sized in
- * percent share the rest, and the handle between them has to span the available extent. Each pane is a bounded region
- * (tl-region) that ends the fill chain: it stretches a child of its own size to its height, holds a filling child to
- * exactly that height, and scrolls what does not fit into it.
+ * Fills its container outside a flow region (see below): a pane sized in pixels keeps its size while there is room for
+ * it, the panes sized in percent share the rest, and the handle between them has to span the available extent. Each
+ * pane is a bounded region (tl-region) that ends the fill chain: it stretches a child of its own size to its height,
+ * holds a filling child to exactly that height, and scrolls what does not fit into it.
  *
  * A horizontal split panel whose own width is less than its open panes need side by side (their minimum sizes and the
  * handles between them) stacks its panes (`data-tl-state~="stacked"`): each pane spans the full width, the split panel
- * scrolls vertically from pane to pane, and there are no handles. A pane whose content fills (tl-fill) is exactly as
- * high as the visible area of the split panel, any other pane as high as its content. A collapsed pane stays collapsed. The
- * sizes of the panes stay as they are: the panes get them back as soon as the room suffices again.
+ * scrolls vertically from pane to pane, and there are no handles. Its panes are flow regions (see FlowRegion): all
+ * their content stands in this one scrolling column. A split panel inside such a pane, at any depth and of either
+ * orientation, stacks its panes as well (`data-tl-state~="stacked flowing"`): it does not fill, is as high as its
+ * panes, and neither scrolls nor has handles. A table in the column shows all its rows. A pane whose content fills
+ * (tl-fill) even so - a PDF viewer, a document frame, content without a natural height of its own - is exactly as high
+ * as the visible area of the scrolling split panel (see useFlowHeight), any other pane as high as its content. A
+ * collapsed pane stays collapsed and is as high as its content. The sizes of the panes stay as they are: the panes get
+ * them back as soon as the room suffices again.
  *
  * A split panel whose panes are all collapsed (`data-tl-state~="all-collapsed"`) is collapsed in the pane around it and
  * places its panes one below the other, sharing the height. A collapsed pane of a horizontal split panel is a narrow
@@ -156,7 +200,9 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
-  const fillClass = useFill(true);
+  // In a flow region, the split panel is as high as its stacked panes instead of filling.
+  const flowing = useFlowRegion();
+  const fillClass = useFill(true, true);
 
   const orientation = state.orientation as string;
   const resizable = state.resizable === true;
@@ -172,9 +218,16 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const width = useElementWidth(containerRef);
   const handleWidth = useTokenPx(containerRef, HANDLE_TOKEN, HANDLE_FALLBACK_PX);
 
-  // A width of 0 is no measurement (not laid out, hidden): the panes keep their arrangement.
-  const stacked = isHorizontal && !allCollapsed && width > 0
-    && width < requiredWidth(children, resizable, handleWidth);
+  // A width of 0 is no measurement (not laid out, hidden): the panes keep their arrangement. In a flow region, the
+  // panes stack whatever the orientation and the width.
+  const stacked = !allCollapsed && (flowing
+    || (isHorizontal && width > 0 && width < requiredWidth(children, resizable, handleWidth)));
+
+  // The scrolling column, a split panel stacked outside a flow region, gives its visible height to the flow regions of
+  // its panes.
+  const scrolling = stacked && !flowing;
+  const columnHeight = useElementHeight(containerRef, scrolling);
+  const flowHeight = useFlowHeight();
 
   /** The sizes moved by keys and not yet sent, in pixels per pane. */
   const keySizes = useRef<number[] | null>(null);
@@ -213,8 +266,11 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const computeChildStyle = (child: ChildDescriptor): React.CSSProperties => {
     if (stacked) {
       // The height comes from the design system (split.css): the visible height of the split panel for a pane with
-      // filling content, the height of the content otherwise.
-      return { overflow: child.scrolling || 'auto' };
+      // filling content, the height of the content otherwise. A collapsed pane is as high as its content whatever it
+      // holds: the title bar of its minimized panel.
+      return child.collapsed
+        ? { overflow: child.scrolling || 'auto', flex: '0 0 auto' }
+        : { overflow: child.scrolling || 'auto' };
     }
     const style: React.CSSProperties = {
       overflow: child.scrolling || 'auto',
@@ -308,17 +364,17 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const elements: React.ReactElement[] = [];
   children.forEach((child, i) => {
     elements.push(
-      <div
-        key={`child-${i}`}
-        id={paneId(i)}
-        className="tl-split__pane tl-region"
-        data-tl-state={stateAttr(child.collapsed && effectiveHorizontal && !stacked && 'collapsed')}
-        style={computeChildStyle(child)}
-      >
-        <FillBarrier>
-          <TLChild control={child.control} />
-        </FillBarrier>
-      </div>
+      <FillBarrier key={`child-${i}`}>
+        <SplitPane
+          id={paneId(i)}
+          collapsedStrip={child.collapsed && effectiveHorizontal && !stacked}
+          style={computeChildStyle(child)}
+          flowing={stacked}
+          columnHeight={scrolling ? columnHeight : undefined}
+          fillHeight={flowing && stacked && !child.collapsed ? flowHeight : 0}
+          control={child.control}
+        />
+      </FillBarrier>
     );
 
     // A handle between two panes that are both open, as long as they are side by side.
@@ -350,7 +406,7 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
       ref={containerRef}
       id={controlId}
       className={rootClassName(state, 'tl-split', `tl-split--${orientation}`, fillClass)}
-      data-tl-state={stateAttr(allCollapsed && 'all-collapsed', stacked && 'stacked')}
+      data-tl-state={stateAttr(allCollapsed && 'all-collapsed', stacked && 'stacked', flowing && 'flowing')}
     >
       {elements}
     </div>

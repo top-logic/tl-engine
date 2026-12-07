@@ -5,6 +5,7 @@
  */
 package com.top_logic.knowledge.wrap.person;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import com.top_logic.base.locking.LockService;
@@ -181,6 +182,29 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 	 */
 	public boolean isAnonymous(Person account) {
 		return account != null && Person.normalizeName(getAnonymousUserName()).equals(account.getName());
+	}
+
+	/**
+	 * The language the given account has as its own, as opposed to the language of the request
+	 * the account uses the application with.
+	 *
+	 * <p>
+	 * The anonymous account has no own language: it is shared by every visitor who has not logged
+	 * in, so its stored language is the default it was created with and not a choice of any of
+	 * them. Any other account has an own language if its {@link Person#getLanguage() language} is
+	 * set; the result is then its {@link Person#getLocale() locale}, the language combined with
+	 * the country of the account.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to get the language of.
+	 * @return The own language of the account, or <code>null</code> if it has none.
+	 */
+	public Locale getAccountLocale(Person account) {
+		if (isAnonymous(account) || account.getLanguage() == null) {
+			return null;
+		}
+		return account.getLocale();
 	}
 
 	private String getAnonymousUserName() {

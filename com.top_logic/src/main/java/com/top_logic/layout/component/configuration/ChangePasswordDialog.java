@@ -37,6 +37,8 @@ public class ChangePasswordDialog extends AbstractTemplateDialog {
 
 	private Command _continuation;
 
+	private LoginDeadline _deadline = LoginDeadline.NONE;
+
 	/**
 	 * Creates a new {@link ChangePasswordDialog} with default values.
 	 * 
@@ -80,6 +82,23 @@ public class ChangePasswordDialog extends AbstractTemplateDialog {
 		_continuation = continuation;
 	}
 
+	/**
+	 * Sets the time by which the login or password reset this dialog changes the password for must
+	 * be completed.
+	 *
+	 * <p>
+	 * A password changed after the deadline is refused with its
+	 * {@link LoginDeadline#getExpiredMessage() expired message}, and the dialog closes, so that the
+	 * user starts anew. Without a deadline the dialog does not expire.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public ChangePasswordDialog setDeadline(LoginDeadline deadline) {
+		_deadline = deadline;
+		return this;
+	}
+
 	@Override
 	protected TagTemplate getTemplate() {
 		return div(
@@ -107,6 +126,7 @@ public class ChangePasswordDialog extends AbstractTemplateDialog {
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
+			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _person))
 			.andThen(this::changePassword)
 			.andThen(getDiscardClosure())
 			.andThen(_continuation);

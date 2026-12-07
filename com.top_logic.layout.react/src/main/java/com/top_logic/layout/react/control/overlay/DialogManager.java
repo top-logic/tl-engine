@@ -5,7 +5,11 @@
  */
 package com.top_logic.layout.react.control.overlay;
 
+import java.util.List;
+
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 
 /**
  * Service for opening and managing a stack of modal dialogs.
@@ -34,6 +38,40 @@ public interface DialogManager {
 	DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DialogResultHandler<Void> handler);
 
 	/**
+	 * Opens a new dialog with the given child content, whose unsaved changes are reported to the
+	 * given channel.
+	 *
+	 * <p>
+	 * The unsaved changes of all open dialogs are reported by {@link #dirtyHandlers()}, so that
+	 * leaving the page the dialogs are opened on can ask about them.
+	 * </p>
+	 *
+	 * @param closeOnBackdrop
+	 *        Whether clicking the backdrop dismisses the dialog.
+	 * @param child
+	 *        The content control to display inside the dialog overlay.
+	 * @param dirtyChannel
+	 *        The channel the content of the dialog reports its unsaved changes to, {@code null} for
+	 *        a dialog holding no input.
+	 * @param handler
+	 *        Called when the dialog is closed with a result.
+	 * @return A handle that can be used to close this specific dialog.
+	 */
+	default DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DirtyChannel dirtyChannel,
+			DialogResultHandler<Void> handler) {
+		return openDialog(closeOnBackdrop, child, handler);
+	}
+
+	/**
+	 * The handlers of the unsaved changes in all open dialogs.
+	 *
+	 * @return The dirty handlers reported to the {@link DirtyChannel}s the open dialogs were
+	 *         {@link #openDialog(boolean, ReactControl, DirtyChannel, DialogResultHandler) opened
+	 *         with}, bottom-most dialog first, each handler once.
+	 */
+	List<StateHandler> dirtyHandlers();
+
+	/**
 	 * Closes the topmost dialog with the given result.
 	 *
 	 * <p>
@@ -59,5 +97,18 @@ public interface DialogManager {
 	 *        Handle of the dialog to display.
 	 */
 	void closeDialogsAbove(DialogHandle dialog);
+
+	/**
+	 * Closes all open dialogs, top-down.
+	 *
+	 * <p>
+	 * Closing stops at the first dialog that is not {@link DialogHandle#isClosable() closable}: that
+	 * dialog and every dialog below it stay open.
+	 * </p>
+	 *
+	 * @param result
+	 *        The result passed to the handler of every closed dialog.
+	 */
+	void closeAllDialogs(DialogResult<Void> result);
 
 }

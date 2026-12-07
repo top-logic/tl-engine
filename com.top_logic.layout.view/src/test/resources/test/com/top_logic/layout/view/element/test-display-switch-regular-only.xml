@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<display-switch>
+	<regular>
+		<test-display-probe name="regular"/>
+	</regular>
+</display-switch>

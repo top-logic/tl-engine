@@ -152,7 +152,7 @@ public class TestHeadlessChatRun extends BasicTestCase {
 	/** A run that reaches its limit of turns ends incomplete, and says why. */
 	public void testTurnLimit() throws Exception {
 		ScriptedModel.install((request, turn) -> turn == 0
-			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"))
+			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"))
 			: List.<ContentPart> of(new TextContent(ANSWER)));
 
 		HeadlessChatOutcome outcome = HeadlessChatRun.run(request(TURN_LIMITED_AGENT, null), new CancellationToken());

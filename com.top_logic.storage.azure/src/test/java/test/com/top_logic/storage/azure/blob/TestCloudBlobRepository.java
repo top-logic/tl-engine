@@ -28,7 +28,8 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.LiteralSecretSource;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.storage.azure.blob.CloudBasedRepository;
 import com.top_logic.storage.azure.blob.CloudBasedRepository.Config;
 import com.top_logic.storage.azure.blob.I18NConstants;
@@ -76,8 +77,9 @@ public class TestCloudBlobRepository extends AbstractTestRepositoryDataSourceAda
 	protected PolymorphicConfiguration<?> getImplementationConfiguration() {
 		CloudBasedRepository.Config<?> config = TypedConfiguration.newConfigItem(CloudBasedRepository.Config.class);
 
-		LiteralSecretSource.Config connectString = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		connectString.setValue(System.getProperty("test.azure.connection"));
+		EnvironmentSecretSource.Config connectString =
+			TypedConfiguration.newConfigItem(EnvironmentSecretSource.Config.class);
+		connectString.setName("test.azure.connection");
 		config.setConnectString(connectString);
 		config.setImplementationClass((Class) CloudBasedRepository.class);
 		config.setContainerName("testcases");
@@ -115,7 +117,7 @@ public class TestCloudBlobRepository extends AbstractTestRepositoryDataSourceAda
 
 	private CloudBlobContainer connect(Config<?> aConfig) throws ConfigurationException {
 		String theContainer = aConfig.getContainerName();
-		String theConnect = ((LiteralSecretSource.Config) aConfig.getConnectString()).getValue();
+		String theConnect = TypedConfigUtil.createInstance(aConfig.getConnectString()).getSecret();
 
 		try {
 			// Retrieve storage account from connection-string.

@@ -25,8 +25,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import com.top_logic.ai.a2a.A2AService;
 import com.top_logic.ai.a2a.A2AService.RemoteAgentConfig;
+import com.top_logic.ai.a2a.A2AService;
 import com.top_logic.ai.a2a.client.RemoteAgents.RemoteAgent;
 import com.top_logic.ai.a2a.protocol.A2AError;
 import com.top_logic.ai.a2a.protocol.Json;
@@ -42,6 +42,7 @@ import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 
 /**
@@ -175,17 +176,13 @@ public class TestRemoteAgentCredentials extends TestCase {
 		try {
 			FileUtilities.writeStringToFile(stored, file, StringServices.UTF8);
 			ApplicationConfig.Config config = InAppServiceConfigStore.read(file);
-			String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, config,
-				InAppServiceConfigStore.OVERRIDE_SERVICE);
+			String written = storeEffective(file, A2AService.class);
 
 			assertTrue(written, written.contains("name=\"" + VARIABLE + "\""));
 			// An element without class is a NamedSecretSource, the default secret source.
 			assertTrue(written, written.contains("<secret name=\"" + VARIABLE + "\"/>"));
 			assertFalse(written, written.contains(TOKEN));
-
-			FileUtilities.writeStringToFile(written, file, StringServices.UTF8);
-			String rewritten = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG,
-				InAppServiceConfigStore.read(file), InAppServiceConfigStore.OVERRIDE_SERVICE);
+			String rewritten = storeEffective(file, A2AService.class);
 			assertEquals(written, rewritten);
 		} finally {
 			file.delete();
@@ -235,6 +232,19 @@ public class TestRemoteAgentCredentials extends TestCase {
 			_invalidations++;
 		}
 
+	}
+
+
+	/**
+	 * Stores the configuration of the given service in effect with the given stored file, in the
+	 * same way as the service editor does, and answers the written file.
+	 */
+	private static String storeEffective(File file, Class<? extends ManagedClass> service)
+			throws IOException, ConfigurationException {
+		ApplicationConfig.Config effective =
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file);
+		InAppServiceConfigStore.store(file, service, effective.getServices().get(service).getInstance());
+		return FileUtilities.readFileToString(file);
 	}
 
 }

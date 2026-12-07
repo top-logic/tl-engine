@@ -3,7 +3,9 @@
 <view>
 	<channels>
 		<channel name="model"/>
-		<channel name="selected"/>
+		<channel name="selected"
+			type="demo.react:Demo"
+		/>
 		<!-- The rows the table displays, in display order. -->
 		<channel name="displayedRows"/>
 		<channel name="gridSelected"/>
@@ -16,6 +18,7 @@
 		<derived-channel name="selectedSingle"
 			expr="if($selected.size() == 1, $selected.singleElement(), null)"
 			inputs="selected"
+			type="demo.react:Demo"
 		/>
 		<!-- Anchor object for the editable-table form: the edit session locks on it. -->
 		<derived-channel name="gridAnchor"
@@ -121,9 +124,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 							<write-channel name="selected"
 								clear="true"
@@ -482,9 +482,6 @@
 											<en>Delete</en>
 											<de>Löschen</de>
 										</label>
-										<executability>
-											<null-input-disabled/>
-										</executability>
 										<delete-object/>
 										<write-channel name="selected"
 											clear="true"

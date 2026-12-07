@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The preview of the document viewer (demo/pdf-demo.view.xml): one panel per kind of document - a
+	picture in the image element (<image>), a PDF in the PDF viewer (<pdf>), an HTML file as a
+	document of its own (<html display="document">) - chosen by a <switch> on the content type of
+	the document the including view binds to the "document" channel. Without a document, a preview
+	panel with a hint stands there instead. Above its viewer, each document panel shows the file of
+	the document in a read-only binary field (<value-input type="tl.core:Binary">) with a download
+	link.
+	
+	Every viewer reads the "data" channel, which is derived from the "document" channel the
+	<switch> switches on. They therefore change within the same notification - the viewer being
+	replaced sees the new document value before its container replaces it.
+-->
+<view>
+	<channels>
+		<channel name="document"/>
+		<derived-channel name="data"
+			expr="$document.get(`demo.documents:Document#data`)"
+			inputs="document"
+		/>
+		<derived-channel name="name"
+			expr="$document.get(`demo.documents:Document#name`)"
+			inputs="document"
+		/>
+	</channels>
+	<switch input="document">
+		<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('image/')">
+			<panel maximizable="true">
+				<title>
+					<en>Picture</en>
+					<de>Bild</de>
+				</title>
+				<title-content>
+					<text input="name"/>
+				</title-content>
+				<inset>
+					<fields>
+						<value-input
+							readonly="true"
+							type="tl.core:Binary"
+							value="data"
+						>
+							<label>
+								<en>File</en>
+								<de>Datei</de>
+							</label>
+						</value-input>
+					</fields>
+				</inset>
+				<image input="data">
+					<alt>
+						<en>The selected picture.</en>
+						<de>Das gewählte Bild.</de>
+					</alt>
+				</image>
+			</panel>
+		</case>
+		<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('application/pdf')">
+			<panel maximizable="true">
+				<title>
+					<en>PDF document</en>
+					<de>PDF-Dokument</de>
+				</title>
+				<title-content>
+					<text input="name"/>
+				</title-content>
+				<inset>
+					<fields>
+						<value-input
+							readonly="true"
+							type="tl.core:Binary"
+							value="data"
+						>
+							<label>
+								<en>File</en>
+								<de>Datei</de>
+							</label>
+						</value-input>
+					</fields>
+				</inset>
+				<pdf input="data"/>
+			</panel>
+		</case>
+		<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('text/html')">
+			<panel maximizable="true">
+				<title>
+					<en>HTML document</en>
+					<de>HTML-Dokument</de>
+				</title>
+				<title-content>
+					<text input="name"/>
+				</title-content>
+				<inset>
+					<fields>
+						<value-input
+							readonly="true"
+							type="tl.core:Binary"
+							value="data"
+						>
+							<label>
+								<en>File</en>
+								<de>Datei</de>
+							</label>
+						</value-input>
+					</fields>
+				</inset>
+				<html
+					display="document"
+					input="data"
+					print="true"
+				/>
+			</panel>
+		</case>
+		<default>
+			<panel maximizable="true">
+				<title>
+					<en>Preview</en>
+					<de>Vorschau</de>
+				</title>
+				<title-content>
+					<text input="name"/>
+				</title-content>
+				<inset>
+					<text>
+						<label>
+							<en>Select a document in the table; pictures are shown inline, PDF files in the PDF viewer, HTML files as a document of their own.</en>
+							<de>Wählen Sie ein Dokument in der Tabelle; Bilder werden direkt angezeigt, PDF-Dateien im PDF-Viewer, HTML-Dateien als eigenständiges Dokument.</de>
+						</label>
+					</text>
+				</inset>
+			</panel>
+		</default>
+	</switch>
+</view>

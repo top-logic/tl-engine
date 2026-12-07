@@ -15,6 +15,8 @@ import java.util.UUID;
 
 import junit.framework.TestCase;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
+
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -144,7 +146,7 @@ public class TestXAIProvider extends TestCase {
 
 	private static LLMProvider createProvider(String apiKey, XAIProviderConfig.Protocol protocol) {
 		XAIProviderConfig.Config config = TypedConfiguration.newConfigItem(XAIProviderConfig.Config.class);
-		config.setApiKey(FixedCredentials.secret(apiKey));
+		config.setApiKey(FixedSecretSource.config(apiKey));
 		config.setProtocol(protocol);
 		return new XAIProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config)
 			.createProvider();

@@ -147,12 +147,11 @@ public class TestHelpTranslation {
 			"",
 			"# ORDERSZ",
 			"",
-			"ANZ *ORDERZ* HASZ AZ **NUMBERZ** ANDZ `code_value`, SEEZ [THEZ LISTZ](doc:lists#first-section)",
-			"ANDZ ![AZ SCREENSHOTZ](shot.png \"Title\"). VISITZ <https://example.com> ORZ",
-			"<b>BOLDZ</b> TEXTZ WITHZ AZ\\* STARZ &amp; ANZ ENTITYZ.",
+			"ANZ *ORDERZ* HASZ AZ **NUMBERZ** ANDZ `code_value`, SEEZ [THEZ LISTZ](doc:lists#first-section)"
+				+ " ANDZ ![AZ SCREENSHOTZ](shot.png \"Title\"). VISITZ <https://example.com> ORZ"
+				+ " <b>BOLDZ</b> TEXTZ WITHZ AZ\\* STARZ &amp; ANZ ENTITYZ.",
 			"",
-			"> QUOTEDZ TEXTZ SPANNINGZ",
-			"> TWOZ LINESZ.",
+			"> QUOTEDZ TEXTZ SPANNINGZ TWOZ LINESZ.",
 			"",
 			"- ITEMZ ONEZ",
 			"- ITEMZ `two`",
@@ -186,6 +185,46 @@ public class TestHelpTranslation {
 		String result = page.assemble(List.of("Lost code.", "Anderer Text."), List.of(),
 			MarkdownTranslation.KEEP_ANCHORS, problems);
 		assertEquals("Some `code` here.\n\nAnderer Text.\n", result);
+		assertEquals(1, problems.size());
+	}
+
+	/**
+	 * Tests that an emphasis spanning two lines is one element of its unit, so that a translation
+	 * moving text around it does not split it.
+	 */
+	@Test
+	public void testEmphasisSpanningLines() {
+		String content = "- See the page *Effective\n  access* of the list.\n";
+		MarkdownTranslation page = new MarkdownTranslation(content, Collections.emptySet());
+		assertEquals(List.of("See the page <s i=\"0\">Effective\naccess</s> of the list."), page.getUnits());
+
+		List<String> problems = new ArrayList<>();
+		assertEquals(content, page.assemble(Collections.emptyList(), List.of(), MarkdownTranslation.KEEP_ANCHORS,
+			problems));
+		assertEquals("- Siehe die Seite \u201E*Wirksame Rechte*\u201C der Liste.\n",
+			page.assemble(List.of("Siehe die Seite \u201E<s i=\"0\">Wirksame\nRechte</s>\u201C der Liste."),
+				List.of(), MarkdownTranslation.KEEP_ANCHORS, problems));
+		assertEquals(List.of(), problems);
+	}
+
+	/**
+	 * Tests that an inline element enclosing text may be split by the translation, while the
+	 * source of an atomic element must not be duplicated.
+	 */
+	@Test
+	public void testSplitElement() {
+		String content = "Add a *rule delivering it* and `code`.\n";
+		MarkdownTranslation page = new MarkdownTranslation(content, Collections.emptySet());
+		assertEquals(List.of("Add a <s i=\"0\">rule delivering it</s> and <x i=\"1\"/>."), page.getUnits());
+
+		List<String> problems = new ArrayList<>();
+		assertEquals("Füge eine *Regel* hinzu, *die sie liefert*, und `code`.\n",
+			page.assemble(List.of("Füge eine <s i=\"0\">Regel</s> hinzu, <s i=\"0\">die sie liefert</s>, und <x i=\"1\"/>."),
+				List.of(), MarkdownTranslation.KEEP_ANCHORS, problems));
+		assertEquals(List.of(), problems);
+
+		assertEquals(content, page.assemble(List.of("<x i=\"1\"/> <s i=\"0\">Regel</s> <x i=\"1\"/>."),
+			List.of(), MarkdownTranslation.KEEP_ANCHORS, problems));
 		assertEquals(1, problems.size());
 	}
 

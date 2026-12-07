@@ -22,7 +22,7 @@
 	the selected row by a label of their own: a conversation by its remote side (or the local agent),
 	a task by its state and id.
 -->
-<view>
+<view help="admin/a2a">
 	<channels>
 		<channel name="conversation"/>
 		<channel name="task"/>

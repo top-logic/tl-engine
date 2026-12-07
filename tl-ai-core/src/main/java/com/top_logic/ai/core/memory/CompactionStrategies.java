@@ -9,7 +9,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
-import com.top_logic.ai.core.provider.health.ModelTarget;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -44,7 +44,7 @@ public final class CompactionStrategies {
 		if (registry == null || runtime == null) {
 			return new TruncatingStrategy();
 		}
-		ModelTarget target;
+		ModelRef target;
 		try {
 			target = runtime.defaultTarget();
 		} catch (TopLogicException ex) {
@@ -54,9 +54,9 @@ public final class CompactionStrategies {
 		String defaultModel = target.model();
 		LLMProvider provider;
 		try {
-			provider = registry.buildProvider(defaultModel, target.provider());
+			provider = registry.buildProvider(target);
 		} catch (IllegalStateException | TopLogicException ex) {
-			Logger.warn("Default model '" + target.label() + "' cannot be used, falling back to truncation: "
+			Logger.warn("Default model '" + target + "' cannot be used, falling back to truncation: "
 				+ ex.getMessage(), CompactionStrategies.class);
 			return new TruncatingStrategy();
 		}

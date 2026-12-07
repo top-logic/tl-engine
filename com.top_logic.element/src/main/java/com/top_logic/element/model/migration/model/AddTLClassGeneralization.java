@@ -5,6 +5,7 @@
  */
 package com.top_logic.element.model.migration.model;
 
+import java.sql.SQLException;
 import java.util.List;
 
 import org.w3c.dom.Document;
@@ -26,8 +27,12 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.impl.generated.TLObjectBase;
 import com.top_logic.model.impl.generated.TlModelFactory;
 import com.top_logic.model.migration.Util;
+import com.top_logic.model.migration.data.MigrationException;
 import com.top_logic.model.migration.data.QualifiedTypeName;
+import com.top_logic.model.migration.data.Type;
+import com.top_logic.model.migration.data.TypeGeneralization;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.TLContext;
 
 /**
  * {@link MigrationProcessor} creating generalizations from a {@link TLClass} to a list of other
@@ -114,18 +119,34 @@ public class AddTLClassGeneralization extends TLModelBaseLineMigrationProcessor<
 
 	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
 		QualifiedTypeName specialisation = getConfig().getName();
+		if (_util.getTLTypeOrWarn(log, connection, specialisation,
+			"Adding generalizations to '" + _util.qualifiedName(specialisation) + "'") == null) {
+			return false;
+		}
 		boolean updateModelBaseline = false;
 		for (Generalization generalization : getConfig().getGeneralizations()) {
 			QualifiedTypeName typeName = generalization.getType();
 			boolean added = _util.addGeneralisation(connection, specialisation, typeName);
 			if (tlModel == null) {
 				// skip model baseline change
-			} else if (QUALIFIED_TL_OBJECT_NAME.equals(
-				typeName.getName()) && !TlModelFactory.TL_MODEL_STRUCTURE.equals(specialisation.getModuleName())) {
-				/* TLObject extension is typically not contained in model baseline, except for
-				 * module "tl.model". */
-			} else if (MigrationUtils.addGeneralisation(log, tlModel, specialisation, typeName)) {
-				updateModelBaseline = true;
+			} else if (TlModelFactory.TL_MODEL_STRUCTURE.equals(specialisation.getModuleName())) {
+				updateModelBaseline |= MigrationUtils.addGeneralisation(log, tlModel, specialisation, typeName);
+			} else if (QUALIFIED_TL_OBJECT_NAME.equals(typeName.getName())) {
+				/* A type without generalizations in the model baseline extends TLObject implicitly.
+				 * Only a type with other generalizations needs it written. */
+				if (MigrationUtils.hasGeneralisations(log, tlModel, specialisation)) {
+					updateModelBaseline |= MigrationUtils.addGeneralisation(log, tlModel, specialisation, typeName);
+				}
+			} else {
+				if (!MigrationUtils.hasGeneralisations(log, tlModel, specialisation)
+					&& extendsTLObject(connection, specialisation)) {
+					/* The implicit TLObject generalization of the model baseline must be written
+					 * before the first other generalization, otherwise the baseline loses it. */
+					updateModelBaseline |= MigrationUtils.addGeneralisation(log, tlModel,
+						specialisation.getModuleName(), specialisation.getTypeName(),
+						TlModelFactory.TL_MODEL_STRUCTURE, TLObjectBase.TL_OBJECT_TYPE);
+				}
+				updateModelBaseline |= MigrationUtils.addGeneralisation(log, tlModel, specialisation, typeName);
 			}
 			if (added) {
 				log.info(
@@ -138,6 +159,19 @@ public class AddTLClassGeneralization extends TLModelBaseLineMigrationProcessor<
 			}
 		}
 		return updateModelBaseline;
+	}
+
+	private boolean extendsTLObject(PooledConnection connection, QualifiedTypeName specialisation)
+			throws SQLException, MigrationException {
+		Type type = _util.getTLTypeOrFail(connection, specialisation);
+		Type tlObject = _util.getTLTypeOrFail(connection, TLContext.TRUNK_ID, TlModelFactory.TL_MODEL_STRUCTURE,
+			TLObjectBase.TL_OBJECT_TYPE);
+		for (TypeGeneralization link : _util.getGeneralizations(connection, type)) {
+			if (link.getDestination().equals(tlObject.getID())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 }

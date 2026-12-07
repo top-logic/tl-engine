@@ -43,7 +43,6 @@ import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.FileSecretSource;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.I18NConstants;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReference.Status;
@@ -77,9 +76,9 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 
 	private static final String FILE_VALUE = "file-value-4712";
 
-	private static final String LITERAL_VALUE = "literal-value-4713";
+	private static final String FIXED_VALUE = "fixed-value-4713";
 
-	private static final String[] SECRET_VALUES = { ENV_VALUE, FILE_VALUE, LITERAL_VALUE };
+	private static final String[] SECRET_VALUES = { ENV_VALUE, FILE_VALUE, FIXED_VALUE };
 
 	public interface Config extends ConfigurationItem {
 
@@ -226,7 +225,7 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		Path present = _dir.resolve("present");
 		write(present, FILE_VALUE + "\n");
 
-		Config config = read("<config api-key='unencrypted:" + LITERAL_VALUE + "'>"
+		Config config = read("<config>" + FixedSecretSource.element("api-key", FIXED_VALUE)
 			+ "<nested><password name='" + SECRET + "'/></nested>"
 			+ "<list><nested><password name='" + UNDEFINED + "'/></nested></list>"
 			+ "<entries>"
@@ -247,13 +246,13 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		Map<String, SecretReference> byPath = byPath(references);
 		assertEquals(byPath.keySet().toString(), 7, references.size());
 
-		SecretReference literal = byPath.get("api-key");
-		assertEquals(LiteralSecretSource.class, literal.getKind());
-		assertEquals(Status.AVAILABLE, literal.getStatus());
-		assertEquals(I18NConstants.SECRET_IN_CONFIGURATION, literal.getReference());
-		assertNull(literal.getResolvedBy());
-		assertNull(literal.getSecretName());
-		assertNull(literal.getMessage());
+		SecretReference fixed = byPath.get("api-key");
+		assertEquals(FixedSecretSource.class, fixed.getKind());
+		assertEquals(Status.AVAILABLE, fixed.getStatus());
+		assertNull(fixed.getReference());
+		assertNull(fixed.getResolvedBy());
+		assertNull(fixed.getSecretName());
+		assertNull(fixed.getMessage());
 
 		SecretReference named = byPath.get("nested" + SEP + "password");
 		assertEquals(NamedSecretSource.class, named.getKind());
@@ -294,12 +293,12 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 	public void testIssuingProviderNotListed() throws Exception {
 		IssuingProvider.REQUESTS.set(0);
 		Config config = read("<config>"
-			+ "<credentials class='" + IssuingProvider.class.getName() + "' client-secret='unencrypted:"
-			+ LITERAL_VALUE + "'/>"
+			+ "<credentials class='" + IssuingProvider.class.getName() + "'>"
+			+ FixedSecretSource.element("client-secret", FIXED_VALUE) + "</credentials>"
 			+ "<providers>"
 			+ "<provider class='" + BasicCredentials.class.getName() + "' user='x-access-token'>"
-			+ "<password class='" + IssuingProvider.class.getName() + "' client-secret='unencrypted:"
-			+ LITERAL_VALUE + "'/>"
+			+ "<password class='" + IssuingProvider.class.getName() + "'>"
+			+ FixedSecretSource.element("client-secret", FIXED_VALUE) + "</password>"
 			+ "</provider>"
 			+ "</providers>"
 			+ "</config>");
@@ -310,7 +309,7 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		assertEquals(Set.of("credentials" + SEP + "client-secret",
 			"providers[0]" + SEP + "password" + SEP + "client-secret"), byPath.keySet());
 		for (SecretReference reference : references) {
-			assertEquals(LiteralSecretSource.class, reference.getKind());
+			assertEquals(FixedSecretSource.class, reference.getKind());
 			assertEquals(Status.AVAILABLE, reference.getStatus());
 		}
 		assertEquals("The issued secret must not be requested.", 0, IssuingProvider.REQUESTS.get());

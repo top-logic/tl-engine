@@ -9,7 +9,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -19,6 +18,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationOverlay;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -29,6 +29,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.environment.PromptPlaceholders;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.util.Resources;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 
@@ -45,8 +46,8 @@ public class TestTextPromptContributor extends TestCase {
 		return ModuleTestSetup.setupModule(new TestSuite(TestTextPromptContributor.class));
 	}
 
-	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment("test-model",
-		null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment(new ModelRef(null, "test-model"),
+		null, null, null, null, null, null, null, null, null, null, null, null, null);
 
 	private static final AgentDefinition ALBERT = agent("TL_SingleAgent");
 
@@ -226,9 +227,19 @@ public class TestTextPromptContributor extends TestCase {
 		config.update(config.descriptor().getProperty(TextPromptContributor.Config.TEXT),
 			ResKey.builder().add(Locale.ENGLISH, entered).build());
 
-		String written = InAppServiceConfigStore.toXml("contributor", config, Set.of());
-		TextPromptContributor reread =
-			(TextPromptContributor) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(read(written));
+		// The overlay is read onto the configuration it was computed against, which names the class.
+		TextPromptContributor.Config<?> base = TypedConfiguration.newConfigItem(TextPromptContributor.Config.class);
+		base.update(base.descriptor().getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME),
+			TextPromptContributor.class);
+		config.update(config.descriptor().getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME),
+			TextPromptContributor.class);
+		String written = InAppServiceConfigStore.toXml("contributor", ConfigurationOverlay.create(base, config));
+		ConfigurationReader reader = new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			Collections.singletonMap("contributor", base.descriptor()));
+		reader.setBaseConfig(base);
+		reader.setSource(CharacterContents.newContent(written));
+		TextPromptContributor reread = (TextPromptContributor) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
+			.getInstance((PolymorphicConfiguration<?>) reader.read());
 
 		assertTrue(written, written.contains("<![CDATA["));
 		assertEquals(entered, reread.text(Locale.ENGLISH));

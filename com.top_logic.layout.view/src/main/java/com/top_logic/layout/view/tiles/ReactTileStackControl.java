@@ -185,6 +185,9 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 		_pathChannel.addVetoListener(_pathVeto);
 		addCleanupAction(() -> _pathChannel.removeVetoListener(_pathVeto));
 
+		// A followed channel writes the path: its write is refused by the frames that path drops.
+		_scope.setDropCheck(this::dirtyHandlersDroppedBy);
+
 		RevealRegistry registry = parent.getRevealRegistry();
 		if (registry != null) {
 			addCleanupAction(registry.registerContainer(element, _here, this));

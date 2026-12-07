@@ -15,9 +15,9 @@ import com.top_logic.layout.form.model.FieldMode;
  * model's provider.
  *
  * <p>
- * Receives the model name and the provider serving it (via {@code @Ref(MODEL)} and
- * {@code @Ref(PROVIDER)}), resolves the model's API family ({@link LLMProviderConfig#getApiFamily(String)})
- * via {@link LLMProviderService}, and returns {@link FieldMode#ACTIVE} if it matches,
+ * Receives the {@link ModelRef} (via {@code @Ref(MODEL)}), resolves the model's API family
+ * ({@link LLMProviderConfig#getApiFamily(String)}) via {@link LLMProviderService}, and returns
+ * {@link FieldMode#ACTIVE} if it matches,
  * {@link FieldMode#INVISIBLE} otherwise.
  * </p>
  */
@@ -31,16 +31,15 @@ public abstract class ProviderFieldMode extends GenericFunction<FieldMode> {
 
 	@Override
 	public FieldMode invoke(Object... args) {
-		String model = arg(0, args);
-		String provider = arg(1, args);
-		if (model == null || model.isBlank()) {
+		ModelRef model = arg(0, args);
+		if (model == null) {
 			return FieldMode.INVISIBLE;
 		}
 		LLMProviderService registry = LLMProviderService.getInstance();
 		if (registry == null) {
 			return FieldMode.INVISIBLE;
 		}
-		String providerId = registry.getApiFamily(model, provider);
+		String providerId = registry.getApiFamily(model);
 		if (providerId != null && providers().contains(providerId)) {
 			return FieldMode.ACTIVE;
 		}
@@ -49,7 +48,7 @@ public abstract class ProviderFieldMode extends GenericFunction<FieldMode> {
 
 	@Override
 	public int getArgumentCount() {
-		return 2;
+		return 1;
 	}
 
 	@Override
@@ -81,22 +80,26 @@ public abstract class ProviderFieldMode extends GenericFunction<FieldMode> {
 	 * Shows field when the model supports temperature (i.e. is not a reasoning-only model).
 	 *
 	 * <p>
-	 * Takes only the model: which provider serves it does not change whether it accepts a
-	 * temperature. Hence not a {@link ProviderFieldMode}.
+	 * Asks the model catalog rather than the provider: which provider serves the model does not
+	 * change whether it accepts a temperature. Hence not a {@link ProviderFieldMode}.
 	 * </p>
 	 */
 	public static class TemperatureFieldMode extends GenericFunction<FieldMode> {
 		@Override
 		public FieldMode invoke(Object... args) {
-			String model = arg(0, args);
-			if (model == null || model.isBlank()) {
+			ModelRef model = arg(0, args);
+			if (model == null) {
 				return FieldMode.INVISIBLE;
 			}
 			LLMProviderService registry = LLMProviderService.getInstance();
 			if (registry == null) {
 				return FieldMode.INVISIBLE;
 			}
-			var info = registry.getModel(model);
+			ModelRef target = registry.tryResolve(model);
+			if (target == null) {
+				return FieldMode.INVISIBLE;
+			}
+			var info = registry.getModel(target.model());
 			if (info != null && info.capabilities().temperature()) {
 				return FieldMode.ACTIVE;
 			}

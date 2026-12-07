@@ -2,12 +2,13 @@
 
 <!--
 	Dialog to create a type in the selected module. The form edits a transient NewType model (bound to
-	the model channel by the opening command): the type name and kind (class or enumeration). The
+	the model channel by the opening command): the type name, its label (filled with the label derived
+	from the name until another one is entered) and kind (class or enumeration). The
 	primary command stores the form state, runs the ModelEditAction in CREATE_TYPE mode inside a
 	transaction (creating the type in the module held by the container channel), writes the new type to
 	the selection channel bound to the parent view, and closes the dialog.
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>
@@ -28,6 +29,7 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
+			<field attribute="label"/>
 			<field attribute="kind"/>
 			<commands>
 				<generic-command

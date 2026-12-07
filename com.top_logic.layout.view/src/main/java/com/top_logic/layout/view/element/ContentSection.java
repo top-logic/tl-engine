@@ -97,15 +97,6 @@ public final class ContentSection {
 	}
 
 	/**
-	 * Whether this part is displayed to the current user at all.
-	 *
-	 * @see AccessChecks#isOffered(UnitAccess)
-	 */
-	public boolean isAccessible() {
-		return AccessChecks.isOffered(_access);
-	}
-
-	/**
 	 * Whether this part is currently left out of its container, by its visibility condition or its
 	 * access check, see {@link AccessChecks#hiding(UnitAccess, ChannelCondition, ViewContext)}.
 	 *
@@ -168,7 +159,7 @@ public final class ContentSection {
 	 */
 	public ReactControl createContent(ViewContext contentContext) {
 		return AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-			ctx -> ContentControls.toControl(_children, ctx));
+			ctx -> ContentControls.toControl(_children, ctx, _id));
 	}
 
 }

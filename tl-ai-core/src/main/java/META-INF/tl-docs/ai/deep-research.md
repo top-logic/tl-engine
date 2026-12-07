@@ -1,11 +1,11 @@
 ---
-description: Read before configuring or changing web research of the agents - the skill TL_deepResearch and the worker agent TL_ResearchWorker (spawn_subagent, wait_for_subagent, recordFinding, listFindings, readSource, saveReport), the effort levels quick, standard and deep, worker model profiles in <agent-overrides> (max-tokens, subagent-workers), the search engine and <background-allowlist> it needs, and research without a chat window with aiResearch, from a ScriptTask on a schedule.
+description: Read before configuring or changing web research of the agents - the skill tl-deep-research and the worker agent TL_ResearchWorker (spawn_subagent, wait_for_subagent, recordFinding, listFindings, readSource, saveReport), the effort levels quick, standard and deep, worker model profiles in <agent-overrides> (max-tokens, subagent-workers), the search engine and <background-allowlist> it needs, and research without a chat window with aiResearch, from a ScriptTask on a schedule.
 order: 69
 ---
 
 # Web research
 
-The assistant Albert (`TL_SingleAgent`) answers a research question with a report built from web pages. The skill `TL_deepResearch` tells it how to plan the research and how to write the report; research workers (`TL_ResearchWorker`) read the web in parallel. Albert reads no web page itself. Both are defined in `tl-ai-core.conf.config.xml` next to the other shipped skills and agents.
+The assistant Albert (`TL_SingleAgent`) answers a research question with a report built from web pages. The skill `tl-deep-research` tells it how to plan the research and how to write the report; research workers (`TL_ResearchWorker`) read the web in parallel. Albert reads no web page itself. Both are defined in `tl-ai-core.conf.config.xml` next to the other shipped skills and agents.
 
 ## The run
 
@@ -40,7 +40,7 @@ The workers spend most of the tokens of a research run, so an installation can p
 <config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
 	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
 		<agent-overrides>
-			<agent name="TL_ResearchWorker" model="gpt-5.4-mini" provider="openai"/>
+			<agent name="TL_ResearchWorker" model="openai/gpt-5.4-mini"/>
 		</agent-overrides>
 	</instance>
 </config>
@@ -78,7 +78,7 @@ and assigned to the worker. A server that answers one request at a time gets one
 	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
 		<capacity subagent-workers="1"/>
 		<agent-overrides>
-			<agent name="TL_ResearchWorker" model="qwen3-32b" provider="local"/>
+			<agent name="TL_ResearchWorker" model="local/qwen3-32b"/>
 		</agent-overrides>
 	</instance>
 </config>
@@ -93,7 +93,7 @@ The eval of `tl-ai-eval` compares such arms on research questions ([testing](doc
 | worker | yes | yes | no | no |
 | lead, in this skill | only the workers' reports | no | yes | with approval |
 
-A worker report reaches the lead as data, inside `<untrusted_subagent_report>`. Albert may carry `webFetch` from `TL_webAccess`; the skill tells it to use no web tool in a research run, and the eval checks that. A search query goes to the search provider, so Albert puts application data into a worker task only when the question cannot be researched without it.
+A worker report reaches the lead as data, inside `<untrusted_subagent_report>`. Albert may carry `webFetch` from `tl-web-access`; the skill tells it to use no web tool in a research run, and the eval checks that. A search query goes to the search provider, so Albert puts application data into a worker task only when the question cannot be researched without it.
 
 What a worker reads goes on its own reading list, which joins the lead's list when `wait_for_subagent` delivers the result; `CitationValidator` makes footnotes of the links to pages the workers read, and a link to a page no worker read loses its address and keeps its text ([citations](doc:ai/memory-and-citations#citations)).
 
@@ -118,7 +118,7 @@ aiResearch("What did our three main competitors announce this month?", "deep")
 | `effort` | `standard` | `quick`, `standard` or `deep` |
 | `owner` | the calling account | the account the run acts as - its rights, its budget, its chat list; an account or a login name. Only a call without an account, such as a `ScriptTask`, may name another one |
 
-The function creates a chat of the owner titled "Research:" and the start of the question, and returns the chat's persistent id as the handle. On a background thread Albert gets the question, the instruction to use `TL_deepResearch`, the effort and the information that nobody can answer: the run is unattended, `askUser` answers at once that nobody is there, and the `<background-allowlist>` bounds its tools. The report is the answer of the run, recorded in the chat with footnotes; the owner finds it in the chat list. The engine has no notification for an account that is not logged in; an application that wants a mail reads the report with `aiAgentRunResult` and sends it. The handle works with `aiAgentRunStatus`, `aiAgentRunResult`, `aiAgentRunError` and `aiAgentRunCancel` - read it in a later request than the one that started the run ([agents from TL-Script](doc:ai/script-and-scheduled-runs#asynchronous-runs)).
+The function creates a chat of the owner titled "Research:" and the start of the question, and returns the chat's persistent id as the handle. On a background thread Albert gets the question, the instruction to use `tl-deep-research`, the effort and the information that nobody can answer: the run is unattended, `askUser` answers at once that nobody is there, and the `<background-allowlist>` bounds its tools. The report is the answer of the run, recorded in the chat with footnotes; the owner finds it in the chat list. The engine has no notification for an account that is not logged in; an application that wants a mail reads the report with `aiAgentRunResult` and sends it. The handle works with `aiAgentRunStatus`, `aiAgentRunResult`, `aiAgentRunError` and `aiAgentRunCancel` - read it in a later request than the one that started the run ([agents from TL-Script](doc:ai/script-and-scheduled-runs#asynchronous-runs)).
 
 The owner's token and money budget bound the run like a chat run ([run limits](doc:ai/limits-and-caching#run-limits)). With the budget already spent the run calls no model; the chat holds the question and the refusal as the answer, with status `REJECTED`.
 

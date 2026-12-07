@@ -127,6 +127,9 @@ public interface AlertState extends com.top_logic.layout.react.state.ControlStat
 	@Override
 	com.top_logic.layout.react.state.AlertState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.AlertState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.AlertState readAlertState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.AlertState_Impl result = new com.top_logic.layout.react.state.impl.AlertState_Impl();

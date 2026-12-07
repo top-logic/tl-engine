@@ -85,8 +85,9 @@ public abstract class CompiledExpression extends CompiledValue {
 	}
 
 	@Override
-	public Value processAccess(Access orig, TLStructuredTypePart part) {
-		if (orig.usesSecurity() && readCheckBypassedByCompilation(part)) {
+	public Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks) {
+		if (readChecks.applies(orig) && readCheckBypassedByCompilation(part)) {
+			readChecks.notifyPrevented();
 			// Compiling the access into the database query would skip a read check that the
 			// interpreted evaluation (see AccessLike.lookupValue) would apply, allowing the user to
 			// infer data he must not read. Fall back to the interpreted path, where a denied read

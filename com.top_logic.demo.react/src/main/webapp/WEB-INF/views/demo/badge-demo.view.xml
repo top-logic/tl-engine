@@ -20,7 +20,9 @@
 -->
 <view>
 	<channels>
-		<channel name="ticket"/>
+		<channel name="ticket"
+			type="demo.tickets:Ticket"
+		/>
 		<derived-channel name="openTickets"
 			expr="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#open`).size()"
 			observed-types="demo.tickets:Ticket"
@@ -174,9 +176,6 @@
 										<en>Delete</en>
 										<de>Löschen</de>
 									</label>
-									<executability>
-										<null-input-disabled/>
-									</executability>
 									<delete-object/>
 									<write-channel name="ticket"
 										clear="true"

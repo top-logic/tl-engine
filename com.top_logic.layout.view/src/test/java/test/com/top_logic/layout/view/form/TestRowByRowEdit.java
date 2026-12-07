@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import static com.top_logic.model.search.expr.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,6 +52,7 @@ import com.top_logic.layout.react.control.table.CommitRowArguments;
 import com.top_logic.layout.react.control.table.DiscardRowArguments;
 import com.top_logic.layout.react.control.table.SelectRowArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -96,6 +99,12 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** The command a button is pressed with. */
 	private static final String CLICK = "click";
+
+	/** Name of the type of the {@link #REPORTS} of a project, which no role may delete. */
+	private static final String REPORT = "Report";
+
+	/** Name of the project composition of {@link #REPORT}s. */
+	private static final String REPORTS = "reports";
 
 	private TLObject _step;
 
@@ -419,6 +428,43 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			// Expected.
 		}
 		assertTrue(_x.tValid());
+	}
+
+	/**
+	 * A row the user may write but not delete has no delete button, and its delete is refused
+	 * before anything changes.
+	 */
+	public void testDeleteWithoutDeleteRightIsRefused() throws Exception {
+		TLObject report = newPart(_project, REPORTS, REPORT);
+		becomeUser(_responsible);
+		Window w1 = new Window(table("all(`" + qualified(REPORT) + "`)", qualified(REPORT), "SELECTED",
+			"<column attribute='" + NAME + "'/>"));
+		TLObject row = w1.row(report);
+		assertFalse("A row the user may not delete has no delete button.", w1._table.isRemovable(row));
+
+		w1.click(report);
+		w1.type(report, "edited");
+		w1.interaction(() -> w1._table.removeRow(row));
+		assertRefused(DELETE_PERMISSION_DENIED__OBJECT,
+			() -> w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of())));
+		assertTrue(report.tValid());
+		assertEquals(List.of(report), _project.tValueByName(REPORTS));
+		assertSame("The edited row stays as it is.", row, w1.edit().editedRow());
+	}
+
+	/**
+	 * A user holding the Delete right on a row deletes it.
+	 */
+	public void testDeleteWithDeleteRight() throws Exception {
+		becomeUser(_responsible);
+		Window w1 = new Window(table("all(`" + qualified(TASK) + "`)", qualified(TASK), "SELECTED",
+			"<column attribute='" + NAME + "'/>"));
+		TLObject row = w1.row(_task);
+		assertTrue(w1._table.isRemovable(row));
+
+		w1.interaction(() -> w1._table.removeRow(row));
+		w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+		assertFalse(_task.tValid());
 	}
 
 	/**
@@ -870,6 +916,16 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			// Not used.
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 	}
 

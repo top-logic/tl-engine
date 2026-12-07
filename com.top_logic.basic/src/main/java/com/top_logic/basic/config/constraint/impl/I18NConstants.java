@@ -35,6 +35,9 @@ public class I18NConstants extends I18NConstantsBase {
 	/** @en Must not be set together with {0}. */
 	public static ResKey1 MUST_NOT_BE_SET_TOGETHER_WITH__OTHER;
 
+	/** @en The value of {0} must not be empty. */
+	public static ResKey1 MUST_NOT_BE_EMPTY__PROPERTY;
+
 	/** @en The value {0} is not a valid URL: {1} */
 	public static ResKey2 NO_URL_FORMAT__VALUE__MESSAGE;
 

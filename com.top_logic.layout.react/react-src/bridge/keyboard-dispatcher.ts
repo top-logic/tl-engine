@@ -144,6 +144,55 @@ export function normalizeGesture(spec: string): string {
 const KEY_CODE_INPUT_METHOD = 229;
 
 /**
+ * Text of a script whose input methods convert what is typed into a choice of characters: Chinese
+ * characters, Hiragana, Katakana, Bopomofo. The Enter that ends such a composition confirms the
+ * choice.
+ */
+const CONVERTING_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Bopomofo}]/u;
+
+/**
+ * Text of Hangul, the Korean script. Its composition is the syllable being typed, which is already
+ * final text; the Enter that ends it also submits.
+ */
+const HANGUL_SCRIPT = /\p{Script=Hangul}/u;
+
+/** A composition that has just ended, see {@link rememberCompositionEnd}. */
+interface EndedComposition {
+  /** The element the composition took place in. */
+  readonly target: EventTarget | null;
+  /** The text the composition produced. */
+  readonly data: string;
+}
+
+/** The composition that ended last, until the next key arrives; see {@link takeEndedComposition}. */
+let _endedComposition: EndedComposition | null = null;
+
+/** The composition that ended directly before a key was pressed, by the key's keydown event. */
+const _compositionBeforeKey = new WeakMap<KeyboardEvent, EndedComposition>();
+
+/** Remembers the composition that ends, for the keydown that follows it. */
+function rememberCompositionEnd(event: CompositionEvent): void {
+  _endedComposition = { target: event.target, data: event.data ?? '' };
+}
+
+/**
+ * Hands the composition that ended last over to the keydown that follows it, if it is pressed in
+ * the same element, and forgets it: the keydown after that sees no ended composition.
+ */
+function takeEndedComposition(event: KeyboardEvent): void {
+  const ended = _endedComposition;
+  _endedComposition = null;
+  if (ended != null && ended.target === event.target) {
+    _compositionBeforeKey.set(event, ended);
+  }
+}
+
+/** Forgets the composition that ended last: the key that ended it was released. */
+function forgetEndedComposition(): void {
+  _endedComposition = null;
+}
+
+/**
  * Whether the key belongs to the composition of an input method (for example for Japanese): a key
  * that composes the text, or the Enter that ends the composition. Such a key is the input method's
  * and triggers nothing.
@@ -151,12 +200,30 @@ const KEY_CODE_INPUT_METHOD = 229;
  * <p>A control that handles a key itself in an input - Enter to submit or to pick, Escape, the arrow
  * keys - asks this first and leaves such a key alone. A React handler passes `event.nativeEvent`.</p>
  *
- * <p>`isComposing` alone is not sufficient: Safari ends the composition before it reports the Enter
- * that ends it, with `isComposing` false. Every browser reports such a key with the key code of a key
- * that an input method processes, which is why the deprecated `keyCode` is read.</p>
+ * <p>A key pressed while the composition runs (`isComposing`) is the input method's. Some browsers
+ * end the composition before they report the key that ends it, with `isComposing` false: Safari with
+ * the key code of a key that an input method processes (which is why the deprecated `keyCode` is
+ * read), Android keyboards with the key code of the key itself. For the first key after a
+ * composition in the same element, the script of the composed text decides: the Enter after
+ * Chinese or Japanese text ({@link CONVERTING_SCRIPT}) confirms the choice of characters and is the
+ * input method's; after a Korean syllable ({@link HANGUL_SCRIPT}) or a word the keyboard suggested
+ * for Latin text it is the application's.</p>
  */
 export function isCompositionKey(event: KeyboardEvent): boolean {
-  return event.isComposing || event.keyCode === KEY_CODE_INPUT_METHOD;
+  if (event.isComposing) {
+    return true;
+  }
+  const ended = _compositionBeforeKey.get(event);
+  if (ended != null) {
+    if (HANGUL_SCRIPT.test(ended.data)) {
+      return false;
+    }
+    if (event.keyCode === KEY_CODE_INPUT_METHOD) {
+      return true;
+    }
+    return CONVERTING_SCRIPT.test(ended.data);
+  }
+  return event.keyCode === KEY_CODE_INPUT_METHOD;
 }
 
 // -- Focus / text-entry rules ---------------------------------------------------
@@ -208,7 +275,14 @@ function isButtonLike(el: Element | null): boolean {
   return node.tagName === 'BUTTON' || node.getAttribute('role') === 'button';
 }
 
-function handleKeydown(e: KeyboardEvent): void {
+/**
+ * Dispatches a keydown to the bound gestures of the active scopes, the innermost first.
+ *
+ * It is the listener the dispatcher installs on the document (see {@link initKeyboardDispatcher}). A page whose own
+ * key handling sits on the document as well (a classic LayoutServlet page hosting React controls) calls it for the
+ * keys of its React elements before its own handler, which then never sees them.
+ */
+export function dispatchKeydown(e: KeyboardEvent): void {
   // The dispatcher is a FALLBACK: it runs in the bubble phase, so a focused widget's own
   // key handler (e.g. a menu/dropdown's arrow + Enter navigation) gets first dibs and, by
   // calling preventDefault(), tells the dispatcher to stand down.
@@ -265,8 +339,9 @@ function handleKeydown(e: KeyboardEvent): void {
 }
 
 /**
- * Installs the single document-level keydown listener and registers the page scope
- * (idempotent, so the page scope is registered exactly once).
+ * Installs the single document-level keydown listener and the listeners that track the end of a
+ * composition for {@link isCompositionKey}, and registers the page scope (idempotent, so the page
+ * scope is registered exactly once).
  */
 export function initKeyboardDispatcher(): void {
   if (_installed) {
@@ -274,6 +349,11 @@ export function initKeyboardDispatcher(): void {
   }
   _installed = true;
   registerScope(_pageScope);
+  // Capture phase, ahead of every other listener: the keydown after a composition must know about
+  // the composition before any control asks isCompositionKey().
+  document.addEventListener('compositionend', rememberCompositionEnd, true);
+  document.addEventListener('keydown', takeEndedComposition, true);
+  document.addEventListener('keyup', forgetEndedComposition, true);
   // Bubble phase: focused widgets handle their own keys first; we are the fallback.
-  document.addEventListener('keydown', handleKeydown, false);
+  document.addEventListener('keydown', dispatchKeydown, false);
 }

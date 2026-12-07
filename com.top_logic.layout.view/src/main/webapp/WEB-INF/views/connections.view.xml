@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The applications connected to the logged-in account (tl.accounts:Connection): the access tokens
+	the person created and every other kind of connection a module contributes through the model, e.g.
+	the clients the person allowed by signing in (tl-oauth-server). A client acts as the account, with
+	its rights, within the permissions the person granted it.
+	
+	Each row shows the name, the kind of the connection, when it was made, and what it was granted,
+	the permissions by their labels (connectionPermissions). New token creates an access token, Revoke
+	ends the selected connection of any kind through connectionRevoke, which refuses a connection of
+	somebody else even when a channel happens to hold one.
+-->
+<view>
+	<channels>
+		<channel name="selectedConnection"/>
+	</channels>
+	<panel>
+		<title>
+			<en>Connected applications</en>
+			<de>Verbundene Anwendungen</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-plus-lg"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>New token</en>
+					<de>Neues Token</de>
+				</label>
+				<execute-script function="new(`tl.accounts:AccessTokenRequest`, transient: true)">
+					<with-result>
+						<open-dialog
+							bind-input-to="model"
+							dialog-view="new-access-token.view.xml"
+						/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-x-circle"
+				inputs="selectedConnection as connection"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Revoke</en>
+					<de>Widerrufen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<confirm expr="#('Revoke {0}? The application is refused from now on.'@en, '{0} widerrufen? Die Anwendung wird ab sofort abgewiesen.'@de).fill($connection.get(`tl.accounts:Connection#connectionName`))"/>
+				<with-transaction>
+					<execute-script function="connectionRevoke($connection)"/>
+					<with-result>
+						<write-channel name="selectedConnection"
+							clear="true"
+						/>
+					</with-result>
+				</with-transaction>
+			</generic-command>
+		</commands>
+		<table
+			observed-types="tl.accounts:Connection"
+			selection="selectedConnection"
+			types="tl.accounts:Connection"
+		>
+			<columns>
+				<column attribute="connectionName"/>
+				<column attribute="connectionKind"/>
+				<column attribute="connectionCreated"/>
+				<computed-column name="permissions">
+					<label>
+						<en>Permissions</en>
+						<de>Berechtigungen</de>
+					</label>
+					<value>connectionPermissions($row)</value>
+				</computed-column>
+			</columns>
+			<rows><![CDATA[all(`tl.accounts:Connection`)
+				.filter(c -> $c.get(`tl.accounts:Connection#connectionOwner`) == currentUser())
+				.sort((c -> $c.get(`tl.accounts:Connection#connectionCreated`)).comparator().desc())]]></rows>
+		</table>
+	</panel>
+</view>

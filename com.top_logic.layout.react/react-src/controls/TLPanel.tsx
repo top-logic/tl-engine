@@ -1,7 +1,8 @@
 import {
-  React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, rootClassName, stateAttr,
+  React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, FlowRegion, useFlowRegion,
+  rootClassName, stateAttr,
   ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, cardSurfaceClass, panelSurface, isInteractiveWithin,
-  useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
+  useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps, useDisplayClass,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -50,7 +51,7 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * - titleContent: ChildDescriptor (rendered in the title area, may be absent)
  * - expansionState: "NORMALIZED" | "MINIMIZED" | "MAXIMIZED" | "HIDDEN"
  * - showMinimize: boolean
- * - showMaximize: boolean
+ * - showMaximize: boolean (not offered in the compact display class, where the panel fills the screen anyway)
  * - showPopOut: boolean
  * - fill: boolean (absent: the panel fills while its content fills, e.g. a table; true: fills even
  *     around content of its own size; false: does not pass the fill request of its content on to
@@ -82,7 +83,11 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const title = state.title as string;
   const expansionState = (state.expansionState as string) ?? 'NORMALIZED';
   const showMinimize = state.showMinimize === true;
-  const showMaximize = state.showMaximize === true;
+  const isMaximized = expansionState === 'MAXIMIZED';
+  // On a small screen the panel fills the screen anyway: it offers to maximize only on a regular one, and to restore
+  // while it is maximized.
+  const compact = useDisplayClass() === 'compact';
+  const showMaximize = state.showMaximize === true && (!compact || isMaximized);
   const showPopOut = state.showPopOut === true;
   const fullLine = state.fullLine === true;
   const alwaysFill = state.fill === true;
@@ -97,7 +102,6 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const toggleHelp = useCallback(() => setHelpVisible(shown => !shown), []);
 
   const isMinimized = expansionState === 'MINIMIZED';
-  const isMaximized = expansionState === 'MAXIMIZED';
   const isHidden = expansionState === 'HIDDEN';
   // Hidden by the server (ControlState.hidden): the panel is styled away and keeps its content mounted with its local
   // state, so that showing it again restores it as it was.
@@ -147,6 +151,10 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   // space, so it asks its container for none either. A panel configured not to fill ends the chain at its body
   // instead: the request of its content reaches no container.
   const [fillClass, fillHost] = useFillHost(alwaysFill && !isHidden && !styledAway);
+  // The body stands in the flow region the panel stands in (see FlowRegion), its barrier included: in the scrolling
+  // column the panel is as high as its content, so its body bounds nothing. Maximized, the panel covers its maximize
+  // root and its body is a bounded region again.
+  const bodyFlowing = useFlowRegion() && !isMaximized;
   const floating = useFloatingFrame();
   const Button = usePart('Button');
 
@@ -183,11 +191,15 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
         <FloatingFrame host={floating}>
           {neverFill ? (
             <FillBarrier>
-              <TLChild control={state.child} />
+              <FlowRegion flowing={bodyFlowing}>
+                <TLChild control={state.child} />
+              </FlowRegion>
             </FillBarrier>
           ) : (
             <FillProvider host={fillHost}>
-              <TLChild control={state.child} />
+              <FlowRegion flowing={bodyFlowing}>
+                <TLChild control={state.child} />
+              </FlowRegion>
             </FillProvider>
           )}
         </FloatingFrame>

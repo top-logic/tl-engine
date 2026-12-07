@@ -86,13 +86,13 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.ai.core.provider.health.ModelHealthMark;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
@@ -405,8 +405,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        <li>Binary data: Treated as user image/document message</li>
 	 *        </ul>
 	 * @param model
-	 *        The model name to use, or {@code null} to use the
-	 *        {@link AgentRuntimeService#defaultTarget() default model}. The call acts as the account
+	 *        The model to use, written {@code provider/model} or only {@code model} (see
+	 *        {@link ModelRef}), or {@code null} to use the
+	 *        {@link AgentRuntimeService#defaultTarget() default model}. A model two providers
+	 *        expose must name the provider. The call acts as the account
 	 *        that executed the script, and the section &lt;model-access&gt; of the tool access
 	 *        policy decides which models this account may use: the default model takes the place
 	 *        of the model of an agent, so another model needs a grant.
@@ -449,14 +451,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
 		// Also for a call that names a model: the policy decides against the default model. Without a
 		// default model no provider is available, and the call fails here, naming the missing secrets.
-		ModelTarget defaultTarget = runtime != null ? runtime.defaultTarget() : null;
+		ModelRef defaultTarget = runtime != null ? runtime.defaultTarget() : null;
 		String defaultModel = defaultTarget != null ? defaultTarget.model() : null;
-		String modelName = model;
-		String providerName = null;
-		if (modelName == null && defaultTarget != null) {
-			modelName = defaultModel;
-			providerName = defaultTarget.provider();
-		}
+		ModelRef requested = model != null ? ModelRef.parse(model) : defaultTarget;
+		// Resolved before anything else: the policy decides on the model name, and only a resolved
+		// reference names the model as its provider knows it.
+		ModelRef target = requested == null ? null : registry.resolve(requested);
+		String modelName = target == null ? null : target.model();
 
 		// Build system prompt and user messages from the input
 		String systemPrompt = null;
@@ -509,7 +510,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			// its run limit or spent its budget. Released when the loop returns.
 			try (RunLimits.Admission admission = RunLimits.admit(context)) {
 				ToolContext admitted = context.withBudgetAllowance(admission.allowance());
-				LLMProvider provider = registry.buildProvider(modelName, providerName);
+				LLMProvider provider = registry.buildProvider(target);
 
 				AgentParams config = new AgentParams(
 					modelName, systemPrompt != null ? systemPrompt : "",
@@ -524,7 +525,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
 				int messageCountBefore = conversation.size();
 
-				AgentSession session = createScriptSession("ai.chat (" + modelName + ")");
+				AgentSession session = createScriptSession("ai.chat (" + target + ")");
 				RunRecording recording = RunRecording.open("ai.chat", session, null, admitted.executionHandle(),
 					() -> scriptTranscript(env), NO_LISTENER);
 				AgentResult result;
@@ -970,7 +971,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Starts a web research on a background thread and returns at once with a handle (#767).
 	 *
 	 * <p>
-	 * The research is Albert's {@code TL_deepResearch} skill: Albert plans sub-questions, research
+	 * The research is Albert's {@code tl-deep-research} skill: Albert plans sub-questions, research
 	 * workers read the web in parallel, and Albert writes one report that links the pages the workers
 	 * read. This function starts it without a chat window - from a script, or from a scheduled
 	 * {@code ScriptTask}. The developer article {@code ai/deep-research} describes the run.

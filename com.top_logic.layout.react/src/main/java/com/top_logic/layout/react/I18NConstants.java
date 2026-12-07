@@ -539,6 +539,14 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.breadcrumb.label")
 	public static ResKey JS_BREADCRUMB_LABEL;
 
+	// -- Adaptive detail client-side i18n keys --
+
+	/**
+	 * @en Back to {0}
+	 */
+	@CustomKey("js.adaptiveDetail.back")
+	public static ResKey JS_ADAPTIVE_DETAIL_BACK;
+
 	// -- Data list client-side i18n keys --
 
 	/**

@@ -37,6 +37,7 @@ import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.FocusAction;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.routing.ParamBindingConfig;
@@ -180,6 +181,8 @@ public class ViewElement implements UIElement {
 
 	private String _viewRef;
 
+	private Map<UIElement, String> _elementIds = Map.of();
+
 	private final String _cssClass;
 
 	private final String _help;
@@ -196,6 +199,9 @@ public class ViewElement implements UIElement {
 			.map(binding -> new ParamBinding(binding, labelProvider(context, binding)))
 			.collect(Collectors.toList());
 		_queryBindings = config.getQueryBindings();
+		for (QueryBindingConfig binding : _queryBindings) {
+			QueryBindingParticipant.checkQueryParam(context, binding);
+		}
 		PolymorphicConfiguration<? extends UIElement> contentConfig = config.getContent();
 		if (contentConfig == null) {
 			context.error("View element must have a content element.");
@@ -205,6 +211,7 @@ public class ViewElement implements UIElement {
 		}
 		_cssClass = config.getCssClass();
 		_help = StringServices.nonEmpty(config.getHelp());
+		FocusAction.checkTargets(context, config);
 	}
 
 	@Override
@@ -237,6 +244,30 @@ public class ViewElement implements UIElement {
 	}
 
 	/**
+	 * The {@link UIElement.Config#getId() ids} of the elements of this view, by element.
+	 *
+	 * <p>
+	 * Each displayed instance of the view records the controls of these elements in its
+	 * {@link FocusTargets}, so that a command can move the focus to an element by its id.
+	 * </p>
+	 *
+	 * @return The ids, empty for a view instantiated without recording them.
+	 */
+	public Map<UIElement, String> getElementIds() {
+		return _elementIds;
+	}
+
+	/**
+	 * Sets the {@link #getElementIds() ids of the elements} of this view.
+	 *
+	 * @implNote Called by {@link ViewLoader} right after instantiation: an element does not keep its
+	 *           configuration, so only the instantiation sees which element has which id.
+	 */
+	public void initElementIds(Map<UIElement, String> elementIds) {
+		_elementIds = elementIds;
+	}
+
+	/**
 	 * The names of the channels this view declares, in declaration order.
 	 *
 	 * <p>
@@ -250,7 +281,12 @@ public class ViewElement implements UIElement {
 	}
 
 	@Override
-	public IReactControl createControl(ViewContext context) {
+	public IReactControl createControl(ViewContext viewContext) {
+		// Phase 1: The elements of this view a command can move the focus to. A view embedded in
+		// another one has elements of its own; its ids address none of the enclosing view, and the
+		// ids of the enclosing view none of its elements.
+		ViewContext context = viewContext.withScope(FocusTargets.class, new FocusTargets(_elementIds));
+
 		// Phase 2a: Create and register channels via factories. The channels created here are owned
 		// by this instance of the view; the ones a parent pre-bound belong to the parent.
 		Map<String, ViewChannel> ownChannels = new LinkedHashMap<>();
@@ -280,7 +316,7 @@ public class ViewElement implements UIElement {
 
 		// Phase 3: Create the content control.
 		IReactControl rootControl = _content != null
-			? _content.createControl(context)
+			? context.createControl(_content)
 			: new ReactStackControl(context, List.of());
 
 		// Phase 3b: Announce this instance as what is displayed at its place, so that displaying an

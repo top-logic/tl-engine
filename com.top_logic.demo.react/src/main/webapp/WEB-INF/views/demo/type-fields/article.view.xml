@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The form of an article, named by the <form-view> annotation of the type demo.react:Article. The
+	<type-fields/> of the catalog demo embeds it for every article: its fields edit the object of the
+	enclosing form and are saved with it. Unlike the fields generated for a type without form view, it
+	groups the fields into sections.
+-->
+<view>
+	<fields>
+		<group border="subtle">
+			<label>
+				<en>Article</en>
+				<de>Artikel</de>
+			</label>
+			<field attribute="name"/>
+			<field attribute="summary"/>
+		</group>
+		<group border="subtle">
+			<label>
+				<en>Publication</en>
+				<de>Veröffentlichung</de>
+			</label>
+			<field attribute="journal"/>
+			<field attribute="published"/>
+		</group>
+	</fields>
+</view>

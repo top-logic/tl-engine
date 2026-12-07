@@ -25,14 +25,19 @@ import com.meterware.servletunit.InvocationContext;
 import com.meterware.servletunit.ServletRunner;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
+import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.view.accesstoken.AccessTokenFunctions;
+import com.top_logic.layout.view.connection.ConnectionFunctions;
 import com.top_logic.layout.view.accesstoken.I18NConstants;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -52,6 +57,8 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 	private static final String PLAIN = "test-plain";
 
 	private static final String SESSION = "test-session";
+
+	private static final String CATEGORIZED = "test-categorized";
 
 	private final List<AccessToken> _tokens = new ArrayList<>();
 
@@ -96,11 +103,11 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 	}
 
 	/**
-	 * A permission may be passed as offered by {@link AccessTokenFunctions#permissions()}.
+	 * A permission may be passed as offered by {@link AccessTokenFunctions#permissions(ResKey)}.
 	 */
 	public void testCreateWithOfferedPermission() {
 		actAs(TestPerson.createPerson("tokenOwnerOffered"));
-		Object offered = AccessTokenFunctions.permissions().stream()
+		Object offered = AccessTokenFunctions.permissions(null).stream()
 			.filter(permission -> permission.getName().equals(PLAIN))
 			.findFirst()
 			.orElseThrow();
@@ -108,6 +115,27 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		AccessToken token = track(AccessTokens.find(AccessTokenFunctions.create("offered", 1, List.of(offered))));
 
 		assertEquals(List.of(PLAIN), AccessTokens.permissions(token));
+	}
+
+	/**
+	 * The permissions are offered under their categories, a permission without one under the general
+	 * heading, and only the preselected ones are chosen in advance.
+	 */
+	public void testCategoriesAndPreselection() {
+		actAs(TestPerson.createPerson("tokenOwnerCategories"));
+		ResKey category = AccessTokenPermissions.getInstance().getPermission(CATEGORIZED).getCategory();
+		assertNotNull(category);
+
+		assertEquals(List.of(I18NConstants.PERMISSION_CATEGORY_GENERAL, category),
+			AccessTokenFunctions.permissionCategories());
+		assertEquals(List.of(PLAIN, SESSION), names(AccessTokenFunctions.permissions(I18NConstants.PERMISSION_CATEGORY_GENERAL)));
+		assertEquals(List.of(CATEGORIZED), names(AccessTokenFunctions.permissions(category)));
+		assertEquals(List.of(PLAIN, CATEGORIZED, SESSION), names(AccessTokenFunctions.permissions(null)));
+		assertEquals(List.of(PLAIN), names(AccessTokenFunctions.preselectedPermissions()));
+	}
+
+	private static List<String> names(List<PermissionConfig> permissions) {
+		return permissions.stream().map(PermissionConfig::getName).toList();
 	}
 
 	/**
@@ -198,6 +226,52 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		actAs(admin);
 		assertTrue(AccessTokenFunctions.revoke(byAdmin));
 		assertFalse("An administrator revokes any token.", byAdmin.tValid());
+	}
+
+	/**
+	 * A token is a connection: its permissions are listed by their configurations - a name no
+	 * module offers stands for itself - and the owner revokes it, a stranger does not.
+	 */
+	public void testTokenAsConnection() {
+		Person owner = TestPerson.createPerson("connectionOwner");
+		Person stranger = TestPerson.createPerson("connectionStranger");
+		actAs(owner);
+		AccessToken token =
+			track(AccessTokens.find(AccessTokenFunctions.create("connected", null, List.of(PLAIN, CATEGORIZED))));
+		AccessTokenPermissions offered = AccessTokenPermissions.getInstance();
+
+		assertEquals("connected", token.getConnectionName());
+		assertEquals(owner, token.getConnectionOwner());
+		assertNotNull(token.getConnectionKind());
+		assertEquals(List.of(offered.getPermission(PLAIN), offered.getPermission(CATEGORIZED)),
+			ConnectionFunctions.permissions(token));
+
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			token.setPermissions(PLAIN + AccessTokens.PERMISSION_SEPARATOR + "test-gone");
+			tx.commit();
+		}
+		assertEquals(List.of(offered.getPermission(PLAIN), "test-gone"), ConnectionFunctions.permissions(token));
+
+		actAs(stranger);
+		try {
+			ConnectionFunctions.revoke(token);
+			fail("A stranger must not revoke the connection.");
+		} catch (TopLogicException ex) {
+			assertEquals(com.top_logic.layout.view.connection.I18NConstants.ERROR_CONNECTION_NOT_OWNED,
+				ex.getErrorKey());
+		}
+		assertTrue(token.tValid());
+
+		actAs(owner);
+		assertTrue(ConnectionFunctions.revoke(List.of(token)));
+		assertFalse("The owner revokes the connection.", token.tValid());
+
+		try {
+			ConnectionFunctions.revoke(owner);
+			fail("An account is no connection.");
+		} catch (TopLogicException ex) {
+			assertEquals(com.top_logic.layout.view.connection.I18NConstants.ERROR_NOT_A_CONNECTION, ex.getErrorKey());
+		}
 	}
 
 	private AccessToken track(AccessToken token) {

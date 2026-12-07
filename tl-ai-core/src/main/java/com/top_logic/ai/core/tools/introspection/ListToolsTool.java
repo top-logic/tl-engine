@@ -29,7 +29,7 @@ import com.top_logic.ai.core.tools.interaction.SkillTool;
  * <p>
  * <b>Self-inspection only.</b> It answers "what is in <em>my</em> toolset", never "what does this
  * application have". The second question is registry-wide inspection, stays behind
- * {@link ToolGroups#AGENT_META} in {@code TL_agenticAuthoring}, and is a different subject that the
+ * {@link ToolGroups#AGENT_META} in {@code tl-agentic-authoring}, and is a different subject that the
  * output keeps apart in so many words.
  * </p>
  *

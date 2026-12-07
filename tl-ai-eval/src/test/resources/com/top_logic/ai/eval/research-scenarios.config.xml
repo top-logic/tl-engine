@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <!--
-	The research questions (#755): Albert with TL_deepResearch and its research workers, graded on the
+	The research questions (#755): Albert with tl-deep-research and its research workers, graded on the
 	answer they write. Real models and the real web only - behind -Dtl.ai.research.e2e=true, see
 	TestResearchEval and the module README.
 
@@ -22,7 +22,7 @@
 	The judge is pinned and of another family than the arm: claude-sonnet-4-6 judges gpt-5.6-luna.
 	Rows graded by another judge (-Dtl.ai.research.judge=...) are not comparable with these.
 -->
-<eval judge-model="claude-sonnet-4-6" judge-provider="anthropic" repeats="3">
+<eval judge-model="anthropic/claude-sonnet-4-6" repeats="3">
 	<arms>
 		<arm name="albert-gpt" agent="TL_SingleAgent" model="gpt-5.6-luna"/>
 		<!--
@@ -31,7 +31,7 @@
 		-->
 		<arm name="albert-gpt-worker-qwen" agent="TL_SingleAgent" model="gpt-5.6-luna" subagent-workers="1">
 			<agent-models>
-				<agent-model agent="TL_ResearchWorker" model="qwen3.8-27b" provider="qwen"/>
+				<agent-model agent="TL_ResearchWorker" model="qwen/qwen3.8-27b"/>
 			</agent-models>
 		</arm>
 	</arms>

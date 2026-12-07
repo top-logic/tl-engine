@@ -83,4 +83,23 @@ describe('the part Listbox as MUI List', () => {
     fireEvent.pointerDown(document.body);
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it('draws the icon before the label and the description as secondary text describing the entry', () => {
+    draw({ entries: [
+      { id: 'l1-0', label: 'Konzept.docx', icon: <svg data-icon="doc" />, description: 'Dokumente' },
+      { id: 'l1-1', label: 'Serverraum' },
+    ] });
+
+    const [described, plain] = screen.getAllByRole('option');
+    const icon = described.querySelector('.MuiListItemIcon-root')!;
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(icon.querySelector('[data-icon="doc"]')).not.toBeNull();
+    expect(icon.compareDocumentPosition(described.querySelector('.MuiListItemText-primary')!)
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const description = document.getElementById(described.getAttribute('aria-describedby')!)!;
+    expect(description.textContent).toBe('Dokumente');
+    expect(description.getAttribute('aria-hidden')).toBe('true');
+    expect(plain.hasAttribute('aria-describedby')).toBe(false);
+    expect(plain.querySelector('.MuiListItemIcon-root, .MuiListItemText-secondary')).toBeNull();
+  });
 });

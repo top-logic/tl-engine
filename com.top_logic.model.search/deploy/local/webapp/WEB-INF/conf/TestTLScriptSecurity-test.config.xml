@@ -425,6 +425,30 @@
 							roles="TestTLScriptSecurity.NameKeeper"
 						/>
 					</class>
+					<!--
+						NameKeeper may discover a DiscoverItem and thereby read code, restricted, shared and partner, but
+						not secret (TestDiscoverAttributes).
+					-->
+					<class name="TestTLScriptSecurity:DiscoverItem"
+						discover-attributes="code,restricted,shared,partner"
+					>
+						<grant
+							inherit="true"
+							operation="Discover"
+							roles="TestTLScriptSecurity.NameKeeper"
+						/>
+					</class>
+					<!-- Withdraws the discover attribute shared (TestDiscoverAttributes). -->
+					<class name="TestTLScriptSecurity:DiscoverItemSub"
+						discover-attributes="code,restricted,partner"
+					/>
+					<!-- A discover attribute with a read grant of its own: the grant decides (TestDiscoverAttributes). -->
+					<part name="TestTLScriptSecurity:DiscoverItem#restricted">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.NameReader"
+						/>
+					</part>
 					<!-- Foo overrides name: the rights apply to Foo, not to the other types sharing the definition. -->
 					<part name="TestTLScriptSecurity:Foo#name">
 						<grant

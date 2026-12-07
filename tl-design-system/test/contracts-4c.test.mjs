@@ -8,7 +8,8 @@ const datei = (d, f) => readFileSync(new URL(`../src/components/${d}/${f}`, impo
 const SOLL = {
   'panel/panel.contract.md': ['tl-panel', 'tl-titlebar', 'tl-titlebar__buttons', 'tl-panel__body', 'tl-button-bar',
     'data-tl-state~="minimized"', 'data-tl-state~="maximized"', 'aria-expanded', 'aria-controls', 'tl-panel--hover-actions',
-    'tl-panel--full-line', '--tl-layer-raised', 'toggleMinimize', 'toggleMaximize', 'popOut', 'Escape'],
+    'tl-panel--full-line', '--tl-layer-raised', 'toggleMinimize', 'toggleMaximize', 'popOut', 'Escape', 'TLMaximizeRoot',
+    'tl-maximize-root', 'tl-maximize-root__content'],
   'card/card.contract.md': ['tl-card', 'tl-card--nested', 'tl-card--overlay', 'tl-card__body', '--tl-surface-layer',
     '--tl-surface-layer-nested', '--tl-surface-overlay', 'elevated', 'useSurface'],
   'accordion/accordion.contract.md': ['tl-accordion', 'tl-card', 'tl-accordion__trigger', 'aria-expanded',
@@ -28,9 +29,8 @@ const SOLL = {
     'data-tl-state~="entering"', 'data-tl-state~="exiting"', 'data-tl-state~="backward"', 'useKeyedTransition'],
   'wizard/wizard.contract.md': ['tl-wizard', 'tl-steps', 'tl-steps__disc', 'aria-current="step"',
     'data-tl-state~="done"', 'aria-hidden', 'tl-button--link', '--tl-size-wizard-progress', 'gotoStep', 'advanceStep'],
-  'adaptive-detail/adaptive-detail.contract.md': ['tl-adaptive-detail', 'tl-adaptive-detail__bar', 'tl-breadcrumb',
-    'aria-current="page"', 'tl-drawer--container', 'navigate'],
-  'breadcrumb/breadcrumb.contract.md': ['tl-adaptive-detail'],
+  'adaptive-detail/adaptive-detail.contract.md': ['tl-adaptive-detail', 'tl-adaptive-detail__bar', 'tl-adaptive-detail__back',
+    'js.adaptiveDetail.back', '--tl-size-8', 'tl-drawer--container', 'navigate'],
   'alert/alert.contract.md': ['ViewLoadError', 'TLHtml'],
   'table/table.contract.md': ['tabindex="0"', 'aria-valuenow', 'columnResize'],
 };
@@ -96,9 +96,9 @@ test('wizard.spec.html: erledigt, aktuell, kommend; die Liste hat einen Namen, Z
   assert.doesNotMatch(html, /tl-wizard__(steps|step-item|disc|step-name)\b/);
 });
 
-test('adaptive-detail.spec.html: die letzte Krume ist die aktuelle Seite, der Drawer liegt im Behälter', () => {
+test('adaptive-detail.spec.html: die Leiste hat einen Link zurück, der Drawer liegt im Behälter', () => {
   const html = datei('adaptive-detail', 'adaptive-detail.spec.html');
-  assert.match(html, /<div class="tl-adaptive-detail__bar">\s*<nav class="tl-breadcrumb" aria-label="[^"]+"/);
-  assert.match(html, /tl-breadcrumb__current[^"]*" aria-current="page"|aria-current="page"[^>]*tl-breadcrumb__current/);
+  assert.match(html, /<div class="tl-adaptive-detail__bar">\s*<button type="button" class="[^"]*tl-adaptive-detail__back[^"]*" aria-label="[^"]+">/);
+  assert.doesNotMatch(html, /tl-breadcrumb/);
   assert.match(html, /class="tl-drawer [^"]*tl-drawer--container[^"]*" data-tl-state="open"/);
 });

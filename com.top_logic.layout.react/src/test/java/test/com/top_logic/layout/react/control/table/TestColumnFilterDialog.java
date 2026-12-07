@@ -48,6 +48,7 @@ import com.top_logic.layout.react.control.table.ColumnFilterDialog;
 import com.top_logic.layout.react.control.table.FilterFieldFactory;
 import com.top_logic.layout.react.control.table.OpenFilterArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.AlertState;
 import com.top_logic.layout.react.state.FieldState;
@@ -586,6 +587,16 @@ public class TestColumnFilterDialog extends TestCase {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			throw new UnsupportedOperationException("No dialog is stacked on the filter dialog.");
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 	}
 

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -48,7 +48,8 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    `ThreadContext.withoutSecurityChecks(job)`, which keeps the person of the current context, e.g. as
    author of the changes the job commits. `TLContextManager.inPersonContext(person, job)` runs a job
    for the given person with checked security; without a person, every access is denied. An object that is not yet committed is not checked (its
-   roles are computed at commit time).
+   roles are computed at commit time). A check in a transaction with uncommitted changes decides in
+   the committed state, see [Checks in a running transaction](#checks-in-a-running-transaction).
 2. The decision for the person, object and operation is answered from the memo of the current
    interaction, if it was made before (see [Caching](#caching-of-decisions)).
 3. A type marked `without-security` is not checked at all.
@@ -741,7 +742,9 @@ stored on the `InteractionContext`, keyed by person, object and operation. A com
 two hundred rows that all delegate to one container costs one real check of the container. The
 memo is replaced when the knowledge base has a newer revision than the one it was created for, so
 a command that commits and then renders does not reuse decisions from before its change; outside
-an interaction a memo serves a single check and its delegations. The memo also detects cycles: a
+an interaction a memo serves a single check and its delegations. Uncommitted changes of the running
+transaction do not invalidate the memo, since every decision is made in the committed state, see
+[Checks in a running transaction](#checks-in-a-running-transaction). The memo also detects cycles: a
 decision is marked while it is being computed, and a chain of access parents that reaches the mark
 again is denied. A denial computed while a mark was reached relies on the decision marked being a
 denial: it is kept provisionally, answers further checks reaching it, and becomes final when the
@@ -750,6 +753,27 @@ always stored. So even a dense graph of access parents referring to each other (
 pointing to every other one) is decided with each object checked a few times, not once per path
 through the graph. The attribute checks, the initial values, the role holders and the admitting
 roles follow the chains of access parents the same way.
+
+### Checks in a running transaction
+
+The roles a person holds are computed when a transaction commits. A check in a transaction with
+uncommitted changes therefore decides in the committed state: the access parents and the role
+parents of a committed object are navigated as they were committed, and the roles come from the
+committed role assignments. A command that moves an object under another access parent or role
+parent, or sets the reference a role rule follows, sees the effect of the change on access only
+after the commit; until then, the object is decided as before the change. A rolled back change
+never counts.
+
+Two things are settled in the state of the transaction before:
+
+- An object deleted in the running transaction is accessible for nobody.
+- An object created in the running transaction is not checked (it has no roles yet). For the
+  initial attribute values of such an object, its access parents are followed in the state of the
+  transaction up to the first committed object; from there on, the check decides in the committed
+  state.
+
+The same holds for `AccessManager.hasRole` on a committed object, which the checks of the classic
+UI use.
 
 ## Role sources: which roles a user holds on an object
 
@@ -913,6 +937,38 @@ had in its revision.
   `InAppServiceConfigStore`, one file per service (`…AccessManager.config.xml` for rules,
   `…SecurityConfigurationService.config.xml` for grants and marks). These files layer onto the
   base configuration and are read at startup and by "Apply configuration".
+
+### What an `autoconf` file of a service holds
+
+The base configuration of a service is everything but its `autoconf` file: the configurations of
+the modules and of the application. The file holds only what differs from it, so that a setting it
+does not change keeps following the base configuration, e.g. a rule a module adds in a later
+release. The service editor (Administration → System → Services) and the editors of the access
+definition write the same format (`InAppServiceConfigStore.store`):
+
+- A changed property is written with its value; an unchanged one is left out.
+- An entry of a keyed list or map - a rule by its `id`, the access rights entry of a type by the
+  name of the type - is written alone, with `config:operation="add"`, `"update"` or `"remove"`, and
+  with a `config:position` where it moved against the base.
+- A list without key that differs from the base is written whole, marked `config:override="true"`;
+  this replaces that list only, not the entry around it.
+- An item whose implementation changed (an `<access-parent>` of a different kind, e.g. `<self/>`
+  over `<container/>`) is written whole with `config:override="true"`.
+
+The editors of the access definition (`SecurityDefinitionEditor`) read the base configuration and
+the file read onto it, apply the change, and store the difference to the base again; a file that no
+longer changes anything is deleted. "Stored" in these editors means differing from the base:
+
+- The stored rules are the rules the base lacks or defines differently, each with its complete
+  definition as in effect; a removed rule is an `id` of the base missing from the result.
+- The grants of a type are split into those of the base and its own: when the grants in effect
+  start with the grants of the base, the rest are its own; otherwise all grants in effect are its
+  own. Only its own grants are offered for editing; the declared operations are edited as the full
+  list in effect.
+
+A file whose service entry is marked `config:override="true"` holds the whole configuration of the
+service and replaces the base. Such a file is read as it is and stays in effect; the next save in an
+editor writes it as the difference to the base.
 
 ## Checking that the definition is complete: the coverage check
 

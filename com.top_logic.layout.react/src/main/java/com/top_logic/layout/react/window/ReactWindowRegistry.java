@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.react.window;
 
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -34,6 +33,7 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.WindowFocusEvent;
 import com.top_logic.layout.react.protocol.WindowOpenEvent;
+import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.listen.ModelScope;
@@ -72,8 +72,6 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 */
 	private static final ConcurrentHashMap<String, ReactWindowRegistry> REGISTRIES_BY_SESSION_ID =
 		new ConcurrentHashMap<>();
-
-	private static final SecureRandom RANDOM = new SecureRandom();
 
 	/**
 	 * Listener on the requests of a session, which are what keeps the session from timing out.
@@ -931,7 +929,15 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		// sweepUnloadedWindows(String).
 		ReactControl rootControl = entry.getRootControl();
 		if (rootControl != null) {
-			inWindowContext(windowId, rootControl::detach);
+			// No page shows the detached tree, so nothing leaving it is a navigation the client is to
+			// be told about: the URL of the unloaded page is the one a reload comes back with.
+			SSEUpdateQueue queue = entry.getQueue();
+			RouteManager routeManager = queue == null ? null : queue.getRouteManager();
+			if (routeManager == null) {
+				inWindowContext(windowId, rootControl::detach);
+			} else {
+				inWindowContext(windowId, () -> routeManager.unreported(rootControl::detach));
+			}
 		}
 	}
 
@@ -1348,12 +1354,6 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	private String generateWindowId() {
-		byte[] bytes = new byte[8];
-		RANDOM.nextBytes(bytes);
-		StringBuilder sb = new StringBuilder("v");
-		for (byte b : bytes) {
-			sb.append(String.format("%02x", b & 0xff));
-		}
-		return sb.toString();
+		return WindowName.create();
 	}
 }

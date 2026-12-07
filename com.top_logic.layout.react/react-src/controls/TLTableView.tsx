@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
@@ -459,9 +459,12 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  * React table component with virtual scrolling, server-driven cell controls,
  * multi-selection with checkbox column, and column resize.
  *
- * The table takes part in the fill contract (see {@link useFill}) and always fills: its body only
+ * The table takes part in the fill contract (see {@link useFill}) and fills: its body only
  * renders the rows its viewport shows, so the table needs a height bounded by its container rather
- * than one following its rows. Its containers fill in turn, up to the next bounded region.
+ * than one following its rows. Its containers fill in turn, up to the next bounded region. In a flow
+ * region (the column of a stacked split panel, see FlowRegion) the table does not fill: it is as high
+ * as all its rows, and the body renders the rows the scrolling column around it shows (see
+ * visiblePart).
  *
  * The headings arrange the columns: dragging a heading or Alt + Left / Right sends `columnMove`, which sets the
  * place and the freezing in one step. A drop behind the last frozen column freezes the dragged one, a drop in front
@@ -471,7 +474,9 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  */
 const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
-  const fillClass = useFill(true);
+  const fillClass = useFill(true, true);
+  // In a flow region the table spans its container as it does filling it: the design system draws it flush.
+  const flowing = useFlowRegion();
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
   const Button = usePart('Button');
@@ -627,8 +632,10 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // A cell whose editable input should receive the caret once the server has re-rendered its row
   // as editable. Set on a selecting cell-click (edit the clicked cell) and on Tab-wrap to a
   // neighbouring row; consumed by the focus effect below. Addressed by row index (stable across
-  // virtual scrolling) rather than the transient row id.
-  const pendingFocusRef = React.useRef<{ index: number; col?: string; last?: boolean; requested?: boolean } | null>(null);
+  // virtual scrolling) rather than the transient row id. With reveal, the cell that takes the focus
+  // is brought into view, horizontally as well: Tab-wrap lands on a cell that may lie outside the
+  // visible part, whereas a clicked cell is on screen.
+  const pendingFocusRef = React.useRef<{ index: number; col?: string; last?: boolean; requested?: boolean; reveal?: boolean } | null>(null);
 
   // A focus request of the server becomes the pending focus, answered by the effect below once the
   // row is shown: the server changed the rows on behalf of the user (saved or added a row) and moves
@@ -650,6 +657,26 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       gridRef.current?.focus({ preventScroll: true });
     }
   }, [focusRequest, controlId]);
+
+  // A focus entering the table by its first field - a form asked to take the focus whose fields
+  // start with this table - goes to where the user edits: the first editor of the selected row,
+  // without a selection the first editor shown.
+  useFocusEntry(() => gridRef.current, () => {
+    const body = scrollContainerRef.current;
+    if (!body) {
+      return null;
+    }
+    const editorOf = (candidates: RowState[]) => {
+      for (const row of candidates) {
+        const editor = focusTargetInRow(body, row.id);
+        if (editor) {
+          return editor;
+        }
+      }
+      return null;
+    };
+    return editorOf(rows.filter(isSelected)) ?? editorOf(rows);
+  });
 
   // -- Resize state --
   const [columnWidthOverrides, setColumnWidthOverrides] = React.useState<Record<string, number>>({});
@@ -1391,7 +1418,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   );
 
   // Keep the keyboard cursor row visible as it moves through the virtualized body. A body as high as
-  // all its rows does not scroll itself: the scroller around it brings the row into view.
+  // all its rows does not scroll itself: the scroller around it brings the row into view. Only the
+  // vertical position changes: a row is wider than the visible part of a table whose columns do not
+  // fit, and the horizontal position stays where the user has scrolled it.
   React.useEffect(() => {
     if (cursorIndex < 0) {
       return;
@@ -1410,12 +1439,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       }
       return;
     }
-    const row = document.getElementById(rowId(cursorIndex));
-    if (row) {
-      row.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    // The server has not sent the row yet: the scroller moves by where the row lies in it.
+    // The scroller moves by where the row lies in it, whether the server has sent the row or not.
     const scroller = scrollingAncestor(el);
     if (!scroller) {
       return;
@@ -1460,8 +1484,13 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (!input) {
       return;
     }
-    // The cell was just clicked, so it is on screen: scrolling to it can only move the viewport away
-    // from where the user is looking.
+    // A cell reached by Tab-wrap may lie outside the visible part: it is brought into view - the
+    // cell, not the row, which is wider than the visible part of a table whose columns do not fit.
+    // The scroll padding of the body keeps it clear of the frozen columns. A clicked cell is on
+    // screen: scrolling to it could only move the viewport away from where the user is looking.
+    if (pending.reveal) {
+      input.closest('[data-row][data-col]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     input.focus({ preventScroll: true });
     if (input instanceof HTMLInputElement) {
       input.select();
@@ -1528,7 +1557,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     }
     if (row.index === cursorIndex) {
       e.preventDefault();
-      pendingFocusRef.current = { index: targetIndex, last: !forward };
+      pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
       sendCommand(CMD_MOVE_SELECTION, { direction: forward ? DIR_DOWN : DIR_UP, extend: false, move: false });
       return;
     }
@@ -1537,7 +1566,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
     e.preventDefault();
-    pendingFocusRef.current = { index: targetIndex, last: !forward };
+    pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
     sendCommand('select', { [ARG_ROW_ID]: neighbour.id, ctrlKey: false, shiftKey: false });
   }, [rows, totalRowCount, cursorIndex, sendCommand, rowEditKeys]);
 
@@ -2119,9 +2148,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       // these attributes; the density comes from the page and reaches the row height (useTokenPx above).
       data-tl-striped={viewStriped ? '' : undefined}
       data-tl-column-lines={viewColumnLines ? '' : undefined}
-      data-tl-state={dropState ? (dropRefused
-          ? (dropState.row === null ? 'drop-refused' : undefined)
-          : (dropMarker === 'control' ? 'drop-onto' : undefined)) : undefined}
+      data-tl-state={stateAttr(flowing && 'flowing', dropState && (dropRefused
+          ? dropState.row === null && 'drop-refused'
+          : dropMarker === 'control' && 'drop-onto'))}
       onDragOver={handleRootDragOver}
       onDragLeave={handleRootDragLeave}
       onDrop={handleRootDrop}
@@ -2391,6 +2420,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         role="rowgroup"
         tabIndex={bodyScrolls ? 0 : -1}
         aria-label={bodyScrolls ? i18n['js.table.rows'] : undefined}
+        // The frozen columns cover the start of the scrolled area: a cell scrolled into view - by
+        // Tab, or when Tab-wrap reveals it - stops behind them, not beneath them.
+        style={frozenWidth > 0 ? { scrollPaddingInlineStart: frozenWidth } : undefined}
         // A press on the body or a part of it that takes no focus - the empty area below the rows,
         // the selection cell beside its box - focuses the body (it carries a tabindex); the focus
         // belongs to the grid, which holds the keyboard and shows the ring.

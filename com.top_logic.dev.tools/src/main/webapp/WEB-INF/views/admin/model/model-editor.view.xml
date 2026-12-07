@@ -9,7 +9,8 @@
 	modules as attribute lines). Tree and diagram share one selection, selectedPart: a type chosen in
 	the tree is highlighted in the diagram, a type clicked in the diagram is chosen in the tree, and a
 	click on the free area of the diagram selects the module. The module shown is derived from the
-	selection (selectedModule). The detail form below the diagram edits the selected model element. The
+	selection (selectedModule). The detail form below the diagram edits the selected model element,
+	including its label and description in the application resources. The
 	toolbars create and delete modules, types and attributes, and the class form adds and removes
 	generalizations, through the ModelEditAction. The context menu of the diagram offers the same
 	commands on the element right-clicked, and Del deletes the selected node or edge (a reference, or
@@ -22,7 +23,7 @@
 	the class selected in the diagram, edits them in place, exports them to Excel or XML and imports an
 	XML file written by that export (admin/model/import-instances.view.xml).
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="selectedPart"/>
 		<!--
@@ -852,27 +853,37 @@ if($module == null,
 							detail panel is chosen by the kind of the selection rather than
 							showing the lowest common denominator of all of them. The default
 							covers everything with no panel of its own - an enumeration, a
-							classifier, a datatype - with what every model part has.
+							classifier, a datatype - with what every model part has. Below the
+							properties of every named part, admin/model/part-i18n.view.xml shows and
+							edits its label and description.
 						-->
 						<switch input="selectedPart">
 							<case test="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLModule`)">
-								<panel>
-									<title>
-										<en>Module</en>
-										<de>Modul</de>
-									</title>
-									<form
-										input="selectedPart"
-										with-inset="true"
-										withEditMode="true"
-									>
-										<field attribute="name"/>
-										<field
-											attribute="annotations"
-											full-line="true"
+								<stack>
+									<panel>
+										<title>
+											<en>Module</en>
+											<de>Modul</de>
+										</title>
+										<form
+											input="selectedPart"
+											with-inset="true"
+											withEditMode="true"
+										>
+											<field attribute="name"/>
+											<field
+												attribute="annotations"
+												full-line="true"
+											/>
+										</form>
+									</panel>
+									<view-ref view="admin/model/part-i18n.view.xml">
+										<bind
+											channel="part"
+											to="selectedPart"
 										/>
-									</form>
-								</panel>
+									</view-ref>
+								</stack>
 							</case>
 							<case test="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLReference`)">
 								<stack>
@@ -893,6 +904,12 @@ if($module == null,
 											/>
 										</form>
 									</panel>
+									<view-ref view="admin/model/part-i18n.view.xml">
+										<bind
+											channel="part"
+											to="selectedPart"
+										/>
+									</view-ref>
 									<!--
 										Kind and opposite are fixed when the reference is created (making a
 										reference a composition later requires migrating its data), so they are
@@ -931,25 +948,33 @@ if($module == null,
 								</stack>
 							</case>
 							<case test="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLStructuredTypePart`)">
-								<panel>
-									<title>
-										<en>Attribute</en>
-										<de>Attribut</de>
-									</title>
-									<form
-										input="selectedPart"
-										with-inset="true"
-										withEditMode="true"
-									>
-										<field attribute="name"/>
-										<field attribute="mandatory"/>
-										<field attribute="multiple"/>
-										<field
-											attribute="annotations"
-											full-line="true"
+								<stack>
+									<panel>
+										<title>
+											<en>Attribute</en>
+											<de>Attribut</de>
+										</title>
+										<form
+											input="selectedPart"
+											with-inset="true"
+											withEditMode="true"
+										>
+											<field attribute="name"/>
+											<field attribute="mandatory"/>
+											<field attribute="multiple"/>
+											<field
+												attribute="annotations"
+												full-line="true"
+											/>
+										</form>
+									</panel>
+									<view-ref view="admin/model/part-i18n.view.xml">
+										<bind
+											channel="part"
+											to="selectedPart"
 										/>
-									</form>
-								</panel>
+									</view-ref>
+								</stack>
 							</case>
 							<case test="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLClass`)">
 								<stack>
@@ -972,6 +997,12 @@ if($module == null,
 											/>
 										</form>
 									</panel>
+									<view-ref view="admin/model/part-i18n.view.xml">
+										<bind
+											channel="part"
+											to="selectedPart"
+										/>
+									</view-ref>
 									<!--
 										The direct generalizations of the class. Adding and removing them goes
 										through the ModelEditAction, which refuses a final class and a cycle.
@@ -1080,23 +1111,31 @@ if($module == null,
 								</panel>
 							</case>
 							<default>
-								<panel>
-									<title>
-										<en>Details</en>
-										<de>Details</de>
-									</title>
-									<form
-										input="selectedPart"
-										with-inset="true"
-										withEditMode="true"
-									>
-										<field attribute="name"/>
-										<field
-											attribute="annotations"
-											full-line="true"
+								<stack>
+									<panel>
+										<title>
+											<en>Details</en>
+											<de>Details</de>
+										</title>
+										<form
+											input="selectedPart"
+											with-inset="true"
+											withEditMode="true"
+										>
+											<field attribute="name"/>
+											<field
+												attribute="annotations"
+												full-line="true"
+											/>
+										</form>
+									</panel>
+									<view-ref view="admin/model/part-i18n.view.xml">
+										<bind
+											channel="part"
+											to="selectedPart"
 										/>
-									</form>
-								</panel>
+									</view-ref>
+								</stack>
 							</default>
 						</switch>
 					</pane>

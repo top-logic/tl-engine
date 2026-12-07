@@ -200,13 +200,31 @@ test('der Haken der Option und der des Kästchens sind gleich gebaut: rechter un
 
 test('tl-split: Richtung aus dem Modifier, Griff space-xs mit Linie; unter dem Zeiger, beim Ziehen, mit Fokus kräftig', () => {
   assert.match(decl('split', '.tl-split--horizontal'), /flex-direction:\s*row/);
-  assert.match(decl('split', '.tl-split--vertical[data-tl-state~="all-collapsed"]'), /flex-direction:\s*row/);
+  // Alle eingeklappt, stehen die Flächen untereinander, gleich welcher Richtung: Teile einer Leiste oder Köpfe.
+  assert.match(decl('split', '.tl-split[data-tl-state~="all-collapsed"]'), /flex-direction:\s*column/);
   assert.match(decl('split', '.tl-split--horizontal > .tl-split__handle'), /width:\s*var\(--tl-space-xs\)/);
   assert.match(decl('split', '.tl-split--horizontal > .tl-split__handle'), /cursor:\s*col-resize/);
   assert.match(decl('split', '.tl-split__handle::after'), /background:\s*var\(--tl-border-separator\)/);
   const aktiv = ohneKommentar(readGenerated('split', 'split.css'));
   assert.match(aktiv, /\.tl-split__handle:focus-visible::after[\s\S]*?background:\s*var\(--tl-border-interactive\)/);
   assert.match(decl('split', '.tl-split__handle:focus-visible'), /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
+});
+
+// #30628: gestapelt hat ein füllender Inhalt keine eigene Höhe; seine Fläche nimmt die sichtbare Höhe des Splits.
+test('tl-split gestapelt: scrollende Spalte; Fläche so hoch wie ihr Inhalt, mit füllendem Inhalt so hoch wie der Split', () => {
+  const stacked = '.tl-split[data-tl-state~="stacked"]';
+  assert.match(decl('split', stacked), /flex-direction:\s*column/);
+  assert.match(decl('split', `${stacked}:not([data-tl-state~="flowing"])`), /overflow-y:\s*auto/);
+  assert.match(decl('split', `${stacked} > .tl-split__pane`), /flex:\s*0 0 auto/);
+  assert.match(decl('split', `${stacked} > .tl-split__pane:has(> .tl-fill)`), /flex:\s*0 0 100%/);
+});
+
+// #30650: ein Split in der Fläche eines gestapelten Splits steht in derselben Spalte: so hoch wie seine Flächen, ohne
+// eigenes Scrollen.
+test('tl-split im Fließbereich: so hoch wie seine Flächen, scrollt nicht selbst', () => {
+  const flowing = '.tl-split[data-tl-state~="flowing"]';
+  assert.match(decl('split', flowing), /height:\s*auto/);
+  assert.doesNotMatch(decl('split', flowing), /overflow/);
 });
 
 test('die kräftige Linie des Griffs steht im Kontrast-Gate auf Grund und Layer (Spec §9)', async () => {
@@ -265,7 +283,7 @@ test('Wizard: die Paare der Scheibe stehen im Kontrast-Gate', async () => {
     assert.ok(P.includes(p), p);
 });
 
-test('AdaptiveDetail: Behälter des Drawers, Leiste der Breadcrumb auf size-bar mit Linie', () => {
+test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () => {
   const r = decl('adaptive-detail', '.tl-adaptive-detail');
   assert.match(r, /position:\s*relative/);
   assert.match(r, /overflow:\s*clip/);

@@ -1,5 +1,5 @@
 ---
-description: Read before writing or translating the end-user help of a React application - the Markdown pages under WEB-INF/help/<lang>/ (index.md start page and chapters, front matter order and description, doc: links with sections, relative links, images and tables), attaching a page to a view with <view help>, which displayed view or dialog decides the page, the help button of the app bar (help-button.view.xml) and moving or removing it with an overlay of app.view.xml, the help button in the title bar of a dialog naming a page (the dialog-title-views of the ViewConfig, dialog-title-view view requires), the per-file fallback to the default language, overriding a page of a module, the build goal translate-help (DeepL, the translated-from marker, taking a page over by hand, its properties), the test TestHelpPages, and checking the help in the running application.
+description: Read before writing or translating the end-user help of a React application - the Markdown pages under WEB-INF/help/<lang>/ (index.md start page and chapters, front matter order and description, doc: links with sections, relative links, images and tables), attaching a page to a view with <view help>, which displayed view or dialog decides the page, the help button of the app bar (help-button.view.xml) and moving or removing it with an overlay of app.view.xml, the help button in the title bar of a dialog naming a page (the dialog-title-views of the ViewConfig, dialog-title-view view requires), the per-file fallback to the default language, overriding a page of a module, the build goal translate-help (DeepL, the translated-from marker, taking a page over by hand, its properties), the test TestHelpPages, the chapter admin of the administration views the engine ships, and checking the help in the running application.
 order: 82
 ---
 
@@ -134,6 +134,18 @@ application is the union of the `WEB-INF/help/` folders of the application and t
 uses, and a file of the application replaces the file of the same path of a module. To change a
 page a module ships, copy it to the same path in the application and edit it there; to add a page
 to a chapter of a module, put it into a folder of the same path.
+
+## The help of the administration
+
+The modules of the engine that contribute to the *Administration* (`admin/admin.view.xml`) ship the
+help of their views: the chapter `admin` with a page per view, in English and German. `tl-layout-view`
+holds the chapter with its sections `admin/access-control`, `admin/monitoring` and `admin/system`;
+a module adding a view puts its page into the same folders (e.g. `admin/monitoring/memory` of
+`tl-monitoring-view`), a module adding a section a page of its own (`admin/model`,
+`admin/workflows`, ...). The chapter has the `order` 900, so it follows the chapters of the
+application. The pages are part of the help of every application using these modules; to word a
+page differently, override it at the same path (see above). A view an application adds to the
+administration names a page of the application, placed into the same folders.
 
 ## Machine translation: the goal translate-help
 

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="value"/>
+	</channels>
+
+	<stack>
+		<focus-probe name="source"/>
+		<focus-probe
+			id="target"
+			name="target"
+		/>
+		<switch input="value">
+			<case
+				id="case-a"
+				test="$value == 'a'"
+			>
+				<focus-probe name="case-a-content"/>
+			</case>
+			<case
+				id="case-b"
+				test="$value == 'b'"
+			>
+				<focus-probe
+					id="in-case-b"
+					name="case-b-content"
+				/>
+			</case>
+		</switch>
+		<tab-bar active-tab="first-tab">
+			<tabs>
+				<tab id="first-tab">
+					<label>
+						<en>First</en>
+					</label>
+					<focus-probe name="first-tab-content"/>
+				</tab>
+				<tab id="second-tab">
+					<label>
+						<en>Second</en>
+					</label>
+					<focus-probe name="second-tab-content"/>
+				</tab>
+			</tabs>
+		</tab-bar>
+	</stack>
+</view>

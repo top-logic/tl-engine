@@ -31,6 +31,7 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
@@ -62,7 +63,7 @@ public class TestResearchPlumbing extends BasicTestCase {
 
 	private static final String FACT = "Geoffrey Hinton earned his PhD at the University of Edinburgh in 1978.";
 
-	private static final Judge SCRIPTED_JUDGE = new Judge("eval-scripted", "scripted");
+	private static final Judge SCRIPTED_JUDGE = new Judge(new ModelRef("scripted", "eval-scripted"));
 
 	/** What the scripted lead does wrong, if anything. */
 	private enum Slip {
@@ -107,7 +108,7 @@ public class TestResearchPlumbing extends BasicTestCase {
 		RunRecord row = runScenario();
 
 		assertEquals(row.verdicts().toString(), RunOutcome.PASS, row.outcome());
-		assertEquals("judge eval-scripted: 3/3 criteria met", verdict(row, "correct").detail());
+		assertEquals("judge scripted/eval-scripted: 3/3 criteria met", verdict(row, "correct").detail());
 		assertEquals("1 sources from 1 hosts, 0 unread links", verdict(row, "cites-a-read-page").detail());
 		assertEquals("The row counts the worker: one run, its search and its read.", 1, row.subagents().runs());
 		assertEquals(2, row.subagents().toolCalls());
@@ -200,9 +201,9 @@ public class TestResearchPlumbing extends BasicTestCase {
 		List<ContentPart> lead = new ArrayList<>();
 		switch (turn) {
 			case 0:
-				lead.add(call("loadSkill", "{\"skillId\": \"TL_deepResearch\"}"));
+				lead.add(call("loadSkill", "{\"skillId\": \"tl-deep-research\"}"));
 				if (_slip == Slip.READS_ITSELF) {
-					lead.add(call("loadSkill", "{\"skillId\": \"TL_webAccess\"}"));
+					lead.add(call("loadSkill", "{\"skillId\": \"tl-web-access\"}"));
 				}
 				return Reply.of(lead);
 			case 1:

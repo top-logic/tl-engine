@@ -223,18 +223,6 @@ public class TileElement implements TileDeclaration {
 	}
 
 	/**
-	 * Whether this tile is accessible to the current user.
-	 *
-	 * <p>
-	 * A tile whose access control the user can never satisfy is omitted from the dashboard, see
-	 * {@link AccessChecks#isOffered(UnitAccess)}.
-	 * </p>
-	 */
-	public boolean isAccessible() {
-		return AccessChecks.isOffered(_access);
-	}
-
-	/**
 	 * Whether this tile is currently withheld from the dashboard, by its visibility condition or
 	 * its access check, see
 	 * {@link AccessChecks#hiding(UnitAccess, com.top_logic.layout.view.channel.ChannelCondition, ViewContext)}.
@@ -309,7 +297,7 @@ public class TileElement implements TileDeclaration {
 		ViewContext contentContext = AccessChecks.contentContext(_access, context);
 		ReactControl inner =
 			AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-				ctx -> (ReactControl) _content.createControl(ctx));
+				ctx -> (ReactControl) ctx.createControl(_content));
 		if (_cssClass != null) {
 			// A tile displays itself through its content, so the class of the tile goes on the control
 			// of that content. It is written only when the tile declares one, so that the content
@@ -357,13 +345,10 @@ public class TileElement implements TileDeclaration {
 	}
 
 	/**
-	 * The one tile of this declaration, none for a user who may never access it.
+	 * The one tile of this declaration.
 	 */
 	@Override
 	public DashboardTiles createTiles(ViewContext context, DashboardTiles.Host host) {
-		if (!isAccessible()) {
-			return List::of;
-		}
 		ResKey name = getName();
 		DashboardTiles.Entry entry = new DashboardTiles.Entry(_id, _width, _rowSpan,
 			name == null ? null : Resources.getInstance().getString(name), getTitle(), _optional, hiding(context),

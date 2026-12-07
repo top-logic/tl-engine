@@ -23,7 +23,6 @@ import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.migration.data.QualifiedTypeName;
 import com.top_logic.model.migration.data.Type;
 import com.top_logic.model.migration.data.TypePart;
-import com.top_logic.util.TLContext;
 
 /**
  * {@link MigrationProcessor} creates a new {@link TLReference}.
@@ -73,27 +72,25 @@ public class CreateTLReferenceProcessor extends AbstractEndAspectProcessor<Creat
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			internalDoMigration(log, connection, tlModel);
-			return true;
+			return internalDoMigration(log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Creating part migration failed at " + getConfig().location(), ex);
 			return false;
 		}
 	}
 
-	private void internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
 		QualifiedPartName partName = getConfig().getName();
 
-		Type ownerType =
-			_util.getTLTypeOrNull(connection, TLContext.TRUNK_ID, partName.getModuleName(), partName.getTypeName());
+		Type ownerType = _util.getTLTypeOrWarn(log, connection, partName.getOwner(),
+			"Creating reference '" + _util.qualifiedName(partName) + "'");
 		if (ownerType == null) {
-			log.info("Type of part does not exist: " + partName.getName(), Log.WARN);
-			return;
+			return false;
 		}
 		TypePart part = _util.getTLTypePart(connection, ownerType, partName.getPartName());
 		if (part != null) {
 			log.info("Part already exists: " + partName.getName(), Log.WARN);
-			return;
+			return false;
 		}
 
 		QualifiedTypeName targetType = getConfig().getType();
@@ -113,6 +110,7 @@ public class CreateTLReferenceProcessor extends AbstractEndAspectProcessor<Creat
 				getConfig(), null);
 		}
 		log.info("Created reference " + _util.qualifiedName(partName));
+		return true;
 	}
 
 }

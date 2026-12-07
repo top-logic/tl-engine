@@ -60,7 +60,7 @@ import com.top_logic.ai.core.tools.web.WebToolsService;
 import com.top_logic.util.model.ModelService;
 
 /**
- * {@code aiResearch}: a research run of Albert's {@code TL_deepResearch} skill without a chat window
+ * {@code aiResearch}: a research run of Albert's {@code tl-deep-research} skill without a chat window
  * (#767), started the way a scheduled {@code ScriptTask} starts it - in a system context, naming the
  * owner - and run on a scripted model and the {@link FixtureWeb}.
  *
@@ -135,7 +135,7 @@ public class TestHeadlessResearch extends BasicTestCase {
 		assertEquals(run.getErrorMessage(), ExecutionStatus.COMPLETE.name(), run.getStatus().getName());
 		assertEquals(1, LEAD_PROMPTS.size());
 		assertTrue("The lead is told the skill and the effort: " + LEAD_PROMPTS,
-			LEAD_PROMPTS.get(0).contains("TL_deepResearch") && LEAD_PROMPTS.get(0).contains("Effort: quick"));
+			LEAD_PROMPTS.get(0).contains("tl-deep-research") && LEAD_PROMPTS.get(0).contains("Effort: quick"));
 		assertTrue("The lead is told that nobody can answer: " + LEAD_PROMPTS,
 			LEAD_PROMPTS.get(0).contains("nobody can answer"));
 
@@ -261,7 +261,7 @@ public class TestHeadlessResearch extends BasicTestCase {
 		switch (turn) {
 			case 0:
 				LEAD_PROMPTS.add(String.valueOf(request.messages().get(0)));
-				return Reply.of(call("loadSkill", "{\"skillId\": \"TL_deepResearch\"}"));
+				return Reply.of(call("loadSkill", "{\"skillId\": \"tl-deep-research\"}"));
 			case 1:
 				return Reply.of(new TextContent("Effort: quick. Plan: 1. Austria."),
 					call("spawn_subagent", "{\"agent\": \"" + WORKER + "\", \"task\": "

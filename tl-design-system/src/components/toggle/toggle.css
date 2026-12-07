@@ -18,6 +18,10 @@
 }
 .tl-toggle[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten trägt der Toggle eine unsichtbare Trefffläche von size-touch-target um seine Mitte
+   (WCAG 2.5.5, Ticket 30630); Maße und Layout bleiben. */
+/* @tl-touch-target: .tl-toggle */
+
 /* Zeigen und Drücken sind der durchscheinende Schleier als eigene Fläche (07.10.): der Toggle steht auf jedem
    Grund — Formulargruppe, gezeigte und ausgewählte Tabellen- und Baumzeile —, eine deckende Stufe
    (surface-interactive-hover) verschwände auf der gezeigten Zeile. Kein Hof: der Toggle ist ein Knopf und

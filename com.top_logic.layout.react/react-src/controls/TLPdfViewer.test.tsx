@@ -1,0 +1,126 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+
+// The PDF viewer shows the annotation tools of PDF.js only when it is editable.
+
+vi.mock('../bridge/sse-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../bridge/sse-client')>()),
+  connect: () => {},
+  subscribe: () => {},
+  unsubscribe: () => {},
+}));
+
+// The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
+import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
+import { register } from 'tl-react-bridge';
+import TLPdfViewer from './TLPdfViewer';
+
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+
+const CONTROL_ID = 'pdf';
+
+/** The event PDF.js dispatches on the embedding page when its viewer starts. */
+const WEBVIEWERLOADED = 'webviewerloaded';
+
+/** The PDF.js option that selects the annotation editor mode. */
+const ANNOTATION_EDITOR_MODE = 'annotationEditorMode';
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  register('TLPdfViewer', TLPdfViewer);
+});
+
+afterEach(() => {
+  act(() => unmount(CONTROL_ID));
+  findMountPoint(CONTROL_ID)?.remove();
+  vi.unstubAllGlobals();
+});
+
+afterAll(() => {
+  document.body.replaceChildren();
+});
+
+/** Mounts a viewer showing a document with the given state and answers its frame. */
+function mountViewer(state: Record<string, unknown>): HTMLIFrameElement {
+  vi.stubGlobal('fetch', vi.fn(async () =>
+    new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
+  const element = document.createElement('div');
+  element.setAttribute(MOUNT_ATTRIBUTE, CONTROL_ID);
+  document.body.appendChild(element);
+  act(() => mount(CONTROL_ID, 'TLPdfViewer', { hasPdf: true, dataRevision: 0, ...state }, 'w', '/ctx'));
+  return element.querySelector('iframe')!;
+}
+
+/**
+ * Gives the window the options store of a PDF.js viewer and announces the viewer's start from it,
+ * as PDF.js does. Answers the options set during the announcement.
+ */
+function announceViewer(source: Window): Map<string, unknown> {
+  const options = new Map<string, unknown>();
+  (source as unknown as Record<string, unknown>).PDFViewerApplicationOptions = {
+    set: (name: string, value: unknown) => options.set(name, value),
+  };
+  document.dispatchEvent(new CustomEvent(WEBVIEWERLOADED, {
+    bubbles: true,
+    cancelable: true,
+    detail: { source },
+  }));
+  return options;
+}
+
+/** A window of another frame on the page. */
+function foreignWindow(): Window {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  return frame.contentWindow!;
+}
+
+describe('a PDF viewer', () => {
+  it('disables the annotation editors of the viewer in its own frame by default', () => {
+    const frame = mountViewer({});
+
+    const options = announceViewer(frame.contentWindow!);
+
+    expect(options.get(ANNOTATION_EDITOR_MODE)).toBe(-1);
+  });
+
+  it('disables the annotation editors again when a replaced document reloads the viewer', () => {
+    const frame = mountViewer({});
+    announceViewer(frame.contentWindow!);
+
+    act(() => mount(CONTROL_ID, 'TLPdfViewer', { hasPdf: true, dataRevision: 1 }, 'w', '/ctx'));
+    const reloaded = findMountPoint(CONTROL_ID)!.querySelector('iframe')!;
+    const options = announceViewer(reloaded.contentWindow!);
+
+    expect(options.get(ANNOTATION_EDITOR_MODE)).toBe(-1);
+  });
+
+  it('keeps the annotation editors when it is editable', () => {
+    const frame = mountViewer({ editable: true });
+
+    const options = announceViewer(frame.contentWindow!);
+
+    expect(options.has(ANNOTATION_EDITOR_MODE)).toBe(false);
+  });
+
+  it('ignores the start of a viewer in another frame', () => {
+    mountViewer({});
+
+    const options = announceViewer(foreignWindow());
+
+    expect(options.has(ANNOTATION_EDITOR_MODE)).toBe(false);
+  });
+
+  it('stops listening when it is removed', () => {
+    const frame = mountViewer({});
+    const source = frame.contentWindow!;
+
+    act(() => unmount(CONTROL_ID));
+    const options = announceViewer(source);
+
+    expect(options.has(ANNOTATION_EDITOR_MODE)).toBe(false);
+  });
+});

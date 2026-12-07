@@ -424,6 +424,12 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return DROPDOWN_SELECT_STATE__TYPE;
 	}

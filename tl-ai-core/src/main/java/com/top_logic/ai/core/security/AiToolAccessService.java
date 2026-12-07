@@ -1028,6 +1028,26 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 *         registered active by default, so its absence is a deliberate deactivation.
 	 */
 	public static ToolAuthorization authorizationFor(Person principal, boolean background) {
+		return authorizationFor(principal, background, null);
+	}
+
+	/**
+	 * The tool-authorization decision for one agent run started by a client with a credential.
+	 *
+	 * @param principal
+	 *        The user the run acts as.
+	 * @param background
+	 *        Whether the run has no human to answer approval prompts.
+	 * @param credential
+	 *        The scope of the credential; for a background run the ceiling in place of the policy's
+	 *        background allowlist, see {@link ToolAuthorization}. <code>null</code> for a run without
+	 *        a credential, which {@link #authorizationFor(Person, boolean)} describes.
+	 * @return The authorization to carry on the run's security context, never <code>null</code>.
+	 * @throws IllegalStateException
+	 *         If this service is not running, see {@link #authorizationFor(Person, boolean)}.
+	 */
+	public static ToolAuthorization authorizationFor(Person principal, boolean background,
+			CredentialScope credential) {
 		if (!Module.INSTANCE.isActive()) {
 			throw new IllegalStateException("Agent tool access is checked for every run, but the "
 				+ AiToolAccessService.class.getSimpleName() + " is not running. Re-activate it; there"
@@ -1035,7 +1055,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		}
 		AiToolAccessService service = getInstance();
 		return new ToolAuthorization(service.getAccess(), principal, heldRoleNames(principal),
-			background, identities());
+			background, identities(), credential);
 	}
 
 	/**

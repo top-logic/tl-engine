@@ -42,7 +42,6 @@ import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.util.error.TopLogicException;
 
@@ -164,17 +163,17 @@ public class TestInactiveProvider extends TestCase {
 		start(noFailover(), keyed(PRIMARY));
 
 		try {
-			_service.buildProvider(PRIMARY);
+			_service.buildProvider(ModelRef.parse(PRIMARY));
 			fail("An inactive provider must not be handed out for use.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_PROVIDER_UNAVAILABLE__MODEL_PROVIDER_SECRET,
 				ex.getErrorKey().plain());
 		}
-		assertNotNull(_service.unavailableReason(PRIMARY, null));
+		assertNotNull(_service.unavailableReason(ModelRef.parse(PRIMARY)));
 
 		provideKey(PRIMARY);
-		assertNotNull(_service.buildProvider(PRIMARY));
-		assertNull(_service.unavailableReason(PRIMARY, null));
+		assertNotNull(_service.buildProvider(ModelRef.parse(PRIMARY)));
+		assertNull(_service.unavailableReason(ModelRef.parse(PRIMARY)));
 	}
 
 	/** A configured model whose provider is inactive hands the run to the next model of its chain. */
@@ -238,11 +237,11 @@ public class TestInactiveProvider extends TestCase {
 		assertContains(String.valueOf(none.arguments()[0]), key(SECOND));
 
 		provideKey(SECOND);
-		assertEquals(new ModelTarget(SECOND, SECOND), _service.defaultTarget());
+		assertEquals(new ModelRef(SECOND, SECOND), _service.defaultTarget());
 
 		provideKey(PRIMARY);
 		assertEquals("The configuration order decides, not the order in which keys were provided.",
-			new ModelTarget(PRIMARY, PRIMARY), _service.defaultTarget());
+			new ModelRef(PRIMARY, PRIMARY), _service.defaultTarget());
 	}
 
 	/** Without any provider there is nothing to name. */
@@ -267,7 +266,7 @@ public class TestInactiveProvider extends TestCase {
 		start(noFailover(), anthropic);
 
 		LLMProviderConfig config = _service.getProvider("anthropic");
-		LLMProvider provider = _service.routeProvider(PRIMARY, null);
+		LLMProvider provider = _service.routeProvider(ModelRef.parse(PRIMARY));
 		assertFalse(config.isAvailable());
 		assertFalse(provider.isAvailable());
 		assertEquals(ResKey.text(key("anthropic")), config.credentialsReference());
@@ -327,7 +326,7 @@ public class TestInactiveProvider extends TestCase {
 			1024, Map.of(), 200_000, 0, 30, null, msg -> true);
 		ToolCatalog catalog = new ToolCatalog();
 		catalog.freeze();
-		return new AgentLoop(config, _service.routeProvider(model, null), catalog);
+		return new AgentLoop(config, _service.routeProvider(ModelRef.parse(model)), catalog);
 	}
 
 	private static String key(String providerName) {
@@ -400,7 +399,7 @@ public class TestInactiveProvider extends TestCase {
 
 	private static FailoverConfig.Target fallback(String model) {
 		FailoverConfig.Target result = TypedConfiguration.newConfigItem(FailoverConfig.Target.class);
-		set(result, FailoverConfig.Target.MODEL, model);
+		set(result, FailoverConfig.Target.MODEL, ModelRef.parse(model));
 		return result;
 	}
 

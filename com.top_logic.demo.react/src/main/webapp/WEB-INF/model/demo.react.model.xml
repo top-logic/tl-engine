@@ -186,6 +186,14 @@
 							</input-control>
 						</annotations>
 					</property>
+					<!-- Edited in the code editor of its type, in the language of its annotation. -->
+					<property name="htmlCode"
+						type="tl.model.search:Code"
+					>
+						<annotations>
+							<code-editor-language value="ace/mode/html"/>
+						</annotations>
+					</property>
 					<property name="script"
 						type="tl.model.search:Expr"
 					/>
@@ -706,6 +714,61 @@
 							<visibility value="read-only"/>
 						</annotations>
 					</property>
+				</attributes>
+			</class>
+			<!--
+				Catalog of the <type-fields/> demo: items of different types shown by one form. A book
+				names no form view, so the form shows a field for each of its attributes, the inherited
+				ones included. An article names its own view with a grouped layout as its form.
+			-->
+			<class name="CatalogItem"
+				abstract="true"
+			>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="summary"
+						type="tl.core:Text"
+					>
+						<annotations>
+							<multi-line rows="3"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<class name="Book">
+				<generalizations>
+					<generalization type="CatalogItem"/>
+				</generalizations>
+				<annotations>
+					<instance-presentation icon="css:bi bi-book"/>
+				</annotations>
+				<attributes>
+					<property name="author"
+						type="tl.core:String"
+					/>
+					<property name="pages"
+						type="tl.core:Integer"
+					/>
+				</attributes>
+			</class>
+			<class name="Article">
+				<generalizations>
+					<generalization type="CatalogItem"/>
+				</generalizations>
+				<annotations>
+					<instance-presentation icon="css:bi bi-newspaper"/>
+					<form-view view="demo/type-fields/article.view.xml"/>
+				</annotations>
+				<attributes>
+					<property name="journal"
+						type="tl.core:String"
+					/>
+					<property name="published"
+						type="tl.core:Date"
+					/>
 				</attributes>
 			</class>
 		</module>

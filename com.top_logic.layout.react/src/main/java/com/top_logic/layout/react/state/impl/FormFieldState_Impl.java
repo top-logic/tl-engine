@@ -338,6 +338,12 @@ public class FormFieldState_Impl extends com.top_logic.layout.react.state.impl.C
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.FormFieldState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return FORM_FIELD_STATE__TYPE;
 	}

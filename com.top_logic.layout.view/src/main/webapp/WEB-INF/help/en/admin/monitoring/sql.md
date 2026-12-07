@@ -22,6 +22,10 @@ Nothing is captured until you ask for it. The toolbar offers:
 session: press *Start*, do the slow thing in another window, press *Stop*, sort by *Total time
 (ms)*.
 
+Capturing belongs to the application, not to your session: it goes on after you log out, and
+another administrator opening the tab finds it running, with *Refresh* and *Stop* at hand. So
+remember to press *Stop* - counting every statement is not free.
+
 ## The table
 
 Statements that differ only in their values are counted as one: numbers are replaced by

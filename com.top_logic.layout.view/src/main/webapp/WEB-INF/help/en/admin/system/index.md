@@ -14,7 +14,7 @@ service, log out users or discard data for good. Each of them asks before it doe
 |-----|-------------------|
 | [Services](doc:admin/system/services) | Start, stop and restart the services of the application and change their configuration. |
 | [Scheduler](doc:admin/system/scheduler) | Watch the scheduled tasks, run them now, switch them on or off, and read the results of their runs. |
-| [Secrets](doc:admin/system/secrets) | Check that every password and key the configuration refers to is available, set one, and encrypt values for the configuration. |
+| [Secrets](doc:admin/system/secrets) | Check that every password and key the configuration refers to is available, and set or remove one. |
 | [Configuration variables](doc:admin/system/config-variables) | See where each configuration variable gets its value from and store a value of your own. |
 | [Locks](doc:admin/system/locks) | See which objects are locked by whom, and release a lock left behind. |
 | [Maintenance mode](doc:admin/system/maintenance) | Take the application offline for regular users while you do maintenance work. |

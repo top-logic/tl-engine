@@ -1,7 +1,7 @@
 ---
 description: Der Reiter SQL - Statistiken der Datenbankanweisungen der Anwendung aufzeichnen, um langsame oder häufige zu finden.
 order: 60
-translated-from: f20efe3c276ac567908094810177a53bfd93692ddb3f8e3aeff62e4edc26f91c
+translated-from: 6242366e6c69e301cd722fecaeb21280b2912a26c8104cc7d7ed2652ea3e57f9
 ---
 
 # SQL
@@ -17,6 +17,8 @@ Aufgezeichnet wird erst, wenn Sie es verlangen. Die Werkzeugleiste bietet:
 - *Stoppen* – beendet die Aufzeichnung und zeigt die endgültigen Statistiken, die zum Studieren in der Tabelle bleiben.
 
 *Starten* wird angeboten, solange nichts aufgezeichnet wird, *Aktualisieren* und *Stoppen*, während die Aufzeichnung läuft. Ein typischer Ablauf: *Starten* drücken, in einem anderen Fenster das Langsame tun, *Stoppen* drücken, nach *Gesamtzeit (ms)* sortieren.
+
+Die Aufzeichnung gehört zur Anwendung, nicht zu Ihrer Sitzung: Sie läuft weiter, nachdem Sie sich abgemeldet haben, und ein anderer Administrator, der den Reiter öffnet, findet sie laufend vor, mit *Aktualisieren* und *Stoppen* zur Hand. Denken Sie also an *Stoppen* – jede Anweisung zu zählen ist nicht umsonst.
 
 ## Die Tabelle
 

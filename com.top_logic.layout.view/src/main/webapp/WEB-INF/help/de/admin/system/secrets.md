@@ -1,7 +1,7 @@
 ---
-description: Der Reiter Geheimnisse - auf welche Passwörter und Schlüssel die Konfiguration verweist und ob sie verfügbar sind, ein Geheimnis setzen und Werte für die Konfiguration verschlüsseln.
+description: Der Reiter Geheimnisse - auf welche Passwörter und Schlüssel die Konfiguration verweist und ob sie verfügbar sind, und ein Geheimnis setzen oder entfernen.
 order: 30
-translated-from: ac3ef6c716ed5e39b24f6dadb3586de96df787801f4b995f46c33dee8946d9e0
+translated-from: cd71b5bbfd6d9666a77e3414afbe793044af93de4d7cda2a7bd0064b469060aa
 ---
 
 # Geheimnisse
@@ -30,12 +30,3 @@ Fehlende Geheimnisse sind als Warnung markiert, unlesbare als Fehler. Ein Dienst
 *Geheimnis entfernen* löscht das Geheimnis des ausgewählten Verweises nach einer Rückfrage aus dieser Ablage.
 
 Beide Befehle funktionieren nur für ein über seinen Namen angegebenes Geheimnis, wenn die Installation eine beschreibbare Geheimnisablage hat und nichts anderes diesen Namen vorher liefert. Sonst sind die Befehle gesperrt, und ihr Tooltip sagt, warum.
-
-## Werte ver- und entschlüsseln
-
-Manche Konfigurationseinstellungen nehmen einen Wert statt im Klartext auch verschlüsselt an. *Wert verschlüsseln* öffnet einen Dialog: Geben Sie den *Klartext* ein, wählen Sie das *Format* und drücken Sie *Verschlüsseln*; kopieren Sie das Ergebnis aus *Verschlüsselter Wert* in die Konfiguration. Der Dialog bleibt für weitere Werte offen.
-
-- *Konfigurationsverschlüsselung* nimmt jede verschlüsselte Konfigurationseinstellung an. Sie liefert jedes Mal einen anderen Text, die alle zum selben Wert entschlüsseln – erschrecken Sie also nicht, wenn dasselbe Passwort zweimal verschlüsselt zwei verschiedene Antworten gibt.
-- *RSA-Kodierung (CryptSupport)* nehmen nur einige besondere Einstellungen an, die der Dialog nennt.
-
-*Wert entschlüsseln* macht das Umgekehrte: Geben Sie den Wert unter *Verschlüsselter Wert* ein, wählen Sie das Format, in dem er geschrieben wurde, und drücken Sie *Entschlüsseln*, um den *Klartext* zu sehen. Ein Wert, der nicht im gewählten Format verschlüsselt ist, wird als Fehler gemeldet.

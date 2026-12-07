@@ -1,7 +1,7 @@
 ---
 description: Der Bereich System der Administration - Dienste, zeitgesteuerte Aufgaben, Geheimnisse, Konfigurationsvariablen, Sperren, Wartungsmodus und die Datenbank.
 order: 30
-translated-from: 476050229450e06d02cbc17a5845bd60ecb368c42b19548b56bdc51a5c4b19cb
+translated-from: 468446ee3ec5b8bec4b88fd8e703eca36948006e9ec538788a0f5e4b0da5edce
 ---
 
 # System
@@ -12,7 +12,7 @@ Der Bereich *System* enthält die Hebel der laufenden Installation: die Dienste,
 |-----|-------------------|
 | [Dienste](doc:admin/system/services) | Die Dienste der Anwendung starten, anhalten und neu starten und ihre Konfiguration ändern. |
 | [Steuerprogramm](doc:admin/system/scheduler) | Die zeitgesteuerten Aufgaben beobachten, sofort ausführen, ein- oder ausschalten und die Ergebnisse ihrer Läufe lesen. |
-| [Geheimnisse](doc:admin/system/secrets) | Prüfen, ob jedes Passwort und jeder Schlüssel, auf den die Konfiguration verweist, verfügbar ist, einen setzen und Werte für die Konfiguration verschlüsseln. |
+| [Geheimnisse](doc:admin/system/secrets) | Prüfen, ob jedes Passwort und jeder Schlüssel, auf den die Konfiguration verweist, verfügbar ist, und eines setzen oder entfernen. |
 | [Konfigurationsvariablen](doc:admin/system/config-variables) | Sehen, woher jede Konfigurationsvariable ihren Wert bezieht, und einen eigenen Wert speichern. |
 | [Sperren](doc:admin/system/locks) | Sehen, welche Objekte von wem gesperrt sind, und eine liegen gebliebene Sperre freigeben. |
 | [Wartungsmodus](doc:admin/system/maintenance) | Die Anwendung für normale Benutzer vom Netz nehmen, während Sie Wartungsarbeiten erledigen. |

@@ -1,5 +1,5 @@
 ---
-description: The tab Secrets - which passwords and keys the configuration refers to and whether they are available, setting a secret, and encrypting values for the configuration.
+description: The tab Secrets - which passwords and keys the configuration refers to and whether they are available, and setting or removing a secret.
 order: 30
 ---
 
@@ -40,18 +40,3 @@ one.
 Both commands work only for a secret given by its name, where the installation has a writable
 secret storage and nothing else provides that name first. Otherwise the commands are disabled, and
 their tooltip says why.
-
-## Encrypting and decrypting values
-
-Some configuration settings accept a value in encrypted form instead of plain text.
-*Encrypt value* opens a dialog: enter the *Plain value*, choose the *Format* and press *Encrypt*;
-copy the *Encrypted value* into the configuration. The dialog stays open for further values.
-
-- *Configuration encryption* is accepted by every encrypted configuration setting. It gives a
-  different text each time, all of which decrypt to the same value - so don't be alarmed when
-  encrypting the same password twice gives two answers.
-- *RSA encoding* is accepted only by a few special settings, which the dialog names.
-
-*Decrypt value* does the reverse: enter the *Encrypted value*, choose the format it was written in
-and press *Decrypt* to see the *Plain value*. A value not encrypted in the chosen format is
-reported as error.

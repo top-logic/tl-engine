@@ -44,6 +44,14 @@ const AUSNAHMEN = {
     'tlCodeEditor.css liegt noch im Modul codeedit, nicht im Paket (U18)',
 };
 
+// Was ein Fund verlangt — die Meldung soll ohne Rückfrage weiterhelfen.
+const HILFE = {
+  hex: 'Farbe über eine Rolle lesen (var(--tl-…), Klasse des Pakets). Ist die Farbe ein Datum (Farbfeld), Datei mit Grund in AUSNAHMEN eintragen.',
+  style: 'Farbe über eine Klasse oder data-tl-role setzen, nicht über style. Ist die Farbe ein Datum, Datei mit Grund in AUSNAHMEN eintragen.',
+  class: 'Klassen tragen das Präfix tl- und stehen im Paket tl-design-system (src/components). Alte Namen (tlFoo) umbenennen.',
+  svg: 'Größe eines SVG über eine Klasse des Pakets setzen (z. B. tl-icon), nicht über width/height.',
+};
+
 const RULES = {
   // Ein Farbliteral #rgb … #rrggbbaa, nicht `&#…` und nicht Teil eines Namens.
   hex: (t) => [...t.matchAll(/(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g)],
@@ -79,7 +87,7 @@ for (const [rule, find] of Object.entries(RULES)) {
         for (const m of found) hits.push(`${rel}:${lineOf(text, m.index)} ${m[0].trim()}`);
       }
     }
-    assert.deepEqual(hits, []);
+    assert.deepEqual(hits, [], HILFE[rule]);
     const stale = Object.keys(AUSNAHMEN).filter((k) => k.endsWith(`:${rule}`) && !used.has(k));
     assert.deepEqual(stale, [], 'Ausnahme ohne Fund: streichen');
   });

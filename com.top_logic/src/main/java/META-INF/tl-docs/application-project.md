@@ -444,7 +444,7 @@ the WAR. `tl-parent-app` has a profile for each of them:
 
 | Profile | Enables | Settings from the environment |
 |---|---|---|
-| `with-ldap` | `ldapConf.xml`: login with and user synchronization from an LDAP directory | `ldap_url`, `ldap_principal`, `ldap_credential`, `ldap_base_dn`, `ldap_filter`, `ldap_group_1` ... `ldap_group_3`, `ldap_mapping_*` |
+| `with-ldap` | `ldapConf.xml`: login with and user synchronization from an LDAP directory | required (the start fails without them): `ldap_url`, `ldap_principal`, `ldap_base_dn`; further: `ldap_credential`, `ldap_filter`, `ldap_group_1` ... `ldap_group_3`, `ldap_mapping_*` |
 | `with-openid-keycloak` | `pac4j-keycloak.xml` | `tl_pac_keycloak_base_uri`, `tl_pac_keycloak_realm` |
 | `with-openid-azure` | `pac4j-azure.xml` | `tl_pac_azure_tenant` |
 | `with-openid-google` | `pac4j-google.xml` | - |

@@ -56,6 +56,7 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
@@ -822,7 +823,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 					if (current instanceof TLSubSessionContext tlCurrent) {
 						tlCurrent.setPerson(user);
 					} else {
-						current.setCurrentLocale(user.getLocale());
+						current.setCurrentLocale(sessionContext.getLocale(user));
 					}
 				}
 				interaction.installSessionContext(sessionContext);
@@ -897,7 +898,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		
 		setSecureSessionCookie(request, response, session);
 
-		TLSessionContext sessionContext = installSession(aUser, session);
+		TLSessionContext sessionContext = installSession(aUser, session, request);
         
         this.putSession (session, aUser, request, sessionContext);            
 
@@ -937,10 +938,21 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		response.setHeader("SET-COOKIE", cookieBuffer.toString());
 	}
 
-	private TLSessionContext installSession(Person aUser, HttpSession session) {
+	/**
+	 * Installs a new {@link TLSessionContext} for the given user in the given session and in the
+	 * current interaction.
+	 *
+	 * <p>
+	 * The language of the given request is negotiated once and kept as
+	 * {@link TLSessionContext#getRequestLocale() request language} of the session, the language of
+	 * every user without an own account language in this session.
+	 * </p>
+	 */
+	private TLSessionContext installSession(Person aUser, HttpSession session, HttpServletRequest request) {
 		DefaultSessionContext context = (DefaultSessionContext) _threadContextManager.newSessionContext(session);
 		Person person = aUser;
 		context.setOriginalUser(person);
+		context.setRequestLocale(HTMLUtil.getLocale(request));
 		session.setAttribute(CONTEXT_NAME, context);
 		// install new context in current subsession and interaction.
 		InteractionContext interaction = ThreadContextManager.getInteraction();
@@ -949,7 +961,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 			if (subsession != null) {
 				subsession.setSessionContext(context);
 
-				subsession.setCurrentLocale(aUser.getLocale());
+				subsession.setCurrentLocale(context.getLocale(aUser));
 			}
 			interaction.installSessionContext(context);
 		}

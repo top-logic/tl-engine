@@ -201,8 +201,6 @@ public abstract class PropertyDescriptorImpl
 
 	private AlgorithmSpec _algorithmSpec;
 
-	private boolean _encrypted;
-
 	private List<?> _allowedValues;
 
 	private boolean _localExplicitDefault;
@@ -254,7 +252,6 @@ public abstract class PropertyDescriptorImpl
 		Object inheritedSubConfigurations = null;
 		Object inheritedElementDescriptor = null;
 		PropertyDescriptorImpl firstSuperProperty = firstSuperProperty();
-		boolean inheritedEncryption = firstSuperProperty.isEncrypted();
 		
 		for (int n = 0, cnt = getSuperProperties().length; n < cnt; n++) {
 			PropertyDescriptorImpl inheritedProperty = getSuperProperties()[n];
@@ -280,19 +277,6 @@ public abstract class PropertyDescriptorImpl
 							+ firstSuperProperty.getDescriptor().getConfigurationInterface() + "' and '"
 							+ inheritedProperty.getDescriptor().getConfigurationInterface() + "': '"
 							+ firstSuperProperty.isOrdered() + "' vs. '" + inheritedProperty.isOrdered() + "'.");
-				}
-				if (inheritedEncryption != inheritedProperty.isEncrypted()) {
-					StringBuilder encryptionMismatch = new StringBuilder();
-					encryptionMismatch.append("Encryption attribute mismatch of inherited property '");
-					encryptionMismatch.append(firstSuperProperty);
-					encryptionMismatch.append("' and '");
-					encryptionMismatch.append(inheritedProperty);
-					encryptionMismatch.append("': ");
-					encryptionMismatch.append(firstSuperProperty.isEncrypted() ? "encypted" : "non-encrypted");
-					encryptionMismatch.append(" vs. ");
-					encryptionMismatch.append(inheritedProperty.isEncrypted() ? "encrypted" : "non-encrypted");
-					encryptionMismatch.append(".");
-					error(protocol, encryptionMismatch.toString());
 				}
 			}
 			
@@ -419,7 +403,6 @@ public abstract class PropertyDescriptorImpl
 		if (inheritedElementDescriptor != MISMATCH) {
 			_elementDescriptor = (ConfigurationDescriptorImpl) inheritedElementDescriptor;
 		}
-		setEncryped(inheritedEncryption);
 	}
 
 	protected Class<?> initInheritedElementType(PropertyDescriptorImpl inheritedProperty) {
@@ -1053,13 +1036,6 @@ public abstract class PropertyDescriptorImpl
 		}
 
 		initKind(protocol);
-		if (isEncrypted()) {
-			if (getValueProvider() != null) {
-				setValueProvider(EncodingConfigurationValueProvider.ensureEncodedConfigurationValue(getValueProvider()));
-			} else {
-				error(protocol, "Encryption can only be used for properties with a value provider.");
-			}
-		}
 		initScriptImplementation();
 		_nullable = new NullableAspect(this, protocol);
 		initAllowedValues(protocol);
@@ -2523,15 +2499,6 @@ public abstract class PropertyDescriptorImpl
 	@Override
 	public ConfigurationAccess getConfigurationAccess() {
 		return isInstanceValued() ? InstanceAccess.INSTANCE : DirectConfigurationAccess.INSTANCE;
-	}
-
-	void setEncryped(boolean encryped) {
-		_encrypted = encryped;
-	}
-
-	@Override
-	public boolean isEncrypted() {
-		return _encrypted || getValueProvider() instanceof EncodingConfigurationValueProvider;
 	}
 
 	/**

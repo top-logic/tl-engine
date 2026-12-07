@@ -31,7 +31,6 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Derived;
-import com.top_logic.basic.config.annotation.Encrypted;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Ref;
@@ -47,7 +46,6 @@ import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.control.PasswordInputControlProvider;
 import com.top_logic.layout.form.control.ValueDisplayControl;
 import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.layout.form.model.StringField;
@@ -234,15 +232,6 @@ public class TestEditorFactoryControls extends TestCase {
 
 		@First("annotated")
 		String getAnnotatedText();
-	}
-
-	public interface EncryptedProperties extends ConfigurationItem {
-		@Encrypted
-		@First("secret")
-		String getAnnotatedSecret();
-
-		@Encrypted
-		Integer getNumberSecret();
 	}
 
 	public interface SelectProperties extends ConfigurationItem {
@@ -519,21 +508,6 @@ public class TestEditorFactoryControls extends TestCase {
 		assertOrigin("The type control applies to a field created by an annotated property editor.",
 			"comparable", group, "text-with-editor");
 		assertOrigin("first:annotated", group, "annotated-text");
-	}
-
-	public void testEncryptedBeforeConfiguredControls() throws ConfigurationException {
-		Config config = TypedConfiguration.newConfigItem(Config.class);
-		Map<Class<?>, TypeControlMapping> typeControls = new HashMap<>();
-		typeControls.put(Number.class, typeControl(Number.class, NumberControl.class));
-		TypedConfigUtil.setProperty(config, Config.TYPE_CONTROLS, typeControls);
-		addAnnotationControl(config, First.class, FirstProvider.class);
-
-		FormGroup group = build(config, EncryptedProperties.class);
-
-		assertSame("An encrypted property with a mapped annotation gets the password input.",
-			PasswordInputControlProvider.INSTANCE, group.getField("annotated-secret").getControlProvider());
-		assertSame("An encrypted property of a mapped value type gets the password input.",
-			PasswordInputControlProvider.INSTANCE, group.getField("number-secret").getControlProvider());
 	}
 
 	/**

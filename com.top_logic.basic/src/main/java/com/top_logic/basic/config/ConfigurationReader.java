@@ -35,6 +35,7 @@ import com.top_logic.basic.config.DefaultConfigConstructorScheme.Factory;
 import com.top_logic.basic.config.annotation.GlobalKey;
 import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.FileBasedBinaryContent;
@@ -513,8 +514,9 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 											StringBuilder error = new StringBuilder();
 											error.append(
 												"Property '" + owningProperty.getPropertyName()
-													+ "' has no format and must therefore not be configured with a plain value '"
-													+ buffer.toString() + "' ");
+													+ "' has no format and must therefore not be configured with a plain value");
+											appendValue(error, owningProperty, buffer);
+											error.append(" ");
 											appendAtLocation(error, reader);
 											error.append(".");
 											context.error(error.toString());
@@ -524,11 +526,9 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 												return (ConfigurationItem) value;
 											} catch (ConfigurationException ex) {
 												StringBuilder error = new StringBuilder();
-												error.append(
-													"For property '" + owningProperty.getPropertyName() + "' value '"
-														+ buffer.toString() + "' with invalid format ("
-														+ ex.getMessage()
-														+ ") was used ");
+												error.append("For property '" + owningProperty.getPropertyName() + "' value");
+												appendValue(error, owningProperty, buffer);
+												error.append(" with invalid format (" + ex.getMessage() + ") was used ");
 												appendAtLocation(error, reader);
 												error.append(".");
 												context.error(error.toString(), ex);
@@ -1315,17 +1315,30 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 				Throwable ex) {
 			StringBuilder invalidConfigError = new StringBuilder();
 			invalidConfigError.append("Invalid value");
-			// The value of an encrypted property is a secret.
-			if (!property.isEncrypted()) {
-				invalidConfigError.append(" '");
-				invalidConfigError.append(value);
-				invalidConfigError.append("'");
-			}
+			appendValue(invalidConfigError, property, value);
 			appendForProperty(invalidConfigError, property);
 			appendAtLocation(invalidConfigError, reader);
 			appendException(invalidConfigError, ex);
 			invalidConfigError.append(".");
 			return invalidConfigError.toString();
+		}
+
+		/**
+		 * Appends the given configured value of the given property in quotes, unless the property
+		 * holds a secret.
+		 */
+		private void appendValue(StringBuilder out, PropertyDescriptor property, CharSequence value) {
+			// The value of a secret property is the secret.
+			if (isSecret(property)) {
+				return;
+			}
+			out.append(" '");
+			out.append(value);
+			out.append("'");
+		}
+
+		private boolean isSecret(PropertyDescriptor property) {
+			return SecretSourceFormat.isSecretSource(property);
 		}
 
 		private ConfigurationDescriptor readElementDescriptor(PropertyDescriptor property, XMLStreamReader reader)

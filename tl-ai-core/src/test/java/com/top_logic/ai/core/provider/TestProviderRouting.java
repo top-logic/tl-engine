@@ -12,6 +12,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -413,7 +414,7 @@ public class TestProviderRouting extends TestCase {
 		result.setName(name);
 		set(result, LLMProviderConfig.Config.BASE_URL, baseUrl);
 		set(result, LLMProviderConfig.Config.MODELS, List.of(models));
-		set(result, AnthropicProviderConfig.Config.API_KEY, FixedCredentials.secret("test"));
+		set(result, AnthropicProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
 		return result;
 	}
 

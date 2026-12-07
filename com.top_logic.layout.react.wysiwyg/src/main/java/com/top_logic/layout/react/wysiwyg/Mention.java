@@ -62,9 +62,11 @@ public final class Mention {
 		 *
 		 * <p>
 		 * A TL-Script function has the signature {@code self -> query -> objects}, see
-		 * {@link MentionOptions#getOptions(TLObject, String)}. The function decides which objects
-		 * match the query.
+		 * {@link MentionOptions}. The function decides which objects match the query.
 		 * </p>
+		 *
+		 * @implNote The function is called through
+		 *           {@link MentionOptions#getOptions(TLObject, String)}.
 		 */
 		@Name(OPTIONS)
 		@Mandatory

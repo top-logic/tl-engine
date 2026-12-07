@@ -207,13 +207,13 @@ public final class SecretReferences {
 	}
 
 	/**
-	 * The explicitly set, non-encrypted plain properties of the given configuration, e.g. the
+	 * The explicitly set plain properties of the given configuration, e.g. the
 	 * prefix of a store or its directory.
 	 */
 	private static String plainDetails(ConfigurationItem config) {
 		StringBuilder result = new StringBuilder();
 		for (PropertyDescriptor property : config.descriptor().getProperties()) {
-			if (property.kind() != PropertyKind.PLAIN || property.isEncrypted()
+			if (property.kind() != PropertyKind.PLAIN
 				|| PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME.equals(property.getPropertyName())
 				|| !config.valueSet(property)) {
 				continue;

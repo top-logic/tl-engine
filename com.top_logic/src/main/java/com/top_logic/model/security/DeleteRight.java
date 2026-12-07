@@ -20,14 +20,14 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * The checks of the {@link SimpleBoundCommandGroup#DELETE Delete} right: on a deleted object, and on
- * a part that a user interface deletes because the user removed it from a composition.
+ * a part that the view layer deletes because the user removed it from a composition.
  *
  * <p>
  * To take a part out of a composition does not delete the part: it stays without container and can
- * be added to another one. This needs only the right to write the composition. But a user
- * interface deletes the part that the user removes from a composition, and this delete needs the
- * right to delete the part, as each delete does. Both user interfaces use these checks, so that the
- * delete is refused with the same message as <code>delete()</code>. Whether a single object may be
+ * be added to another one. This needs only the right to write the composition. But the view layer
+ * deletes the part that the user removes from a composition, and this delete needs the right to
+ * delete the part, as each delete does. The view layer uses these checks, so that the delete is
+ * refused with the same message as <code>delete()</code>. Whether a single object may be
  * deleted is decided by
  * {@link ModelAccessRights#isAllowed(TLObject, com.top_logic.tool.boundsec.BoundCommandGroup)}.
  * </p>
@@ -66,7 +66,7 @@ public final class DeleteRight {
 	 * given composition.
 	 *
 	 * <p>
-	 * A user interface calls this before it stores the new value, when the store deletes each part
+	 * The view layer calls this before it stores the new value, when the store deletes each part
 	 * the new value takes out. A reference that is no composition takes out no part.
 	 * </p>
 	 *
@@ -85,8 +85,10 @@ public final class DeleteRight {
 	 *        An object stands for itself, it is compared by identity with the parts the container
 	 *        holds now.
 	 * @throws TopLogicException
-	 *         With the {@link #removeRefusal(TLObject) refusal} of the first part that the new value
-	 *         takes out and that the user may not delete.
+	 *         For the first part that the new value takes out and that the user may not delete: with
+	 *         {@link I18NConstants#DELETE_PERMISSION_DENIED__OBJECT} naming the part, or with
+	 *         {@link I18NConstants#REMOVE_PERMISSION_DENIED__OBJECT_ATTRIBUTE} naming the container
+	 *         and the attribute, when the user may not discover the part either.
 	 */
 	@FrameworkInternal
 	public static void checkRemovedParts(TLObject container, TLStructuredTypePart attribute, Object newValue) {
@@ -96,40 +98,17 @@ public final class DeleteRight {
 		Set<Object> kept = Collections.newSetFromMap(new IdentityHashMap<>());
 		kept.addAll(DiscoverRight.asCollection(newValue));
 		for (Object part : DiscoverRight.asCollection(container.tValue(attribute))) {
-			if (part instanceof TLObject removed && !kept.contains(removed)) {
-				ResKey refusal = removeRefusal(container, attribute, removed);
-				if (refusal != null) {
-					throw new TopLogicException(refusal);
-				}
+			if (part instanceof TLObject removed && !kept.contains(removed) && !mayDelete(removed)) {
+				throw new TopLogicException(removeRefusal(container, attribute, removed));
 			}
 		}
 	}
 
 	/**
-	 * Why the current user may not remove the given part from the composition that holds it in a
-	 * user interface, which deletes the removed part.
-	 *
-	 * <p>
-	 * A user interface uses it to disable the remove of a part: the reason is the message the save
-	 * of the remove would be refused with.
-	 * </p>
-	 *
-	 * @param part
-	 *        A part of a composition.
-	 * @return {@code null}, when the user may delete the part. Otherwise
-	 *         {@link I18NConstants#DELETE_PERMISSION_DENIED__OBJECT} naming the part, or
-	 *         {@link I18NConstants#REMOVE_PERMISSION_DENIED__OBJECT_ATTRIBUTE} naming its container
-	 *         and composition, when the user may not discover the part either.
+	 * The refusal of the delete of the given part, which names the part only when the current user
+	 * may discover it.
 	 */
-	@FrameworkInternal
-	public static ResKey removeRefusal(TLObject part) {
-		return removeRefusal(part.tContainer(), part.tContainerReference(), part);
-	}
-
 	private static ResKey removeRefusal(TLObject container, TLStructuredTypePart attribute, TLObject part) {
-		if (mayDelete(part)) {
-			return null;
-		}
 		if (ModelAccessRights.getInstance().isDiscoverAllowed(part)) {
 			return I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(part);
 		}

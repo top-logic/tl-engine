@@ -124,10 +124,8 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.ui.TLRowObject;
 import com.top_logic.model.form.implementation.FormEditorContext;
 import com.top_logic.model.form.implementation.FormMode;
-import com.top_logic.model.security.DeleteRight;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link FieldProvider} for composition reference attributes.
@@ -155,38 +153,10 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 	 */
 	static final Property<Set<TLObject>> DELETED = TypedAnnotatable.propertySet("deleted");
 
-	/**
-	 * The {@link StoreAlgorithm} of a composition field: it stores the value and deletes each part
-	 * the field took out of the composition.
-	 */
-	@FrameworkInternal
-	public static final StoreAlgorithm DELETE_AND_STORE = new AttributeUpdate.DefaultStorageAlgorithm() {
-		/**
-		 * Checks the right to delete each part the store deletes: each row removed from the value,
-		 * which the field marks as deleted, and each part the detail dialog of a row dropped.
-		 */
-		@Override
-		public void checkStore(AttributeUpdate update) {
-			TLObject object = update.getObject();
-			if (object == null || !update.isChanged()) {
-				// An object that is not yet created holds no part.
-				return;
-			}
-			DeleteRight.checkRemovedParts(object, update.getAttribute(), editedObjects(update.getCorrectValues()));
-			Set<TLObject> deleted = deleted(update);
-			for (TLObject part : deleted) {
-				if (part.tValid() && !isPartOfAny(part, deleted)) {
-					ResKey refusal = DeleteRight.removeRefusal(part);
-					if (refusal != null) {
-						throw new TopLogicException(refusal);
-					}
-				}
-			}
-		}
-
+	private static final StoreAlgorithm DELETE_AND_STORE = new AttributeUpdate.DefaultStorageAlgorithm() {
 		@Override
 		public Modification store(AttributeUpdate update) {
-			Set<TLObject> deleted = deleted(update);
+			Set<TLObject> deleted = ((Composite) update.getField()).getProxy().get(DELETED);
 			super.store(update);
 
 			// Note: Deletion must be delayed until all other updates have been processed.
@@ -195,41 +165,6 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 			return () -> KBUtils.deleteAll(deleted);
 		}
 	};
-
-	/**
-	 * The parts that the field of the given update marked as deleted: the removed rows and the
-	 * parts the detail dialog of a row dropped. An update without its field marked nothing.
-	 */
-	private static Set<TLObject> deleted(AttributeUpdate update) {
-		return update.getField() instanceof Composite field ? field.getProxy().get(DELETED) : Set.of();
-	}
-
-	/**
-	 * The given value of a composition field with each row replaced by the part it edits.
-	 */
-	private static Object editedObjects(Object value) {
-		if (value instanceof Collection<?> rows) {
-			List<Object> result = new ArrayList<>(rows.size());
-			for (Object row : rows) {
-				result.add(editedObjects(row));
-			}
-			return result;
-		}
-		return value instanceof TLFormObject row ? row.getEditedObject() : value;
-	}
-
-	/**
-	 * Whether the given part is a part of one of the given objects: it is deleted with that object,
-	 * and a delete checks only the deleted object.
-	 */
-	private static boolean isPartOfAny(TLObject part, Set<TLObject> objects) {
-		for (TLObject container = part.tContainer(); container != null; container = container.tContainer()) {
-			if (objects.contains(container)) {
-				return true;
-			}
-		}
-		return false;
-	}
 
 	@Override
 	public FormMember createFormField(EditContext update, String fieldName) {

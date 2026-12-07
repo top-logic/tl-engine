@@ -21,16 +21,11 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.element.meta.AttributeUpdate;
-import com.top_logic.element.meta.form.AttributeFormContext;
-import com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -48,20 +43,18 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.parser.ParseException;
-import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Tests that a user interface checks the Delete right on each part it deletes because the user
+ * Tests that the view layer checks the Delete right on each part it deletes because the user
  * removed it from a composition, as the TL-Script <code>delete()</code> does, and that TL-Script
  * takes a part out of a composition without a delete and without that check.
  *
  * <p>
  * The deleting paths: the save of a composition table, of a row-editing table and of a row-editing
- * tree table that delete removed rows, the save of a form with a changed composition, and the save
- * of a form of the classic layout UI. The tables and the classic composition field do not offer the
- * remove of a row the user may not delete.
+ * tree table that delete removed rows, and the save of a form with a changed composition. The
+ * tables do not offer the remove of a row the user may not delete.
  * </p>
  *
  * <p>
@@ -271,79 +264,6 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 			.createControl(_context);
 		assertTrue(form.enterEditMode());
 		return table;
-	}
-
-	/**
-	 * The save of a form of the classic layout UI whose composition lost a part the user may not
-	 * delete is refused before anything is stored.
-	 */
-	public void testClassicFormRefused() {
-		becomeUser(_responsible);
-		AttributeFormContext form = new AttributeFormContext(ResPrefix.NONE);
-		AttributeUpdate reports = form.editObject(_project).newEditUpdateDefault(part(PROJECT, REPORTS), false);
-		reports.setStoreAlgorithm(CompositionFieldProvider.DELETE_AND_STORE);
-		reports.updateValue(List.of());
-
-		assertRemoveRefused(_report, reports::checkUpdate);
-		assertRemoveRefused(_report, () -> {
-			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-				form.getAttributeUpdateContainer().store();
-				tx.commit();
-			}
-		});
-		assertEquals(List.of(_report), _project.tValueByName(REPORTS));
-	}
-
-	/**
-	 * The classic layout UI edits the rows of a composition in form objects, which stand for the
-	 * parts they edit: a kept row takes out no part, only the removed one is refused. A part the
-	 * user may delete is taken out.
-	 */
-	public void testClassicFormRowsAndDeleteRight() {
-		TLObject other;
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			other = newNamed(REPORT, "other report");
-			_project.tUpdateByName(REPORTS, List.of(_report, other));
-			tx.commit();
-		}
-		becomeUser(_responsible);
-		AttributeFormContext form = new AttributeFormContext(ResPrefix.NONE);
-		AttributeUpdate reports = form.editObject(_project).newEditUpdateDefault(part(PROJECT, REPORTS), false);
-		reports.setStoreAlgorithm(CompositionFieldProvider.DELETE_AND_STORE);
-		reports.updateValue(List.of(form.editObject(_report)));
-
-		TopLogicException refusal = refusal(other, reports::checkUpdate);
-		assertEquals(DELETE_PERMISSION_DENIED__OBJECT.getKey(), refusal.getErrorKey().getKey());
-		assertEquals("The kept row is no removed part.", List.of(other), List.of(refusal.getErrorKey().arguments()));
-
-		AttributeUpdate tasks = form.editObject(_project).newEditUpdateDefault(part(PROJECT, TASKS), false);
-		tasks.setStoreAlgorithm(CompositionFieldProvider.DELETE_AND_STORE);
-		tasks.updateValue(List.of());
-		tasks.checkUpdate();
-	}
-
-	/**
-	 * The reason why a part cannot be removed, which disables the remove of a row in the classic
-	 * composition field: the message of <code>delete()</code>, or for a part the user may not
-	 * discover, a message that names only the container and the composition.
-	 */
-	public void testRemoveRefusal() {
-		TLObject entry;
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			entry = DynamicModelService.getFactoryFor(MODULE).createObject(type(ARCHIVE_ENTRY));
-			_project.tUpdateByName(ARCHIVE, List.of(entry));
-			tx.commit();
-		}
-		becomeUser(_responsible);
-		assertNull(DeleteRight.removeRefusal(_task));
-
-		ResKey refusal = DeleteRight.removeRefusal(_report);
-		assertEquals(DELETE_PERMISSION_DENIED__OBJECT.getKey(), refusal.getKey());
-		assertEquals(List.of(_report), List.of(refusal.arguments()));
-
-		ResKey hidden = DeleteRight.removeRefusal(entry);
-		assertEquals(REMOVE_PERMISSION_DENIED__OBJECT_ATTRIBUTE.getKey(), hidden.getKey());
-		assertEquals(List.of(_project, part(PROJECT, ARCHIVE)), List.of(hidden.arguments()));
 	}
 
 	/**

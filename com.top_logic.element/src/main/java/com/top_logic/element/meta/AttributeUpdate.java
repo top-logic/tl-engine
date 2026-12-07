@@ -65,24 +65,6 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 		 */
 		Modification store(AttributeUpdate update);
 
-		/**
-		 * Checks that the current user may make the changes of {@link #store(AttributeUpdate)}
-		 * other than the write of the value, before anything is stored.
-		 *
-		 * <p>
-		 * A store that deletes objects checks the right to delete them here.
-		 * </p>
-		 *
-		 * @param update
-		 *        The container for the value to store.
-		 * @throws I18NRuntimeException
-		 *         If the current user may not make one of the changes.
-		 */
-		@FrameworkInternal
-		default void checkStore(AttributeUpdate update) throws I18NRuntimeException {
-			// The write of the value is checked by the update.
-		}
-
 	}
 
 	/**
@@ -696,8 +678,7 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 	 *
 	 * <p>
 	 * Independent of the configured {@link UpdateCheck}, a reference must not get a new target the
-	 * current user may not discover, see {@link #checkNewTargets()}, and the store must be allowed,
-	 * see {@link StoreAlgorithm#checkStore(AttributeUpdate)}.
+	 * current user may not discover, see {@link #checkNewTargets()}.
 	 * </p>
 	 */
 	@FrameworkInternal
@@ -711,7 +692,6 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 		}
 
 		checkNewTargets();
-		_storeAlgorithm.checkStore(this);
 		_updateCheck.checkUpdate(this);
 	}
 

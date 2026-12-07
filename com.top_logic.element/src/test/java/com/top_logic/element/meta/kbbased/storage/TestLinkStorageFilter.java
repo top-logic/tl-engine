@@ -22,6 +22,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.model.TLObject;
+import com.top_logic.tool.boundsec.BoundObject;
 
 /**
  * Test of the {@link LinkStorage.LinkStorageConfig#getFilter() filter} of a {@link LinkStorage}.
@@ -96,6 +97,17 @@ public class TestLinkStorageFilter extends BasicTestCase {
 
 		inTransaction(() -> _folder.remove(_document));
 		assertEquals(Set.of(), Set.copyOf(ownedContent(_folder)));
+	}
+
+	public void testOwningFolderIsSecurityParent() {
+		inTransaction(() -> {
+			_folder.tAdd(_folder.tType().getPart(OWNED_CONTENT), _document);
+			_otherFolder.add(_document);
+		});
+
+		Collection<? extends BoundObject> parents = _document.getSecurityParents();
+		assertTrue("The owning folder passes on its roles: " + parents, parents.contains(_folder));
+		assertFalse("A folder linking the document does not: " + parents, parents.contains(_otherFolder));
 	}
 
 	public void testMovedDocumentChangesInverseReference() {

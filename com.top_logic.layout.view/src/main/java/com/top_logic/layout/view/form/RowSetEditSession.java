@@ -1643,8 +1643,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * When the binding {@link RowSetBinding.RemoveMode#DELETE deletes} removed rows, the save
 	 * deletes the stored object of a removed row, which needs the right to delete it, see
-	 * {@link #checkApplyState()}. A new row stores nothing, and a row that is only unlinked keeps its
-	 * object.
+	 * {@link #checkApplyState()}. A new row stores nothing, a row that is only unlinked keeps its
+	 * object, and the save does not delete a row someone else deleted in the meantime.
 	 * </p>
 	 *
 	 * @param rowObject
@@ -1655,7 +1655,7 @@ public class RowSetEditSession implements FormParticipant {
 			return true;
 		}
 		TLObject stored = storedObject(rowObject);
-		return stored == null || DeleteRight.mayDelete(stored);
+		return stored == null || !stored.tValid() || DeleteRight.mayDelete(stored);
 	}
 
 	/**

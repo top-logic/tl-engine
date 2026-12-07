@@ -289,6 +289,26 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A row whose part someone else deleted in the meantime keeps its remove: the save does not
+	 * delete the part again, so its Delete right is not asked.
+	 */
+	public void testRemoveOfRowDeletedMeanwhile() {
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		CompositionControl reports = new CompositionControl(form, REPORTS);
+		reports.init();
+		assertTrue(form.enterEditMode());
+		TLObject row = reports.session().findRow(_report);
+		assertFalse(reports.session().mayRemove(row));
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_report.tDelete();
+			tx.commit();
+		}
+		assertTrue(reports.session().mayRemove(row));
+	}
+
+	/**
 	 * A table without a form deletes a removed row at once: it offers no remove of a stored row the
 	 * user may not delete, and refuses its delete before anything changes.
 	 */

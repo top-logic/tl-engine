@@ -109,9 +109,9 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check>value -&gt; $value &gt; 0.0 || #("Die Tankkapazität muss positiv sein"@de, "The capacity must be positive"@en)</check>
-							</constraint-by-expression>
+							<constraint>
+								<check>object -&gt; attribute -&gt; $object.get($attribute) &gt; 0.0 || #("Die Tankkapazität muss positiv sein"@de, "The capacity must be positive"@en)</check>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>
@@ -124,11 +124,11 @@
 							<double value="0.0"/>
 						</default-value>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[level -> t -> {
-    $level >= 0 && $level <= $t.get(`test.htmltemplate:Tank#capacity`)
+							<constraint>
+								<check><![CDATA[t -> attribute -> {
+    $t.get($attribute) >= 0 && $t.get($attribute) <= $t.get(`test.htmltemplate:Tank#capacity`)
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

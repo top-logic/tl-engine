@@ -233,7 +233,7 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression check="value->self->if($value and !$self.get(`DemoTypes:DemoTypes.A#booleanMandatory`), #('Darf nur gesetzt werden, wenn auch booleanMandatory gesetzt ist'@de, 'Must only be checked, if booleanMandatory is checked also.'@en))"/>
+							<constraint check="self->attribute->if($self.get($attribute) and !$self.get(`DemoTypes:DemoTypes.A#booleanMandatory`), #('Darf nur gesetzt werden, wenn auch booleanMandatory gesetzt ist'@de, 'Must only be checked, if booleanMandatory is checked also.'@en))"/>
 						</constraints>
 					</annotations>
 				</property>
@@ -568,14 +568,12 @@
 							<format-ref format-id="decimal"/>
 						</format>
 						<css-class>
-							<cell-class-by-expression>
-								<css-classes><![CDATA[value -> switch {
+							<dynamic-css-class><![CDATA[object -> attribute -> value -> switch {
     $value >= 0.9: "tl-danger";
     $value >= 0.7: "tl-warning";
     $value >= 0.4: "tl-success";
     default: null;
-}]]></css-classes>
-							</cell-class-by-expression>
+}]]></dynamic-css-class>
 						</css-class>
 					</annotations>
 				</property>
@@ -1115,9 +1113,7 @@
 ]]]></function>
 							</options-by-expression>
 						</options>
-						<css-class>
-							<cell-class-by-expression css-classes="value -> $value"/>
-						</css-class>
+						<css-class dynamic-css-class="object -> attribute -> value -> $value"/>
 					</annotations>
 				</property>
 				<property name="duration"
@@ -2112,14 +2108,12 @@
 							</derived-storage>
 						</storage-algorithm>
 						<css-class>
-							<cell-class-by-expression>
-								<css-classes><![CDATA[value -> switch {
+							<dynamic-css-class><![CDATA[object -> attribute -> value -> switch {
     $value >= 0.9: "tl-danger";
     $value >= 0.7: "tl-warning";
     $value >= 0.4: "tl-success";
     default: null;
-}]]></css-classes>
-							</cell-class-by-expression>
+}]]></dynamic-css-class>
 						</css-class>
 					</annotations>
 				</property>

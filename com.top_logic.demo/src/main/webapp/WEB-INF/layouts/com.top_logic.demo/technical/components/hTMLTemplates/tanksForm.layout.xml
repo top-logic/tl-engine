@@ -386,7 +386,7 @@
 												<de>Tank auffüllen</de>
 											</resourceKey>
 											<executability>
-												<rule-by-expression decision="tank -> $tank.get(`test.htmltemplate:Tank#maxLevel`) == null"/>
+												<rule is-executable="tank -> $tank.get(`test.htmltemplate:Tank#maxLevel`) == null"/>
 												<rule class="com.top_logic.tool.execution.EditorExecutabilityRule"
 													mode="EDIT_MODE"
 													visibility="HIDDEN"
@@ -403,7 +403,7 @@
 												<de>Tank leeren</de>
 											</resourceKey>
 											<executability>
-												<rule-by-expression decision="tank -> $tank.get(`test.htmltemplate:Tank#minLevel`) == null"/>
+												<rule is-executable="tank -> $tank.get(`test.htmltemplate:Tank#minLevel`) == null"/>
 												<rule class="com.top_logic.tool.execution.EditorExecutabilityRule"
 													mode="EDIT_MODE"
 													visibility="HIDDEN"

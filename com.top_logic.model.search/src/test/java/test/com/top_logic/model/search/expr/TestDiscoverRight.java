@@ -60,9 +60,9 @@ import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.providers.AttributeValueLocatorByExpression;
-import com.top_logic.model.search.providers.ConstraintCheckByExpression;
 import com.top_logic.model.search.providers.DynamicColumnProviderByExpression;
-import com.top_logic.model.search.providers.I18NConstants;
+import com.top_logic.model.annotate.util.I18NConstants;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.search.providers.LabelByExpression;
 import com.top_logic.model.search.providers.LabelProviderByExpression;
 import com.top_logic.model.search.providers.TitleByExpression;
@@ -1250,7 +1250,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	public void testConstraintMessageMasksUndiscoverable() {
 		ResKey message = ResKey.forTest("test.masking.two").asResKey2().fill(_a2, _a1);
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertSame(I18NConstants.MASKED_OBJECT, masked.arguments()[0]);
 		assertSame(_a1, masked.arguments()[1]);
 		assertEquals(message.plain(), masked.plain());
@@ -1260,7 +1260,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		ResKey inner = ResKey.forTest("test.masking.inner").asResKey1().fill(_a2);
 		ResKey message = ResKey.forTest("test.masking.outer").asResKey1().fill(inner);
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		ResKey maskedInner = (ResKey) masked.arguments()[0];
 		assertSame(I18NConstants.MASKED_OBJECT, maskedInner.arguments()[0]);
 	}
@@ -1268,20 +1268,20 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	public void testConstraintMessageUnchangedForDiscoverable() {
 		ResKey message = ResKey.forTest("test.masking.one").asResKey1().fill(_a1);
 		becomeUser(_pathUser);
-		assertSame(message, ConstraintCheckByExpression.maskUndiscoverable(message));
+		assertSame(message, ToConstraintMessage.maskUndiscoverable(message));
 	}
 
 	public void testConstraintMessageMasksCollectionElements() {
 		ResKey message = ResKey.forTest("test.masking.list").asResKey1().fill(Arrays.asList(_a1, _a2));
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertEquals(Arrays.asList(_a1, I18NConstants.MASKED_OBJECT), masked.arguments()[0]);
 	}
 
 	public void testConstraintMessageMasksArrayElements() {
 		ResKey message = ResKey.forTest("test.masking.array").asResKey1().fill((Object) new Object[] { _a2, _a1 });
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertTrue(Arrays.equals(new Object[] { I18NConstants.MASKED_OBJECT, _a1 }, (Object[]) masked.arguments()[0]));
 	}
 

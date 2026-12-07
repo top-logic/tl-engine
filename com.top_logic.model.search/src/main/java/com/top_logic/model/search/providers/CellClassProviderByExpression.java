@@ -5,12 +5,8 @@
  */
 package com.top_logic.model.search.providers;
 
-import java.util.Collection;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
@@ -25,14 +21,23 @@ import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.basic.util.InAppClassifierConstants;
 import com.top_logic.model.annotate.ui.CssClassProvider;
+import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * Computation of dynamic CSS classes for table cells in a TL-Script function.
+ *
+ * <p>
+ * The dynamic CSS class of a model attribute ({@link com.top_logic.model.annotate.ui.TLCssClass})
+ * is configured with a TL-Script directly, which receives the arguments of
+ * {@link CssClassProvider#getCssClass(TLObject, TLStructuredTypePart, Object)} in that order: the
+ * object, the attribute and the value.
+ * </p>
  */
-@InApp
+@InApp(classifiers = InAppClassifierConstants.TABLE_COLUMN)
 @Label("CSS class provider in TL-Script")
 public class CellClassProviderByExpression extends AbstractConfiguredInstance<CellClassProviderByExpression.Config<?>>
 		implements CellClassProvider, CssClassProvider {
@@ -137,35 +142,14 @@ public class CellClassProviderByExpression extends AbstractConfiguredInstance<Ce
 		}
 		Object componentModel = _component == null ? null : _component.getModel();
 		Object result = _cssClasses.execute(value, row, componentModel);
-		return toCssClass(result);
+		return ToCssClass.toCssClass(result);
 	}
 
 	@Override
 	public String getCssClass(TLObject model, TLStructuredTypePart attribute, Object value) {
 		Object componentModel = _component == null ? null : _component.getModel();
 		Object result = _cssClasses.execute(value, model, componentModel);
-		return toCssClass(result);
-	}
-
-	/**
-	 * Converts the result of a CSS class function to the CSS class it denotes.
-	 *
-	 * @param result
-	 *        The function result.
-	 * @return {@code null} for a {@code null} or empty result, the space-separated classes of the
-	 *         members of a {@link Collection}, the text of any other value.
-	 */
-	public static String toCssClass(Object result) {
-		if (StringServices.isEmpty(result)) {
-			return null;
-		}
-		if (result instanceof Collection<?> collection) {
-			return collection.stream()
-				.map(CellClassProviderByExpression::toCssClass)
-				.filter(Objects::nonNull)
-				.collect(Collectors.joining(" "));
-		}
-		return result.toString();
+		return ToCssClass.toCssClass(result);
 	}
 
 }

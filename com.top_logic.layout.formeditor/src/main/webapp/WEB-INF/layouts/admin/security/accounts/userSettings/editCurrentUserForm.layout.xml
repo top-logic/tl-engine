@@ -77,7 +77,7 @@
 					input="model(self())"
 				/>
 				<executability>
-					<rule-by-expression decision="account -> $account.get(`tl.accounts:Person#mfaSecret`) == null"/>
+					<rule is-executable="account -> $account.get(`tl.accounts:Person#mfaSecret`) == null"/>
 				</executability>
 			</button>
 			<button id="ID_4e522d6b_610f_48ae_9a1d_96ec8164d60a"
@@ -95,10 +95,10 @@
 					input="model(self())"
 				/>
 				<executability>
-					<rule-by-expression>
-						<decision>account -&gt; $account.get(`tl.accounts:Person#mfaRequirement`) != resolveEnum("com.top_logic.knowledge.wrap.person.MfaRequirement", "required")</decision>
-					</rule-by-expression>
-					<rule-by-expression decision="account -> $account.get(`tl.accounts:Person#mfaSecret`) != null"/>
+					<rule>
+						<is-executable>account -&gt; $account.get(`tl.accounts:Person#mfaRequirement`) != resolveEnum("com.top_logic.knowledge.wrap.person.MfaRequirement", "required")</is-executable>
+					</rule>
+					<rule is-executable="account -> $account.get(`tl.accounts:Person#mfaSecret`) != null"/>
 				</executability>
 				<commitMessage key="dynamic.c799c59e-3b1f-4696-bc45-a146136fb627">
 					<en>Multi-factor authentication deactivated</en>

@@ -188,11 +188,7 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="t -> editMode -> if(demoTicketsIsClosed($t), if($editMode, &quot;editable&quot;, &quot;read-only&quot;), &quot;hidden&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="t -> attribute -> editMode -> if(demoTicketsIsClosed($t), if($editMode, &quot;editable&quot;, &quot;read-only&quot;), &quot;hidden&quot;)"/>
 						</annotations>
 					</property>
 					<reference name="comments"
@@ -338,11 +334,7 @@
 						type="Comment"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="comment -> editMode -> if ($comment.get(`demo.tickets:Comment#cited`) != null, if($editMode, &quot;editable&quot;, &quot;read-only&quot;), &quot;hidden&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="comment -> attribute -> editMode -> if ($comment.get(`demo.tickets:Comment#cited`) != null, if($editMode, &quot;editable&quot;, &quot;read-only&quot;), &quot;hidden&quot;)"/>
 							<options>
 								<options-by-expression function="comment -> $comment.container().get(`demo.tickets:Ticket#comments`)"/>
 							</options>

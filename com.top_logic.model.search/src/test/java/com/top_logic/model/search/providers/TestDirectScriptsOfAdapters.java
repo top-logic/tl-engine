@@ -9,6 +9,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.io.StringWriter;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,15 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.xml.TagUtil;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.instance.annotation.TLInstanceResolver;
+import com.top_logic.model.instance.importer.resolver.InstanceResolver;
+import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ConfiguredApprovalRule;
+import com.top_logic.basic.config.ConfigurationWriter;
+import com.top_logic.tool.execution.RuleReference;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.channel.linking.Provider;
@@ -79,6 +89,10 @@ public class TestDirectScriptsOfAdapters extends AbstractSearchExpressionTest {
 	private static final String ICON_TAG = "dynamic-icon";
 
 	private static final String SELECTOR_TAG = "selector";
+
+	private static final String APPROVAL_TAG = "approval";
+
+	private static final String RESOLVER_TAG = "instance-resolver";
 
 	/**
 	 * Script reporting its arguments in a fixed order, whatever order it receives them in.
@@ -347,6 +361,145 @@ public class TestDirectScriptsOfAdapters extends AbstractSearchExpressionTest {
 		} catch (TopLogicException ex) {
 			return Resources.getInstance().getString(ex.getErrorKey());
 		}
+	}
+
+	public void testExecutabilityRule() throws Exception {
+		assertAcceptsScript(ConfiguredApprovalRule.Config.class, ConfiguredApprovalRule.Config.EXECUTABILITY);
+		assertAcceptsScript(CommandHandler.ExecutabilityConfig.class, CommandHandler.ExecutabilityConfig.EXECUTABILITY_PROPERTY);
+
+		ExecutabilityRule direct = executability("<rule is-executable=\"model -> $model\"/>");
+		assertTrue(Proxy.isProxyClass(direct.getClass()));
+		ExecutabilityRule hiding = executability("<rule-by-expression decision=\"model -> $model\"/>");
+		ExecutabilityRule disabling =
+			executability("<rule-by-expression show-disabled=\"true\" decision=\"model -> $model\"/>");
+
+		for (Object allowed : new Object[] { null, Boolean.TRUE }) {
+			assertSame(ExecutableState.EXECUTABLE, direct.isExecutable(null, allowed, Collections.emptyMap()));
+			assertSame(ExecutableState.EXECUTABLE, hiding.isExecutable(null, allowed, Collections.emptyMap()));
+			assertSame(ExecutableState.EXECUTABLE, disabling.isExecutable(null, allowed, Collections.emptyMap()));
+		}
+
+		assertSame("Like the adapter without the option.", hiding.isExecutable(null, Boolean.FALSE, null),
+			direct.isExecutable(null, Boolean.FALSE, null));
+		assertSame(ExecutableState.NOT_EXEC_HIDDEN, direct.isExecutable(null, Boolean.FALSE, null));
+
+		ResKey reason = ResKey.text("Not now.");
+		for (Object denied : new Object[] { reason, "Not now.", Double.valueOf(42) }) {
+			ExecutableState state = direct.isExecutable(null, denied, null);
+			assertTrue(state.isDisabled());
+			assertEquals("Like the adapter displaying the command disabled.",
+				disabling.isExecutable(null, denied, null).getI18NReasonKey(), state.getI18NReasonKey());
+		}
+		assertEquals(reason, direct.isExecutable(null, "Not now.", null).getI18NReasonKey());
+		assertEquals(com.top_logic.tool.execution.I18NConstants.ERROR_DISABLED,
+			direct.isExecutable(null, Double.valueOf(42), null).getI18NReasonKey());
+	}
+
+	/**
+	 * A script declaring parameters for the component or the arguments of the command, which it
+	 * does not receive, is rejected.
+	 */
+	public void testExecutabilityRuleWithComponent() {
+		try {
+			executability("<rule is-executable=\"component -> model -> $model\"/>");
+			fail("More parameters than arguments.");
+		} catch (Throwable ex) {
+			assertTooManyParameters(ex, "(model)");
+		}
+	}
+
+	/**
+	 * The list of rules of a command keeps its short form naming rules, and accepts scripts as
+	 * elements.
+	 */
+	public void testExecutabilityRuleBesideShortForm() throws Exception {
+		CommandHandler.ExecutabilityConfig mixed = read(CommandHandler.ExecutabilityConfig.class, APPROVAL_TAG,
+			"<" + APPROVAL_TAG + "><executability>"
+				+ "<reference rule-id=\"InViewMode\"/><rule is-executable=\"model -> $model\"/>"
+				+ "</executability></" + APPROVAL_TAG + ">");
+		assertEquals(2, mixed.getExecutability().size());
+		assertTrue(mixed.getExecutability().get(0) instanceof RuleReference.Config);
+
+		StringWriter buffer = new StringWriter();
+		try (ConfigurationWriter writer = new ConfigurationWriter(buffer)) {
+			writer.write(APPROVAL_TAG, CommandHandler.ExecutabilityConfig.class, mixed);
+		}
+		String xml = buffer.toString();
+		assertTrue(xml, xml.contains("is-executable="));
+		assertEquals(mixed, read(CommandHandler.ExecutabilityConfig.class, APPROVAL_TAG, xml));
+
+		CommandHandler.ExecutabilityConfig shortForm = read(CommandHandler.ExecutabilityConfig.class, APPROVAL_TAG,
+			"<" + APPROVAL_TAG + " executability=\"InViewMode\"/>");
+		assertEquals("InViewMode", ((RuleReference.Config) shortForm.getExecutability().get(0)).getRuleId());
+
+		ConfiguredApprovalRule.Config approval = read(ConfiguredApprovalRule.Config.class, APPROVAL_TAG,
+			"<" + APPROVAL_TAG + "><executability><rule is-executable=\"model -> $model\"/></executability></"
+				+ APPROVAL_TAG + ">");
+		ExecutabilityRule rule = TypedConfigUtil.createInstance(approval.getExecutability().get(0));
+		assertSame(ExecutableState.NOT_EXEC_HIDDEN, rule.isExecutable(null, Boolean.FALSE, null));
+	}
+
+	private ExecutabilityRule executability(String rule) throws Exception {
+		CommandHandler.ExecutabilityConfig config = read(CommandHandler.ExecutabilityConfig.class, APPROVAL_TAG,
+			"<" + APPROVAL_TAG + "><executability>" + rule + "</executability></"
+				+ APPROVAL_TAG + ">");
+		return TypedConfigUtil.createInstance(config.getExecutability().get(0));
+	}
+
+	public void testInstanceResolver() throws Exception {
+		assertAcceptsScript(TLInstanceResolver.class, "impl");
+
+		InstanceResolver direct = resolver("<impl build-id=\"object -> $object == null ? 'none' : 'some'\""
+			+ " resolve=\"context -> kind -> id -> if($kind == 'k' &amp;&amp; $id == 'i', $context, null)\"/>");
+		assertTrue(Proxy.isProxyClass(direct.getClass()));
+		InstanceResolver adapter =
+			resolver("<resolver-by-expression identity=\"object -> $object == null ? 'none' : 'some'\""
+				+ " resolver=\"id -> context -> if($id == 'i', $context, null)\"/>");
+		assertTrue(adapter instanceof InstanceResolverByExpression);
+
+		TLClassifier object = object();
+		assertSame(object, direct.resolve(null, object, "k", "i"));
+		assertSame(adapter.resolve(null, object, "k", "i"), direct.resolve(null, object, "k", "i"));
+		assertNull(direct.resolve(null, object, "k", "other"));
+		assertNull(direct.resolve(null, object, "other", "i"));
+		assertEquals("some", direct.buildId(object));
+		assertEquals(adapter.buildId(object), direct.buildId(object));
+		direct.initType(null);
+
+		try {
+			direct.resolve(null, "no object", "k", "i");
+			fail("No object resolved.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+	}
+
+	/**
+	 * A script declaring a parameter for the log, which it does not receive, is rejected and both
+	 * methods must be implemented.
+	 */
+	public void testInstanceResolverErrors() throws Exception {
+		TLInstanceResolver surplus = read(TLInstanceResolver.class, RESOLVER_TAG, "<" + RESOLVER_TAG
+			+ "><impl build-id=\"object -> 'id'\" resolve=\"log -> context -> kind -> id -> $context\"/></"
+			+ RESOLVER_TAG + ">");
+		try {
+			TypedConfigUtil.createInstance(surplus.getImpl());
+			fail("More parameters than arguments.");
+		} catch (Throwable ex) {
+			assertTooManyParameters(ex, "(context, kind, id)");
+		}
+		try {
+			resolver("<impl build-id=\"object -> 'id'\"/>");
+			fail("Method not implemented.");
+		} catch (Throwable ex) {
+			// Expected.
+		}
+	}
+
+	private InstanceResolver resolver(String impl) throws Exception {
+		TLInstanceResolver config =
+			read(TLInstanceResolver.class, RESOLVER_TAG, "<" + RESOLVER_TAG + ">" + impl + "</" + RESOLVER_TAG + ">");
+		return TypedConfigUtil.createInstance(config.getImpl());
 	}
 
 	private static TLClassifier object() {

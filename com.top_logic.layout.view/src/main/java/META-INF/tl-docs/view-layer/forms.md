@@ -605,7 +605,7 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 - `mandatory="true"` of the attribute (`MandatoryConstraintCheck`),
 - `<size-constraint lower-bound upper-bound/>` (`SizeConstraintCheck`) and `<value-range min max/>` (`RangeConstraintCheck`),
 - `<value-count max/>` of a multi-valued attribute (`ValueCountConstraintCheck`), see [the maximum number of values](#the-maximum-number-of-values),
-- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>` or a `<constraint-by-expression>`.
+- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>` or a `<constraint>` implemented by a script.
 
 ```xml
 <property name="sizedString"
@@ -624,13 +624,13 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 >
 	<annotations>
 		<constraints>
-			<constraint-by-expression type="warning">
-				<check><![CDATA[value -> obj -> {
-	if ($value != null and $value.length() > 20,
+			<constraint type="warning">
+				<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) != null and $obj.get($attribute).length() > 20,
 		#("Consider keeping text under 20 characters."@en, "Text sollte unter 20 Zeichen bleiben."@de),
 		null)
 }]]></check>
-			</constraint-by-expression>
+			</constraint>
 		</constraints>
 	</annotations>
 </property>
@@ -862,11 +862,7 @@ The same applies to every script a form evaluates for an object it edits: a `dyn
 	type="tl.core:String"
 >
 	<annotations>
-		<dynamic-visibility>
-			<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-				function="t -> editMode -> if(demoTicketsIsClosed($t), if($editMode, 'editable', 'read-only'), 'hidden')"
-			/>
-		</dynamic-visibility>
+		<dynamic-visibility mode-selector="t -> attribute -> editMode -> if(demoTicketsIsClosed($t), if($editMode, 'editable', 'read-only'), 'hidden')"/>
 	</annotations>
 </property>
 ```

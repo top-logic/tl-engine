@@ -315,9 +315,9 @@ the script itself:
 | Unsecured (on behalf of the system) | Secured (on behalf of the user) |
 |---|---|
 | derived attributes (`AttributeByExpression`, `AttributeValueLocatorByExpression`) | option lists (`OptionsByExpression`, `TreeOptionsByExpression`, `DefaultSelectionProviderByExpression`, `CreateTypeOptionsByExpression`) |
-| constraints, including uniqueness checks (`ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
-| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`) | executability (`ExecutabilityByExpression`) |
-| role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`) | process initialisation (`ProcessInitializerByExpression`) |
+| constraints, including uniqueness checks (a script implementing `ConstraintCheck`, `ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
+| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`) | executability (a script implementing `ExecutabilityRule`, `ExecutabilityByExpression`) |
+| role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`, a script implementing `SecurityObjectProvider`) | process initialisation (`ProcessInitializerByExpression`) |
 | lock strategies (`LockStrategyByExpression`) | scripts in layouts and views, commands, the script console |
 | BPE execution, scheduled tasks (`ScriptTask`), migration scripts, message consumers | tooltips and titles (`TooltipProviderByExpression`, `TitleByExpression`, the tooltip script of `LabelByExpression`) |
 

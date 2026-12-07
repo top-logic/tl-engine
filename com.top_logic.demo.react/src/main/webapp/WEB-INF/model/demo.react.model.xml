@@ -33,22 +33,14 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="multiLine"
 						type="tl.core:Text"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<multi-line rows="4"/>
 						</annotations>
 					</property>
@@ -72,11 +64,7 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<input-control>
 								<impl class="com.top_logic.layout.view.form.PasswordInputControlProvider"/>
 							</input-control>
@@ -90,11 +78,7 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="notes"
@@ -195,11 +179,7 @@
 						type="tl.core:Integer"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="size"
@@ -221,11 +201,7 @@
 						type="tl.core:Double"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<value-range
 								max="100.0"
 								min="0.0"
@@ -262,11 +238,7 @@
 						type="tl.core:Integer"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="ratios"
@@ -287,11 +259,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="tri"
@@ -301,11 +269,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<boolean-display presentation="radio"/>
 						</annotations>
 					</property>
@@ -313,11 +277,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<boolean-display presentation="select"/>
 						</annotations>
 					</property>
@@ -325,11 +285,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<boolean-display presentation="switch"/>
 						</annotations>
 					</property>
@@ -347,11 +303,7 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#rejected`), &quot;mandatory&quot;, &quot;hidden&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#rejected`), &quot;mandatory&quot;, &quot;hidden&quot;)"/>
 						</annotations>
 					</property>
 
@@ -367,11 +319,7 @@
 						type="tl.core:Date"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="dueDateRequired"
@@ -381,11 +329,7 @@
 						type="tl.core:Date"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#dueDateRequired`), &quot;mandatory&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#dueDateRequired`), &quot;mandatory&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="dateTime"
@@ -443,22 +387,14 @@
 						type="tl.core:Icon"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="color"
 						type="tl.util:Color"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="country"
@@ -504,11 +440,7 @@
 						<annotations>
 							<accepted-types value="image/*"/>
 							<binary-display presentation="image-upload"/>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<!-- Several images stepped through one at a time, arranged by the user, on a lower stage. -->
@@ -563,11 +495,7 @@
 						type="Priority"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<default-value>
 								<classifier value="medium"/>
 							</default-value>
@@ -579,11 +507,7 @@
 						type="Priority"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<classification-display value="checklist"/>
 						</annotations>
 					</reference>
@@ -592,11 +516,7 @@
 						type="Priority"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<classification-display value="radio-inline"/>
 						</annotations>
 					</reference>
@@ -612,11 +532,7 @@
 						type="tl.accounts:Person"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</reference>
 					<reference name="related"
@@ -635,11 +551,7 @@
 						type="DemoPart"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#partsHidden`), &quot;hidden&quot;, if($obj.get(`demo.react:Demo#locked`), &quot;read-only&quot;, &quot;default&quot;))"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#partsHidden`), &quot;hidden&quot;, if($obj.get(`demo.react:Demo#locked`), &quot;read-only&quot;, &quot;default&quot;))"/>
 						</annotations>
 					</reference>
 				</attributes>

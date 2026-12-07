@@ -196,14 +196,14 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> object -> if ($value == null, null, {
+							<constraint>
+								<check><![CDATA[object -> attribute -> if ($object.get($attribute) == null, null, {
   from = $object.get(`test.transient:SettingsForm#von`);
   if ($from == null, null,
-    if ($from.isDateGreater($value), #("''{0}'' must not be less then ''{1}''"@en, "''{0}'' darf nicht kleiner sein als ''{1}''"@de).fill(`test.transient:SettingsForm#bis`, `test.transient:SettingsForm#von`), null)
+    if ($from.isDateGreater($object.get($attribute)), #("''{0}'' must not be less then ''{1}''"@en, "''{0}'' darf nicht kleiner sein als ''{1}''"@de).fill(`test.transient:SettingsForm#bis`, `test.transient:SettingsForm#von`), null)
   )
 })]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

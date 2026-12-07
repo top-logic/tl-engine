@@ -92,8 +92,9 @@
 							min="0.0"
 						/>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> obj -> {
+							<constraint>
+								<check><![CDATA[obj -> attribute -> {
+	value = $obj.get($attribute);
 	total = $obj.get(`test.constraints:ConstraintTestType#items`)
 		.map(item -> {
 			q = $item.get(`test.constraints:ConstraintTestItem#quantity`);
@@ -105,7 +106,7 @@
 		#("Item total ({0}) exceeds the limit ({1})."@en, "Summe der Eintraege ({0}) uebersteigt das Limit ({1})."@de).fill($total, $value),
 		null)
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>
@@ -128,15 +129,16 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> obj -> {
+							<constraint>
+								<check><![CDATA[obj -> attribute -> {
+	value = $obj.get($attribute);
 	if ($value != null and $value.length() > 0,
 		if ($value.subString(0, 1) == $value.subString(0, 1).toUpperCase(),
 			null,
 			#("Must start with an uppercase letter."@en, "Muss mit einem Großbuchstaben beginnen."@de)),
 		null)
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>
@@ -147,13 +149,13 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression type="warning">
-								<check><![CDATA[value -> obj -> {
-	if ($value != null and $value.length() > 20,
+							<constraint type="warning">
+								<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) != null and $obj.get($attribute).length() > 20,
 		#("Consider keeping text under 20 characters."@en, "Text sollte unter 20 Zeichen bleiben."@de),
 		null)
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>
@@ -207,13 +209,13 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> obj -> {
-	if ($value == null or $value.size() == 0,
+							<constraint>
+								<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) == null or $obj.get($attribute).size() == 0,
 		#("At least one item is required."@en, "Mindestens ein Eintrag ist erforderlich."@de),
 		null)
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</reference>
@@ -269,13 +271,13 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> obj -> {
-	if ($value == `test.constraints:ItemStatus#blocked`,
+							<constraint>
+								<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) == `test.constraints:ItemStatus#blocked`,
 		#("A blocked item cannot be saved."@en, "Ein gesperrter Eintrag kann nicht gespeichert werden."@de),
 		null)
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</reference>

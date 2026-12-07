@@ -955,11 +955,12 @@ public abstract class PropertyDescriptorImpl
 	 * <p>
 	 * A {@link ScriptImplementationFormat} is bound to the property it was created for and is
 	 * therefore not inherited. An overriding property decides on its own, whether it
-	 * {@link #acceptsScript() accepts scripts}.
+	 * {@link #acceptsScript() accepts scripts}. The own format of a collection that accepts scripts
+	 * as elements is inherited.
 	 * </p>
 	 */
 	private ConfigurationValueProvider<?> getInheritableValueProvider() {
-		return _acceptsScript ? null : valueProvider;
+		return valueProvider instanceof ScriptImplementationFormat ? null : valueProvider;
 	}
 
 	/**
@@ -1107,18 +1108,25 @@ public abstract class PropertyDescriptorImpl
 	 * {@link PropertyKind#ARRAY} property) are {@link PolymorphicConfiguration}s of an interface,
 	 * or are {@link #isInstanceValued() instances} of an interface created from a
 	 * {@link PolymorphicConfiguration}. The text form is offered for a single valued property
-	 * only, the entries of a collection are given as elements. A property of an interface
+	 * only, the entries of a collection are given as elements: a collection with a text format of
+	 * its own (a short form for some of its values) keeps that format and accepts scripts as
+	 * elements. A single valued property with a format of its own accepts no script. A property of
+	 * an interface
 	 * annotated {@link NoScriptImplementation} (or of a sub interface of it) accepts no script, nor
 	 * does a property that is annotated itself.
 	 * </p>
 	 */
 	private void initScriptImplementation() {
 		_acceptsScript = false;
-		if (getValueProvider() != null || getValueBinding() != null) {
+		if (getValueBinding() != null) {
 			return;
 		}
 		switch (kind()) {
 			case ITEM:
+				if (getValueProvider() != null) {
+					// The text form of the property is defined by its own format.
+					return;
+				}
 				break;
 			case LIST:
 			case ARRAY:

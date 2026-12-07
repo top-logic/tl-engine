@@ -15,17 +15,20 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestSetup;
 
+import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigBuilder;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -37,6 +40,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
@@ -143,6 +147,81 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		@InstanceFormat
 		JavaFun getJavaInstance();
+
+		@Format(ResultsFormat.class)
+		@EntryTag(FUN)
+		List<PolymorphicConfiguration<? extends Fun>> getFormattedFuns();
+
+		@Format(ResultFormat.class)
+		PolymorphicConfiguration<? extends Fun> getFormattedFun();
+	}
+
+	/**
+	 * Short form of a list of {@link JavaFun}s: their results, separated by commas.
+	 */
+	public static class ResultsFormat
+			extends AbstractConfigurationValueProvider<List<PolymorphicConfiguration<? extends Fun>>> {
+
+		/** Singleton {@link ResultsFormat} instance. */
+		public static final ResultsFormat INSTANCE = new ResultsFormat();
+
+		private ResultsFormat() {
+			super(List.class);
+		}
+
+		@Override
+		protected List<PolymorphicConfiguration<? extends Fun>> getValueNonEmpty(String propertyName,
+				CharSequence propertyValue) throws ConfigurationException {
+			List<PolymorphicConfiguration<? extends Fun>> result = new ArrayList<>();
+			for (String part : propertyValue.toString().split(",")) {
+				result.add(ResultFormat.INSTANCE.getValue(propertyName, part.trim()));
+			}
+			return result;
+		}
+
+		@Override
+		protected String getSpecificationNonNull(List<PolymorphicConfiguration<? extends Fun>> configValue) {
+			return configValue.stream().map(ResultFormat.INSTANCE::getSpecification)
+				.collect(Collectors.joining(","));
+		}
+
+		@Override
+		protected List<PolymorphicConfiguration<? extends Fun>> getValueEmpty(String propertyName) {
+			return new ArrayList<>();
+		}
+
+		@Override
+		public List<PolymorphicConfiguration<? extends Fun>> defaultValue() {
+			return new ArrayList<>();
+		}
+	}
+
+	/**
+	 * Short form of a {@link JavaFun}: its result.
+	 */
+	public static class ResultFormat extends AbstractConfigurationValueProvider<PolymorphicConfiguration<? extends Fun>> {
+
+		/** Singleton {@link ResultFormat} instance. */
+		public static final ResultFormat INSTANCE = new ResultFormat();
+
+		private ResultFormat() {
+			super(PolymorphicConfiguration.class);
+		}
+
+		@Override
+		protected PolymorphicConfiguration<? extends Fun> getValueNonEmpty(String propertyName,
+				CharSequence propertyValue) throws ConfigurationException {
+			@SuppressWarnings("unchecked")
+			JavaFun.Config<JavaFun> result = TypedConfiguration.newConfigItem(JavaFun.Config.class);
+			result.setImplementationClass(JavaFun.class);
+			result.setResult(propertyValue.toString());
+			return result;
+		}
+
+		@Override
+		protected String getSpecificationNonNull(PolymorphicConfiguration<? extends Fun> configValue) {
+			return ((JavaFun.Config<?>) configValue).getResult();
+		}
 	}
 
 	/**
@@ -711,6 +790,36 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		assertNull("No text form for list entries.", getProperty(A.class, "funs").getValueProvider());
 		assertNotNull("Instance of a functional interface has a text form.",
 			getProperty(A.class, "instance").getValueProvider());
+	}
+
+	/**
+	 * A list property with a format of its own keeps the format for its value and accepts scripts
+	 * as entries. A single-valued property with a format of its own accepts no script.
+	 */
+	public void testFormattedList() throws Exception {
+		PropertyDescriptor formattedFuns = getProperty(A.class, "formatted-funs");
+		assertTrue(ScriptImplementations.acceptsScript(formattedFuns));
+		assertSame(ResultsFormat.INSTANCE, formattedFuns.getValueProvider());
+
+		List<PolymorphicConfiguration<? extends Fun>> shortForm =
+			((A) read("<A formatted-funs='r1, r2'/>")).getFormattedFuns();
+		assertEquals(2, shortForm.size());
+		assertEquals("r1", getInstance(shortForm.get(0)).call(null));
+		assertEquals("r2", getInstance(shortForm.get(1)).call(null));
+
+		List<PolymorphicConfiguration<? extends Fun>> entries = ((A) read("<A><formatted-funs>"
+			+ "<fun class='" + JAVA_FUN + "' result='r1'/>"
+			+ "<fun text='x -> 1'/>"
+			+ "</formatted-funs></A>")).getFormattedFuns();
+		assertEquals(2, entries.size());
+		assertEquals("r1", assertJava(entries.get(0)).getResult());
+		assertScript("x -> 1", entries.get(1));
+		assertEquals("x -> 1", getInstance(entries.get(1)).call(null));
+
+		PropertyDescriptor formattedFun = getProperty(A.class, "formatted-fun");
+		assertFalse(ScriptImplementations.acceptsScript(formattedFun));
+		assertSame(ResultFormat.INSTANCE, formattedFun.getValueProvider());
+		assertEquals("x -> 1", getInstance(((A) read("<A formatted-fun='x -> 1'/>")).getFormattedFun()).call(null));
 	}
 
 	public void testListEntries() throws Exception {

@@ -43,11 +43,11 @@ import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.ui.AnnotationValueColorProvider;
 import com.top_logic.model.annotate.ui.TLColor;
+import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.providers.CellClassProviderByExpression;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.table.CellExistence;
 import com.top_logic.table.ColumnAlignment;
@@ -999,10 +999,10 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	/**
 	 * The CSS class of a cell a script computed, {@code null} for none.
 	 *
-	 * @see CellClassProviderByExpression#toCssClass(Object)
+	 * @see ToCssClass#toCssClass(Object)
 	 */
 	public static String cssClass(Object result) {
-		return StringServices.nonEmpty(CellClassProviderByExpression.toCssClass(result));
+		return StringServices.nonEmpty(ToCssClass.toCssClass(result));
 	}
 
 	/**

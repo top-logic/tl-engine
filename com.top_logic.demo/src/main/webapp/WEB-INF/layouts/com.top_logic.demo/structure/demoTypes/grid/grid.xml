@@ -95,13 +95,10 @@
 								cssClass="tblRight"
 							/>
 							<column name="computedCntStructure"
+								accessor="row->$row.get(`DemoTypes:DemoTypes.A#structure`).size()"
 								cssClass="num"
 								filterProvider="com.top_logic.layout.table.filter.SimpleComparableFilterProvider"
-							>
-								<accessor class="com.top_logic.model.search.providers.AccessorByExpression"
-									getter="row->$row.get(`DemoTypes:DemoTypes.A#structure`).size()"
-								/>
-							</column>
+							/>
 
 							<!-- Test case for Ticket #5768. -->
 							<column name="booleanMandatory"

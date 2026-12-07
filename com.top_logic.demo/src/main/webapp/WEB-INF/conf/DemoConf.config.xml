@@ -210,18 +210,12 @@
 				<definitions>
 					<definition id="test_commandApproval_onlyActive">
 						<executability>
-							<rule-by-expression
-								decision="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#ACTIVE`"
-								show-disabled="false"
-							/>
+							<rule is-executable="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#ACTIVE`"/>
 						</executability>
 					</definition>
 					<definition id="test_commandApproval_onlyNew">
 						<executability>
-							<rule-by-expression
-								decision="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#NEW`"
-								show-disabled="false"
-							/>
+							<rule is-executable="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#NEW`"/>
 						</executability>
 					</definition>
 				</definitions>

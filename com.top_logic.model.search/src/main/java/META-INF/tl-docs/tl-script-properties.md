@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), and how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation).
+description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), and the scripts of the model annotations (ConstraintCheck, ModeSelector, CssClassProvider, InstanceResolver, Accessor, SecurityObjectProvider, ExecutabilityRule with their converters ToConstraintMessage, ToFormVisibility, ToCssClass, ToGlobalId, ToExecutableState and the traced dependencies), a script as entry of a list property with a format of its own, and how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation).
 order: 30
 ---
 
@@ -171,7 +171,8 @@ engine uses this for the label of a `LabelProvider` (`ToLabel`: any value become
 `null` the empty label), the tooltip of a `TooltipProvider` (`ToTooltipHtml`), the color of a
 `ValueColorProvider` (`ToValueColor`), the text of a tile preview (`ToFragment`) and the icon
 of an `IconProvider` (`ToIcon`: an icon, image data or the encoded form of an icon; any other value
-is no icon) and the fragment of an `HTMLFragmentProvider` (`ToFragment`).
+is no icon), the fragment of an `HTMLFragmentProvider` (`ToFragment`) and the results listed under
+[form and model annotations](#form-and-model-annotations).
 
 An `HTMLFragmentProvider`, e.g. an additional header of a table column, is implemented by a script
 that receives the model (the style is not passed). A fragment the script creates with an HTML
@@ -208,6 +209,61 @@ parameters (`$model`) of the call that produced it, so each call of `getOrder` r
 independent implementation. A result that is no function is converted as usual, e.g. a `Comparator`
 object the script obtained elsewhere is returned as it is. A method annotated `@ScriptConversion`
 converts its result with that converter only.
+
+## Form and model annotations
+
+The checks and selectors of the model annotations are implemented by a script directly:
+
+| Interface | Script receives | Result (converter) |
+|---|---|---|
+| `ConstraintCheck` (`<constraints>`) | object, attribute | `ToConstraintMessage`: `null` or `true` is no failure, a `ResKey` the message, a text a message of that text, every other value a generic failure; objects in the message the user may not discover are masked |
+| `ModeSelector` (`<dynamic-visibility>`, `dynamicVisibility` of a form group) | object, attribute, edit mode | `ToFormVisibility`: `null` the default mode, `true` editable, `false` hidden, a text the name of a mode in any case (`"read-only"`), every other value is an error listing the modes |
+| `CssClassProvider` (`<css-class dynamic-css-class>`) | object, attribute, value | `ToCssClass`: `null` or an empty text no class, a list all of its members joined by a space, every other value its text |
+| `InstanceResolver` (`<instance-resolver>`) | `build-id`: object; `resolve`: context, kind, identifier | `build-id`: `ToGlobalId`, `null` is the empty identifier |
+| `Accessor` (`accessor` of a table column) | `get-value`: object, property; `set-value`: object, property, value | the value as it is |
+| `SecurityObjectProvider` | model, identifier of the command group | a `BoundObject` or `null` |
+| `ExecutabilityRule` | model | `ToExecutableState`: `null` or `true` executable, `false` hidden, a `ResKey` or text disabled with that reason |
+
+A constraint reads the checked value itself. In a form, the object is the form's overlay, so the
+script sees the entered value; `type="warning"` makes the failure a warning:
+
+```xml
+<constraints>
+	<constraint type="warning">
+		<check><![CDATA[object -> attribute ->
+	$object.get($attribute).length() > 20 ? #("Consider a shorter text."@en, "Besser ein kürzerer Text."@de) : null]]></check>
+	</constraint>
+</constraints>
+
+<dynamic-visibility mode-selector="object -> $object.get(`my.module:MyType#locked`) ? 'read-only' : 'default'"/>
+
+<css-class dynamic-css-class="object -> attribute -> value -> $value > 100 ? 'my-warning' : null"/>
+
+<instance-resolver>
+	<impl build-id="object -> $object.get(`my.module:MyType#code`)"
+		resolve="context -> kind -> id -> all(`my.module:MyType`).filter(x -> $x.get(`my.module:MyType#code`) == $id).singleElement()"/>
+</instance-resolver>
+
+<column name="count" accessor="row -> $row.get(`my.module:MyType#parts`).size()"/>
+```
+
+The script of a `ConstraintCheck` and of a `SecurityObjectProvider` always runs
+[without access checks](#access-checks). The attributes a constraint or a mode selector reads are
+its dependencies: the default implementation of `traceDependencies` evaluates the script in a
+`TracingScope`, which reports every attribute read, also those made by Java functions the script
+calls, and answers them from the values entered in the form. An `Accessor` without `set-value`
+rejects an update. The types a `SecurityObjectProvider` may return are given as value of
+`get-possible-security-object-types` (comma separated type names, by default every object type).
+
+A property with a format of its own does not take a script as its value; where it is a list, such
+as the `executability` of a command, the script is an entry of the list beside the names of the
+format:
+
+```xml
+<executability>
+	<rule is-executable="model -> $model.get(`my.module:MyType#open`)"/>
+</executability>
+```
 
 ## Access checks
 
@@ -262,8 +318,9 @@ An interface whose methods take or return values a script cannot work with is an
 `@NoScriptImplementation` (`com.top_logic.basic.config.script`). A property whose values implement
 the annotated interface, or a sub interface of it, accepts no script: it is configured with an
 implementation class only, and a configuration editor does not offer *TL-Script* for it. The command
-of a component (`CommandHandler`), a `ControlProvider` and the commands and actions of a view
-(`ViewCommand`, `ViewAction`) are such interfaces.
+of a component (`CommandHandler`), a `ControlProvider`, the commands and actions of a view
+(`ViewCommand`, `ViewAction`), the option `Generator` of an attribute, the `CellClassProvider` of a
+table column and `TLObject` are such interfaces.
 
 ```java
 @NoScriptImplementation

@@ -56,7 +56,7 @@
 				</tooltip>
 			</resourceKey>
 			<executability>
-				<rule-by-expression decision="context -> $context != null"/>
+				<rule is-executable="context -> $context != null"/>
 			</executability>
 		</open-handler>
 		<typeOptions type="test.flowchart:FlowNode"/>

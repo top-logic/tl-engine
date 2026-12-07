@@ -20,6 +20,7 @@ import com.top_logic.layout.table.model.TableConfigurationProvider;
 import com.top_logic.layout.table.renderer.DefaultRowClassProvider;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -139,7 +140,7 @@ public class RowClassProviderByExpression
 		Object componentModel = _component == null ? null : _component.getModel();
 		Object result = _cssClasses.execute(rowObj, componentModel);
 
-		String customClasses = CellClassProviderByExpression.toCssClass(result);
+		String customClasses = ToCssClass.toCssClass(result);
 
 		appendCssClass(buffer, customClasses);
 	}

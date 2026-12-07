@@ -15,6 +15,7 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.SessionContext;
 import com.top_logic.basic.TLID;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.TableTyped;
 import com.top_logic.dob.identifier.ObjectKey;
@@ -37,6 +38,7 @@ import com.top_logic.model.util.TLModelUtil;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@NoScriptImplementation
 public interface TLObject extends IdentifiedObject, TableTyped, TLObjectBase {
 
 	/**

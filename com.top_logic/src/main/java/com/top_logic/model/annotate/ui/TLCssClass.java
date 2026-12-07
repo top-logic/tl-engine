@@ -13,7 +13,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.InAppClassifierConstants;
-import com.top_logic.layout.form.values.edit.AllInAppImplementations;
+import com.top_logic.layout.form.values.edit.InAppImplementations;
+import com.top_logic.layout.form.values.edit.annotation.AcceptableClassifiers;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.config.TLTypeAnnotation;
@@ -91,7 +92,8 @@ public interface TLCssClass extends TLAttributeAnnotation, TLTypeAnnotation {
 	 * </p>
 	 */
 	@DefaultContainer
-	@Options(fun = AllInAppImplementations.class)
+	@Options(fun = InAppImplementations.class)
+	@AcceptableClassifiers({})
 	PolymorphicConfiguration<? extends CssClassProvider> getDynamicCssClass();
 
 }

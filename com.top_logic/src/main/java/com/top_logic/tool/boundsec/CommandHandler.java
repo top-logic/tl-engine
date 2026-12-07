@@ -98,12 +98,18 @@ public interface CommandHandler
 		String EXECUTABILITY_PROPERTY = "executability";
 
 		/**
+		 * Tag name of an {@link ExecutabilityRule} in a list of rules that is not named by a tag
+		 * of its own, e.g. a rule implemented by a script.
+		 */
+		String RULE_TAG = "rule";
+
+		/**
 		 * The configuration of the {@link ExecutabilityRule} to use.
 		 * 
 		 * @see CommandHandler#isExecutable(LayoutComponent, Object, Map)
 		 */
 		@Name(EXECUTABILITY_PROPERTY)
-		@EntryTag("rule")
+		@EntryTag(RULE_TAG)
 		@Format(SimplifiedFormat.class)
 		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
 

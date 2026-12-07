@@ -210,6 +210,11 @@ public class WindowElement extends CommandScopeElement {
 	}
 
 	@Override
+	public ResKey getContentTitle() {
+		return _title;
+	}
+
+	@Override
 	public List<ChildGroup> getChildGroups() {
 		List<ChildGroup> result = new ArrayList<>(super.getChildGroups());
 		result.add(ChildGroup.elements(_actions));
@@ -249,7 +254,7 @@ public class WindowElement extends CommandScopeElement {
 
 		if (!_actions.isEmpty()) {
 			List<ReactControl> actionControls = _actions.stream()
-				.map(a -> (ReactControl) a.createControl(context))
+				.map(a -> (ReactControl) context.createControl(a))
 				.collect(Collectors.toList());
 			window.setActions(actionControls);
 		}
@@ -284,7 +289,7 @@ public class WindowElement extends CommandScopeElement {
 			String path = titleView.getView().fullPath();
 			ViewContext titleContext = ViewBindings.embeddedContext(context, List.of());
 			ReactControl control = ViewUnitControl.create(titleContext, path,
-				ctx -> (ReactControl) ViewLoader.getOrLoadView(path).createControl(ctx));
+				ctx -> (ReactControl) ctx.createControl(ViewLoader.getOrLoadView(path)));
 			String key = titleView.getRequires();
 			if (StringServices.isEmpty(key)) {
 				controls.add(control);

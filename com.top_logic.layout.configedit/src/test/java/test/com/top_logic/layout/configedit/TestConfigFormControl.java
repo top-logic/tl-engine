@@ -55,6 +55,7 @@ import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.ControlState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.util.Resources;
@@ -1164,6 +1165,18 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("Edit mode offers Apply.", findButton(form, label(I18NConstants.APPLY)));
 		assertNotNull("Edit mode offers Cancel.", findButton(form, label(I18NConstants.CANCEL)));
 		assertNull("Edit mode does not offer Edit again.", findButton(form, label(I18NConstants.EDIT)));
+	}
+
+	/** Edit asks the form to take the keyboard focus, so that the user types right away. */
+	public void testEditFocusesTheForm() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		String focus = "\"" + ControlState.FOCUS__PROP + "\":";
+		assertFalse("No focus without Edit.", form.stateAsJSON().contains(focus));
+
+		click(findButton(form, label(I18NConstants.EDIT)));
+
+		assertTrue("Edit requests the focus.", form.stateAsJSON().contains(focus));
 	}
 
 	/** Typing while editing does not reach the item until Apply. */

@@ -898,6 +898,50 @@ public final class RouteManager {
 	}
 
 	/**
+	 * Performs a change of the display that no client is told about, because no page displays it.
+	 *
+	 * <p>
+	 * The page of the window was unloaded - closed, or about to be reloaded - and its tree is
+	 * detached. The participants leaving the display with it describe no navigation: the URL the
+	 * client showed stays the one recorded ({@link #shownUrl()}), which is what a reload of that page
+	 * comes back with. Reporting the empty URL the detached display composes would make the reload
+	 * look like a move to another page, and would reach the reloaded page as a correction of its
+	 * address.
+	 * </p>
+	 *
+	 * @param change
+	 *        The change, e.g. the detach of the tree.
+	 */
+	public void unreported(Runnable change) {
+		boolean before = _suppressNotifications;
+		_suppressNotifications = true;
+		try {
+			change.run();
+		} finally {
+			_suppressNotifications = before;
+		}
+	}
+
+	/**
+	 * The URL the client shows, as far as it was told or reported it.
+	 *
+	 * <p>
+	 * Unlike {@link #currentUrl()}, this does not depend on the display being attached: a page that
+	 * is reloaded has its tree detached when the old page unloads, and until the tree is rendered
+	 * again it contains no participant and composes no URL. The URL the client shows is still the
+	 * one last {@link #adoptUrl(String) adopted}, {@link #holdUrl(String) held}, reported, or
+	 * restored when an adoption was {@link #cancelAdoption() cancelled} or
+	 * {@link #refuseAdoption() refused}.
+	 * </p>
+	 *
+	 * @return The URL (without leading slash, with the page path and the query string), empty if the
+	 *         client was never told one.
+	 */
+	public String shownUrl() {
+		return _lastNotifiedUrl == null ? "" : _lastNotifiedUrl;
+	}
+
+	/**
 	 * Composes the current URL from the active segments of the participants the display contains.
 	 *
 	 * <p>

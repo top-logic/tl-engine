@@ -166,6 +166,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	private boolean _rendered;
 
+	/** The number of the last {@link #requestFocus() focus request}. */
+	private int _focusRequests;
+
 	/**
 	 * Whether this control is currently attached to the displayed UI tree.
 	 */
@@ -696,11 +699,11 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * are dropped automatically and need not be listed.
 	 * </p>
 	 *
-	 * @return The rendering-only state keys; the {@link #setCssClass(String) CSS class} every
-	 *         control carries.
+	 * @return The rendering-only state keys; the {@link #setCssClass(String) CSS class} and the
+	 *         {@link #requestFocus() focus request} every control carries.
 	 */
 	protected Set<String> scriptingPresentationKeys() {
-		return Set.of(ControlState.CSS_CLASS__PROP);
+		return Set.of(ControlState.CSS_CLASS__PROP, ControlState.FOCUS__PROP);
 	}
 
 	/**
@@ -1132,6 +1135,22 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public String getCssClass() {
 		return (String) getState(ControlState.CSS_CLASS__PROP);
+	}
+
+	/**
+	 * Asks the client to move the keyboard focus into this control.
+	 *
+	 * <p>
+	 * The client focuses the element the component marks as its focus target, otherwise the first
+	 * form field of the control, otherwise its first focusable element. Every call is a request of
+	 * its own: a second call focuses the control again, even if nothing changed in between. A
+	 * control that is not displayed yet takes the focus as soon as the client shows it.
+	 * </p>
+	 *
+	 * @see ControlState#getFocus()
+	 */
+	public void requestFocus() {
+		putState(ControlState.FOCUS__PROP, Integer.valueOf(++_focusRequests));
 	}
 
 	/**

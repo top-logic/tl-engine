@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<stack>
+		<view-ref view="embedded-with-chat.view.xml"/>
+		<menu id="menu">
+			<commands>
+				<generic-command>
+					<label>
+						<en>Focus</en>
+					</label>
+					<focus element="chat-in-embedded-view"/>
+				</generic-command>
+			</commands>
+		</menu>
+	</stack>
+</view>

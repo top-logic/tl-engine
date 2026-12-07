@@ -35,10 +35,12 @@ public class TestOldLLMServiceConfiguration extends TestCase {
 					<instance class="com.top_logic.ai.core.provider.LLMService">
 						<providers>
 							<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
-								api-key="unencrypted:test"
 								models="app-model"
 								name="anthropic"
-							/>
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
 						</providers>
 						<agent-execution chat-entry-point="App_Agent" default-model="app-model">
 							<agent-overrides>

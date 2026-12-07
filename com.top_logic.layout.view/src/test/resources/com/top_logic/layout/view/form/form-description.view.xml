@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="edited"/>
+	</channels>
+	<stack>
+		<window>
+			<title>
+				<en>Edit window</en>
+			</title>
+			<form input="edited"/>
+		</window>
+		<window>
+			<title>
+				<en>Outer window</en>
+			</title>
+			<panel>
+				<form input="edited"/>
+			</panel>
+		</window>
+		<window>
+			<title>
+				<en>Outer window</en>
+			</title>
+			<panel>
+				<title>
+					<en>Inner panel</en>
+				</title>
+				<form input="edited"/>
+			</panel>
+		</window>
+		<panel>
+			<form input="edited"/>
+		</panel>
+	</stack>
+</view>

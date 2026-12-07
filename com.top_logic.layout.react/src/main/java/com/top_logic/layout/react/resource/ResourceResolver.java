@@ -28,4 +28,20 @@ public interface ResourceResolver {
 	 */
 	List<String> resolve(ResourceConfig resource);
 
+	/**
+	 * Resolves a single resource path, as {@link #resolve(ResourceConfig)} resolves the path of a
+	 * script or stylesheet declaration.
+	 *
+	 * <p>
+	 * For a resource a page loads outside the registered {@link ResourceConfig declarations}, e.g.
+	 * a script that boots the registered ones into a page that is not a React page.
+	 * </p>
+	 *
+	 * @param resource
+	 *        The context-relative path of the resource, a {@code webjar:} reference or an absolute
+	 *        URL.
+	 * @return The URL to emit, context-relative for a context-relative path.
+	 */
+	String resolvePath(String resource);
+
 }

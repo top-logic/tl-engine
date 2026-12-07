@@ -1,5 +1,5 @@
 ---
-description: Read before configuring a password, API key, client secret or token of a TopLogic service, or before letting an application call an external HTTP service with credentials - secret sources (NamedSecretSource resolved through the secret store of the installation, EnvironmentSecretSource, FileSecretSource, LiteralSecretSource, Azure Key Vault) and secret stores (SecretStoreService: environment, directory, literal, chain, Key Vault) vs. credential providers (HeaderCredentials, ClientCredentialsProvider, DeviceLoginProvider, ManagedIdentityCredentials), the configuration forms, what the Service Editor writes, and why ${env:...} aliases for secrets are discouraged.
+description: Read before configuring a password, API key, client secret or token of a TopLogic service, or before letting an application call an external HTTP service with credentials - the rule that a configuration names its secrets and never holds one (an attribute value or text content of a secret property is a configuration error, no secret = omit the element), secret sources (NamedSecretSource resolved through the secret store of the installation, EnvironmentSecretSource, FileSecretSource, Azure Key Vault) and secret stores (SecretStoreService: environment, directory, chain, database, Key Vault) vs. credential providers (HeaderCredentials, ClientCredentialsProvider, DeviceLoginProvider, ManagedIdentityCredentials), the configuration forms, what the Service Editor writes, and why ${env:...} aliases for secrets are discouraged.
 order: 40
 ---
 
@@ -35,34 +35,37 @@ A secret property (declared with the `SecretSourceFormat`, see [secret sources](
 | Environment variable, explicit class | `<api-key class="com.top_logic.basic.credential.EnvironmentSecretSource" name="tl_openai_api_key"/>` | in that variable, whatever the store of the installation |
 | File | `<api-key class="com.top_logic.basic.credential.FileSecretSource" path="/run/secrets/openai-api-key"/>` | in the file, e.g. a Kubernetes or Docker secret |
 | Azure Key Vault | `<api-key class="com.top_logic.credential.azure.KeyVaultSecretSource" vault-url="https://my-vault.vault.azure.net" secret-name="openai-api-key"/>` | in the key vault (module `tl-credential-azure`) |
-| Attribute, encrypted | `api-key="<encrypted value>"` | in the configuration file, encrypted with the configuration key |
-| Attribute, plain | `api-key="unencrypted:sk-..."` | in the configuration file, in plain text |
 
-An element without `class` attribute is a `NamedSecretSource`. An attribute value is a `LiteralSecretSource`: like any `@Encrypted` property it is either encrypted or carries the prefix `unencrypted:` (no space after the colon - it would become part of the secret).
+An element without `class` attribute is a `NamedSecretSource`. The recommended form is the named secret: the installation decides once where its secrets live. An explicit source is the exception for a secret that lives apart from the others.
 
-The recommended form is the named secret: the configuration holds the name, never the secret, and the installation decides once where its secrets live. An explicit source is the exception for a secret that lives apart from the others.
+## No secret in the configuration
+
+A configuration names its secrets, it never holds one. Every secret source is an element; the `SecretSourceFormat` of a secret property rejects a value:
+
+- An attribute value (`api-key="sk-..."`) or a text content (`<api-key>sk-...</api-key>`) of a secret property - also an empty one - is a configuration error. The error names the property and the expected form `<api-key name="..."/>`, never the value.
+- A secret is put into the [secret store](doc:credentials/secret-stores) of the installation - by default the environment variable named like the secret, holding the plain value - and referenced by that name.
+- A property that has no secret, e.g. an optional key that is not used, omits the element.
+
+The same holds for the application properties: an entry with `encrypt="true"` stops the start of the application with an error naming the key. A secret is referenced by name in the service configuration instead; any other value is written in plain text.
 
 ## The content of a variable or file
 
-A variable or file read by a secret source or secret store holds the **plain secret**, without encryption. A variable may also hold the secret with the prefix `unencrypted:`, as written for an alias read into an attribute; the prefix is stripped. A secret file may end with a line break; leading and trailing white space is not part of the secret.
+A variable or file read by a secret source or secret store holds the **plain secret**, without encryption. A variable may also hold the secret with the prefix `unencrypted:`; the prefix is stripped. A secret file may end with a line break; leading and trailing white space is not part of the secret.
 
 The engine defines no alias holding a secret; its configurations reference every secret by name. An application that referenced a key through one of the former engine aliases (e.g. `%OPENAI_API_KEY%`) names the secret instead, see [migration](doc:credentials/migration#aliases-referencing-a-key).
 
 ## The Service Editor
 
-The Service Editor stores the changes of a service configuration against the configuration files in a file of the application's `autoconf` folder; a property it does not change keeps following the configuration files. For a secret property it writes:
+The Service Editor stores the changes of a service configuration against the configuration files in a file of the application's `autoconf` folder; a property it does not change keeps following the configuration files. A secret property is written as element with the name, variable, path or vault secret of its source - the secret is never part of the file, so a stored configuration obeys the [rule above](#no-secret-in-the-configuration) like a hand-written one.
 
-- a named secret, an environment or file source as element with the name or path - the secret is not part of the file;
-- a literal secret as encrypted attribute value.
-
-The editor preselects the named secret for a new mandatory secret and shows its name, not its value. The editor never resolves a secret into the file.
+The editor preselects the named secret for a new mandatory secret and shows its name, not its value. A token the application itself defines (an API key of a client) is generated in the editor and written to the writable secret store of the installation under the configured name, see [generated tokens](doc:credentials/secret-sources#generated-tokens).
 
 ## Why secrets are not referenced by aliases
 
-An alias defined as `<entry name="%MY_KEY%" value="${env:my_key}"/>` and used as `api-key="%MY_KEY%"` looks equivalent to `<api-key name="my_key"/>` with the default environment store, but it is not:
+An alias defined as `<entry name="%MY_KEY%" value="${env:my_key}"/>` and used as `api-key="%MY_KEY%"` would read the same variable as `<api-key name="my_key"/>` with the default environment store. It is an attribute value of a secret property and therefore rejected (see [above](#no-secret-in-the-configuration)), for good reason:
 
-- The alias is resolved once, when the configuration is loaded at startup. The secret becomes part of the effective configuration, and a rotated key needs a restart.
-- When the secret property is changed in the Service Editor, its effective value is written: the resolved key ends up (encrypted) in the `autoconf` file, which is often part of a deployment or of the source tree.
+- The alias is resolved once, when the configuration is loaded at startup. The secret would become part of the effective configuration, and a rotated key would need a restart.
+- When the secret property is changed in the Service Editor, its effective value is written: the resolved key would end up in the `autoconf` file, which is often part of a deployment or of the source tree.
 
 Aliases remain the right tool for non-secret values around a secret - the path of a secret file (`path="%SECRETS_DIR%/my-key"`), a token URL, a tenant id.
 
@@ -73,4 +76,4 @@ Aliases remain the right tool for non-secret values around a secret - the path o
 - [Credential providers](doc:credentials/credential-providers): each provider, the HTTP consumer pattern, OAuth client credentials, Azure managed identity, device login.
 - [Credential gateway](doc:credentials/gateway): a central gateway holding the provider keys, so that neither developer machines nor application containers do.
 - [Keycloak setup](doc:credentials/keycloak): the clients, roles and flows the gateway and the applications use.
-- [Migration](doc:credentials/migration): what an application changes when it moves to secret sources and credential providers.
+- [Migration](doc:credentials/migration): what an application changes when it moves to secret sources and credential providers, and to configurations without secrets.

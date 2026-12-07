@@ -98,8 +98,7 @@ public final class BraveSearchEngine implements WebSearchEngine {
 		 * </pre>
 		 *
 		 * <p>
-		 * An attribute value is an encrypted key, or a plain key with the prefix
-		 * <code>unencrypted:</code>. Configuring both an API key and {@link #getCredentials()
+		 * Configuring both an API key and {@link #getCredentials()
 		 * credentials} is an error.
 		 * </p>
 		 *

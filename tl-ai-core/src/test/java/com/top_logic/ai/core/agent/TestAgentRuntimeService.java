@@ -41,11 +41,13 @@ public class TestAgentRuntimeService extends TestCase {
 					<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 						<providers>
 							<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
-								api-key="unencrypted:test"
 								catalog-provider-id=""
 								models="app-model, other-model"
 								name="anthropic"
-							/>
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
 						</providers>
 					</instance>""");
 
@@ -98,17 +100,21 @@ public class TestAgentRuntimeService extends TestCase {
 					<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 						<providers>
 							<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
-								api-key="unencrypted:test"
 								models="claude-opus-5-5"
 								name="anthropic"
-							/>
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
 							<provider class="com.top_logic.ai.core.provider.vertex.VertexProviderConfig"
-								api-key="unencrypted:test"
 								location="eu"
 								models="claude-opus-5-5"
 								name="vertex"
 								project="my-project"
-							/>
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
 						</providers>
 					</instance>""");
 

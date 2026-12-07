@@ -118,7 +118,7 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 		_activeIndex = index;
 		_shownValue = value;
 
-		showContent(content(index), contentContext(index));
+		showContent(content(index), contentContext(index), index < _cases.size() ? _cases.get(index)._id() : null);
 	}
 
 	private int selectIndex(Object value) {

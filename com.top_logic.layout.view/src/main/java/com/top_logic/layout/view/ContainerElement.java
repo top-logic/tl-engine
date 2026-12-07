@@ -124,7 +124,7 @@ public abstract class ContainerElement implements UIElement {
 		for (int i = 0; i < _children.size(); i++) {
 			ViewContext childContext =
 				context.childContext(_childSegments.get(i)).withChildSlotPath(Integer.toString(i));
-			result.add(_children.get(i).createControl(childContext));
+			result.add(childContext.createControl(_children.get(i)));
 		}
 		return result;
 	}

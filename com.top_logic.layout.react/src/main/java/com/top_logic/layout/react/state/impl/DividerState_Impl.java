@@ -102,6 +102,12 @@ public class DividerState_Impl extends com.top_logic.layout.react.state.impl.Con
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.DividerState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return DIVIDER_STATE__TYPE;
 	}

@@ -32,6 +32,7 @@ import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 
@@ -55,8 +56,37 @@ public final class ChatCommandDriver {
 	/** A conversation whose state a test reads. */
 	public static final class Conversation extends ChatConversationControl {
 
+		/**
+		 * The values written into the state, by key, in the order they were written; created on the
+		 * first write, which the constructor of the super class makes before the fields of this
+		 * class are initialized.
+		 */
+		private Map<String, List<Object>> _written;
+
 		Conversation(DefaultViewContext context, ChatConversationElement.Config config) {
 			super(context, config);
+		}
+
+		@Override
+		protected void putState(String key, Object value) {
+			if (_written == null) {
+				_written = new LinkedHashMap<>();
+			}
+			_written.computeIfAbsent(key, x -> new ArrayList<>()).add(value);
+			super.putState(key, value);
+		}
+
+		/**
+		 * The values written into the state under the given key since the last
+		 * {@link #clearWritten()}, in the order they were written.
+		 */
+		public List<Object> written(String key) {
+			return _written == null ? List.of() : List.copyOf(_written.getOrDefault(key, List.of()));
+		}
+
+		/** Forgets the values written into the state so far. */
+		public void clearWritten() {
+			_written = null;
 		}
 
 		/** What the control wrote into its state under the given key. */
@@ -237,6 +267,17 @@ public final class ChatCommandDriver {
 					+ " chat-id='" + _chatId + "'/>")));
 		control.attach();
 		return control;
+	}
+
+	/**
+	 * Delivers the changes committed since the last delivery to the controls of the driver's window,
+	 * as the window's model events deliver them to a browser window.
+	 */
+	public void deliverCommits() {
+		inWindowUnchecked(() -> {
+			((GlobalModelEventForwarder) _registry.getOrCreateModelScope(_window)).synthesizeModelEvents();
+			return null;
+		});
 	}
 
 	/**

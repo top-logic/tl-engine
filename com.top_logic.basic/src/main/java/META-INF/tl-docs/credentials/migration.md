@@ -1,11 +1,177 @@
 ---
-description: Read when upgrading an application to the engine version with secret sources, secret stores and credential providers - the short form <api-key name="..."/> as NamedSecretSource resolved through the SecretStoreService (environment by default, @ServiceDependencies of an own service reading a named secret, explicit EnvironmentSecretSource where a variable is meant regardless of the store), the key variables tl_*_api_key and translation_api_key holding the plain key, the removed aliases %OPENAI_API_KEY%, %ANTHROPIC_API_KEY%, %MISTRAL_API_KEY%, %XAI_API_KEY%, %TRANSLATION_API_KEY%, the shipped configurations referencing the database, LDAP, mail, pac4j and blob storage secrets by name (h2_passwd, mysql_passwd, ..., ldap_credential, smtp_pass, imap_pass, tl_pac_secret, blob_connect) with the removed aliases %..._PASSWD%, %LDAP_CREDENTIAL%, %SMTP_PASS%, %IMAP_PASS%, %PAC_SECRET%, %BLOB_CONNECT%, development secrets of a local deployment (devel-secrets.xml in deploy/local/metaConf.txt: variables, files in ~/.top-logic/secrets, h2_passwd default), variables in plain form with the unencrypted: prefix still accepted, encrypted variable values decrypted only in the {gcm} format (the old unprefixed format is read as plain value), removed bearer-token-env-var (HttpMcpTransport) and token-env (A2A remote agent), vector index and search engine keys, and the Java API changes (getters returning PolymorphicConfiguration<? extends SecretSource>, DataSourceConfig#getDriverOptions, ServiceProviderInfo#createFromConfig, mcp-json-jackson3).
+description: Read when upgrading an application to the engine version with secret sources, secret stores and credential providers, or to the version without secrets in the configuration - a secret as attribute value or text content of a secret property rejected as configuration error (also in autoconf files of the Service Editor and for master-credential of LDAP), LiteralSecretSource, CryptSupportSecretSource, LiteralSecretStore / <literal-store> and the annotation @Encrypted removed, encrypt="true" in application properties as start error, {gcm} values in variables, system properties and JNDI to be replaced by the plain value, generated API keys (OpenAPI server, TokenEditor) stored in the writable secret store, h2_passwd for the existing development database ./tmp/h2, the datatype tl.admin:EncryptionFormat deleted by migration, the short form <api-key name="..."/> as NamedSecretSource resolved through the SecretStoreService (environment by default, @ServiceDependencies of an own service reading a named secret, explicit EnvironmentSecretSource where a variable is meant regardless of the store), the key variables tl_*_api_key and translation_api_key holding the plain key, the removed aliases %OPENAI_API_KEY%, %ANTHROPIC_API_KEY%, %MISTRAL_API_KEY%, %XAI_API_KEY%, %TRANSLATION_API_KEY%, the shipped configurations referencing the database, LDAP, mail, pac4j and blob storage secrets by name (h2_passwd, mysql_passwd, ..., ldap_credential, smtp_pass, imap_pass, tl_pac_secret, blob_connect) with the removed aliases %..._PASSWD%, %LDAP_CREDENTIAL%, %SMTP_PASS%, %IMAP_PASS%, %PAC_SECRET%, %BLOB_CONNECT%, development secrets of a local deployment (devel-secrets.xml in deploy/local/metaConf.txt: variables, files in ~/.top-logic/secrets), variables in plain form with the unencrypted: prefix still accepted, encrypted variable values decrypted only in the {gcm} format (the old unprefixed format is read as plain value), removed bearer-token-env-var (HttpMcpTransport) and token-env (A2A remote agent), vector index and search engine keys, and the Java API changes (getters returning PolymorphicConfiguration<? extends SecretSource>, DataSourceConfig#getDriverOptions, ServiceProviderInfo#createFromConfig, mcp-json-jackson3).
 order: 50
 ---
 
 # Migration
 
-Every password, key and client secret of the engine is a [secret source](doc:credentials/secret-sources), named secrets live in the [secret store](doc:credentials/secret-stores) of the installation, and every HTTP consumer takes [credentials](doc:credentials/credential-providers). An attribute value keeps working - it is read as encrypted value or with the prefix `unencrypted:`, as before. What an application changes is collected here.
+Every password, key and client secret of the engine is a [secret source](doc:credentials/secret-sources), named secrets live in the [secret store](doc:credentials/secret-stores) of the installation, and every HTTP consumer takes [credentials](doc:credentials/credential-providers). A configuration names its secrets and never holds one. What an application changes is collected here.
+
+## No secret in the configuration
+
+A configuration names its secrets and never holds one (see [the rule](doc:credentials#no-secret-in-the-configuration)). The forms that kept a secret in the configuration itself are gone; a configuration still using one of them stops the start of the application with an error naming the property or entry, never the value.
+
+### A secret given as value of a secret property
+
+An attribute value or text content of a secret property is a configuration error: a plain key (`api-key="unencrypted:sk-..."`), an encrypted value, an alias resolving to the secret (`api-key="%MY_KEY%"`), the `master-credential` of an LDAP server given as attribute, the `value` of an `<encrypted-option>` of a data source. The error reads, e.g.:
+
+```
+The property "api-key" must not hold a secret. Store the secret in the secret storage of the installation and reference it by its name: <api-key name="..."/>
+```
+
+Put the secret into the [secret store](doc:credentials/secret-stores) of the installation - by default the environment variable (or system property) of the same name, holding the plain value - and name it in the configuration:
+
+```xml
+<!-- Before -->
+<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai"
+	api-key="unencrypted:sk-..."
+/>
+
+<!-- After -->
+<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai">
+	<api-key name="my_api_key"/>
+</provider>
+```
+
+```bash
+export my_api_key="sk-..."
+```
+
+The LDAP master credential:
+
+```xml
+<!-- Before -->
+<security-device id="LdapSecurity" ... master-principal="cn=admin" master-credential="..."/>
+
+<!-- After -->
+<security-device id="LdapSecurity" ... master-principal="cn=admin">
+	<master-credential name="ldap_credential"/>
+</security-device>
+```
+
+A driver option of a data source:
+
+```xml
+<!-- Before -->
+<encrypted-option name="password" value="..."/>
+
+<!-- After -->
+<encrypted-option name="password">
+	<value name="my_db_password"/>
+</encrypted-option>
+```
+
+A property that has no secret omits the element; an empty attribute value (`api-key=""`) is an error as well.
+
+This also applies to the configurations the Service Editor stored in the `autoconf` folder of an installation (`WEB-INF/autoconf` or the folder named by `tl_autoconf_dir`): a file holding a secret as attribute value is edited by hand before the update - the secret moved to the store, the attribute replaced by the element naming it -, because the application does not start with it and the Service Editor is not available then. Search the `autoconf` files for the secret properties of the services (`api-key=`, `password=`, `secret=`, `master-credential=`, `<encrypted-option ... value=`).
+
+### LiteralSecretSource and CryptSupportSecretSource
+
+The secret sources keeping the secret in the configuration do not exist any more. An element with `class="com.top_logic.basic.credential.LiteralSecretSource"` (in a list of sources `<literal-secret>`) or `class="com.top_logic.base.security.util.CryptSupportSecretSource"` (`<crypt-support-secret>`) becomes a named secret:
+
+```xml
+<!-- Before -->
+<password class="com.top_logic.basic.credential.LiteralSecretSource" value="..."/>
+<master-credential class="com.top_logic.base.security.util.CryptSupportSecretSource" value="..."/>
+
+<!-- After -->
+<password name="smtp_pass"/>
+<master-credential name="ldap_credential"/>
+```
+
+### LiteralSecretStore
+
+The store `LiteralSecretStore` (`<literal-store>` in the `<stores>` of a `ChainSecretStore`) does not exist any more. Its secrets move to a store outside of the configuration, e.g. environment variables or the files of a directory:
+
+```xml
+<!-- Before -->
+<store class="com.top_logic.basic.credential.ChainSecretStore">
+	<stores>
+		<env-store/>
+		<literal-store>
+			<secrets>
+				<secret name="db_password" value="unencrypted:..."/>
+			</secrets>
+		</literal-store>
+	</stores>
+</store>
+
+<!-- After -->
+<store class="com.top_logic.basic.credential.ChainSecretStore">
+	<stores>
+		<env-store/>
+		<directory-store directory="/run/secrets"/>
+	</stores>
+</store>
+```
+
+with the file `/run/secrets/db_password` holding the plain password (or the variable `db_password`).
+
+### Encrypted application properties
+
+An entry of the application properties marked with `encrypt="true"` stops the start with an error naming the key:
+
+```
+The entry 'my_db_password' ... is marked with encrypt='true'. A secret must not be part of the configuration: move it into the secret store of the installation and reference it by its name in the configuration of the service using it.
+```
+
+- An entry holding a secret is removed. The secret goes into the secret store, and the service configuration that used the entry names the secret instead (`<value name="my_db_password"/>`).
+- An entry holding no secret keeps its value in plain text, without the attribute `encrypt`.
+
+```xml
+<!-- Before -->
+<entry name="%MY_DB_PASSWORD%" value="{gcm}..." encrypt="true"/>
+<entry name="%MY_DB_USER%" value="..." encrypt="true"/>
+
+<!-- After: the password is the secret my_db_password (e.g. the variable of that name), the service names it -->
+<entry name="%MY_DB_USER%" value="app"/>
+```
+
+### Encrypted values in the environment
+
+An environment variable, system property or JNDI value holding a value encrypted with the configuration key (prefix `{gcm}`) is still decrypted, with a warning in the log (see [encrypted values in variables](#encrypted-values-in-variables)). Replace it by the plain value - as variable, container secret or file in the secret directory: the encryption only obscures the secret, since its key lies in the same installation, and the engine has no tool to produce such values any more. To find the plain value of an existing `{gcm}` value, decrypt it with the previous version of the application before the update (administration of the React UI, *System > Secrets*, *Decrypt value*).
+
+### @Encrypted in own code
+
+The annotation `@Encrypted` does not exist any more. An own configuration property holding a secret becomes a secret source property (see [secret sources](doc:credentials/secret-sources#a-secret-property-in-an-own-service)):
+
+```java
+// Before
+@Encrypted
+@Name(PASSWORD)
+String getPassword();
+
+// After
+@Name(PASSWORD)
+@Format(SecretSourceFormat.class)
+PolymorphicConfiguration<? extends SecretSource> getPassword();
+```
+
+The service instantiates the source and asks it for the secret at each use, and declares the dependency on `SecretStoreService.Module`. Its configurations name the secret: `<password name="my_password"/>`.
+
+### Generated API keys
+
+A key generated in the Service Editor - the `api-key` of an `<api-key-server-secret>` of the OpenAPI server or of another property edited with the `TokenEditor` - was stored in the configuration. It is now stored in the writable secret store under a name, and the configuration names it:
+
+```xml
+<!-- Before -->
+<api-key-server-secret domain="my-api" api-key="..."/>
+
+<!-- After -->
+<api-key-server-secret domain="my-api">
+	<api-key name="my_api_key"/>
+</api-key-server-secret>
+```
+
+Put the existing key into the secret store under that name (e.g. the variable `my_api_key`), so that the clients keep their key. The Service Editor generates a new key only if the installation has a writable store, e.g. a `<database-store/>` or a `<directory-store>` on a directory the application may write (see [secrets written by the application](doc:credentials/secret-stores#secrets-written-by-the-application)).
+
+### The development database
+
+The local development deployment (`devel-secrets.xml`) ships no password for the development database `./tmp/h2`. A database created with the former default password `password` needs the secret `h2_passwd` once: create the file `~/.top-logic/secrets/h2_passwd` containing `password`, or set the variable `h2_passwd=password`. Without the secret the database is opened without password; a new database is created without password.
+
+### The datatype tl.admin:EncryptionFormat
+
+The model datatype `tl.admin:EncryptionFormat` of the former encryption dialogs is deleted by the migration `Ticket_30335_delete_encryption_format` of `tl-element`. There is nothing to do.
 
 ## Named secrets and the secret store
 
@@ -79,19 +245,17 @@ The same holds for DeepL:
 
 `tl-ai-demo` no longer defines `%BRAVE_API_KEY%`; a configuration copied from its `research.config.xml` uses `<api-key name="tl_brave_api_key"/>`.
 
-An `autoconf` file the Service Editor wrote from such a configuration holds the resolved key, encrypted. The key in that file still overrides the reference by name of the configuration files. Select the named secret for the key in the Service Editor and save, so that the file names the secret instead (or no longer mentions the key, when the configuration files name the same secret); check that the file no longer contains an encrypted key.
+An `autoconf` file the Service Editor wrote from such a configuration holds the resolved key as attribute value, which stops the start (see [a secret given as value](#a-secret-given-as-value-of-a-secret-property)). Replace it by the element naming the secret, or remove the property from the file when the configuration files name the same secret.
 
 ## A key given as element content
 
-A value given as element content is read like an attribute value, aliases included, so this form keeps working:
+A value given as element content is a configuration error like an attribute value (see [a secret given as value](#a-secret-given-as-value-of-a-secret-property)), also when it is an alias:
 
 ```xml
+<!-- Before -->
 <secret>%MY_PAC_SECRET%</secret>
-```
 
-As with an attribute, the alias must resolve to an encrypted value or to a value with the prefix `unencrypted:`. Referencing the secret by name avoids both:
-
-```xml
+<!-- After -->
 <secret name="tl_pac_secret"/>
 ```
 
@@ -179,7 +343,9 @@ Files read by a `FileSecretSource` or `DirectorySecretStore` hold the plain valu
 Before, the value of the variable was put into the attribute through the alias and decrypted there if it was encrypted. The default store decrypts a value in the authenticated format with the prefix `{gcm}` only:
 
 - A value with the prefix `{gcm}` is decrypted, with a warning in the log once per variable. A value that cannot be decrypted is an error naming the variable; the overview of the secrets (*System > Secrets*) shows it as error.
-- A value in the old encrypted format without prefix cannot be told apart from a plain value. It is passed on unchanged, e.g. as database password, and the login fails. Encrypt such a value again with the maintenance page `EncodeConfigurationValues.jsp`, which writes the `{gcm}` format, or - better - replace it with the plain value or keep the secret in a store for secrets (directory, key vault).
+- A value in the old encrypted format without prefix cannot be told apart from a plain value. It is passed on unchanged, e.g. as database password, and the login fails. Replace it with the plain value or keep the secret in a store for secrets (directory, key vault).
+
+A `{gcm}` value is to be replaced by the plain value as well, see [encrypted values in the environment](#encrypted-values-in-the-environment).
 
 ### No default in a production installation
 
@@ -192,17 +358,17 @@ Secrets that are not set are left out where the consumer can do without them:
 
 ### Development secrets of an application
 
-The engine ships no secrets for a production deployment. A local development deployment lists `devel-secrets.xml` in the `metaConf.txt` of `deploy/local`, after `devel-h2.xml`; its configuration in `com.top_logic.basic` reads a secret from a variable, otherwise from the file named like the secret in `~/.top-logic/secrets`, otherwise - only `h2_passwd` - the password `password` of the development database `./tmp/h2` (see [secret stores](doc:credentials/secret-stores#development-secrets)). All applications of the engine and every application created by the archetype list it.
+The engine ships no secrets, neither for a production nor for a development deployment. A local development deployment lists `devel-secrets.xml` in the `metaConf.txt` of `deploy/local`, after `devel-h2.xml`; its configuration in `com.top_logic.basic` reads a secret from a variable, otherwise from the file named like the secret in `~/.top-logic/secrets` (see [secret stores](doc:credentials/secret-stores#development-secrets)). The password `h2_passwd` of the development database `./tmp/h2` is one of them, see [the development database](#the-development-database). All applications of the engine and every application created by the archetype list it.
 
-An application created before this version adds the line to its `deploy/local/webapp/WEB-INF/conf/metaConf.txt`; without it, its local deployment reads `h2_passwd` from the environment only, and the database `./tmp/h2` created with the password `password` refuses the login. A developer keeps own keys formerly given as variables - e.g. `translation_api_key` for DeepL - in `~/.top-logic/secrets` or still as variables. The test configuration of the engine (`testingConnectionPool.config.xml`) holds the passwords of the test databases.
+An application created before this version adds the line to its `deploy/local/webapp/WEB-INF/conf/metaConf.txt`; without it, its local deployment reads `h2_passwd` and all other secrets from the environment only. A developer keeps own keys formerly given as variables - e.g. `translation_api_key` for DeepL - in `~/.top-logic/secrets` or still as variables. The test configuration of the engine (`testingConnectionPool.config.xml`) holds the passwords of the test databases in a store of the tests.
 
 ### An application redefining one of the removed aliases
 
-An application that set one of the removed aliases in its own configuration (e.g. `<entry name="%H2_PASSWD%" value="..."/>` in a deployment file) no longer reaches the password, because the shipped configuration does not read the alias any more. It removes the entry and provides the secret instead: as variable holding the plain value, in the store of its installation, or - for a development deployment - as file in `~/.top-logic/secrets` described above. An application that copied one of the shipped configurations with the alias keeps working as long as it defines the alias itself; switching to the named form is recommended.
+An application that set one of the removed aliases in its own configuration (e.g. `<entry name="%H2_PASSWD%" value="..."/>` in a deployment file) no longer reaches the password, because the shipped configuration does not read the alias any more. It removes the entry and provides the secret instead: as variable holding the plain value, in the store of its installation, or - for a development deployment - as file in `~/.top-logic/secrets` described above. An application that copied one of the shipped configurations with the alias switches the copy to the named form (`<value name="h2_passwd"/>`): an alias in a secret property is a value in the configuration and rejected (see [a secret given as value](#a-secret-given-as-value-of-a-secret-property)).
 
 ## Other passwords
 
-The attribute forms are unchanged: `<encrypted-option name="..." value="..."/>` of a data source, the `password` of `MailSenderService` and `MailReceiver`, the `secret` of the pac4j OIDC client, the `pepper` of `Argon2Hashing`, the Kafka SSL and SASL settings, the JMS passwords, the passwords and client secrets of the OpenAPI client and server. Each now also takes the element forms, e.g. `<value name="db_password"/>` in an `encrypted-option`. The LDAP `master-credential` keeps its attribute form encoded with `CryptSupport` (or plain).
+The other secrets of the engine are secret source properties as well and take only the element forms: the `value` of an `<encrypted-option>` of a data source (`<value name="db_password"/>`), the `password` of `MailSenderService` and `MailReceiver`, the `secret` of the pac4j OIDC client, the `pepper` of `Argon2Hashing`, the Kafka SSL and SASL settings, the JMS passwords, the passwords and client secrets of the OpenAPI client and server. An attribute value of one of them is rejected, see [a secret given as value](#a-secret-given-as-value-of-a-secret-property).
 
 ## Java API
 
@@ -218,7 +384,7 @@ The attribute forms are unchanged: `<encrypted-option name="..." value="..."/>` 
   String value = password.getSecret();
   ```
 
-  A setter takes the configuration of a source; `LiteralSecretSource.Config` with `setValue(...)` holds a value given in code.
+  A setter takes the configuration of a source, e.g. a `NamedSecretSource.Config` naming the secret.
 - `DataSourceConfig.getDriverOptions()` returns `Map<String, AbstractDriverOption>`; an entry is a `DriverOption` (`getValue()` as `String`) or an `EncryptedDriverOption` (`getValue()` as secret source).
 - `ServiceProviderInfo.createFromConfig(Config)` takes no device id any more and holds no credential; `LDAPAccessService` reads the master credential when it opens a context and adds it with `withCredentials(String)`.
 - `ReflectiveToolFactory` takes the tool as `<tool class="..."/>` element besides the `tool-class` attribute, so that a tool gets a configuration of its own - e.g. the `<credentials>` of `GiteaIssueTool`.

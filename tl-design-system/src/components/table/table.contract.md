@@ -217,7 +217,7 @@ Cursorzeile ändert nur die senkrechte Lage; die waagerechte bleibt, wie der Ben
 
 | Teil | Token |
 |---|---|
-| Tabelle | abgesetzte Fläche (außer `tl-fill`): `--tl-surface-layer`, Rundung `--tl-radius-md`, Rand `--tl-border-width-sm` in `--tl-border-separator`, kein Schatten (sie liegt in der Oberfläche wie die Karte; eine Tabelle, die eine ganze Fläche füllt, trägt auch weder Rundung noch Rand — ihre Tiefe kommt vom Kopf) |
+| Tabelle | abgesetzte Fläche (außer `tl-fill` und `flowing`): `--tl-surface-layer`, Rundung `--tl-radius-md`, Rand `--tl-border-width-sm` in `--tl-border-separator`, kein Schatten (sie liegt in der Oberfläche wie die Karte; eine Tabelle, die eine ganze Fläche füllt, trägt auch weder Rundung noch Rand — ihre Tiefe kommt vom Kopf) |
 | Schrift | `--tl-text-primary`; Titel im Kopf `--tl-text-secondary` in Großbuchstaben (`text-transform: uppercase`), die Sperrung trägt `tl-type-overline` am `tl-table__label`; Anzahl der Gruppenzeile `--tl-text-primary` |
 | Filterleiste | Lücke `--tl-space-xs`, Innenabstand `--tl-space-xs` `--tl-space-sm`, Fläche `--tl-surface-layer`, Linie darunter `--tl-border-width-sm` in `--tl-border-separator`; Speichern mit Lücke `--tl-space-2xs` |
 | Kopf | Linie darunter `--tl-border-width-sm` in `--tl-border-emphasis`; Kopfzeile `--tl-size-bar` hoch auf `--tl-surface-layer-muted` (dieselbe Fläche wie Zebra und Gruppenzeile; Text darauf `--tl-text-secondary`, `--tl-text-primary` mit Kontrast gegen sie geprüft) |
@@ -264,6 +264,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `data-tl-state~="pinned"` | an Kopf- und Zellen der angehefteten Spalten; die erste zusätzlich `"pinned-first"` |
 | `data-tl-state~="drop-target"` | an den Kopfzellen des Blocks, in den die Ablage die gezogene Spalte fixiert oder löst (nur wenn sich ihr Zustand ändern würde); Fläche `--tl-surface-interactive-strong`, auch an fixierten Zellen |
 | `data-tl-state~="filtered"` | an der Kopfzelle einer Spalte mit aktivem Filter |
+| `data-tl-state~="flowing"` | an `tl-table`, die in einem Fließbereich steht (die Spalte eines untereinander gestellten Splits, `split.contract.md`): sie füllt nicht, ist so hoch wie alle ihre Zeilen und zeigt die Zeilen, die die scrollende Spalte um sie zeigt; wie eine füllende Tabelle ohne Rundung und Rand |
 | `data-tl-state~="covered"` | am Kopf, solange Spalten unter der Spaltenwahl weiterlaufen (Kopf breiter als sein Fenster, nicht ganz nach rechts gescrollt); vor der Spaltenwahl blenden die Überschriften dann aus |
 | `data-tl-state~="dragging"`, `"drop-before"`, `"drop-after"`, `"drop-onto"`, `"drop-refused"` | an Zeile, Kopfzelle oder `tl-table` als Ganzem (`drag.contract.md`) |
 | `draggable="true"` | an ziehbaren Zeilen und verschiebbaren Kopfzellen |

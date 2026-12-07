@@ -40,7 +40,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register } from 'tl-react-bridge';
+import { React, register, useFill } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLSplitPanel from './TLSplitPanel';
 
@@ -56,6 +56,12 @@ const SPLIT_ID = 'split';
 
 /** The stand-in for the content of a pane. */
 const PaneContent: React.FC<TLCellProps> = ({ controlId }) => <div id={controlId} />;
+
+/** The stand-in for content that fills and has no natural height of its own, like a PDF viewer. */
+const FillingContent: React.FC<TLCellProps> = ({ controlId }) => <div id={controlId} className={useFill(true)} />;
+
+/** The stand-in for content that fills and has a natural height of its own, like a table. */
+const TableContent: React.FC<TLCellProps> = ({ controlId }) => <div id={controlId} className={useFill(true, true)} />;
 
 function content(controlId: string): Record<string, unknown> {
   return { controlId, module: 'SplitTestContent', state: {} };
@@ -93,6 +99,8 @@ beforeAll(() => {
   HTMLElement.prototype.releasePointerCapture = (id: number) => { captured.delete(id); };
   HTMLElement.prototype.hasPointerCapture = (id: number) => captured.has(id);
   register('SplitTestContent', PaneContent);
+  register('SplitTestFilling', FillingContent);
+  register('SplitTestTable', TableContent);
   register('TLSplitPanel', TLSplitPanel);
 });
 
@@ -301,8 +309,9 @@ describe('a split panel too narrow for its panes side by side', () => {
 
     expect(root().getAttribute('data-tl-state')).toBe('stacked');
     expect(handles()).toHaveLength(0);
-    // No sizing of their own: the design system (split.css) gives a stacked pane its height.
-    expect(flexes()).toEqual(['', '', '', '']);
+    // No sizing of their own: the design system (split.css) gives a stacked pane its height. A collapsed pane is as
+    // high as its content.
+    expect(flexes()).toEqual(['', '', '', '0 0 auto']);
     expect(panes().map(pane => pane.style.minWidth)).toEqual(['', '', '', '']);
   });
 
@@ -325,8 +334,8 @@ describe('a split panel too narrow for its panes side by side', () => {
     expect(panes()[3].getAttribute('data-tl-state')).toBe('collapsed');
 
     resize(300);
-    // Below the others like an open pane, not a narrow column.
-    expect(panes()[3].style.flex).toBe('');
+    // Below the others as high as its content, not a narrow column.
+    expect(panes()[3].style.flex).toBe('0 0 auto');
     expect(panes()[3].getAttribute('data-tl-state')).toBeNull();
 
     resize(1000);
@@ -418,5 +427,119 @@ describe('a split panel whose panes are all collapsed', () => {
     expect(handles()).toHaveLength(0);
     expect(flexes()).toEqual(['1 0 0%', '1 0 0%', '1 0 0%', '1 0 0%']);
     expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual([null, null, null, null]);
+  });
+});
+
+describe('a split panel in a pane of a stacked split panel', () => {
+  /** A vertical split panel holding a table above content of its own size, its panes with handles between them. */
+  const inner = {
+    controlId: 'inner',
+    module: 'TLSplitPanel',
+    state: {
+      orientation: 'vertical',
+      resizable: true,
+      children: [
+        { control: { controlId: 'list', module: 'SplitTestTable', state: {} }, size: 65, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false },
+        { control: content('props'), size: 35, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false },
+      ],
+    },
+  };
+
+  /** A horizontal split panel needing 780 px: the inner split panel left, content that fills right. */
+  const OUTER = [
+    { control: inner, size: 30, unit: '%', minSize: 220, scrolling: 'auto', collapsed: false },
+    { control: { controlId: 'viewer', module: 'SplitTestFilling', state: {} }, size: 70, unit: '%', minSize: 560, scrolling: 'auto', collapsed: false },
+  ];
+
+  /** A horizontal split panel needing 780 px: a horizontal split panel left holding a filling viewer. */
+  const NESTED_FILLING = [
+    {
+      control: {
+        controlId: 'inner',
+        module: 'TLSplitPanel',
+        state: {
+          orientation: 'horizontal',
+          resizable: true,
+          children: [
+            { control: content('first'), size: 50, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false },
+            { control: { controlId: 'viewer', module: 'SplitTestFilling', state: {} }, size: 50, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false },
+          ],
+        },
+      },
+      size: 30, unit: '%', minSize: 220, scrolling: 'auto', collapsed: false,
+    },
+    { control: content('other'), size: 70, unit: '%', minSize: 560, scrolling: 'auto', collapsed: false },
+  ];
+
+  function innerRoot(): HTMLElement {
+    return document.getElementById('inner')!;
+  }
+
+  function innerPanes(): HTMLElement[] {
+    return [...innerRoot().querySelectorAll<HTMLElement>(':scope > .tl-split__pane')];
+  }
+
+  function innerHandles(): HTMLElement[] {
+    return [...innerRoot().querySelectorAll<HTMLElement>(':scope > .tl-split__handle')];
+  }
+
+  /** Gives the outer split panel a visible height, as the browser layout does. */
+  function visibleHeight(height: number): void {
+    Object.defineProperty(root(), 'clientHeight', { configurable: true, get: () => height });
+  }
+
+  it('stacks its panes as well, without handles, and neither fills nor scrolls', () => {
+    observeResizes();
+    mountSplit({ orientation: 'horizontal', resizable: true, children: OUTER });
+    resize(1000);
+    expect(innerRoot().getAttribute('data-tl-state')).toBeNull();
+    expect(innerHandles()).toHaveLength(1);
+    expect(innerRoot().classList.contains('tl-fill')).toBe(true);
+
+    visibleHeight(600);
+    resize(700);
+
+    expect(root().getAttribute('data-tl-state')).toBe('stacked');
+    expect(innerRoot().getAttribute('data-tl-state')).toBe('stacked flowing');
+    expect(innerHandles()).toHaveLength(0);
+    expect(innerPanes().map(pane => pane.style.flex)).toEqual(['', '']);
+    // As high as its panes: the pane of the outer split panel holding it is as high as its content.
+    expect(innerRoot().classList.contains('tl-fill')).toBe(false);
+    // A table in the column takes the height of its rows.
+    expect(document.getElementById('list')!.classList.contains('tl-fill')).toBe(false);
+    // Content without a height of its own still fills: its pane takes the visible height (split.css).
+    expect(document.getElementById('viewer')!.classList.contains('tl-fill')).toBe(true);
+  });
+
+  it('gives a pane with filling content the visible height of the scrolling column', () => {
+    observeResizes();
+    mountSplit({ orientation: 'horizontal', resizable: true, children: NESTED_FILLING });
+    visibleHeight(600);
+    resize(700);
+
+    expect(innerRoot().getAttribute('data-tl-state')).toBe('stacked flowing');
+    expect(innerPanes().map(pane => pane.style.flex)).toEqual(['', '0 0 600px']);
+
+    visibleHeight(500);
+    act(() => observed.forEach(callback => callback()));
+    expect(innerPanes().map(pane => pane.style.flex)).toEqual(['', '0 0 500px']);
+  });
+
+  it('places its panes as before with their handles when the room suffices again', async () => {
+    observeResizes();
+    mountSplit({ orientation: 'horizontal', resizable: true, children: OUTER });
+    resize(1000);
+    visibleHeight(600);
+    resize(700);
+    resize(1000);
+    await settle();
+
+    expect(root().getAttribute('data-tl-state')).toBeNull();
+    expect(innerRoot().getAttribute('data-tl-state')).toBeNull();
+    expect(innerHandles()).toHaveLength(1);
+    expect(innerPanes().map(pane => pane.style.flex)).toEqual(['65 1 0%', '35 1 0%']);
+    expect(innerRoot().classList.contains('tl-fill')).toBe(true);
+    expect(document.getElementById('list')!.classList.contains('tl-fill')).toBe(true);
+    expect(sent).toEqual([]);
   });
 });

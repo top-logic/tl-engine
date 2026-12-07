@@ -19,16 +19,14 @@ import com.top_logic.ai.core.representation.AgentRepresentation;
 import com.top_logic.ai.core.representation.AgentRepresentations;
 import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
 import com.top_logic.common.json.gstream.JsonWriter;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * MCP resource that provides paginated instances of a specific TopLogic type.
@@ -91,20 +89,12 @@ public class TypeInstancesResource {
 	private static final int MAX_LIMIT = 1000;
 
 	/**
-	 * Creates the MCP resource template specification for retrieving type instances.
+	 * The MCP resource template definition for retrieving type instances.
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The definition to publish.
 	 */
-	public static McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate resource = McpSchema.ResourceTemplate.builder(URI_PATTERN, NAME)
-			.description(DESCRIPTION)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			resource,
-			TypeInstancesResource::handleReadRequest
-		);
+	public static McpResourceTemplateDefinition definition() {
+		return new McpResourceTemplateDefinition(URI_PATTERN, NAME, null, DESCRIPTION, MIME_TYPE, TypeInstancesResource::read);
 	}
 
 	/**
@@ -114,19 +104,13 @@ public class TypeInstancesResource {
 	 * Establishes the calling account's TopLogic context and delegates to {@link #readTypeInstances}.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with module and type parameters.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with module and type parameters.
 	 * @return The resource content with the list of instance TIDs.
 	 */
-	private static McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
-
-		// Extract module and type from URI
-		String uri = request.uri();
-
+	private static List<McpResourceContents> read(McpCaller caller, String uri) {
 		// Strip query string before path matching
 		String baseUri = uri;
 		if (uri.contains("?")) {
@@ -135,7 +119,7 @@ public class TypeInstancesResource {
 
 		PathParameters params = extractPathParameters(baseUri);
 		if (params == null) {
-			return createErrorResult(request.uri(), "Invalid type instances URI: missing module or type parameters");
+			return createErrorResult(uri, "Invalid type instances URI: missing module or type parameters");
 		}
 
 		// Extract query parameters
@@ -143,7 +127,7 @@ public class TypeInstancesResource {
 
 		// Read as the account this request was authenticated as, so that model access rights
 		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCallerContext.inCallerContext(() -> readTypeInstances(params.moduleName, params.typeName, queryParams, request));
+		return McpCaller.require(caller).inContext(() -> readTypeInstances(caller, params.moduleName, params.typeName, queryParams, uri));
 	}
 
 	/**
@@ -219,26 +203,28 @@ public class TypeInstancesResource {
 	 * Reads instances of a specific type from the TopLogic knowledge base with pagination.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within a TopLogic thread context (see {@link #read}).
 	 * </p>
 	 *
+	 * @param caller
+	 *        The account the request was authenticated as.
 	 * @param moduleName
 	 *        The name of the module containing the type.
 	 * @param typeName
 	 *        The name of the type to retrieve instances for.
 	 * @param queryParams
 	 *        The query parameters for pagination (limit and cursor).
-	 * @param request
-	 *        The read resource request.
+	 * @param uri
+	 *        The URI of the resource.
 	 * @return The resource content with paginated instance TIDs as JSON, or an error message.
 	 */
-	private static McpSchema.ReadResourceResult readTypeInstances(String moduleName, String typeName,
-			QueryParams queryParams, McpSchema.ReadResourceRequest request) {
+	private static List<McpResourceContents> readTypeInstances(McpCaller caller, String moduleName, String typeName,
+			QueryParams queryParams, String uri) {
 		try {
 			// Validate and normalize limit
 			int effectiveLimit = queryParams.limit != null ? queryParams.limit : DEFAULT_LIMIT;
 			if (effectiveLimit <= 0) {
-				return createErrorResult(request.uri(), "Limit must be positive, got: " + effectiveLimit);
+				return createErrorResult(uri, "Limit must be positive, got: " + effectiveLimit);
 			}
 			if (effectiveLimit > MAX_LIMIT) {
 				effectiveLimit = MAX_LIMIT; // Clamp to maximum
@@ -249,13 +235,13 @@ public class TypeInstancesResource {
 			try {
 				offset = PaginationCursor.decode(queryParams.cursor);
 			} catch (IllegalArgumentException ex) {
-				return createErrorResult(request.uri(), "Invalid cursor: " + ex.getMessage());
+				return createErrorResult(uri, "Invalid cursor: " + ex.getMessage());
 			}
 
 			// Get the type using MetaElementUtil
 			TLClass type = MetaElementUtil.getGlobalType(moduleName, typeName);
 			if (type == null) {
-				return createErrorResult(request.uri(),
+				return createErrorResult(uri,
 					"Type '" + typeName + "' not found in module '" + moduleName + "'");
 			}
 
@@ -263,7 +249,7 @@ public class TypeInstancesResource {
 			// count and the pagination: a total taken over the unfiltered list would disclose a
 			// cardinality the account may not see, and a page taken from it would come back short
 			// with no explanation.
-			ReadFilter readFilter = McpCallerContext.readFilter();
+			ReadFilter readFilter = caller.readFilter();
 			List<TLObject> allInstances =
 				readFilter.readable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
 			int totalCount = allInstances.size();
@@ -283,14 +269,12 @@ public class TypeInstancesResource {
 			String json = buildInstancesJson(moduleName, typeName, totalCount, effectiveLimit, offset,
 				pageInstances, nextCursor, hasMore, readFilter);
 
-			McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), json)
-				.mimeType(MIME_TYPE)
-				.build();
+			McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, json);
 
-			return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+			return List.of(contents);
 
 		} catch (Exception ex) {
-			return createErrorResult(request.uri(),
+			return createErrorResult(uri,
 				"Error retrieving instances for type '" + typeName + "': " + ex.getMessage());
 		}
 	}
@@ -376,16 +360,14 @@ public class TypeInstancesResource {
 	 *
 	 * @param uri The original URI
 	 * @param message The error message
-	 * @return A ReadResourceResult containing the error message
+	 * @return The contents holding the error message
 	 */
-	private static McpSchema.ReadResourceResult createErrorResult(String uri, String message) {
+	private static List<McpResourceContents> createErrorResult(String uri, String message) {
 		String errorJson = JsonResponseBuilder.buildErrorJson(message);
 
-		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(uri, errorJson)
-			.mimeType(MIME_TYPE)
-			.build();
+		McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, errorJson);
 
-		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+		return List.of(contents);
 	}
 
 	/**

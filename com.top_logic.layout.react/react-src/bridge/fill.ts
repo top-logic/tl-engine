@@ -8,6 +8,10 @@
 // pane). The chain is therefore not a property of a single control but of the path
 // through the control tree, which is why it is decided here rather than in a CSS selector
 // enumerating the child types allowed to grow.
+//
+// A flow region (see FlowRegion) changes the decision of the controls inside: there, the content stands in one
+// scrolling column without a height of its own, so a control that has a natural height of its own (a table as high as
+// its rows, a split panel as high as its panes) takes it instead of filling.
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -40,6 +44,16 @@ export interface FillHost {
 const FillContext = createContext<FillHost | null>(null);
 
 /**
+ * Whether the content rendered inside stands in a flow region (see {@link FlowRegion}).
+ */
+const FlowContext = createContext<boolean>(false);
+
+/**
+ * The visible height in pixels of the scrolling column the innermost flow region stands in, `0` where it is not known.
+ */
+const FlowHeightContext = createContext<number>(0);
+
+/**
  * Reports the given fill decision to the enclosing container while this component is mounted.
  */
 function useFillReport(fills: boolean): void {
@@ -64,11 +78,18 @@ function useFillReport(fills: boolean): void {
  *
  * @param fills
  *        Whether this control fills the space its container offers.
+ * @param ownHeight
+ *        Whether this control has a natural height of its own - a table as high as all its rows, a
+ *        split panel as high as its stacked panes - which it takes in a flow region (see
+ *        {@link FlowRegion}) instead of filling. A control without one (a PDF viewer, a document
+ *        frame) fills in a flow region as well.
  * @returns {@link FILL_CLASS} when filling, the empty string otherwise.
  */
-export function useFill(fills: boolean): string {
-  useFillReport(fills);
-  return fills ? FILL_CLASS : '';
+export function useFill(fills: boolean, ownHeight = false): string {
+  const flow = useContext(FlowContext);
+  const effective = fills && !(ownHeight && flow);
+  useFillReport(effective);
+  return effective ? FILL_CLASS : '';
 }
 
 /**
@@ -124,10 +145,53 @@ export const FillProvider: React.FC<{ host: FillHost; children?: React.ReactNode
  * For a region that is bounded on its own and scrolls what does not fit (a tab content area, the
  * body of a panel configured not to fill) and for a surface that is laid out apart from the page (a dialog, a window, a
  * drawer): a filling control inside it resolves its height against that region, and the page
- * behind must not react to it.
+ * behind must not react to it. It ends a flow region (see {@link FlowRegion}) as well: the content
+ * resolves its height against the bounded region; a region that stands in the flow itself marks
+ * its content with a {@link FlowRegion} inside the barrier.
  */
 export const FillBarrier: React.FC<{ children?: React.ReactNode }> =
-  ({ children }) => React.createElement(FillContext.Provider, { value: null }, children);
+  ({ children }) => React.createElement(FillContext.Provider, { value: null },
+    React.createElement(FlowContext.Provider, { value: false }, children));
+
+/**
+ * Whether the calling control stands in a flow region (see {@link FlowRegion}).
+ */
+export function useFlowRegion(): boolean {
+  return useContext(FlowContext);
+}
+
+/**
+ * The visible height in pixels of the scrolling column the flow region of the calling control stands in (see
+ * {@link FlowRegion}): the height a filling control in the flow region is given. `0` where it is not known; outside a
+ * flow region without meaning.
+ */
+export function useFlowHeight(): number {
+  return useContext(FlowHeightContext);
+}
+
+/**
+ * Marks the children rendered inside as standing in a flow region, or not.
+ *
+ * A flow region is a part of a column that scrolls as a whole - a pane of a split panel that
+ * stacks its panes because it is too narrow for them side by side. Its content has no height of
+ * its own: a control with a natural height of its own takes it instead of filling (see
+ * {@link useFill}), so that a table shows all its rows and a nested split panel stacks its panes as
+ * well, and the column scrolls instead of the controls in it. A control that fills nevertheless
+ * gets the visible height of the scrolling column (see {@link useFlowHeight}).
+ *
+ * A flow region reaches through every container down to the next bounded region: a
+ * {@link FillBarrier} ends it, and so does a region marked with `flowing={false}` (a pane of a split
+ * panel side by side, the body of a maximized panel).
+ *
+ * @param flowing Whether the children stand in a flow region.
+ * @param height The visible height in pixels of the scrolling column, given by the column itself; absent: the height
+ *        of the column the enclosing flow region stands in.
+ */
+export const FlowRegion: React.FC<{ flowing: boolean; height?: number; children?: React.ReactNode }> =
+  ({ flowing, height, children }) => {
+    const region = React.createElement(FlowContext.Provider, { value: flowing }, children);
+    return height === undefined ? region : React.createElement(FlowHeightContext.Provider, { value: height }, region);
+  };
 
 /**
  * Passes the fill request of the children rendered inside on to the enclosing container while it is open, and holds it

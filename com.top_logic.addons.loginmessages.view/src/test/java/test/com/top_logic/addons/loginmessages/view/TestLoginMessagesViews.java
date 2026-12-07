@@ -34,6 +34,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.component.configuration.LoginDeadline;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -225,7 +226,7 @@ public class TestLoginMessagesViews extends BasicTestCase {
 			List<LoginStep> steps = LoginStepsConfig.configured().stream()
 				.filter(DialogStep.class::isInstance)
 				.toList();
-			new LoginFlow(_account, steps) {
+			new LoginFlow(_account, steps, LoginDeadline.secondFactorTimeout()) {
 				@Override
 				protected void complete(ReactContext context) {
 					completed.add(getAccount().getName());

@@ -5,22 +5,10 @@
  */
 package test.com.top_logic.basic;
 
-import static java.nio.charset.StandardCharsets.*;
-
-import java.util.Base64;
-import java.util.List;
-import java.util.Set;
-
 import junit.framework.TestCase;
 
 import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.InvalidEncryptedValueException;
-import com.top_logic.basic.Logger.LogEntry;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.EncodingConfigurationValueProvider;
-import com.top_logic.basic.config.StringValueProvider;
-import com.top_logic.basic.logging.Level;
-import com.top_logic.basic.tools.CollectingLogListener;
 
 /**
  * Test for {@link ConfigurationEncryption}.
@@ -29,18 +17,11 @@ import com.top_logic.basic.tools.CollectingLogListener;
 public class TestConfigurationEncryption extends TestCase {
 
 	/**
-	 * Plain text of {@link #UNAUTHENTICATED_VALUE}.
-	 */
-	static final String UNAUTHENTICATED_PLAINTEXT = "Old secret äöü €";
-
-	/**
-	 * {@link #UNAUTHENTICATED_PLAINTEXT} in the unauthenticated format without prefix, as created by
-	 * {@link com.top_logic.basic.Base64Encoder#newBase64AESEncoder(String)} with the configuration
-	 * passphrase.
+	 * A value in the unauthenticated format without prefix, as created by
+	 * {@link com.top_logic.basic.Base64Encoder#newBase64AESEncoder(String)} with the passphrase of
+	 * {@link ConfigurationEncryption}. Such a value is not decrypted.
 	 */
 	public static final String UNAUTHENTICATED_VALUE = "dntKC27wX4k4edJb6D7q-Lew0FNrViSNINU4Eq00M2ADFTfD_g";
-
-	private static final String PROPERTY = "secret-property";
 
 	public void testRoundTrip() {
 		assertRoundTrip("Some secret text");
@@ -58,32 +39,9 @@ public class TestConfigurationEncryption extends TestCase {
 		assertFalse(ConfigurationEncryption.encrypt("secret").equals(ConfigurationEncryption.encrypt("secret")));
 	}
 
-	public void testUnauthenticatedFormatReadable() {
+	public void testRejectUnauthenticatedFormat() {
 		assertFalse(ConfigurationEncryption.isAuthenticated(UNAUTHENTICATED_VALUE));
-		assertEquals(UNAUTHENTICATED_PLAINTEXT, ConfigurationEncryption.decrypt(UNAUTHENTICATED_VALUE));
-	}
-
-	public void testUnauthenticatedFormatWarning() throws Exception {
-		List<LogEntry> warnings = collectWarnings(() -> {
-			assertEquals(UNAUTHENTICATED_PLAINTEXT, provider().getValue(PROPERTY, UNAUTHENTICATED_VALUE));
-		});
-		assertEquals(1, warnings.size());
-		String message = warnings.get(0).getMessage();
-		assertTrue("Property not reported: " + message, message.contains(PROPERTY));
-		assertFalse("Plain text reported: " + message, message.contains(UNAUTHENTICATED_PLAINTEXT));
-		assertFalse("Value reported: " + message, message.contains(UNAUTHENTICATED_VALUE));
-	}
-
-	public void testAuthenticatedFormatNoWarning() throws Exception {
-		String encrypted = ConfigurationEncryption.encrypt("secret");
-		List<LogEntry> warnings = collectWarnings(() -> {
-			assertEquals("secret", provider().getValue(PROPERTY, encrypted));
-		});
-		assertEquals(0, warnings.size());
-	}
-
-	public void testUnencryptedPrefix() throws ConfigurationException {
-		assertEquals(" Bla blub ", provider().getValue(PROPERTY, "unencrypted: Bla blub "));
+		assertRejected(UNAUTHENTICATED_VALUE);
 	}
 
 	public void testRejectLongPlaintextPassword() {
@@ -112,35 +70,12 @@ public class TestConfigurationEncryption extends TestCase {
 		assertRejected(ConfigurationEncryption.AUTHENTICATED_PREFIX + "A plain secret!");
 	}
 
-	public void testRejectNonBase64UnauthenticatedValue() {
-		assertRejected(UNAUTHENTICATED_VALUE + "!");
-		assertRejected("#" + UNAUTHENTICATED_VALUE);
-		assertRejected(UNAUTHENTICATED_VALUE.substring(0, 20) + " " + UNAUTHENTICATED_VALUE.substring(20));
-	}
-
-	public void testRejectUnauthenticatedValueNotUTF8() {
-		byte[] cipherText = Base64.getUrlDecoder().decode(UNAUTHENTICATED_VALUE);
-		byte[] plainText = UNAUTHENTICATED_PLAINTEXT.getBytes(UTF_8);
-		// The cipher text consists of a 16 byte IV followed by the plain text XOR the key stream.
-		int ivLength = cipherText.length - plainText.length;
-		cipherText[ivLength] ^= (byte) (plainText[0] ^ 0xFF);
-		assertRejected(Base64.getUrlEncoder().withoutPadding().encodeToString(cipherText));
-	}
-
 	private static void assertRejected(String value) {
 		try {
 			ConfigurationEncryption.decrypt(value);
 			fail("Invalid encrypted value must be rejected.");
 		} catch (InvalidEncryptedValueException ex) {
 			assertNotReported(value, ex);
-		}
-		try {
-			provider().getValue(PROPERTY, value);
-			fail("Invalid encrypted value must be rejected.");
-		} catch (ConfigurationException ex) {
-			assertNotReported(value, ex);
-			String report = report(ex);
-			assertTrue("Property not reported: " + report, report.contains(PROPERTY));
 		}
 	}
 
@@ -161,30 +96,6 @@ public class TestConfigurationEncryption extends TestCase {
 			report.append(cause.getClass().getName()).append(": ").append(cause.getMessage()).append('\n');
 		}
 		return report.toString();
-	}
-
-	private static EncodingConfigurationValueProvider<String> provider() {
-		return EncodingConfigurationValueProvider.ensureEncodedConfigurationValue(StringValueProvider.INSTANCE);
-	}
-
-	/**
-	 * Runs the given action and returns the warnings logged meanwhile.
-	 */
-	static List<LogEntry> collectWarnings(ThrowingRunnable action) throws Exception {
-		CollectingLogListener listener = new CollectingLogListener(Set.of(Level.WARN), true);
-		try {
-			action.run();
-		} finally {
-			listener.deactivate();
-		}
-		return listener.getLogEntries();
-	}
-
-	/**
-	 * Action for {@link TestConfigurationEncryption#collectWarnings(ThrowingRunnable)}.
-	 */
-	interface ThrowingRunnable {
-		void run() throws Exception;
 	}
 
 }

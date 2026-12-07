@@ -31,6 +31,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Bound;
 import com.top_logic.basic.config.constraint.annotation.Bounds;
@@ -51,6 +52,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.configuration.LoginDeadline;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -349,11 +351,16 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		long getCodeValidity();
 
 		/**
-		 * Time in milliseconds how long a password reset request is valid.
+		 * The time a password reset has, once the mailed verification code is confirmed, to confirm
+		 * the second factor of the account and to set the new password.
+		 *
+		 * <p>
+		 * After this time, the reset is cancelled and the user requests a new code.
+		 * </p>
 		 */
 		@Format(MillisFormat.class)
 		@Name(PASSWORD_RESET_TIMEOUT)
-		@Mandatory
+		@LongDefault(15 * 60 * 1000)
 		long getPasswortResetTimeOut();
 
 		/**
@@ -1036,6 +1043,16 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 */
 	public static Date expiryFromNow() {
 		return new Date(System.currentTimeMillis() + configuration().getInvitationValidity());
+	}
+
+	/**
+	 * The {@link LoginDeadline} of a password reset whose mailed verification code has been
+	 * confirmed now: the {@link Config#getPasswortResetTimeOut() password-reset timeout} from now
+	 * on, refusing with {@link I18NConstants#ERROR_PASSWORD_RESET_EXPIRED}.
+	 */
+	public LoginDeadline passwordResetDeadline() {
+		return LoginDeadline.after(System.currentTimeMillis(), getConfig().getPasswortResetTimeOut(),
+			I18NConstants.ERROR_PASSWORD_RESET_EXPIRED);
 	}
 
 	private static Config configuration() {

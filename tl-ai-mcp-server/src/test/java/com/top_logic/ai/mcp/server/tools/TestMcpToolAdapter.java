@@ -7,6 +7,7 @@ package com.top_logic.ai.mcp.server.tools;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.mcp.server.McpSessionServerAdapter;
 import com.top_logic.ai.tool.api.ToolResult;
 
 import io.modelcontextprotocol.spec.McpSchema;
@@ -27,8 +28,8 @@ public class TestMcpToolAdapter extends TestCase {
 	 * </p>
 	 */
 	public void testAReportedFailureIsPublishedAsAnError() {
-		McpSchema.CallToolResult published =
-			McpToolAdapter.published(ToolResult.failure("No ticket with that number."));
+		McpSchema.CallToolResult published = McpSessionServerAdapter.toolResult(
+			McpToolAdapter.published(ToolResult.failure("No ticket with that number.")));
 
 		assertEquals(Boolean.TRUE, published.isError());
 		assertEquals("No ticket with that number.", text(published));
@@ -36,7 +37,8 @@ public class TestMcpToolAdapter extends TestCase {
 
 	/** A successful answer is published unflagged, exactly as before. */
 	public void testASuccessfulAnswerIsPublishedUnflagged() {
-		McpSchema.CallToolResult published = McpToolAdapter.published(ToolResult.of("Ticket 7 is open."));
+		McpSchema.CallToolResult published =
+			McpSessionServerAdapter.toolResult(McpToolAdapter.published(ToolResult.of("Ticket 7 is open.")));
 
 		assertFalse("Nothing failed here: " + published.isError(),
 			Boolean.TRUE.equals(published.isError()));

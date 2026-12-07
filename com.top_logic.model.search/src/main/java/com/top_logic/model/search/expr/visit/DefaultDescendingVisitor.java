@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.expr.visit;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.model.search.expr.Access;
@@ -117,8 +118,12 @@ public class DefaultDescendingVisitor<R, A> extends DescendingVisitor<R, A> {
 	}
 
 	@Override
-	protected R composeSource(KBQuery expr, A arg) {
-		return compose(expr, arg, none());
+	protected R composeSource(KBQuery expr, A arg, List<R> filtersResult, R unrestrictedResult) {
+		List<R> results = new ArrayList<>(filtersResult);
+		if (expr.getUnrestricted() != null) {
+			results.add(unrestrictedResult);
+		}
+		return compose(expr, arg, combine(results));
 	}
 
 	@Override

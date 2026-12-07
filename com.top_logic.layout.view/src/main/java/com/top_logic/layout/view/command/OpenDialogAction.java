@@ -321,7 +321,10 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		// channels of the opener are observed while the opener is displayed.
 		ObservingChannels.observeWhileDisplayed(dialogControl, parameterChannels, dialogContext);
 
-		DialogHandle handle = mgr.openDialog(closeOnBackdrop, dialogControl, onClose);
+		// The dialog's own scope of unsaved changes: leaving the page the dialog is shown on asks
+		// about them.
+		DialogHandle handle =
+			mgr.openDialog(closeOnBackdrop, dialogControl, dialogContext.getDirtyChannel(), onClose);
 
 		if (handle != null) {
 			dialogScope.setHandle(handle);

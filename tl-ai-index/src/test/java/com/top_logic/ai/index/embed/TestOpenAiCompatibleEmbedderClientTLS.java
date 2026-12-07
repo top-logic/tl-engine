@@ -23,6 +23,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.credential.tls.TLSTestMaterial;
 import test.com.top_logic.credential.tls.TLSTestMaterial.Identity;
@@ -154,7 +155,9 @@ public class TestOpenAiCompatibleEmbedderClientTLS extends TestCase {
 			+ source(SecretClientTLS.Config.KEY, KEY)
 			+ "</" + ClientTLSConfig.TLS + ">"
 			+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='"
-			+ CredentialProvider.BEARER + "' secret='unencrypted:" + TOKEN + "'/>"
+			+ CredentialProvider.BEARER + "'>"
+			+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, TOKEN)
+			+ "</credentials>"
 			+ "</embedder>";
 		Object config = TypedConfiguration.parse(CharacterContents.newContent(xml));
 		@SuppressWarnings("unchecked")

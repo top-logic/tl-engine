@@ -14,6 +14,8 @@ import java.util.Set;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
+import test.com.top_logic.layout.view.model.CommittedModelChanges.ScopedReactContext;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.basic.IdentifierUtil;
@@ -25,12 +27,9 @@ import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.provider.LabelProviderService;
-import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.layout.HideTileArguments;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
@@ -39,6 +38,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 
 /**
@@ -48,6 +48,12 @@ import com.top_logic.model.TLObject;
  * {@link DashboardElement.Config#getArrangementAccess() arrangement-access}), and one whose personal
  * arrangement is stored per displayed object
  * ({@link DashboardElement.Config#getPersonalizeBy() personalize-by}).
+ *
+ * <p>
+ * The changes another session makes are committed in transactions of their own and delivered by a
+ * {@link GlobalModelEventForwarder}, the {@link com.top_logic.model.listen.ModelScope} of the window
+ * the dashboard is displayed in.
+ * </p>
  */
 public class TestDashboardArrangement extends AbstractModelAccessTest {
 
@@ -59,6 +65,9 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 
 	/** The input of the dashboard, holding the displayed project. */
 	private static final String PROJECT_INPUT = "project";
+
+	/** The second input of a dashboard keeping its arrangement at a holder object. */
+	private static final String HOLDER_INPUT = "holder";
 
 	/** The project attribute holding the stored tile order, comma separated. */
 	private static final String ORDER_ATTRIBUTE = "place";
@@ -83,6 +92,11 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 
 	private ViewChannel _projectInput;
 
+	private ViewChannel _holderInput;
+
+	/** The scope of the window, delivering the changes committed by anybody. */
+	private GlobalModelEventForwarder _modelScope;
+
 	private ViewContext _context;
 
 	private CommandScope _scope;
@@ -91,17 +105,21 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 	protected void setUp() throws Exception {
 		super.setUp();
 		_projectInput = new DefaultViewChannel(PROJECT_INPUT);
+		_holderInput = new DefaultViewChannel(HOLDER_INPUT);
 		_scope = new CommandScope(List.of());
-		_context = new DefaultViewContext(
-			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")))
-				.withScope(CommandScope.class, _scope);
+		_modelScope = CommittedModelChanges.modelScope();
+		_context = new DefaultViewContext(new ScopedReactContext(_modelScope))
+			.withScope(CommandScope.class, _scope);
 		_context.registerChannel(PROJECT_INPUT, _projectInput);
+		_context.registerChannel(HOLDER_INPUT, _holderInput);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		_context = null;
 		_scope = null;
+		_modelScope = null;
+		_holderInput = null;
 		_projectInput = null;
 		super.tearDown();
 	}
@@ -224,6 +242,108 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Another session changing the arrangement stored at the displayed object changes the
+	 * displayed arrangement, the edit mode staying open.
+	 */
+	public void testArrangementChangedElsewhere() throws Exception {
+		_projectInput.set(_project);
+		becomeUser(_responsible);
+
+		ReactDashboardControl dashboard = storedDashboard();
+		dashboard.attach();
+		dashboard.enterEditMode();
+		assertEquals(List.of(FIRST, SECOND, LAST), tileIds(dashboard));
+
+		storeArrangement(_project, LAST + "," + FIRST + "," + SECOND, Set.of(FIRST));
+		deliverChanges();
+
+		assertEquals("The arrangement is read again.", List.of(LAST, SECOND), tileIds(dashboard));
+		assertFalse(dashboard.isTileVisible(FIRST));
+		assertTrue("The edit mode stays open.", dashboard.isEditMode());
+	}
+
+	/**
+	 * A dashboard keeping its arrangement at a holder object, which is given as a further input,
+	 * reads it again when the holder is changed.
+	 */
+	public void testArrangementAtHolder() throws Exception {
+		_projectInput.set(_project);
+		_holderInput.set(_otherProject);
+		// Reads both projects.
+		becomeUser(_root);
+
+		ReactDashboardControl dashboard = createDashboard(PROJECT_INPUT + ", " + HOLDER_INPUT,
+			"arrangement='%s'".formatted(arrangementScript("$" + HOLDER_INPUT)), "");
+		dashboard.attach();
+		assertEquals(List.of(FIRST, SECOND, LAST), tileIds(dashboard));
+
+		storeArrangement(_otherProject, SECOND + "," + FIRST, Set.of());
+		deliverChanges();
+
+		assertEquals("A change of the holder is observed.", List.of(SECOND, FIRST, LAST), tileIds(dashboard));
+	}
+
+	/**
+	 * Storing an arrangement in the dashboard changes the displayed object, but the arrangement
+	 * read back equals the displayed one and is not displayed again.
+	 */
+	public void testOwnStoreNotDisplayedAgain() throws Exception {
+		_projectInput.set(_project);
+		becomeUser(_responsible);
+
+		ReactDashboardControl dashboard = storedDashboard();
+		dashboard.attach();
+		dashboard.enterEditMode();
+		reorder(dashboard, List.of(LAST, FIRST, SECOND));
+		assertNull(CommandFailures.outcome(() -> dashboard.executeClientCommand(
+			ReactDashboardControl.HIDE_COMMAND, Map.of(HideTileArguments.TILE_ID, FIRST))));
+
+		int[] changes = { 0 };
+		dashboard.addStateChangeListener(() -> changes[0]++);
+		deliverChanges();
+
+		assertEquals("The own arrangement is not displayed again.", 0, changes[0]);
+		assertEquals(List.of(LAST, SECOND), tileIds(dashboard));
+		assertTrue(dashboard.isEditMode());
+	}
+
+	/**
+	 * Changing an object of the same type that is no input of the dashboard is not observed, even
+	 * if the arrangement is read from it.
+	 */
+	public void testOtherObjectNotObserved() throws Exception {
+		_projectInput.set(_project);
+		// Reads both projects.
+		becomeUser(_root);
+
+		String other = "all(`%s`).filter(p -> $p.get(%s) == \"%s\").singleElement()"
+			.formatted(qualified(PROJECT), attribute(NAME), _otherProject.tValueByName(NAME));
+		ReactDashboardControl dashboard =
+			createDashboard("arrangement='%s'".formatted(arrangementScript(other)));
+		dashboard.attach();
+		assertEquals(List.of(FIRST, SECOND, LAST), tileIds(dashboard));
+
+		storeArrangement(_otherProject, LAST + "," + SECOND, Set.of());
+		deliverChanges();
+
+		assertEquals("Only the objects in the inputs are observed.", List.of(FIRST, SECOND, LAST),
+			tileIds(dashboard));
+
+		storeArrangement(_project, SECOND, Set.of());
+		deliverChanges();
+		assertEquals("A change of the input reads the arrangement again.", List.of(LAST, SECOND, FIRST),
+			tileIds(dashboard));
+	}
+
+	/**
+	 * Delivers the changes committed since the last call to the window the dashboards are
+	 * displayed in.
+	 */
+	private void deliverChanges() {
+		_modelScope.synthesizeModelEvents();
+	}
+
+	/**
 	 * With personalize-by, the personal arrangement is stored per displayed object; without it,
 	 * under the key of the dashboard alone.
 	 */
@@ -295,8 +415,15 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 	}
 
 	private static String arrangementScript() {
-		return "if($project.get(%1$s) == null, null, {\"order\": $project.get(%1$s).split(\",\"), \"hidden\": $project.get(%2$s)})"
-			.formatted(attribute(ORDER_ATTRIBUTE), attribute(HIDDEN_ATTRIBUTE));
+		return arrangementScript("$" + PROJECT_INPUT);
+	}
+
+	/**
+	 * The arrangement stored at the object the given expression yields.
+	 */
+	private static String arrangementScript(String holder) {
+		return "if((%3$s).get(%1$s) == null, null, {\"order\": (%3$s).get(%1$s).split(\",\"), \"hidden\": (%3$s).get(%2$s)})"
+			.formatted(attribute(ORDER_ATTRIBUTE), attribute(HIDDEN_ATTRIBUTE), holder);
 	}
 
 	/**
@@ -322,6 +449,10 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 	}
 
 	private ReactDashboardControl createDashboard(String attributes, String content) {
+		return createDashboard(PROJECT_INPUT, attributes, content);
+	}
+
+	private ReactDashboardControl createDashboard(String inputs, String attributes, String content) {
 		String view = """
 			<view>
 				<dashboard id="%s" inputs="%s" %s>
@@ -331,7 +462,7 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 					<tile id="%s" width="half"><card/></tile>
 				</dashboard>
 			</view>
-			""".formatted(DASHBOARD, PROJECT_INPUT, attributes, content, FIRST, SECOND, LAST);
+			""".formatted(DASHBOARD, inputs, attributes, content, FIRST, SECOND, LAST);
 		try {
 			ViewElement.Config config =
 				ViewLoader.parseConfig(List.of(CharacterContents.newContent(view, INLINE_VIEW)));

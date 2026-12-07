@@ -28,9 +28,7 @@
 			</enum>
 			<class name="Ticket">
 				<annotations>
-					<dynamic-color>
-						<color-by-expression color="t -> $t.get(`demo.tickets:Ticket#status`)"/>
-					</dynamic-color>
+					<dynamic-color color-provider="t -> $t.get(`demo.tickets:Ticket#status`)"/>
 					<main-properties properties="name"/>
 				</annotations>
 				<attributes>

@@ -22,12 +22,12 @@ import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.ConversionSite;
 import com.top_logic.model.search.expr.config.operations.ScriptConversions;
-import com.top_logic.model.search.expr.config.operations.ValueConverter;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
@@ -172,7 +172,7 @@ public final class ScriptImplementation {
 	 *        return type of the method is resolved to the bounds of its type variables.
 	 * @param method
 	 *        The method of the implemented interface (or one of its super interfaces) whose result
-	 *        is converted. A {@link com.top_logic.model.search.expr.config.operations.ScriptConversion}
+	 *        is converted. A {@link com.top_logic.basic.config.script.ScriptConversion}
 	 *        annotation of the method takes precedence over the conversion for its return type.
 	 * @return The converter of the script result, or <code>null</code>, if the result needs no
 	 *         conversion or the method returns nothing.

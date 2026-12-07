@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,10 +22,15 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.db.schema.properties.DBProperties;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
@@ -43,6 +49,7 @@ import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationConfig;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
+import com.top_logic.knowledge.service.migration.MigrationUtil;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 
 /**
@@ -317,6 +324,27 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 		}
 		assertFalse("Migration reported errors: " + log.getErrors(), log.hasErrors());
 		return log;
+	}
+
+	/**
+	 * Reads a migration with the given processors.
+	 *
+	 * @param processors
+	 *        The XML of the processors, the content of the <code>processors</code> element.
+	 */
+	protected static MigrationConfig migration(String processors) throws ConfigurationException {
+		String migrationXML =
+			"<" + MigrationUtil.ROOT_TAG_NAME + ">"
+				+ "<version name=\"test\" module=\"test\"/>"
+				+ "<processors>" + processors + "</processors>"
+				+ "</" + MigrationUtil.ROOT_TAG_NAME + ">";
+		InstantiationContext context = new DefaultInstantiationContext(AbstractLinkTableMigrationTest.class);
+		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(MigrationConfig.class);
+		MigrationConfig migration = (MigrationConfig) new ConfigurationReader(context,
+			Collections.singletonMap(MigrationUtil.ROOT_TAG_NAME, descriptor))
+				.setSource(CharacterContents.newContent(migrationXML)).read();
+		context.checkErrors();
+		return migration;
 	}
 
 	/**

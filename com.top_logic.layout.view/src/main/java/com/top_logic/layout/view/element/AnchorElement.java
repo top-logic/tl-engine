@@ -114,7 +114,7 @@ public class AnchorElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		ReactControl child = (ReactControl) _content.createControl(context.withChildSlotPath("content"));
+		ReactControl child = (ReactControl) context.withChildSlotPath("content").createControl(_content);
 
 		if (_config.getInput() != null) {
 			ViewChannel channel = context.resolveChannel(_config.getInput());

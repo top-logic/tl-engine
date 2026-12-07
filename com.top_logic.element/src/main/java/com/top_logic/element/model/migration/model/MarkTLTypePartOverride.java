@@ -36,6 +36,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.migration.Util;
 import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.migration.data.Reference;
+import com.top_logic.model.migration.data.Type;
 import com.top_logic.model.migration.data.TypePart;
 
 /**
@@ -131,8 +132,7 @@ public class MarkTLTypePartOverride extends TLModelBaseLineMigrationProcessor<Ma
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			internalDoMigration(log, connection, tlModel);
-			return true;
+			return internalDoMigration(log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error(
 				"Marking " + _util.qualifiedName(getConfig().getName()) + " as override of "
@@ -142,9 +142,16 @@ public class MarkTLTypePartOverride extends TLModelBaseLineMigrationProcessor<Ma
 		}
 	}
 
-	private void internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
 		QualifiedPartName partName = getConfig().getName();
 		QualifiedPartName definition = (getConfig().getDefinition());
+
+		Type owner = _util.getTLTypeOrWarn(log, connection, partName.getOwner(),
+			"Marking '" + _util.qualifiedName(partName) + "' as override of '"
+				+ _util.qualifiedName(definition) + "'");
+		if (owner == null) {
+			return false;
+		}
 
 		TypePart part = _util.getTLTypePartOrFail(connection, partName);
 		TypePart definitionPart = _util.getTLTypePartOrFail(connection, definition);
@@ -179,6 +186,7 @@ public class MarkTLTypePartOverride extends TLModelBaseLineMigrationProcessor<Ma
 		} else {
 			log.info("Mark " + _util.qualifiedName(partName) + " as own definition.");
 		}
+		return true;
 	}
 
 	private void copyProperties(Log log, PooledConnection connection, QualifiedPartName partName,

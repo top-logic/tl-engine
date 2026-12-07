@@ -13,6 +13,7 @@ import java.util.Map;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -38,41 +39,53 @@ import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
- * A {@link ViewCommand} that pops out a new browser window whose content is a configured
+ * {@link ViewAction} that pops out a new browser window whose content is a configured
  * {@code .view.xml}.
  *
  * <p>
  * The generic "open a window showing a view" behavior — any feature that needs a side-window (a
- * recorder panel, a help window, a detail pop-out) configures this command with the {@link
- * Config#getView() view} and window geometry instead of writing a bespoke open command. A {@link
+ * recorder panel, a help window, a detail pop-out) configures this action with the {@link
+ * Config#getView() view} and window geometry instead of writing a bespoke open action. A {@link
  * Config#getSingletonKey() singleton key} makes repeated invocations focus the existing window rather
- * than open duplicates.
+ * than open duplicates. The chain goes on with its value unchanged.
  * </p>
  *
  * <p>
  * The opener decides what the window shows first: the {@link Config#getChannelValues() channel
- * values} are computed in the window executing the command and written into channels of the
- * window's view. Executed again while its singleton window is open, the command writes the values
- * it computes then into the open window, as a navigation of that window the user can go back from.
- * Example - the help window of the shell, opened on the help page of what the user sees:
+ * values} are computed from the arguments of the chain, in the window executing it, and written into
+ * channels of the window's view. Executed again while its singleton window is open, the action
+ * writes the values it computes then into the open window, as a navigation of that window the user
+ * can go back from. Example - the help window of the shell, opened on the help page of what the user
+ * sees:
  * </p>
  *
  * <pre>
- * &lt;open-window view="app-help.view.xml" singleton-key="app-help"&gt;
- *   &lt;channel-values&gt;
- *     &lt;channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/&gt;
- *   &lt;/channel-values&gt;
- * &lt;/open-window&gt;
+ * &lt;generic-command name="help" image="css:bi bi-question-circle"&gt;
+ *   &lt;label&gt;...&lt;/label&gt;
+ *   &lt;open-window view="app-help.view.xml" singleton-key="app-help"&gt;
+ *     &lt;channel-values&gt;
+ *       &lt;channel-value channel="doc" value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"/&gt;
+ *     &lt;/channel-values&gt;
+ *   &lt;/open-window&gt;
+ * &lt;/generic-command&gt;
  * </pre>
+ *
+ * <p>
+ * A browser opens a window only shortly after a click of the user. Run without one - e.g. by a page
+ * command of an AI agent - the browser may block the window.
+ * </p>
  */
 @InApp
-public class OpenViewWindowCommand implements ViewCommand {
+public class OpenViewWindowAction extends ArgumentsViewAction {
 
 	/**
-	 * Configuration for {@link OpenViewWindowCommand}.
+	 * Configuration for {@link OpenViewWindowAction}.
 	 */
-	@TagName("open-window")
-	public interface Config extends ViewCommand.Config {
+	@TagName(Config.TAG_NAME)
+	public interface Config extends PolymorphicConfiguration<OpenViewWindowAction> {
+
+		/** Configuration tag of an {@link OpenViewWindowAction}. */
+		String TAG_NAME = "open-window";
 
 		/** Configuration name for {@link #getView()}. */
 		String VIEW = "view";
@@ -93,8 +106,8 @@ public class OpenViewWindowCommand implements ViewCommand {
 		String SINGLETON_KEY = "singleton-key";
 
 		@Override
-		@ClassDefault(OpenViewWindowCommand.class)
-		Class<? extends ViewCommand> getImplementationClass();
+		@ClassDefault(OpenViewWindowAction.class)
+		Class<? extends OpenViewWindowAction> getImplementationClass();
 
 		/**
 		 * The window content view, as a path relative to {@link ViewLoader#VIEW_BASE_PATH} (e.g.
@@ -147,7 +160,7 @@ public class OpenViewWindowCommand implements ViewCommand {
 		 * Values the window shows first, written into channels of its {@link #getView() view}.
 		 *
 		 * <p>
-		 * Each value is computed when the command is executed, in the window executing it - a script
+		 * Each value is computed when the action is executed, in the window executing it - a script
 		 * asking what that window displays sees the display the user acted on. When a
 		 * {@link #getSingletonKey() singleton} window is open already, the values are written into
 		 * that window, as a navigation of it.
@@ -165,7 +178,7 @@ public class OpenViewWindowCommand implements ViewCommand {
 	}
 
 	/**
-	 * A value an {@link OpenViewWindowCommand} writes into a channel of the window's view.
+	 * A value an {@link OpenViewWindowAction} writes into a channel of the window's view.
 	 */
 	@TagName(ChannelValue.TAG_NAME)
 	public interface ChannelValue extends ConfigPart {
@@ -187,11 +200,11 @@ public class OpenViewWindowCommand implements ViewCommand {
 		String getChannel();
 
 		/**
-		 * TL-Script computing the value, in the window executing the command.
+		 * TL-Script computing the value, in the window executing the action.
 		 *
 		 * <p>
-		 * The script uses the arguments of the command as variables, without declaring them: its
-		 * inputs, named after their channels or by their {@code as} names.
+		 * The script uses the arguments of the chain as variables named after them, without declaring
+		 * them.
 		 * </p>
 		 */
 		@Name(VALUE)
@@ -212,43 +225,41 @@ public class OpenViewWindowCommand implements ViewCommand {
 
 	private final String _singletonKey;
 
-	private final CommandArguments _arguments;
-
 	private final List<String> _channels = new ArrayList<>();
 
 	private final List<ActionScript> _values = new ArrayList<>();
 
 	/**
-	 * Creates a new {@link OpenViewWindowCommand}.
+	 * Creates a new {@link OpenViewWindowAction}.
 	 */
 	@CalledByReflection
-	public OpenViewWindowCommand(InstantiationContext context, Config config) {
+	public OpenViewWindowAction(InstantiationContext context, Config config) {
 		_viewPath = config.getView().fullPath();
 		_title = config.getTitle();
 		_width = config.getWidth();
 		_height = config.getHeight();
 		_resizable = config.getResizable();
 		_singletonKey = config.getSingletonKey();
-		_arguments = CommandArguments.of(config, ActionScope.of(context));
+		ActionScope scope = ActionScope.of(context);
 		for (ChannelValue value : config.getChannelValues()) {
 			_channels.add(value.getChannel());
-			_values.add(ActionScript.compile(value.getValue(), _arguments.scope(), List.of()));
+			_values.add(ActionScript.compile(value.getValue(), scope, List.of()));
 		}
 	}
 
 	@Override
-	public void execute(ReactContext context, Object input) {
-		execute(context, _arguments.arguments(context, input));
+	public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+		open(context, arguments);
+		continuation.resume(arguments.value());
 	}
 
-	@Override
-	public void execute(ReactContext context, ActionArguments arguments) {
-		if (arguments == null) {
-			execute(context, (Object) null);
-			return;
-		}
+	/**
+	 * Opens the window, or shows the computed values in its open singleton window.
+	 */
+	private void open(ReactContext context, ActionArguments arguments) {
 		ReactWindowRegistry registry = context.getWindowRegistry();
 		if (registry == null) {
+			// A chain running without windows has none to open this one from.
 			return;
 		}
 		Map<String, Object> values = channelValues(context, arguments);
@@ -270,14 +281,14 @@ public class OpenViewWindowCommand implements ViewCommand {
 		}
 		// The singleton window is open already and has been brought to the front: it shows the
 		// values computed now instead of the ones it was opened with.
-		if (window.getControlProvider() instanceof ViewWindowContent open) {
-			showInWindow(registry, windowId, open, values);
+		if (window.getControlProvider() instanceof ViewWindowContent openContent) {
+			showInWindow(registry, windowId, openContent, values);
 		}
 	}
 
 	/**
 	 * Computes the {@link Config#getChannelValues() channel values} in the window executing the
-	 * command.
+	 * action.
 	 */
 	private Map<String, Object> channelValues(ReactContext context, ActionArguments arguments) {
 		Map<String, Object> result = new LinkedHashMap<>();
@@ -305,5 +316,13 @@ public class OpenViewWindowCommand implements ViewCommand {
 			// The window has not displayed its page yet: it builds its view with these values.
 			content.show(values);
 		}
+	}
+
+	/**
+	 * Opens a window in the client.
+	 */
+	@Override
+	public boolean changesViewState() {
+		return true;
 	}
 }

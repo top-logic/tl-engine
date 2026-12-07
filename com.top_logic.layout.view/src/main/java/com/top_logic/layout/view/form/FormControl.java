@@ -770,6 +770,28 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Starts editing on request of the user, as the Edit button does: {@link #enterEditMode()
+	 * enters edit mode} and moves the keyboard focus to the first input field of the form, so that
+	 * the user types right away.
+	 *
+	 * <p>
+	 * A transition the form does by itself or on behalf of a command leaves the focus where it is,
+	 * see {@link #enterEditModeByItself()} and {@link #enterEditMode()}.
+	 * </p>
+	 *
+	 * @return Whether this call started an edit session.
+	 * @throws TopLogicException
+	 *         If someone else holds the lock of the displayed object. The form stays in view mode.
+	 */
+	public boolean executeEdit() {
+		boolean entered = enterEditMode();
+		if (entered) {
+			requestFocus();
+		}
+		return entered;
+	}
+
+	/**
 	 * Enters edit mode without the user having asked for it, e.g. when the form is displayed with
 	 * its edit-mode channel set or switches to another object of a form that is
 	 * {@link #setAutoEditMode(boolean) editable whenever an object is available}.
@@ -1484,7 +1506,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		if (!permission.isExecutable()) {
 			throw CommandErrors.notExecutable(permission);
 		}
-		if (!enterEditMode()) {
+		if (!executeEdit()) {
 			throw notExecutable();
 		}
 	}

@@ -683,6 +683,12 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.DataListState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return DATA_LIST_STATE__TYPE;
 	}

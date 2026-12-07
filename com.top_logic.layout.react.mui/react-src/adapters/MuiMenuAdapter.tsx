@@ -83,8 +83,8 @@ const Identity: React.FC<{ name: string; login?: string }> = ({ name, login }) =
     <Box component="li" role="presentation" sx={IDENTITY_SX}>
       <Avatar name={name} size="medium" decorative />
       <Box>
-        <Typography variant="body2" fontWeight="fontWeightMedium">{name}</Typography>
-        {login && <Typography variant="caption" color="text.secondary" display="block">{login}</Typography>}
+        <Typography variant="body2" sx={{ fontWeight: 'fontWeightMedium' }}>{name}</Typography>
+        {login && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{login}</Typography>}
       </Box>
     </Box>
   );

@@ -343,6 +343,8 @@ While `selectedScope` is empty, the opener is visible but disabled: with `refere
 - **An element that is not built yet** gets the focus as soon as it appears: a request for the content of a tab the same command reveals, or for a form a `<write-channel>` before it shows, waits until the element is built in that interaction. An element that does not appear in it, because its tab stays hidden or its case is not chosen, is not focused, and the request is dropped (`FocusTargets`).
 - **The load check**: an id that names no element of the view, or a part without content of its own (a menu group, an entry of the bottom bar, a group, section or command of the sidebar), is an error of the view when it is loaded.
 
+The Edit button of a `<form>` puts the cursor into the first input field of the form without a `<focus>`; an `<edit-action>` of the form with a `<focus>` names another element (see [forms](doc:view-layer/forms#saving-with-an-action-chain)).
+
 A command creating a keyword, showing it in the form beside the list and putting the caret into its name field (`keywords.view.xml` of the React demo). The command belongs to the form's `<commands>`, so `<enter-edit-mode>` switches that form:
 
 ```xml

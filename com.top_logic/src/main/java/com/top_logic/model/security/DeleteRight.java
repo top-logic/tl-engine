@@ -5,8 +5,10 @@
  */
 package com.top_logic.model.security;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -81,9 +83,8 @@ public final class DeleteRight {
 	 * @param attribute
 	 *        The changed attribute of the container.
 	 * @param newValue
-	 *        The new value of the attribute: an object, a collection of objects, or {@code null}.
-	 *        An object stands for itself, it is compared by identity with the parts the container
-	 *        holds now.
+	 *        The new value of the attribute, see
+	 *        {@link #removedParts(TLObject, TLStructuredTypePart, Object)}.
 	 * @throws TopLogicException
 	 *         For the first part that the new value takes out and that the user may not delete: with
 	 *         {@link I18NConstants#DELETE_PERMISSION_DENIED__OBJECT} naming the part, or with
@@ -92,16 +93,47 @@ public final class DeleteRight {
 	 */
 	@FrameworkInternal
 	public static void checkRemovedParts(TLObject container, TLStructuredTypePart attribute, Object newValue) {
-		if (!(attribute instanceof TLReference reference) || !reference.isComposite()) {
-			return;
-		}
-		Set<Object> kept = Collections.newSetFromMap(new IdentityHashMap<>());
-		kept.addAll(DiscoverRight.asCollection(newValue));
-		for (Object part : DiscoverRight.asCollection(container.tValue(attribute))) {
-			if (part instanceof TLObject removed && !kept.contains(removed) && !mayDelete(removed)) {
+		for (TLObject removed : removedParts(container, attribute, newValue)) {
+			if (!mayDelete(removed)) {
 				throw new TopLogicException(removeRefusal(container, attribute, removed));
 			}
 		}
+	}
+
+	/**
+	 * The parts that the given new value takes out of the given composition: each part the
+	 * container holds now that the new value does not hold.
+	 *
+	 * <p>
+	 * A store that deletes the parts taken out deletes these parts, and
+	 * {@link #checkRemovedParts(TLObject, TLStructuredTypePart, Object)} checks these parts, so
+	 * that the check and the delete cannot differ.
+	 * </p>
+	 *
+	 * @param container
+	 *        The object whose attribute changes.
+	 * @param attribute
+	 *        The changed attribute of the container. A reference that is no composition takes out
+	 *        no part.
+	 * @param newValue
+	 *        The new value of the attribute: an object, a collection of objects, or {@code null}.
+	 *        An object stands for itself, it is compared by identity with the parts the container
+	 *        holds now.
+	 */
+	@FrameworkInternal
+	public static List<TLObject> removedParts(TLObject container, TLStructuredTypePart attribute, Object newValue) {
+		if (!(attribute instanceof TLReference reference) || !reference.isComposite()) {
+			return List.of();
+		}
+		Set<Object> kept = Collections.newSetFromMap(new IdentityHashMap<>());
+		kept.addAll(DiscoverRight.asCollection(newValue));
+		List<TLObject> result = new ArrayList<>();
+		for (Object part : DiscoverRight.asCollection(container.tValue(attribute))) {
+			if (part instanceof TLObject removed && !kept.contains(removed)) {
+				result.add(removed);
+			}
+		}
+		return result;
 	}
 
 	/**

@@ -475,28 +475,13 @@ public class BufferSave {
 					continue;
 				}
 				Object value = resolve(overlay.tValue(part));
-				if (part instanceof TLReference reference && reference.isComposite()) {
-					collectRemoved(target.tValue(part), value, removed);
-				}
+				removed.addAll(DeleteRight.removedParts(target, part, value));
 				target.tUpdate(part, value);
 			}
 		}
 		for (TLObject part : removed) {
 			if (part.tValid()) {
 				part.tDelete();
-			}
-		}
-	}
-
-	/**
-	 * Collects the parts of the old value of a composition that the new value does not hold.
-	 */
-	private static void collectRemoved(Object oldValue, Object newValue, List<TLObject> removed) {
-		Set<Object> kept = Collections.newSetFromMap(new IdentityHashMap<>());
-		kept.addAll(asCollection(newValue));
-		for (Object part : asCollection(oldValue)) {
-			if (part instanceof TLObject object && !kept.contains(object)) {
-				removed.add(object);
 			}
 		}
 	}

@@ -5,6 +5,7 @@
  */
 package com.top_logic.basic.config.script;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
@@ -20,11 +21,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationDescriptorBuilder;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.annotation.Binding;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.format.BuiltInFormats;
 import com.top_logic.basic.reflect.JavaTypeUtil;
@@ -93,7 +97,9 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
  *
  * <p>
  * A parameter annotated {@link ScriptHidden} is not passed to a script implementing the method,
- * see {@link #getScriptParameters(Method)}.
+ * see {@link #getScriptParameters(Method)}. A default method annotated {@link ScriptHidden} is no
+ * property and keeps its Java implementation; an interface with an abstract method annotated
+ * {@link ScriptHidden} cannot be implemented through properties.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -110,13 +116,133 @@ public final class MethodProperty {
 
 	private final List<Integer> _scriptParameters;
 
+	private final List<Method> _declarations;
+
+	private final ScriptArgumentConverter[] _argumentConverters;
+
+	/**
+	 * The type of the values of the {@link Format} annotated to the method, <code>null</code>
+	 * without such an annotation.
+	 */
+	private final Class<?> _formatValueType;
+
 	private MethodProperty(String propertyName, Method method, boolean isAbstract, List<Object> signature,
-			List<Integer> scriptParameters) {
+			List<Integer> scriptParameters, List<Method> declarations) throws ConfigurationException {
 		_propertyName = propertyName;
 		_method = method;
 		_abstract = isAbstract;
 		_signature = signature;
 		_scriptParameters = scriptParameters;
+		_declarations = declarations;
+		_argumentConverters = argumentConverters(method, declarations);
+
+		Format format = method.getParameterCount() == 0 ? getAnnotation(Format.class) : null;
+		_formatValueType = format == null ? null : ConfigUtil.getInstance(format.value()).getValueType();
+	}
+
+	private static ScriptArgumentConverter[] argumentConverters(Method method, List<Method> declarations)
+			throws ConfigurationException {
+		ScriptArgumentConverter[] result = new ScriptArgumentConverter[method.getParameterCount()];
+		for (Method declaration : declarations) {
+			Parameter[] parameters = declaration.getParameters();
+			for (int n = 0; n < result.length; n++) {
+				if (result[n] != null) {
+					continue;
+				}
+				ScriptArgumentConversion annotation = parameters[n].getAnnotation(ScriptArgumentConversion.class);
+				if (annotation != null) {
+					result[n] = ConfigUtil.getInstance(annotation.value());
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * All declarations of {@link #getMethod()} in the analyzed interface and its super interfaces,
+	 * the declaration of a sub interface before the ones of its super interfaces.
+	 */
+	public List<Method> getDeclarations() {
+		return _declarations;
+	}
+
+	/**
+	 * The annotation of the given type of {@link #getMethod()}.
+	 *
+	 * @param annotationType
+	 *        The requested annotation type.
+	 * @return The annotation of the most specific {@link #getDeclarations() declaration} of the
+	 *         method carrying such an annotation, <code>null</code> if no declaration is
+	 *         annotated.
+	 */
+	public <A extends Annotation> A getAnnotation(Class<A> annotationType) {
+		for (Method declaration : _declarations) {
+			A result = declaration.getAnnotation(annotationType);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether a script implementing {@link #getMethod()} is always evaluated without access
+	 * checks.
+	 *
+	 * @return Whether a {@link #getDeclarations() declaration} of the method is annotated
+	 *         {@link ScriptWithoutSecurity}.
+	 */
+	public boolean isWithoutSecurity() {
+		return getAnnotation(ScriptWithoutSecurity.class) != null;
+	}
+
+	/**
+	 * The converter of the argument of the given parameter to the value a script receives.
+	 *
+	 * @param parameter
+	 *        The index of a parameter of {@link #getMethod()}.
+	 * @return The converter annotated to the parameter in the most specific
+	 *         {@link #getDeclarations() declaration} with a {@link ScriptArgumentConversion},
+	 *         <code>null</code> if the argument is passed without annotated conversion.
+	 */
+	public ScriptArgumentConverter getArgumentConverter(int parameter) {
+		return _argumentConverters[parameter];
+	}
+
+	/**
+	 * Whether {@link #getMethod()} declares the format of the value implementing it, see
+	 * {@link #getValueType(Type)}.
+	 */
+	public boolean hasValueFormat() {
+		return _method.getParameterCount() == 0
+			&& (getAnnotation(Format.class) != null || getAnnotation(InstanceFormat.class) != null);
+	}
+
+	/**
+	 * The annotations of {@link #getMethod()} that describe the configuration property of the
+	 * value implementing it, e.g. its {@link Format} and the annotations a configuration editor
+	 * uses (options, label, control).
+	 *
+	 * <p>
+	 * These are the annotations of all {@link #getDeclarations() declarations} of the method, for
+	 * each annotation type the one of the most specific declaration, without the annotations that
+	 * describe the method to the script implementation ({@link Name} and the annotations of this
+	 * package).
+	 * </p>
+	 */
+	public Map<Class<? extends Annotation>, Annotation> getValueAnnotations() {
+		Map<Class<? extends Annotation>, Annotation> result = new LinkedHashMap<>();
+		for (Method declaration : _declarations) {
+			for (Annotation annotation : declaration.getAnnotations()) {
+				Class<? extends Annotation> annotationType = annotation.annotationType();
+				if (annotationType == Name.class || annotationType == Deprecated.class
+					|| annotationType.getPackage() == MethodProperty.class.getPackage()) {
+					continue;
+				}
+				result.putIfAbsent(annotationType, annotation);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -183,6 +309,17 @@ public final class MethodProperty {
 	 * implementation returns the configured value.
 	 * </p>
 	 *
+	 * <p>
+	 * A method without parameters is also implemented by a value, if it {@link #hasValueFormat()
+	 * declares the format} of that value itself: with a {@link Format} annotation, the value has
+	 * the {@link ConfigurationValueProvider#getValueType() type the format produces}, with an
+	 * {@link InstanceFormat} annotation, the value is an instance of the return type created from
+	 * its configuration. The other {@link #getValueAnnotations() annotations} of the method apply
+	 * to the value property like the annotations of a property of a configuration interface. A
+	 * configured value that is no value of the return type is converted by the result conversion of
+	 * the method, see {@link ScriptConversion}.
+	 * </p>
+	 *
 	 * @param implementedType
 	 *        The implemented interface, possibly parameterized, that determines the return type of
 	 *        a method declared with a type variable. May be <code>null</code>, then a type
@@ -193,6 +330,12 @@ public final class MethodProperty {
 	public Class<?> getValueType(Type implementedType) {
 		if (_method.getParameterCount() > 0) {
 			return null;
+		}
+		if (_formatValueType != null) {
+			return _formatValueType;
+		}
+		if (getAnnotation(InstanceFormat.class) != null) {
+			return _method.getReturnType();
 		}
 		Type returnType = _method.getGenericReturnType();
 		if (implementedType != null) {
@@ -322,6 +465,7 @@ public final class MethodProperty {
 		}
 
 		Map<List<Object>, Method> methods = new LinkedHashMap<>();
+		Map<List<Object>, List<Method>> declarations = new HashMap<>();
 		Map<List<Object>, String> annotatedNames = new HashMap<>();
 		for (Class<?> declaringInterface : hierarchy(type)) {
 			for (Method method : declaringInterface.getDeclaredMethods()) {
@@ -333,6 +477,7 @@ public final class MethodProperty {
 				if (name != null) {
 					annotatedNames.putIfAbsent(signature, name.value());
 				}
+				declarations.computeIfAbsent(signature, x -> new ArrayList<>()).add(method);
 				Method before = methods.get(signature);
 				if (before == null || JavaTypeUtil.isMoreSpecific(method, before)) {
 					methods.put(signature, method);
@@ -346,12 +491,23 @@ public final class MethodProperty {
 			Method abstractMethod = abstractMethods.get(signature);
 			boolean isAbstract = abstractMethod != null;
 			Method method = isAbstract ? abstractMethod : entry.getValue();
+			List<Method> methodDeclarations = declarations.get(signature);
+			if (isHidden(methodDeclarations)) {
+				if (isAbstract) {
+					throw new ConfigurationException(
+						I18NConstants.ERROR_HIDDEN_ABSTRACT_SCRIPT_METHOD__INTERFACE_METHOD.fill(type.getName(),
+							method.toGenericString()));
+				}
+				// A hidden default method keeps its Java implementation.
+				continue;
+			}
 			String propertyName = annotatedNames.get(signature);
 			if (propertyName == null) {
 				propertyName = ConfigurationDescriptorBuilder.getDefaultConfigurationName(method.getName());
 			}
 			byName.computeIfAbsent(propertyName, x -> new ArrayList<>())
-				.add(new MethodProperty(propertyName, method, isAbstract, signature, scriptParameters(type, method)));
+				.add(new MethodProperty(propertyName, method, isAbstract, signature, scriptParameters(type, method),
+					methodDeclarations));
 		}
 
 		List<MethodProperty> abstractProperties = new ArrayList<>();
@@ -433,6 +589,15 @@ public final class MethodProperty {
 			return null;
 		}
 		return property;
+	}
+
+	private static boolean isHidden(List<Method> declarations) {
+		for (Method declaration : declarations) {
+			if (declaration.isAnnotationPresent(ScriptHidden.class)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean isInstanceMethod(Method method) {

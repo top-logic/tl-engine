@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters, default overloads of the implemented method), how its result is converted (@ScriptConversion), how to evaluate it without access checks (without-security), and how to exclude an interface from being implemented by a script (@NoScriptImplementation).
+description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), and how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation).
 order: 30
 ---
 
@@ -31,7 +31,8 @@ In element form, each method of the interface is a property of the element, name
 in hyphenated form (`getModel` becomes `get-model`) or by a `@Name` annotation of the method. This
 is the only form for an interface with several abstract methods; a default method is an optional
 property overriding its Java implementation. A method without parameters that returns a plain value
-(a boolean, a string, an enumeration) takes the value instead of a script.
+(a boolean, a string, an enumeration) takes the value instead of a script, see
+[value methods](#value-methods).
 
 ```xml
 <modelBuilder>
@@ -49,8 +50,16 @@ A script function has the single property `expression` in element form.
 A script receives the arguments of the implemented method in the Java order of its parameters, one
 lambda parameter per argument. The names of the lambda parameters are free, only their order
 counts. A script may declare fewer parameters than the method has and so ignore the trailing
-arguments; a script declaring more parameters than it receives arguments evaluates to a function
-instead of a value, which is not reported (see [passing arguments](doc:tl-script-arguments)).
+arguments (see [passing arguments](doc:tl-script-arguments)).
+
+A script declaring more parameters than it receives arguments would evaluate to a function instead
+of a value and is a configuration error naming the property, the method, the expected parameters
+and the script: *The script of property "value-changed" implementing method "valueChanged" of
+"…AttributeValueListener" takes more parameters than the method passes arguments. Expected
+parameters: (object, attribute, oldValue, newValue). Script: …*. The text form is checked when the
+configuration is read, the element form when the implementation is created; the script of a script
+function is checked the same way. Two cases are not checked: a method passing the values of a
+variable arity parameter, and a method [returning a function](#function-results).
 
 ```xml
 <!-- AttributeValueListener.valueChanged(object, attribute, oldValue, newValue) -->
@@ -90,6 +99,68 @@ and the default `getIcon(object)`, so its script receives the object:
 An interface with two abstract methods of the same name cannot be implemented by a script, unless
 `@Name` annotations give them different property names.
 
+### Argument conversion
+
+An argument is passed to the script as the script value of its Java value (`ScriptConversions`). A
+parameter annotated `@ScriptArgumentConversion(MyConverter.class)` first converts the Java value
+with that `ScriptArgumentConverter` (`Object toScript(Object javaValue)`), e.g. to hand the script
+the business object out of a technical wrapper. It is the counterpart of the
+[result conversion](#result-conversion) and holds for the declarations overriding the method,
+unless they annotate another converter. Each value of a variable arity parameter is converted
+separately.
+
+```java
+public interface MyRowFilter {
+	boolean accept(@ScriptArgumentConversion(RowObject.class) MyRow row);
+}
+```
+
+### Methods a script does not implement
+
+A default method annotated `@ScriptHidden` is no property of the script implementation: it cannot
+be configured, a configuration editor does not show it, and its Java implementation always runs.
+This also holds for the declarations overriding it in sub interfaces. Since a script could never
+implement an abstract method annotated `@ScriptHidden`, an interface with such a method cannot be
+implemented by a script; a script configured for it is a configuration error naming the interface
+and the method.
+
+```java
+public interface MyProvider {
+	Object getValue(Object model);
+
+	@ScriptHidden
+	default void attach(LayoutComponent component) {
+		// Called by the framework only.
+	}
+}
+```
+
+## Value methods
+
+A method without parameters that returns a plain value is a property taking the value in the
+format of its type. Such a method may declare the format and the editor of its value with the
+annotations of a configuration property (`@Format`, `@InstanceFormat`, `@Options`, `@Label`, …):
+the property then has the type the format produces, is serialized with it in XML and JSON, and a
+configuration editor offers the declared options. If the configured value is not of the return type
+of the method, a `@ScriptConversion` annotation of the method converts it once, when the
+implementation is created.
+
+```java
+public interface MyTypeProvider {
+	Object getObject(Object model);
+
+	/** Configured as comma separated type names, e.g. `my.module:A, my.module:B`. */
+	@Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
+	@ScriptConversion(MyResolvedTypes.class)
+	@Options(fun = AllClasses.class, mapping = TLModelPartRef.PartMapping.class)
+	Set<TLClass> getTypes();
+}
+```
+
+```xml
+<provider types="my.module:A, my.module:B" get-object="model -> $model"/>
+```
+
 ## Result conversion
 
 The result of a script is converted to the return type of the implemented method
@@ -98,9 +169,45 @@ and arrays; any other type must match. A method annotated `@ScriptConversion(MyC
 converts the result with that `ValueConverter` instead, which also receives a `null` result. The
 engine uses this for the label of a `LabelProvider` (`ToLabel`: any value becomes its label,
 `null` the empty label), the tooltip of a `TooltipProvider` (`ToTooltipHtml`), the color of a
-`ValueColorProvider` (`ToValueColor`), the text of a tile preview (`ToLabelFragment`) and the icon
+`ValueColorProvider` (`ToValueColor`), the text of a tile preview (`ToFragment`) and the icon
 of an `IconProvider` (`ToIcon`: an icon, image data or the encoded form of an icon; any other value
-is no icon).
+is no icon) and the fragment of an `HTMLFragmentProvider` (`ToFragment`).
+
+An `HTMLFragmentProvider`, e.g. an additional header of a table column, is implemented by a script
+that receives the model (the style is not passed). A fragment the script creates with an HTML
+template is used as it is, every other value is displayed with the renderer of its type, `null`
+displays nothing:
+
+```xml
+<additionalHeaders>
+	<additionalHeader create-fragment="model -> {{{<b>{$model.size()}</b>}}}"/>
+</additionalHeaders>
+```
+
+### Function results
+
+If a method returns an interface with exactly one abstract method that can itself be implemented by
+a script, and the script evaluates to a function, the function becomes an implementation of that
+interface. The script therefore declares the parameters of both methods, the ones of the returned
+function last:
+
+```java
+public interface MyOrderProvider {
+	Comparator<Object> getOrder(Object model);
+}
+```
+
+```xml
+<order get-order="model -> x -> y -> $x.get($model) - $y.get($model)"/>
+```
+
+The inner method is bound like a directly implemented one: arguments in Java order without the
+`@ScriptHidden` parameters, argument and result conversions of its declaration, and the access
+checks described below. The function value is a closure: it keeps the values of the outer
+parameters (`$model`) of the call that produced it, so each call of `getOrder` returns an
+independent implementation. A result that is no function is converted as usual, e.g. a `Comparator`
+object the script obtained elsewhere is returned as it is. A method annotated `@ScriptConversion`
+converts its result with that converter only.
 
 ## Access checks
 
@@ -127,6 +234,23 @@ alone and cannot carry the option, so such a script is configured in element for
 <function without-security="true" expression="x -> $x.get(`my.module:MyType#name`)"/>
 ```
 
+A method whose contract requires its script to see all objects is annotated
+`@ScriptWithoutSecurity`: a script implementing it always runs without access checks, whatever the
+option says. The option decides for the other methods of the interface only; switching it off does
+not switch the access checks of such a method on. The annotation holds for the declarations
+overriding the method.
+
+```java
+public interface MySecurityObjectProvider {
+	@ScriptWithoutSecurity
+	Object getSecurityObject(Object model);
+}
+```
+
+A function a script returns as the [result of a method](#function-results) runs in the access
+context of that script. If the single method of the returned interface is annotated
+`@ScriptWithoutSecurity`, the script producing the function runs without access checks, too.
+
 A configuration editor offers the option as a checkbox of the *TL-Script* implementation. A method
 of the implemented interface cannot be named like the option: an interface with a method
 `withoutSecurity` (or a method named `without-security` by `@Name`) cannot be implemented by a
@@ -138,7 +262,8 @@ An interface whose methods take or return values a script cannot work with is an
 `@NoScriptImplementation` (`com.top_logic.basic.config.script`). A property whose values implement
 the annotated interface, or a sub interface of it, accepts no script: it is configured with an
 implementation class only, and a configuration editor does not offer *TL-Script* for it. The command
-of a component (`CommandHandler`) is such an interface.
+of a component (`CommandHandler`), a `ControlProvider` and the commands and actions of a view
+(`ViewCommand`, `ViewAction`) are such interfaces.
 
 ```java
 @NoScriptImplementation
@@ -150,3 +275,14 @@ public interface MyRenderer {
 A script configured for such a property is a configuration error naming the property and the
 interface: *Property 'renderer' accepts no script, only an implementation class: the interface
 'my.module.MyRenderer' cannot be implemented by a script*.
+
+For an interface that cannot be annotated, such as one of a third-party library, the annotation is
+placed on the configuration property instead and excludes scripts for that property only:
+
+```java
+@NoScriptImplementation
+PolymorphicConfiguration<? extends Serializer<V>> getValueSerializer();
+```
+
+The error then names the property alone: *Property 'value-serializer' accepts no script, only an
+implementation class*. The XML and the JSON form of a configuration report both errors alike.

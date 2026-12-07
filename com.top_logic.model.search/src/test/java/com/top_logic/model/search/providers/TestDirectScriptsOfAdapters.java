@@ -173,16 +173,20 @@ public class TestDirectScriptsOfAdapters extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A script declaring a parameter for the commit actions receives no argument for it and
-	 * therefore does not run.
+	 * A script declaring a parameter for the commit actions, which it does not receive, is rejected
+	 * when the handler is created.
 	 */
 	public void testChangeHandlerWithoutCommitActions() throws Exception {
 		TLChangeHandlers config = read(TLChangeHandlers.class, HANDLERS_TAG,
 			"<change-handlers><handler"
 				+ " changed=\"object -> attribute -> oldValue -> newValue -> commitActions -> " + REPORT
 				+ "\"/></change-handlers>");
-		TLChangeHandler handler = TypedConfigUtil.createInstance(config.getHandlers().get(0));
-		assertNull(report(() -> handler.changed(object(), null, "old", "new", null)));
+		try {
+			TypedConfigUtil.createInstance(config.getHandlers().get(0));
+			fail("More parameters than arguments.");
+		} catch (Throwable ex) {
+			assertTooManyParameters(ex, "(object, attribute, oldValue, newValue)");
+		}
 	}
 
 	public void testValueListener() throws Exception {
@@ -290,11 +294,24 @@ public class TestDirectScriptsOfAdapters extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A script declaring a parameter for the flavor evaluates to a function, which is no icon.
+	 * A script declaring a parameter for the flavor, which it does not receive, is rejected when
+	 * the configuration is read.
 	 */
-	public void testIconProviderWithoutFlavor() throws Exception {
-		IconProvider provider = iconProvider("<dynamic-icon icon-provider=\"x -> flavor -> $x\"/>");
-		assertNull(provider.getIcon("css:fas fa-bug", Flavor.DEFAULT));
+	public void testIconProviderWithoutFlavor() {
+		try {
+			iconProvider("<dynamic-icon icon-provider=\"x -> flavor -> $x\"/>");
+			fail("More parameters than arguments.");
+		} catch (Throwable ex) {
+			assertTooManyParameters(ex, "(object)");
+		}
+	}
+
+	private static void assertTooManyParameters(Throwable ex, String expectedParameters) {
+		StringBuilder messages = new StringBuilder();
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			messages.append(cause.getMessage()).append('\n');
+		}
+		assertTrue(messages.toString(), messages.toString().contains("Expected parameters: " + expectedParameters));
 	}
 
 	private void assertIcon(String expected, Object value) throws Exception {

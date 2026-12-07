@@ -161,7 +161,9 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 			if (type.isValue(method)) {
 				value = methodProperty.getValueProvider().getValue(property.getPropertyName(), text);
 			} else {
-				value = ExprFormat.INSTANCE.getValue(property.getPropertyName(), text);
+				Expr expression = ExprFormat.INSTANCE.getValue(property.getPropertyName(), text);
+				ScriptImplementation.checkArity(type.getImplementedType(), method, expression);
+				value = expression;
 			}
 			ScriptImplementation.Config<?> result = type.newConfig();
 			result.update(methodProperty, value);

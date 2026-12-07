@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.layout.basic.fragments.ToFragment;
 
 /**
  * {@link TilePreviewPartProvider.Text} computing the text using an {@link Expr} from the model.
@@ -22,7 +23,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * @deprecated Configure the text with a TL-Script directly, e.g.
  *             <code>&lt;label&gt;model -&gt; ...&lt;/label&gt;</code>, see
  *             {@link com.top_logic.model.search.script.ScriptImplementation}. The result of the
- *             script is converted by {@link ToLabelFragment}.
+ *             script is converted by {@link ToFragment}.
  */
 @Deprecated
 public class DynamicTilePreviewText extends AbstractConfiguredInstance<DynamicTilePreviewText.Config>
@@ -66,7 +67,7 @@ public class DynamicTilePreviewText extends AbstractConfiguredInstance<DynamicTi
 
 	@Override
 	public HTMLFragment createPreviewPart(Object model) {
-		return ToLabelFragment.INSTANCE.fromScript(_text.execute(model));
+		return ToFragment.INSTANCE.fromScript(_text.execute(model));
 	}
 }
 

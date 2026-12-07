@@ -11,7 +11,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Annotation of an interface that cannot be implemented by a script.
+ * Annotation of an interface that cannot be implemented by a script, or of a configuration property
+ * that accepts no script.
  *
  * <p>
  * A configuration property whose values are implementations of the annotated interface, or of a
@@ -20,11 +21,16 @@ import java.lang.annotation.Target;
  * a configuration editor does not offer a script for it.
  * </p>
  *
+ * <p>
+ * A configuration property is annotated itself, if the interface its values implement cannot be
+ * annotated, e.g. an interface of a third-party library.
+ * </p>
+ *
  * @see ScriptImplementations#isScriptImplementable(Class)
  * @see ScriptImplementations#acceptsScript(com.top_logic.basic.config.PropertyDescriptor)
  */
 @Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.TYPE)
+@Target({ ElementType.TYPE, ElementType.METHOD })
 public @interface NoScriptImplementation {
 
 	// Pure marker annotation.

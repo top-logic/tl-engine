@@ -5,8 +5,11 @@
  */
 package com.top_logic.base.services.simpleajax;
 
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.basic.FragmentControlProvider;
+import com.top_logic.layout.basic.fragments.ToFragment;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.template.ControlProvider;
 
@@ -34,8 +37,14 @@ public interface HTMLFragmentProvider {
 	 *        field, for example. In most areas, the style parameter is ignored. Is allowed to be
 	 *        <code>null</code>.
 	 * @return Is allowed to be <code>null</code>.
+	 *
+	 * @implNote A script implementing this method receives the model only, the style is an
+	 *           instruction among Java implementations. The result of the script is converted by
+	 *           {@link ToFragment}: a fragment the script created is used as it is, every other
+	 *           value is displayed with the renderer of its type.
 	 */
-	HTMLFragment createFragment(Object model, String style);
+	@ScriptConversion(ToFragment.class)
+	HTMLFragment createFragment(Object model, @ScriptHidden String style);
 
 	/**
 	 * Creates an {@link HTMLFragment} with <code>null</code> style.

@@ -172,6 +172,8 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		String JAVA_ONLY_INSTANCE = "java-only-instance";
 
+		String EXCLUDED_PROPERTY = "excluded-property";
+
 		@Name(JAVA_ONLY)
 		PolymorphicConfiguration<? extends JavaOnly> getJavaOnly();
 
@@ -186,6 +188,10 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		JavaOnlySub getJavaOnlyInstance();
 
 		PolymorphicConfiguration<? extends Fun> getFun();
+
+		@Name(EXCLUDED_PROPERTY)
+		@NoScriptImplementation
+		PolymorphicConfiguration<? extends Fun> getExcludedProperty();
 	}
 
 	/**
@@ -465,6 +471,55 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		assertIllegalXml("Script for a sub interface.", "<B java-only-sub='x -> 42'/>", error, B.class);
 		assertIllegalXml("Script for an instance of a sub interface.",
 			"<B><java-only-instance text='x -> 42'/></B>", error, B.class);
+	}
+
+	/**
+	 * A property annotated {@link NoScriptImplementation} accepts no script, although its interface
+	 * can be implemented by one.
+	 */
+	public void testNoScriptImplementationOfProperty() throws ConfigurationException {
+		PropertyDescriptor property = getProperty(B.class, B.EXCLUDED_PROPERTY);
+		assertFalse(ScriptImplementations.acceptsScript(property));
+		assertNull(property.getValueProvider());
+		assertNull(ScriptImplementations.createScriptConfig(property));
+		assertTrue(ScriptImplementations.isScriptImplementable(Fun.class));
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(B.class, "fun")));
+
+		B java = (B) read(createDescriptorMap(B.class), "<B excluded-property='" + JAVA_FUN + "'/>");
+		assertEquals(JavaFun.class, java.getExcludedProperty().getImplementationClass());
+
+		Pattern error =
+			Pattern.compile("Property 'excluded-property' accepts no script, only an implementation class(?!:)");
+		assertIllegalXml("Script in attribute form.", "<B excluded-property='x -> 42'/>", error, B.class);
+		assertIllegalXml("Script in element form.", "<B><excluded-property text='x -> 42'/></B>", error, B.class);
+	}
+
+	/**
+	 * The JSON reader explains a script configured for a property that accepts none like the XML
+	 * reader.
+	 */
+	public void testNoScriptImplementationJson() {
+		assertIllegalJson("{\"java-only\": \"x -> 42\"}", "Property 'java-only' accepts no script");
+		assertIllegalJson("{\"java-only\": {\"text\": \"x -> 42\"}}", "Property 'java-only' accepts no script");
+		assertIllegalJson("{\"java-only-sub\": {\"text\": \"x -> 42\"}}",
+			"it extends '" + JavaOnly.class.getName() + "'");
+		assertIllegalJson("{\"excluded-property\": {\"text\": \"x -> 42\"}}",
+			"Property 'excluded-property' accepts no script");
+	}
+
+	private void assertIllegalJson(String json, String expected) {
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(B.class);
+		try {
+			new JsonConfigurationReader(context, staticType).setSource(CharacterContents.newContent(json)).read();
+		} catch (Throwable ex) {
+			StringBuilder messages = new StringBuilder();
+			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+				messages.append(cause.getMessage()).append('\n');
+			}
+			assertTrue(messages.toString(), messages.toString().contains(expected));
+			return;
+		}
+		fail("Must not be readable: " + json);
 	}
 
 	public void testNoScriptImplementationKeepsClassNameError() {

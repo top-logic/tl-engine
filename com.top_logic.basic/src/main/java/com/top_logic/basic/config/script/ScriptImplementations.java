@@ -176,8 +176,8 @@ public final class ScriptImplementations {
 	 *
 	 * @param property
 	 *        The property whose value is read, may be <code>null</code>.
-	 * @return The explanation, <code>null</code> if the interface of the property is not excluded
-	 *         from being implemented by a script.
+	 * @return The explanation, <code>null</code> if neither the property nor its interface is
+	 *         excluded from being implemented by a script.
 	 *
 	 * @see NoScriptImplementation
 	 */
@@ -189,14 +189,18 @@ public final class ScriptImplementations {
 		if (instanceType == null || !instanceType.isInterface()) {
 			return null;
 		}
+		StringBuilder result = new StringBuilder();
+		result.append("Property '");
+		result.append(property.getPropertyName());
+		result.append("' accepts no script, only an implementation class");
+		if (property.getAnnotation(NoScriptImplementation.class) != null) {
+			return result.toString();
+		}
 		Class<?> exclusion = getScriptExclusion(instanceType);
 		if (exclusion == null) {
 			return null;
 		}
-		StringBuilder result = new StringBuilder();
-		result.append("Property '");
-		result.append(property.getPropertyName());
-		result.append("' accepts no script, only an implementation class: the interface '");
+		result.append(": the interface '");
 		result.append(instanceType.getName());
 		result.append("' cannot be implemented by a script");
 		if (exclusion != instanceType) {

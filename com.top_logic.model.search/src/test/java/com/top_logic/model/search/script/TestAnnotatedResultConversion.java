@@ -8,6 +8,7 @@ package com.top_logic.model.search.script;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -16,6 +17,7 @@ import test.com.top_logic.basic.AssertProtocol;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.base.services.simpleajax.HTMLFragmentProvider;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -53,6 +55,7 @@ import com.top_logic.model.annotate.ui.ToValueColor;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.annotate.ui.ValueColorProvider;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.search.providers.ColumnAdditionalHeaders;
 import com.top_logic.model.search.providers.ColorByExpression;
 import com.top_logic.model.search.providers.LabelProviderByExpression;
 import com.top_logic.model.search.providers.OptionsByExpression;
@@ -60,7 +63,7 @@ import com.top_logic.model.search.providers.TooltipProviderByExpression;
 import com.top_logic.model.search.tiles.DynamicTilePreviewText;
 import com.top_logic.model.search.tiles.ModelBasedTilePreview;
 import com.top_logic.model.search.tiles.TilePreviewPartProvider;
-import com.top_logic.model.search.tiles.ToLabelFragment;
+import com.top_logic.layout.basic.fragments.ToFragment;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -70,7 +73,7 @@ import com.top_logic.util.error.TopLogicException;
  * {@link ScriptConversion} annotation: {@link ValueColorProvider#colorOf(Object)} with
  * {@link ToValueColor}, {@link TooltipProvider#getTooltip(Object)} with {@link ToTooltipHtml} and
  * {@link com.top_logic.model.search.tiles.TilePreviewPartProvider.Text#createPreviewPart(Object)}
- * with {@link ToLabelFragment}.
+ * with {@link ToFragment}.
  *
  * <p>
  * Each script is configured directly at the property of the interface and, for comparison, in the
@@ -89,6 +92,8 @@ public class TestAnnotatedResultConversion extends AbstractSearchExpressionTest 
 		com.top_logic.model.search.expr.config.operations.app.I18NConstants.ERROR_EITHER_SERVICE_OR_CONFIG;
 
 	private static final String PREVIEW_TAG = "preview";
+
+	private static final String HEADERS_TAG = "headers";
 
 	private static final String TOOLTIP_TAG = "tooltip";
 
@@ -311,6 +316,36 @@ public class TestAnnotatedResultConversion extends AbstractSearchExpressionTest 
 		} catch (TopLogicException ex) {
 			// Expected.
 		}
+	}
+
+	/**
+	 * An additional header of a table column is a script: it receives the model only, a fragment it
+	 * creates is used as it is and every other value is displayed with its renderer.
+	 */
+	public void testFragmentProviderScript() throws Exception {
+		assertAcceptsScript(ColumnAdditionalHeaders.Config.class, ColumnAdditionalHeaders.Config.ADDITIONAL_HEADERS);
+
+		ColumnAdditionalHeaders.Config<?> headers = read(ColumnAdditionalHeaders.Config.class, HEADERS_TAG,
+			"<" + HEADERS_TAG + "><" + ColumnAdditionalHeaders.Config.ADDITIONAL_HEADERS + ">"
+				+ "<additionalHeader create-fragment=\"" + TagUtil.encodeXMLAttribute("model -> {{{<b>{$model}</b>}}}") + "\"/>"
+				+ "<additionalHeader create-fragment=\"model -> $model\"/>"
+				+ "<additionalHeader create-fragment=\"null\"/>"
+				+ "</" + ColumnAdditionalHeaders.Config.ADDITIONAL_HEADERS + "></" + HEADERS_TAG + ">");
+		List<HTMLFragmentProvider> providers =
+			TypedConfiguration.getInstanceList(new DefaultInstantiationContext(new AssertProtocol()),
+				headers.getAdditionalHeaders());
+
+		assertEquals("<b>a&lt;b</b>", html(providers.get(0).createFragment("a<b", "style")));
+		assertEquals("Java implementation of the default overload.", "<b>a&lt;b</b>",
+			html(providers.get(0).createFragment("a<b")));
+		assertEquals("a&lt;b", html(providers.get(1).createFragment("a<b", null)));
+		assertSame(Fragments.empty(), providers.get(2).createFragment("a<b", null));
+
+		HTMLFragment fragment = Fragments.text("x");
+		assertSame("A fragment is used as it is.", fragment, providers.get(1).createFragment(fragment, null));
+
+		ScriptImplementationType type = ScriptImplementationType.of(HTMLFragmentProvider.class);
+		assertEquals("The style is not passed.", List.of(0), type.getFunctionalMethod().getScriptParameters());
 	}
 
 	private void assertPreviewText(String expected, String script, Object model) throws Exception {

@@ -71,6 +71,7 @@ public class ScriptFunction0Impl<R> extends Function0<R> implements ConfiguredIn
 	@CalledByReflection
 	public ScriptFunction0Impl(InstantiationContext context, Config<R> config) {
 		_config = config;
+		ScriptImplementation.checkArity(context, config.getImplementedType(), APPLY, config.getExpression());
 		_query = ScriptImplementation.compile(config.getExpression(), config.isWithoutSecurity());
 		_result = ScriptImplementation.resultConverter(config.getImplementedType(), APPLY);
 	}

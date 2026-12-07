@@ -7,6 +7,7 @@ package com.top_logic.model.search.tiles;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.layout.basic.fragments.ToFragment;
 
 /**
  * Provider that delivers a part of the {@link ModelBasedTilePreview}.
@@ -42,10 +43,10 @@ public interface TilePreviewPartProvider {
 		 * e.g. a plain or internationalized string. For <code>null</code>, nothing is displayed.
 		 * </p>
 		 *
-		 * @implNote The result of a script is converted by {@link ToLabelFragment}.
+		 * @implNote The result of a script is converted by {@link ToFragment}.
 		 */
 		@Override
-		@ScriptConversion(ToLabelFragment.class)
+		@ScriptConversion(ToFragment.class)
 		HTMLFragment createPreviewPart(Object model);
 
 	}

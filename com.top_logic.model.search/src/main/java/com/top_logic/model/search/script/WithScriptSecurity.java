@@ -8,6 +8,7 @@ package com.top_logic.model.search.script;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
@@ -40,8 +41,16 @@ public interface WithScriptSecurity extends ConfigurationItem {
 	 * cannot carry it.
 	 * </p>
 	 *
+	 * <p>
+	 * Some methods require their script to see all objects regardless of the access rights of the
+	 * current user, because a filtered result would change its meaning. The script of such a method
+	 * is always evaluated without access checks, whether this option is set or not.
+	 * </p>
+	 *
 	 * @implNote The option switches the security of the executed scripts off, see
-	 *           {@link QueryExecutor#disableSecurity()}.
+	 *           {@link QueryExecutor#disableSecurity()}. A method requires it with the annotation
+	 *           {@link ScriptWithoutSecurity}, see
+	 *           {@link ScriptImplementation#isWithoutSecurity(java.lang.reflect.Type, com.top_logic.basic.config.script.MethodProperty, boolean)}.
 	 */
 	@Name(WITHOUT_SECURITY)
 	@Label("Without access checks")

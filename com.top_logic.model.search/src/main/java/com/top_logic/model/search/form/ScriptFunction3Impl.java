@@ -72,6 +72,7 @@ public class ScriptFunction3Impl<R, A1, A2, A3> extends Function3<R, A1, A2, A3>
 	@CalledByReflection
 	public ScriptFunction3Impl(InstantiationContext context, Config<R, A1, A2, A3> config) {
 		_config = config;
+		ScriptImplementation.checkArity(context, config.getImplementedType(), APPLY, config.getExpression());
 		_query = ScriptImplementation.compile(config.getExpression(), config.isWithoutSecurity());
 		_result = ScriptImplementation.resultConverter(config.getImplementedType(), APPLY);
 	}

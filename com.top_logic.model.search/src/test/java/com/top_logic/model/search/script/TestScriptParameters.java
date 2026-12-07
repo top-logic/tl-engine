@@ -42,7 +42,6 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.TLChangeHandler;
 import com.top_logic.model.annotate.TLChangeHandlers;
 import com.top_logic.model.annotate.ui.TLDynamicIcon;
-import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
 
@@ -147,12 +146,19 @@ public class TestScriptParameters extends AbstractSearchExpressionTest {
 
 	/**
 	 * A script declaring a parameter for the hidden one declares more parameters than it receives
-	 * arguments: this is not reported, the script evaluates to a function instead of a value.
+	 * arguments, which is a configuration error.
 	 */
-	public void testLambdaForHiddenParameter() throws Exception {
-		AllHidden allHidden = instance(read("<uses all-hidden=\"context -> 42\"/>").getAllHidden());
-		Object result = allHidden.get("context");
-		assertTrue("A function, not its result: " + result, result instanceof SearchExpression);
+	public void testLambdaForHiddenParameter() {
+		try {
+			read("<uses all-hidden=\"context -> 42\"/>");
+			fail("More parameters than arguments.");
+		} catch (Throwable ex) {
+			StringBuilder messages = new StringBuilder();
+			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+				messages.append(cause.getMessage()).append('\n');
+			}
+			assertTrue(messages.toString(), messages.toString().contains("Expected parameters: ()"));
+		}
 	}
 
 	/**

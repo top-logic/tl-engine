@@ -72,6 +72,7 @@ public class ScriptFunction1Impl<R, A1> extends Function1<R, A1>
 	@CalledByReflection
 	public ScriptFunction1Impl(InstantiationContext context, Config<R, A1> config) {
 		_config = config;
+		ScriptImplementation.checkArity(context, config.getImplementedType(), APPLY, config.getExpression());
 		_query = ScriptImplementation.compile(config.getExpression(), config.isWithoutSecurity());
 		_result = ScriptImplementation.resultConverter(config.getImplementedType(), APPLY);
 	}

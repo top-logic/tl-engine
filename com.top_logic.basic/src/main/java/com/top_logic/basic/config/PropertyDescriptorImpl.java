@@ -1108,7 +1108,8 @@ public abstract class PropertyDescriptorImpl
 	 * or are {@link #isInstanceValued() instances} of an interface created from a
 	 * {@link PolymorphicConfiguration}. The text form is offered for a single valued property
 	 * only, the entries of a collection are given as elements. A property of an interface
-	 * annotated {@link NoScriptImplementation} (or of a sub interface of it) accepts no script.
+	 * annotated {@link NoScriptImplementation} (or of a sub interface of it) accepts no script, nor
+	 * does a property that is annotated itself.
 	 * </p>
 	 */
 	private void initScriptImplementation() {
@@ -1133,7 +1134,8 @@ public abstract class PropertyDescriptorImpl
 		if (instanceType == null || !instanceType.isInterface()) {
 			return;
 		}
-		if (!ScriptImplementations.isScriptImplementable(instanceType)) {
+		if (getAnnotation(NoScriptImplementation.class) != null
+			|| !ScriptImplementations.isScriptImplementable(instanceType)) {
 			return;
 		}
 		if (isInstanceValued()) {

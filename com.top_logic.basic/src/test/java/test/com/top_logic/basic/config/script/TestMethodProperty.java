@@ -22,12 +22,18 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestSetup;
 
+import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigurationDescriptorBuilder;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.script.I18NConstants;
+import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.script.MethodProperty;
+import com.top_logic.basic.config.script.ScriptArgumentConversion;
+import com.top_logic.basic.config.script.ScriptArgumentConverter;
 import com.top_logic.basic.config.script.ScriptHidden;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.util.ResKey;
 
@@ -410,6 +416,152 @@ public class TestMethodProperty extends TestCase {
 			names(MethodProperty.getMethodProperties(OverloadedWithGenericDefault.class, RESERVED)));
 		assertError(GenericAbstractWithDefaultOverload.class,
 			I18NConstants.ERROR_GENERIC_SCRIPT_METHOD__INTERFACE_METHOD.getKey());
+	}
+
+	/**
+	 * Interface with methods that are excluded from script implementations.
+	 */
+	public interface HiddenMethods {
+		Object call(Object x);
+
+		@ScriptHidden
+		default Object internal() {
+			return null;
+		}
+
+		@ScriptHidden
+		default Object call(Object x, Object y) {
+			return null;
+		}
+
+		default Object visible() {
+			return null;
+		}
+	}
+
+	/**
+	 * Sub interface overriding a hidden method without repeating the annotation.
+	 */
+	public interface HiddenMethodsSub extends HiddenMethods {
+		@Override
+		default Object internal() {
+			return "sub";
+		}
+	}
+
+	/**
+	 * Interface with a hidden method that has no Java implementation.
+	 */
+	public interface HiddenAbstractMethod {
+		Object call(Object x);
+
+		@ScriptHidden
+		Object internal();
+	}
+
+	/**
+	 * {@link ScriptArgumentConverter} for testing.
+	 */
+	public static class Quote implements ScriptArgumentConverter {
+		@Override
+		public Object toScript(Object javaValue) {
+			return "'" + javaValue + "'";
+		}
+	}
+
+	/**
+	 * Another {@link ScriptArgumentConverter} for testing.
+	 */
+	public static class Unquote implements ScriptArgumentConverter {
+		@Override
+		public Object toScript(Object javaValue) {
+			return javaValue;
+		}
+	}
+
+	/**
+	 * Interface with annotations describing its methods to a script implementation.
+	 */
+	public interface Described {
+		@ScriptWithoutSecurity
+		Object forced(@ScriptArgumentConversion(Quote.class) Object x, Object y);
+
+		Object normal(Object x);
+
+		@Format(CommaSeparatedStrings.class)
+		@Label("Names")
+		Set<String> names();
+
+		@Format(CommaSeparatedStrings.class)
+		Object notParameterless(Object x);
+	}
+
+	/**
+	 * Sub interface re-declaring annotated methods.
+	 */
+	public interface DescribedSub extends Described {
+		@Override
+		Object forced(Object x, @ScriptArgumentConversion(Unquote.class) Object y);
+
+		@Override
+		@Name("chosen")
+		Set<String> names();
+	}
+
+	/**
+	 * A default method annotated {@link ScriptHidden} is no property, also when it overloads the
+	 * abstract method or is overridden in a sub interface.
+	 */
+	public void testHiddenMethods() throws ConfigurationException {
+		assertEquals(List.of("call", "visible"), names(MethodProperty.getMethodProperties(HiddenMethods.class, RESERVED)));
+		assertEquals(List.of("call", "visible"),
+			names(MethodProperty.getMethodProperties(HiddenMethodsSub.class, RESERVED)));
+	}
+
+	/**
+	 * An interface with an abstract method annotated {@link ScriptHidden} cannot be implemented.
+	 */
+	public void testHiddenAbstractMethod() {
+		assertError(HiddenAbstractMethod.class,
+			I18NConstants.ERROR_HIDDEN_ABSTRACT_SCRIPT_METHOD__INTERFACE_METHOD.getKey());
+	}
+
+	public void testMethodAnnotations() throws ConfigurationException {
+		Map<String, MethodProperty> properties = byName(MethodProperty.getMethodProperties(Described.class, RESERVED));
+		MethodProperty forced = properties.get("forced");
+		assertTrue(forced.isWithoutSecurity());
+		assertTrue(forced.getArgumentConverter(0) instanceof Quote);
+		assertNull(forced.getArgumentConverter(1));
+		assertFalse(properties.get("normal").isWithoutSecurity());
+		assertNull(properties.get("normal").getArgumentConverter(0));
+
+		MethodProperty names = properties.get("names");
+		assertTrue(names.hasValueFormat());
+		assertSame("The type the format produces.", List.class, names.getValueType(Described.class));
+		assertEquals(Set.of(Format.class, Label.class), names.getValueAnnotations().keySet());
+
+		MethodProperty notParameterless = properties.get("not-parameterless");
+		assertFalse("Only a method without parameters is a value.", notParameterless.hasValueFormat());
+		assertNull(notParameterless.getValueType(Described.class));
+	}
+
+	/**
+	 * The annotations of a method hold for the declarations overriding it, the annotation of the
+	 * more specific declaration wins.
+	 */
+	public void testMethodAnnotationsOfRedeclaration() throws ConfigurationException {
+		Map<String, MethodProperty> properties =
+			byName(MethodProperty.getMethodProperties(DescribedSub.class, RESERVED));
+		MethodProperty forced = properties.get("forced");
+		assertTrue(forced.isWithoutSecurity());
+		assertTrue(forced.getArgumentConverter(0) instanceof Quote);
+		assertTrue(forced.getArgumentConverter(1) instanceof Unquote);
+		assertEquals(2, forced.getDeclarations().size());
+
+		MethodProperty names = properties.get("chosen");
+		assertSame(List.class, names.getValueType(DescribedSub.class));
+		assertEquals("Without the annotations describing the method to the script.",
+			Set.of(Format.class, Label.class), names.getValueAnnotations().keySet());
 	}
 
 	public void testScriptParameters() throws Exception {

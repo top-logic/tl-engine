@@ -11,7 +11,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Annotation of a method parameter that is not passed to a script implementing the method.
+ * Annotation of a method parameter that is not passed to a script implementing the method, or of a
+ * method that is not implemented by a script.
  *
  * <p>
  * A method of an interface that is implemented by a script (see
@@ -29,10 +30,17 @@ import java.lang.annotation.Target;
  * parameters only.
  * </p>
  *
+ * <p>
+ * An annotated default method is no property of a script implementation: it cannot be configured,
+ * a configuration editor does not show it, and its Java implementation always applies. An
+ * interface with an annotated abstract method cannot be implemented by a script. The annotation of
+ * a method also applies to the declarations overriding it in sub interfaces.
+ * </p>
+ *
  * @see MethodProperty#getScriptParameters(java.lang.reflect.Method)
  */
 @Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.PARAMETER)
+@Target({ ElementType.PARAMETER, ElementType.METHOD })
 public @interface ScriptHidden {
 
 	// Pure marker annotation.

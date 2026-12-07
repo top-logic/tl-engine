@@ -9,6 +9,11 @@ import { firstFocusable } from './focus-trap';
  * marks with {@link FOCUS_TARGET_ATTR}, otherwise the first form field of the control, otherwise its
  * first focusable element. A component only marks its target, it does not handle the request
  * itself.</p>
+ *
+ * <p>A component holding fields of which the first one is not where the user continues - a table
+ * editing its rows, where that is the selected row - names its {@link useFocusEntry entry}: when
+ * the first form field of the focused control lies in the component, the entry takes the focus
+ * instead. Fields in front of the component keep the focus.</p>
  */
 
 /**
@@ -29,6 +34,48 @@ export const FOCUS_STATE = 'focus';
  */
 const answeredRequests = new Set<string>();
 
+/**
+ * The components naming the field a focus entering them goes to, by the element holding their
+ * fields, see {@link useFocusEntry}.
+ */
+const focusEntries = new WeakMap<HTMLElement, () => HTMLElement | null>();
+
+/**
+ * Names the field of a component the focus goes to when a focus request reaches the component by
+ * its first form field.
+ *
+ * @param getElement the element holding the fields of the component.
+ * @param getEntry the field taking the focus, {@code null} to leave it with the first form field.
+ */
+export function useFocusEntry(getElement: () => HTMLElement | null, getEntry: () => HTMLElement | null): void {
+  // Registered anew with every rendering: the element may be rendered only later, and the entry
+  // follows the state the component was rendered with.
+  useEffect(() => {
+    const element = getElement();
+    if (!element) {
+      return;
+    }
+    focusEntries.set(element, getEntry);
+    return () => {
+      focusEntries.delete(element);
+    };
+  });
+}
+
+/**
+ * The field taking the focus in place of the given first form field of the control rendered in the
+ * given root: the entry of the innermost component the field lies in that names one.
+ */
+function entryFor(field: HTMLElement, root: HTMLElement): HTMLElement {
+  for (let element: HTMLElement | null = field; element && element !== root; element = element.parentElement) {
+    const entry = focusEntries.get(element)?.();
+    if (entry && isShown(entry)) {
+      return entry;
+    }
+  }
+  return field;
+}
+
 function isShown(element: HTMLElement): boolean {
   return element.getClientRects().length > 0;
 }
@@ -43,7 +90,8 @@ export function focusRequestTarget(root: HTMLElement): HTMLElement | null {
       return marked;
     }
   }
-  return firstFocusable(root, true) ?? firstFocusable(root);
+  const field = firstFocusable(root, true);
+  return field ? entryFor(field, root) : firstFocusable(root);
 }
 
 /**

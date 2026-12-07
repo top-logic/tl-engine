@@ -40,7 +40,7 @@ vi.mock('./sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from './tl-react-bridge';
 import { register } from './registry';
 import TLChild from './TLChild';
-import { FOCUS_STATE, focusTargetProps } from './focus-request';
+import { FOCUS_STATE, focusTargetProps, useFocusEntry } from './focus-request';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -69,6 +69,25 @@ const TestComposer: React.FC<{ controlId: string; state: Record<string, unknown>
     <textarea className="message" defaultValue={String(state.draft ?? '')} {...focusTargetProps} />
   </div>
 );
+
+/**
+ * A grid of two rows with a field each, naming the field of its selected row as focus entry, after
+ * the fields given as `before`.
+ */
+const TestGridForm: React.FC<{ controlId: string; state: Record<string, unknown> }> = ({ controlId, state }) => {
+  const gridRef = React.useRef<HTMLDivElement>(null);
+  useFocusEntry(() => gridRef.current,
+    () => (state.selected ? gridRef.current!.querySelector<HTMLElement>('.' + String(state.selected)) : null));
+  return (
+    <div id={controlId}>
+      {state.before ? <input className="before" defaultValue="" /> : null}
+      <div ref={gridRef}>
+        <input className="row1" defaultValue="" />
+        <input className="row2" defaultValue="" />
+      </div>
+    </div>
+  );
+};
 
 /** A list of buttons, without any form field. */
 const TestButtons: React.FC<{ controlId: string; state: Record<string, unknown> }> = ({ controlId }) => (
@@ -118,6 +137,7 @@ beforeAll(() => {
   register('TestForm', TestForm);
   register('TestComposer', TestComposer);
   register('TestButtons', TestButtons);
+  register('TestGridForm', TestGridForm);
   register('TestFrame', TestFrame);
 });
 
@@ -169,6 +189,30 @@ describe('a focus request of the server', () => {
     expect(message.value).toBe('Kept draft');
     expect(message.selectionStart).toBe('Kept draft'.length);
     expect(message.selectionEnd).toBe('Kept draft'.length);
+  });
+
+  it('focuses the entry of the component its first form field lies in', () => {
+    const child = mountChild('TestGridForm', { selected: 'row2' });
+    act(() => sse.deliver(child, { [FOCUS_STATE]: 1 }));
+    expect(document.activeElement).toBe(query(child, '.row2'));
+  });
+
+  it('follows the entry the component names when the request arrives', () => {
+    const child = mountChild('TestGridForm', { selected: 'row2' });
+    act(() => sse.deliver(child, { selected: 'row1', [FOCUS_STATE]: 1 }));
+    expect(document.activeElement).toBe(query(child, '.row1'));
+  });
+
+  it('focuses a form field in front of a component naming an entry', () => {
+    const child = mountChild('TestGridForm', { before: true, selected: 'row2' });
+    act(() => sse.deliver(child, { [FOCUS_STATE]: 1 }));
+    expect(document.activeElement).toBe(query(child, '.before'));
+  });
+
+  it('focuses the first form field of a component naming no entry', () => {
+    const child = mountChild('TestGridForm', {});
+    act(() => sse.deliver(child, { [FOCUS_STATE]: 1 }));
+    expect(document.activeElement).toBe(query(child, '.row1'));
   });
 
   it('focuses the first focusable element of a control without form field', () => {

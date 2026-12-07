@@ -79,7 +79,7 @@ public class TypeFieldsControl extends ReactContentSwapControl implements FormMo
 		}
 		_shownType = type;
 
-		showContent(content(type), contentContext(type));
+		showContent(content(type), contentContext(type), null);
 	}
 
 	private ViewContext contentContext(TLStructuredType type) {

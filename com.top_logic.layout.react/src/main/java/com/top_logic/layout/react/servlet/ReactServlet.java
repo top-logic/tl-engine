@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.ServletException;
@@ -180,6 +181,22 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	public static final String MISSING_WINDOW_NAME_MESSAGE = "Missing windowName parameter.";
 
+	/**
+	 * The Content-Security-Policy of a document the data endpoint serves, see
+	 * {@link #contentSecurityPolicy(String)}.
+	 *
+	 * <p>
+	 * The document may load images, styles, fonts and media of the application and from
+	 * {@code data:} URLs, and inline styles; nothing from another origin, no script, no frame, no
+	 * connection, no form submission. A document a frame shows is content the application does not
+	 * vouch for - a mail, a page an agent wrote - and an image or font URL to another host would
+	 * hand that host whatever the content put into the URL.
+	 * </p>
+	 */
+	public static final String DOCUMENT_POLICY = "default-src 'none'; img-src 'self' data:; "
+		+ "style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; "
+		+ "base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
 	/** Name of the global command the client sends when the browser navigated in its history. */
 	private static final String CMD_NAVIGATE_TO_ROUTE = "navigateToRoute";
 
@@ -318,12 +335,36 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
 		response.setContentType(data.getContentType());
+		String policy = contentSecurityPolicy(data.getContentType());
+		if (policy != null) {
+			response.setHeader("Content-Security-Policy", policy);
+		}
 		long size = data.getSize();
 		if (size >= 0) {
 			response.setContentLengthLong(size);
 		}
 		try (OutputStream out = response.getOutputStream()) {
 			data.deliverTo(out);
+		}
+	}
+
+	/**
+	 * The Content-Security-Policy a response of the data endpoint with the given content type is
+	 * sent with: {@link #DOCUMENT_POLICY} for a type the browser displays as a document that loads
+	 * further resources (HTML, XHTML, SVG), none for any other type.
+	 */
+	public static String contentSecurityPolicy(String contentType) {
+		if (contentType == null) {
+			return null;
+		}
+		String mimeType = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+		switch (mimeType) {
+			case "text/html":
+			case "application/xhtml+xml":
+			case "image/svg+xml":
+				return DOCUMENT_POLICY;
+			default:
+				return null;
 		}
 	}
 

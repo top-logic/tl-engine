@@ -43,7 +43,9 @@ import com.top_logic.util.error.TopLogicException;
  * carries the fragment in {@link #DISPLAY_INLINE} and stays empty in the other modes, where a frame
  * fetches the content from the data endpoint this control serves as a {@link DataProvider} instead.
  * The document is thus a resource of its own with an address the frame can be pointed at and
- * reloaded from, and it crosses the wire once rather than twice. Which content that address
+ * reloaded from, and it crosses the wire once rather than twice. The data endpoint serves it with
+ * {@link com.top_logic.layout.react.servlet.ReactServlet#DOCUMENT_POLICY}, so it loads nothing from
+ * another origin. Which content that address
  * delivers is told by {@link #DATA_REVISION}, which changes with every content: the frame carries
  * the current revision in its URL, so a replaced document is fetched rather than taken from the
  * browser cache.

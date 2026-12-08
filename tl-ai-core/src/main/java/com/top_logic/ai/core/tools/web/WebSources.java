@@ -93,7 +93,7 @@ public final class WebSources {
 		ReadSource known = list.find(finalUrl);
 		String archiveUrl = known == null ? "" : known.archiveUrl();
 		Instant readAt = known == null || known.archiveUrl().isEmpty() ? Instant.now() : known.readAt();
-		if (PageArchive.Module.INSTANCE.isActive()) {
+		if (PageArchive.isActive()) {
 			PageArchive.Copy copy =
 				PageArchive.getInstance().archive(finalUrl, name, text, currentPerson(), handleOf(archiveUrl));
 			if (copy != null) {

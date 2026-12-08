@@ -41,8 +41,6 @@
 					<module key="com.top_logic.ai.core.execution.AgentExecutionStore$Module" value="true"/>
 					<!-- Web Tools Service: config for webSearch / webFetch -->
 					<module key="com.top_logic.ai.core.tools.web.WebToolsService$Module" value="true"/>
-					<!-- Page Archive: a copy of every web page an agent run read, for its citations -->
-					<module key="com.top_logic.ai.core.citation.PageArchive$Module" value="true"/>
 					<!--
 						Role-based tool access, applied to every agent run. Active by default and not
 						switchable: a policy present while the module was off would be silently
@@ -213,19 +211,6 @@
 					</hook>
 				</hooks>
 			</instance>
-		</config>
-
-		<!--
-			The copy of every web page an agent run read, so that a citation of it still shows what
-			the page said after it changed or disappeared. `max-chars` bounds one copy, copies older
-			than `retention-days` are deleted once a day (0 keeps them), `enabled="false"` stores
-			none - a web citation then links to the live page only.
-		-->
-		<config service-class="com.top_logic.ai.core.citation.PageArchive">
-			<instance class="com.top_logic.ai.core.citation.PageArchive"
-				max-chars="1000000"
-				retention-days="90"
-			/>
 		</config>
 
 		<config service-class="com.top_logic.ai.core.tools.web.WebToolsService">

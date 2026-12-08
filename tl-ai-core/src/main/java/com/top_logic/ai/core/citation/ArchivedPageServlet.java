@@ -72,7 +72,7 @@ public class ArchivedPageServlet extends SignedInContentServlet {
 		}
 
 		String handle = extractId(req.getPathInfo());
-		Optional<ArchivedPage> found = handle == null || !PageArchive.Module.INSTANCE.isActive()
+		Optional<ArchivedPage> found = handle == null || !PageArchive.isActive()
 			? Optional.<ArchivedPage> empty()
 			: PageArchive.getInstance().findByHandle(handle);
 		// One answer for "no such copy" and for "not yours": the difference would tell a caller which

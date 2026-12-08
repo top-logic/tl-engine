@@ -29,19 +29,10 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
-import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
-import com.top_logic.basic.module.ConfiguredManagedClass;
-import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.module.ServiceDependencies;
-import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
@@ -54,10 +45,11 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.ApplicationUrl;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.WriterShutdown;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
-import com.top_logic.util.model.ModelService;
+import com.top_logic.ai.core.tools.web.WebToolsService;
 
 /**
  * Keeps a copy of every web page an agent run read, so that a citation of it still shows what the
@@ -65,7 +57,7 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * A web source is archived when it enters a run's reading list: {@code webFetch} and the browser
- * hand the text they extracted to this service, and the citation of the page carries the address of
+ * hand the text they extracted to the archive, and the citation of the page carries the address of
  * the copy. A quoted passage is checked against the same text. The copy is stored as a {@code tl.ai.execution:ArchivedPage}, its text as a
  * {@code tl.core:Binary} - the attribute type the engine's blob store will take over, so that moving
  * the archive there is a change of storage, not of this class.
@@ -74,7 +66,7 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * <b>Its own transaction, on its own thread.</b> A read tool runs while the turn may hold an open
  * transaction for the writes of an earlier call; a copy written into it would be rolled back with
- * that turn and the citation would point at nothing. The copy is therefore written by this service's
+ * that turn and the citation would point at nothing. The copy is therefore written by the archive's
  * own worker in a system interaction, and the tool waits for it.
  * </p>
  *
@@ -85,16 +77,22 @@ import com.top_logic.util.model.ModelService;
  * windows of bytes. The first window is therefore stored at once, so the citation has an address,
  * and what later windows add is only remembered: the copy is given the longer text when the run
  * ends, when somebody opens it, when a research run is kept with it, at the latest a minute after it
- * was first extended, and when the service shuts down.
+ * was first extended, and when the archive stops.
  * The copy can therefore lag what the run read while the run is still reading; a process that dies
  * meanwhile keeps the windows written until then.
  * </p>
  *
  * <p>
- * <b>Bounded.</b> At most {@link Config#getMaxChars()} characters of a page are kept, the same page
- * read twice with the same text by the same account is stored once (within the life of the
- * process), and copies older than {@link Config#getRetentionDays()} are deleted once a day - except a
- * copy a kept research run references, which lives as long as the run.
+ * <b>Bounded.</b> At most {@link #MAX_CHARS} characters of a page are kept, the same page read
+ * twice with the same text by the same account is stored once (within the life of the process), and
+ * copies older than the {@link WebToolsService#archiveRetentionDays() retention time} are deleted
+ * once a day - except a copy a kept research run references, which lives as long as the run.
+ * </p>
+ *
+ * <p>
+ * <b>A part of the {@link AgentExecutionStore}</b>, which starts and stops the archive. Whether
+ * pages are archived and for how long is configured with the web tools, in the
+ * {@link WebToolsService}.
  * </p>
  *
  * @see #archive(String, String, String, Person)
@@ -102,12 +100,7 @@ import com.top_logic.util.model.ModelService;
  * @see #FLUSH_DELAY
  * @see ArchivedPageServlet
  */
-@ServiceDependencies({
-	ModelService.Module.class,
-	PersistencyLayer.Module.class,
-})
-@ServiceCategory.Of(AICategory.class)
-public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
+public class PageArchive {
 
 	/** Path prefix of the route an archived copy is opened at. */
 	public static final String URL_PREFIX = "/archived-page/";
@@ -136,59 +129,15 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 */
 	static final Duration FLUSH_DELAY = Duration.ofMinutes(1);
 
-	/** Configuration of {@link PageArchive}. */
-	public interface Config<I extends PageArchive> extends ConfiguredManagedClass.Config<I> {
-
-		/** Configuration property name for {@link #isEnabled()}. */
-		String ENABLED = "enabled";
-
-		/** Configuration property name for {@link #getMaxChars()}. */
-		String MAX_CHARS = "max-chars";
-
-		/** Configuration property name for {@link #getRetentionDays()}. */
-		String RETENTION_DAYS = "retention-days";
-
-		/**
-		 * Whether web pages an agent read are archived at all.
-		 *
-		 * <p>
-		 * Without it a web citation links to the live page only.
-		 * </p>
-		 *
-		 * @see #isEnabled()
-		 */
-		@Name(ENABLED)
-		@BooleanDefault(true)
-		boolean isEnabled();
-
-		/**
-		 * How many characters of a page's text are kept; the rest is cut off.
-		 *
-		 * <p>
-		 * What is kept of a page is what the run read of it. A long document is read in windows, and
-		 * the copy holds every window read, so the default holds a long report read through.
-		 * </p>
-		 *
-		 * @see #getMaxChars()
-		 */
-		@Name(MAX_CHARS)
-		@IntDefault(1_000_000)
-		int getMaxChars();
-
-		/**
-		 * After how many days an archived copy is deleted; 0 keeps every copy.
-		 *
-		 * <p>
-		 * A citation of a deleted copy still links to the live page. A copy a kept research run
-		 * references is kept as long as the run.
-		 * </p>
-		 *
-		 * @see #getRetentionDays()
-		 */
-		@Name(RETENTION_DAYS)
-		@IntDefault(90)
-		int getRetentionDays();
-	}
+	/**
+	 * How many characters of a page's text a copy keeps; the rest is cut off.
+	 *
+	 * <p>
+	 * What is kept of a page is what the run read of it. A long document is read in windows, and
+	 * the copy holds every window read, so this bound holds a long report read through.
+	 * </p>
+	 */
+	public static final int MAX_CHARS = 1_000_000;
 
 	/**
 	 * A stored copy, as a citation refers to it.
@@ -215,7 +164,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	};
 
 	/**
-	 * The copies this service stored or extended, by handle: those it may extend without looking
+	 * The copies the archive stored or extended, by handle: those it may extend without looking
 	 * them up, because it knows their address and owner.
 	 */
 	private final Map<String, Known> _known = new LinkedHashMap<>(16, 0.75f, true) {
@@ -241,41 +190,29 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	}
 
 	/**
-	 * Creates a {@link PageArchive} from configuration.
-	 *
-	 * @param context
-	 *        For instantiation of dependent configured objects.
-	 * @param config
-	 *        The configuration.
+	 * Starts the writer of the archive and its daily purge.
 	 */
-	public PageArchive(InstantiationContext context, Config<?> config) {
-		super(context, config);
-	}
-
-	@Override
-	protected void startUp() {
-		super.startUp();
+	public void start() {
 		ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1, task -> {
 			Thread thread = new Thread(task, "tl-ai-page-archive");
 			thread.setDaemon(true);
 			return thread;
 		});
-		// What a delayed write would write, shutDown flushes first.
+		// What a delayed write would write, stop() flushes first.
 		worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
 		_worker = worker;
-		if (getConfig().getRetentionDays() > 0) {
-			_worker.scheduleWithFixedDelay(this::purgeQuietly, 1, 24 * 60, TimeUnit.MINUTES);
-		}
+		_worker.scheduleWithFixedDelay(this::purgeQuietly, 1, 24 * 60, TimeUnit.MINUTES);
 	}
 
-	@Override
-	protected void shutDown() {
+	/**
+	 * Writes what is still pending and ends the writer.
+	 */
+	public void stop() {
 		if (_worker != null) {
 			flush(pendingHandles());
 			WriterShutdown.stop(_worker, "page archive");
 			_worker = null;
 		}
-		super.shutDown();
 	}
 
 	/**
@@ -310,7 +247,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * </p>
 	 *
 	 * <p>
-	 * A copy this service stored is not written again here: the longer text is remembered and
+	 * A copy the archive stored is not written again here: the longer text is remembered and
 	 * written once, later (see the class comment). Only a copy it does not know is looked up and
 	 * written at once.
 	 * </p>
@@ -329,7 +266,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * @see #archive(String, String, String, Person)
 	 */
 	public Copy archive(String url, String title, String text, Person owner, String previousHandle) {
-		if (!getConfig().isEnabled() || _worker == null || url == null || url.isBlank()
+		if (!WebToolsService.archivesPages() || _worker == null || url == null || url.isBlank()
 			|| url.length() > MAX_URL || text == null || text.isBlank()) {
 			return null;
 		}
@@ -383,15 +320,13 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 
 	/** The part of a text a copy keeps. */
 	private String kept(String text) {
-		return text.length() > getConfig().getMaxChars()
-			? text.substring(0, Math.max(0, getConfig().getMaxChars()))
-			: text;
+		return text.length() > MAX_CHARS ? text.substring(0, MAX_CHARS) : text;
 	}
 
 	/**
-	 * Remembers the longer text of a copy this service knows, to be written later.
+	 * Remembers the longer text of a copy the archive knows, to be written later.
 	 *
-	 * @return The copy, or <code>null</code> when this service does not know it as a copy of
+	 * @return The copy, or <code>null</code> when the archive does not know it as a copy of
 	 *         {@code url} owned by {@code owner}.
 	 */
 	private Copy defer(String handle, String url, String title, String text, Person owner) {
@@ -425,14 +360,14 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 *
 	 * <p>
 	 * Called when the run ends, so that the copies its citations point at show every window it read.
-	 * Waits for the writes; does nothing where this service is not running.
+	 * Waits for the writes; does nothing where the archive is not running.
 	 * </p>
 	 *
 	 * @param list
 	 *        The run's reading list; may be <code>null</code>.
 	 */
 	public static void flush(ReadingList list) {
-		if (list == null || !Module.INSTANCE.isActive()) {
+		if (list == null || !isActive()) {
 			return;
 		}
 		List<String> handles = new ArrayList<>();
@@ -525,7 +460,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	}
 
 	/**
-	 * Runs {@code write} on this service's worker in a system interaction and waits for it.
+	 * Runs {@code write} on the worker of the archive in a system interaction and waits for it.
 	 *
 	 * @return What the write answered, or <code>null</code> when it failed or took too long.
 	 */
@@ -620,7 +555,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	}
 
 	/**
-	 * The copy stored under {@code handle}, also where this service is not running.
+	 * The copy stored under {@code handle}, also where the archive is not running.
 	 *
 	 * @param handle
 	 *        The handle a {@link #viewUrl(String) view address} names.
@@ -736,7 +671,11 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 
 	private void purgeQuietly() {
 		try {
-			Instant cutoff = Instant.now().minus(Duration.ofDays(getConfig().getRetentionDays()));
+			int retentionDays = WebToolsService.archiveRetentionDays();
+			if (retentionDays <= 0) {
+				return;
+			}
+			Instant cutoff = Instant.now().minus(Duration.ofDays(retentionDays));
 			int deleted = ThreadContext.inSystemContext(PageArchive.class, () -> purgeOlderThan(cutoff));
 			if (deleted > 0) {
 				Logger.info("Deleted " + deleted + " archived web pages read before " + cutoff + ".",
@@ -766,24 +705,19 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		}
 	}
 
-	/** The running instance. */
-	public static PageArchive getInstance() {
-		return Module.INSTANCE.getImplementationInstance();
+	/**
+	 * Whether the archive runs: it is a part of the {@link AgentExecutionStore}.
+	 */
+	public static boolean isActive() {
+		return AgentExecutionStore.Module.INSTANCE.isActive();
 	}
 
-	/** Module of {@link PageArchive}. */
-	public static final class Module extends TypedRuntimeModule<PageArchive> {
-
-		/** Singleton {@link Module} instance. */
-		public static final Module INSTANCE = new Module();
-
-		private Module() {
-			// Singleton
-		}
-
-		@Override
-		public Class<PageArchive> getImplementation() {
-			return PageArchive.class;
-		}
+	/**
+	 * The running archive.
+	 *
+	 * @see #isActive()
+	 */
+	public static PageArchive getInstance() {
+		return AgentExecutionStore.getInstance().pageArchive();
 	}
 }

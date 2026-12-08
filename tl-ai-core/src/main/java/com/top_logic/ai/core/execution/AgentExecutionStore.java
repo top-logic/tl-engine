@@ -53,6 +53,7 @@ import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
+import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.model.AgentExecution;
@@ -296,6 +297,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	private ResearchRuns _researchRuns;
 
+	private PageArchive _pageArchive;
+
 	private volatile Thread _writerThread;
 
 	private final CopyOnWriteArrayList<ChangeListener> _changeListeners = new CopyOnWriteArrayList<>();
@@ -314,6 +317,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		// what makes this instant a safe cut-off for the orphan sweep below.
 		Date bootTime = new Date();
 		_researchRuns = new ResearchRuns();
+		_pageArchive = new PageArchive();
+		_pageArchive.start();
 		_writer = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
 			new LinkedBlockingQueue<>(), runnable -> {
 				Thread thread = new Thread(runnable, "agent-execution-store");
@@ -588,6 +593,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			_researchRuns.stop();
 			_researchRuns = null;
 		}
+		if (_pageArchive != null) {
+			_pageArchive.stop();
+			_pageArchive = null;
+		}
 		if (_writer != null) {
 			WriterShutdown.stop(_writer, "agent-data");
 			_writer = null;
@@ -729,6 +738,13 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 */
 	public ResearchRuns researchRuns() {
 		return _researchRuns;
+	}
+
+	/**
+	 * What keeps a copy of every web page a run read, on a writer thread of its own.
+	 */
+	public PageArchive pageArchive() {
+		return _pageArchive;
 	}
 
 	// ---- AgentSession ----

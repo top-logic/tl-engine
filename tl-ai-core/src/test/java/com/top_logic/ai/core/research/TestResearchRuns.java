@@ -499,7 +499,6 @@ public class TestResearchRuns extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE,
-				PageArchive.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE));
 	}
 }

@@ -14,9 +14,12 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.constraint.annotation.Bound;
+import com.top_logic.basic.config.constraint.annotation.Comparision;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -97,6 +100,20 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 		 * @see #getUrlProvenance()
 		 */
 		String URL_PROVENANCE = "url-provenance";
+
+		/**
+		 * Configuration property name for the switch of the page archive.
+		 *
+		 * @see #isArchivePages()
+		 */
+		String ARCHIVE_PAGES = "archive-pages";
+
+		/**
+		 * Configuration property name for the retention time of the page archive.
+		 *
+		 * @see #getArchiveRetentionDays()
+		 */
+		String ARCHIVE_RETENTION_DAYS = "archive-retention-days";
 
 		/**
 		 * The search engine backing {@code webSearch}. If unset, web search is unavailable.
@@ -187,7 +204,44 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 		@Name(URL_PROVENANCE)
 		@FormattedDefault("SUBAGENTS")
 		UrlProvenanceScope getUrlProvenance();
+
+		/**
+		 * Whether a copy of every web page an agent read is kept, so that a citation of the page
+		 * still shows what the page said after it changed or disappeared.
+		 *
+		 * <p>
+		 * Without it a web citation links to the live page only.
+		 * </p>
+		 *
+		 * @see #ARCHIVE_PAGES
+		 */
+		@Name(ARCHIVE_PAGES)
+		@BooleanDefault(true)
+		boolean isArchivePages();
+
+		/**
+		 * After how many days the copy of a web page is deleted; 0 keeps every copy.
+		 *
+		 * <p>
+		 * A citation of a deleted copy still links to the live page. A copy a kept research run
+		 * references is kept as long as the run.
+		 * </p>
+		 *
+		 * @see #ARCHIVE_RETENTION_DAYS
+		 */
+		@Name(ARCHIVE_RETENTION_DAYS)
+		@IntDefault(DEFAULT_ARCHIVE_RETENTION_DAYS)
+		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 0)
+		int getArchiveRetentionDays();
 	}
+
+	/**
+	 * The days a copy of a web page is kept in an installation that sets none, and while this
+	 * service is not running.
+	 *
+	 * @see Config#getArchiveRetentionDays()
+	 */
+	public static final int DEFAULT_ARCHIVE_RETENTION_DAYS = 90;
 
 	private static volatile WebToolsService _instance;
 
@@ -248,6 +302,27 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 	 */
 	public BrowsingPolicies browsingPolicies() {
 		return _browsingPolicies;
+	}
+
+	/**
+	 * Whether a copy of every web page an agent read is kept; it is while this service is not
+	 * running.
+	 *
+	 * @see Config#isArchivePages()
+	 */
+	public static boolean archivesPages() {
+		WebToolsService service = _instance;
+		return service == null || service.getConfig().isArchivePages();
+	}
+
+	/**
+	 * After how many days the copy of a web page is deleted; 0 keeps every copy.
+	 *
+	 * @see Config#getArchiveRetentionDays()
+	 */
+	public static int archiveRetentionDays() {
+		WebToolsService service = _instance;
+		return service == null ? DEFAULT_ARCHIVE_RETENTION_DAYS : service.getConfig().getArchiveRetentionDays();
 	}
 
 	/**

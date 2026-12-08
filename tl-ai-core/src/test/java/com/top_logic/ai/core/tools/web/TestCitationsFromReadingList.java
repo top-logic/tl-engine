@@ -45,6 +45,7 @@ import com.top_logic.ai.core.citation.ArchivedPageServlet;
 import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.CitationValidator;
 import com.top_logic.ai.core.citation.PageArchive;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.execution.AgentRunner;
@@ -451,7 +452,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestCitationsFromReadingList.class),
 				ModelService.Module.INSTANCE,
-				PageArchive.Module.INSTANCE,
+				AgentExecutionStore.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE));
 	}

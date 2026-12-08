@@ -148,7 +148,7 @@ public class ResearchRuns {
 	 * still reads.
 	 */
 	private static void flushArchivedPages(ResearchReport report) {
-		if (!PageArchive.Module.INSTANCE.isActive()) {
+		if (!PageArchive.isActive()) {
 			return;
 		}
 		List<String> handles = new ArrayList<>();

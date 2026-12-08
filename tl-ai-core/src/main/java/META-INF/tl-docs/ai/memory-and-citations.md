@@ -68,11 +68,11 @@ An application whose agents cite another way registers a `CitationMarkerSyntax` 
 
 ### The page archive
 
-Every page that enters a reading list is archived by `PageArchive` as a `tl.ai.execution:ArchivedPage` - extracted text (a `tl.core:Binary`), title, address, fetch time:
+Every page that enters a reading list is archived by `PageArchive` (a part of `AgentExecutionStore`) as a `tl.ai.execution:ArchivedPage` - extracted text (a `tl.core:Binary`), title, address, fetch time:
 
 - in its own transaction on its own thread, so a copy is never rolled back with a turn;
 - **what the run read, not more**: a long document read in windows (`webFetch` with `offset`) is kept as every window read, in document order, with `[...]` for a part left out - the same text the reading list checks a quoted passage against; each further window extends the same copy under the same handle;
-- bounded by `max-chars` per copy (default 1 000 000, also the bound of the reading list's text), `retention-days` (default 90, 0 keeps all, purged daily) and `enabled`; the same page with the same text read again by the same account is stored once per process;
+- bounded by 1 000 000 characters per copy (`PageArchive.MAX_CHARS`, also the bound of the reading list's text) and by two properties of `WebToolsService`: `archive-retention-days` (default 90, 0 keeps all, purged daily) and `archive-pages` (default `true`); the same page with the same text read again by the same account is stored once per process;
 - served at `/archived-page/{handle}` ([served content](doc:ai/chat-ui#served-content)).
 
 ### Wire and rendering

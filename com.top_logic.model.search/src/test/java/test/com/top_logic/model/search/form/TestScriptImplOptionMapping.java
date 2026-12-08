@@ -24,6 +24,7 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -318,7 +319,7 @@ public class TestScriptImplOptionMapping extends TestCase {
 		A a = TypedConfiguration.newConfigItem(A.class);
 		Options chosen = options(a, CHOSEN);
 		assertTrue(chosen.mapping() instanceof ScriptImplOptionMapping);
-		assertEquals(List.of(AcceptAll.class, ScriptImplementation.class), chosen.options());
+		assertEquals(List.of(AcceptAll.class, MethodReference.class, ScriptImplementation.class), chosen.options());
 
 		Object script = chosen.mapping().toSelection(ScriptImplementation.class);
 		assertNotNull(ScriptImplementationType.forDescriptor(((ConfigurationItem) script).descriptor()));
@@ -350,10 +351,10 @@ public class TestScriptImplOptionMapping extends TestCase {
 		for (String name : List.of(JAVA_ONLY, JAVA_ONLY_SUB)) {
 			PropertyDescriptor excluded = property(name);
 			assertFalse(name, ScriptImplementations.acceptsScript(excluded));
-			assertNull(name, ScriptImplOptionMapping.forProperty(excluded));
+			assertNull(name, ScriptImplOptionMapping.forProperty(excluded).getScriptOption());
 
 			Options options = options(a, name);
-			assertFalse(name, options.mapping() instanceof ScriptImplOptionMapping);
+			assertNull(name, ((ScriptImplOptionMapping) options.mapping()).getScriptOption());
 			assertFalse(name, options.options().contains(ScriptImplementation.class));
 		}
 		assertNotNull("An unmarked interface is not affected.",
@@ -408,6 +409,50 @@ public class TestScriptImplOptionMapping extends TestCase {
 		// The selected value is a valid value of the property.
 		a.update(property(FILTER), filterScript);
 		a.update(property(FUNCTION), functionScript);
+	}
+
+	/**
+	 * Static method implementing a filter.
+	 */
+	public static boolean acceptAll(Object obj) {
+		return true;
+	}
+
+	/**
+	 * A property of a functional interface offers a static method besides the Java classes and
+	 * the script, also where it accepts no script. A script function has a configuration type of
+	 * its own and offers no static method.
+	 */
+	public void testMethodOptionBesideScriptOption() throws ConfigurationException {
+		String reference = TestScriptImplOptionMapping.class.getName() + "#acceptAll";
+		A a = read("<a filter=\"" + reference + "\" java-only=\"" + reference + "\"/>");
+		assertTrue(a.getFilter() instanceof MethodReference.Config<?>);
+		assertTrue(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(a.getFilter()).accept("x"));
+		assertTrue(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(a.getJavaOnly()).accept("x"));
+
+		for (String name : List.of(FILTER, CHOSEN, FILTERS, SELECTION_FILTER, JAVA_ONLY, JAVA_ONLY_SUB)) {
+			Options options = options(a, name);
+			ScriptImplOptionMapping mapping = (ScriptImplOptionMapping) options.mapping();
+			assertSame(name, MethodReference.class, mapping.getMethodOption());
+			assertEquals(name, 1, Collections.frequency(options.options(), MethodReference.class));
+			Object selection = mapping.toSelection(MethodReference.class);
+			assertTrue(name, selection instanceof MethodReference.Config<?>);
+			assertEquals(name, TLScriptImplementationProvider.implementedType(property(name)),
+				((MethodReference.Config<?>) selection).getImplementedType());
+			assertSame(name, MethodReference.class, mapping.asOption(options.options(), selection));
+		}
+		Options filter = options(a, FILTER);
+		assertSame(MethodReference.class, filter.mapping().asOption(filter.options(), a.getFilter()));
+		assertTrue("The script is offered after the static method.",
+			filter.options().indexOf(MethodReference.class) < filter.options().indexOf(ScriptImplementation.class));
+		assertNull("No script for an excluded interface.",
+			((ScriptImplOptionMapping) options(a, JAVA_ONLY).mapping()).getScriptOption());
+
+		for (String name : List.of(FUNCTION, LABEL)) {
+			Options options = options(a, name);
+			assertNull(name, ((ScriptImplOptionMapping) options.mapping()).getMethodOption());
+			assertFalse(name, options.options().contains(MethodReference.class));
+		}
 	}
 
 	public void testScriptValueMapsToScriptOption() throws ConfigurationException {

@@ -839,8 +839,8 @@ public class Fields {
 	 * that are {@link JavaTypeUtil#isCompatibleImplementation(Class, Type) compatible} with the
 	 * {@link ConfigUtil#getGenericInstanceType(PropertyDescriptor) generic instance type} of the
 	 * property.
-	 * If the property accepts scripts, they additionally contain the
-	 * {@link ScriptImplOptionMapping#getScriptOption() script option}, and the
+	 * If the property accepts method references or scripts, they additionally contain the
+	 * {@link ScriptImplOptionMapping#getAdditionalOptions() method and script option}, and the
 	 * {@link #optionMapping(DerivedProperty) option mapping} is a {@link ScriptImplOptionMapping}.
 	 * The same holds for implementation classes an {@link Options} function computes for the
 	 * property, i.e. options with an {@link ImplOptionMapping}.
@@ -896,8 +896,8 @@ public class Fields {
 					};
 					optionMapping = ItemOptionMapping.INSTANCE;
 				} else {
-					// Instance configuration, options are implementation classes, and the script
-					// option, if the property accepts scripts.
+					// Instance configuration, options are implementation classes, and the method
+					// and script option, if the property accepts them.
 					ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
 					Type genericInstanceType = ConfigUtil.getGenericInstanceType(property);
 					fun = new Function0<>() {
@@ -927,7 +927,7 @@ public class Fields {
 								implTypes.add(implType);
 							}
 							if (scriptMapping != null) {
-								implTypes.add(scriptMapping.getScriptOption());
+								implTypes.addAll(scriptMapping.getAdditionalOptions());
 							}
 
 							return new DefaultListOptionModel<>(implTypes);
@@ -960,11 +960,11 @@ public class Fields {
 			getInstance(options, IGenericFunction.class, functionClass);
 		OptionMapping optionMapping = getOptionMapping(optionsAnnotation, function, options);
 		if (optionMapping instanceof ImplOptionMapping) {
-			// The options are implementation classes. A property that accepts scripts additionally
-			// offers the script option, as for its generic options.
+			// The options are implementation classes. A property that accepts method references
+			// or scripts additionally offers their options, as for its generic options.
 			ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
 			if (scriptMapping != null) {
-				function = new WithScriptOption(function, scriptMapping.getScriptOption());
+				function = new WithScriptOption(function, scriptMapping.getAdditionalOptions());
 				optionMapping = scriptMapping;
 			}
 		}
@@ -976,7 +976,7 @@ public class Fields {
 	}
 
 	/**
-	 * Option function adding the script option of a property that accepts scripts to the
+	 * Option function adding the method and script option of a property that accepts them to the
 	 * implementation classes an {@link Options} function computes for it.
 	 *
 	 * @see ScriptImplOptionMapping
@@ -985,11 +985,11 @@ public class Fields {
 
 		private final IGenericFunction<? extends Iterable<?>> _options;
 
-		private final Object _scriptOption;
+		private final List<Class<?>> _additionalOptions;
 
-		WithScriptOption(IGenericFunction<? extends Iterable<?>> options, Object scriptOption) {
+		WithScriptOption(IGenericFunction<? extends Iterable<?>> options, List<Class<?>> additionalOptions) {
 			_options = options;
-			_scriptOption = scriptOption;
+			_additionalOptions = additionalOptions;
 		}
 
 		@Override
@@ -1011,8 +1011,10 @@ public class Fields {
 					result.add(option);
 				}
 			}
-			if (!result.contains(_scriptOption)) {
-				result.add(_scriptOption);
+			for (Class<?> additionalOption : _additionalOptions) {
+				if (!result.contains(additionalOption)) {
+					result.add(additionalOption);
+				}
 			}
 			Object defaultValue = options instanceof OptionModel<?> model ? model.getDefaultValue() : null;
 			return new DefaultListOptionModel<>(result) {
@@ -1026,12 +1028,12 @@ public class Fields {
 		@Override
 		public boolean equals(Object obj) {
 			return obj instanceof WithScriptOption other && other._options.equals(_options)
-				&& other._scriptOption.equals(_scriptOption);
+				&& other._additionalOptions.equals(_additionalOptions);
 		}
 
 		@Override
 		public int hashCode() {
-			return _options.hashCode() * 31 + _scriptOption.hashCode();
+			return _options.hashCode() * 31 + _additionalOptions.hashCode();
 		}
 	}
 

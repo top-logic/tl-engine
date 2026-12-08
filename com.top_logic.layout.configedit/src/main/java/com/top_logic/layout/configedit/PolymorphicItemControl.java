@@ -167,9 +167,9 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 	 * The selector is left out only where it would offer nothing: a single option that is already
 	 * chosen and cannot be removed. It is shown for every other property: one with several options,
 	 * a nullable one (the selector removes the value), one without a value (the selector is the only
-	 * way to create it - also for a mandatory property), and one that accepts a script as
-	 * implementation (the selector tells whether the value is implemented in Java or as script, also
-	 * where the script is the only option).
+	 * way to create it - also for a mandatory property), and one that accepts a script or a
+	 * static method as implementation (the selector tells whether the value is implemented by a
+	 * Java class, by a static method or as script, also where that is the only option).
 	 * </p>
 	 *
 	 * @param choices

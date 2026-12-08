@@ -6,16 +6,13 @@
 package com.top_logic.model.search.script;
 
 import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
@@ -24,6 +21,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.script.ImplementationHandler;
 import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
@@ -33,6 +31,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.script.ScriptArgumentConverter;
 import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.basic.config.script.WithImplementedType;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.util.ResKey;
@@ -186,10 +185,7 @@ public final class ScriptImplementation {
 				new MethodImplementation(method, ExprFormat.INSTANCE.getSpecification(expression),
 					query::execute, environmentValues, resultConverter(implementedType, method, query), null));
 		}
-		Class<?> implementedInterface = type.getImplementedInterface();
-		Handler handler = new Handler(config, implementedInterface, implementations);
-		return Proxy.newProxyInstance(classLoader(implementedInterface), new Class<?>[] {
-			implementedInterface, ConfiguredInstance.class }, handler);
+		return new Handler(config, type.getImplementedInterface(), implementations).newProxy();
 	}
 
 	/**
@@ -455,24 +451,6 @@ public final class ScriptImplementation {
 	}
 
 	/**
-	 * The class loader that defines the proxy class, it must see the implemented interface and
-	 * {@link ConfiguredInstance}.
-	 */
-	private static ClassLoader classLoader(Class<?> implementedInterface) {
-		ClassLoader loader = implementedInterface.getClassLoader();
-		if (loader != null) {
-			try {
-				if (Class.forName(ConfiguredInstance.class.getName(), false, loader) == ConfiguredInstance.class) {
-					return loader;
-				}
-			} catch (ClassNotFoundException ex) {
-				// Not visible, use own class loader.
-			}
-		}
-		return ScriptImplementation.class.getClassLoader();
-	}
-
-	/**
 	 * The conversion of the script result to the return type of a method implemented by a
 	 * script.
 	 *
@@ -578,11 +556,8 @@ public final class ScriptImplementation {
 		};
 		MethodImplementation implementation = new MethodImplementation(method, function.toString(), call, null,
 			resultConverter(implementedType, method, script), null);
-		Class<?> implementedInterface = type.getImplementedInterface();
-		Handler handler =
-			new Handler(null, implementedInterface, Collections.singletonMap(method.getSignature(), implementation));
-		return Proxy.newProxyInstance(classLoader(implementedInterface), new Class<?>[] { implementedInterface },
-			handler);
+		return new Handler(null, type.getImplementedInterface(),
+			Collections.singletonMap(method.getSignature(), implementation)).newProxy();
 	}
 
 	private static ValueConverter resultConverter(Type implementedType, Method method, AnnotatedElement annotated) {
@@ -730,9 +705,11 @@ public final class ScriptImplementation {
 	 *        The value returned by a method implemented by a value.
 	 */
 	private record MethodImplementation(MethodProperty method, String specification, ScriptCall script,
-			EnvironmentValues environment, ValueConverter resultConverter, Object value) {
+			EnvironmentValues environment, ValueConverter resultConverter, Object value)
+			implements ImplementationHandler.MethodImplementation {
 
-		Object invoke(Method called, Object[] args) {
+		@Override
+		public Object invoke(Method called, Object[] args) {
 			if (script == null) {
 				return value;
 			}
@@ -746,77 +723,31 @@ public final class ScriptImplementation {
 	}
 
 	/**
-	 * {@link InvocationHandler} of a script implementation.
+	 * {@link ImplementationHandler} of a script implementation.
 	 */
-	private static final class Handler implements InvocationHandler {
+	private static final class Handler extends ImplementationHandler {
 
-		/**
-		 * Marker for a method without script in {@link #_byMethod}.
-		 */
-		private static final MethodImplementation NONE =
-			new MethodImplementation(null, null, null, null, null, null);
-
-		private final Config<?> _config;
-
-		private final Class<?> _implementedInterface;
-
-		private final Map<List<Object>, MethodImplementation> _bySignature;
-
-		private final Map<Method, MethodImplementation> _byMethod = new ConcurrentHashMap<>();
+		private final Map<List<Object>, ScriptImplementation.MethodImplementation> _bySignature;
 
 		Handler(Config<?> config, Class<?> implementedInterface,
-				Map<List<Object>, MethodImplementation> bySignature) {
-			_config = config;
-			_implementedInterface = implementedInterface;
+				Map<List<Object>, ScriptImplementation.MethodImplementation> bySignature) {
+			super(config, implementedInterface);
 			_bySignature = bySignature;
 		}
 
 		@Override
-		public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-			Class<?> declaringClass = method.getDeclaringClass();
-			if (declaringClass == Object.class) {
-				return invokeObjectMethod(proxy, method, args);
-			}
-			if (declaringClass == ConfiguredInstance.class && _config != null) {
-				return _config;
-			}
-			MethodImplementation implementation = _byMethod.computeIfAbsent(method, this::lookup);
-			if (implementation != NONE) {
-				return implementation.invoke(method, args);
-			}
-			if (method.isDefault()) {
-				return InvocationHandler.invokeDefault(proxy, method, args);
-			}
-			throw new UnsupportedOperationException("No script implements: " + method);
-		}
-
-		private MethodImplementation lookup(Method method) {
-			MethodImplementation result =
-				_bySignature.get(JavaTypeUtil.getResolvedSignature(_implementedInterface, method));
-			return result == null ? NONE : result;
-		}
-
-		private Object invokeObjectMethod(Object proxy, Method method, Object[] args) {
-			switch (method.getName()) {
-				case "equals":
-					return Boolean.valueOf(proxy == args[0]);
-				case "hashCode":
-					return Integer.valueOf(System.identityHashCode(proxy));
-				case "toString":
-					return toString();
-				default:
-					throw new UnsupportedOperationException("Unexpected method: " + method);
-			}
+		protected ImplementationHandler.MethodImplementation lookup(Method method) {
+			return _bySignature.get(JavaTypeUtil.getResolvedSignature(getImplementedInterface(), method));
 		}
 
 		@Override
 		public String toString() {
 			StringBuilder result = new StringBuilder();
 			result.append("TL-Script ");
-			result.append(_implementedInterface.getName());
+			result.append(getImplementedInterface().getName());
 			result.append("(");
 			boolean first = true;
-			for (MethodImplementation implementation : _bySignature.values()) {
+			for (ScriptImplementation.MethodImplementation implementation : _bySignature.values()) {
 				if (!first) {
 					result.append(", ");
 				}

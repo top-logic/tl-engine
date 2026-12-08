@@ -113,8 +113,10 @@ public class MyElement implements UIElement {
   annotation naming the item. The constructor instantiates the function with
   `context.getInstance(config.getValue())`, and `createControl` evaluates it with the values of the
   channels: `function.compute(ChannelInputs.values(inputs, ChannelInputs.resolve(context, inputs)))`.
-  A view then gives a TL-Script using the inputs as variables (`value="$a + $b"`) or the class name of
-  a Java implementation; the script editor offers the variables without further declaration, see
+  A view then gives a TL-Script using the inputs as variables (`value="$a + $b"`), the class name of
+  a Java implementation, or a static method (`value="my.app.Values#sum"`, see
+  [a static method as implementation](doc:tl-script-properties#a-static-method-as-implementation));
+  the script editor offers the variables without further declaration, see
   [named inputs](doc:view-layer/channels#named-inputs-variables-instead-of-parameters).
 - An element that should not claim a global tag can be placed by `class=` instead — see
   [the composition principle](doc:view-layer/basics#the-viewxml-layer-is-a-composition-layer-not-a-place-for-new-react-components).

@@ -30,6 +30,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.layout.LabelProvider;
@@ -38,6 +39,7 @@ import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigEditorControl;
 import com.top_logic.layout.configedit.ConfigFieldIndex;
 import com.top_logic.layout.configedit.ConfigFieldModel;
+import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
 import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.values.edit.Labels;
@@ -206,6 +208,107 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		assertTrue(config.getFunction() instanceof ScriptFunction1Impl.Config<?, ?>);
 		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, WithExpression.EXPRESSION), Set.copyOf(propertyNames(index, config.getFunction())));
 		assertEquals(1, scriptEditors(function.getNestedEditor()).size());
+	}
+
+	/**
+	 * Static method implementing {@link Greeter}.
+	 */
+	public static String hello(Object x) {
+		return "hello " + x;
+	}
+
+	/**
+	 * Static method that does not implement {@link Greeter}.
+	 */
+	public static String helloTwo(Object x, Object y) {
+		return "hello " + x + y;
+	}
+
+	private static final String HELLO = TestScriptImplementationConfigEditor.class.getName() + "#hello";
+
+	public void testOptionsIncludeJavaMethod() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, greeter(config));
+		assertTrue(choices.options().contains(MethodReference.class));
+		LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
+		assertEquals("Java method", labels.getLabel(PolymorphicOptions.keyFor(MethodReference.class)));
+
+		List<Object> functionOptions = PolymorphicOptions.compute(config, function(config)).options();
+		assertFalse("A script function is a configuration type of its own.",
+			functionOptions.contains(MethodReference.class));
+	}
+
+	public void testSelectJavaMethodAndEnterReference() throws Exception {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigEditorControl editor = editor(config, index);
+
+		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
+		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(MethodReference.class));
+
+		PolymorphicConfiguration<? extends Greeter> reference = config.getGreeter();
+		assertTrue(reference instanceof MethodReference.Config<?>);
+		assertEquals(Greeter.class, ((MethodReference.Config<?>) reference).getImplementedType());
+		assertEquals("Only the reference is edited.", List.of(MethodReference.Config.METHOD),
+			propertyNames(index, reference));
+		assertEquals(0, scriptEditors(greeter.getNestedEditor()).size());
+
+		ConfigFieldModel method = methodField(index, reference);
+		method.setValue(HELLO);
+		assertEquals(HELLO, ((MethodReference.Config<?>) reference).getMethod());
+		assertEquals(List.of(), ConfigValidation.recheck(reference, index));
+		assertFalse(index.hasVisibleError());
+
+		String written = write(config);
+		assertTrue("Reference written as text: " + written, written.contains("greeter=\"" + HELLO + "\""));
+		assertEquals("hello x",
+			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(reference).greet("x"));
+	}
+
+	public void testInvalidJavaMethodIsReportedAtField() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigEditorControl editor = editor(config, index);
+		polymorphic(editor, greeter(config)).getTypeModel().setValue(PolymorphicOptions.keyFor(MethodReference.class));
+		PolymorphicConfiguration<? extends Greeter> reference = config.getGreeter();
+		ConfigFieldModel method = methodField(index, reference);
+
+		for (String invalid : List.of(HELLO + "Two", HELLO + "Missing", "no.such.Clazz#hello",
+			TestScriptImplementationConfigEditor.class.getName())) {
+			method.setValue(invalid);
+			List<ConfigValidation.Violation> violations = ConfigValidation.recheck(reference, index);
+			assertEquals(invalid, 1, violations.size());
+			assertSame(reference, violations.get(0).item());
+			assertEquals(MethodReference.Config.METHOD, violations.get(0).property().getPropertyName());
+			assertEquals("Reported at the field of the reference: " + invalid, List.of(method),
+				index.fieldsWithVisibleError(reference));
+		}
+
+		method.setValue(HELLO);
+		assertEquals(List.of(), ConfigValidation.recheck(reference, index));
+		assertEquals(List.of(), index.fieldsWithVisibleError(reference));
+	}
+
+	public void testMethodValueMapsToMethodOption() throws ConfigurationException {
+		ScriptProperties config = read("<a greeter=\"" + HELLO + "\" function=\"x -> $x\"/>");
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigEditorControl editor = editor(config, index);
+
+		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
+		assertNotNull(typeSelector(greeter));
+		assertEquals(PolymorphicOptions.keyFor(MethodReference.class), greeter.getTypeModel().getValue());
+		assertEquals(HELLO, methodField(index, config.getGreeter()).getValue());
+
+		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
+		assertNotNull(ScriptImplementationType.forDescriptor(config.getGreeter().descriptor()));
+	}
+
+	private static ConfigFieldModel methodField(ConfigFieldIndex index, ConfigurationItem reference) {
+		ConfigFieldModel result =
+			index.lookup(reference, reference.descriptor().getProperty(MethodReference.Config.METHOD));
+		assertNotNull("No field for the reference.", result);
+		return result;
 	}
 
 	public void testScriptValueMapsToScriptOption() throws ConfigurationException {

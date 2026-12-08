@@ -147,6 +147,59 @@ public class TestChannelScripts extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that the functions of a channel can be implemented by static methods, which receive
+	 * the inputs as their first argument.
+	 */
+	public void testFunctionsImplementedByStaticMethods() throws Exception {
+		_a.set(1);
+		_b.set(2);
+		String functions = TestChannelScripts.class.getName();
+		ViewChannel derived = createChannel("<derived-channel name='sum' inputs='a, b as second' expr='"
+			+ functions + "#weightedSum' reverse='" + functions + "#minusSecond'/>");
+
+		assertEquals(12, ((Number) derived.get()).intValue());
+
+		_b.set(5);
+		assertEquals(15, ((Number) derived.get()).intValue());
+
+		derived.set(45);
+		assertEquals(4, ((Number) _a.get()).intValue());
+	}
+
+	/**
+	 * Tests that a reference to a static method that does not fit the function is reported when
+	 * the view is read.
+	 */
+	public void testStaticMethodWithWrongSignature() {
+		try {
+			createChannel("<derived-channel name='sum' inputs='a' expr='" + TestChannelScripts.class.getName()
+				+ "#minusSecond'/>");
+			fail("A method with the parameters of an item function is no input function.");
+		} catch (Exception | AssertionError ex) {
+			StringBuilder messages = new StringBuilder();
+			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+				messages.append(cause.getMessage()).append('\n');
+			}
+			assertTrue(messages.toString(), messages.toString().contains("minusSecond"));
+			assertTrue(messages.toString(), messages.toString().contains("expected signature"));
+		}
+	}
+
+	/**
+	 * Static method computing the same as {@link WeightedSum}.
+	 */
+	public static Object weightedSum(InputValues inputs) {
+		return ((Number) inputs.get("a")).intValue() * 10 + ((Number) inputs.get("second")).intValue();
+	}
+
+	/**
+	 * Static method computing the same as {@link MinusSecond}.
+	 */
+	public static Object minusSecond(InputValues inputs, Object item) {
+		return (((Number) item).intValue() - ((Number) inputs.get("second")).intValue()) / 10;
+	}
+
+	/**
 	 * Tests that the reverse expression of a derived channel sees the written value as
 	 * {@value DerivedChannelConfig#VALUE} and the inputs by name.
 	 */

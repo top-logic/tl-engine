@@ -81,6 +81,16 @@ public class TicketTitle implements InputFunction {
 }
 ```
 
+A static method does the same without a class of its own. It is referenced by its class and name (`expr="my.app.Tickets#title"`) and takes the `InputValues` as its first parameter, followed by the supplied value for an `ItemFunction` (`static Object value(InputValues inputs, Object row)`), see [a static method as implementation](doc:tl-script-properties#a-static-method-as-implementation):
+
+```java
+public class Tickets {
+	public static Object title(InputValues inputs) {
+		return ((TLObject) inputs.get("ticket")).tValueByName("name");
+	}
+}
+```
+
 An element declares such a property as `PolymorphicConfiguration<? extends InputFunction>`, instantiates it through the instantiation context of its constructor and calls it with the values of its channels, see [a new element](doc:view-layer/new-ui-element#1-the-element) and [script properties](doc:tl-script-properties#scripts-with-an-environment).
 
 ### Which names a script sees

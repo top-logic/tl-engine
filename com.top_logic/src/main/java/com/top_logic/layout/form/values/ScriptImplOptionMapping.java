@@ -5,10 +5,14 @@
  */
 package com.top_logic.layout.form.values;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.util.ResKey;
@@ -16,20 +20,25 @@ import com.top_logic.layout.form.values.edit.OptionMapping;
 
 /**
  * {@link OptionMapping} for a property whose options are implementation classes, and that also
- * accepts a script as implementation.
+ * accepts a script or a static method as implementation.
  *
  * <p>
  * For a property that {@link ScriptImplementations#acceptsScript(PropertyDescriptor) accepts
  * scripts}, the options contain the {@link #getScriptOption() script option} besides the Java
- * implementation classes. Like a Java implementation, the script option is a class: the
+ * implementation classes. For a property that
+ * {@link ScriptImplementations#acceptsMethodReference(PropertyDescriptor) accepts method
+ * references}, they contain the {@link #getMethodOption() method option}. Like a Java
+ * implementation, each of these options is a class: the
  * {@link PolymorphicConfiguration#getImplementationClass() implementation class} of the script
- * configurations of the property. It is therefore labeled, ordered and identified like a Java
- * implementation class, and a script value maps back to it through its implementation class as in
- * {@link ImplOptionMapping}. Selecting the script option creates an empty script configuration for
- * the property, see {@link ScriptImplementationProvider#createScriptConfig(PropertyDescriptor)}.
- * Selecting a Java implementation class creates a configuration of the property's type, if that
- * is more specific than the configuration interface of the class, see
- * {@link ImplOptionMapping#newConfig(Class, Class)}.
+ * configurations of the property, and {@link MethodReference}. It is therefore ordered and
+ * identified like a Java implementation class, and a value maps back to it through its
+ * implementation class as in {@link ImplOptionMapping}. Selecting the script option creates an
+ * empty script configuration for the property, see
+ * {@link ScriptImplementationProvider#createScriptConfig(PropertyDescriptor)}, selecting the method
+ * option creates a {@link MethodReference} whose reference is entered afterwards, see
+ * {@link ScriptImplementations#createMethodConfig(PropertyDescriptor)}. Selecting a Java
+ * implementation class creates a configuration of the property's type, if that is more specific
+ * than the configuration interface of the class, see {@link ImplOptionMapping#newConfig(Class, Class)}.
  * </p>
  *
  * @see #forProperty(PropertyDescriptor)
@@ -42,9 +51,12 @@ public class ScriptImplOptionMapping implements OptionMapping {
 
 	private final Class<?> _scriptOption;
 
-	private ScriptImplOptionMapping(PropertyDescriptor property, Class<?> scriptOption) {
+	private final Class<?> _methodOption;
+
+	private ScriptImplOptionMapping(PropertyDescriptor property, Class<?> scriptOption, Class<?> methodOption) {
 		_property = property;
 		_scriptOption = scriptOption;
+		_methodOption = methodOption;
 	}
 
 	/**
@@ -53,21 +65,26 @@ public class ScriptImplOptionMapping implements OptionMapping {
 	 * @param property
 	 *        A property whose options are implementation classes.
 	 * @return The option mapping for the given property, or <code>null</code>, if the property
-	 *         does not {@link ScriptImplementations#acceptsScript(PropertyDescriptor) accept
-	 *         scripts}, or its interface cannot be implemented by a script.
+	 *         neither {@link ScriptImplementations#acceptsMethodReference(PropertyDescriptor)
+	 *         accepts method references}, nor
+	 *         {@link ScriptImplementations#acceptsScript(PropertyDescriptor) accepts scripts} that
+	 *         implement its interface.
 	 */
 	public static ScriptImplOptionMapping forProperty(PropertyDescriptor property) {
-		PolymorphicConfiguration<?> script;
+		Class<?> scriptOption;
 		try {
-			script = ScriptImplementations.createScriptConfig(property);
+			PolymorphicConfiguration<?> script = ScriptImplementations.createScriptConfig(property);
+			scriptOption = script == null ? null : script.getImplementationClass();
 		} catch (ConfigurationException ex) {
 			// The interface cannot be implemented by a script, there is no script option.
+			scriptOption = null;
+		}
+		Class<?> methodOption =
+			ScriptImplementations.acceptsMethodReference(property) ? MethodReference.class : null;
+		if (scriptOption == null && methodOption == null) {
 			return null;
 		}
-		if (script == null) {
-			return null;
-		}
-		return new ScriptImplOptionMapping(property, script.getImplementationClass());
+		return new ScriptImplOptionMapping(property, scriptOption, methodOption);
 	}
 
 	/**
@@ -84,29 +101,80 @@ public class ScriptImplOptionMapping implements OptionMapping {
 	 * The option is the {@link PolymorphicConfiguration#getImplementationClass() implementation
 	 * class} of the script configurations of the property.
 	 * </p>
+	 *
+	 * @return The script option, <code>null</code> for a property that accepts no script.
 	 */
 	public Class<?> getScriptOption() {
 		return _scriptOption;
 	}
 
 	/**
+	 * The option that stands for a static method as implementation of {@link #getProperty()}.
+	 *
+	 * @return {@link MethodReference}, <code>null</code> for a property that accepts no method
+	 *         reference.
+	 */
+	public Class<?> getMethodOption() {
+		return _methodOption;
+	}
+
+	/**
+	 * The options that are offered in addition to the Java implementation classes: the
+	 * {@link #getMethodOption() method option} and the {@link #getScriptOption() script option},
+	 * as far as the property accepts them.
+	 */
+	public List<Class<?>> getAdditionalOptions() {
+		List<Class<?>> result = new ArrayList<>(2);
+		if (_methodOption != null) {
+			result.add(_methodOption);
+		}
+		if (_scriptOption != null) {
+			result.add(_scriptOption);
+		}
+		return result;
+	}
+
+	/**
 	 * The label of the {@link #getScriptOption() script option}.
 	 *
-	 * <p>
-	 * The script option is a class only technically. For the user, it is the choice of a script as
-	 * implementation, it is therefore labelled with the label of its class (e.g. "TL-Script")
-	 * without the class name that labels of Java implementation classes carry.
-	 * </p>
+	 * @see #getOptionLabel(Object)
 	 */
 	public ResKey getScriptOptionLabel() {
 		return ResKey.forClass(_scriptOption);
 	}
 
 	/**
+	 * The label of one of the {@link #getAdditionalOptions() additional options}.
+	 *
+	 * <p>
+	 * Such an option is a class only technically. For the user, it is the choice of a kind of
+	 * implementation, it is therefore labelled with the label of its class (e.g. "TL-Script" or
+	 * "Java method") without the class name that labels of Java implementation classes carry.
+	 * </p>
+	 *
+	 * @param option
+	 *        An option of the property.
+	 * @return The label, <code>null</code>, if the given option is a Java implementation class.
+	 */
+	public ResKey getOptionLabel(Object option) {
+		if (isScriptOption(option) || isMethodOption(option)) {
+			return ResKey.forClass((Class<?>) option);
+		}
+		return null;
+	}
+
+	/**
 	 * Whether the given option is the {@link #getScriptOption() script option}.
 	 */
 	public boolean isScriptOption(Object option) {
-		return option == _scriptOption;
+		return option != null && option == _scriptOption;
+	}
+
+	/**
+	 * Whether the given option is the {@link #getMethodOption() method option}.
+	 */
+	public boolean isMethodOption(Object option) {
+		return option != null && option == _methodOption;
 	}
 
 	@Override
@@ -118,6 +186,9 @@ public class ScriptImplOptionMapping implements OptionMapping {
 				// Cannot happen, the script option is only offered, if a script can be created.
 				throw new ConfigurationError("Cannot create script implementation for: " + _property, ex);
 			}
+		}
+		if (isMethodOption(option)) {
+			return ScriptImplementations.createMethodConfig(_property);
 		}
 		if (option == null) {
 			return null;

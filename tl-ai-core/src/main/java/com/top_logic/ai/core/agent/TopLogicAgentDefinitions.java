@@ -16,6 +16,8 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
@@ -36,7 +38,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.annotation.LabelPositioning;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.model.annotate.LabelPosition;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.PromptPlaceholders;
 
@@ -219,9 +220,9 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		 * What this agent tells every model about the situation it runs in.
 		 *
 		 * <p>
-		 * Each fact is TL-Script of no arguments, evaluated in the acting user's context when a run
-		 * starts, and rendered into the {@code {{context}}} section of the environment block. These are
-		 * the facts that need no page, so they are the same whether the run comes from the chat, from
+		 * Each fact is computed without arguments, in the acting user's context when a run starts,
+		 * and rendered into the {@code {{context}}} section of the environment block. These are the
+		 * facts that need no page, so they are the same whether the run comes from the chat, from
 		 * {@code aiAgentChat} or from the scheduler; a fact that needs what a page is showing is
 		 * declared on the chat conversation element instead.
 		 * </p>
@@ -321,14 +322,15 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 	}
 
 	/**
-	 * One fact an agent states about the situation a run of it happens in.
+	 * The properties every fact has, whatever its value is computed from.
 	 *
-	 * @see AgentConfig#getFacts()
+	 * @see FactConfig
+	 * @see com.top_logic.ai.core.agent.environment.SubjectTypeConfig.Fact
 	 */
-	@TagName("fact")
-	public interface FactConfig extends NamedConfigMandatory {
+	@Abstract
+	public interface FactProperties extends NamedConfigMandatory {
 
-		/** Configuration property name for {@link #getValue()}. */
+		/** Configuration property name of the value of a fact. */
 		String VALUE = "value";
 
 		/** Configuration property name for {@link #getStable()}. */
@@ -337,16 +339,6 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		@Override
 		@Label("Name")
 		String getName();
-
-		/**
-		 * TL-Script of no arguments computing the value, evaluated in the acting user's context when
-		 * a run starts.
-		 */
-		@Name(VALUE)
-		@Label("Value")
-		@Mandatory
-		@NonNullable
-		Expr getValue();
 
 		/**
 		 * Whether the value holds for the whole conversation.
@@ -363,6 +355,46 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		@Label("Stable")
 		@BooleanDefault(true)
 		boolean getStable();
+	}
+
+	/**
+	 * One fact an agent states about the situation a run of it happens in.
+	 *
+	 * @see AgentConfig#getFacts()
+	 */
+	@TagName("fact")
+	public interface FactConfig extends FactProperties {
+
+		/**
+		 * The computation of the value, evaluated in the acting user's context when a run starts.
+		 *
+		 * <p>
+		 * A TL-Script is an expression without arguments, e.g. {@code currentUser()}, see
+		 * {@link Value}.
+		 * </p>
+		 */
+		@Name(VALUE)
+		@Label("Value")
+		@Mandatory
+		@NonNullable
+		PolymorphicConfiguration<? extends Value> getValue();
+
+		/**
+		 * The computation of the value of a fact of an agent.
+		 *
+		 * @see FactConfig#getValue()
+		 */
+		interface Value {
+
+			/**
+			 * Computes the value of the fact when a run starts.
+			 *
+			 * @return The value: a string, or an object whose label is stated. Nothing or an empty
+			 *         text gives no line.
+			 */
+			Object value();
+
+		}
 	}
 
 	/**
@@ -458,6 +490,8 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		Map<String, SkillConfig> getSkills();
 	}
 
+	private final Map<String, List<AgentFact>> _facts;
+
 	private Map<String, AgentDefinition> _agents;
 
 	private Map<String, SkillDefinition> _skills;
@@ -468,6 +502,11 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 	@CalledByReflection
 	public TopLogicAgentDefinitions(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		Map<String, List<AgentFact>> facts = new LinkedHashMap<>();
+		for (Map.Entry<String, AgentConfig> entry : config.getAgents().entrySet()) {
+			facts.put(entry.getKey(), toFacts(context, entry.getValue().getFacts()));
+		}
+		_facts = facts;
 	}
 
 	@Override
@@ -490,7 +529,7 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 				effectiveNames(cfg.getSkills(), cfg.getRemovedSkills()),
 				effectiveNames(cfg.getDelegations(), cfg.getRemovedDelegations()),
 				AgentSource.CONFIG,
-				toFacts(cfg.getFacts()),
+				_facts.get(name),
 				cfg.isInfrastructure()));
 		}
 		_agents = Collections.unmodifiableMap(agents);
@@ -543,13 +582,18 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 			+ " in its system prompt: " + names + ". Known are: " + PromptPlaceholders.knownNames()));
 	}
 
-	private static List<AgentFact> toFacts(List<FactConfig> configs) {
+	private static List<AgentFact> toFacts(InstantiationContext context, List<FactConfig> configs) {
 		if (configs == null || configs.isEmpty()) {
 			return List.of();
 		}
 		List<AgentFact> facts = new ArrayList<>(configs.size());
 		for (FactConfig config : configs) {
-			facts.add(new AgentFact(config.getName(), config.getStable(), config.getValue()));
+			FactConfig.Value value = context.getInstance(config.getValue());
+			if (value == null) {
+				// Reported to the context.
+				continue;
+			}
+			facts.add(new AgentFact(config.getName(), config.getStable(), arguments -> value.value()));
 		}
 		return List.copyOf(facts);
 	}

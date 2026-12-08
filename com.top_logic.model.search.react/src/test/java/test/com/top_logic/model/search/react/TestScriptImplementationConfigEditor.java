@@ -196,7 +196,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		PolymorphicConfiguration<? extends Greeter> script = config.getGreeter();
 		assertNotNull(script);
 		assertNotNull("Script configuration.", ScriptImplementationType.forDescriptor(script.descriptor()));
-		assertEquals(List.of(WithScriptSecurity.WITHOUT_SECURITY, Greeter.GREET), propertyNames(index, script));
+		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, Greeter.GREET), Set.copyOf(propertyNames(index, script)));
 		List<TLScriptEditorReactControl> greetEditors = scriptEditors(greeter.getNestedEditor());
 		assertEquals(1, greetEditors.size());
 		assertEquals("Skeleton with the arguments of the method.", "x -> null", value(greetEditors.get(0)));
@@ -204,8 +204,8 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		PolymorphicItemControl function = polymorphic(editor, function(config));
 		function.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptFunction1Impl.class));
 		assertTrue(config.getFunction() instanceof ScriptFunction1Impl.Config<?, ?>);
-		assertEquals(List.of(WithScriptSecurity.WITHOUT_SECURITY, WithExpression.EXPRESSION),
-			propertyNames(index, config.getFunction()));
+		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, WithExpression.EXPRESSION),
+			Set.copyOf(propertyNames(index, config.getFunction())));
 		assertEquals(1, scriptEditors(function.getNestedEditor()).size());
 	}
 

@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
 import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
@@ -57,9 +58,11 @@ public final class DtoMapper {
 	 *
 	 * @param req
 	 *        The pending interaction request.
+	 * @param locale
+	 *        The language of the reader, in which the texts of a sign-in card are written.
 	 * @return The event DTO ready for SSE serialization.
 	 */
-	public static UserInteractionEvent toUserInteractionEvent(UserInteractionRequest req) {
+	public static UserInteractionEvent toUserInteractionEvent(UserInteractionRequest req, Locale locale) {
 		UserInteractionEvent event = UserInteractionEvent.create()
 			.setRequestId(req.getId())
 			.setQuestion(req.getQuestion())
@@ -75,7 +78,7 @@ public final class DtoMapper {
 			event.addOption(option);
 		}
 		if (req.getSignIn() != null) {
-			event.setSignIn(toSignInDto(req.getSignIn()));
+			event.setSignIn(toSignInDto(req.getSignIn(), locale));
 		}
 		InteractionAsker asker = req.getAskedBy();
 		if (asker != null) {
@@ -85,10 +88,10 @@ public final class DtoMapper {
 	}
 
 	/**
-	 * The card of a sign-in at an MCP server, with its texts in the language of the reader.
+	 * The card of a sign-in at an MCP server, with its texts in the given language of the reader.
 	 */
-	public static SignInDto toSignInDto(SignInRequest signIn) {
-		Resources resources = Resources.getInstance();
+	public static SignInDto toSignInDto(SignInRequest signIn, Locale locale) {
+		Resources resources = Resources.getInstance(locale);
 		return SignInDto.create()
 			.setServer(signIn.server())
 			.setLabel(resources.getString(signIn.label()))

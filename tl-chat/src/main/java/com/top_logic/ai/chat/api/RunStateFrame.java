@@ -24,6 +24,7 @@ import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
+import com.top_logic.util.Resources;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
@@ -191,7 +192,7 @@ public final class RunStateFrame {
 				dto.setAskedBySubagentId(asker.subagentId()).setAskedByAgent(asker.agentName());
 			}
 			if (question != null && question.getSignIn() != null) {
-				dto.setSignIn(DtoMapper.toSignInDto(question.getSignIn()));
+				dto.setSignIn(DtoMapper.toSignInDto(question.getSignIn(), Resources.getCurrentLocale()));
 			}
 			if (question != null) {
 				dto.setMultiSelect(question.isMultiSelect());

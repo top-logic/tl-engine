@@ -293,6 +293,49 @@ declare module 'tl-react-bridge' {
   /** The attributes giving an element the tooltip `text`; none for an empty text. */
   export function tooltipProps(text?: string | null): Record<string, string>
 
+  /**
+   * Whether the target lies on an interactive element (a button, a link, a field, an element with such a role)
+   * within the surface, the surface itself not counted: a gesture of the surface leaves such an element alone.
+   */
+  export function isInteractiveWithin(target: EventTarget | null, surface: Element): boolean
+
+  /** Whether a click on the element ends a text selection within it: the user marked text, not pressed it. */
+  export function endsTextSelection(element: Element): boolean
+
+  /** What opening an element offers: the name it is announced under, whether it is refused, the text explaining it. */
+  export interface ActivationAction {
+    label: string
+    disabled: boolean
+    tooltip?: string | null
+  }
+
+  /** Attributes and handlers an element spreads onto itself to be opened. */
+  export interface ActivationProps {
+    className?: string
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    onDoubleClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    onMouseDown?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    onKeyDown?: (event: ReactTypes.KeyboardEvent<HTMLElement>) => void
+    [tooltipAttr: string]: unknown
+  }
+
+  /**
+   * The attributes and handlers making an element openable: in mode `click` a click anywhere on it opens it, except
+   * one on interactive content in it or one that ends a text selection.
+   */
+  export function activationProps(
+    action: ActivationAction | null | undefined,
+    activate: () => void,
+    mode: 'click' | 'double',
+    enabled?: boolean,
+  ): ActivationProps
+
+  /**
+   * The name and keyboard operation of an element a click opens: a button out of sight but in the tab order, a
+   * direct child of the element, which shows the focus ring for it.
+   */
+  export const ActivationButton: ReactTypes.FC<{ action: ActivationAction; activate: () => void; enabled?: boolean }>
+
   /** The kind of surface a menu trigger opens, the value of its `aria-haspopup`. */
   export type MenuTriggerPopup = 'menu' | 'listbox' | 'tree' | 'grid' | 'dialog'
 

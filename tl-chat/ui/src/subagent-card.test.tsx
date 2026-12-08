@@ -176,8 +176,8 @@ describe('a line pointing at a card', () => {
   it('finds the card by its id and starting call, scrolls to it and marks it', () => {
     document.body.innerHTML = `
       <div class="thread">
-        <section data-subagent-id="sa-1" data-parent-call="call-old"><button class="subagent-card-head">old</button></section>
-        <section data-subagent-id="sa-1" data-parent-call="call-1"><button class="subagent-card-head">new</button></section>
+        <section data-subagent-id="sa-1" data-parent-call="call-old"><div class="subagent-card-top"><button aria-expanded="false">old</button></div></section>
+        <section data-subagent-id="sa-1" data-parent-call="call-1"><div class="subagent-card-top"><button aria-expanded="false">new</button></div></section>
         <p id="line"></p>
       </div>
       <div class="thread"><section data-subagent-id="sa-9" data-parent-call="call-9"></section></div>`
@@ -233,7 +233,7 @@ describe('writing to a subagent from its card', () => {
             return answer
           }
     commit(() => root.render(React.createElement(SubagentCard, { card: model, labels, onLoadTranscript: async () => [], onSendMessage })))
-    commit(() => (container.querySelector('.subagent-card-head') as HTMLElement).click())
+    commit(() => buttonNamed(container, labels.expand(model.agentName))!.click())
     return { container, sent }
   }
 

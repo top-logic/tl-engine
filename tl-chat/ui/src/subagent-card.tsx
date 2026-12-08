@@ -1,6 +1,7 @@
 import { ICON_STOP, React, usePart } from 'tl-react-bridge'
 import type { SubagentMessageStatus } from './api'
 import { formatTokens } from './context-usage'
+import { DisclosureHead } from './disclosure-head'
 import { plainText } from './plain-text'
 import type { bundle } from './i18n'
 import { formatDuration, transcriptLine } from './subagents'
@@ -387,6 +388,7 @@ export function SubagentCard({
   onCancel?: (id: string, parentToolCallId?: string) => Promise<void>
 }) {
   const [open, setOpen] = useState(false)
+  const bodyId = React.useId()
   const [stopping, setStopping] = useState(false)
   const [stopFailed, setStopFailed] = useState(false)
   const [transcript, setTranscript] = useState<ChatMessage[] | null>(null)
@@ -440,16 +442,21 @@ export function SubagentCard({
       data-subagent-id={card.subagentId}
       data-parent-call={card.parentToolCallId ?? ''}
     >
-      <div className="subagent-card-top">
-        <button type="button" className="subagent-card-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <DisclosureHead
+        className="subagent-card-top"
+        expanded={open}
+        label={open ? labels.collapse(card.agentName) : labels.expand(card.agentName)}
+        controls={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+      >
+        <div className="subagent-card-head">
           <span className="subagent-card-title">
             <span className={`subagent-chip${active ? ' is-active' : ''}`}>{statusLabel(card.status, labels, leadName ?? '')}</span>
             <strong className="subagent-card-agent">{card.agentName}</strong>
             {card.kind === 'delegation' ? <span className="subagent-card-kind">{labels.delegationTag}</span> : null}
-            <span className="subagent-card-toggle" aria-hidden="true">{open ? '⌃' : '⌄'}</span>
           </span>
           {card.task ? <span className="subagent-card-task">{card.task}</span> : null}
-        </button>
+        </div>
         {canStop ? (
           <Button
             label={labels.stop}
@@ -462,7 +469,7 @@ export function SubagentCard({
             onClick={() => void stop()}
           />
         ) : null}
-      </div>
+      </DisclosureHead>
       {stopFailed ? <p className="subagent-card-refusal" role="alert">{labels.subagentStopFailed}</p> : null}
       <div className="subagent-card-line">
         {active && current ? (
@@ -474,7 +481,7 @@ export function SubagentCard({
         {meta.length > 0 ? <span className="subagent-card-meta">{meta.join(' · ')}</span> : null}
       </div>
       {open ? (
-        <div className="subagent-card-body">
+        <div id={bodyId} className="subagent-card-body">
           {live && live.steps.length > 0 ? (
             <ol className="subagent-card-steps">
               {live.steps.map((step) => (

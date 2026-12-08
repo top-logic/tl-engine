@@ -505,6 +505,50 @@ export function tooltipProps(text?: string | null): Record<string, string> {
   return text ? { 'data-tooltip': text } : {}
 }
 
+/** The bridge's test whether a target lies on interactive content within a surface, the surface not counted. */
+export function isInteractiveWithin(target: EventTarget | null, surface: Element): boolean {
+  const hit = target instanceof Element ? target.closest('input, textarea, select, button, a, [role="button"], [role="checkbox"], [role="radio"], [role="switch"]') : null
+  return hit !== null && hit !== surface && surface.contains(hit)
+}
+
+/** Whether a click on the element ends a text selection within it. */
+export function endsTextSelection(element: Element): boolean {
+  const selection = window.getSelection()
+  return Boolean(selection && !selection.isCollapsed && selection.rangeCount > 0 && element.contains(selection.getRangeAt(0).commonAncestorContainer))
+}
+
+/** What opening an element offers. */
+export interface ActivationAction {
+  label: string
+  disabled: boolean
+  tooltip?: string | null
+}
+
+/** The bridge's openable element, mode `click`: a click on the element opens it, except on interactive content. */
+export function activationProps(
+  action: ActivationAction | null | undefined,
+  activate: () => void,
+  mode: 'click' | 'double',
+): Record<string, unknown> {
+  if (!action || mode !== 'click') return {}
+  return {
+    className: 'tl-activatable',
+    ...tooltipProps(action.tooltip),
+    onClick: (event: RealReact.MouseEvent<HTMLElement>) => {
+      if (!action.disabled && !isInteractiveWithin(event.target, event.currentTarget)) activate()
+    },
+  }
+}
+
+/** The bridge's button out of sight naming an element a click opens. */
+export function ActivationButton({ action, activate }: { action: ActivationAction; activate: () => void }) {
+  return RealReact.createElement(
+    'button',
+    { type: 'button', className: 'tl-activatable__action', disabled: action.disabled, onClick: activate },
+    action.label,
+  )
+}
+
 /**
  * The part `MenuTrigger` as a plain button: its free content, else the icon alone named by the label,
  * else the label; marked with the kind of surface it opens and whether that is open.

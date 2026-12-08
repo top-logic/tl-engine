@@ -658,6 +658,7 @@ it rewrites a draft and never answers as a persona.
 | `reducer.ts` / `store.ts` / `types.ts` | Transcript reducer, the `runStore` snapshot a host may subscribe to, shared types |
 | `extensions.ts` / `registry.ts` | The types of the host seams and the registries a host fills them through |
 | `progress-model.ts` | The agent's task list as the run state carries it |
+| `disclosure-head.tsx` | The head of content the user shows and hides (trace entries, run line, subagent cards, prompt cards, the sources pill): the part `DisclosureToggle` first, then free content; a click on the plain row toggles too |
 | `theme-icon.tsx` | A `ThemeImage` (`css:bi bi-…`) as an element, for configured icons |
 | `working-indicator.tsx` | What stands in the answer's place while the agent works: the dots, or the element's `working-indicator` |
 | `token-input.tsx` / `reference.ts` | The composer's inline reference tokens and how they travel |

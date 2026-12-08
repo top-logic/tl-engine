@@ -18,6 +18,7 @@ import {
   type SubagentCardModel,
 } from './subagent-card'
 import type { CitationRender, MessageAction } from './extensions'
+import { DisclosureHead } from './disclosure-head'
 import { Markdown } from './markdown'
 import { formatMoney } from './money'
 import { sameFields, sameItems, sameMembers, useStable } from './use-stable'
@@ -607,23 +608,31 @@ function TraceEntry({
   preview,
   children,
   danger,
+  labels,
 }: {
   title: string
   meta?: string
   preview?: string
   children?: React.ReactNode
   danger?: boolean
+  labels: Labels
 }) {
   const [open, setOpen] = useState(false)
+  const bodyId = React.useId()
   return (
     <div className={`trace-entry${danger ? ' is-error' : ''}`}>
-      <button type="button" className="trace-entry-head" onClick={() => setOpen((value) => !value)}>
+      <DisclosureHead
+        className="trace-entry-head"
+        expanded={open}
+        label={open ? labels.collapse(title) : labels.expand(title)}
+        controls={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+      >
         <span className="trace-name">{title}</span>
         {preview && !open ? <span className="trace-preview">{preview}</span> : null}
         {meta ? <span className="trace-meta">{meta}</span> : null}
-        <span className={`trace-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
-      {open ? <div className="trace-entry-body">{children}</div> : null}
+      </DisclosureHead>
+      {open ? <div id={bodyId} className="trace-entry-body">{children}</div> : null}
     </div>
   )
 }
@@ -709,7 +718,7 @@ function TraceEvent({
   switch (item.type) {
     case 'thinking':
       return (
-        <TraceEntry title={labels.thinking} preview={item.content.replace(/\s+/g, ' ').slice(0, 80)}>
+        <TraceEntry labels={labels} title={labels.thinking} preview={item.content.replace(/\s+/g, ' ').slice(0, 80)}>
           <TraceBlock label={labels.thinking} text={item.content} labels={labels} />
         </TraceEntry>
       )
@@ -717,6 +726,7 @@ function TraceEvent({
       const result = results.get(item.toolUseId)
       return (
         <TraceEntry
+          labels={labels}
           title={item.name}
           preview={toolPreview(item)}
           meta={item.status === 'running' ? labels.running : formatDuration(item.durationMs)}
@@ -738,7 +748,7 @@ function TraceEvent({
     }
     case 'assistant_text':
       return (
-        <TraceEntry title={labels.output} preview={item.text.replace(/\s+/g, ' ').slice(0, 80)}>
+        <TraceEntry labels={labels} title={labels.output} preview={item.text.replace(/\s+/g, ' ').slice(0, 80)}>
           <div className="trace-block">
             <div className="trace-block-label">{labels.output}</div>
             <div className="trace-block-md">
@@ -750,6 +760,7 @@ function TraceEvent({
     case 'interaction_request':
       return (
         <TraceEntry
+          labels={labels}
           title={labels.question}
           meta={item.answered ? labels.answered : labels.waiting}
           preview={interactionPreview(item)}
@@ -760,6 +771,7 @@ function TraceEvent({
     case 'approval_request':
       return (
         <TraceEntry
+          labels={labels}
           title={labels.approval}
           meta={approvalOutcomeText(item.outcome, labels)}
           preview={approvalPreview(item, labels)}
@@ -770,7 +782,7 @@ function TraceEvent({
       )
     case 'error':
       return (
-        <TraceEntry title={labels.error} danger preview={item.message.replace(/\s+/g, ' ').slice(0, 80)}>
+        <TraceEntry labels={labels} title={labels.error} danger preview={item.message.replace(/\s+/g, ' ').slice(0, 80)}>
           <TraceBlock label={labels.error} text={item.message} danger labels={labels} />
         </TraceEntry>
       )
@@ -793,21 +805,27 @@ function DetailedTrace({
   model: string
 }) {
   const [open, setOpen] = useState(false)
+  const bodyId = React.useId()
   const toolCount = events.filter((item) => item.type === 'tool_call').length
   const label = toolCount ? labels.toolsUsed(toolCount) : labels.stepsUsed(events.length)
 
   return (
     <div className="trace-panel">
-      <button type="button" className="trace-panel-head" onClick={() => setOpen((value) => !value)}>
+      <DisclosureHead
+        className="trace-panel-head"
+        expanded={open}
+        label={open ? labels.collapse(labels.trace) : labels.expand(labels.trace)}
+        controls={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+      >
         <span>{labels.trace}</span>
         <span className="trace-panel-summary">{label}</span>
         {/* What the turn was actually run with, so a trace can be read without guessing. */}
         {effort ? <span className="trace-effort">{`${labels.effort}: ${effortLabel(effort, labels)}`}</span> : null}
         {model ? <span className="trace-effort">{model}</span> : null}
-        <span className={`trace-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
+      </DisclosureHead>
       {open ? (
-        <div className="trace-panel-body">
+        <div id={bodyId} className="trace-panel-body">
           {events.map((item) => (
             <TraceEvent key={item.id} item={item} results={results} labels={labels} />
           ))}
@@ -847,24 +865,25 @@ function RunSummary({
   writing?: boolean
 }) {
   const [open, setOpen] = useState(startOpen)
+  const bodyId = React.useId()
   if (events.length === 0) return null
   const steps = events.filter((item) => item.type === 'tool_call').length || events.length
   const step = busy ? currentStep(events, writing, labels) : ''
+  const line = busy ? step || labels.working : stopped ? labels.runStepsStopped(steps) : labels.runSteps(steps)
   return (
     <div className={`run-summary${open ? ' is-open' : ''}`}>
-      <button type="button" className="run-summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>
-          {busy
-            ? step || labels.working
-            : stopped
-              ? labels.runStepsStopped(steps)
-              : labels.runSteps(steps)}
-        </span>
+      <DisclosureHead
+        className="run-summary-head"
+        expanded={open}
+        label={open ? labels.collapse(labels.trace) : labels.expand(labels.trace)}
+        controls={bodyId}
+        onToggle={() => setOpen((v) => !v)}
+      >
+        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>{line}</span>
         {cost && !busy ? <span className="run-summary-cost">{cost}</span> : null}
-        <span className={`run-summary-caret${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
+      </DisclosureHead>
       {open ? (
-        <div className="run-summary-body">
+        <div id={bodyId} className="run-summary-body">
           {events.map((item) => (
             <TraceEvent key={item.id} item={item} results={results} labels={labels} />
           ))}
@@ -1076,7 +1095,8 @@ export function showSubagentCard(from: Element, item: Pick<WokenSubagent, 'subag
   card.scrollIntoView({ block: 'center' })
   card.classList.add('is-highlighted')
   card.ownerDocument.defaultView?.setTimeout(() => card.classList.remove('is-highlighted'), CARD_HIGHLIGHT_MS)
-  card.querySelector<HTMLElement>('.subagent-card-head')?.focus({ preventScroll: true })
+  // The toggle of the card's head is its first tab stop and names the card.
+  card.querySelector<HTMLElement>('.subagent-card-top button[aria-expanded]')?.focus({ preventScroll: true })
   return true
 }
 

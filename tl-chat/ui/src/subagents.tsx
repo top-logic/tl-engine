@@ -1,5 +1,6 @@
 import { ICON_CLOSE, React, usePart, usePopupTrigger } from 'tl-react-bridge'
 import { formatTokens } from './context-usage'
+import { DisclosureHead } from './disclosure-head'
 import { formatMoney } from './money'
 import { plainText } from './plain-text'
 import { ChatPopup } from './popup'
@@ -223,23 +224,26 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
             const isActive = !isEnded(item.status)
             const isExpanded = expanded.has(item.subagentId)
             const transcript = transcripts[item.subagentId]
+            const title = plainText(item.detail) || item.targetAgentName
+            const detailId = `${PANEL_ID}-${item.subagentId}`
             return (
               <article className={`activity-item status-${item.status.toLocaleLowerCase()}`} key={item.subagentId}>
-                <div className="activity-summary">
+                <DisclosureHead
+                  className="activity-summary"
+                  expanded={isExpanded}
+                  label={isExpanded ? labels.collapse(title) : labels.expand(title)}
+                  controls={detailId}
+                  onToggle={() => toggleDetails(item.subagentId)}
+                >
                   <span className={`activity-status${isActive ? ' is-active' : ''}`} aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="activity-disclosure"
-                    aria-expanded={isExpanded}
-                    onClick={() => toggleDetails(item.subagentId)}
-                  >
-                    <strong>{plainText(item.detail) || item.targetAgentName}</strong>
+                  <div className="activity-disclosure">
+                    <strong>{title}</strong>
                     <span>
                       {item.targetAgentName}
                       {item.durationMs ? ` · ${formatDuration(item.durationMs)}` : ''}
                       {item.totalTokens ? ` · ${formatTokens(item.totalTokens)} ${labels.tokens}` : ''}
                     </span>
-                  </button>
+                  </div>
                   {isActive ? (
                     <Button
                       label={labels.stop}
@@ -250,10 +254,10 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
                       }
                     />
                   ) : null}
-                </div>
+                </DisclosureHead>
 
                 {isExpanded ? (
-                  <div className="activity-detail">
+                  <div id={detailId} className="activity-detail">
                     <p>{plainText(item.detail) || labels.noDetails}</p>
                     {item.hasTranscript ? (
                       <Button

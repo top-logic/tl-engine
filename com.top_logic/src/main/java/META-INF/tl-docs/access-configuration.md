@@ -948,6 +948,12 @@ attribute, so it adds the role and leaves the attribute locked for everybody els
 A `Write` grant for such a role on the class `tl.accounts:Person` alone does not reach a locked
 attribute, since the attribute rights decide it.
 
+Creating an account is decided the same way: the initial values of a new object are checked
+against the attribute rights, so a role that creates accounts needs the write right on the locked
+attributes the create dialog fills, at least `name`. The demo application `tl-demo` grants its role
+`SecurityStructure.superuser` the locked attributes its user management edits
+(`com.top_logic.model.security.SecurityConfigurationService.config.xml`).
+
 The lock list covers the attributes the engine defines. An application that adds attributes to
 `tl.accounts:Person` or `Contacts:PersonContact` which role rules or other permissions depend on
 (e.g. a reference a role rule navigates) locks them the same way, optionally naming the roles that

@@ -23,8 +23,8 @@
 				<modules>
 					<!-- Browser Tools Service: the headless Chromium sessions of the web-browser tools -->
 					<module key="com.top_logic.ai.browser.BrowserToolsService$Module" value="true"/>
-					<!-- Cookie Pool Service: encrypted, persistent login state for browserSaveCookies / browserUseCookies -->
-					<module key="com.top_logic.ai.browser.cookiepool.CookiePoolService$Module" value="true"/>
+					<!-- Encrypts the saved logins (cookie pools) of browserSaveCookies / browserUseCookies at rest -->
+					<module key="com.top_logic.basic.encryption.EncryptionService$Module" value="true"/>
 				</modules>
 			</instance>
 		</config>
@@ -123,7 +123,7 @@
 			     remote/headless hosts.
 
 			     cookie-pools-enabled: master switch for the browserSaveCookies / browserUseCookies
-			     verbs (persistent, named, encrypted login pools; see CookiePoolService). true (the
+			     verbs (persistent, named, encrypted login pools; see CookiePools). true (the
 			     default) enables them; false makes both verbs refuse and captures/seeds no cookie
 			     state. The stored login state is encrypted at rest via the platform EncryptionService
 			     - if no encryption key is installed, saving is refused rather than stored in plaintext

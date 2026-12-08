@@ -13,26 +13,19 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import com.top_logic.ai.tool.api.AICategory;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.encryption.EncryptionService;
 import com.top_logic.basic.encryption.SymmetricEncryption;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
-import com.top_logic.basic.module.ConfiguredManagedClass;
-import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.module.ServiceDependencies;
-import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.browser.cookiepool.model.CookiePool;
 import com.top_logic.ai.browser.cookiepool.model.TlAiCookiepoolFactory;
-import com.top_logic.util.model.ModelService;
 
 /**
- * Service that persists and selects {@link CookiePool} business objects: named, per-user (or
+ * Persists and selects {@link CookiePool} business objects: named, per-user (or
  * explicitly shared) browser login pools whose {@code storageState} JSON is stored <b>encrypted at
  * rest</b>.
  *
@@ -42,7 +35,7 @@ import com.top_logic.util.model.ModelService;
  * start already logged in. The state is as sensitive as a password, so it is always encrypted with
  * the platform installation key before it touches the {@code state} {@link CookiePool#getState()
  * Binary}, and decrypted only on read, via the platform {@link EncryptionService} (its
- * {@link SymmetricEncryption}). This service never stores or returns the state in plaintext; if no
+ * {@link SymmetricEncryption}). This class never stores or returns the state in plaintext; if no
  * encryption key is installed it refuses the operation rather than falling back to plaintext.
  * </p>
  *
@@ -91,7 +84,7 @@ import com.top_logic.util.model.ModelService;
  * </p>
  *
  * <p>
- * Mirrors {@code ScreenshotService} in shape: it does <b>not</b> open its own {@code Transaction}.
+ * Like {@link com.top_logic.ai.core.screenshots.Screenshots}, this class does <b>not</b> open its own {@code Transaction}.
  * The pool-upsert call happens from the {@code browserSaveCookies} verb, a
  * {@link com.top_logic.ai.tool.api.ToolMode#DATA_WRITE DATA_WRITE} tool whose transaction is
  * opened and committed by the agent loop's {@code TransactionScope}, so the pool is committed with
@@ -100,12 +93,7 @@ import com.top_logic.util.model.ModelService;
  *
  * @see #upsertPool(String, byte[], Person, boolean)
  */
-@ServiceDependencies({
-	ModelService.Module.class,
-	EncryptionService.Module.class,
-})
-@ServiceCategory.Of(AICategory.class)
-public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.Config<?>> {
+public final class CookiePools {
 
 	/**
 	 * Content type of the stored {@code state} blob. It holds ciphertext (encrypted
@@ -113,30 +101,16 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 */
 	public static final String STATE_CONTENT_TYPE = "application/octet-stream";
 
-	/**
-	 * Configuration interface for {@link CookiePoolService}.
-	 */
-	public interface Config<I extends CookiePoolService> extends ConfiguredManagedClass.Config<I> {
-		// No configurable properties: the cookie-pools master toggle lives on BrowserToolsService,
-		// and encryption strength is a property of the configured EncryptionService instance.
+	private CookiePools() {
+		// Static methods only.
 	}
 
 	/**
-	 * Creates a {@link CookiePoolService}.
+	 * Whether saved logins can be stored and read: they are encrypted at rest, which needs the
+	 * running {@link EncryptionService}.
 	 */
-	public CookiePoolService(InstantiationContext context, Config<?> config) {
-		super(context, config);
-	}
-
-	/**
-	 * The running instance.
-	 *
-	 * @throws IllegalStateException
-	 *         If the service is not started. Callers that have to <em>report</em> that case rather than
-	 *         fail on it ask {@code Module.INSTANCE.isActive()} first.
-	 */
-	public static CookiePoolService getInstance() {
-		return Module.INSTANCE.getImplementationInstance();
+	public static boolean isAvailable() {
+		return EncryptionService.Module.INSTANCE.isActive();
 	}
 
 	/**
@@ -186,7 +160,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 *         If {@code name} is blank, {@code stateJson} is empty, {@code owner} is {@code null}
 	 *         for a private save, or a shared save collides with a private pool of {@code owner}.
 	 */
-	public CookiePool upsertPool(String name, byte[] stateJson, Person owner, boolean shared) {
+	public static CookiePool upsertPool(String name, byte[] stateJson, Person owner, boolean shared) {
 		if (name == null || name.isBlank()) {
 			throw new IllegalArgumentException("name must not be blank");
 		}
@@ -241,7 +215,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 * @return The selectable pool, or {@link Optional#empty()} if none matches the owner/shared
 	 *         filter.
 	 */
-	public Optional<CookiePool> findSelectablePool(String name, Person caller) {
+	public static Optional<CookiePool> findSelectablePool(String name, Person caller) {
 		if (name == null || name.isBlank()) {
 			return Optional.empty();
 		}
@@ -269,7 +243,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 *        pools).
 	 * @return The selectable pools; never {@code null}.
 	 */
-	public List<CookiePool> listSelectablePools(Person caller) {
+	public static List<CookiePool> listSelectablePools(Person caller) {
 		List<CookiePool> result = new ArrayList<>();
 		for (CookiePool pool : allPools()) {
 			if (isShared(pool) || (caller != null && caller.equals(pool.getOwner()))) {
@@ -286,7 +260,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 *        The pool whose state to decrypt; must not be {@code null}.
 	 * @return The plaintext {@code storageState} JSON bytes.
 	 */
-	public byte[] decryptState(CookiePool pool) {
+	public static byte[] decryptState(CookiePool pool) {
 		Objects.requireNonNull(pool, "pool");
 		BinaryDataSource state = pool.getState();
 		if (state == null) {
@@ -302,7 +276,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 * No-op if {@code pool} is {@code null}. Operates in the ambient transaction.
 	 * </p>
 	 */
-	public void delete(CookiePool pool) {
+	public static void delete(CookiePool pool) {
 		if (pool == null) {
 			return;
 		}
@@ -313,7 +287,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 * The pool with that name owned by {@code owner} (never {@code null}), or {@code null} if the
 	 * owner has no pool of that name yet.
 	 */
-	private CookiePool findOwnedByName(String name, Person owner) {
+	private static CookiePool findOwnedByName(String name, Person owner) {
 		for (CookiePool pool : allPools()) {
 			if (name.equals(pool.getName()) && owner.equals(pool.getOwner())) {
 				return pool;
@@ -326,7 +300,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	 * The <em>shared</em> pool with that name - {@code owner}'s own preferred, so a repeated shared
 	 * save keeps hitting the same pool - or {@code null} if no shared pool carries that name.
 	 */
-	private CookiePool findSharedByName(String name, Person owner) {
+	private static CookiePool findSharedByName(String name, Person owner) {
 		CookiePool result = null;
 		for (CookiePool pool : allPools()) {
 			if (!name.equals(pool.getName()) || !isShared(pool)) {
@@ -387,19 +361,5 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 			throw new RuntimeException("Failed to read cookie pool state.", ex);
 		}
 		return buffer.toByteArray();
-	}
-
-	/**
-	 * Module for {@link CookiePoolService}.
-	 */
-	public static final class Module extends TypedRuntimeModule<CookiePoolService> {
-
-		/** Singleton. */
-		public static final Module INSTANCE = new Module();
-
-		@Override
-		public Class<CookiePoolService> getImplementation() {
-			return CookiePoolService.class;
-		}
 	}
 }

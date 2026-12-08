@@ -30,7 +30,7 @@ import com.top_logic.ai.browser.BrowserToolsService.BlockSignal;
 import com.top_logic.ai.browser.BrowserToolsService.InteractiveElement;
 import com.top_logic.ai.browser.BrowserToolsService.PageView;
 import com.top_logic.ai.browser.BrowserToolsService.ScreenshotCapture;
-import com.top_logic.ai.browser.cookiepool.CookiePoolService;
+import com.top_logic.ai.browser.cookiepool.CookiePools;
 import com.top_logic.ai.browser.cookiepool.model.CookiePool;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -518,7 +518,7 @@ public class BrowserTool {
 	 * A private pool must have an owner, so a private save refuses when no current user can be
 	 * resolved - an unattended or background run. Storing an owner-less pool would report success
 	 * while creating something {@code browserUseCookies} could never select again, and every
-	 * owner-less run would share one bucket per pool name (see {@link CookiePoolService}). Such a run
+	 * owner-less run would share one bucket per pool name (see {@link CookiePools}). Such a run
 	 * either selects a pool that is already shared, or - when a login every session may reuse is what
 	 * was actually asked for - saves one itself with {@code shared = true}, the explicit path that
 	 * needs no owner.
@@ -582,10 +582,9 @@ public class BrowserTool {
 		if (!service.isCookiePoolsEnabled()) {
 			return "Error: cookie pools are disabled for this installation, so login state cannot be saved.";
 		}
-		if (!CookiePoolService.Module.INSTANCE.isActive()) {
-			return "Error: the cookie pool service is not available.";
+		if (!CookiePools.isAvailable()) {
+			return "Error: cookie pools are not available: the encryption service of this installation is not running.";
 		}
-		CookiePoolService pools = CookiePoolService.getInstance();
 		Object sessionKey = sessionKey(context);
 		if (sessionKey == null) {
 			return "Error: no execution context is available for the browser session.";
@@ -624,7 +623,7 @@ public class BrowserTool {
 		String name = poolName.trim();
 		CookiePool pool;
 		try {
-			pool = pools.upsertPool(name, stateJson.getBytes(StandardCharsets.UTF_8), owner, saveShared);
+			pool = CookiePools.upsertPool(name, stateJson.getBytes(StandardCharsets.UTF_8), owner, saveShared);
 		} catch (IllegalArgumentException ex) {
 			// A refusal this verb is meant to hit - a shared save colliding with the caller's own
 			// private pool of that name. Its message explains the way out, so pass it on rather than
@@ -682,10 +681,9 @@ public class BrowserTool {
 		if (!service.isCookiePoolsEnabled()) {
 			return "Error: cookie pools are disabled for this installation, so no saved login can be used.";
 		}
-		if (!CookiePoolService.Module.INSTANCE.isActive()) {
-			return "Error: the cookie pool service is not available.";
+		if (!CookiePools.isAvailable()) {
+			return "Error: cookie pools are not available: the encryption service of this installation is not running.";
 		}
-		CookiePoolService pools = CookiePoolService.getInstance();
 		Object sessionKey = sessionKey(context);
 		if (sessionKey == null) {
 			return "Error: no execution context is available for the browser session.";
@@ -694,7 +692,7 @@ public class BrowserTool {
 		Person caller = currentPersonQuietly();
 		String stateJson;
 		try {
-			Optional<CookiePool> pool = pools.findSelectablePool(name, caller);
+			Optional<CookiePool> pool = CookiePools.findSelectablePool(name, caller);
 			if (pool.isEmpty()) {
 				// Name the reason the pool is out of reach: without a current user only SHARED pools are
 				// selectable at all, so "it may not exist" alone would be misleading in an unattended run.
@@ -709,7 +707,7 @@ public class BrowserTool {
 					+ "or it is a private pool owned by another user. Use a pool you saved yourself, or a "
 					+ "shared pool.";
 			}
-			stateJson = new String(pools.decryptState(pool.get()), StandardCharsets.UTF_8);
+			stateJson = new String(CookiePools.decryptState(pool.get()), StandardCharsets.UTF_8);
 		} catch (RuntimeException ex) {
 			// Most likely: no encryption key installed, so the stored state cannot be decrypted.
 			Logger.error("Loading cookie pool '" + name + "' failed: " + ex.getMessage(), ex, BrowserTool.class);

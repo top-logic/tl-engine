@@ -10,7 +10,7 @@
 	administrators and by code running in a system context, and by nobody else.
 
 	WHAT THIS DOES NOT DECIDE. A shared cookie pool (CookiePool#shared) is selectable by every user
-	and every agent session - that is what sharing a login means, and CookiePoolService enforces it
+	and every agent session - that is what sharing a login means, and CookiePools enforces it
 	on the selection path, which never asks model security. Sharing a login is not the same as
 	letting a model READ the stored session state, so the read policy stays owner-plus-administrator
 	for a shared pool too.

@@ -7,8 +7,8 @@
 	<services>
 		<!--
 			Install a real AES encryption key for tests via the platform EncryptionService, so
-			CookiePoolService (which encrypts cookie pools at rest via EncryptionService.getEncryption())
-			round-trips in TestCookiePoolService. DummyEncryptionService boots unattended with the
+			CookiePools (which encrypts cookie pools at rest via EncryptionService.getEncryption())
+			round-trips in TestCookiePools. DummyEncryptionService boots unattended with the
 			config-embedded key; test-only.
 		-->
 		<config service-class="com.top_logic.basic.encryption.EncryptionService">

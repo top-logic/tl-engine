@@ -57,8 +57,8 @@
 		</config>
 
 		<!--
-			Installation encryption key for the platform EncryptionService, used by CookiePoolService
-			to encrypt browser cookie/login pools at rest (see tl-ai-browser CookiePoolService). The
+			Installation encryption key for the platform EncryptionService, used by CookiePools
+			to encrypt browser cookie/login pools at rest (see tl-ai-browser CookiePools). The
 			platform's default EncryptionService instance installs NO key, so getEncryption() would
 			throw and cookie pools could not be saved.
 
@@ -73,7 +73,7 @@
 			DB and can only be unlocked by a human typing the application password through the
 			deferred-boot browser flow, so an app using PBE does NOT boot fully unattended - a
 			background/unattended agent cannot save/use cookie pools until an operator has unlocked
-			encryption. CookiePoolService itself is codec-agnostic: it always encrypts via whichever
+			encryption. CookiePools itself is codec-agnostic: it always encrypts via whichever
 			EncryptionService instance is configured, and refuses to store cookies (never plaintext)
 			when no encryption key is installed.
 		-->

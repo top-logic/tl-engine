@@ -20,7 +20,7 @@ import com.top_logic.basic.Logger;
  * <p>
  * <b>What this holds is credential-equivalent.</b> A {@code storageState} is the live session
  * cookies and tokens of a logged-in site: whoever reads it is logged in. The persistent, encrypted
- * truth lives in the {@code CookiePool} entities managed by {@code CookiePoolService}; the plaintext
+ * truth lives in the {@code CookiePool} entities managed by {@code CookiePools}; the plaintext
  * only has to exist here because the pool's session factory sees nothing but a session key, so the
  * chosen state has to be parked under that key until the (lazily created) session picks it up. That
  * is a window of one tool call - and this class exists to make sure it stays that short instead of
@@ -51,7 +51,7 @@ import com.top_logic.basic.Logger;
  * <p>
  * <b>Known limit.</b> The state is a {@link String}, so it cannot be wiped from the heap when it is
  * dropped - it remains until garbage collection reclaims it. Fixing that would mean carrying
- * {@code char[]} through {@code CookiePoolService}, the encryption service and Playwright's API,
+ * {@code char[]} through {@code CookiePools}, the encryption service and Playwright's API,
  * which the Playwright side does not offer. Bounding the reachable lifetime is what is achievable
  * here, and it is what turns "held indefinitely" into "held for one tool call".
  * </p>

@@ -560,7 +560,7 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 		 * <p>
 		 * {@code true} (the default) enables persistent, named, encrypted login pools: a session can
 		 * save its current login state into a named pool and a later session can start seeded from one
-		 * (see {@code CookiePoolService}). When {@code false}, both verbs refuse with a clear message
+		 * (see {@code CookiePools}). When {@code false}, both verbs refuse with a clear message
 		 * and no cookie state is captured or seeded - use this to switch the whole feature off for an
 		 * installation regardless of what the model tries. Turning it off does not affect ordinary
 		 * navigation or the per-session isolated context.
@@ -638,7 +638,7 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 	 *
 	 * <p>
 	 * This is transient plumbing, not the durable store: the persistent, encrypted truth lives in the
-	 * {@code CookiePool} entities managed by {@code CookiePoolService}. The plaintext is held here
+	 * {@code CookiePool} entities managed by {@code CookiePools}. The plaintext is held here
 	 * only to convey a chosen pool into the pool's lazily-created {@link BrowserSession} (whose
 	 * factory sees only the session key), and it is dropped as soon as a context has been seeded from
 	 * it - with a TTL and a size cap as a backstop for an entry nobody consumes. See
@@ -1283,7 +1283,7 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 	 * session for {@code sessionKey} as a JSON string, creating the session if needed.
 	 *
 	 * <p>
-	 * This is the raw, unencrypted capture; {@code CookiePoolService} encrypts it before it is
+	 * This is the raw, unencrypted capture; {@code CookiePools} encrypts it before it is
 	 * persisted into a named pool. Used by the {@code browserSaveCookies} verb.
 	 * </p>
 	 *

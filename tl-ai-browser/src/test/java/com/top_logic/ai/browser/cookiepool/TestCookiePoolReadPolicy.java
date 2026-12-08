@@ -77,10 +77,9 @@ public class TestCookiePoolReadPolicy extends BasicTestCase {
 		}
 
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			CookiePoolService pools = CookiePoolService.getInstance();
-			ownedPool = pools.upsertPool("owned-login", STATE_JSON, owner, false);
+			ownedPool = CookiePools.upsertPool("owned-login", STATE_JSON, owner, false);
 			// The only pool an unattended run can save: shared, and with nobody to own it.
-			orphanPool = pools.upsertPool("unattended-login", STATE_JSON, null, true);
+			orphanPool = CookiePools.upsertPool("unattended-login", STATE_JSON, null, true);
 			tx.commit();
 		}
 	}
@@ -110,7 +109,7 @@ public class TestCookiePoolReadPolicy extends BasicTestCase {
 	 *
 	 * <p>
 	 * Sharing a login is not the same as letting a model <em>read</em> the stored session state:
-	 * {@link CookiePoolService} lets every account <em>select</em> a shared pool to drive a browser
+	 * {@link CookiePools} lets every account <em>select</em> a shared pool to drive a browser
 	 * with, and that path never asks model security. What this rule governs is reading the bytes.
 	 * </p>
 	 */
@@ -184,7 +183,6 @@ public class TestCookiePoolReadPolicy extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
-				EncryptionService.Module.INSTANCE,
-				CookiePoolService.Module.INSTANCE));
+				EncryptionService.Module.INSTANCE));
 	}
 }

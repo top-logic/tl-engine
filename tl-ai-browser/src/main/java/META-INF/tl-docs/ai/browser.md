@@ -1,5 +1,5 @@
 ---
-description: Read before giving agents a real web browser - the module tl-ai-browser with the tools web-browser.* (browserNavigate, browserSnapshot, browserClick, browserType, browserBack, browserScreenshot, browserSaveCookies, browserUseCookies), the skill tl-web-browser, BrowserToolsService (domain lists, timeouts, session pool, headless, sandbox), the Chromium that Playwright provisions, and the encrypted cookie pools of CookiePoolService (tl.ai.cookiepool:CookiePool).
+description: Read before giving agents a real web browser - the module tl-ai-browser with the tools web-browser.* (browserNavigate, browserSnapshot, browserClick, browserType, browserBack, browserScreenshot, browserSaveCookies, browserUseCookies), the skill tl-web-browser, BrowserToolsService (domain lists, timeouts, session pool, headless, sandbox), the Chromium that Playwright provisions, and the encrypted cookie pools of CookiePools (tl.ai.cookiepool:CookiePool).
 order: 67
 ---
 
@@ -22,7 +22,7 @@ That is all the configuration it needs. The module's `tl-ai-browser.conf.config.
 
 | What | Where |
 |---|---|
-| the services `BrowserToolsService` (the sessions) and `CookiePoolService` (saved logins) | `ModuleSystem` |
+| the service `BrowserToolsService` (the sessions) and the `EncryptionService` of the platform (encrypts the saved logins) | `ModuleSystem` |
 | the tool factory `web-browser` with the tools `browserNavigate`, `browserSnapshot`, `browserClick`, `browserType`, `browserBack`, `browserScreenshot`, `browserSaveCookies`, `browserUseCookies` | `ToolRegistryService` |
 | the skill `tl-web-browser`, which carries the browser tools and `view-document.viewDocument`, and gives it to the shipped chat agent `TL_SingleAgent` beside `tl-web-access` | `TopLogicAgentDefinitions` |
 | the model `tl.ai.cookiepool` and its table `CookiePool` | `ModelService`, `ApplicationTypes` |

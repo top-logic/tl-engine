@@ -33,7 +33,7 @@ import com.top_logic.ai.browser.cookiepool.model.TlAiCookiepoolFactory;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests for {@link CookiePoolService}: the storageState is encrypted at rest (round-trips on read,
+ * Tests for {@link CookiePools}: the storageState is encrypted at rest (round-trips on read,
  * not readable as plaintext), the owner-vs-shared selection filter isolates private pools while
  * exposing shared ones (including to an unattended, no-user session), a <em>private</em> save
  * without an owner is refused rather than producing a pool nobody can select, and the explicit
@@ -45,7 +45,7 @@ import com.top_logic.util.model.ModelService;
  * AES key, so {@code getEncryption()} works unattended in the test.
  * </p>
  */
-public class TestCookiePoolService extends BasicTestCase {
+public class TestCookiePools extends BasicTestCase {
 
 	/** A recognizable marker inside the plaintext state, used to prove the stored blob is not plaintext. */
 	private static final String MARKER = "SECRET_COOKIE_MARKER_9f3a";
@@ -54,8 +54,6 @@ public class TestCookiePoolService extends BasicTestCase {
 		("{\"cookies\":[{\"name\":\"session\",\"value\":\"" + MARKER + "\"}],\"origins\":[]}")
 			.getBytes(StandardCharsets.UTF_8);
 
-	private CookiePoolService _service;
-
 	private Person _alice;
 
 	private Person _bob;
@@ -63,7 +61,6 @@ public class TestCookiePoolService extends BasicTestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_service = CookiePoolService.getInstance();
 		_alice = PersonManager.getManager().getRoot();
 		_bob = TestPerson.createPerson("cookiepool-bob");
 	}
@@ -81,7 +78,7 @@ public class TestCookiePoolService extends BasicTestCase {
 	public void testEncryptDecryptRoundTrip() throws Exception {
 		CookiePool pool;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			pool = _service.upsertPool("round-trip", STATE_JSON, _alice, false);
+			pool = CookiePools.upsertPool("round-trip", STATE_JSON, _alice, false);
 			tx.commit();
 		}
 
@@ -93,7 +90,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		assertFalse("plaintext cookie marker must not be readable in the stored blob",
 			storedAsText.contains(MARKER));
 
-		byte[] decrypted = _service.decryptState(pool);
+		byte[] decrypted = CookiePools.decryptState(pool);
 		assertTrue("decrypted state must match the original", Arrays.equals(decrypted, STATE_JSON));
 	}
 
@@ -102,54 +99,54 @@ public class TestCookiePoolService extends BasicTestCase {
 		CookiePool priv;
 		CookiePool shared;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			priv = _service.upsertPool("alice-private", STATE_JSON, _alice, false);
-			shared = _service.upsertPool("team-shared", STATE_JSON, _alice, false);
+			priv = CookiePools.upsertPool("alice-private", STATE_JSON, _alice, false);
+			shared = CookiePools.upsertPool("team-shared", STATE_JSON, _alice, false);
 			shared.setShared(true);
 			tx.commit();
 		}
 
 		// Owner sees their own private pool.
-		Optional<CookiePool> aliceView = _service.findSelectablePool("alice-private", _alice);
+		Optional<CookiePool> aliceView = CookiePools.findSelectablePool("alice-private", _alice);
 		assertTrue("owner must see their own private pool", aliceView.isPresent());
 		assertSame(priv, aliceView.get());
 
 		// A different user must NOT see the private pool.
 		assertFalse("another user must not see a private pool",
-			_service.findSelectablePool("alice-private", _bob).isPresent());
+			CookiePools.findSelectablePool("alice-private", _bob).isPresent());
 
 		// An unattended (no-user) session must NOT see a private pool.
 		assertFalse("an unattended session must not see a private pool",
-			_service.findSelectablePool("alice-private", null).isPresent());
+			CookiePools.findSelectablePool("alice-private", null).isPresent());
 
 		// A shared pool is selectable by another user and by an unattended session.
 		assertTrue("another user must see a shared pool",
-			_service.findSelectablePool("team-shared", _bob).isPresent());
+			CookiePools.findSelectablePool("team-shared", _bob).isPresent());
 		assertTrue("an unattended session must see a shared pool",
-			_service.findSelectablePool("team-shared", null).isPresent());
-		assertSame(shared, _service.findSelectablePool("team-shared", null).get());
+			CookiePools.findSelectablePool("team-shared", null).isPresent());
+		assertSame(shared, CookiePools.findSelectablePool("team-shared", null).get());
 	}
 
 	/** Listing returns the caller's own pools plus shared pools, and only shared for an unattended session. */
 	public void testListSelectablePools() throws Exception {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			_service.upsertPool("list-alice-private", STATE_JSON, _alice, false);
-			CookiePool shared = _service.upsertPool("list-team-shared", STATE_JSON, _alice, false);
+			CookiePools.upsertPool("list-alice-private", STATE_JSON, _alice, false);
+			CookiePool shared = CookiePools.upsertPool("list-team-shared", STATE_JSON, _alice, false);
 			shared.setShared(true);
-			_service.upsertPool("list-bob-private", STATE_JSON, _bob, false);
+			CookiePools.upsertPool("list-bob-private", STATE_JSON, _bob, false);
 			tx.commit();
 		}
 
-		List<String> aliceNames = names(_service.listSelectablePools(_alice));
+		List<String> aliceNames = names(CookiePools.listSelectablePools(_alice));
 		assertTrue(aliceNames.contains("list-alice-private"));
 		assertTrue(aliceNames.contains("list-team-shared"));
 		assertFalse("alice must not see bob's private pool", aliceNames.contains("list-bob-private"));
 
-		List<String> bobNames = names(_service.listSelectablePools(_bob));
+		List<String> bobNames = names(CookiePools.listSelectablePools(_bob));
 		assertTrue(bobNames.contains("list-bob-private"));
 		assertTrue("bob sees the shared pool", bobNames.contains("list-team-shared"));
 		assertFalse("bob must not see alice's private pool", bobNames.contains("list-alice-private"));
 
-		List<String> anonNames = names(_service.listSelectablePools(null));
+		List<String> anonNames = names(CookiePools.listSelectablePools(null));
 		assertTrue("unattended sees the shared pool", anonNames.contains("list-team-shared"));
 		assertFalse("unattended must not see any private pool", anonNames.contains("list-alice-private"));
 		assertFalse("unattended must not see any private pool", anonNames.contains("list-bob-private"));
@@ -165,7 +162,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		String name = "unattended-refused";
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			try {
-				_service.upsertPool(name, STATE_JSON, null, false);
+				CookiePools.upsertPool(name, STATE_JSON, null, false);
 				fail("Saving a private cookie pool without an owner must be refused.");
 			} catch (IllegalArgumentException expected) {
 				assertContains("The refusal must name the missing owner as the reason.", "owner",
@@ -176,9 +173,9 @@ public class TestCookiePoolService extends BasicTestCase {
 
 		// Assert on the store, not just on the message: nothing was created, under any visibility.
 		assertFalse("no pool must exist for the refused unattended save",
-			_service.findSelectablePool(name, null).isPresent());
+			CookiePools.findSelectablePool(name, null).isPresent());
 		assertFalse("no pool must exist for the refused unattended save",
-			_service.findSelectablePool(name, _alice).isPresent());
+			CookiePools.findSelectablePool(name, _alice).isPresent());
 		assertFalse("no pool object of that name must have been created at all",
 			names(allPools()).contains(name));
 	}
@@ -193,7 +190,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			for (int run = 0; run < 2; run++) {
 				try {
-					_service.upsertPool(name, STATE_JSON, null, false);
+					CookiePools.upsertPool(name, STATE_JSON, null, false);
 					fail("Unattended private save " + run + " must be refused.");
 				} catch (IllegalArgumentException expected) {
 					// Expected: no bucket to collide in.
@@ -208,17 +205,17 @@ public class TestCookiePoolService extends BasicTestCase {
 	public void testOwnedSaveRemainsSelectable() throws Exception {
 		CookiePool pool;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			pool = _service.upsertPool("owned-selectable", STATE_JSON, _alice, false);
+			pool = CookiePools.upsertPool("owned-selectable", STATE_JSON, _alice, false);
 			tx.commit();
 		}
 		assertSame("the pool must be owned by its saver", _alice, pool.getOwner());
 		assertFalse("a saved pool defaults to private", pool.getShared());
 
-		Optional<CookiePool> selected = _service.findSelectablePool("owned-selectable", _alice);
+		Optional<CookiePool> selected = CookiePools.findSelectablePool("owned-selectable", _alice);
 		assertTrue("the owner must be able to select the pool they just saved", selected.isPresent());
 		assertSame(pool, selected.get());
 		assertTrue("the selected pool must still decrypt to the saved state",
-			Arrays.equals(STATE_JSON, _service.decryptState(selected.get())));
+			Arrays.equals(STATE_JSON, CookiePools.decryptState(selected.get())));
 	}
 
 	/**
@@ -229,18 +226,18 @@ public class TestCookiePoolService extends BasicTestCase {
 		String name = "unattended-shared";
 		CookiePool pool;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			pool = _service.upsertPool(name, STATE_JSON, null, true);
+			pool = CookiePools.upsertPool(name, STATE_JSON, null, true);
 			tx.commit();
 		}
 		assertTrue("an explicit shared save must mark the pool shared", pool.getShared());
 		assertNull("an unattended save has no Person to record as owner", pool.getOwner());
 
-		Optional<CookiePool> unattendedView = _service.findSelectablePool(name, null);
+		Optional<CookiePool> unattendedView = CookiePools.findSelectablePool(name, null);
 		assertTrue("the unattended run must find the shared pool it just saved", unattendedView.isPresent());
 		assertSame(pool, unattendedView.get());
 		assertTrue("the pool must decrypt to the saved state",
-			Arrays.equals(STATE_JSON, _service.decryptState(unattendedView.get())));
-		assertTrue("a shared pool is selectable by any user", _service.findSelectablePool(name, _bob).isPresent());
+			Arrays.equals(STATE_JSON, CookiePools.decryptState(unattendedView.get())));
+		assertTrue("a shared pool is selectable by any user", CookiePools.findSelectablePool(name, _bob).isPresent());
 	}
 
 	/** A shared save by a logged-in user records that user as the owner AND marks the pool shared. */
@@ -248,14 +245,14 @@ public class TestCookiePoolService extends BasicTestCase {
 		String name = "owned-shared";
 		CookiePool pool;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			pool = _service.upsertPool(name, STATE_JSON, _alice, true);
+			pool = CookiePools.upsertPool(name, STATE_JSON, _alice, true);
 			tx.commit();
 		}
 		assertSame("a resolvable Person must still be recorded as the owner", _alice, pool.getOwner());
 		assertTrue("the pool must be marked shared", pool.getShared());
-		assertSame("the owner selects their own pool", pool, _service.findSelectablePool(name, _alice).get());
+		assertSame("the owner selects their own pool", pool, CookiePools.findSelectablePool(name, _alice).get());
 		assertSame("another user selects it because it is shared", pool,
-			_service.findSelectablePool(name, _bob).get());
+			CookiePools.findSelectablePool(name, _bob).get());
 	}
 
 	/**
@@ -268,12 +265,12 @@ public class TestCookiePoolService extends BasicTestCase {
 		CookiePool first;
 		CookiePool second;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			first = _service.upsertPool(name, STATE_JSON, _alice, true);
+			first = CookiePools.upsertPool(name, STATE_JSON, _alice, true);
 			tx.commit();
 		}
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			// An unattended run updating the shared login alice saved.
-			second = _service.upsertPool(name, otherState, null, true);
+			second = CookiePools.upsertPool(name, otherState, null, true);
 			tx.commit();
 		}
 		assertSame("the second shared save must update the same pool", first, second);
@@ -281,7 +278,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		assertSame("the recorded owner must survive an unattended update", _alice, second.getOwner());
 		assertTrue("the pool must stay shared", second.getShared());
 		assertTrue("the state must reflect the second save",
-			Arrays.equals(otherState, _service.decryptState(second)));
+			Arrays.equals(otherState, CookiePools.decryptState(second)));
 	}
 
 	/**
@@ -293,12 +290,12 @@ public class TestCookiePoolService extends BasicTestCase {
 		String name = "private-then-shared";
 		CookiePool priv;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			priv = _service.upsertPool(name, STATE_JSON, _alice, false);
+			priv = CookiePools.upsertPool(name, STATE_JSON, _alice, false);
 			tx.commit();
 		}
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			try {
-				_service.upsertPool(name, STATE_JSON, _alice, true);
+				CookiePools.upsertPool(name, STATE_JSON, _alice, true);
 				fail("A shared save colliding with the caller's own private pool must be refused.");
 			} catch (IllegalArgumentException expected) {
 				assertContains("The refusal must name the private pool as the reason.", "private",
@@ -309,7 +306,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		assertEquals("the refused shared save must not have created a pool", 1, poolsNamed(name).size());
 		assertFalse("the caller's private pool must not have been widened", priv.getShared());
 		assertFalse("nothing shared must have become selectable for an unattended run",
-			_service.findSelectablePool(name, null).isPresent());
+			CookiePools.findSelectablePool(name, null).isPresent());
 	}
 
 	/**
@@ -321,20 +318,20 @@ public class TestCookiePoolService extends BasicTestCase {
 		CookiePool bobsPrivate;
 		CookiePool shared;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			bobsPrivate = _service.upsertPool(name, STATE_JSON, _bob, false);
+			bobsPrivate = CookiePools.upsertPool(name, STATE_JSON, _bob, false);
 			tx.commit();
 		}
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			shared = _service.upsertPool(name, STATE_JSON, _alice, true);
+			shared = CookiePools.upsertPool(name, STATE_JSON, _alice, true);
 			tx.commit();
 		}
 		assertNotSame("bob's private pool must not be reused by a shared save", bobsPrivate, shared);
 		assertFalse("bob's private pool must stay private", bobsPrivate.getShared());
 		assertTrue("the shared pool must be marked shared", shared.getShared());
 		assertSame("bob keeps selecting his own private pool", bobsPrivate,
-			_service.findSelectablePool(name, _bob).get());
+			CookiePools.findSelectablePool(name, _bob).get());
 		assertSame("an unattended run selects the shared pool", shared,
-			_service.findSelectablePool(name, null).get());
+			CookiePools.findSelectablePool(name, null).get());
 	}
 
 	/** Saving again under the same name updates the caller's pool in place rather than creating a second. */
@@ -343,15 +340,15 @@ public class TestCookiePoolService extends BasicTestCase {
 		CookiePool second;
 		byte[] otherState = "{\"cookies\":[],\"origins\":[]}".getBytes(StandardCharsets.UTF_8);
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			first = _service.upsertPool("reused", STATE_JSON, _alice, false);
+			first = CookiePools.upsertPool("reused", STATE_JSON, _alice, false);
 			tx.commit();
 		}
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			second = _service.upsertPool("reused", otherState, _alice, false);
+			second = CookiePools.upsertPool("reused", otherState, _alice, false);
 			tx.commit();
 		}
 		assertSame("second save must update the same pool object", first, second);
-		assertTrue("state must reflect the second save", Arrays.equals(otherState, _service.decryptState(second)));
+		assertTrue("state must reflect the second save", Arrays.equals(otherState, CookiePools.decryptState(second)));
 	}
 
 	private static List<String> names(List<CookiePool> pools) {
@@ -381,14 +378,13 @@ public class TestCookiePoolService extends BasicTestCase {
 
 	/**
 	 * Creates the test suite: KB + PersonManager (for real owner Persons) around ModelService,
-	 * EncryptionService (Dummy, from the test config) and CookiePoolService.
+	 * EncryptionService (Dummy, from the test config) and CookiePools.
 	 */
 	public static Test suite() {
-		Test test = new TestSuite(TestCookiePoolService.class);
+		Test test = new TestSuite(TestCookiePools.class);
 		test = ServiceTestSetup.createSetup(test,
 			ModelService.Module.INSTANCE,
-			EncryptionService.Module.INSTANCE,
-			CookiePoolService.Module.INSTANCE);
+			EncryptionService.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 }

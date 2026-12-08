@@ -144,7 +144,12 @@ All mail functions are executed without access checks: `reset-password-mail`, `r
 `verification-mail` run before anyone is logged in, and the recipient of `invitation-mail` is fixed
 by the invitation, so the account sending an invitation needs no right to
 [send mail](doc:access-script-functions) on its own. Whether an account may send an invitation is
-decided by the command that calls `sendInvitation` or `invitationResend`.
+decided by the functions `sendInvitation` and `invitationResend`: called from a script evaluated
+with the access rights of the current user, they require the right to change (`Write`) the
+invitation, as does `invitationRenew`, which invalidates its link, and fail with a `TopLogicException` naming the function otherwise. An invitation created
+in the same transaction may be sent by its creator. A call from a script evaluated without access
+checks is not checked. `registrationApprove`, which sends the `approval-mail`, requires the right to
+change the registration in the same way.
 
 ### Language of the mails
 
@@ -444,9 +449,9 @@ transaction:
 
 | Function | Operation |
 |---|---|
-| `sendInvitation($invitation)` (`SendInvitation`, registered on `SearchBuilder`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. |
-| `invitationRenew($invitation)` (`InvitationFunctions`) | `InvitationModule.renewInvitation(...)`. |
-| `invitationResend($invitation)` (`InvitationFunctions`) | `InvitationModule.resendInvitation(...)`, answers the result of `invitation-mail`. |
+| `sendInvitation($invitation)` (`SendInvitation`, registered on `SearchBuilder`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. In a secured script, requires `Write` on the invitation. |
+| `invitationRenew($invitation)` (`InvitationFunctions`) | `InvitationModule.renewInvitation(...)`. In a secured script, requires `Write` on the invitation. |
+| `invitationResend($invitation)` (`InvitationFunctions`) | `InvitationModule.resendInvitation(...)`, answers the result of `invitation-mail`. In a secured script, requires `Write` on the invitation. |
 | `invitationRefusal($token)` (`InvitationFunctions`) | `InvitationModule.refusal(...)`: why the invitation with the token cannot be accepted, `null` for an open one; needs no access rights, the token is the proof. |
 
 ```
@@ -602,7 +607,7 @@ TL-Script functions (`RegistrationFunctions`):
 |---|---|
 | `registrationEnabled()` | `isEnabled()`. |
 | `registrationCaptcha()` | `isCaptchaRequired()`, the option `captcha`. |
-| `registrationApprove($registration)` | `approve(...)`, in a transaction of its own; answers the result of `approval-mail`. |
+| `registrationApprove($registration)` | `approve(...)`, in a transaction of its own; answers the result of `approval-mail`. In a secured script, requires `Write` on the registration. |
 | `registrationReject($registration)` | `reject(...)`, in the transaction of the calling command. |
 | `registrationPending($account)` | `pendingRegistration(...)`. |
 

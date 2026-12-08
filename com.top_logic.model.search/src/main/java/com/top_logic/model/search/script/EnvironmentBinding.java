@@ -11,6 +11,7 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.util.ResKey;
 
 /**
  * The variables a script sees in the {@link ScriptEnvironment environment} it is evaluated in.
@@ -75,6 +76,16 @@ public interface EnvironmentBinding {
 	default List<String> parameterNames(ConfigurationItem holder, PropertyDescriptor property,
 			List<String> declaredNames) {
 		return declaredNames;
+	}
+
+	/**
+	 * What the author of a script does to make a missing value available as variable.
+	 *
+	 * @return A sentence added to the error reported for a script using an undefined variable,
+	 *         {@code null} for an environment whose variables cannot be extended.
+	 */
+	default ResKey undefinedVariableHint() {
+		return null;
 	}
 
 	/**

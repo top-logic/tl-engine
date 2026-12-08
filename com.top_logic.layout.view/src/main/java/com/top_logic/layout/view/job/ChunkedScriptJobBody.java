@@ -300,7 +300,8 @@ public class ChunkedScriptJobBody extends ChunkedJobBody {
 	public ChunkedScriptJobBody(InstantiationContext context, Config config) {
 		super(config.getChunkSize());
 
-		_init = ImplicitVariables.compileOptional(config.getInit(), ScriptJobBody.variables(ActionScope.of(context)));
+		_init = ImplicitVariables.compileOptional(config.getInit(), ScriptJobBody.variables(ActionScope.of(context)),
+			com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT);
 		_initLabel = config.getInitLabel();
 		_elements = ImplicitVariables.compileOptional(config.getElements(), STATE_VARIABLES);
 		_finish = ImplicitVariables.compileOptional(config.getFinish(), STATE_VARIABLES);

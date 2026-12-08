@@ -33,6 +33,7 @@ import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.script.ScriptArgumentConversion;
 import com.top_logic.basic.config.script.ScriptArgumentConverter;
 import com.top_logic.basic.config.script.ScriptHidden;
+import com.top_logic.basic.config.script.ScriptIntermediateResult;
 import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.util.ResKey;
@@ -488,6 +489,9 @@ public class TestMethodProperty extends TestCase {
 
 		Object normal(Object x);
 
+		@ScriptIntermediateResult
+		Object intermediate(Object x);
+
 		@Format(CommaSeparatedStrings.class)
 		@Label("Names")
 		Set<String> names();
@@ -502,6 +506,9 @@ public class TestMethodProperty extends TestCase {
 	public interface DescribedSub extends Described {
 		@Override
 		Object forced(Object x, @ScriptArgumentConversion(Unquote.class) Object y);
+
+		@Override
+		Object intermediate(Object x);
 
 		@Override
 		@Name("chosen")
@@ -533,6 +540,10 @@ public class TestMethodProperty extends TestCase {
 		assertTrue(forced.getArgumentConverter(0) instanceof Quote);
 		assertNull(forced.getArgumentConverter(1));
 		assertFalse(properties.get("normal").isWithoutSecurity());
+		assertFalse(forced.isIntermediateResult());
+		assertFalse(properties.get("normal").isIntermediateResult());
+		assertTrue(properties.get("intermediate").isIntermediateResult());
+		assertFalse(properties.get("intermediate").isWithoutSecurity());
 		assertNull(properties.get("normal").getArgumentConverter(0));
 
 		MethodProperty names = properties.get("names");
@@ -557,6 +568,7 @@ public class TestMethodProperty extends TestCase {
 		assertTrue(forced.getArgumentConverter(0) instanceof Quote);
 		assertTrue(forced.getArgumentConverter(1) instanceof Unquote);
 		assertEquals(2, forced.getDeclarations().size());
+		assertTrue(properties.get("intermediate").isIntermediateResult());
 
 		MethodProperty names = properties.get("chosen");
 		assertSame(List.class, names.getValueType(DescribedSub.class));

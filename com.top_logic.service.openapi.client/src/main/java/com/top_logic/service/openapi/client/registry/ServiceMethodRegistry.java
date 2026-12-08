@@ -49,6 +49,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -59,6 +60,7 @@ import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.InterfacesCategory;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.DisplayContext;
@@ -75,6 +77,7 @@ import com.top_logic.service.openapi.client.registry.conf.MethodDefinition;
 import com.top_logic.service.openapi.client.registry.conf.ParameterDefinition;
 import com.top_logic.service.openapi.client.registry.conf.ResponseForStatusCodes;
 import com.top_logic.service.openapi.client.registry.impl.CallHandler;
+import com.top_logic.service.openapi.client.registry.impl.I18NConstants;
 import com.top_logic.service.openapi.client.registry.impl.MethodDefinitionDocumentation;
 import com.top_logic.service.openapi.client.registry.impl.call.Call;
 import com.top_logic.service.openapi.client.registry.impl.call.CallBuilder;
@@ -85,6 +88,7 @@ import com.top_logic.service.openapi.client.registry.impl.response.DispatchingRe
 import com.top_logic.service.openapi.client.registry.impl.response.ResponseChecker;
 import com.top_logic.service.openapi.client.registry.impl.response.ResponseHandler;
 import com.top_logic.service.openapi.client.registry.impl.response.ResponseHandlerFactory;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Service allowing to configure client end-points for external APIs that can be called through
@@ -196,7 +200,16 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		HashMap<String, ServiceMethodBuilder> builders = new HashMap<>();
 		Map<String, SecurityEnhancer> enhancers = new HashMap<>();
 		for (Entry<String, MethodDefinition> method : getConfig().getMethodDefinitions().entrySet()) {
-			builders.put(method.getKey(), createBuilder(method.getValue(), enhancers));
+			MethodDefinition definition = method.getValue();
+			try {
+				builders.put(method.getKey(), createBuilder(definition, enhancers));
+			} catch (RuntimeException ex) {
+				ResKey problem = ex instanceof I18NFailure failure ? failure.getErrorKey() : ResKey.text(ex.getMessage());
+				throw new TopLogicException(
+					I18NConstants.ERROR_INVALID_METHOD_DEFINITION__METHOD_PARAMETERS_PROBLEM.fill(definition.getName(),
+						definition.getParameterNames(), problem),
+					ex);
+			}
 		}
 		_builders = builders;
 		_builders.values().forEach(ServiceMethodBuilder::init);

@@ -12,6 +12,7 @@ import java.util.Set;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputsOf;
@@ -88,6 +89,11 @@ public class ActionEnvironment implements EnvironmentBinding {
 	public List<String> parameterNames(ConfigurationItem holder, PropertyDescriptor property,
 			List<String> declaredNames) {
 		return InputScript.suppliedNames(holder, property, declaredNames);
+	}
+
+	@Override
+	public ResKey undefinedVariableHint() {
+		return com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT;
 	}
 
 	@Override

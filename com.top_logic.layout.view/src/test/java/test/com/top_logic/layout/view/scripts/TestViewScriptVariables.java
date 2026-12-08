@@ -23,7 +23,9 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.channel.I18NConstants;
 import com.top_logic.layout.view.table.ComputedColumn;
+import com.top_logic.util.Resources;
 
 /**
  * Tests that instantiating a view rejects a script using a variable it does not see, see
@@ -42,7 +44,8 @@ public class TestViewScriptVariables extends TestCase {
 
 	/**
 	 * A computed column using a variable it does not declare fails the view with a message naming
-	 * the view and the line of the column, the script property, the column, and the variable.
+	 * the view and the line of the column, the script property, the column, the variable, and how
+	 * to declare the missing value.
 	 */
 	public void testUndefinedVariable() throws Exception {
 		String error = instantiationError(UNDEFINED_VIEW);
@@ -50,6 +53,7 @@ public class TestViewScriptVariables extends TestCase {
 		assertTrue(error, error.contains(UNDEFINED_VIEW + " line 8"));
 		assertTrue(error, error.contains("\"" + ComputedColumn.Config.VALUE + "\" of \"undefinedColumn\""));
 		assertTrue(error, error.contains("$undefined"));
+		assertTrue(error, error.contains(Resources.getInstance().getString(I18NConstants.HINT_DECLARE_INPUT)));
 	}
 
 	/**

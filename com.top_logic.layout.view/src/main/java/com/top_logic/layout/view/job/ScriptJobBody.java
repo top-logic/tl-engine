@@ -87,7 +87,8 @@ public class ScriptJobBody implements JobBody {
 	 */
 	@CalledByReflection
 	public ScriptJobBody(InstantiationContext context, Config config) {
-		this(ImplicitVariables.compile(config.getFunction(), variables(ActionScope.of(context))));
+		this(ImplicitVariables.compile(config.getFunction(), variables(ActionScope.of(context)),
+			com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT));
 	}
 
 	/**

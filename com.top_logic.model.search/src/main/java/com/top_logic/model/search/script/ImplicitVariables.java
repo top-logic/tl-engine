@@ -72,7 +72,18 @@ public final class ImplicitVariables {
 	 *         If the script is not valid, see {@link #checkScript(Expr, List)}.
 	 */
 	public static QueryExecutor compile(Expr script, List<String> variables) {
-		checkScript(script, variables);
+		return compile(script, variables, null);
+	}
+
+	/**
+	 * Compiles a script with implicitly defined variables, see {@link #compile(Expr, List)}.
+	 *
+	 * @param hint
+	 *        What the author does to make a missing value available as variable, see
+	 *        {@link EnvironmentBinding#undefinedVariableHint()}. {@code null} for no hint.
+	 */
+	public static QueryExecutor compile(Expr script, List<String> variables, ResKey hint) {
+		checkScript(script, variables, hint);
 		return QueryExecutor.compile(script, variables);
 	}
 
@@ -82,10 +93,19 @@ public final class ImplicitVariables {
 	 * @return The executor, {@code null} for no script.
 	 */
 	public static QueryExecutor compileOptional(Expr script, List<String> variables) {
+		return compileOptional(script, variables, null);
+	}
+
+	/**
+	 * Compiles an optional script, see {@link #compile(Expr, List, ResKey)}.
+	 *
+	 * @return The executor, {@code null} for no script.
+	 */
+	public static QueryExecutor compileOptional(Expr script, List<String> variables, ResKey hint) {
 		if (script == null) {
 			return null;
 		}
-		return compile(script, variables);
+		return compile(script, variables, hint);
 	}
 
 	/**
@@ -101,8 +121,19 @@ public final class ImplicitVariables {
 	 *         an undefined variable, see {@link #checkVariables(Expr, Collection)}.
 	 */
 	public static void checkScript(Expr script, List<String> variables) {
+		checkScript(script, variables, null);
+	}
+
+	/**
+	 * Checks a script with implicitly defined variables, see {@link #checkScript(Expr, List)}.
+	 *
+	 * @param hint
+	 *        What the author does to make a missing value available as variable, see
+	 *        {@link EnvironmentBinding#undefinedVariableHint()}. {@code null} for no hint.
+	 */
+	public static void checkScript(Expr script, List<String> variables, ResKey hint) {
 		checkNoParameter(script, variables);
-		checkVariables(script, variables);
+		checkVariables(script, variables, hint);
 	}
 
 	/**
@@ -122,17 +153,27 @@ public final class ImplicitVariables {
 	 *         If the script uses an undefined variable, see {@link FreeVariables}.
 	 */
 	public static void checkVariables(Expr script, Collection<String> variables) {
+		checkVariables(script, variables, null);
+	}
+
+	/**
+	 * Checks the variables a script uses, see {@link #checkVariables(Expr, Collection)}.
+	 *
+	 * @param hint
+	 *        What the author does to make a missing value available as variable, see
+	 *        {@link EnvironmentBinding#undefinedVariableHint()}. {@code null} for no hint.
+	 */
+	public static void checkVariables(Expr script, Collection<String> variables, ResKey hint) {
 		Set<String> undefined = FreeVariables.undefined(script, variables);
 		if (undefined.isEmpty()) {
 			return;
 		}
-		if (variables.isEmpty()) {
-			throw new ConfigurationError(
-				I18NConstants.ERROR_UNDEFINED_VARIABLES_WITHOUT_VARIABLES__UNDEFINED.fill(dollarNames(undefined)));
-		}
+		ResKey problem = variables.isEmpty()
+			? I18NConstants.ERROR_UNDEFINED_VARIABLES_WITHOUT_VARIABLES__UNDEFINED.fill(dollarNames(undefined))
+			: I18NConstants.ERROR_UNDEFINED_VARIABLES__UNDEFINED_VARIABLES.fill(dollarNames(undefined),
+				dollarNames(variables));
 		throw new ConfigurationError(
-			I18NConstants.ERROR_UNDEFINED_VARIABLES__UNDEFINED_VARIABLES.fill(dollarNames(undefined),
-				dollarNames(variables)));
+			hint == null ? problem : I18NConstants.ERROR_WITH_HINT__PROBLEM_HINT.fill(problem, hint));
 	}
 
 	/**
@@ -353,12 +394,12 @@ public final class ImplicitVariables {
 				}
 			}
 			if (property == null) {
-				return new Variables(null, null, Collections.emptyList(), declared);
+				return new Variables(null, null, Collections.emptyList(), declared, binding.undefinedVariableHint());
 			}
 			List<String> environmentNames = context == null ? binding.environmentNames(holder, property)
 				: binding.environmentNames(context, holder, property);
 			return new Variables(holder, property, environmentNames,
-				binding.parameterNames(holder, property, declared));
+				binding.parameterNames(holder, property, declared), binding.undefinedVariableHint());
 		}
 
 	}
@@ -375,9 +416,12 @@ public final class ImplicitVariables {
 	 *        The names of the values of the environment.
 	 * @param parameterNames
 	 *        The names of the variables holding the other arguments of the method.
+	 * @param hint
+	 *        What the author does to make a missing value available as variable, see
+	 *        {@link EnvironmentBinding#undefinedVariableHint()}. {@code null} for no hint.
 	 */
 	public record Variables(ConfigurationItem holder, PropertyDescriptor property, List<String> environmentNames,
-			List<String> parameterNames) {
+			List<String> parameterNames, ResKey hint) {
 
 		/**
 		 * All variables, in the order of their values on evaluation: the values of the environment,

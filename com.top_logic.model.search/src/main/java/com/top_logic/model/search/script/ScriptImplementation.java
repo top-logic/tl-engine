@@ -76,7 +76,9 @@ import com.top_logic.model.security.DiscoverRight;
  * provides. Like for any {@link QueryExecutor}, the scripts are evaluated with the access rights of
  * the current user and the script result is filtered for objects the current user must not
  * discover, unless the configuration switches this off for all scripts of the implementation, see
- * {@link WithScriptSecurity#isWithoutSecurity()}.
+ * {@link WithScriptSecurity#isWithoutSecurity()}. The result of a method whose result is an
+ * {@link MethodProperty#isIntermediateResult() intermediate value} of a computation is not filtered,
+ * while the access checks within its script stay active.
  * </p>
  *
  * <p>
@@ -170,6 +172,7 @@ public final class ScriptImplementation {
 				continue;
 			}
 			boolean unchecked = isWithoutSecurity(implementedType, method, withoutSecurity);
+			boolean intermediate = method.isIntermediateResult();
 			Environment environment = ImplicitVariables.environment(method);
 			EnvironmentValues environmentValues;
 			QueryExecutor query;
@@ -183,9 +186,31 @@ public final class ScriptImplementation {
 			}
 			implementations.put(method.getSignature(),
 				new MethodImplementation(method, ExprFormat.INSTANCE.getSpecification(expression),
-					query::execute, environmentValues, resultConverter(implementedType, method, query), null));
+					scriptCall(query, intermediate), environmentValues,
+					resultConverter(implementedType, method, query, intermediate), null));
 		}
 		return new Handler(config, type.getImplementedInterface(), implementations).newProxy();
+	}
+
+	/**
+	 * The call of the given script of a script implementation.
+	 *
+	 * <p>
+	 * The result of a script is filtered for the objects the current user may discover, see
+	 * {@link QueryExecutor#executeWith(EvalContext, Args)}, unless it is an intermediate result of a
+	 * computation whose final result the caller secures, see
+	 * {@link QueryExecutor#executeIntermediate(Object...)}. The access checks within the script
+	 * apply in both cases. A script without access checks is neither checked nor filtered.
+	 * </p>
+	 *
+	 * @param query
+	 *        The compiled script.
+	 * @param intermediate
+	 *        Whether the result of the script is not filtered, see
+	 *        {@link MethodProperty#isIntermediateResult()}.
+	 */
+	private static ScriptCall scriptCall(QueryExecutor query, boolean intermediate) {
+		return intermediate ? query::executeIntermediate : query::execute;
 	}
 
 	/**
@@ -419,7 +444,7 @@ public final class ScriptImplementation {
 			boolean withoutSecurity) {
 		QueryExecutor result;
 		try {
-			result = ImplicitVariables.compile(expression, variables.all());
+			result = ImplicitVariables.compile(expression, variables.all(), variables.hint());
 		} catch (ConfigurationError ex) {
 			String property = variables.property() == null ? methodProperty.getPropertyName()
 				: variables.property().getPropertyName();
@@ -519,6 +544,20 @@ public final class ScriptImplementation {
 	 *         returns nothing.
 	 */
 	public static ValueConverter resultConverter(Type implementedType, MethodProperty method, QueryExecutor script) {
+		return resultConverter(implementedType, method, script, method.isIntermediateResult());
+	}
+
+	/**
+	 * The conversion of the result of the given script like
+	 * {@link #resultConverter(Type, MethodProperty, QueryExecutor)}.
+	 *
+	 * @param intermediate
+	 *        Whether the result of the script is an intermediate result that is not filtered for the
+	 *        objects the current user may discover. This also holds for the result of a function
+	 *        the script returns.
+	 */
+	private static ValueConverter resultConverter(Type implementedType, MethodProperty method, QueryExecutor script,
+			boolean intermediate) {
 		ValueConverter converter = resultConverter(implementedType, method);
 		ScriptImplementationType functionType = functionType(implementedType, method);
 		if (functionType == null) {
@@ -526,7 +565,7 @@ public final class ScriptImplementation {
 		}
 		return result -> {
 			if (result instanceof SearchExpression function) {
-				return functionImplementation(functionType, script, function);
+				return functionImplementation(functionType, script, function, intermediate);
 			}
 			return convertResult(converter, result);
 		};
@@ -542,20 +581,27 @@ public final class ScriptImplementation {
 	 *        The script that produced the function.
 	 * @param function
 	 *        The function value, which keeps the variable bindings of its creation.
+	 * @param intermediate
+	 *        Whether the result of the script that produced the function is an intermediate result.
+	 *        The result of the function is then not filtered either, as it is for a function
+	 *        implementing a method whose result is {@link MethodProperty#isIntermediateResult()
+	 *        intermediate} itself.
 	 */
 	private static Object functionImplementation(ScriptImplementationType type, QueryExecutor script,
-			SearchExpression function) {
+			SearchExpression function, boolean intermediate) {
 		MethodProperty method = type.getFunctionalMethod();
 		Type implementedType = type.getImplementedType();
 		boolean securityEnabled = script.isSecurityEnabled();
+		boolean unfiltered = intermediate || method.isIntermediateResult();
+		boolean filtered = securityEnabled && !unfiltered;
 		ScriptCall call = arguments -> {
 			EvalContext context = script.context();
 			Object result = DiscoverRight.computeForUser(securityEnabled,
 				() -> function.evalWith(context, Args.some(arguments)));
-			return securityEnabled ? SearchExpression.filterSecurity(result, context.getSecurityReport()) : result;
+			return filtered ? SearchExpression.filterSecurity(result, context.getSecurityReport()) : result;
 		};
 		MethodImplementation implementation = new MethodImplementation(method, function.toString(), call, null,
-			resultConverter(implementedType, method, script), null);
+			resultConverter(implementedType, method, script, unfiltered), null);
 		return new Handler(null, type.getImplementedInterface(),
 			Collections.singletonMap(method.getSignature(), implementation)).newProxy();
 	}

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.channel;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey3;
@@ -50,6 +51,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     them apart. Name one of them differently with the attribute "{1}".
 	 */
 	public static ResKey2 ERROR_SUPPLIED_NAMES_CLASH__NAME_ATTRIBUTE;
+
+	/**
+	 * @en Declare the missing values as inputs of the element.
+	 */
+	public static ResKey HINT_DECLARE_INPUT;
 
 	static {
 		initConstants(I18NConstants.class);

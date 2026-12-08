@@ -312,8 +312,10 @@ public class FlowDiagramElement implements UIElement {
 		_handlers = handlerNames.stream().map(handlerMap::get).toArray();
 
 		InputScript.checkInputNames(config.getInputs(), handlerNames);
-		_createChart = ImplicitVariables.compile(config.getCreateChart(), variables(config));
-		_emptyAreaSelection = ImplicitVariables.compileOptional(config.getEmptyAreaSelection(), variables(config));
+		_createChart = ImplicitVariables.compile(config.getCreateChart(), variables(config),
+			com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT);
+		_emptyAreaSelection = ImplicitVariables.compileOptional(config.getEmptyAreaSelection(), variables(config),
+			com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT);
 		_drops = config.getDrops().stream()
 			.map(drop -> DeclaredDrop.compile(context, drop, drop.getTarget().signature()))
 			.toList();

@@ -85,7 +85,8 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 		List<ViewAction> actions = ViewActions.instantiate(context, config.getActions(), scope);
 		Expr refuseIf = config.getRefuseIf();
 		return new DeclaredDrop(config, signature, actions,
-			ImplicitVariables.compileOptional(refuseIf, DropArguments.names(config, signature)));
+			ImplicitVariables.compileOptional(refuseIf, DropArguments.names(config, signature),
+				com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT));
 	}
 
 	/**

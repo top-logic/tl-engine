@@ -24,9 +24,9 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey5 ERROR_TOO_MANY_SCRIPT_PARAMETERS__TYPE_PROPERTY_METHOD_EXPECTED_SCRIPT;
 
 	/**
-	 * @en The script declares the parameter "{0}". It sees its values as the variables {1} and is
-	 *     evaluated without arguments, so the declaration makes its result a function: remove the
-	 *     parameter declaration and use the variables as they are.
+	 * @en The script declares the parameter "{0}". It is evaluated without arguments, so the
+	 *     declaration makes its result a function: remove the parameter declaration. These
+	 *     variables are available: {1}.
 	 */
 	public static ResKey2 ERROR_SCRIPT_PARAMETER__PARAMETER_VARIABLES;
 
@@ -37,16 +37,21 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SCRIPT_PARAMETER_WITHOUT_VARIABLES__PARAMETER;
 
 	/**
-	 * @en The script uses the undefined variables {0}. It sees the variables {1}: declare the
-	 *     missing values as inputs, or use one of the variables the script sees.
+	 * @en The script uses the variables {0}, which are not defined here. These variables are
+	 *     available: {1}.
 	 */
 	public static ResKey2 ERROR_UNDEFINED_VARIABLES__UNDEFINED_VARIABLES;
 
 	/**
-	 * @en The script uses the undefined variables {0}, but it sees no variables: declare the
-	 *     missing values as inputs.
+	 * @en The script uses the variables {0}, which are not defined here. No variables are
+	 *     available.
 	 */
 	public static ResKey1 ERROR_UNDEFINED_VARIABLES_WITHOUT_VARIABLES__UNDEFINED;
+
+	/**
+	 * @en {0} {1}
+	 */
+	public static ResKey2 ERROR_WITH_HINT__PROBLEM_HINT;
 
 	/**
 	 * @en Script "{0}" of "{1}": {2}

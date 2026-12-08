@@ -460,7 +460,8 @@ public class StartJobAction extends ArgumentsViewAction {
 				context.error("A <" + Config.TAG_NAME + "> states its work either as '" + Config.FUNCTION
 					+ "' or as '" + Config.BODY + "', not both.");
 			}
-			return new ScriptJobBody(ImplicitVariables.compile(function, ScriptJobBody.variables(scope)));
+			return new ScriptJobBody(ImplicitVariables.compile(function, ScriptJobBody.variables(scope),
+				com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT));
 		}
 		if (body == null) {
 			context.error("A <" + Config.TAG_NAME + "> requires either '" + Config.FUNCTION + "' or '"

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), a function evaluated in an environment whose script sees its values as variables it does not declare (@ScriptEnvironment, EnvironmentBinding, ImplicitVariables, the functions InputFunction and ItemFunction over the InputValues of the view layer), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), and the scripts of the model annotations (ConstraintCheck, ModeSelector, CssClassProvider, InstanceResolver, Accessor, SecurityObjectProvider, ExecutabilityRule with their converters ToConstraintMessage, ToFormVisibility, ToCssClass, ToGlobalId, ToExecutableState and the traced dependencies), a script as entry of a list property with a format of its own, how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation), and a static Java method as implementation of a functional property (the method reference `my.module.MyFunctions#myMethod`, MethodReference, its matching rules and errors).
+description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), a function evaluated in an environment whose script sees its values as variables it does not declare (@ScriptEnvironment, EnvironmentBinding, ImplicitVariables, the functions InputFunction and ItemFunction over the InputValues of the view layer), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), how to keep the result of a script computing a step of a larger operation unfiltered while its access checks stay active (@ScriptIntermediateResult), which scripts stay plain Expr properties (the handlers of the XML import), and the scripts of the model annotations (ConstraintCheck, ModeSelector, CssClassProvider, InstanceResolver, Accessor, SecurityObjectProvider, ExecutabilityRule with their converters ToConstraintMessage, ToFormVisibility, ToCssClass, ToGlobalId, ToExecutableState and the traced dependencies), a script as entry of a list property with a format of its own, how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation), and a static Java method as implementation of a functional property (the method reference `my.module.MyFunctions#myMethod`, MethodReference, its matching rules and errors).
 order: 30
 ---
 
@@ -12,6 +12,13 @@ A configuration property whose value implements a Java interface `F` - declared 
 of the implemented method, one lambda parameter per argument (see
 [passing arguments](doc:tl-script-arguments)). The same holds for a property of type
 `ScriptFunction0` to `ScriptFunction4`.
+
+A property of type `Expr` is a script only, compiled and evaluated by the code owning the
+configuration. The scripts of the XML import handlers (`com.top_logic.xio`: `<assign value>`,
+`<resolve-existing>`, `<in-scope>`, `<custom-linking>`, the `predicate` of `<if>` and `<case>`, the
+`condition` of `<update>`) are of this kind: they are evaluated by the model binding of each import
+run - against the model of that run, and with or without access checks as the caller of the run
+decides - and therefore are no function properties.
 
 ## Syntax
 
@@ -368,6 +375,31 @@ public interface MySecurityObjectProvider {
 A function a script returns as the [result of a method](#function-results) runs in the access
 context of that script. If the single method of the returned interface is annotated
 `@ScriptWithoutSecurity`, the script producing the function runs without access checks, too.
+
+### Intermediate results
+
+A method that computes a step of a larger operation - a value the caller navigates through, sends
+to another system or passes on to the script that called it - is annotated
+`@ScriptIntermediateResult` (`com.top_logic.basic.config.script`). A script implementing it is
+evaluated on behalf of the current user like every other script: it reaches only objects the user
+may discover, and reading an attribute the user must not read is denied. Only its result is not
+filtered, so an object the caller computes with is not dropped because the user may not discover
+it. Securing the value the operation finally delivers is the job of the caller, e.g. of the script
+during whose evaluation the method is called.
+
+```java
+public interface Computation {
+	@ScriptIntermediateResult
+	Object compute(Object... arguments);
+}
+```
+
+The annotation holds for the declarations overriding the method, and for a function the script
+returns as the [result of the method](#function-results). The option `without-security` and
+`@ScriptWithoutSecurity` take precedence: such a script is neither checked nor filtered. The
+functions of an OpenAPI client method (`ComputedValue.Config.Computation`, `CallFunction`,
+`ResponseHandlerByExpression.Config.PostProcessing`) are of this kind: the external API is called
+during the evaluation of the script calling the client function.
 
 A configuration editor offers the option as a checkbox of the *TL-Script* implementation. A method
 of the implemented interface cannot be named like the option: an interface with a method

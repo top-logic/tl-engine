@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.script.EnvironmentBinding;
 import com.top_logic.model.search.script.ScriptEnvironment;
 
@@ -57,6 +58,11 @@ public class InputEnvironment implements EnvironmentBinding {
 		List<String> result = InputScript.suppliedNames(holder, property, declaredNames);
 		InputScript.checkNames(holder, property);
 		return result;
+	}
+
+	@Override
+	public ResKey undefinedVariableHint() {
+		return I18NConstants.HINT_DECLARE_INPUT;
 	}
 
 	@Override

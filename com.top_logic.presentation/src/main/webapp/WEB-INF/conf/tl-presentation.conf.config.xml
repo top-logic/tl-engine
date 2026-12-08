@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application>
+	<services>
+		<!--
+			A presentation a document script made (kind "script", e.g. of pptDeck()) is shown as the
+			pictures of its slides.
+		-->
+		<config service-class="com.top_logic.model.search.document.DocumentKinds">
+			<instance>
+				<file-views>
+					<file-view class="com.top_logic.presentation.document.PptxFileView"
+						format="pptx"
+					/>
+				</file-views>
+			</instance>
+		</config>
+	</services>
+</application>

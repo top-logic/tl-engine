@@ -34,6 +34,7 @@ import com.top_logic.basic.config.ConfigBuilder;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -138,8 +139,13 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		@EntryTag(FUN)
 		List<PolymorphicConfiguration<? extends Fun>> getFuns();
 
+		String INSTANCE = "instance";
+
+		@Name(INSTANCE)
 		@InstanceFormat
 		Fun getInstance();
+
+		void setInstance(Fun value);
 
 		@InstanceFormat
 		@EntryTag(FUN)
@@ -302,6 +308,16 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		@Override
 		public Object call(Object arg) {
 			return getConfig().getResult();
+		}
+	}
+
+	/**
+	 * Implementation of {@link Fun} that is not created from a configuration.
+	 */
+	public static class PlainFun implements Fun {
+		@Override
+		public Object call(Object arg) {
+			return "plain";
 		}
 	}
 
@@ -782,14 +798,14 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 	public void testAcceptsScriptInCollectionsAndInstances() {
 		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "funs")));
-		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "instance")));
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, A.INSTANCE)));
 		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "instances")));
 		assertFalse("Instance type is a class.",
 			ScriptImplementations.acceptsScript(getProperty(A.class, "java-instance")));
 
 		assertNull("No text form for list entries.", getProperty(A.class, "funs").getValueProvider());
 		assertNotNull("Instance of a functional interface has a text form.",
-			getProperty(A.class, "instance").getValueProvider());
+			getProperty(A.class, A.INSTANCE).getValueProvider());
 	}
 
 	/**
@@ -885,6 +901,53 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 			.setSource(CharacterContents.newContent(json))
 			.read();
 		assertEquals("x -> 42", jsonCopy.getInstance().call(null));
+	}
+
+	/**
+	 * The text of an instance that has no script configuration is the name of its class, and only
+	 * a script is written in text form.
+	 */
+	public void testInstanceWithoutScript() throws Exception {
+		PropertyDescriptor property = getProperty(A.class, A.INSTANCE);
+		@SuppressWarnings("unchecked")
+		ConfigurationValueProvider<Object> format = property.getValueProvider();
+		assertNotNull("Functional interface has a text form.", format);
+
+		A a = TypedConfiguration.newConfigItem(A.class);
+		Fun plain = new PlainFun();
+		a.setInstance(plain);
+		assertSame(plain, a.getInstance());
+		assertFalse("An instance without configuration is no script.", format.isLegalValue(plain));
+		assertEquals(PlainFun.class.getName(), format.getSpecification(plain));
+
+		Fun java = ((A) read("<A instance='" + JAVA_FUN + "'/>")).getInstance();
+		assertFalse("A configured Java implementation is no script.", format.isLegalValue(java));
+		assertEquals(JAVA_FUN, format.getSpecification(java));
+
+		Fun script = ((A) read("<A instance='x -> 42'/>")).getInstance();
+		assertTrue(format.isLegalValue(script));
+		assertEquals("x -> 42", format.getSpecification(script));
+
+		assertEquals("", format.getSpecification(null));
+	}
+
+	/**
+	 * The text of the configuration of a Java implementation is the name of its implementation
+	 * class.
+	 */
+	public void testJavaConfigurationSpecification() throws Exception {
+		PropertyDescriptor property = getProperty(A.class, A.FUN);
+		@SuppressWarnings("unchecked")
+		ConfigurationValueProvider<Object> format = property.getValueProvider();
+
+		PolymorphicConfiguration<?> java = ((A) read("<A fun='" + JAVA_FUN + "'/>")).getFun();
+		assertFalse(format.isLegalValue(java));
+		assertEquals(JAVA_FUN, format.getSpecification(java));
+		assertJava((PolymorphicConfiguration<?>) format.getValue(A.FUN, format.getSpecification(java)));
+
+		PolymorphicConfiguration<?> script = ((A) read("<A fun='x -> 42'/>")).getFun();
+		assertTrue(format.isLegalValue(script));
+		assertEquals("x -> 42", format.getSpecification(script));
 	}
 
 	public void testInstanceList() throws Exception {

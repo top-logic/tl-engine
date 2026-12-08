@@ -5,7 +5,6 @@
  */
 package test.com.top_logic.model.search.react;
 
-import com.top_logic.model.search.script.WithScriptSecurity;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -54,6 +53,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.form.ScriptFunction1Impl;
 import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.react.TLScriptEditorReactControl;
 import com.top_logic.util.Resources;
@@ -204,8 +204,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		PolymorphicItemControl function = polymorphic(editor, function(config));
 		function.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptFunction1Impl.class));
 		assertTrue(config.getFunction() instanceof ScriptFunction1Impl.Config<?, ?>);
-		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, WithExpression.EXPRESSION),
-			Set.copyOf(propertyNames(index, config.getFunction())));
+		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, WithExpression.EXPRESSION), Set.copyOf(propertyNames(index, config.getFunction())));
 		assertEquals(1, scriptEditors(function.getNestedEditor()).size());
 	}
 

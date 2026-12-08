@@ -18,7 +18,7 @@ import com.top_logic.layout.table.model.TableConfig;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationProvider;
 import com.top_logic.layout.table.renderer.DefaultRowClassProvider;
-import com.top_logic.layout.tree.model.TLTreeNode;
+import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -128,12 +128,9 @@ public class RowClassProviderByExpression
 		super.buildRowClass(buffer, view, rowOptions, displayedRow, row);
 
 		// See also CellClassProviderByExpression
-		Object rowObj = view.getViewModel().getRowObject(row);
-		if (rowObj instanceof TLTreeNode<?> node) {
-			// This establishes consistency with tree grids, where the row object is just the
-			// business object of the node.
-			rowObj = node.getBusinessObject();
-		}
+		// This establishes consistency with tree grids, where the row object is just the business
+		// object of the node.
+		Object rowObj = TLTreeModelUtil.getInnerBusinessObject(view.getViewModel().getRowObject(row));
 		if (rowObj instanceof FormMember form) {
 			rowObj = form.get(FormMember.BUSINESS_MODEL_PROPERTY);
 		}

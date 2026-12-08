@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Writes the annotations that configure a TL-Script directly as implementation (Ticket #30084) to
+	the model elements declaring them. Without this migration they reach an existing database only
+	through the automatic model upgrade, which an application may prevent.
+	
+	An annotation replaces an existing one of the same kind; a model element that does not exist is
+	skipped.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30084_direct_script_annotations"
+		module="tl-security-selfservice"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30335_delete_encryption_format"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_invitation_states_and_registration"
+			module="tl-security-selfservice"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.security.selfservice:Invitation#email">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check><![CDATA[self -> attribute -> $self.get(`tl.security.selfservice:Invitation#accepted`) == null && invitationExistingAccount($self.get($attribute)) != null ?
+  #("Es gibt bereits einen Zugang für die E-Mail-Adresse {0}."@de, "There is already an account for the email address {0}."@en).fill($self.get($attribute)) :
+  null]]></check>
+					</constraint>
+					<constraint>
+						<check><![CDATA[object -> attribute -> invitationEmailRefusal($object.get($attribute))]]></check>
+					</constraint>
+					<constraint>
+						<check><![CDATA[self -> attribute -> {
+  lowerCaseMail = $self.get($attribute).toLowerCase();
+  existingInvitation = all(`tl.security.selfservice:Invitation`)
+    .filter(invitation -> $invitation != $self)
+    .filter(invitation -> $invitation.get(`tl.security.selfservice:Invitation#state`) == `tl.security.selfservice:InvitationState#OPEN`)
+    .filter(invitation -> $invitation.get(`tl.security.selfservice:Invitation#email`).toLowerCase() == $lowerCaseMail)
+    .firstElement();
+  $existingInvitation != null ? 
+  #("Es gibt bereits eine Einladung für die E-Mail-Adresse {0}."@de, "There is already an invitation for the email address {0}."@en).fill($existingInvitation.get(`tl.security.selfservice:Invitation#email`)) :
+  null;
+}]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+</migration>

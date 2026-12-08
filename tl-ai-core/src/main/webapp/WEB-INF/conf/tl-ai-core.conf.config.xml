@@ -1549,7 +1549,7 @@ Available tools:
 					</tools>
 					</skill>
 					<skill name="tl-design-html-page"
-						description="Design and persist one self-contained HTML page for the user's request, then reply with a markdown link to the served URL. Use whenever the user asks for a report, dashboard, slideshow, infographic, essay, or any other visual artefact."
+						description="Design and persist one self-contained HTML page for the user's request, then reply with a markdown link to the served URL. Use whenever the user asks for a report, dashboard, slideshow, infographic, essay, or any other visual artefact as a page to open under a link. Not for a file the user wants to download or keep beside the chat (an HTML, Markdown, PDF or PowerPoint file): a document tool, where one is offered, creates that."
 					>
 						<content><![CDATA[# design-html-page — design a page worth reading
 
@@ -1666,6 +1666,158 @@ You are capable of work the user did not expect to be possible. The skill set is
 						<tool name="layout-templates.listLayoutTemplates"/>
 						<tool name="config-schema.getConfigSchema"/>
 					</tools>
+					</skill>
+					<skill name="tl-design-script-document"
+						description="Load before you call createDocument with kind script: a PowerPoint presentation, an Excel workbook or a PDF laid out by you, built by a TL-Script. The reference of pptDeck (arguments, slides, layout roles, every element as builder function and as dictionary, notes, tables, charts, sizes), short notes on excelFile and pdfFile, reading application data with the user's rights, and two TL-Script mistakes to avoid. A text whose only wish is a PDF is a markdown or html document, not a script."
+					>
+						<content><![CDATA[<contract>
+- The `content` of `createDocument` with kind `script` is ONE TL-Script expression whose result is a file: `pptDeck(...)`, `excelFile(...)` or `pdfFile(...)`.
+- It runs once, when it is written: read-only, with the rights of the user. An expression that creates, sets or deletes anything is refused. Its file is stored with the document; showing and downloading the document never run the script again.
+- An error stores nothing. The answer is the error message with the place the function names, e.g. `slides[2].content[0].rows[1]` (counted from 0). Fix the expression and call again.
+- To change the document, edit its source with `text-edit.editText`: each edit runs the script again, and an edit whose script fails changes nothing.
+- Make all changes of one request with as few `editText` calls as possible: one call whose `oldText` spans all places to change, e.g. the whole `slides: [...]` list. Every call runs the script, stores a new version and may ask the user for approval.
+- Write the texts of the file in the language of the user's request.
+- A text the user wants as PDF is kind `markdown` or `html`: its PDF is an export. Use a script for a presentation, a workbook or a file built from application data.
+</contract>
+
+<deck>
+`pptDeck(slides: [...], name: "Quarterly review", footer: "Confidential")` makes a `.pptx` file.
+- ALWAYS name the arguments. The first positional argument is `template`, not the slides.
+- Without a template, the deck is a blank 16:9 presentation, 960 x 540 points, with the standard layouts.
+- `name` is the file name (`.pptx` is added); `footer` is a text on every slide.
+</deck>
+
+<slides>
+Each slide is a builder call or a dictionary. Layout roles: `title`, `content`, `agenda`, `section`, `closing`.
+- `pptTitle(title, subtitle, notes)` - the first slide.
+- `pptAgenda(entries, title, notes)` - `entries` is a list of texts.
+- `pptSection(title, subtitle, notes)` - the start of a part.
+- `pptContent(title, subtitle, content, notes)` - a slide with title and content; `content` is one element or a list.
+- `pptClosing(title, subtitle, notes)` - the last slide.
+- `pptSlide(layout:, title:, subtitle:, content: [...], notes:, hidden:)` - the general form; `content` must be a list here.
+As dictionary: `{"layout": "content", "title": "Results", "content": [...], "notes": "..."}`. Keys: `layout`, `title`, `subtitle`, `content`, `notes`, `entries` (agenda), `placeholders`, `hidden`. An unknown key is refused.
+Speaker notes: `notes` is a text, or a list of lines.
+</slides>
+
+<elements>
+Every element is a builder call or a dictionary with `type` and the same keys as the named arguments, e.g. `pptCard(heading: "Goal", body: "Faster", role: "topicB")` is `{"type": "card", "heading": "Goal", "body": "Faster", "role": "topicB"}`.
+- `bullets` - `pptBullets(items, role, split)`: items are texts or `pptParagraph(...)`; `split: true` (default) continues on a further slide.
+- `table` - `pptTable(rows, headerRows, columnWeights, columnWidths, rowHeight)`: `rows` is a list of rows, EVERY row with the same number of cells; a cell is a text, a number or `pptCell(text, fill:, bold:, align:, ...)`. A table too long for the slide continues on further slides with its header rows.
+- `card` - `pptCard(heading, body, role, style)`: a framed box.
+- `stat` - `pptStat(value, label, caption, role)`: a large figure.
+- `banner` - `pptBanner(text, role)`; `badge` - `pptBadge(label, role)`.
+- `timeline` - `pptTimeline(milestones, role)`: each milestone `{"date": ..., "title": ..., "subtitle": ..., "role": ...}` or a list of these in this order.
+- `flow` - `pptFlow(steps, role)`: steps left to right with arrows; each a text or an element.
+- `proCon` - `pptProCon(pros, cons, prosTitle, consTitle)`.
+- `legend` - `pptLegend(items)`: each item `[label, role]`.
+- `arrow` - `pptArrow(direction, role)`: `right` (default), `left`, `up`, `down`.
+- `barChart` / `columnChart` - `pptBarChart(categories, series, stacked, labels, legend, max, gap, format, title)`, `pptColumnChart(...)` the same: `series` is a list of `pptSeries(name, values, role)`, of `{"name": ..., "values": [...], "role": ...}` or of `[name, values, role]`, with one value per category. `legend` is `bottom`, `top`, `left`, `right` or `none`, never `true` or `false`.
+- `textBox` - `pptTextBox(text, size:, bold:, color:, align:, ...)`; `shape` - `pptShape(geometry, text:, fill:, ...)`.
+- `row` / `column` - `pptRow(children, gap, weights, align)`, `pptColumn(children, gap, weights, align, split)`: place elements side by side or one below the other.
+- `image` - `pptImage(data, fit:)`: `data` is a binary value, e.g. a picture attribute of an object. No URLs.
+- `pptHtml(html)` turns an HTML text (e.g. an HTML attribute) into a column of text, tables and images.
+Every element also takes `x`, `y`, `width`, `height` (points; `height: "auto"` for the height of its text) and `weight` (its share of a row or column). An element without position is placed below the previous one in the content area under the title.
+Color roles: `accent`, `topicA` to `topicF`, `risk`, `warning`, `done`, `muted`, `text`, `inverse`.
+</elements>
+
+<design>
+- One message per slide; the title says it.
+- At most six bullets, at most eight table rows on a slide. Split more into further slides.
+- A row of two to four `card` or `stat` elements for figures side by side; `stat` for one number that matters; `barChart`/`columnChart` for a comparison; `timeline` for dates; `flow` for steps; `proCon` for a decision.
+- Speaker notes carry what the presenter says; the slide keeps the key words.
+- Use the space of the slide. An element without `height` takes its share of the space under the title; `height: "auto"` keeps it as high as its text, and a slide of such elements only stays empty below them. Let the main element take the rest, e.g. a `pptRow` of cards without `height`. A text keeps its size in a larger box: give a card enough words, or use fewer elements.
+- Give each chart series its own color: leave out `role` (the series get `topicA`, `topicB`, ... in order) or give each a different topic. `accent` and `topicA` are the same color.
+</design>
+
+<tl_script>
+- Joining lists: `concat` flattens ONE level. To put a header row in front of data rows, wrap the header row in a list: `concat([["Name", "Count"]], $rows)`. `concat(["Name", "Count"], $rows)` makes the header cells separate rows, and the table is refused for rows of different length.
+- A value of a dictionary: `$dict["key"]`. `$x.get(...)` reads an attribute of an object, not a dictionary entry.
+- Local names in a block: `{ rows = ...; pptDeck(slides: [...]) }`, read with `$rows`.
+</tl_script>
+
+<data>
+- Take every qualified name (`module:Type`, `module:Type#attribute`) from `model-browser.outlineModel` or `model-search.searchModel`. Never guess one.
+- The script reads with the rights of the user, but the file is not filtered afterwards: everything the script writes into the file is in it. Keep to what the user may read: `all(`module:Type`).filter(x -> $x.canRead())`.
+- Try the data part first with `model-query.query`: it is cheap and shows the values before they go into a file.
+</data>
+
+<excel>
+`excelFile(name: "report", content: [excelSheet(name: "Data", content: $rows)])` makes a `.xlsx` file; each row is a list of cells. Cells with style, formulas and several sheets: `script-doc.getTLScriptFunctionDocumentation` for `excelFile`, `excelSheet`, `excelCell`, `excelStyle`.
+- A number is a number cell: put the number itself, not a formatted text, and show it with `excelStyle(numberFormat: "#,##0.00")`.
+- A date given as is becomes text. For a date cell, write the formula `DATE(year,month,day)` with a date format: `excelCell(excelFormula("DATE(" + dateFormat("yyyy,M,d").format($date) + ")"), style: excelStyle(numberFormat: "dd.mm.yyyy"))`.
+</excel>
+
+<pdf>
+`pdfFile(html: """<html>...</html>""", name: "invoice", pageSize: "A4", landscape: false)` makes a `.pdf` file from well-formed XHTML (every tag closed, `<br/>`). Only for a page you lay out yourself, e.g. with data in tables; a text for reading is a markdown or html document. Details: `script-doc.getTLScriptFunctionDocumentation` for `pdfFile`.
+</pdf>
+
+<examples>
+A deck with builder functions:
+```tlscript
+pptDeck(
+  name: "Quarterly review",
+  footer: "Internal",
+  slides: [
+    pptTitle("Quarterly review", "Q3", notes: "Welcome everybody."),
+    pptAgenda(["Results", "Next steps"]),
+    pptContent("Sales grew in every region", content: [
+      pptRow([pptStat("+12 %", "Sales", role: "done"), pptStat("3", "New markets", role: "topicA")]),
+      pptBullets(["North leads with +18 %", "South recovered in September"])
+    ], notes: ["Point to the North first.", "Then explain the South."]),
+    pptContent("Sales by region", content: pptTable([["Region", "Q2", "Q3"], ["North", 110, 130], ["South", 95, 101]], headerRows: 1)),
+    pptContent("Share of topics", content: pptBarChart(["North", "South"], [pptSeries("Q2", [110, 95]), pptSeries("Q3", [130, 101])])),
+    pptClosing("Thank you", "Questions?")
+  ])
+```
+
+The same kind of deck as dictionaries:
+```tlscript
+pptDeck(
+  name: "Plan",
+  slides: [
+    {"layout": "title", "title": "Plan 2027"},
+    {"layout": "content", "title": "Milestones", "content": [
+      {"type": "timeline", "milestones": [["March", "Start"], ["June", "Pilot"], ["October", "Rollout"]]},
+      {"type": "bullets", "items": ["The pilot decides the rollout."]}
+    ], "notes": "Dates are planned, not fixed."},
+    {"layout": "content", "title": "Pilot or not", "content": {"type": "proCon", "pros": ["Early feedback"], "cons": ["Two teams busy"]}}
+  ])
+```
+
+A table built from application data, with a header row in front:
+```tlscript
+{
+  people = all(`tl.accounts:Person`).filter(p -> $p.canRead()).sort((p -> $p.get(`tl.accounts:Person#name`)).comparator()).subList(0, 8);
+  rows = $people.map(p -> [$p.get(`tl.accounts:Person#name`), $p.toString()]);
+  counts = {"people": $people.size()};
+  pptDeck(name: "Accounts", slides: [
+    pptContent("Accounts", content: pptTable(concat([["Login", "Name"]], $rows), headerRows: 1),
+      notes: "Showing " + $counts["people"] + " accounts.")
+  ])
+}
+```
+
+A workbook:
+```tlscript
+excelFile(name: "sales", content: [excelSheet(name: "Q3", content: [
+  ["Region", "Sales", "Since"],
+  ["North", excelCell(130.5, style: excelStyle(numberFormat: "#,##0.00")), excelCell(excelFormula("DATE(2026,3,1)"), style: excelStyle(numberFormat: "dd.mm.yyyy"))],
+  ["South", 101, excelCell(excelFormula("DATE(2026,6,15)"), style: excelStyle(numberFormat: "dd.mm.yyyy"))]
+])])
+```
+
+A laid-out PDF:
+```tlscript
+pdfFile(html: """<html><body><h1>Invoice</h1><table><tr><th>Item</th><th>Price</th></tr><tr><td>Support</td><td>100</td></tr></table></body></html>""", name: "invoice", pageSize: "A4")
+```
+</examples>
+]]></content>
+						<tools>
+							<tool name="model-query.query"/>
+							<tool name="model-browser.outlineModel"/>
+							<tool name="model-search.searchModel"/>
+							<tool name="script-doc.getTLScriptFunctionDocumentation"/>
+						</tools>
 					</skill>
 					<skill name="tl-web-access"
 						description="Access the public web: search for information, or fetch the page of a URL (articles, documentation, PDFs)."
@@ -2166,6 +2318,11 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 							<tool name="object-edit.updateObject"/>
 							<tool name="object-edit.createObject"/>
 							<tool name="object-edit.deleteObject"/>
+							<!--
+								A document for the user, shown beside the conversation. Offered only
+								to a run whose page has a place to show it (PresentationPlace).
+							-->
+							<tool name="documents.createDocument"/>
 						</tools>
 						<skills>
 							<skill name="tl-annotation-editing"/>
@@ -2176,6 +2333,7 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 							<skill name="tl-task-management"/>
 							<skill name="tl-model-exploration"/>
 							<skill name="tl-design-html-page"/>
+							<skill name="tl-design-script-document"/>
 							<skill name="tl-agentic-authoring"/>
 							<skill name="tl-web-access"/>
 							<skill name="tl-spawn-subagents"/>
@@ -3089,6 +3247,11 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 					<factory name="text-edit">
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
 							tool-class="com.top_logic.ai.core.tools.text.TextEditTool"
+						/>
+					</factory>
+					<factory name="documents">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.core.tools.document.DocumentTools"
 						/>
 					</factory>
 					<factory name="model-annotation-browser">

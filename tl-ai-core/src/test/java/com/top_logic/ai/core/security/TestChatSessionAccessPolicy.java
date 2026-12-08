@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -18,12 +19,16 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -34,6 +39,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
@@ -104,6 +110,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	private static UserMemory foreignMemory;
 
+	private static GeneratedDocument ownedDocument;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -138,6 +146,15 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 		ownedMemory = store.createMemory(owner, MemoryKind.FACT, "owned memory", null);
 		foreignMemory = store.createMemory(stranger, MemoryKind.FACT, "foreign memory", null);
+		// The store writes on its own thread: this thread sees the session only after catching up.
+		HistoryUtils.updateSessionRevision();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			BinaryData file = BinaryDataFactory.createBinaryData("Hello".getBytes(StandardCharsets.UTF_8),
+				"text/plain", "notes.txt");
+			ownedDocument = GeneratedDocument.create(ownedSession, "Notes", "script",
+				new DocumentType.Write("binary(name: \"notes.txt\", data: \"Hello\")", file));
+			tx.commit();
+		}
 		HistoryUtils.updateSessionRevision();
 		ownedTask = store.tasksOf(ownedSession).get(0);
 	}
@@ -213,6 +230,35 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertTrue(rights(owner).canWrite(ownedMemory));
 		assertFalse(rights(stranger).canRead(ownedMemory));
 		assertFalse(rights(stranger).canWrite(ownedMemory));
+	}
+
+	/**
+	 * A document an agent wrote is the conversation owner's alone: the owner reads it and edits its
+	 * source, nobody else reads it or the file stored with it, and the delete function refuses
+	 * anybody else.
+	 */
+	public void testDocumentIsItsOwnersOnly() {
+		assertEquals(owner, ownedDocument.getOwner());
+		assertTrue(rights(owner).canRead(ownedDocument));
+		assertTrue(rights(owner).canWrite(ownedDocument));
+		assertFalse(rights(stranger).canRead(ownedDocument));
+		assertFalse(rights(stranger).canWrite(ownedDocument));
+		assertTrue(rights(administrator).canRead(ownedDocument));
+
+		TLStructuredTypePart file = ownedDocument.tType().getPart(GeneratedDocument.FILE_ATTR);
+		assertNotNull("The file is stored with the document.", ownedDocument.getFile());
+		assertTrue(rights(owner).canRead(ownedDocument, file));
+		assertTrue(rights(owner).canWrite(ownedDocument, file));
+		assertFalse(rights(stranger).canRead(ownedDocument, file));
+		assertFalse(rights(stranger).canWrite(ownedDocument, file));
+
+		try {
+			evalAs(stranger, "d -> aiDocumentDelete($d)", ownedDocument);
+			fail("A stranger must not delete the document.");
+		} catch (RuntimeException ex) {
+			// Expected: the refusal, possibly wrapped by the script evaluation.
+		}
+		assertTrue(ownedDocument.tValid());
 	}
 
 	private static ModelSecurity rights(Person account) {

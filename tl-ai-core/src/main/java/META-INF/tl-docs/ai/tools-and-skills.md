@@ -1,5 +1,5 @@
 ---
-description: Read before writing or changing a tool or a skill of the AI modules - the tool contract of tl-ai-tool-api (Tool, ToolMode, Tool.mode/refusal/unavailableReason, @ToolMethod, ToolExecutionContext.resolveObject, RunInfo, UntrustedEnvelope, ToolRegistryService), the dispatcher (AnnotatedTools, ToolCatalog, DynamicToolCatalog), the data tools (ObjectEditTool, query, present, changeData, TidResolver, QueryLanguage), skills and tool overlays (loadSkill), and the skills tl-init and tl-deep-research.
+description: Read before writing or changing a tool or a skill of the AI modules - the tool contract of tl-ai-tool-api (Tool, ToolMode, Tool.mode/refusal/unavailableReason, @ToolMethod, ToolExecutionContext.resolveObject, RunInfo, UntrustedEnvelope, ToolRegistryService), the dispatcher (AnnotatedTools, ToolCatalog, DynamicToolCatalog), the data tools (ObjectEditTool, query, present, changeData, TidResolver, QueryLanguage), the document tool createDocument (DocumentTools, PresentationPlace), skills and tool overlays (loadSkill), and the skills tl-init and tl-deep-research.
 order: 61
 ---
 
@@ -35,6 +35,16 @@ A tool has three names: the bare `Tool.name()` the model calls, the configured `
 - **`InstanceBrowserTool`** - `getInstance` / `listInstances` read objects by id and list the instances of a type through `ReadFilter`. For a type with an `<agent-representation>` they show the description the application wrote for its agents instead of the attributes; [agent representation](doc:ai/agent-representation) describes the annotation and every tool that uses it.
 - **`QueryLanguage`** is the verified cheat sheet of TL-Script: a query that fails (it does not compile, or fails while it runs) is answered with its reading part, and a skill gets the whole sheet in place of `<<QUERY_LANGUAGE_CHEAT_SHEET>>`.
 - **`TidResolver`** turns a model-supplied `TypeName:id` into a `TLObject`, and is the only place that does - every call is a read check. An identifier that does not resolve is classified by `TidDiagnostics` rather than answered with one generic sentence: a uuid, a printed object, an unknown or abstract type, an id of the wrong shape, or a code this application speaks (a pattern and a sentence in `<object-ids>` on `AgentApplicationService`, which is tried first). This runs on the error path only. All of these messages are model-facing English literals, not resources, see [development rules](doc:ai/development#text-for-the-model-and-text-for-people).
+
+### Documents
+
+`DocumentTools` (`com.top_logic.ai.core.tools.document`) has one tool, `documents.createDocument(name, kind, content)`, a core tool of the entry-point agent. It stores a [document of the chat](doc:ai/chat-ui#documents-of-a-chat) - a `tl.ai.execution:GeneratedDocument` with the text as its source - and shows it beside the conversation through `PresentationPlace`. The answer names the object id and the source attribute.
+
+- `kind` is a name of the `DocumentKinds` service (`markdown`, `html`, `script`), checked before anything is stored.
+- A PDF of a text is no reason for a script: it is an export the user takes from the shown document (`documentExport`, see [documents](doc:view-layer/display#documents-document-view)). The kind `script` is for a PowerPoint deck, an Excel workbook or another file made from application data. The tool runs the script read-only before it stores anything; on an error it answers the message only and creates nothing. The answer names the file, its format and size, and what the `FileView` of the format says about its content (`FileView.describe`): for a `pptx` the number and titles of the slides. The skill `tl-design-script-document` is the reference for such scripts (deck, slides, elements, Excel, PDF); `TestScriptDocumentReference` evaluates its examples.
+- A change is no second call: the model reads and edits the source with `text-edit.readText` / `editText` on the id the tool answered with. For a `script` document, `editText` writes through `DocumentType#writeSource`, so the file is made again with the source or nothing changes. `createObject` and `updateObject` store the source of every document type through the same rule (`DocumentType#prepare`, then `store` with the other values); a value for the file is refused like every file value.
+- `READ`, group `workspace`: it changes no business data, and the document belongs to the chat. It is not offered where `PresentationPlace` has no place for the run (`unavailable`), i.e. without a chat page that displays a `present` channel.
+- `publishPage` stays the tool for a page published under a URL of its own; the description draws that line.
 
 ## Skills and tool overlays
 

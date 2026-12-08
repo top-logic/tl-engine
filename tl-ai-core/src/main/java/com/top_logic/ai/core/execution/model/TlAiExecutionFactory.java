@@ -299,6 +299,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#DOCUMENTS_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getDocumentsAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.DOCUMENTS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#KIND_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLReference getKindAgentSessionAttr() {
@@ -688,6 +695,48 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getTaskIdAgentTaskAttr() {
 		return (com.top_logic.model.TLProperty) getAgentTaskType().getPart(AgentTask.TASK_ID_ATTR);
+	}
+
+	/**
+	 * Lookup {@link GeneratedDocument} type.
+	 */
+	public static com.top_logic.model.TLClass getGeneratedDocumentType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(GeneratedDocument.GENERATED_DOCUMENT_TYPE);
+	}
+
+	/**
+	 * Lookup {@link GeneratedDocument#CREATED_AT_ATTR} of {@link GeneratedDocument}.
+	 */
+	public static com.top_logic.model.TLProperty getCreatedAtGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.CREATED_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link GeneratedDocument#KIND_ATTR} of {@link GeneratedDocument}.
+	 */
+	public static com.top_logic.model.TLProperty getKindGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.KIND_ATTR);
+	}
+
+	/**
+	 * Lookup {@link GeneratedDocument#NAME_ATTR} of {@link GeneratedDocument}.
+	 */
+	public static com.top_logic.model.TLProperty getNameGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link GeneratedDocument#OWNER_ATTR} of {@link GeneratedDocument}.
+	 */
+	public static com.top_logic.model.TLReference getOwnerGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLReference) getGeneratedDocumentType().getPart(GeneratedDocument.OWNER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link GeneratedDocument#SOURCE_ATTR} of {@link GeneratedDocument}.
+	 */
+	public static com.top_logic.model.TLProperty getSourceGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.SOURCE_ATTR);
 	}
 
 	/**
@@ -1401,6 +1450,22 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String KO_NAME_AGENT_TASK = com.top_logic.ai.core.execution.model.impl.AgentTaskBase.TABLE_NAME;
 
 	/**
+	 * Name of type <code>GeneratedDocument</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link GeneratedDocument#GENERATED_DOCUMENT_TYPE}.
+	 */
+	@Deprecated
+	public static final String GENERATED_DOCUMENT_NODE = GeneratedDocument.GENERATED_DOCUMENT_TYPE;
+
+	/**
+	 * Storage table name of {@link #GENERATED_DOCUMENT_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.GeneratedDocumentBase#TABLE_NAME}.
+	 */
+	@Deprecated
+	public static final String KO_NAME_GENERATED_DOCUMENT = com.top_logic.ai.core.execution.model.impl.GeneratedDocumentBase.TABLE_NAME;
+
+	/**
 	 * Name of type <code>UserMemory</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link UserMemory#USER_MEMORY_TYPE}.
@@ -1535,6 +1600,20 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public final AgentTask createAgentTask() {
 		return createAgentTask(null);
+	}
+
+	/**
+	 * Create an instance of {@link GeneratedDocument} type.
+	 */
+	public final GeneratedDocument createGeneratedDocument(com.top_logic.model.TLObject context) {
+		return (GeneratedDocument) createObject(getGeneratedDocumentType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link GeneratedDocument} type.
+	 */
+	public final GeneratedDocument createGeneratedDocument() {
+		return createGeneratedDocument(null);
 	}
 
 	/**

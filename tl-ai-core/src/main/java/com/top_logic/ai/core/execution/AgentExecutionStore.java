@@ -49,6 +49,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
@@ -57,6 +58,7 @@ import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
@@ -1922,6 +1924,63 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					screenshots.createScreenshot(origin.getSession(), name, image, sourceUrl);
 				tx.commit();
 				return new ScreenshotService.Saved(screenshot.getId(), screenshot.tId().asString());
+			}
+		});
+	}
+
+	// ---- GeneratedDocument ----
+
+	/**
+	 * Stores a document an agent created as a part of the session the given run belongs to.
+	 *
+	 * <p>
+	 * Written on the writer thread, in a transaction of its own, like
+	 * {@link #createScreenshot(AgentExecution, String, byte[], String) a screenshot}: the document
+	 * does not take part in the transaction of the agent's turn and is not rolled back with it.
+	 * </p>
+	 *
+	 * @param origin
+	 *        The run the document was created in; must not be <code>null</code>. <b>Read on the
+	 *        writer thread</b>, not here - see {@link ExecutionHandle#get()}.
+	 * @param name
+	 *        The title of the document.
+	 * @param kind
+	 *        The name of its document kind.
+	 * @param content
+	 *        Its source and the file made of it, prepared on the thread of the writer, whose rights
+	 *        a script of the source is run with.
+	 * @return The external form of the identifier of the stored document, which the caller resolves
+	 *         on its own thread.
+	 * @see GeneratedDocument#create(AgentSession, String, String, DocumentType.Write)
+	 */
+	public String createDocument(AgentExecution origin, String name, String kind, DocumentType.Write content) {
+		Objects.requireNonNull(origin, "A document is stored in the session of its run.");
+		return write(() -> {
+			try (Transaction tx = beginTx("Store document")) {
+				GeneratedDocument document = GeneratedDocument.create(origin.getSession(), name, kind, content);
+				tx.commit();
+				return document.tId().asString();
+			}
+		});
+	}
+
+	/**
+	 * Deletes one document.
+	 *
+	 * <p>
+	 * Says nothing about who may do it - the caller has already established that, see
+	 * {@code AIScriptFunctions.documentDelete}.
+	 * </p>
+	 */
+	public void deleteDocument(GeneratedDocument document) {
+		if (document == null) {
+			return;
+		}
+		write(() -> {
+			try (Transaction tx = beginTx("Delete document")) {
+				document.tDelete();
+				tx.commit();
+				return null;
 			}
 		});
 	}

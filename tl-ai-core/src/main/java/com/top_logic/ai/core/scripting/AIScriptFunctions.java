@@ -72,6 +72,7 @@ import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
@@ -1383,6 +1384,26 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Deletes a document an agent wrote in a conversation.
+	 *
+	 * <p>
+	 * Goes through the {@link AgentExecutionStore} and refuses a document the acting account may
+	 * not write, for the reasons {@link #memoryDelete(Object)} gives.
+	 * </p>
+	 *
+	 * @param document
+	 *        The {@code tl.ai.execution:GeneratedDocument} to delete.
+	 * @return Always {@code true}; a refusal is a {@link TopLogicException}, not a {@code false}.
+	 * @throws TopLogicException
+	 *         If {@code document} is not such a document or may not be written.
+	 * @see SimpleBoundCommandGroup#WRITE The right checked on the document.
+	 */
+	public static boolean documentDelete(Object document) {
+		AgentExecutionStore.getInstance().deleteDocument(writableDocument(document));
+		return true;
+	}
+
+	/**
 	 * What every model of this installation is currently known to be good for.
 	 *
 	 * <p>
@@ -1670,6 +1691,21 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * as an administration view.
 	 * </p>
 	 */
+	private static GeneratedDocument writableDocument(Object document) {
+		GeneratedDocument resolved = document instanceof GeneratedDocument found ? found : null;
+		if (resolved == null && document instanceof Collection<?> many && many.size() == 1) {
+			Object only = many.iterator().next();
+			resolved = only instanceof GeneratedDocument found ? found : null;
+		}
+		if (resolved == null) {
+			throw new TopLogicException(I18NConstants.ERROR_NOT_A_DOCUMENT);
+		}
+		if (!mayWrite(resolved)) {
+			throw new TopLogicException(I18NConstants.ERROR_DOCUMENT_WRITE_DENIED);
+		}
+		return resolved;
+	}
+
 	private static UserMemory writableMemory(Object memory) {
 		UserMemory resolved = memory instanceof UserMemory found ? found : null;
 		if (resolved == null && memory instanceof Collection<?> many && many.size() == 1) {

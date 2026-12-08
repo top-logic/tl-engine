@@ -40,6 +40,9 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
+import com.top_logic.model.search.document.DocumentKind;
+import com.top_logic.model.search.document.DocumentKinds;
+import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.security.HiddenElements;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelNamingConvention;
@@ -53,6 +56,7 @@ import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
 import com.top_logic.ai.core.tools.refusal.messages.MandatoryAttributes;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -204,7 +208,8 @@ public class ObjectEditTool {
 		+ " its value name, a reference by the identifier of the object it points to, a list for an"
 		+ " attribute that holds several values (the list replaces them), null to clear. The answer"
 		+ " shows the old and the new values - that IS the confirmation, do not read the object again."
-		+ " For objects chosen by a condition, or values calculated from other data, use changeData. "
+		+ " For objects chosen by a condition, or values calculated from other data, use changeData."
+		+ " The file of a document made by a script follows its script: change the script, never the file. "
 		+ ApplicationRefusals.DESCRIPTION,
 		mode = ToolMode.DATA_WRITE, group = ToolGroups.DATA_WRITE, marking = AnswerMarking.TOOL,
 		commitMessage = "updateMessage")
@@ -243,6 +248,14 @@ public class ObjectEditTool {
 				+ quoted(withheld) + " of " + nameOf(target) + ". Nothing was changed. Tell the user;"
 				+ " do not try another way to change it.");
 		}
+		DocumentType document = DocumentType.of(target);
+		TLStructuredTypePart fileAttribute = document == null ? null : document.getFileAttribute();
+		boolean writesSource = document != null && parts.containsKey(document.getSourceAttribute());
+		if (writesSource && fileAttribute != null && !security.canWrite(target, fileAttribute)) {
+			throw new Denied("Permission denied: your account may not change '" + fileAttribute.getName()
+				+ "' of " + nameOf(target) + ", which its script writes. Nothing was changed. Tell the user;"
+				+ " do not try another way to change it.");
+		}
 
 		Map<TLStructuredTypePart, Object> converted = convert(values, parts, security);
 		ReadFilter filter = ReadFilter.forSecurity(security);
@@ -266,15 +279,32 @@ public class ObjectEditTool {
 				+ " already has these values. Nothing was written.");
 		}
 
+		if (writesSource && fileAttribute != null) {
+			// Taken back with the rest when the write is refused; no value of the call.
+			before.put(fileAttribute, snapshot(target.tValue(fileAttribute)));
+		}
+
 		lock(context, target);
-		List<Reason> violations = writing("updateObject", () -> {
+		Written outcome = writing("updateObject", () -> {
 			written.forEach(target::tUpdate);
+			if (writesSource) {
+				String failure = throughWriteRule(document, target);
+				if (failure != null) {
+					before.forEach(target::tUpdate);
+					return new Written(List.of(), failure);
+				}
+			}
 			List<Reason> problems = ObjectConstraints.violations(target);
 			if (!problems.isEmpty()) {
 				before.forEach(target::tUpdate);
 			}
-			return problems;
+			return new Written(problems, null);
 		});
+		if (outcome.failure() != null) {
+			return refusal("The script of " + nameOf(target) + " failed, so nothing was changed: "
+				+ outcome.failure());
+		}
+		List<Reason> violations = outcome.violations();
 		if (!violations.isEmpty()) {
 			return refusal(ApplicationRefusals.toJson(ApplicationRefusals.refusal()
 				.setObject(filter.disclose(target))
@@ -330,7 +360,8 @@ public class ObjectEditTool {
 		+ " Parts nest up to " + MAX_DEPTH + " levels; the whole tree is one call and one approval."
 		+ " To add a part to an object that exists, name that object as 'container'. The answer gives the"
 		+ " identifiers and values of everything created - that IS the confirmation. For values"
-		+ " calculated from other data, use changeData. " + ApplicationRefusals.DESCRIPTION
+		+ " calculated from other data, use changeData. A document made by a script gets its file from"
+		+ " the script: give the script, never the file. " + ApplicationRefusals.DESCRIPTION
 		+ " A refusal of the application's rules lists the mandatory attributes of the types concerned"
 		+ " under 'mandatory'.",
 		mode = ToolMode.DATA_WRITE, group = ToolGroups.DATA_WRITE, marking = AnswerMarking.TOOL,
@@ -440,8 +471,67 @@ public class ObjectEditTool {
 		TLObject root = created.of(tree);
 		int count = created.count();
 		return ToolResult.of((count == 1 ? "Created 1 object; use its id to change it further. "
-			: "Created " + count + " objects; use their ids to change them further. ") + SAVED + "\n"
+			: "Created " + count + " objects; use their ids to change them further. ") + SAVED
+			+ documentHint(root) + "\n"
 			+ ReadFilter.marked(ReadFilter.idOf(root), json(created.shown(tree, filter, in))));
+	}
+
+	/**
+	 * For a created document, how the user gets to see it: the user asked for a text to read, and a
+	 * document nobody shows stays in a tab the user may never open.
+	 *
+	 * <p>
+	 * A hint rather than showing the document right away: what this call wrote is committed with the
+	 * turn, and the page beside the conversation cannot show an object before that.
+	 * </p>
+	 */
+	/**
+	 * What the write of {@code updateObject} ended with.
+	 *
+	 * @param violations
+	 *        The constraints the written object breaks.
+	 * @param failure
+	 *        Why the write rule of a document refused its source, or <code>null</code>.
+	 */
+	private record Written(List<Reason> violations, String failure) {
+		// Plain record.
+	}
+
+	/**
+	 * Stores the source the given document holds through the write rule of its type, in the
+	 * transaction of the call: a kind that makes a file of its source runs it now, with the rights of
+	 * the run, and the file is stored with the source.
+	 *
+	 * <p>
+	 * A source that is no plain text (an HTML text of type {@code tl.model.wysiwyg:Html}) stays as
+	 * written: no kind makes a file of it. So does the source of a kind the application does not have.
+	 * </p>
+	 *
+	 * @return Why the rule refused the source, <code>null</code> when it is stored.
+	 */
+	private static String throughWriteRule(DocumentType document, TLObject object) {
+		Object source = object.tValue(document.getSourceAttribute());
+		if (source != null && !(source instanceof CharSequence)) {
+			return null;
+		}
+		DocumentKind kind = DocumentKinds.getInstance().getKind(String.valueOf(document.kindName(object)));
+		if (kind == null || (source == null && !kind.storesFile())) {
+			return null;
+		}
+		try {
+			document.store(object, DocumentType.prepare(kind, source == null ? null : source.toString()));
+			return null;
+		} catch (TopLogicException ex) {
+			return TLScriptExecutor.messageOf(ex);
+		}
+	}
+
+	private static String documentHint(TLObject created) {
+		if (DocumentType.of(created) == null) {
+			return "";
+		}
+		return " It is a document: to show it to the user, call present with ids [\""
+			+ ReadFilter.idOf(created) + "\"], where the page offers it.";
 	}
 
 	/**
@@ -510,6 +600,8 @@ public class ObjectEditTool {
 		}
 
 		private void create(NewObject planned, TLObject container, TLReference place, ModelSecurity security) {
+			DocumentType document = DocumentType.of(planned.type());
+			TLStructuredTypePart fileAttribute = document == null ? null : document.getFileAttribute();
 			TLObject object = ModelService.getInstance().getFactory().createObject(planned.type(), container);
 			_objects.put(planned, object);
 			_order.add(planned);
@@ -531,6 +623,20 @@ public class ObjectEditTool {
 				}
 			}
 			planned.values().forEach(object::tUpdate);
+			if (document != null) {
+				if (fileAttribute != null && document.storesFile(object)
+					&& !security.canSetInitial(object, fileAttribute)) {
+					throw new Denied("Permission denied: your account may not set '" + fileAttribute.getName()
+						+ "' of a new '" + qualified(planned.type()) + "', which its script writes. Nothing was"
+						+ " created. Tell the user.");
+				}
+				String failure = throughWriteRule(document, object);
+				if (failure != null) {
+					throw new Denied("The script of the new '" + qualified(planned.type()) + "'"
+						+ (planned.place().isEmpty() ? "" : " (" + planned.place() + ")")
+						+ " failed, so nothing was created: " + failure);
+				}
+			}
 			for (Map.Entry<TLReference, List<NewObject>> parts : planned.parts().entrySet()) {
 				TLReference composition = parts.getKey();
 				for (NewObject part : parts.getValue()) {

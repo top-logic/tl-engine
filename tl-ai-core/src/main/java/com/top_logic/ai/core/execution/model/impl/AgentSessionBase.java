@@ -36,6 +36,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String DISPLAY_NAME_ATTR = "displayName";
 
 	/**
+	 * Part <code>documents</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:GeneratedDocument</code> in configuration.
+	 * </p>
+	 */
+	String DOCUMENTS_ATTR = "documents";
+
+	/**
 	 * Part <code>kind</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -131,6 +140,49 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default String getDisplayName() {
 		return (String) tValueByName(DISPLAY_NAME_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #DOCUMENTS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.List<? extends com.top_logic.ai.core.execution.model.GeneratedDocument> getDocuments() {
+		return (java.util.List<? extends com.top_logic.ai.core.execution.model.GeneratedDocument>) tValueByName(DOCUMENTS_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #DOCUMENTS_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument> getDocumentsModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(DOCUMENTS_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument> result = (java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #DOCUMENTS_ATTR}.
+	 */
+	default void setDocuments(java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument> newValue) {
+		tUpdateByName(DOCUMENTS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #DOCUMENTS_ATTR} reference.
+	 */
+	default void addDocument(com.top_logic.ai.core.execution.model.GeneratedDocument newValue) {
+		tAddByName(DOCUMENTS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #DOCUMENTS_ATTR} reference.
+	 */
+	default void removeDocument(com.top_logic.ai.core.execution.model.GeneratedDocument oldValue) {
+		tRemoveByName(DOCUMENTS_ATTR, oldValue);
 	}
 
 	/**

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Creates tl.ai.execution:GeneratedDocument, the document an agent writes for the user, and the
+	composition tl.ai.execution:AgentSession#documents holding the documents of a conversation. The
+	documents use the generic storage, so no table changes.
+	
+	A database whose automatic model upgrade already created these model elements keeps them: the
+	processors skip what already exists.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Agent_documents_create_generated_document"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30335_delete_encryption_format"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30618_rename_shipped_skills"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-class name="tl.ai.execution:GeneratedDocument"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<id-column value="name"/>
+				<main-properties properties="name,kind,createdAt"/>
+				<document name="name"
+					file="file"
+					kind-attribute="kind"
+					source="source"
+				/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.ai.execution:GeneratedDocument">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.ai.execution:GeneratedDocument#name"
+			mandatory="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:GeneratedDocument#kind"
+			mandatory="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:GeneratedDocument#source"
+			type="tl.core:Text"
+		/>
+		<create-property name="tl.ai.execution:GeneratedDocument#file"
+			type="tl.core:Binary"
+		/>
+		<create-property name="tl.ai.execution:GeneratedDocument#createdAt"
+			type="tl.core:DateTime"
+		/>
+		<create-reference name="tl.ai.execution:GeneratedDocument#owner"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="hidden"/>
+			</annotations>
+		</create-reference>
+		<create-reference name="tl.ai.execution:AgentSession#documents"
+			composite="true"
+			multiple="true"
+			navigate="true"
+			ordered="true"
+			type="tl.ai.execution:GeneratedDocument"
+		/>
+	</processors>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+</migration>

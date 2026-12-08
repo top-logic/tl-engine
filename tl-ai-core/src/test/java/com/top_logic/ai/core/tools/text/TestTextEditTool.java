@@ -5,6 +5,9 @@
  */
 package com.top_logic.ai.core.tools.text;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 
@@ -19,17 +22,22 @@ import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.document.DocumentKinds;
+import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
@@ -330,6 +338,34 @@ public class TestTextEditTool extends BasicTestCase {
 			answer.contains("First paragraph."));
 	}
 
+	/**
+	 * The source of a script document is written by the write rule of documents: the script runs
+	 * and its file is stored with it, in the same transaction.
+	 */
+	public void testEditOfADocumentScriptStoresItsNewFile() throws Exception {
+		GeneratedDocument document = scriptDocument("binary(name: \"notes.txt\", data: \"One\")");
+
+		String answer = edit(document, GeneratedDocument.SOURCE_ATTR, "\"One\"", "\"Two\"", null);
+
+		assertContains("Replaced 1 occurrence.", answer);
+		assertEquals("binary(name: \"notes.txt\", data: \"Two\")", document.getSource());
+		assertEquals("Two", text(document.getFile()));
+	}
+
+	/** A script that fails after the edit leaves source and file as they were. */
+	public void testEditOfADocumentScriptThatFailsChangesNothing() throws Exception {
+		String source = "binary(name: \"notes.txt\", data: \"One\")";
+		GeneratedDocument document = scriptDocument(source);
+
+		assertError(edit(document, GeneratedDocument.SOURCE_ATTR, "binary(", "noSuchFunction(", null),
+			"nothing was changed");
+		assertError(edit(document, GeneratedDocument.SOURCE_ATTR, source, "1 + 1", null),
+			"nothing was changed");
+
+		assertEquals(source, document.getSource());
+		assertEquals("One", text(document.getFile()));
+	}
+
 	/** An omitted argument is not an empty one: a model that forgot 'newText' must not delete. */
 	public void testAnOmittedArgumentIsRefused() throws Exception {
 		Agent agent = agentWith(BODY);
@@ -439,6 +475,23 @@ public class TestTextEditTool extends BasicTestCase {
 			agent.setSystemPrompt(prompt);
 			tx.commit();
 			return agent;
+		}
+	}
+
+	private GeneratedDocument scriptDocument(String source) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			GeneratedDocument document = TlAiExecutionFactory.getInstance().createGeneratedDocument();
+			document.setName("Notes");
+			document.setKind("script");
+			DocumentType.ofOrFail(document).writeSource(document, source);
+			tx.commit();
+			return document;
+		}
+	}
+
+	private static String text(BinaryData data) throws IOException {
+		try (InputStream in = data.getStream()) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
 	}
 
@@ -617,6 +670,7 @@ public class TestTextEditTool extends BasicTestCase {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestTextEditTool.class),
-				ModelService.Module.INSTANCE));
+				ModelService.Module.INSTANCE,
+				DocumentKinds.Module.INSTANCE));
 	}
 }

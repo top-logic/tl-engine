@@ -127,6 +127,17 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+
+    <!--
+      The presentation functions the skill tl-design-script-document describes: its examples are
+      evaluated by a test, so the reference cannot drift from the functions. Test scope only;
+      tl-presentation does not depend on this module.
+    -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-presentation</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

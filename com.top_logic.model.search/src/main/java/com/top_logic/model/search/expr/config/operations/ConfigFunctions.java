@@ -46,11 +46,6 @@ public class ConfigFunctions extends TLScriptFunctions {
 	 * <code>resolveAlias(text)</code>.
 	 * </p>
 	 *
-	 * <p>
-	 * In a script evaluated with the access rights of the current user, the function requires the
-	 * operation {@link FunctionOperations#ADMINISTRATION} on the security root.
-	 * </p>
-	 *
 	 * @param name
 	 *        The name of the configuration variable, with or without the enclosing <code>%</code>
 	 *        characters, e.g. <code>TRANSLATION_ENABLED</code> or <code>%TRANSLATION_ENABLED%</code>.

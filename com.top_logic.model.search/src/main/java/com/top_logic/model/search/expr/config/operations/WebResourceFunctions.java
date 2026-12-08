@@ -63,8 +63,6 @@ public class WebResourceFunctions extends TLScriptFunctions {
 	 * <p>
 	 * The path must start with {@link #PATH_SEPARATOR}; it must neither contain a segment
 	 * {@link #PARENT_SEGMENT}, nor a backslash, nor start with {@link #DIRECT_FILE_PREFIX}.
-	 * In a script evaluated with the access rights of the current user, the function requires the
-	 * operation {@link FunctionOperations#ADMINISTRATION} on the security root.
 	 * </p>
 	 *
 	 * <p>

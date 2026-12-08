@@ -7,6 +7,14 @@
 		</config>
 
 		<!-- The role calling other systems from a secured script (TestRPCMethodOperation). -->
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="tl-service-openapi-client.test.messages"/>
+				</bundles>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>

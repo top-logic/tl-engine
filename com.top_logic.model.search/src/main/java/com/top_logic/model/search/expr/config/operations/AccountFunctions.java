@@ -103,9 +103,7 @@ public class AccountFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * The logins of others are personal data. In a script evaluated with the access rights of the
-	 * current user, the function therefore requires the operation
-	 * {@link FunctionOperations#ADMINISTRATION} on the security root.
+	 * The logins of others are personal data.
 	 * </p>
 	 *
 	 * @return The time of the latest login indexed by the account.

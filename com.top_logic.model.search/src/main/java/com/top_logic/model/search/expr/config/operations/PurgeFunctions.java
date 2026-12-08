@@ -179,11 +179,6 @@ public class PurgeFunctions extends TLScriptFunctions {
 	 * analysis can be removed as they were counted.
 	 * </p>
 	 *
-	 * <p>
-	 * In a script evaluated with the access rights of the current user, the function requires the
-	 * operation {@link FunctionOperations#ADMINISTRATION} on the security root.
-	 * </p>
-	 *
 	 * <pre>
 	 * {
 	 *   gone = $project.inRevision(revisionAt(dateTime(2026, 1, 1))).get(`my:Project#members`);
@@ -215,11 +210,6 @@ public class PurgeFunctions extends TLScriptFunctions {
 	 * an active maintenance window and, in a cluster, the single active node. Unless it was blocked
 	 * or found nothing, the persistency layer restarts a few seconds later, which ends every
 	 * session including the one that called the function.
-	 * </p>
-	 *
-	 * <p>
-	 * In a script evaluated with the access rights of the current user, the function requires the
-	 * operation {@link FunctionOperations#ADMINISTRATION} on the security root.
 	 * </p>
 	 *
 	 * @param objects

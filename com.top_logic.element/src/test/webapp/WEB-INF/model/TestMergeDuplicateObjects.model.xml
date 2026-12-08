@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestMergeDuplicateObjects">
+			<types>
+				<class name="Item">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="version"
+							type="tl.core:String"
+						/>
+						<property name="note"
+							type="tl.core:String"
+						/>
+						<property name="comment"
+							type="tl.core:String"
+						/>
+						<property name="title"
+							type="tl.model.i18n:I18NString"
+						/>
+						<property name="description"
+							type="tl.model.i18n:I18NString"
+						/>
+						<reference name="parts"
+							kind="forwards"
+							multiple="true"
+							type="Item"
+						/>
+						<reference name="related"
+							kind="forwards"
+							multiple="true"
+							type="Item"
+						/>
+					</attributes>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+				<class name="SpecialItem">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="Owner">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<attributes>
+						<reference name="items"
+							kind="forwards"
+							multiple="true"
+							type="Item"
+						/>
+						<reference name="bag"
+							bag="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Item"
+						/>
+					</attributes>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

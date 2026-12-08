@@ -174,7 +174,7 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 		String german = "Von einem Administrator eingegeben.";
 		SubSessionContext session = ThreadContextManager.getSubSession();
 
-		Transaction tx = communicator.getKnowledgeBase().beginTransaction();
+		Transaction tx = communicator.tKnowledgeBase().beginTransaction();
 		try {
 			communicator
 				.setDescription(ResKey.builder().add(Locale.ENGLISH, english).add(Locale.GERMAN, german).build());

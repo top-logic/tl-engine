@@ -31,6 +31,29 @@ All modules are engine modules with the group id `com.top-logic` and the engine 
 
 The module dependency order is `tl-ai-tool-api` → `tl-ai-core` → `tl-ai-browser` / `tl-ai-mcp-server` / `tl-ai-a2a` / `tl-chat` / `tl-ai-vector-index` / `tl-ai-index` / `tl-ai-eval`; `tl-chat` → `tl-chat-classic`; `tl-ai-index` → `tl-ai-index-onnx`; `tl-ai-core` → `tl-ai-views`; `tl-ai-demo` depends on all of them but `tl-ai-eval`. The modules are built with the engine, e.g. `mvn install -pl tl-ai-core` from the engine root.
 
+## Services
+
+The AI modules have the services below. Each one has configuration that an administrator sets, or a lifecycle that nothing else can own. Everything else is a plain class (for example `Screenshots`, `GeneratedHtmlPages`, `SourceKinds`, `CookiePools`). A service is switched on by its entry in the `ModuleSystem` configuration of its module and edited in *Administration > System > Services*.
+
+| Service | Module | What it holds |
+|---|---|---|
+| `LLMProviderService` | `tl-ai-core` | The providers with their keys and models, the model catalog and the failover. |
+| `AgentRuntimeService` | `tl-ai-core` | The model and the tuning of each agent, the turn limit, the run capacity, the entry point of the chat, and how long a run waits for an approval (`approval-timeout-minutes`) or an answer (`question-timeout-minutes`). |
+| `AgentApplicationService` | `tl-ai-core` | What the agents know about the application: prompt contributors, subject types, the environment text, the object id hints, and the citation marker syntaxes (`citation-marker-syntaxes`). |
+| `AgentPolicyService` | `tl-ai-core` | The cost and privacy limits: budgets, user memory, user preferences. |
+| `TopLogicAgentDefinitions` | `tl-ai-core` | The configured agents and skills. |
+| `AiToolAccessService` | `tl-ai-core` | Which role may use which tool group, tool, agent, model and MCP server. |
+| `ToolRegistryService` | `tl-ai-tool-api` | The tool factories. |
+| `McpServerRegistry` | `tl-ai-core` | The external MCP servers whose tools the agents use. |
+| `WebToolsService` | `tl-ai-core` | The search engine, the fetch limits, the browsing policy, and the page archive (`archive-pages`, `archive-retention-days`). |
+| `AgentExecutionStore` | `tl-ai-core` | No configuration. It is the single writer of sessions, executions, interactions and tasks, and it owns the research runs, the page archive and the shutdown of the subagent workers. |
+| `ChatService` | `tl-chat` | Who answers a conversation (`resolvers`), which files a message may carry (`internal-attachments`), and the connection of a run to its browser window. |
+| `BrowserToolsService` | `tl-ai-browser` | The browser sessions of the `web-browser` tools: domain policy, limits, timeouts, cookie pools on or off. |
+| `MCPServerService` | `tl-ai-mcp-server` | The MCP endpoint of the application: authentications, exposed tools and skills. Off by default. |
+| `A2AService` | `tl-ai-a2a` | The A2A server for configured agents and the remote agents. |
+| `AiIndexService` | `tl-ai-index` | The hybrid search index. |
+| `VectorIndex` | `tl-ai-vector-index` | The older semantic index. |
+
 ## Configuring the LLM providers
 
 The providers are configured on `LLMProviderService` (service editor: *LLM providers*). `tl-ai-core` ships them in `tl-ai-core.conf.config.xml`, so an application that only needs the public APIs configures nothing and provides the keys:

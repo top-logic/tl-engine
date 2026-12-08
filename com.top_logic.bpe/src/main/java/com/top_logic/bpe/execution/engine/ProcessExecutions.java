@@ -256,7 +256,8 @@ public final class ProcessExecutions {
 	 *
 	 * <p>
 	 * An actor of the task may finish it. Additionally, the person who started the process may
-	 * finish its first task, which is shown in the start dialog.
+	 * finish its first task, if the start dialog shows that task: the {@link StartEvent} does not
+	 * {@link StartEvent#getRequireReview() require a review}.
 	 * </p>
 	 *
 	 * @see GuiEngine#isActor(Person, Token)
@@ -273,18 +274,35 @@ public final class ProcessExecutions {
 	 *         {@link #mayFinish(Person, Token) may not finish} it.
 	 */
 	public static void checkMayFinish(Person person, Token token) {
+		ResKey refusal = finishRefusal(person, token);
+		if (refusal != null) {
+			throw new TopLogicException(refusal);
+		}
+	}
+
+	/**
+	 * Why the given person may not finish the given {@link Token} now.
+	 *
+	 * @return The reason, <code>null</code> if the token is {@link Token#getActive() active} and
+	 *         the person {@link #mayFinish(Person, Token) may finish} it.
+	 *
+	 * @see #checkMayFinish(Person, Token)
+	 */
+	public static ResKey finishRefusal(Person person, Token token) {
 		if (!token.getActive()) {
-			throw new TopLogicException(I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK.fill(name(token)));
+			return I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK.fill(name(token));
 		}
 		if (!mayFinish(person, token)) {
-			throw new TopLogicException(I18NConstants.ERROR_NOT_ACTOR__TASK.fill(name(token)));
+			return I18NConstants.ERROR_NOT_ACTOR__TASK.fill(name(token));
 		}
+		return null;
 	}
 
 	private static boolean isStartedBy(Token token, Person person) {
 		Set<? extends Token> previous = token.getPrevious();
 		return person != null && !previous.isEmpty() && previous.stream()
-			.allMatch(p -> p.getNode() instanceof StartEvent && p.getFinishBy() == person);
+			.allMatch(p -> p.getNode() instanceof StartEvent start && !start.getRequireReview()
+				&& p.getFinishBy() == person);
 	}
 
 	/**

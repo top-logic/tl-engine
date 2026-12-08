@@ -226,8 +226,35 @@ public class FieldElement implements UIElement {
 	 *        The type whose attributes are edited.
 	 */
 	public static void writeFields(TagWriter out, TLClass type) {
+		writeFields(out, type, null);
+	}
+
+	/**
+	 * Writes a <code>&lt;field&gt;</code> element for each attribute of the given type, leaving
+	 * out the attributes declared by the given generalization and its own generalizations.
+	 *
+	 * <p>
+	 * An attribute is left out if the type declaring it is <code>without</code> or one of its
+	 * generalizations. An attribute declared anew by a specialization of <code>without</code>
+	 * (e.g. an override) gets a field. Otherwise as {@link #writeFields(TagWriter, TLClass)}.
+	 * </p>
+	 *
+	 * @param out
+	 *        The writer of the XML text of a view, positioned inside a form or a
+	 *        <code>&lt;fields&gt;</code> grid.
+	 * @param type
+	 *        The type whose attributes are edited.
+	 * @param without
+	 *        The type whose attributes get no field, <code>null</code> to write a field for each
+	 *        attribute.
+	 */
+	public static void writeFields(TagWriter out, TLClass type, TLClass without) {
 		for (TLStructuredTypePart part : TLModelUtil.getAllPartsInheritedFirst(type)) {
 			if (DisplayAnnotations.isHidden(part)) {
+				continue;
+			}
+			if (without != null && part.getOwner() instanceof TLClass owner
+				&& TLModelUtil.isGeneralization(owner, without)) {
 				continue;
 			}
 			out.beginBeginTag(Config.TAG_NAME);

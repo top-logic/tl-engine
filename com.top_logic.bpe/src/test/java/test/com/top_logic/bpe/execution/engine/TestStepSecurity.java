@@ -24,6 +24,7 @@ import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.ManualTask;
 import com.top_logic.bpe.bpml.model.Process;
 import com.top_logic.bpe.bpml.model.StartEvent;
+import com.top_logic.bpe.execution.engine.GuiEngine;
 import com.top_logic.bpe.execution.engine.I18NConstants;
 import com.top_logic.bpe.execution.engine.ProcessExecutions;
 import com.top_logic.bpe.execution.model.ExecutionState;
@@ -228,6 +229,57 @@ public class TestStepSecurity extends BasicTestCase {
 		finish(_author, write);
 		assertDenied(writeDenied, () -> as(_author, () -> secured("e -> $e.set(`" + NOTE + "`, \"again\")", execution)));
 		assertEquals("written", execution.tValueByName("note"));
+	}
+
+	/**
+	 * The person who started a process with a start event not requiring a review completes its
+	 * first task in the start dialog, also without being an actor of the task.
+	 */
+	public void testStarterMayFinishFirstTask() {
+		Token write = start();
+		leaveAuthors(_author);
+		assertFalse(GuiEngine.getInstance().isActor(_author, write));
+
+		assertTrue(ProcessExecutions.mayFinish(_author, write));
+		assertNull(ProcessExecutions.finishRefusal(_author, write));
+		assertEquals(Boolean.TRUE, as(_author, () -> secured(EXECUTE_TRANSITION, write, _review)));
+		assertFalse(write.getActive());
+	}
+
+	/**
+	 * With a start event requiring a review, the first task is left to its actors: the person who
+	 * started the process may not complete it without being an actor of it.
+	 */
+	public void testStarterOfReviewedStartRefused() {
+		inTx(() -> {
+			_start.setRequireReview(true);
+			return null;
+		});
+		Token write = start();
+		leaveAuthors(_author);
+		inTx(() -> {
+			_authors.addMember(_other);
+			return null;
+		});
+
+		assertFalse(ProcessExecutions.mayFinish(_author, write));
+		assertEquals(I18NConstants.ERROR_NOT_ACTOR__TASK.fill(null).plain(),
+			ProcessExecutions.finishRefusal(_author, write).plain());
+		assertDenied(I18NConstants.ERROR_NOT_ACTOR__TASK,
+			() -> as(_author, () -> secured(EXECUTE_TRANSITION, write, _review)));
+		assertTrue("Nothing changed.", write.getActive());
+
+		assertTrue(ProcessExecutions.mayFinish(_other, write));
+		assertNull(ProcessExecutions.finishRefusal(_other, write));
+		assertEquals(Boolean.TRUE, as(_other, () -> secured(EXECUTE_TRANSITION, write, _review)));
+		assertFalse(write.getActive());
+	}
+
+	private void leaveAuthors(Person person) {
+		inTx(() -> {
+			_authors.removeMember(person);
+			return null;
+		});
 	}
 
 	private Token start() {

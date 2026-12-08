@@ -15,7 +15,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30513_full_text_annotations"
+		<dependency name="Ticket_30522_explicit_physical_resource_storage"
 			module="tl-element"
 		/>
 	</dependencies>

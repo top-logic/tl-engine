@@ -93,7 +93,8 @@ public class PptDeckFunctions extends TLScriptFunctions {
 	 *        with index 10, or <code>{"roles": {"risk": "#C00000"}}</code> to define the color of
 	 *        the color role <code>risk</code>. Dictionaries are merged entry by entry.
 	 * @param name
-	 *        The file name of the result.
+	 *        The file name of the result. The extension <code>.pptx</code> is added when the name
+	 *        does not end with it.
 	 * @return The presentation as <code>.pptx</code> file.
 	 */
 	@Label("Create presentation")

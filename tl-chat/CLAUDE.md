@@ -131,7 +131,7 @@ addresses one at a time (the chat control's window and `chat-id` → tracker). T
 | Who may answer | The account named as the run's responder, and nobody else. Another account finds nothing and is told exactly what a caller naming a request that does not exist is told (`status` `ignored`), so the answer says nothing about which ids exist. |
 | Order of effects | The decision is recorded (`ConversationLogListener.resolveApproval`, "approve for this session" onto the **run's own** tracker) *before* the future is completed. Completing it unparks the agent mid-turn, and it may call the next tool before this request has returned. |
 | Telling the other windows | `interaction_resolved`, pushed to the account's other live chat UIs (`ChatEventHandlerRegistry.findOthers`). The run's own window is left out: it hears `approval_resolved` from the run itself. A chat UI says which account it is (`ChatEventHandler.getAccount()`) and takes the frame (`sendInteractionResolved`); both have no-op defaults, so a UI that never lists another window's requests is unaffected. |
-| Timeouts | Unchanged, and still the backstop: `InteractionTimeoutService` bounds both waits (30 min by default), and `AgentExecutionStore` cancels every still-pending row at startup, because no run survives a restart. |
+| Timeouts | Unchanged, and still the backstop: `approval-timeout-minutes` and `question-timeout-minutes` of `AgentRuntimeService` bound both waits (30 min by default), and `AgentExecutionStore` cancels every still-pending row at startup, because no run survives a restart. |
 
 `PendingInteractionRegistry` is a process-wide register of the chat runs in flight, keyed by task id
 and named by the account each run belongs to. `ChatProcessor` puts a run in when it creates the

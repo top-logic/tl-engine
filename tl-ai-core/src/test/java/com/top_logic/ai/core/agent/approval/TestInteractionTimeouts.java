@@ -23,6 +23,7 @@ import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -54,7 +55,7 @@ import com.top_logic.ai.core.tools.ToolStubs;
  * on the accessor.
  * </p>
  */
-public class TestInteractionTimeoutService extends TestCase {
+public class TestInteractionTimeouts extends TestCase {
 
 	/** The approval timeout the tl-ai-core test configuration sets, in minutes. */
 	public static final int CONFIGURED_APPROVAL_MINUTES = 7;
@@ -74,27 +75,25 @@ public class TestInteractionTimeoutService extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(
-			ServiceTestSetup.withThreadContext(new TestSuite(TestInteractionTimeoutService.class)),
-			InteractionTimeoutService.Module.INSTANCE));
+			ServiceTestSetup.withThreadContext(new TestSuite(TestInteractionTimeouts.class)),
+			AgentRuntimeService.Module.INSTANCE));
 	}
 
 	/** Both defaults are half an hour - the deadline of a person, not of a machine. */
 	public void testDefaultsAreHalfAnHour() {
-		InteractionTimeoutService.Config<?> defaults =
-			TypedConfiguration.newConfigItem(InteractionTimeoutService.Config.class);
+		AgentRuntimeService.Config<?> defaults =
+			TypedConfiguration.newConfigItem(AgentRuntimeService.Config.class);
 
 		assertEquals(30, defaults.getApprovalTimeoutMinutes());
 		assertEquals(30, defaults.getQuestionTimeoutMinutes());
-		assertEquals(Duration.ofMinutes(30), InteractionTimeoutService.DEFAULT_APPROVAL_TIMEOUT);
-		assertEquals(Duration.ofMinutes(30), InteractionTimeoutService.DEFAULT_QUESTION_TIMEOUT);
 	}
 
 	/** The running service reports what the application configured, not the default. */
 	public void testConfiguredValuesAreRead() {
 		assertEquals(Duration.ofMinutes(CONFIGURED_APPROVAL_MINUTES),
-			InteractionTimeoutService.approvalTimeout());
+			AgentRuntimeService.approvalTimeout());
 		assertEquals(Duration.ofMinutes(CONFIGURED_QUESTION_MINUTES),
-			InteractionTimeoutService.questionTimeout());
+			AgentRuntimeService.questionTimeout());
 	}
 
 	/**

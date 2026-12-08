@@ -19,7 +19,7 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.Logger;
-import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.subagent.LeadQuestion;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobBinding;
@@ -80,7 +80,7 @@ public class AskLeadTool implements Tool {
 	 *
 	 * @param timeout
 	 *        How long a question waits for the lead; <code>null</code> for the configured
-	 *        {@link InteractionTimeoutService#questionTimeout() question timeout}, which is given in
+	 *        {@link AgentRuntimeService#questionTimeout() question timeout}, which is given in
 	 *        whole minutes.
 	 */
 	public AskLeadTool(Duration timeout) {
@@ -145,7 +145,7 @@ public class AskLeadTool implements Tool {
 		boolean timedOut = false;
 		String answer;
 		try {
-			Duration timeout = _timeout != null ? _timeout : InteractionTimeoutService.questionTimeout();
+			Duration timeout = _timeout != null ? _timeout : AgentRuntimeService.questionTimeout();
 			answer = asked.answer().get(timeout.toMillis(), TimeUnit.MILLISECONDS);
 		} catch (TimeoutException ex) {
 			timedOut = true;

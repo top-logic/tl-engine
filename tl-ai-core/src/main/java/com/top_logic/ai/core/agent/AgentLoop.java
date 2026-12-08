@@ -50,7 +50,6 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
-import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.DiagnosticLoggingListener;
@@ -1973,7 +1972,7 @@ public class AgentLoop {
 						tool.name(), toolCall.id(),
 						parsedArgs, callMode,
 						needsApproval.displayReason(),
-						InteractionTimeoutService.approvalTimeout());
+						AgentRuntimeService.approvalTimeout());
 					String interactionId;
 					ApprovalResult approvalResult;
 					// The wait is open before the request is announced: whoever hears of it may answer

@@ -45,8 +45,6 @@
 					<module key="com.top_logic.ai.core.execution.AgentExecutionStore$Module" value="true"/>
 					<!-- Web Tools Service: config for webSearch / webFetch -->
 					<module key="com.top_logic.ai.core.tools.web.WebToolsService$Module" value="true"/>
-					<!-- Interaction Timeouts: how long an approval / an askUser question waits for the user -->
-					<module key="com.top_logic.ai.core.agent.approval.InteractionTimeoutService$Module" value="true"/>
 					<!-- Subagent Workers: ends background subagents before the services they use stop -->
 					<module key="com.top_logic.ai.core.agent.subagent.SubagentWorkers$Module" value="true"/>
 					<module key="com.top_logic.ai.core.citation.CitationKinds$Module" value="true"/>
@@ -291,10 +289,6 @@
 
 		<config service-class="com.top_logic.ai.core.agent.subagent.SubagentWorkers">
 			<instance class="com.top_logic.ai.core.agent.subagent.SubagentWorkers"/>
-		</config>
-
-		<config service-class="com.top_logic.ai.core.agent.approval.InteractionTimeoutService">
-			<instance class="com.top_logic.ai.core.agent.approval.InteractionTimeoutService"/>
 		</config>
 
 		<config service-class="com.top_logic.ai.core.tools.web.WebToolsService">

@@ -24,8 +24,8 @@ import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
-import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -277,8 +277,8 @@ public final class RunStateFrame {
 	 */
 	private static Duration responseDeadline(String type) {
 		return TYPE_APPROVAL.equals(type)
-			? InteractionTimeoutService.approvalTimeout()
-			: InteractionTimeoutService.questionTimeout();
+			? AgentRuntimeService.approvalTimeout()
+			: AgentRuntimeService.questionTimeout();
 	}
 
 	/**

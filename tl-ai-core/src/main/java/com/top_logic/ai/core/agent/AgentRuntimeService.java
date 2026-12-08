@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -349,6 +350,8 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		Config.MAX_TURNS,
 		Config.CHAT_ENTRY_POINT,
 		Config.CAPACITY,
+		Config.APPROVAL_TIMEOUT_MINUTES,
+		Config.QUESTION_TIMEOUT_MINUTES,
 		Config.SECURITY_CONTEXT,
 		Config.RUN_OBSERVERS,
 	})
@@ -368,6 +371,12 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 
 		/** Configuration property name for {@link #getCapacity()}. */
 		String CAPACITY = "capacity";
+
+		/** Configuration property name for {@link #getApprovalTimeoutMinutes()}. */
+		String APPROVAL_TIMEOUT_MINUTES = "approval-timeout-minutes";
+
+		/** Configuration property name for {@link #getQuestionTimeoutMinutes()}. */
+		String QUESTION_TIMEOUT_MINUTES = "question-timeout-minutes";
 
 		/** Configuration property name for {@link #getSecurityContext()}. */
 		String SECURITY_CONTEXT = "security-context";
@@ -453,6 +462,38 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		CapacityConfig getCapacity();
 
 		/**
+		 * How long a tool call waits for the user to approve or reject it, in minutes.
+		 *
+		 * <p>
+		 * The time is measured from the moment the approval is requested. When it has passed, the
+		 * approval is treated as refused: the tool call is denied and the agent is told the approval
+		 * timed out. The default leaves a person the time to ask a colleague before approving a
+		 * change of shared data.
+		 * </p>
+		 *
+		 * @see #APPROVAL_TIMEOUT_MINUTES
+		 */
+		@Name(APPROVAL_TIMEOUT_MINUTES)
+		@IntDefault(DEFAULT_INTERACTION_TIMEOUT_MINUTES)
+		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 1)
+		int getApprovalTimeoutMinutes();
+
+		/**
+		 * How long a question the agent asked waits for the user's answer, in minutes.
+		 *
+		 * <p>
+		 * When the time has passed, the agent is told that nobody answered, and to go on with an
+		 * assumption it names in its answer. A chat application sets a few minutes here.
+		 * </p>
+		 *
+		 * @see #QUESTION_TIMEOUT_MINUTES
+		 */
+		@Name(QUESTION_TIMEOUT_MINUTES)
+		@IntDefault(DEFAULT_INTERACTION_TIMEOUT_MINUTES)
+		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 1)
+		int getQuestionTimeoutMinutes();
+
+		/**
 		 * What decides, for every agent run, which tool calls need a person to confirm them.
 		 *
 		 * <p>
@@ -489,6 +530,15 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	 * @see Config#getChatEntryPoint()
 	 */
 	public static final String DEFAULT_CHAT_ENTRY_POINT = "TL_SingleAgent";
+
+	/**
+	 * The minutes a person gets to answer an agent in an installation that sets none, and while
+	 * this service is not running.
+	 *
+	 * @see Config#getApprovalTimeoutMinutes()
+	 * @see Config#getQuestionTimeoutMinutes()
+	 */
+	public static final int DEFAULT_INTERACTION_TIMEOUT_MINUTES = 30;
 
 	private static volatile AgentRuntimeService _instance;
 
@@ -602,6 +652,36 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * How long a tool approval waits for the user's decision.
+	 *
+	 * <p>
+	 * {@link #DEFAULT_INTERACTION_TIMEOUT_MINUTES} while the service is not running, which is the
+	 * case in unit tests and in embedded uses that boot no module system.
+	 * </p>
+	 *
+	 * @see Config#getApprovalTimeoutMinutes()
+	 */
+	public static Duration approvalTimeout() {
+		AgentRuntimeService service = _instance;
+		return Duration.ofMinutes(service == null
+			? DEFAULT_INTERACTION_TIMEOUT_MINUTES
+			: service.getConfig().getApprovalTimeoutMinutes());
+	}
+
+	/**
+	 * How long a question an agent asked waits for the answer.
+	 *
+	 * @see #approvalTimeout() For the value while the service is not running.
+	 * @see Config#getQuestionTimeoutMinutes()
+	 */
+	public static Duration questionTimeout() {
+		AgentRuntimeService service = _instance;
+		return Duration.ofMinutes(service == null
+			? DEFAULT_INTERACTION_TIMEOUT_MINUTES
+			: service.getConfig().getQuestionTimeoutMinutes());
 	}
 
 	/**

@@ -19,8 +19,8 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
@@ -59,7 +59,7 @@ public class AskUserTool {
 
 	/** The tool as the registry creates it: a question waits as long as the application configures. */
 	public AskUserTool() {
-		this(InteractionTimeoutService::questionTimeout);
+		this(AgentRuntimeService::questionTimeout);
 	}
 
 	/** The tool with a wait of its own, for a test that cannot wait minutes. */

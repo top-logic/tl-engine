@@ -18,8 +18,8 @@ package com.top_logic.ai.core.agent;
  *
  * <p>
  * The deadlines a <em>human</em> has to answer an agent are deliberately not here: they belong to
- * the application rather than to the engine and are configured through
- * {@link com.top_logic.ai.core.agent.approval.InteractionTimeoutService}.
+ * the application rather than to the engine and are configured in the
+ * {@link AgentRuntimeService}.
  * </p>
  */
 public final class AgentTuning {

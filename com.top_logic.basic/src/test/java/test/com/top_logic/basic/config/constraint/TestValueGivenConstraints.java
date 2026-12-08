@@ -24,13 +24,13 @@ import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.basic.config.constraint.check.ConstraintFailure;
 import com.top_logic.basic.config.constraint.impl.ContainedIn;
-import com.top_logic.basic.config.constraint.impl.MandatoryIfGiven;
-import com.top_logic.basic.config.constraint.impl.MandatoryIfNoneGiven;
-import com.top_logic.basic.config.constraint.impl.NotGivenTogether;
+import com.top_logic.basic.config.constraint.impl.MandatoryIfSet;
+import com.top_logic.basic.config.constraint.impl.MandatoryIfUnset;
+import com.top_logic.basic.config.constraint.impl.OnlySetIfUnset;
 
 /**
- * Test of the constraints {@link MandatoryIfGiven}, {@link MandatoryIfNoneGiven},
- * {@link NotGivenTogether} and {@link ContainedIn}.
+ * Test of the constraints {@link MandatoryIfSet}, {@link MandatoryIfUnset},
+ * {@link OnlySetIfUnset} and {@link ContainedIn}.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -47,13 +47,13 @@ public class TestValueGivenConstraints extends BasicTestCase {
 		String PASSWORD = "password";
 
 		@Name(USER)
-		@Constraint(value = MandatoryIfGiven.class, args = @Ref(PASSWORD))
+		@Constraint(value = MandatoryIfSet.class, args = @Ref(PASSWORD))
 		String getUser();
 
 		void setUser(String value);
 
 		@Name(PASSWORD)
-		@Constraint(value = MandatoryIfGiven.class, args = @Ref(USER))
+		@Constraint(value = MandatoryIfSet.class, args = @Ref(USER))
 		String getPassword();
 
 		void setPassword(String value);
@@ -70,13 +70,13 @@ public class TestValueGivenConstraints extends BasicTestCase {
 		String HOST = "host";
 
 		@Name(URL)
-		@Constraint(value = NotGivenTogether.class, args = @Ref(HOST))
+		@Constraint(value = OnlySetIfUnset.class, args = @Ref(HOST))
 		String getUrl();
 
 		void setUrl(String value);
 
 		@Name(HOST)
-		@Constraint(value = MandatoryIfNoneGiven.class, args = @Ref(URL))
+		@Constraint(value = MandatoryIfUnset.class, args = @Ref(URL))
 		String getHost();
 
 		void setHost(String value);
@@ -111,7 +111,7 @@ public class TestValueGivenConstraints extends BasicTestCase {
 
 	}
 
-	public void testMandatoryIfGiven() throws ConfigurationException {
+	public void testMandatoryIfSet() throws ConfigurationException {
 		Credentials config = TypedConfiguration.newConfigItem(Credentials.class);
 		assertNoFailure(config);
 

@@ -12,8 +12,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.HasURLFormat;
-import com.top_logic.basic.config.constraint.impl.MandatoryIfNoneGiven;
-import com.top_logic.basic.config.constraint.impl.NotGivenTogether;
+import com.top_logic.basic.config.constraint.impl.MandatoryIfUnset;
+import com.top_logic.basic.config.constraint.impl.OnlySetIfUnset;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -75,7 +75,7 @@ public interface AzureStorageAccountConfig extends ConfigurationItem {
 	 */
 	@Name(CONNECTION_STRING)
 	@Format(SecretSourceFormat.class)
-	@Constraint(value = NotGivenTogether.class, args = { @Ref(ACCOUNT_NAME), @Ref(ACCOUNT_KEY), @Ref(ENDPOINT) })
+	@Constraint(value = OnlySetIfUnset.class, args = { @Ref(ACCOUNT_NAME), @Ref(ACCOUNT_KEY), @Ref(ENDPOINT) })
 	PolymorphicConfiguration<? extends SecretSource> getConnectionString();
 
 	/**
@@ -112,7 +112,7 @@ public interface AzureStorageAccountConfig extends ConfigurationItem {
 	 * </p>
 	 */
 	@Name(ACCOUNT_NAME)
-	@Constraint(value = MandatoryIfNoneGiven.class, args = @Ref(CONNECTION_STRING))
+	@Constraint(value = MandatoryIfUnset.class, args = @Ref(CONNECTION_STRING))
 	String getAccountName();
 
 	/**
@@ -131,7 +131,7 @@ public interface AzureStorageAccountConfig extends ConfigurationItem {
 	 */
 	@Name(ACCOUNT_KEY)
 	@Format(SecretSourceFormat.class)
-	@Constraint(value = MandatoryIfNoneGiven.class, args = @Ref(CONNECTION_STRING))
+	@Constraint(value = MandatoryIfUnset.class, args = @Ref(CONNECTION_STRING))
 	PolymorphicConfiguration<? extends SecretSource> getAccountKey();
 
 	/**

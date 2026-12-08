@@ -41,7 +41,7 @@ public class ContainedIn extends GenericPropertyConstraint {
 			return;
 		}
 		PropertyModel<?> self = models[0];
-		if (!ValueGivenConstraint.hasValue(self)) {
+		if (ValueGivenConstraint.isEmpty(self.getValue())) {
 			return;
 		}
 		Object value = self.getValue();

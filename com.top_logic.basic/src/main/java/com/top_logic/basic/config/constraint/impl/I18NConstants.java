@@ -31,9 +31,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 MUST_BE_SET_IF_OTHERS_ARE_UNSET__OTHERS;
 
 	/** @en Must be set, if {0} is set. */
-	public static ResKey1 MUST_BE_SET_IF_OTHER_IS_SET__OTHER;
-
-	/** @en Must be set, if {0} is set. */
 	public static ResKey1 MUST_BE_SET_IF_OTHERS_ARE_SET__OTHERS;
 
 	/** @en The value {0} is none of the entries of {1}: {2} */

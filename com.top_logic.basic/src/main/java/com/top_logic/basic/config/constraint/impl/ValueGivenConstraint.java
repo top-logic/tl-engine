@@ -16,10 +16,10 @@ import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
  * referenced properties.
  *
  * <p>
- * A property has a value, if its value is neither <code>null</code>, nor an empty string, nor an
- * empty collection or map. In contrast to the explicit assignment of a property, this also treats
- * an empty value as missing, e.g. a value taken from an unset environment variable. Only the
- * annotated property is reported as faulty.
+ * A property is given, if it has been set explicitly to a value that is not
+ * {@link #isEmpty(Object) empty}. An empty value therefore counts as missing, e.g. a value taken
+ * from an unset environment variable or a list given without entries. Only the annotated property
+ * is reported as faulty.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -27,23 +27,31 @@ import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 public abstract class ValueGivenConstraint extends GenericPropertyConstraint {
 
 	/**
-	 * Whether the given property has a value.
+	 * Whether the given property has been set explicitly to a value that is not
+	 * {@link #isEmpty(Object) empty}.
 	 */
-	public static boolean hasValue(PropertyModel<?> model) {
-		Object value = model.getValue();
+	public static boolean isGiven(PropertyModel<?> model) {
+		return model.isValueSet() && !isEmpty(model.getValue());
+	}
+
+	/**
+	 * Whether the given property value is <code>null</code>, an empty string, or an empty collection
+	 * or map.
+	 */
+	public static boolean isEmpty(Object value) {
 		if (value == null) {
-			return false;
+			return true;
 		}
 		if (value instanceof CharSequence text) {
-			return text.length() > 0;
+			return text.length() == 0;
 		}
 		if (value instanceof Collection<?> collection) {
-			return !collection.isEmpty();
+			return collection.isEmpty();
 		}
 		if (value instanceof Map<?, ?> map) {
-			return !map.isEmpty();
+			return map.isEmpty();
 		}
-		return true;
+		return false;
 	}
 
 	@Override

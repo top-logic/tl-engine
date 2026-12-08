@@ -687,6 +687,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onDismissNotice={() => actions.showNotice('')}
             onSend={onSend}
             attachments={chat.draftAttachments}
+            attachmentAccept={chat.features.attachments?.accept}
             onAttach={actions.attach}
             onRemoveAttachment={actions.removeAttachment}
             onStop={actions.stop}

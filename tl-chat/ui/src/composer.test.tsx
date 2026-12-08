@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EscapeToClose, KeyboardScopeProvider, React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { Composer } from './composer'
@@ -388,6 +388,73 @@ describe('the composer under a burst of input', () => {
  * sentence, and it replaces both framework variants - including the one that offers "@". What it
  * does *not* replace is the wording while a run is going: that sentence is about the run.
  */
+describe('the sentence about a file that was not attached', () => {
+  /** Picks a file in the composer's file input, as the file dialog does. */
+  function pick(name: string) {
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input).toBeTruthy()
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], name)] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+
+  const noticeText = () => document.querySelector('.composer-notice span')?.textContent ?? ''
+
+  it('stands in front of a notice of the conversation, which is back once it is dismissed', async () => {
+    await mount({
+      notice: 'The model refused the key.',
+      onAttach: async (files: File[]) => `${files[0].name}: this file type cannot be attached`,
+    })
+    expect(noticeText()).toBe('The model refused the key.')
+
+    pick('data.csv')
+    await eventually(() => expect(noticeText()).toBe('data.csv: this file type cannot be attached'))
+
+    ;(document.querySelector('.composer-notice button') as HTMLElement).click()
+    await eventually(() => expect(noticeText()).toBe('The model refused the key.'))
+  })
+
+  it('stays its own time when it follows an earlier one', async () => {
+    await mount({
+      onAttach: async (files: File[]) => `${files[0].name}: refused`,
+    })
+    // Only the timers are faked: React commits on tasks of its own, which `commits` waits for.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const commits = async () => {
+      for (let n = 0; n < 5; n++) {
+        await new Promise<void>((resolve) => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = () => {
+            channel.port1.close()
+            resolve()
+          }
+          channel.port2.postMessage(null)
+        })
+      }
+    }
+    try {
+      pick('first.csv')
+      await commits()
+      expect(noticeText()).toBe('first.csv: refused')
+
+      vi.advanceTimersByTime(5000)
+      pick('second.csv')
+      await commits()
+      expect(noticeText()).toBe('second.csv: refused')
+
+      // The first sentence's time is over; the second one has its own left.
+      vi.advanceTimersByTime(1500)
+      await commits()
+      expect(noticeText()).toBe('second.csv: refused')
+
+      vi.advanceTimersByTime(5000)
+      await commits()
+      expect(noticeText()).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('a host placeholder on the composer', () => {
   const HOST = 'Fragen Sie nach diesem Projekt, seinen Dokumenten oder den Beteiligten.'
 

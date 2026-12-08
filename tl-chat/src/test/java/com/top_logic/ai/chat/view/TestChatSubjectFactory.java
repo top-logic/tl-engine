@@ -18,9 +18,11 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ConversationFeaturesDto;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
+import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
@@ -98,7 +100,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 	private static final long TIMEOUT_MILLIS = 60_000;
 
 	private static final BackendFeatures WITHOUT_ATTACHMENTS =
-		new BackendFeatures(true, true, false, false, false, false, false, false);
+		new BackendFeatures(true, true, false, false, false, false, AttachmentPolicy.NONE, false);
 
 	/** An account the model-based security grants nothing, in particular not to create a subject. */
 	private static Person anna;
@@ -221,16 +223,23 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 	}
 
 	/**
-	 * Files for a subject type whose backend takes none: refused before the factory, nothing is
-	 * created.
+	 * Files for a subject type whose backend takes none: refused on upload, and refused before the
+	 * factory when the backend stopped taking them after the upload; nothing is created.
 	 */
 	public void testFilesRefusedByTheFeaturesOfTheSubjectType() throws Exception {
 		answerSubjectsOf(WITHOUT_ATTACHMENTS);
 		open(CREATE);
-		assertFalse("The empty chat offers what a conversation about the subject type offers.",
+		assertEquals("The empty chat offers what a conversation about the subject type offers.", 0,
 			((ConversationFeaturesDto) _conversation.state(ChatConversationControl.STATE_SUBJECT_FEATURES))
-				.isAttachments());
+				.getAttachments().getMaxFiles());
+		assertEquals(List.of(Resources.getInstance().getString(
+			com.top_logic.ai.chat.backend.I18NConstants.ATTACHMENTS_NOT_SUPPORTED)),
+			_driver.upload(_conversation, "plan.png", "image/png", PNG).get(AttachmentUploadReply.REASON__PROP));
+		assertEquals(List.of(), shownNames(ChatViewBinding.NEW_CONVERSATION));
+
+		answerSubjectsOf(BackendFeatures.INTERNAL);
 		_driver.upload(_conversation, "plan.png", "image/png", PNG);
+		answerSubjectsOf(WITHOUT_ATTACHMENTS);
 		long before = lastRevision();
 
 		Map<String, Object> reply = send(null, "Plan the trip");

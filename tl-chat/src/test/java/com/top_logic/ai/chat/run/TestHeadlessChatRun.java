@@ -177,7 +177,7 @@ public class TestHeadlessChatRun extends BasicTestCase {
 
 	private static HeadlessChatRequest request(String agent, SessionRecord session) {
 		return new HeadlessChatRequest(account, "Work on it.", new ChatRunOptions(agent, null, false, List.of()),
-			ApprovalMode.AUTO_APPROVE, session);
+			ApprovalMode.AUTO_APPROVE, session, null);
 	}
 
 	/** The services of a chat run on the scripted model, and of the access policy for conversations. */

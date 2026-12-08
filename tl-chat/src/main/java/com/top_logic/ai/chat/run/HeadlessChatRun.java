@@ -13,6 +13,8 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.InteractionListener;
+import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.Logger;
@@ -39,6 +41,12 @@ import com.top_logic.util.error.TopLogicException;
  * The run is stopped through its own cancellation token, never by interrupting its thread: that
  * thread may be reading the database, and an interrupt during a read closes H2's file for the whole
  * application.
+ * </p>
+ *
+ * <p>
+ * A background subagent the run started may work on after the run has returned. The caller's
+ * cancellation token stops such subagents as well, and the listener of the request
+ * ({@link HeadlessChatRequest#listener()}) hears what they ask until the last of them has ended.
  * </p>
  */
 public final class HeadlessChatRun {
@@ -71,10 +79,16 @@ public final class HeadlessChatRun {
 	 * set on the calling thread.
 	 * </p>
 	 *
+	 * <p>
+	 * After this method has returned, cancelling {@code cancel} stops the background subagents the
+	 * run started and that still work, and their open approvals and questions end as cancelled.
+	 * </p>
+	 *
 	 * @param request
 	 *        What to send, as whom, and where to record it.
 	 * @param cancel
-	 *        Stops the run when cancelled, for example by a timer of the caller.
+	 *        Stops the run when cancelled, for example by a timer of the caller, and after the return
+	 *        the run's subagents. {@link CancellationToken#UNCANCELLABLE} for a run nobody stops.
 	 * @return How the run ended.
 	 * @throws TopLogicException
 	 *         When the requested chat session could not be created or activated; nothing was sent
@@ -87,7 +101,10 @@ public final class HeadlessChatRun {
 	private static HeadlessChatOutcome runAsAccount(HeadlessChatRequest request, CancellationToken cancel) {
 		Person account = request.account();
 		ApprovalMode mode = request.approvalMode();
+		InteractionListener listener =
+			request.listener() == null ? null : new InteractionDispatcher(request.listener());
 		TaskProgressTracker tracker = new TaskProgressTracker();
+		HeadlessSubagents subagents = null;
 		try {
 			tracker.claim(account);
 			tracker.setApprovalMode(mode);
@@ -95,9 +112,15 @@ public final class HeadlessChatRun {
 			// and any window of this account can: the run is then an ordinary attended one that
 			// happens to have been started without a window.
 			tracker.setUnattended(mode == ApprovalMode.AUTO_APPROVE);
+			tracker.setInteractionListener(listener);
 
 			SessionRecord record = request.session();
 			TLObject session = record == null ? null : openSession(tracker, account, mode, record);
+			// Only a recorded run has a registry, and with it subagents.
+			SubagentJobRegistry registry = session == null ? null : tracker.getActiveSubagentRegistry();
+			if (registry != null) {
+				subagents = HeadlessSubagents.watch(registry, account, tracker.getActiveSessionId(), listener);
+			}
 
 			SendResult sent = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
 				account.getName(), request.message(), null, request.options());
@@ -118,6 +141,9 @@ public final class HeadlessChatRun {
 			}
 			return outcome(state, session, taskId);
 		} finally {
+			if (subagents != null) {
+				subagents.runReturned(cancel);
+			}
 			// The chat state is this run's window, and it ends here.
 			tracker.close();
 		}

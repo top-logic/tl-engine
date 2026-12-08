@@ -49,6 +49,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
@@ -236,6 +237,10 @@ public class ChatProcessor {
 		Person responder = TLContext.currentUser();
 		if (responder != null) {
 			interactionStore.addListener(new ChatWindowsInteractionListener(responder));
+		}
+		InteractionListener applicationListener = taskTracker.getInteractionListener();
+		if (applicationListener != null) {
+			interactionStore.addListener(applicationListener);
 		}
 		state.setUserInteractionStore(interactionStore);
 

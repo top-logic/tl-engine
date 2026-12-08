@@ -9,6 +9,7 @@ import java.util.Objects;
 
 import com.top_logic.ai.chat.layout.ChatProcessor.ChatRunOptions;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.knowledge.wrap.person.Person;
 
 /**
@@ -30,15 +31,40 @@ import com.top_logic.knowledge.wrap.person.Person;
  * @param session
  *        The chat session the run is recorded in; <code>null</code> to record none, so that the
  *        run leaves no transcript behind.
+ * @param listener
+ *        The application's way to the person, told of every approval and question the run and its
+ *        background subagents wait for, and of the end of each; <code>null</code> for none. The
+ *        person answers through
+ *        {@link com.top_logic.ai.chat.api.AccountRuns#respond(Person, String, String, String, String, String)},
+ *        or in a chat window. A run with a listener asks the person and is recorded: it needs an
+ *        approval mode other than {@link ApprovalMode#AUTO_APPROVE} and a session. The listener is
+ *        called one call after the other, in the order the requests were asked and ended, on a
+ *        thread of its own and in a system context, also after {@link HeadlessChatRun#run} has
+ *        returned, for as long as a subagent of the run works.
  */
 public record HeadlessChatRequest(Person account, String message, ChatRunOptions options,
-		ApprovalMode approvalMode, SessionRecord session) {
+		ApprovalMode approvalMode, SessionRecord session, InteractionListener listener) {
 
-	/** Checks the mandatory parts and replaces missing options with the defaults. */
+	/**
+	 * Checks the mandatory parts and replaces missing options with the defaults.
+	 *
+	 * @throws IllegalArgumentException
+	 *         If a listener is given with the approval mode {@link ApprovalMode#AUTO_APPROVE} or
+	 *         without a session: such a run would never ask the person, or ask without a chat the
+	 *         person can follow it in.
+	 */
 	public HeadlessChatRequest {
 		Objects.requireNonNull(account, "A run needs an account to act as.");
 		Objects.requireNonNull(message, "A run needs a message.");
 		Objects.requireNonNull(approvalMode, "A run needs an approval mode.");
+		if (listener != null && approvalMode == ApprovalMode.AUTO_APPROVE) {
+			throw new IllegalArgumentException(
+				"A run with a listener asks the person, so its approval mode must not be AUTO_APPROVE.");
+		}
+		if (listener != null && session == null) {
+			throw new IllegalArgumentException(
+				"A run with a listener is recorded in a chat of the person, so it needs a session.");
+		}
 		if (options == null) {
 			options = ChatRunOptions.DEFAULT;
 		}

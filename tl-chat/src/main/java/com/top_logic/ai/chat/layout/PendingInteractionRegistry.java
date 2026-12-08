@@ -320,13 +320,15 @@ public final class PendingInteractionRegistry {
 	 * @param responder
 	 *        The account the subagents work for; may be <code>null</code>.
 	 * @param tracker
-	 *        The window whose run starts them.
+	 *        The window whose run starts them; <code>null</code> when that window has ended, for a
+	 *        subagent that starts afterwards: it is answerable all the same, but keeps no chat to
+	 *        record an approval for the session in.
 	 * @param sessionId
 	 *        The chat the run belongs to.
 	 */
 	public static SubagentJobRegistry.Listener subagentListener(Person responder,
 			TaskProgressTracker tracker, String sessionId) {
-		if (responder == null || tracker == null) {
+		if (responder == null) {
 			return SubagentJobRegistry.Listener.NONE;
 		}
 		return new SubagentJobRegistry.Listener() {

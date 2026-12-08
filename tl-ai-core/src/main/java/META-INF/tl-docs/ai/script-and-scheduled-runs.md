@@ -117,13 +117,15 @@ HeadlessChatOutcome outcome = HeadlessChatRun.run(
 	new HeadlessChatRequest(account, "Summarise the invoices recorded today.",
 		new ChatRunOptions(agent, null, false, List.of(), null, subject),
 		ApprovalMode.AUTO_APPROVE,
-		new SessionRecord("Daily invoice summary", null)),
+		new SessionRecord("Daily invoice summary", null),
+		null),
 	cancel);
 ```
 
 - `account` is a `Person`; the run binds it to the calling thread itself, with security checks on.
 - `options` names the agent, model and the object the run is about (`ChatRunOptions#subject()`); `null` for the defaults.
 - `SessionRecord` asks for a chat session of the account with that title and, optionally, a subject of the session; `null` records none. A session that cannot be created or activated is a `TopLogicException`, and nothing is sent.
+- The last argument is the application's listener of the run's approvals and questions, `null` for none.
 - The call blocks until the run ends. Cancelling `cancel` - for example from a timer of the caller, there is no timeout parameter - stops the run through the run's own cancellation token, as the chat's stop button does, never by interrupting its thread; an interrupt of the calling thread and the cancellation of its `CancelScope` do the same.
 
 A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state), and `ChatProcessor.sendMessage` is the entry point, so the conversation memory and the recording of a chat run apply to a headless one as well. The `HeadlessChatOutcome` says how the run ended:

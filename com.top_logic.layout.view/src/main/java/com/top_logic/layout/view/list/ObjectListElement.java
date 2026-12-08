@@ -717,7 +717,7 @@ public class ObjectListElement implements UIElement {
 	 *        passed on as nothing.
 	 */
 	private static List<Object> computeElements(QueryExecutor itemsExecutor, Object[] inputValues) {
-		Object result = itemsExecutor.execute(InputValues.alive(inputValues));
+		Object result = itemsExecutor.execute(AliveValues.alive(inputValues));
 		if (result instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
 		}

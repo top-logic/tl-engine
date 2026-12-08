@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,7 +15,6 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.NamedInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.channel.ViewScripts;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -108,10 +108,10 @@ public interface ActionScript {
 	 * @param additional
 	 *        The names of the values passed as additional values on execution.
 	 * @throws com.top_logic.basic.ConfigurationError
-	 *         If the script declares a parameter, see {@link ViewScripts}.
+	 *         If the script declares a parameter, see {@link ImplicitVariables}.
 	 */
 	static ActionScript compile(Expr script, ActionScope scope, List<InputRef> inputs, String... additional) {
-		return of(ViewScripts.compile(script, variables(scope, inputs, List.of(additional))), scope, inputs);
+		return of(ImplicitVariables.compile(script, variables(scope, inputs, List.of(additional))), scope, inputs);
 	}
 
 	/**
@@ -123,7 +123,7 @@ public interface ActionScript {
 	 * @see #compile(Expr, ActionScope, List, String...)
 	 */
 	static ActionScript compileWithoutSecurity(Expr script, ActionScope scope) {
-		QueryExecutor executor = ViewScripts.compile(script, variables(scope, List.of(), List.of()));
+		QueryExecutor executor = ImplicitVariables.compile(script, variables(scope, List.of(), List.of()));
 		executor.disableSecurity();
 		return of(executor, scope, List.of());
 	}

@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.ConfiguredInstance;
@@ -27,6 +28,7 @@ import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.script.ScriptArgumentConverter;
 import com.top_logic.basic.config.script.ScriptConversion;
@@ -42,6 +44,8 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.ConversionSite;
 import com.top_logic.model.search.expr.config.operations.ScriptConversions;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.script.ImplicitVariables.Environment;
+import com.top_logic.model.search.script.ImplicitVariables.Variables;
 import com.top_logic.model.security.DiscoverRight;
 
 /**
@@ -59,6 +63,12 @@ import com.top_logic.model.security.DiscoverRight;
  * {@link #resultConverter(Type, Method)}. A method implemented by a value returns the configured
  * value. A default method of <code>F</code> without expression or value executes its Java
  * implementation.
+ * </p>
+ *
+ * <p>
+ * A method with a {@link ScriptEnvironment} parameter is implemented by a script that is no
+ * function: it uses the values of the environment and the other arguments of the call as variables
+ * it does not declare, see {@link ImplicitVariables}.
  * </p>
  *
  * <p>
@@ -91,10 +101,16 @@ public final class ScriptImplementation {
 	 * extends this interface with the method properties of the implemented interface.
 	 * </p>
 	 *
+	 * <p>
+	 * A script configuration knows the configuration {@link ConfigPart#container() containing} it,
+	 * which names the variables of a script evaluated in a {@link ScriptEnvironment}.
+	 * </p>
+	 *
 	 * @param <T>
 	 *        The implemented interface.
 	 */
-	public interface Config<T> extends PolymorphicConfiguration<T>, WithImplementedType, WithScriptSecurity {
+	public interface Config<T>
+			extends PolymorphicConfiguration<T>, WithImplementedType, WithScriptSecurity, ConfigPart {
 
 		@Override
 		@ClassDefault(ScriptImplementation.class)
@@ -140,7 +156,7 @@ public final class ScriptImplementation {
 					value = convertResult(resultConverter(implementedType, method), value);
 				}
 				implementations.put(method.getSignature(),
-					new MethodImplementation(method, specification, null, null, value));
+					new MethodImplementation(method, specification, null, null, null, value));
 				continue;
 			}
 			Expr expression = (Expr) config.value(property);
@@ -153,10 +169,21 @@ public final class ScriptImplementation {
 				context.error(ex.getMessage(), ex);
 				continue;
 			}
-			QueryExecutor query = compile(expression, isWithoutSecurity(implementedType, method, withoutSecurity));
+			boolean unchecked = isWithoutSecurity(implementedType, method, withoutSecurity);
+			Environment environment = ImplicitVariables.environment(method);
+			EnvironmentValues environmentValues;
+			QueryExecutor query;
+			if (environment == null) {
+				environmentValues = null;
+				query = compile(expression, unchecked);
+			} else {
+				Variables variables = environment.variables(config);
+				environmentValues = new EnvironmentValues(environment, variables.environmentNames());
+				query = compile(variables, property, expression, unchecked);
+			}
 			implementations.put(method.getSignature(),
 				new MethodImplementation(method, ExprFormat.INSTANCE.getSpecification(expression),
-					query::execute, resultConverter(implementedType, method, query), null));
+					query::execute, environmentValues, resultConverter(implementedType, method, query), null));
 		}
 		Class<?> implementedInterface = type.getImplementedInterface();
 		Handler handler = new Handler(config, implementedInterface, implementations);
@@ -374,6 +401,41 @@ public final class ScriptImplementation {
 	}
 
 	/**
+	 * Compiles a script of a method with a {@link ScriptEnvironment}, which sees the given variables
+	 * without declaring them.
+	 *
+	 * @param variables
+	 *        The variables of the script.
+	 * @param methodProperty
+	 *        The property of the script implementation holding the script.
+	 * @param expression
+	 *        The script.
+	 * @param withoutSecurity
+	 *        Whether the script is evaluated without access checks.
+	 * @return The executor taking the values of the variables in their order.
+	 * @throws ConfigurationError
+	 *         If the script declares a parameter or uses an undefined variable, see
+	 *         {@link ImplicitVariables#checkScript(Expr, List)}. The error names the property of the
+	 *         configuration holding the script.
+	 */
+	private static QueryExecutor compile(Variables variables, PropertyDescriptor methodProperty, Expr expression,
+			boolean withoutSecurity) {
+		QueryExecutor result;
+		try {
+			result = ImplicitVariables.compile(expression, variables.all());
+		} catch (ConfigurationError ex) {
+			String property = variables.property() == null ? methodProperty.getPropertyName()
+				: variables.property().getPropertyName();
+			throw new ConfigurationError(ImplicitVariables.scriptError(variables.holder(), property, ex.getErrorKey()),
+				ex);
+		}
+		if (withoutSecurity) {
+			result.disableSecurity();
+		}
+		return result;
+	}
+
+	/**
 	 * The text form of the value of the given property.
 	 */
 	private static String specification(PropertyDescriptor property, Object value) {
@@ -508,7 +570,7 @@ public final class ScriptImplementation {
 				() -> function.evalWith(context, Args.some(arguments)));
 			return securityEnabled ? SearchExpression.filterSecurity(result, context.getSecurityReport()) : result;
 		};
-		MethodImplementation implementation = new MethodImplementation(method, function.toString(), call,
+		MethodImplementation implementation = new MethodImplementation(method, function.toString(), call, null,
 			resultConverter(implementedType, method, script), null);
 		Class<?> implementedInterface = type.getImplementedInterface();
 		Handler handler =
@@ -560,18 +622,29 @@ public final class ScriptImplementation {
 	 *        the script ({@link MethodProperty#getScriptParameters()}) and the conversion of each
 	 *        argument ({@link MethodProperty#getArgumentConverter(int)}, followed by
 	 *        {@link ScriptConversions#toScript(Object, boolean)}).
+	 * @param environment
+	 *        The environment of the script, <code>null</code> for a script that is a function of
+	 *        its arguments. The values of the environment are passed first, in place of the
+	 *        argument holding the environment.
 	 * @param args
 	 *        The arguments of the call, <code>null</code> for no arguments.
 	 * @return The script arguments.
 	 */
-	static Object[] scriptArguments(Method method, MethodProperty property, Object[] args) {
+	static Object[] scriptArguments(Method method, MethodProperty property, EnvironmentValues environment,
+			Object[] args) {
 		if (args == null) {
 			return new Object[0];
 		}
 		int last = args.length - 1;
 		List<Object> result = new ArrayList<>(args.length);
+		if (environment != null) {
+			environment.addValues(result, args);
+		}
 		for (Integer parameter : property.getScriptParameters()) {
 			int index = parameter.intValue();
+			if (environment != null && environment.isEnvironment(index)) {
+				continue;
+			}
 			Object argument = args[index];
 			ScriptArgumentConverter converter = property.getArgumentConverter(index);
 			if (index == last && method.isVarArgs() && argument instanceof Object[] varArgs) {
@@ -604,6 +677,36 @@ public final class ScriptImplementation {
 	}
 
 	/**
+	 * The values of the {@link ScriptEnvironment} of a script.
+	 *
+	 * @param environment
+	 *        The environment parameter of the implemented method.
+	 * @param names
+	 *        The names of the values the script was compiled with, in their order.
+	 */
+	private record EnvironmentValues(Environment environment, List<String> names) {
+
+		/**
+		 * Whether the parameter with the given index holds the environment.
+		 */
+		boolean isEnvironment(int parameter) {
+			return environment.parameter() == parameter;
+		}
+
+		/**
+		 * Adds the current values of the environment passed with the given call arguments.
+		 */
+		void addValues(List<Object> result, Object[] args) {
+			Object value = args[environment.parameter()];
+			for (String name : names) {
+				result.add(ScriptConversions.toScript(
+					value == null ? null : environment.binding().value(value, name), false));
+			}
+		}
+
+	}
+
+	/**
 	 * The script or value implementing a method.
 	 *
 	 * @param method
@@ -612,19 +715,22 @@ public final class ScriptImplementation {
 	 *        The text form of the script or value.
 	 * @param script
 	 *        The call of the script, <code>null</code> for a method implemented by a value.
+	 * @param environment
+	 *        The environment whose values the script sees as variables, <code>null</code> for a
+	 *        script that is a function of its arguments.
 	 * @param resultConverter
 	 *        The conversion of the script result.
 	 * @param value
 	 *        The value returned by a method implemented by a value.
 	 */
 	private record MethodImplementation(MethodProperty method, String specification, ScriptCall script,
-			ValueConverter resultConverter, Object value) {
+			EnvironmentValues environment, ValueConverter resultConverter, Object value) {
 
 		Object invoke(Method called, Object[] args) {
 			if (script == null) {
 				return value;
 			}
-			Object result = script.call(scriptArguments(called, method, args));
+			Object result = script.call(scriptArguments(called, method, environment, args));
 			if (called.getReturnType() == void.class) {
 				return null;
 			}
@@ -641,7 +747,8 @@ public final class ScriptImplementation {
 		/**
 		 * Marker for a method without script in {@link #_byMethod}.
 		 */
-		private static final MethodImplementation NONE = new MethodImplementation(null, null, null, null, null);
+		private static final MethodImplementation NONE =
+			new MethodImplementation(null, null, null, null, null, null);
 
 		private final Config<?> _config;
 

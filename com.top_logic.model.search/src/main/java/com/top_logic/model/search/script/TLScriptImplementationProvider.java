@@ -299,7 +299,8 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 * arguments a script receives (see {@link MethodProperty#getScriptParameters(Method)}) and
 	 * returning <code>null</code>, e.g. <code>context -&gt; attribute -&gt; null</code> for a method
 	 * with the parameters <code>context</code> and <code>attribute</code>, and <code>null</code> for
-	 * a method whose script receives no arguments.
+	 * a method whose script receives no arguments or sees its values as variables (a method with a
+	 * {@link ScriptEnvironment}).
 	 *
 	 * <p>
 	 * An argument is named like its parameter, see
@@ -316,8 +317,10 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 */
 	public static Expr skeleton(Method method) throws ConfigurationException {
 		StringBuilder text = new StringBuilder();
-		for (Integer parameter : MethodProperty.getScriptParameters(method)) {
-			text.append(variableName(method, parameter.intValue())).append(" -> ");
+		if (ImplicitVariables.environment(method) == null) {
+			for (Integer parameter : MethodProperty.getScriptParameters(method)) {
+				text.append(variableName(method, parameter.intValue())).append(" -> ");
+			}
 		}
 		text.append("null");
 		return ExprFormat.INSTANCE.getValue(method.getName(), text);

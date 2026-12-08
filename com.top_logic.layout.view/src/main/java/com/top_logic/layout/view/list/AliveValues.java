@@ -22,9 +22,9 @@ import com.top_logic.model.TLObject;
  * is what the functions receive and what tells the list that there is no place to add to.
  * </p>
  */
-public final class InputValues {
+public final class AliveValues {
 
-	private InputValues() {
+	private AliveValues() {
 		// Static utility.
 	}
 

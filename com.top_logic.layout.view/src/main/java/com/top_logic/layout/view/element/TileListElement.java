@@ -52,7 +52,7 @@ import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.list.ElementAsConfig;
-import com.top_logic.layout.view.list.InputValues;
+import com.top_logic.layout.view.list.AliveValues;
 import com.top_logic.layout.view.list.TemplateInstances;
 import com.top_logic.layout.view.model.CommandItemActivation;
 import com.top_logic.layout.view.model.ObservedTypes;
@@ -392,7 +392,7 @@ public class TileListElement implements TileDeclaration {
 		 * The distinct objects the items script yields for the given input values.
 		 */
 		private List<Object> computeItems(Object[] inputValues) {
-			Object result = _itemsExecutor.execute(InputValues.alive(inputValues));
+			Object result = _itemsExecutor.execute(AliveValues.alive(inputValues));
 			if (result instanceof Collection<?> collection) {
 				return new ArrayList<>(new LinkedHashSet<>(collection));
 			}
@@ -403,7 +403,7 @@ public class TileListElement implements TileDeclaration {
 		public List<Entry> tiles() {
 			List<Entry> result = new ArrayList<>(_items.size());
 			for (Object item : _items) {
-				Object[] arguments = InputValues.alive(ChannelInputs.arguments(_inputs, item));
+				Object[] arguments = AliveValues.alive(ChannelInputs.arguments(_inputs, item));
 				String label = label(item, arguments);
 				ReactControl control = _instances.get(item);
 				result.add(new Entry(tileId(item), width(arguments), rowSpan(arguments), label,

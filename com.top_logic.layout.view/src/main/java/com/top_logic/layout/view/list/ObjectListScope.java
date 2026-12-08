@@ -193,7 +193,7 @@ public class ObjectListScope {
 			throw new TopLogicException(I18NConstants.ERROR_NO_LINK_FUNCTION);
 		}
 		Object[] arguments = arguments(element);
-		if (!InputValues.complete(Arrays.asList(arguments).subList(0, _inputs.size()))) {
+		if (!AliveValues.complete(Arrays.asList(arguments).subList(0, _inputs.size()))) {
 			throw new TopLogicException(I18NConstants.ERROR_MISSING_INPUT_VALUE);
 		}
 		return inTransaction(I18NConstants.ADDED_LIST_ELEMENT__ELEMENT.fill(label(element)),
@@ -232,7 +232,7 @@ public class ObjectListScope {
 	 * declaration order, and the element behind them.
 	 */
 	private Object[] arguments(Object element) {
-		return InputValues.alive(ChannelInputs.arguments(_inputs, element));
+		return AliveValues.alive(ChannelInputs.arguments(_inputs, element));
 	}
 
 	private static String label(Object element) {

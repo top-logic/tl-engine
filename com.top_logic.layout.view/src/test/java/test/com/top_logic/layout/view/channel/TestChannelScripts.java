@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.channel;
 
+import com.top_logic.basic.config.PropertyDescriptor;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -213,8 +214,17 @@ public class TestChannelScripts extends BasicTestCase {
 	}
 
 	private static List<String> editorVariables(ConfigurationItem config, String property) {
-		return ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property)));
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		if (config.value(descriptor) instanceof PolymorphicConfiguration<?> function) {
+			// A function implemented by a script: the editor edits the script of the implementation.
+			for (PropertyDescriptor script : function.descriptor().getProperties()) {
+				if (function.value(script) instanceof Expr) {
+					return ScriptContextVariablesResolver.resolve(new DefaultValueModel(function, script));
+				}
+			}
+			fail("No script in '" + property + "'.");
+		}
+		return ScriptContextVariablesResolver.resolve(new DefaultValueModel(config, descriptor));
 	}
 
 	private ViewChannel createChannel(String xml) throws ConfigurationException {

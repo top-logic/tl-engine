@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.scripts;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.util.List;
 
 import junit.framework.Test;
@@ -22,12 +23,11 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.channel.ViewScripts;
 import com.top_logic.layout.view.table.ComputedColumn;
 
 /**
  * Tests that instantiating a view rejects a script using a variable it does not see, see
- * {@link ViewScripts#checkVariables}.
+ * {@link ImplicitVariables#checkVariables}.
  *
  * <p>
  * The services are those of {@link test.com.top_logic.layout.view.TestLoadViews}: the scripts are

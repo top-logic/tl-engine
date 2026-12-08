@@ -552,7 +552,7 @@ public class KanbanBoardElement implements UIElement {
 	 * by the given supplied values.
 	 */
 	private static Object[] arguments(List<ViewChannel> inputs, Object... supplied) {
-		return InputValues.alive(ChannelInputs.arguments(inputs, supplied));
+		return AliveValues.alive(ChannelInputs.arguments(inputs, supplied));
 	}
 
 	/**
@@ -575,7 +575,7 @@ public class KanbanBoardElement implements UIElement {
 	 *        passed on as nothing.
 	 */
 	private static List<Object> toList(QueryExecutor executor, Object[] inputValues) {
-		Object result = executor.execute(InputValues.alive(inputValues));
+		Object result = executor.execute(AliveValues.alive(inputValues));
 		if (result instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
 		}

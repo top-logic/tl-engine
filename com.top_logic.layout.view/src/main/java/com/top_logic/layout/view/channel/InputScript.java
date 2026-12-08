@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.channel;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -14,10 +15,8 @@ import java.util.Map;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -44,7 +43,7 @@ import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
  *
  * <p>
  * The script uses the variables as <code>$name</code> without declaring them; a script declaring a
- * parameter is a configuration error, see {@link ViewScripts}. So is an input named like a supplied
+ * parameter is a configuration error, see {@link ImplicitVariables}. So is an input named like a supplied
  * value, or two supplied values of the same name: the script could not tell them apart. The input
  * is then renamed with {@value CommaSeparatedInputRefs#AS}, the supplied value with the property
  * {@link Supplies#renamedBy()} of its supplier.
@@ -86,22 +85,10 @@ public final class InputScript {
 		}
 		try {
 			checkNames(config, descriptor);
-			return ViewScripts.compile(script, variables(config, descriptor));
+			return ImplicitVariables.compile(script, variables(config, descriptor));
 		} catch (ConfigurationError ex) {
-			throw new ConfigurationError(scriptError(config, property, ex.getErrorKey()), ex);
+			throw new ConfigurationError(ImplicitVariables.scriptError(config, property, ex.getErrorKey()), ex);
 		}
-	}
-
-	/**
-	 * The given problem of the script in the given property, naming the property and, for a
-	 * {@link NamedConfiguration}, the configured object.
-	 */
-	private static ResKey scriptError(ConfigurationItem config, String property, ResKey problem) {
-		if (config instanceof NamedConfiguration named && named.getName() != null) {
-			return I18NConstants.ERROR_INVALID_SCRIPT_OF__PROPERTY_NAME_PROBLEM.fill(property, named.getName(),
-				problem);
-		}
-		return I18NConstants.ERROR_INVALID_SCRIPT__PROPERTY_PROBLEM.fill(property, problem);
 	}
 
 	/**

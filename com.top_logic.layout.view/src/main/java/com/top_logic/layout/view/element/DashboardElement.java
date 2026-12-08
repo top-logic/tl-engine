@@ -57,7 +57,7 @@ import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ObservableRule;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
-import com.top_logic.layout.view.list.InputValues;
+import com.top_logic.layout.view.list.AliveValues;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
@@ -611,7 +611,7 @@ public class DashboardElement implements UIElement {
 		 * The current values of the inputs, a deleted object being no value.
 		 */
 		private Object[] inputValues() {
-			return InputValues.alive(ChannelInputs.arguments(_inputs));
+			return AliveValues.alive(ChannelInputs.arguments(_inputs));
 		}
 
 		/**
@@ -794,7 +794,7 @@ public class DashboardElement implements UIElement {
 		private void storeArrangement() {
 			Arrangement arrangement = arrangement();
 			Object[] arguments =
-				InputValues.alive(ChannelInputs.arguments(_inputs, arrangement.order(), arrangement.hidden()));
+				AliveValues.alive(ChannelInputs.arguments(_inputs, arrangement.order(), arrangement.hidden()));
 			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 			Transaction tx = kb.beginTransaction(I18NConstants.STORED_DASHBOARD_ARRANGEMENT);
 			try {

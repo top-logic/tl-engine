@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.ViewContext;
@@ -72,6 +73,33 @@ public class ChannelInputs {
 		}
 		System.arraycopy(trailing, 0, arguments, inputs.size(), trailing.length);
 		return arguments;
+	}
+
+	/**
+	 * The values of the given inputs for a function: what the given channels hold at the time the
+	 * function reads them.
+	 *
+	 * @param refs
+	 *        The declared references, see {@link Inputs#getInputs()}, which name the values.
+	 * @param channels
+	 *        The channels the references name, see {@link #resolve(ViewContext, List)}.
+	 */
+	public static InputValues values(List<InputRef> refs, List<ViewChannel> channels) {
+		return InputValues.reading(InputRef.names(refs), channels);
+	}
+
+	/**
+	 * The given function as a function of the values of the given inputs.
+	 *
+	 * @param refs
+	 *        The declared references, see {@link Inputs#getInputs()}, which name the values.
+	 * @param function
+	 *        The function to evaluate.
+	 * @return A function taking the value of each input, in declaration order.
+	 */
+	public static Function<Object[], Object> evaluator(List<InputRef> refs, InputFunction function) {
+		List<String> names = InputRef.names(refs);
+		return values -> function.compute(InputValues.of(names, values));
 	}
 
 	/**

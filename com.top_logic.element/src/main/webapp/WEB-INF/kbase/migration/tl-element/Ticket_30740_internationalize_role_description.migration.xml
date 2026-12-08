@@ -4,7 +4,8 @@
 	Makes the description of a role (tl.accounts:Role#description) an internationalized text: the
 	attribute gets the type tl.model.i18n:I18NString, the text of each role moves from the column
 	"description" of the table "BoundedRole" to the table of the internationalized attribute values
-	as the text of the default language of the application, and the column is dropped.
+	as the text of the default language of the application, and the column is dropped. The form of
+	the role names the attribute with that type.
 
 	The text a role declared in the configuration carried is the copy of its description in the one
 	language the role was created with. The startup action replaces that copy (and a missing
@@ -37,6 +38,32 @@
 			column="description"
 			table="BoundedRole"
 		/>
+		<remove-annotations name="tl.accounts:Role">
+			<annotation class="com.top_logic.element.layout.formeditor.definition.TLFormDefinition"/>
+		</remove-annotations>
+		<add-annotations name="tl.accounts:Role">
+			<annotations>
+				<form-definition>
+					<form>
+						<field
+							attribute="name"
+							fullQualifiedName="tl.accounts:Role#name"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="isSystem"
+							fullQualifiedName="tl.accounts:Role#isSystem"
+							type="tl.core:Boolean"
+						/>
+						<field
+							attribute="description"
+							fullQualifiedName="tl.accounts:Role#description"
+							type="tl.model.i18n:I18NString"
+						/>
+					</form>
+				</form-definition>
+			</annotations>
+		</add-annotations>
 	</processors>
 	<startup-actions>
 		<startup-action class="com.top_logic.base.services.InitDeclaredRoleDescriptions"/>

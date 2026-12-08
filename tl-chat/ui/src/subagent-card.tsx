@@ -148,7 +148,7 @@ export function subagentsWaitingForUser(messages: ChatMessage[]): Set<string> {
   const ids = new Set<string>()
   for (const message of messages) {
     const open =
-      (message.type === 'interaction_request' && !message.answered) ||
+      (message.type === 'interaction_request' && !message.end) ||
       (message.type === 'approval_request' && message.outcome === 'pending')
     if (open && message.askedBy) ids.add(message.askedBy.subagentId)
   }

@@ -568,7 +568,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     () =>
       chat.messages.filter(
         (message): message is InteractionRequest =>
-          message.type === 'interaction_request' && !message.answered,
+          message.type === 'interaction_request' && !message.end,
       ),
     [chat.messages],
   )

@@ -200,13 +200,20 @@ export interface InteractionOption {
   description?: string
 }
 
+/**
+ * How a question ended: answered (in any window or on another way of the application), timed out,
+ * or stopped.
+ */
+export type InteractionEnd = 'RESOLVED' | 'TIMED_OUT' | 'CANCELLED'
+
 export interface InteractionRequest {
   type: 'interaction_request'
   id: string
   requestId: string
   question: string
   header?: string
-  answered: boolean
+  /** How the question ended; absent while it waits for an answer. */
+  end?: InteractionEnd
   timestamp: number
   interactionType?: 'text' | 'choice'
   options?: InteractionOption[]

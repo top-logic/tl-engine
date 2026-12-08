@@ -1263,7 +1263,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
             requestId: part.id,
             question: d.question,
             header: d.header,
-            answered: !!d.userResponse,
+            end: d.userResponse ? 'RESOLVED' : undefined,
             timestamp: part.timestamp,
             interactionType: d.interactionType,
             options: d.options?.map((label): InteractionOption => ({ label })),

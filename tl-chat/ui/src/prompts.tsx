@@ -381,7 +381,7 @@ function QuestionCard({
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
   const submit = async (answer: string, ownWords?: string) => {
     await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
-    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
+    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end: 'RESOLVED' })
   }
   const toggle = (label: string) => {
     setPicked((prev) => {

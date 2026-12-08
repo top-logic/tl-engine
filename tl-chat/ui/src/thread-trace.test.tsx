@@ -194,3 +194,33 @@ describe('the collapsed tool call', () => {
     expect(preview(await openTrace(callWith({ description: 'Build with tests' }), 'de'))).toEqual([])
   })
 })
+
+/** A question in the trace says how it ended: "answered" only for a question somebody answered. */
+describe('the recorded question', () => {
+  it('says whether it was answered, timed out or stopped', async () => {
+    const html = await openTrace(
+      [
+        { type: 'ADD_USER', id: 'u1', text: 'Leg den Bericht an' },
+        { type: 'START_RUN', runId: 'r1' },
+        { type: 'ADD_INTERACTION', requestId: 'q1', question: 'Welche Region?' },
+        { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'RESOLVED' },
+        { type: 'ADD_INTERACTION', requestId: 'q2', question: 'Welches Jahr?' },
+        { type: 'RESOLVE_INTERACTION', requestId: 'q2', end: 'TIMED_OUT' },
+        { type: 'ADD_INTERACTION', requestId: 'q3', question: 'Welcher Kunde?' },
+        { type: 'RESOLVE_INTERACTION', requestId: 'q3', end: 'CANCELLED' },
+        { type: 'END_RUN', runId: 'r1' },
+      ],
+      'de',
+      false,
+    )
+    const container = document.createElement('div')
+    container.innerHTML = html
+    const de = bundle('de')
+
+    expect([...container.querySelectorAll('.trace-meta')].map((node) => node.textContent)).toEqual([
+      de.answered,
+      de.timedOut,
+      de.stopped,
+    ])
+  })
+})

@@ -632,7 +632,7 @@ describe('the chips above the composer', () => {
   /* A subagent that waits for the user's answer is said first, before the working chip (#776). */
   it('says how many subagents wait for the user', async () => {
     const question = {
-      type: 'interaction_request' as const, id: 'q1', requestId: 'r1', question: 'Welches Jahr?', answered: false,
+      type: 'interaction_request' as const, id: 'q1', requestId: 'r1', question: 'Welches Jahr?',
       timestamp: 0, askedBy: { subagentId: 'sa-1', agent: 'researcher' },
     }
     const leadQuestion = { ...question, id: 'q2', requestId: 'r2', askedBy: undefined }

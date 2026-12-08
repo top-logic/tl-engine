@@ -97,6 +97,7 @@ import {
   type ConnectionState,
   type ContextComposition,
   type DraftAttachment,
+  type InteractionEnd,
   type MessageFeedback,
   type ModelOption,
   type NoticeTone,
@@ -170,6 +171,15 @@ function approvalOutcome(raw: string | undefined): ApprovalOutcome | null {
     default:
       return null
   }
+}
+
+/**
+ * How a question ends for the outcome of an `interaction_resolved` frame. An outcome the client
+ * does not know still ends the question, as answered: the frame says it is over, and "waiting"
+ * would be wrong for good.
+ */
+function interactionEnd(raw: string | undefined): InteractionEnd {
+  return raw === 'TIMED_OUT' || raw === 'CANCELLED' ? raw : 'RESOLVED'
 }
 
 function parseTraceMode(value: unknown): TraceMode {
@@ -1556,7 +1566,11 @@ export class ChatStore {
         if (outcome) {
           this.dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: data.requestId, outcome })
         }
-        this.dispatch({ type: 'RESOLVE_INTERACTION', requestId: data.requestId })
+        this.dispatch({
+          type: 'RESOLVE_INTERACTION',
+          requestId: data.requestId,
+          end: interactionEnd(data.outcome),
+        })
       })
       on('user_interaction', (e) => {
         const data = frameData<{

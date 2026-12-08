@@ -25,6 +25,7 @@ import type {
   ChatMessage,
   Citation,
   ErrorMessage,
+  InteractionEnd,
   InteractionRequest,
   MessageFeedback,
   NoticeKind,
@@ -723,6 +724,20 @@ function TraceBlock({
   )
 }
 
+/** How a question in the trace ended, or that it still waits. */
+function interactionEndText(end: InteractionEnd | undefined, labels: Labels): string {
+  switch (end) {
+    case 'RESOLVED':
+      return labels.answered
+    case 'TIMED_OUT':
+      return labels.timedOut
+    case 'CANCELLED':
+      return labels.stopped
+    default:
+      return labels.waiting
+  }
+}
+
 function interactionPreview(item: InteractionRequest): string {
   return (item.header || item.question).replace(/\s+/g, ' ').slice(0, 80)
 }
@@ -792,7 +807,7 @@ function TraceEvent({
       return (
         <TraceEntry
           title={labels.question}
-          meta={item.answered ? labels.answered : labels.waiting}
+          meta={interactionEndText(item.end, labels)}
           preview={interactionPreview(item)}
         >
           <TraceBlock label={labels.question} text={item.question} labels={labels} />

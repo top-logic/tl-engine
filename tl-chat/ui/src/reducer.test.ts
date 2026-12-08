@@ -115,12 +115,17 @@ describe('the end of a request', () => {
     expect(again).toBe(closed)
   })
 
-  it('leaves an answered question as it is', () => {
-    const answered = run([...ASKED, { type: 'RESOLVE_INTERACTION', requestId: 'q1' }])
-    const question = answered.find((m) => m.type === 'interaction_request')
-    expect(question && question.type === 'interaction_request' ? question.answered : 'missing').toBe(true)
+  it('closes an open question with the reported end', () => {
+    const messages = run([...ASKED, { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'TIMED_OUT' }])
 
-    expect(chatReducer(answered, { type: 'RESOLVE_INTERACTION', requestId: 'q1' })).toBe(answered)
+    const question = messages.find((m) => m.type === 'interaction_request')
+    expect(question && question.type === 'interaction_request' ? question.end : 'missing').toBe('TIMED_OUT')
+  })
+
+  it('leaves a closed question as it closed', () => {
+    const stopped = run([...ASKED, { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'CANCELLED' }])
+
+    expect(chatReducer(stopped, { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'RESOLVED' })).toBe(stopped)
   })
 })
 

@@ -6,6 +6,7 @@ import type {
   ChatMessage,
   Citation,
   ErrorMessage,
+  InteractionEnd,
   InteractionOption,
   InteractionRequest,
   NoticeKind,
@@ -62,7 +63,7 @@ export type ChatAction =
       remainingMs?: number
       askedBy?: Asker
     }
-  | { type: 'RESOLVE_INTERACTION'; requestId: string }
+  | { type: 'RESOLVE_INTERACTION'; requestId: string; end: InteractionEnd }
   | { type: 'START_RUN'; runId: string }
   | { type: 'END_RUN'; runId: string }
   | { type: 'RESUME_RUN'; runId: string }
@@ -274,7 +275,6 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
         requestId: action.requestId,
         question: action.question,
         header: action.header,
-        answered: false,
         timestamp: Date.now(),
         interactionType: action.interactionType,
         options: action.options,
@@ -286,12 +286,14 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
       return [...messages, msg]
     }
     case 'RESOLVE_INTERACTION': {
+      // The first end counts, as for RESOLVE_APPROVAL: the answering card and the server's
+      // `interaction_resolved` report the same end.
       const open = messages.find(
         (m): m is InteractionRequest =>
-          m.type === 'interaction_request' && m.requestId === action.requestId && !m.answered,
+          m.type === 'interaction_request' && m.requestId === action.requestId && !m.end,
       )
       if (!open) return messages
-      return messages.map((m) => (m === open ? { ...open, answered: true } : m))
+      return messages.map((m) => (m === open ? { ...open, end: action.end } : m))
     }
     case 'START_RUN': {
       if (messages.some((m) => m.type === 'run_meta' && m.runId === action.runId)) {

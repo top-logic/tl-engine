@@ -255,7 +255,6 @@ function question(over: Partial<InteractionRequest> = {}): InteractionRequest {
     requestId: 'interaction-1',
     question: 'How often should the report run?',
     header: 'Schedule',
-    answered: false,
     timestamp: 0,
     interactionType: 'choice',
     options: [{ label: 'Monthly' }, { label: 'Quarterly' }],

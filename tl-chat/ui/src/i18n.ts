@@ -191,6 +191,8 @@ const EN = {
   running: 'running',
   waiting: 'waiting',
   answered: 'answered',
+  timedOut: 'timed out',
+  stopped: 'stopped',
   /** How a recorded approval ended, in the reader's language (#512). */
   approvalOutcomeApproved: 'approved once',
   approvalOutcomeSession: 'approved for this chat',
@@ -496,6 +498,8 @@ const DE: Bundle = {
   running: 'läuft',
   waiting: 'wartet',
   answered: 'beantwortet',
+  timedOut: 'Zeit abgelaufen',
+  stopped: 'gestoppt',
   approvalOutcomeApproved: 'einmal freigegeben',
   approvalOutcomeSession: 'für diesen Chat freigegeben',
   approvalOutcomeRejected: 'abgelehnt',

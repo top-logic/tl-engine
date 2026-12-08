@@ -1805,9 +1805,9 @@ describe('recovering a run on boot', () => {
       header: 'Rechnungen',
       interactionType: 'choice',
       multiSelect: true,
-      answered: false,
       options: [{ label: 'RE-1' }, { label: 'RE-2', description: 'Vom Montag' }],
     })
+    expect(cards[0].type === 'interaction_request' ? cards[0].end : 'missing').toBeUndefined()
 
     release()
   })
@@ -2034,7 +2034,10 @@ describe('recovering a run on boot', () => {
     release()
   })
 
-  /** A question's card closes on every end the store reports, and the end of a question is no approval. */
+  /**
+   * A question's card closes on every end the store reports and keeps how it ended; an end the
+   * client does not know counts as answered. The end of a question is no approval.
+   */
   it('closes a question on its answer, its timeout and its stop', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
@@ -2044,6 +2047,7 @@ describe('recovering a run on boot', () => {
       ['q-answered', 'RESOLVED'],
       ['q-late', 'TIMED_OUT'],
       ['q-stopped', 'CANCELLED'],
+      ['q-unknown', 'SOMETHING_NEW'],
     ]) {
       streams[0].emit('user_interaction', { requestId, question: 'Welche Region?', type: 'text' })
       await settle()
@@ -2052,10 +2056,11 @@ describe('recovering a run on boot', () => {
     await settle()
 
     const questions = store.getState().messages.filter((m) => m.type === 'interaction_request')
-    expect(questions.map((m) => (m.type === 'interaction_request' ? m.answered : 'missing'))).toEqual([
-      true,
-      true,
-      true,
+    expect(questions.map((m) => (m.type === 'interaction_request' ? m.end : 'missing'))).toEqual([
+      'RESOLVED',
+      'TIMED_OUT',
+      'CANCELLED',
+      'RESOLVED',
     ])
     expect(store.getState().messages.some((m) => m.type === 'approval_request')).toBe(false)
 

@@ -124,16 +124,13 @@ public final class PendingInteractionRegistry {
 	 *
 	 * @param responder
 	 *        The account the request is addressed to.
-	 * @param tracker
-	 *        The window the asking run was started in; <code>null</code> when that window has ended.
 	 * @param chat
 	 *        The chat the session-approved tools are recorded in; <code>null</code> when no window
 	 *        holds it any more.
 	 * @param store
 	 *        The store the request waits in; resolving it there unparks the asking thread.
 	 */
-	public record Waiting(Person responder, TaskProgressTracker tracker, ChatState chat,
-			UserInteractionStore store) {
+	public record Waiting(Person responder, ChatState chat, UserInteractionStore store) {
 		// Plain data.
 	}
 
@@ -276,8 +273,7 @@ public final class PendingInteractionRegistry {
 	public static Waiting findWaiting(Person responder, String requestId) {
 		PendingRun run = find(responder, requestId);
 		if (run != null) {
-			return new Waiting(run.responder(), run.tracker(), run.state().getChatState(),
-				run.state().getUserInteractionStore());
+			return new Waiting(run.responder(), run.state().getChatState(), run.state().getUserInteractionStore());
 		}
 		if (responder == null || requestId == null) {
 			return null;
@@ -288,7 +284,7 @@ public final class PendingInteractionRegistry {
 				TaskProgressTracker window = subagent.tracker();
 				ChatState chat =
 					window == null ? null : window.getSessionManager().getChatState(subagent.sessionId());
-				return new Waiting(subagent.responder(), window, chat, store);
+				return new Waiting(subagent.responder(), chat, store);
 			}
 		}
 		return null;
@@ -336,8 +332,12 @@ public final class PendingInteractionRegistry {
 		return new SubagentJobRegistry.Listener() {
 			@Override
 			public void started(SubagentJob job) {
-				SUBAGENTS.put(job, new PendingSubagent(job, responder, tracker, sessionId));
+				PendingSubagent before = SUBAGENTS.put(job, new PendingSubagent(job, responder, tracker, sessionId));
 				addToIndex(SUBAGENTS_BY_RESPONDER, responder, job);
+				if (before == null) {
+					// Once per job, also when several windows of the account listen to its registry.
+					job.interactionStore().addListener(new ChatWindowsInteractionListener(responder));
+				}
 			}
 
 			@Override

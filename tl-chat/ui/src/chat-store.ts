@@ -156,13 +156,20 @@ function parseToolInput(argsJson: string | undefined): unknown {
 }
 
 /**
- * The decision an approval card shows for an answer another window gave, or `null` when the answer
- * is not an approval decision at all - a question's answer is the user's own text.
+ * How an approval card ends for the outcome of an `interaction_resolved` frame, or `null` for the
+ * end of a question (`RESOLVED`), which no approval card shows.
  */
 function approvalOutcome(raw: string | undefined): ApprovalOutcome | null {
-  if (raw === 'APPROVED' || raw === 'APPROVED_FOR_SESSION' || raw === 'TIMED_OUT') return raw
-  if (raw?.startsWith('REJECTED')) return 'REJECTED'
-  return null
+  switch (raw) {
+    case 'APPROVED':
+    case 'APPROVED_FOR_SESSION':
+    case 'REJECTED':
+    case 'TIMED_OUT':
+    case 'CANCELLED':
+      return raw
+    default:
+      return null
+  }
 }
 
 function parseTraceMode(value: unknown): TraceMode {
@@ -1513,11 +1520,9 @@ export class ChatStore {
         }>(e.data, {})
         if (!data.approvalRequestId) return
         if (this.state.autoApprove) {
-          void respond(this.command, {
-            requestId: data.approvalRequestId,
-            response: 'APPROVED',
-            toolName: data.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           return
         }
         this.dispatch({
@@ -1541,10 +1546,10 @@ export class ChatStore {
         })
       })
       on('interaction_resolved', (e) => {
-        // Another window of this account answered something this one may be showing. The window
-        // whose run it is hears the same news as `approval_resolved` from the run itself; this
-        // frame is what reaches a window that only listed the request (a second tab, a reloaded
-        // page). Both message kinds are addressed by the same id, so one of the two takes effect.
+        // An approval or question of a run of this account ended: answered in any window or on
+        // another way, timed out or stopped. Every window of the account hears it, the run's own
+        // too, which may also hear `approval_resolved` from the run; the first report closes the
+        // card. Both message kinds are addressed by the same id, so one of the two takes effect.
         const data = frameData<{ requestId?: string; outcome?: string }>(e.data, {})
         if (!data.requestId) return
         const outcome = approvalOutcome(data.outcome)
@@ -1625,11 +1630,9 @@ export class ChatStore {
           case 'approval_required':
             if (!data.approvalRequestId) break
             if (this.state.autoApprove) {
-              void respond(this.command, {
-                requestId: data.approvalRequestId,
-                response: 'APPROVED',
-                toolName: data.toolName,
-              }).catch(() => undefined)
+              void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+                () => undefined,
+              )
               break
             }
             this.dispatch({
@@ -2429,11 +2432,9 @@ export class ChatStore {
         if (!next) return
         for (const message of this.state.messages) {
           if (message.type !== 'approval_request' || message.outcome !== 'pending') continue
-          void respond(this.command, {
-            requestId: message.approvalRequestId,
-            response: 'APPROVED',
-            toolName: message.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           this.dispatch({
             type: 'RESOLVE_APPROVAL',
             approvalRequestId: message.approvalRequestId,

@@ -233,6 +233,10 @@ public class ChatProcessor {
 		state.setLogListener(logListener);
 
 		UserInteractionStore interactionStore = new UserInteractionStore();
+		Person responder = TLContext.currentUser();
+		if (responder != null) {
+			interactionStore.addListener(new ChatWindowsInteractionListener(responder));
+		}
 		state.setUserInteractionStore(interactionStore);
 
 		try {
@@ -241,7 +245,7 @@ public class ChatProcessor {
 			// stop it, and both have to reach this state wherever the run is parked. Registered
 			// inside the scope whose finally drops it again, so a run that dies leaves nothing
 			// behind. See PendingInteractionRegistry.
-			PendingInteractionRegistry.register(taskId, TLContext.currentUser(), taskTracker, state);
+			PendingInteractionRegistry.register(taskId, responder, taskTracker, state);
 
 			if (!state.isWake()) {
 				boolean hasAttachments = attachments != null && !attachments.isEmpty();
@@ -1212,7 +1216,7 @@ public class ChatProcessor {
 		}
 		Set<TaskProgressTracker> windows = new LinkedHashSet<>();
 		windows.add(startedIn);
-		for (ChatEventHandler handler : ChatEventHandlerRegistry.findOthers(owner, null)) {
+		for (ChatEventHandler handler : ChatEventHandlerRegistry.findOfAccount(owner)) {
 			if (handler.getTracker() != null) {
 				windows.add(handler.getTracker());
 			}

@@ -87,6 +87,43 @@ describe('the streamed answer', () => {
   })
 })
 
+describe('the end of a request', () => {
+  const ASKED: ChatAction[] = [
+    {
+      type: 'ADD_APPROVAL',
+      approvalRequestId: 'p1',
+      toolCallId: 't1',
+      toolName: 'writeInvoice',
+      argsJson: '{}',
+      displayReason: '',
+    },
+    { type: 'ADD_INTERACTION', requestId: 'q1', question: 'Welche Region?' },
+  ]
+
+  it('closes an open approval with the reported end', () => {
+    const messages = run([...ASKED, { type: 'RESOLVE_APPROVAL', approvalRequestId: 'p1', outcome: 'CANCELLED' }])
+
+    const card = messages.find((m) => m.type === 'approval_request')
+    expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('CANCELLED')
+  })
+
+  it('leaves a closed approval as it closed', () => {
+    const closed = run([...ASKED, { type: 'RESOLVE_APPROVAL', approvalRequestId: 'p1', outcome: 'REJECTED' }])
+
+    const again = chatReducer(closed, { type: 'RESOLVE_APPROVAL', approvalRequestId: 'p1', outcome: 'APPROVED' })
+
+    expect(again).toBe(closed)
+  })
+
+  it('leaves an answered question as it is', () => {
+    const answered = run([...ASKED, { type: 'RESOLVE_INTERACTION', requestId: 'q1' }])
+    const question = answered.find((m) => m.type === 'interaction_request')
+    expect(question && question.type === 'interaction_request' ? question.answered : 'missing').toBe(true)
+
+    expect(chatReducer(answered, { type: 'RESOLVE_INTERACTION', requestId: 'q1' })).toBe(answered)
+  })
+})
+
 describe('removing turns', () => {
   it('drops a user message and everything after it', () => {
     const messages = run([

@@ -8,6 +8,8 @@ export type ApprovalOutcome =
   | 'APPROVED_FOR_SESSION'
   | 'REJECTED'
   | 'TIMED_OUT'
+  /** The run was stopped while the approval was open. */
+  | 'CANCELLED'
   /** The server restarted while the approval was open; nobody can answer it any more (#598). */
   | 'INTERRUPTED'
 

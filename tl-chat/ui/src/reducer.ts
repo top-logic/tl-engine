@@ -239,12 +239,16 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
         },
       ]
     }
-    case 'RESOLVE_APPROVAL':
-      return messages.map((m) =>
-        m.type === 'approval_request' && m.approvalRequestId === action.approvalRequestId
-          ? { ...m, outcome: action.outcome }
-          : m,
+    case 'RESOLVE_APPROVAL': {
+      // The first end counts: the same end may arrive as `approval_resolved`, as
+      // `interaction_resolved` and from the answering card itself; a closed card stays as it closed.
+      const open = messages.find(
+        (m): m is ApprovalRequest =>
+          m.type === 'approval_request' && m.approvalRequestId === action.approvalRequestId && m.outcome === 'pending',
       )
+      if (!open) return messages
+      return messages.map((m) => (m === open ? { ...open, outcome: action.outcome } : m))
+    }
     case 'ADD_INTERACTION': {
       // Completed rather than repeated, for the reason ADD_APPROVAL gives: a restored in-flight
       // turn already carries the question, and this is what fills in the shape it was asked in.
@@ -281,10 +285,14 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
       }
       return [...messages, msg]
     }
-    case 'RESOLVE_INTERACTION':
-      return messages.map((m) =>
-        m.type === 'interaction_request' && m.requestId === action.requestId ? { ...m, answered: true } : m,
+    case 'RESOLVE_INTERACTION': {
+      const open = messages.find(
+        (m): m is InteractionRequest =>
+          m.type === 'interaction_request' && m.requestId === action.requestId && !m.answered,
       )
+      if (!open) return messages
+      return messages.map((m) => (m === open ? { ...open, answered: true } : m))
+    }
     case 'START_RUN': {
       if (messages.some((m) => m.type === 'run_meta' && m.runId === action.runId)) {
         return messages

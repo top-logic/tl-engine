@@ -5,9 +5,11 @@
  */
 package test.com.top_logic.model.search.expr.config.operations;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -22,6 +24,8 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.mime.MimeTypesModule;
+import com.top_logic.basic.module.BasicRuntimeModule;
+import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -171,6 +175,7 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		_communicator = null;
 		_operator = null;
 		LateMethodResolver.INSTANCE.setAvailable(false);
+		LateMethodResolver.INSTANCE.setDefiningService(null);
 		super.tearDown();
 	}
 
@@ -534,6 +539,43 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		} catch (ConfigurationError ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("testNoSuchLateFunction"));
 		}
+	}
+
+	/**
+	 * An operation assigned to a function that could only be defined by a resolver whose service
+	 * the application does not start is reported when the functions are registered.
+	 */
+	public void testAssignmentWithResolverThatNeverStarts() throws Exception {
+		LateMethodResolver.INSTANCE.setDefiningService(LateMethodResolver.NeverStarted.INSTANCE);
+
+		ModuleUtil moduleUtil = ModuleUtil.INSTANCE;
+		Set<BasicRuntimeModule<?>> formerServices = moduleUtil.getApplicationServices();
+		moduleUtil.setApplicationServices(new ArrayList<>(moduleUtil.getActiveModules()));
+		try {
+			assertNeverDefined("testNoSuchLateFunction");
+			// The function of the resolver itself is never defined, too.
+			assertNeverDefined(LateMethodResolver.FUNCTION);
+		} finally {
+			moduleUtil.setApplicationServices(formerServices);
+		}
+	}
+
+	private static void assertNeverDefined(String function) throws Exception {
+		SearchBuilder.Config<?> config = configWithAssignment(function, TEST_OPERATION);
+		config.getMethodResolvers().add(TypedConfiguration.createConfigItemForImplementationClass(
+			LateMethodResolver.class));
+
+		BufferingProtocol log = new BufferingProtocol();
+		String errors;
+		try {
+			new DefaultInstantiationContext(log).getInstance(config);
+			errors = String.valueOf(log.getErrors());
+		} catch (RuntimeException ex) {
+			errors = String.valueOf(ex.getMessage()) + " " + ex.getCause() + " " + log.getErrors();
+		}
+		assertTrue("An operation must not be assigned to a function that is never defined: " + function,
+			log.hasErrors());
+		assertTrue(errors, errors.contains(function));
 	}
 
 	/**

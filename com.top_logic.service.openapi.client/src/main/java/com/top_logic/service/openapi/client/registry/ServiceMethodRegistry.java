@@ -54,6 +54,7 @@ import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
@@ -555,8 +556,8 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		}
 
 		@Override
-		public boolean isAvailable() {
-			return isActive();
+		public BasicRuntimeModule<?> getDefiningService() {
+			return Module.INSTANCE;
 		}
 
 		@Override

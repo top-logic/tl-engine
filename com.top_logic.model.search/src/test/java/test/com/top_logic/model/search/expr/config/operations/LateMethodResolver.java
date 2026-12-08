@@ -12,6 +12,8 @@ import java.util.Optional;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.module.BasicRuntimeModule;
+import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.search.expr.config.MethodResolver;
@@ -41,6 +43,39 @@ public class LateMethodResolver implements MethodResolver {
 
 	private MethodBuilder<?> _builder;
 
+	private BasicRuntimeModule<?> _definingService;
+
+	/**
+	 * Module of a service that no application starts.
+	 */
+	public static final class NeverStarted extends BasicRuntimeModule<ManagedClass> {
+
+		/**
+		 * Singleton {@link NeverStarted} instance.
+		 */
+		public static final NeverStarted INSTANCE = new NeverStarted();
+
+		private NeverStarted() {
+			// Singleton constructor.
+		}
+
+		@Override
+		public Collection<? extends Class<? extends BasicRuntimeModule<?>>> getDependencies() {
+			return NO_DEPENDENCIES;
+		}
+
+		@Override
+		public Class<ManagedClass> getImplementation() {
+			return ManagedClass.class;
+		}
+
+		@Override
+		protected ManagedClass newImplementationInstance() {
+			throw new UnsupportedOperationException();
+		}
+
+	}
+
 	private LateMethodResolver() {
 		// Singleton constructor.
 	}
@@ -63,9 +98,21 @@ public class LateMethodResolver implements MethodResolver {
 		_available = available;
 	}
 
+	/**
+	 * Sets the service this resolver reports to {@link #getDefiningService() define} its functions.
+	 */
+	public void setDefiningService(BasicRuntimeModule<?> definingService) {
+		_definingService = definingService;
+	}
+
 	@Override
 	public boolean isAvailable() {
 		return _available;
+	}
+
+	@Override
+	public BasicRuntimeModule<?> getDefiningService() {
+		return _definingService;
 	}
 
 	@Override

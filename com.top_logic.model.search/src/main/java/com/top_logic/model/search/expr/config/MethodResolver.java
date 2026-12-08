@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr.config;
 import java.util.Collection;
 import java.util.Optional;
 
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.treexf.FactoryResolver;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
@@ -38,13 +39,31 @@ public interface MethodResolver extends FactoryResolver {
 	 * Whether the functions of this resolver are defined.
 	 *
 	 * <p>
-	 * A resolver whose functions are defined by a service that starts after the
-	 * {@link SearchBuilder} is not available until that service has started. Such a service calls
-	 * {@link SearchBuilder#checkRequiredOperations()} when it has defined its functions.
+	 * A resolver whose functions are defined by a {@link #getDefiningService() service} that starts
+	 * after the {@link SearchBuilder} is not available until that service has started. Such a
+	 * service calls {@link SearchBuilder#checkRequiredOperations()} when it has defined its
+	 * functions.
 	 * </p>
 	 */
 	default boolean isAvailable() {
-		return true;
+		BasicRuntimeModule<?> service = getDefiningService();
+		return service == null || service.isActive();
+	}
+
+	/**
+	 * The service that defines the functions of this resolver when it starts.
+	 *
+	 * <p>
+	 * From this service, the {@link SearchBuilder} decides whether a resolver that is not
+	 * {@link #isAvailable() available} will define its functions later, or never, because the
+	 * application does not start the service.
+	 * </p>
+	 *
+	 * @return The module of the service, or <code>null</code>, if this resolver defines its
+	 *         functions itself.
+	 */
+	default BasicRuntimeModule<?> getDefiningService() {
+		return null;
 	}
 
 	/**

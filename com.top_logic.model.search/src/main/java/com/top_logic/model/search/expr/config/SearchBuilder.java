@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -45,7 +46,9 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
@@ -323,17 +326,65 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 * functions that are available.
 	 *
 	 * <p>
-	 * An assignment to an unknown function is a problem only, if every {@link MethodResolver} is
-	 * {@link MethodResolver#isAvailable() available}: a resolver that is not, may define the
-	 * function.
+	 * An assignment to an unknown function is no problem only, as long as a {@link MethodResolver}
+	 * is {@link #isPending(MethodResolver) pending}: that resolver may define the function.
 	 * </p>
 	 */
 	private List<String> assignmentProblems() {
-		List<String> problems = new ArrayList<>();
 		boolean complete = true;
 		for (MethodResolver resolver : _resolvers) {
-			complete &= resolver.isAvailable();
+			complete &= !isPending(resolver);
 		}
+		return assignmentProblems(complete);
+	}
+
+	/**
+	 * Whether the given resolver has not defined its functions, but will do so: the service
+	 * {@link MethodResolver#getDefiningService() defining} them is not active and the application
+	 * starts it.
+	 *
+	 * <p>
+	 * Where no application has declared its services, services are started one by one, and any
+	 * service may still be started.
+	 * </p>
+	 */
+	private static boolean isPending(MethodResolver resolver) {
+		if (resolver.isAvailable()) {
+			return false;
+		}
+		BasicRuntimeModule<?> service = resolver.getDefiningService();
+		if (service == null) {
+			return true;
+		}
+		Set<BasicRuntimeModule<?>> applicationServices = ModuleUtil.INSTANCE.getApplicationServices();
+		if (applicationServices == null) {
+			return true;
+		}
+		for (BasicRuntimeModule<?> applicationService : applicationServices) {
+			if (applicationService == service) {
+				return true;
+			}
+			if (applicationService.isActive()) {
+				continue;
+			}
+			for (BasicRuntimeModule<?> dependency : ModuleUtil.INSTANCE.getDependencies(applicationService)) {
+				if (dependency == service) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The problems of the {@link Config#getRequiredOperations() assigned operations}.
+	 *
+	 * @param complete
+	 *        Whether no further function will be defined, so that an assignment to an unknown
+	 *        function is a problem.
+	 */
+	private List<String> assignmentProblems(boolean complete) {
+		List<String> problems = new ArrayList<>();
 		for (String functionName : _assignedOperations.keySet()) {
 			MethodBuilder<?> builder = getBuilder(functionName);
 			if (builder == null) {
@@ -389,6 +440,40 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	private static boolean checksOperation(MethodBuilder<?> builder) {
 		Class<?> expressionType = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
 		return GenericMethodWithSecurity.class.isAssignableFrom(expressionType);
+	}
+
+	/**
+	 * Checks the {@link Config#getRequiredOperations() assigned operations} once more when all
+	 * services of the application are started: an assignment to a function that is unknown then is
+	 * reported, whatever became of the resolvers that were expected to define it.
+	 */
+	private final Runnable _finalCheck = new Runnable() {
+		@Override
+		public void run() {
+			List<String> problems = assignmentProblems(true);
+			if (!problems.isEmpty()) {
+				throw new ConfigurationError(String.join(" ", problems));
+			}
+		}
+
+		@Override
+		public String toString() {
+			return "Check of '" + Config.REQUIRED_OPERATIONS + "' of " + SearchBuilder.class.getName();
+		}
+	};
+
+	@Override
+	protected void startUp() {
+		super.startUp();
+		if (!_assignedOperations.isEmpty() && ModuleUtil.INSTANCE.getApplicationServices() != null) {
+			ModuleUtil.INSTANCE.whenRunning(_finalCheck);
+		}
+	}
+
+	@Override
+	protected void shutDown() {
+		ModuleUtil.INSTANCE.cancelWhenRunning(_finalCheck);
+		super.shutDown();
 	}
 
 	/**

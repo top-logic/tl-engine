@@ -59,12 +59,6 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * </p>
  *
  * <p>
- * A Java method annotated with {@link AdminOnly}, or declared in a class annotated with it, may be
- * called from an interactively entered script by an administrator only, see
- * {@link EvalContext#checkAdmin(String)}.
- * </p>
- *
- * <p>
  * A Java method annotated with {@link RequiresOperation}, or declared in a class annotated with it,
  * may be called from a {@link #usesSecurity() secured} evaluation only by a user holding the named
  * operation on the security root, see
@@ -93,11 +87,6 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	private final boolean _canEvaluateAtCompileTime;
 
 	/**
-	 * Whether the Java method is {@link AdminOnly}.
-	 */
-	private final boolean _adminOnly;
-
-	/**
 	 * The operation the Java method {@link RequiresOperation requires}, or <code>null</code>.
 	 */
 	private final BoundCommandGroup _requiredOperation;
@@ -106,11 +95,10 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	 * Creates a {@link TLScriptMethod}.
 	 */
 	protected TLScriptMethod(String name, Method java, boolean sideEffectFree, boolean canEvaluateAtCompileTime,
-			boolean adminOnly, BoundCommandGroup requiredOperation, Converter[] conversions, int securityIndex,
+			BoundCommandGroup requiredOperation, Converter[] conversions, int securityIndex,
 			SearchExpression[] arguments, boolean usesSecurity) {
 		super(name, arguments, usesSecurity);
 		_java = java;
-		_adminOnly = adminOnly;
 		_requiredOperation = requiredOperation;
 		_canEvaluateAtCompileTime = canEvaluateAtCompileTime;
 		_conversions = conversions;
@@ -120,7 +108,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new TLScriptMethod(getName(), _java, _sideEffectFree, _canEvaluateAtCompileTime, _adminOnly,
+		return new TLScriptMethod(getName(), _java, _sideEffectFree, _canEvaluateAtCompileTime,
 			_requiredOperation, _conversions, _securityIndex, arguments, usesSecurity());
 	}
 
@@ -141,9 +129,6 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		if (_adminOnly) {
-			definitions.checkAdmin(getName());
-		}
 		if (_requiredOperation != null) {
 			FunctionOperations.check(usesSecurity(), getName(), _requiredOperation);
 		}
@@ -224,8 +209,6 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		private final boolean _sideEffectFree;
 
 		private final boolean _canEvaluateAtCompileTime;
-
-		private final boolean _adminOnly;
 
 		private final BoundCommandGroup _requiredOperation;
 
@@ -324,9 +307,6 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 				_conversions = conversions.toArray(new Converter[0]);
 				_securityIndex = securityIndex;
 
-				_adminOnly = _method.getAnnotation(AdminOnly.class) != null
-					|| _method.getDeclaringClass().getAnnotation(AdminOnly.class) != null;
-
 				RequiresOperation requiresOperation = _method.getAnnotation(RequiresOperation.class);
 				if (requiresOperation == null) {
 					requiresOperation = _method.getDeclaringClass().getAnnotation(RequiresOperation.class);
@@ -337,10 +317,10 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 				SideEffectFree sideEffectFree = _method.getAnnotation(SideEffectFree.class);
 				if (sideEffectFree != null) {
 					_sideEffectFree = true;
-					// The result of a function receiving the security flag, checking the user's
-					// admin rights or requiring an operation depends on the current user.
+					// The result of a function receiving the security flag or requiring an
+					// operation depends on the current user.
 					_canEvaluateAtCompileTime = sideEffectFree.canEvaluateAtCompileTime()
-						&& securityIndex == NO_SECURITY_PARAMETER && !_adminOnly && _requiredOperation == null;
+						&& securityIndex == NO_SECURITY_PARAMETER && _requiredOperation == null;
 				} else {
 					_sideEffectFree = false;
 					_canEvaluateAtCompileTime = false;
@@ -612,7 +592,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 		@Override
 		public TLScriptMethod build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new TLScriptMethod(getName(), _method, _sideEffectFree, _canEvaluateAtCompileTime, _adminOnly,
+			return new TLScriptMethod(getName(), _method, _sideEffectFree, _canEvaluateAtCompileTime,
 				_requiredOperation, _conversions, _securityIndex, args, true);
 		}
 

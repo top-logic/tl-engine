@@ -61,10 +61,10 @@ import com.top_logic.util.error.TopLogicException;
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
  *           {@link #analyze(Object)} is called <code>purgeAnalyze</code>. An object is named to
  *           these functions by the key {@link ObjectFunctions#key(TLObject)} computes. All
- *           functions are {@link AdminOnly}.
+ *           functions require the operation {@link FunctionOperations#ADMINISTRATION}.
  */
 @ScriptPrefix(PurgeFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class PurgeFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */
@@ -180,9 +180,8 @@ public class PurgeFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * In a script entered interactively, for example in the script console, only an administrator
-	 * may call this function. A script that is part of the application configuration may call it
-	 * for every user.
+	 * In a script evaluated with the access rights of the current user, the function requires the
+	 * operation {@link FunctionOperations#ADMINISTRATION} on the security root.
 	 * </p>
 	 *
 	 * <pre>
@@ -219,9 +218,8 @@ public class PurgeFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * In a script entered interactively, for example in the script console, only an administrator
-	 * may call this function. A script that is part of the application configuration may call it
-	 * for every user.
+	 * In a script evaluated with the access rights of the current user, the function requires the
+	 * operation {@link FunctionOperations#ADMINISTRATION} on the security root.
 	 * </p>
 	 *
 	 * @param objects

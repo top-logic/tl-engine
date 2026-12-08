@@ -103,8 +103,9 @@ public class AccountFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * The logins of others are personal data, so the function is reserved for an administrator
-	 * when called interactively.
+	 * The logins of others are personal data. In a script evaluated with the access rights of the
+	 * current user, the function therefore requires the operation
+	 * {@link FunctionOperations#ADMINISTRATION} on the security root.
 	 * </p>
 	 *
 	 * @return The time of the latest login indexed by the account.
@@ -112,7 +113,7 @@ public class AccountFunctions extends TLScriptFunctions {
 	 * @implNote Reads the recorded sessions with {@link UserSession#getLastLogins(KnowledgeBase)}.
 	 */
 	@Label("Last logins of all accounts")
-	@AdminOnly
+	@RequiresOperation(FunctionOperations.ADMINISTRATION)
 	public static Map<Person, Date> lastLogins() {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		Map<String, Date> loginByName;

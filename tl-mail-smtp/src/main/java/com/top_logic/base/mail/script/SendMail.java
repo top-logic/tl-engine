@@ -48,30 +48,40 @@ import com.top_logic.mig.html.Media;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * TL-Script function sending an e-mail.
+ *
+ * <p>
+ * When the function is evaluated {@link #usesSecurity() with security checks}, the current user
+ * must hold the operation {@link FunctionOperations#EXTERNAL_COMMUNICATION} on the security root.
+ * </p>
  */
-public class SendMail extends GenericMethod {
+public class SendMail extends GenericMethodWithSecurity {
 
 	private static final String TEXT_PLAIN__UTF8 = textPlain();
 
 	/**
 	 * Creates a {@link SendMail} expression.
+	 *
+	 * @param usesSecurity
+	 *        See {@link #usesSecurity()}.
 	 */
-	protected SendMail(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	protected SendMail(String name, SearchExpression[] arguments, boolean usesSecurity) {
+		super(name, arguments, usesSecurity);
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new SendMail(getName(), arguments);
+		return new SendMail(getName(), arguments, usesSecurity());
 	}
 
 	@Override
@@ -81,6 +91,8 @@ public class SendMail extends GenericMethod {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
+		checkOperation(FunctionOperations.EXTERNAL_COMMUNICATION);
+
 		String subject = asString(arguments[0]);
 		List<Address> to = asAddresses(arguments[1]);
 		Object body = arguments[2];
@@ -353,7 +365,7 @@ public class SendMail extends GenericMethod {
 
 		@Override
 		public SendMail build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new SendMail(getConfig().getName(), args);
+			return new SendMail(getConfig().getName(), args, true);
 		}
 	}
 

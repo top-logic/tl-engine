@@ -5,16 +5,22 @@
  */
 package test.com.top_logic.model.search.expr.config.operations;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Map.Entry;
+
 import junit.framework.Test;
 
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
+import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -63,6 +69,21 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	private static final String CLASS_ADMINISTRATION = RequiresOperationClassFunctions.PREFIX + "Override";
 
 	private static final String CHECKED_COMMUNICATION = OperationCheckedMethod.NAME;
+
+	/**
+	 * Calls of functions of the application that require {@link FunctionOperations#ADMINISTRATION},
+	 * by the name of the function.
+	 */
+	private static final Map<String, String> ADMINISTRATION_CALLS = administrationCalls();
+
+	private static Map<String, String> administrationCalls() {
+		Map<String, String> result = new LinkedHashMap<>();
+		result.put("appConfig", "appConfig(config: '" + ApplicationPages.Config.class.getName() + "')");
+		result.put("resolveAlias", "resolveAlias('NoAlias')");
+		result.put("changeLog", "changeLog(null, 1)");
+		result.put("webResource", "webResource('/webResource/sample.svg')");
+		return result;
+	}
 
 	private Person _user;
 
@@ -173,6 +194,33 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		assertEquals("a", eval(call(CHECKED_COMMUNICATION)));
 	}
 
+	public void testApplicationFunctionsRefusedWithoutOperation() throws Exception {
+		becomeUser(_user);
+		for (Entry<String, String> call : ADMINISTRATION_CALLS.entrySet()) {
+			assertCallRefused(call.getKey(), call.getValue(), FunctionOperations.ADMINISTRATION);
+		}
+
+		becomeUser(_communicator);
+		for (Entry<String, String> call : ADMINISTRATION_CALLS.entrySet()) {
+			assertCallRefused(call.getKey(), call.getValue(), FunctionOperations.ADMINISTRATION);
+		}
+	}
+
+	public void testApplicationFunctionsAllowedWithOperation() throws Exception {
+		becomeUser(_administrator);
+		for (String call : ADMINISTRATION_CALLS.values()) {
+			// The change log delivers new transient objects with every evaluation.
+			assertNotNull(call, execute(search(call)));
+		}
+	}
+
+	public void testApplicationFunctionsUnsecuredNotChecked() throws Exception {
+		becomeUser(_user);
+		for (String call : ADMINISTRATION_CALLS.values()) {
+			assertNotNull(call, evalUnsecured(call));
+		}
+	}
+
 	public void testFunctionWithoutOperationIsOpen() throws Exception {
 		becomeUser(_user);
 		assertEquals("a", eval(call(OPEN)));
@@ -231,8 +279,12 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	}
 
 	private void assertRefused(String function, String operation) throws Exception {
+		assertCallRefused(function, call(function), operation);
+	}
+
+	private void assertCallRefused(String function, String call, String operation) throws Exception {
 		try {
-			eval(call(function));
+			eval(call);
 			fail("A user without the operation '" + operation + "' must not call '" + function + "'.");
 		} catch (TopLogicException ex) {
 			ResKey expected = I18NConstants.ERROR_OPERATION_REQUIRED__FUNCTION_OPERATION.fill(function,
@@ -255,7 +307,8 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 			TLSecurityDeviceManager.Module.INSTANCE,
 			InitialRolesManager.Module.INSTANCE,
 			SecurityConfigurationService.Module.INSTANCE,
-			BoundHelper.Module.INSTANCE);
+			BoundHelper.Module.INSTANCE,
+			MimeTypesModule.Module.INSTANCE);
 	}
 
 }

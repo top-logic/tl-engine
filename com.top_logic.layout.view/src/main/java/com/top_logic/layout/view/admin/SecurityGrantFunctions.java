@@ -38,7 +38,8 @@ import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.OperationRestriction;
 import com.top_logic.model.security.RefererRelation;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
@@ -60,12 +61,13 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * The functions write the access definition of the application, so they are reserved for an
- * administrator when called interactively.
+ * The functions write the access definition of the application. In a script evaluated with the
+ * access rights of the current user, they therefore require the operation
+ * {@link FunctionOperations#ADMINISTRATION} on the security root.
  * </p>
  */
 @ScriptPrefix("securityGrants")
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class SecurityGrantFunctions extends TLScriptFunctions {
 
 	/**

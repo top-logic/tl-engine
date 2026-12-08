@@ -8,6 +8,7 @@ import { Markdown } from './markdown'
 import { createRunStore, EMPTY_RUN } from './store'
 import { SubagentActivityPanel } from './subagents'
 import type { Citation, SubagentActivity } from './types'
+import { buttonNamed } from '../test/buttons'
 import { eventually } from '../test/eventually'
 
 /**
@@ -241,7 +242,7 @@ describe('the popover of a source', () => {
     await focusMarker(marker)
 
     press('Tab')
-    expect(document.activeElement).toBe(find('.cite-popover .cite-popover-open'))
+    expect(document.activeElement).toBe(buttonNamed(find('.cite-popover')!, labels.openSource))
     // From the first action, Tab goes on to the second, as the browser moves the focus.
     archive()!.focus()
     expect(document.activeElement).toBe(archive())

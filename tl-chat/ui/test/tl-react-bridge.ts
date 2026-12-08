@@ -428,22 +428,72 @@ export function useI18N<K extends string>(keys: Record<K, string>): Record<K, st
   return keys
 }
 
-/** The part `Button` as a plain button naming what the component asked the part to draw. */
+/** See the icon constants of the real bridge. */
+export const ICON_COPY = 'css:fa-regular fa-copy'
+export const ICON_COPIED = 'css:fa-solid fa-check'
+export const ICON_STOP = 'css:fa-solid fa-stop'
+export const ICON_EDIT = 'css:fa-solid fa-pen'
+export const ICON_SEND = 'css:fa-solid fa-arrow-up'
+export const ICON_RATE_GOOD = 'css:fa-regular fa-thumbs-up'
+export const ICON_RATE_BAD = 'css:fa-regular fa-thumbs-down'
+export const ICON_REGENERATE = 'css:fa-solid fa-arrow-rotate-right'
+export const ICON_SCROLL_TO_END = 'css:fa-solid fa-arrow-down'
+
+/**
+ * The part `Button` as a plain button naming what the component asked the part to draw, with the
+ * accessible name and states of the real part: the label as text where the button shows it, as
+ * `aria-label` where it shows an icon, the badge in the name, `aria-pressed` for a toggle.
+ */
 function ButtonStub({
+  ref,
   label,
   image,
+  display,
+  appearance,
+  danger: _danger,
+  small: _small,
+  checked,
+  disabled,
+  tooltip,
+  badge,
+  className,
   onClick,
+  ...attributes
 }: {
+  ref?: RealReact.Ref<HTMLButtonElement>
   label?: string
   image?: string
+  display?: string
+  appearance?: string
+  danger?: boolean
+  small?: boolean
+  checked?: boolean
+  disabled?: boolean
+  tooltip?: string
+  badge?: Partial<BadgeJson> | null
+  className?: string
   onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  [attribute: string]: unknown
 }) {
-  return RealReact.createElement('button', {
-    type: 'button',
-    'aria-label': label,
-    'data-image': image,
-    onClick,
-  })
+  const showLabel = display !== 'icon-only' || !image
+  return RealReact.createElement(
+    'button',
+    {
+      ref,
+      type: 'button',
+      className,
+      disabled,
+      'aria-label': image || display === 'icon-only' ? labelWithBadge(label, badge) : undefined,
+      'aria-pressed': checked,
+      'data-image': image,
+      'data-appearance': appearance,
+      'data-tooltip': tooltip,
+      ...attributes,
+      onClick,
+    },
+    showLabel ? label : null,
+    badge ? RealReact.createElement(StateBadge, { badge, alone: !showLabel }) : null,
+  )
 }
 
 /** The part `TextInput` as a plain input passing on what the component gave the part. */

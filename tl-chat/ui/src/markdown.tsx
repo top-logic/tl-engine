@@ -1,4 +1,12 @@
-import { React, anchoredOverlayProps, createPortal, firstFocusable, usePopover, useStandaloneKeyboardScope } from 'tl-react-bridge'
+import {
+  React,
+  anchoredOverlayProps,
+  createPortal,
+  firstFocusable,
+  usePart,
+  usePopover,
+  useStandaloneKeyboardScope,
+} from 'tl-react-bridge'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { excerptFields, kindIcon, sourceDetail, sourceHref, sourceOrigin } from './citations'
@@ -798,6 +806,7 @@ export function SourcePopover({
   /** False when nothing in this application can open the source; the action is then not offered. */
   canOpen?: boolean
 }) {
+  const Button = usePart('Button')
   const passage = citation.passage ?? ''
   const detail = sourceDetail(citation)
   const fields = excerptFields(citation.excerpt ?? '', passage)
@@ -835,9 +844,7 @@ export function SourcePopover({
         <div className="cite-popover-actions">
           {canOpen ? (
             // The label carries its own arrow ("Quelle öffnen →"); nothing is added to it here.
-            <button type="button" className="cite-popover-open" onClick={onOpen}>
-              {labels.openSource}
-            </button>
+            <Button label={labels.openSource} display="label-only" appearance="link" onClick={onOpen} />
           ) : null}
           {citation.archiveUrl ? (
             // What the page said when the agent read it - the live page may have changed since.

@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { React, usePart } from 'tl-react-bridge'
 import { kindIcon, sourceOrigin } from './citations'
 import type { bundle } from './i18n'
 import type { ChatMessage, Citation } from './types'
@@ -145,6 +145,7 @@ export function SourceRow({
   onOpen: (source: CitedSource) => void
   onGoTo?: (messageId: string) => void
 }) {
+  const Button = usePart('Button')
   return (
     <div className="source-row">
       <button type="button" className="source-head" onClick={() => onOpen(source)} title={labels.openSource}>
@@ -164,15 +165,14 @@ export function SourceRow({
       {onGoTo ? (
         <div className="source-markers">
           {source.markers.map((marker, index) => (
-            <button
-              type="button"
+            <Button
               key={`${marker.messageId}-${marker.index}-${index}`}
-              className="source-marker"
+              label={String(marker.index)}
+              display="label-only"
+              appearance="ghost"
               aria-label={labels.goToAnswer(marker.index)}
               onClick={() => onGoTo(marker.messageId)}
-            >
-              {marker.index}
-            </button>
+            />
           ))}
         </div>
       ) : null}

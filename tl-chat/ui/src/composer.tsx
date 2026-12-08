@@ -1,6 +1,8 @@
 import {
   ICON_NEXT,
   ICON_SEARCH,
+  ICON_SEND,
+  ICON_STOP,
   Menu,
   MenuHeader,
   MenuItem,
@@ -175,23 +177,16 @@ const SendButton = React.memo(function SendButton({
   onSend: () => void
   onStop: () => void
 }) {
+  const Button = usePart('Button')
   return (
-    <button
-      type="button"
-      className={`send-button${busy ? ' is-busy' : ''}`}
+    <Button
+      label={busy ? labels.stopRun : labels.send}
+      image={busy ? ICON_STOP : ICON_SEND}
+      display="icon-only"
+      appearance="primary"
       disabled={!busy && disabled}
       onClick={busy ? onStop : onSend}
-      aria-label={busy ? labels.stopRun : labels.send}
-      title={busy ? labels.stopRun : labels.send}
-    >
-      {busy ? (
-        <span className="send-stop" />
-      ) : (
-        <svg viewBox="0 0 16 16" aria-hidden="true" className="send-arrow">
-          <path d="M8 12.5v-9M4.2 7.3 8 3.5l3.8 3.8" />
-        </svg>
-      )}
-    </button>
+    />
   )
 })
 

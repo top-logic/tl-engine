@@ -1,4 +1,4 @@
-import { React, usePopupTrigger } from 'tl-react-bridge'
+import { ICON_CLOSE, React, usePart, usePopupTrigger } from 'tl-react-bridge'
 import { formatTokens } from './context-usage'
 import { formatMoney } from './money'
 import { plainText } from './plain-text'
@@ -119,6 +119,7 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
   const [transcripts, setTranscripts] = useState<Record<string, ChatMessage[]>>({})
   const [loadingTranscript, setLoadingTranscript] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const Button = usePart('Button')
 
   const activeCount = useMemo(
     () => subagents.filter((item) => !isEnded(item.status)).length,
@@ -197,20 +198,23 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
           </div>
           <div>
             {activeCount ? (
-              <button
-                type="button"
-                className="text-button"
+              <Button
+                label={labels.stopAll}
+                display="label-only"
+                appearance="ghost"
                 onClick={() => {
                   setError('')
                   void onStopAll().catch(() => setError(labels.subagentsStopFailed))
                 }}
-              >
-                {labels.stopAll}
-              </button>
+              />
             ) : null}
-            <button type="button" className="icon-button" aria-label={labels.closeActivity} onClick={() => setOpen(false)}>
-              ×
-            </button>
+            <Button
+              label={labels.closeActivity}
+              image={ICON_CLOSE}
+              display="icon-only"
+              appearance="ghost"
+              onClick={() => setOpen(false)}
+            />
           </div>
         </header>
 
@@ -237,15 +241,14 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
                     </span>
                   </button>
                   {isActive ? (
-                    <button
-                      type="button"
-                      className="text-button"
+                    <Button
+                      label={labels.stop}
+                      display="label-only"
+                      appearance="ghost"
                       onClick={() =>
                         void onCancel(item.subagentId, item.parentToolCallId).catch(() => setError(labels.subagentStopFailed))
                       }
-                    >
-                      {labels.stop}
-                    </button>
+                    />
                   ) : null}
                 </div>
 
@@ -253,14 +256,13 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
                   <div className="activity-detail">
                     <p>{plainText(item.detail) || labels.noDetails}</p>
                     {item.hasTranscript ? (
-                      <button
-                        type="button"
-                        className="text-button"
+                      <Button
+                        label={loadingTranscript === item.subagentId ? labels.loading : labels.viewTranscript}
+                        display="label-only"
+                        appearance="ghost"
                         disabled={loadingTranscript === item.subagentId}
                         onClick={() => void loadTranscript(item.subagentId)}
-                      >
-                        {loadingTranscript === item.subagentId ? labels.loading : labels.viewTranscript}
-                      </button>
+                      />
                     ) : null}
                     {transcript ? (
                       <div className="activity-transcript">

@@ -109,7 +109,7 @@ describe('the approval card', () => {
       }),
     )
     const pre = () => container.querySelector('.tool-args pre')!
-    const more = () => container.querySelector<HTMLButtonElement>('.tool-args-more')!
+    const more = () => container.querySelector<HTMLButtonElement>('.tool-args button')!
     try {
       await eventually(() => expect(more()).not.toBeNull())
       expect(pre().className).toBe('tool-args-text')
@@ -182,7 +182,7 @@ describe('the approval card', () => {
   })
 
   it('accents neither answer', () => {
-    expect(card(approval())).not.toContain('prompt-continue')
+    expect(card(approval())).not.toContain('data-appearance="primary"')
   })
 
   it('says why it is asking, in the language of the reader', () => {

@@ -187,3 +187,21 @@ export const ICON_SOURCE = 'css:fa-solid fa-file-code';
 
 /** Opens the commands of one entry of a list (the trigger of the row commands of a data list). */
 export const ICON_ROW_MENU = 'css:fa-solid fa-ellipsis-vertical';
+
+/** Edits a sent text in place (the edit of a message of a chat). */
+export const ICON_EDIT = 'css:fa-solid fa-pen';
+
+/** Sends a text (the send button of a chat). */
+export const ICON_SEND = 'css:fa-solid fa-arrow-up';
+
+/** Rates an answer as good. */
+export const ICON_RATE_GOOD = 'css:fa-regular fa-thumbs-up';
+
+/** Rates an answer as bad. */
+export const ICON_RATE_BAD = 'css:fa-regular fa-thumbs-down';
+
+/** Produces a result once more (the regeneration of an answer of a chat). */
+export const ICON_REGENERATE = 'css:fa-solid fa-arrow-rotate-right';
+
+/** Scrolls a list that grows at its end to its newest entry (the transcript of a chat). */
+export const ICON_SCROLL_TO_END = 'css:fa-solid fa-arrow-down';

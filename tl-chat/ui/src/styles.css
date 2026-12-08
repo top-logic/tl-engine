@@ -152,28 +152,6 @@
   color: var(--text-primary);
 }
 
-.icon-button.is-on {
-  color: var(--button-primary);
-  background: var(--layer-selected);
-}
-
-.text-button {
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--r-1);
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-}
-
-.text-button:hover {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
-.text-button.is-danger:hover {
-  color: var(--chat-danger);
-  background: var(--chat-danger-soft);
-}
-
 /* --- Session list ------------------------------------------------------ */
 
 /*
@@ -373,7 +351,7 @@
     calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - 2 * var(--chat-dock-offset))
   );
   --chat-dock-offset: 1.5rem;
-  --chat-dock-launcher: 3.5rem;
+  --chat-dock-launcher: var(--tl-size-fab, 3.5rem);
   --chat-dock-gap: 0.75rem;
   --chat-dock-radius: var(--r-2);
   /*
@@ -500,33 +478,10 @@
   display: none;
 }
 
+/* The launcher is the design system's floating action button (tl-fab__main); this places its busy mark. */
 .tl-chat-dock__launcher {
   position: relative;
-  display: inline-grid;
-  place-items: center;
   flex: none;
-  width: var(--chat-dock-launcher);
-  height: var(--chat-dock-launcher);
-  border-radius: var(--r-pill);
-  background: var(--button-primary);
-  color: var(--text-on-color, #fff);
-  font-size: 1.25rem;
-  box-shadow: var(--chat-dock-shadow);
-  transition: background-color 120ms ease;
-}
-
-.tl-chat-dock__launcher:hover {
-  background: var(--button-primary-hover, var(--button-primary));
-}
-
-.tl-chat-dock__launcher svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* Something is running behind the closed panel. */
@@ -755,53 +710,20 @@
   gap: 0.5rem;
 }
 
-.prompt-suggestion {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-2);
-  background: var(--layer);
-  color: var(--text-primary);
-  font-size: var(--chat-small);
-  text-align: left;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.prompt-suggestion:hover {
-  background: var(--layer-hover);
-  border-color: var(--border-interactive);
-}
-
-.prompt-suggestion__icon {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-.prompt-suggestion:hover .prompt-suggestion__icon {
-  color: var(--button-primary);
-}
-
 /*
- * One line, elided. The label is the short form of the question; the whole sentence is the button's
- * title and, one click later, the composer's text.
+ * One line each, elided where it does not fit. The label is the short form of the question; the
+ * whole sentence is the card's tooltip and, one click later, the composer's text.
  */
-.prompt-suggestion__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.prompt-suggestions > * {
+  max-width: 100%;
 }
 
 /*
  * Narrow: one card per row, so a long label is read rather than elided to three words.
  */
 @container chat-stage (max-width: 26rem) {
-  .prompt-suggestion {
-    width: 100%;
+  .prompt-suggestions {
+    flex-direction: column;
   }
 }
 
@@ -1240,20 +1162,8 @@
 }
 
 .md-image-close {
-  display: block;
+  width: fit-content;
   margin: 0 0 0.5rem auto;
-  padding: 0.25rem 0.5rem;
-  border: 0;
-  border-radius: var(--r-1);
-  background: none;
-  color: var(--text-secondary, var(--text-primary));
-  font-size: 1.25rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.md-image-close:hover {
-  background: var(--layer-hover, var(--border-subtle));
 }
 
 .md hr {
@@ -1538,12 +1448,6 @@
 
 .trace-more {
   margin-top: 0.25rem;
-  color: var(--chat-link);
-  font-size: 0.6875rem;
-}
-
-.trace-more:hover {
-  text-decoration: underline;
 }
 
 .error-card {
@@ -1596,16 +1500,8 @@
   word-break: break-word;
 }
 
-/* The notice's own expander, matching .trace-more rather than inventing a second look. */
 .notice-line-more {
-  display: block;
   margin-top: 0.25rem;
-  color: var(--chat-link);
-  font-size: 0.6875rem;
-}
-
-.notice-line-more:hover {
-  text-decoration: underline;
 }
 
 /*
@@ -1623,20 +1519,6 @@
   overflow-wrap: anywhere;
 }
 
-.woken-link {
-  background: none;
-  border: 0;
-  color: var(--chat-link);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-  padding: 0;
-}
-
-.woken-link:hover {
-  text-decoration: underline;
-}
-
 .woken-question {
   color: var(--text-primary);
 }
@@ -1648,34 +1530,12 @@
   transition: outline-color 0.6s ease-out;
 }
 
+/* The design system's small floating action (tl-fab__action), centred over the end of the transcript. */
 .jump-latest {
   position: absolute;
   left: 50%;
   bottom: 0.75rem;
   transform: translateX(-50%);
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border-subtle);
-  border-radius: 50%;
-  background: var(--layer-01);
-  box-shadow: var(--chat-shadow);
-  color: var(--text-primary);
-}
-
-.jump-latest svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.jump-latest:hover {
-  background: var(--layer-hover);
 }
 
 /* --- Composer ----------------------------------------------------------- */
@@ -2153,12 +2013,6 @@
 
 .tool-args-more {
   margin-top: 0.25rem;
-  color: var(--chat-link);
-  font-size: 0.6875rem;
-}
-
-.tool-args-more:hover {
-  text-decoration: underline;
 }
 
 /* Who asks, when a background subagent does - said before the question, so it is read first. */
@@ -2255,46 +2109,6 @@
   align-items: center;
   gap: 0.375rem;
   margin-top: 0.625rem;
-}
-
-.prompt-card-footer > button {
-  white-space: nowrap;
-}
-
-/*
- * Letting a tool write is a decision, not the obvious way on, so the approval card's affirmative
- * button is outlined rather than filled (#511): an accented button is the one a reader answers
- * without looking, and the payload above it is there to be looked at. `.prompt-continue` keeps the
- * accent for the question card, where continuing really is the expected answer.
- */
-.prompt-decide {
-  padding: 0.375rem 0.75rem;
-  border: 1px solid var(--border-strong, var(--border-subtle));
-  border-radius: var(--r-pill);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.prompt-decide:hover {
-  background: var(--layer-hover);
-  border-color: var(--border-interactive, var(--button-primary));
-}
-
-.prompt-continue {
-  padding: 0.375rem 0.75rem;
-  border-radius: var(--r-pill);
-  background: var(--button-primary);
-  color: var(--text-on-color, #fff);
-  font-weight: 600;
-}
-
-.prompt-continue:hover:not(:disabled) {
-  background: var(--button-primary-hover, var(--button-primary));
-}
-
-.prompt-continue:disabled {
-  background: var(--button-disabled);
-  color: var(--text-on-color-disabled, var(--text-disabled));
 }
 
 /* --- Menus -------------------------------------------------------------- */
@@ -2621,46 +2435,6 @@
   line-height: 1.4;
 }
 
-/* --- Send button -------------------------------------------------------- */
-
-.send-button {
-  width: 2rem;
-  height: 2rem;
-  flex: 0 0 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--button-primary);
-  color: var(--text-on-color, #fff);
-  transition: background-color 120ms ease;
-}
-
-.send-button:hover:not(:disabled) {
-  background: var(--button-primary-hover, var(--button-primary));
-}
-
-.send-button:disabled {
-  background: var(--button-disabled);
-  color: var(--text-on-color-disabled, var(--text-disabled));
-}
-
-.send-arrow {
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.send-stop {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 2px;
-  background: currentColor;
-}
-
 /* --- Subagent activity -------------------------------------------------- */
 
 .subagent-activity {
@@ -2711,10 +2485,6 @@
   align-items: flex-start;
   gap: 0;
   min-width: 0;
-}
-
-.activity-header .text-button {
-  white-space: nowrap;
 }
 
 .activity-cost {
@@ -3246,25 +3016,6 @@
   text-decoration: underline;
 }
 
-.cite-popover-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  align-self: start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--chat-link);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.8125rem;
-}
-
-.cite-popover-open:hover,
-.cite-popover-open:focus-visible {
-  text-decoration: underline;
-}
-
 /* The collapsed pill under an answer: how much of it rests on sources. */
 .answer-sources {
   margin: 0.5rem 0 0.25rem;
@@ -3390,24 +3141,6 @@
   flex-wrap: wrap;
   gap: 0.15rem;
   padding-inline-start: 1.4rem;
-}
-
-.source-marker {
-  min-width: 1.1rem;
-  padding: 0 0.2rem;
-  border: 0;
-  border-radius: var(--r-1);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.6875rem;
-}
-
-.source-marker:hover,
-.source-marker:focus-visible {
-  background: color-mix(in srgb, var(--button-primary) 14%, transparent);
-  color: var(--chat-link);
 }
 
 /* The answer a marker pointed at, briefly marked so the eye finds it after the scroll. */
@@ -3572,31 +3305,14 @@
   font-size: 0.6875rem;
 }
 
-.subagent-card-stop {
-  flex: 0 0 auto;
-  padding: 0.125rem 0.5rem;
-}
-
-.subagent-card-stop-icon {
-  display: none;
-}
-
 /*
- * A narrow chat keeps the agent's name: the stop shrinks to its icon (and keeps its name for a
- * reader), and the name moves under a long chip ("wartet auf dich") rather than shrinking to a letter.
+ * A narrow chat keeps the agent's name: it moves under a long chip ("wartet auf dich") rather than
+ * shrinking to a letter.
  */
 @container chat-stage (max-width: 26rem) {
-  .subagent-card-stop-icon {
-    display: inline;
-  }
-
   .subagent-card-title {
     flex-wrap: wrap;
     row-gap: 0.125rem;
-  }
-
-  .subagent-card-stop-label {
-    display: none;
   }
 }
 
@@ -3763,11 +3479,6 @@
 
 .subagent-card-input::placeholder {
   color: var(--text-placeholder, var(--text-secondary));
-}
-
-.subagent-card-compose .prompt-continue {
-  flex: 0 0 auto;
-  padding: 0.25rem 0.75rem;
 }
 
 .subagent-card-hint,

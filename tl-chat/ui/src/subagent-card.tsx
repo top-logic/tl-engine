@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { ICON_STOP, React, usePart } from 'tl-react-bridge'
 import type { SubagentMessageStatus } from './api'
 import { formatTokens } from './context-usage'
 import { plainText } from './plain-text'
@@ -286,6 +286,7 @@ function CardMessages({
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [refusal, setRefusal] = useState('')
+  const Button = usePart('Button')
   const name = subagentDisplayName(card)
   const canWrite = active && onSend !== undefined
   const hintId = `subagent-hint-${card.parentToolCallId ?? ''}-${card.subagentId}`
@@ -337,9 +338,13 @@ function CardMessages({
             aria-describedby={hintId}
             onChange={(event) => setDraft(event.target.value)}
           />
-          <button type="submit" className="prompt-continue" disabled={sending || !draft.trim()}>
-            {labels.send}
-          </button>
+          <Button
+            label={labels.send}
+            display="label-only"
+            appearance="primary"
+            disabled={sending || !draft.trim()}
+            onClick={() => void submit()}
+          />
         </form>
       ) : null}
       {canWrite ? (
@@ -387,6 +392,7 @@ export function SubagentCard({
   const [transcript, setTranscript] = useState<ChatMessage[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const Button = usePart('Button')
   const live = card.live
   const current = live?.steps[live.steps.length - 1]
   const active = !isEnded(card.status)
@@ -445,16 +451,16 @@ export function SubagentCard({
           {card.task ? <span className="subagent-card-task">{card.task}</span> : null}
         </button>
         {canStop ? (
-          <button
-            type="button"
-            className="text-button is-danger subagent-card-stop"
+          <Button
+            label={labels.stop}
+            image={ICON_STOP}
+            display="icon-label"
+            appearance="ghost"
+            danger
             disabled={stopping}
             aria-label={labels.subagentStopOne(subagentDisplayName(card))}
             onClick={() => void stop()}
-          >
-            <i className="bi bi-stop-circle subagent-card-stop-icon" aria-hidden="true" />
-            <span className="subagent-card-stop-label">{labels.stop}</span>
-          </button>
+          />
         ) : null}
       </div>
       {stopFailed ? <p className="subagent-card-refusal" role="alert">{labels.subagentStopFailed}</p> : null}
@@ -489,9 +495,13 @@ export function SubagentCard({
             onSend={card.kind === 'delegation' ? undefined : onSendMessage}
           />
           {card.hasTranscript ? (
-            <button type="button" className="text-button" disabled={loading} onClick={() => void loadTranscript()}>
-              {loading ? labels.loading : labels.viewTranscript}
-            </button>
+            <Button
+              label={loading ? labels.loading : labels.viewTranscript}
+              display="label-only"
+              appearance="ghost"
+              disabled={loading}
+              onClick={() => void loadTranscript()}
+            />
           ) : null}
           {failed ? <p className="activity-error" role="alert">{labels.transcriptFailed}</p> : null}
           {transcript ? (
@@ -554,6 +564,7 @@ export function SubagentCards({
   leadName?: string
 }) {
   const [folded, setFolded] = useState(true)
+  const Button = usePart('Button')
   const foldRef = useRef<HTMLDivElement>(null)
   const many = cards.length > FOLD_ABOVE
   const endedCards = many ? cards.filter((card) => isEnded(card.status)) : []
@@ -590,9 +601,13 @@ export function SubagentCards({
         <div className="subagent-cards-summary">
           <span>{cardSummary(cards, labels)}</span>
           {endedCards.length > 0 ? (
-            <button type="button" className="text-button" aria-expanded={!folded} onClick={() => setFolded((value) => !value)}>
-              {folded ? labels.subagentsShowEnded(endedCards.length) : labels.subagentsHideEnded}
-            </button>
+            <Button
+              label={folded ? labels.subagentsShowEnded(endedCards.length) : labels.subagentsHideEnded}
+              display="label-only"
+              appearance="link"
+              aria-expanded={!folded}
+              onClick={() => setFolded((value) => !value)}
+            />
           ) : null}
         </div>
       ) : null}

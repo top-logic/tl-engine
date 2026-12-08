@@ -1,4 +1,4 @@
-import { React, isCompositionKey } from 'tl-react-bridge'
+import { React, isCompositionKey, usePart } from 'tl-react-bridge'
 import type { InteractionAnswer } from './api'
 import type { bundle } from './i18n'
 import type { ChatAction } from './reducer'
@@ -278,6 +278,7 @@ function clampArguments(text: string): string {
  */
 export function ToolArguments({ args, labels }: { args: unknown; labels: Labels }) {
   const [open, setOpen] = useState(false)
+  const Button = usePart('Button')
   const text = argumentsText(args)
   if (!text) return null
   const head = clampArguments(text)
@@ -287,14 +288,15 @@ export function ToolArguments({ args, labels }: { args: unknown; labels: Labels 
       <div className="tool-args-label">{labels.argumentsLabel}</div>
       <pre className="tool-args-text">{!long || open ? text : `${head}\n…`}</pre>
       {long ? (
-        <button
-          type="button"
-          className="tool-args-more"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? labels.showLess : labels.showMore(text.length - head.length)}
-        </button>
+        <div className="tool-args-more">
+          <Button
+            label={open ? labels.showLess : labels.showMore(text.length - head.length)}
+            display="label-only"
+            appearance="link"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -311,6 +313,7 @@ function ApprovalCard({
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
+  const Button = usePart('Button')
   const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
     await onRespond({ requestId: item.approvalRequestId, response, toolName: item.toolName })
     dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
@@ -324,20 +327,30 @@ function ApprovalCard({
       countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button is-danger" onClick={() => void send('REJECTED')}>
-            {labels.deny}
-          </button>
-          <button type="button" className="text-button" onClick={() => void send('APPROVED_FOR_SESSION')}>
-            {labels.allowThisChat}
-          </button>
+          <Button
+            label={labels.deny}
+            display="label-only"
+            appearance="ghost"
+            danger
+            onClick={() => void send('REJECTED')}
+          />
+          <Button
+            label={labels.allowThisChat}
+            display="label-only"
+            appearance="ghost"
+            onClick={() => void send('APPROVED_FOR_SESSION')}
+          />
           {/*
-           * Outlined, not the accented `prompt-continue` the question card uses: letting a tool
-           * write is a decision, not the obvious way on, and an accented button is answered by
+           * Outlined, not the accented primary button the question card continues with: letting a
+           * tool write is a decision, not the obvious way on, and an accented button is answered by
            * reflex (#511). The reader is meant to have read the payload above it.
            */}
-          <button type="button" className="prompt-decide" onClick={() => void send('APPROVED')}>
-            {labels.allowOnce}
-          </button>
+          <Button
+            label={labels.allowOnce}
+            display="label-only"
+            appearance="secondary"
+            onClick={() => void send('APPROVED')}
+          />
         </>
       }
     >
@@ -376,6 +389,7 @@ function QuestionCard({
   // Whether the "own answer" row is chosen. Every choice has one (#679): options that do not fit
   // used to leave the user nothing but "skip", and the agent with nothing to go on.
   const [own, setOwn] = useState(false)
+  const Button = usePart('Button')
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
   const submit = async (answer: string, ownWords?: string) => {
     await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
@@ -412,12 +426,14 @@ function QuestionCard({
       countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button" onClick={() => void submit('skipped')}>
-            {labels.skip}
-          </button>
-          <button type="button" className="prompt-continue" disabled={!canContinue} onClick={send}>
-            {labels.continueLabel}
-          </button>
+          <Button label={labels.skip} display="label-only" appearance="ghost" onClick={() => void submit('skipped')} />
+          <Button
+            label={labels.continueLabel}
+            display="label-only"
+            appearance="primary"
+            disabled={!canContinue}
+            onClick={send}
+          />
         </>
       }
     >

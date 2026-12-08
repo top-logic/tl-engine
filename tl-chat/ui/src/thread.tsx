@@ -1,4 +1,15 @@
-import { React, isCompositionKey } from 'tl-react-bridge'
+import {
+  ICON_COPIED,
+  ICON_COPY,
+  ICON_EDIT,
+  ICON_RATE_BAD,
+  ICON_RATE_GOOD,
+  ICON_REGENERATE,
+  ICON_SCROLL_TO_END,
+  React,
+  isCompositionKey,
+  usePart,
+} from 'tl-react-bridge'
 import {
   cardsForTurn,
   REVEAL_CARD_EVENT,
@@ -211,72 +222,31 @@ function overviewLine(tools: ToolCall[], labels: Labels): string {
   return skills.length ? `${body} · ${labels.skillLabel} ${skills.join(', ')}` : body
 }
 
+/** A quiet, small button of a message showing its icon alone; `checked` makes it a toggle. */
 function IconButton({
   label,
-  active,
-  hint,
+  image,
+  checked,
   onClick,
-  children,
 }: {
   label: string
-  active?: boolean
-  hint?: string
+  image?: string
+  checked?: boolean
   onClick: () => void
-  children: React.ReactNode
 }) {
+  const Button = usePart('Button')
   return (
-    <button
-      type="button"
-      className={`icon-button tiny${active ? ' is-on' : ''}`}
-      aria-label={label}
-      aria-pressed={active === undefined ? undefined : active}
-      title={hint ?? label}
+    <Button
+      label={label}
+      image={image}
+      display="icon-only"
+      appearance="ghost"
+      small
+      checked={checked}
       onClick={onClick}
-    >
-      {children}
-    </button>
+    />
   )
 }
-
-const CopyIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <rect x="5.5" y="5.5" width="8" height="9" rx="1.4" />
-    <path d="M10.5 5.5V3.8A1.3 1.3 0 0 0 9.2 2.5H3.8A1.3 1.3 0 0 0 2.5 3.8v8.4A1.3 1.3 0 0 0 3.8 13.5H5.5" />
-  </svg>
-)
-
-const CheckIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M3.5 8.6 6.4 11.5 12.5 4.8" />
-  </svg>
-)
-
-const ThumbUpIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M5.5 14V7.2l3-4.7a1.2 1.2 0 0 1 2.2.8L10.2 6h2.6a1.2 1.2 0 0 1 1.2 1.4l-.9 5A1.6 1.6 0 0 1 11.6 14z" />
-    <path d="M5.5 7.4H3.2A.7.7 0 0 0 2.5 8v5.3c0 .4.3.7.7.7h2.3" />
-  </svg>
-)
-
-const ThumbDownIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M5.5 2v6.8l3 4.7a1.2 1.2 0 0 0 2.2-.8L10.2 10h2.6a1.2 1.2 0 0 0 1.2-1.4l-.9-5A1.6 1.6 0 0 0 11.6 2z" />
-    <path d="M5.5 8.6H3.2a.7.7 0 0 1-.7-.7V2.7c0-.4.3-.7.7-.7h2.3" />
-  </svg>
-)
-
-const RetryIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M13 8a5 5 0 1 1-1.6-3.7" />
-    <path d="M13.3 2v3h-3" />
-  </svg>
-)
-
-const EditIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M11.2 2.8a1.4 1.4 0 0 1 2 2L6 12l-2.8.8L4 10z" />
-  </svg>
-)
 
 /**
  * What the user wrote: their words, with every reference they inserted rendered as the same token
@@ -336,6 +306,7 @@ function UserTurn({
 }) {
   const own = withoutContextPrefix(text)
   const [draft, setDraft] = useState(own)
+  const Button = usePart('Button')
   const area = useRef<TokenInputHandle>(null)
 
   useEffect(() => {
@@ -373,12 +344,14 @@ function UserTurn({
             }}
           />
           <div className="bubble-user-edit-actions">
-            <button type="button" className="text-button" onClick={onCancelEdit}>
-              {labels.cancel}
-            </button>
-            <button type="button" className="prompt-continue" disabled={!draft.trim()} onClick={submit}>
-              {labels.send}
-            </button>
+            <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={onCancelEdit} />
+            <Button
+              label={labels.send}
+              display="label-only"
+              appearance="primary"
+              disabled={!draft.trim()}
+              onClick={submit}
+            />
           </div>
         </div>
       </div>
@@ -394,9 +367,7 @@ function UserTurn({
         {edited ? <span className="bubble-user-edited">{labels.editedMarker}</span> : null}
         {onStartEdit ? (
           <span className="bubble-user-actions">
-            <IconButton label={labels.editAndSendAgain} hint={labels.editAndSendAgain} onClick={onStartEdit}>
-              {EditIcon}
-            </IconButton>
+            <IconButton label={labels.editAndSendAgain} image={ICON_EDIT} onClick={onStartEdit} />
           </span>
         ) : null}
       </div>
@@ -445,6 +416,7 @@ function AnswerFooter({
   const [copied, setCopied] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
+  const Button = usePart('Button')
   if (!text.trim()) return null
   const hasActions =
     canCopy || canRate || Boolean(onRegenerate) || Boolean(extraActions && extraActions.length && message)
@@ -464,7 +436,7 @@ function AnswerFooter({
         {canCopy ? (
           <IconButton
             label={copied ? labels.copied : labels.copyAnswer}
-            hint={copied ? labels.copied : labels.copyAnswer}
+            image={copied ? ICON_COPIED : ICON_COPY}
             onClick={() => {
               void navigator.clipboard
                 .writeText(text)
@@ -476,49 +448,39 @@ function AnswerFooter({
                   /* the clipboard may be blocked */
                 })
             }}
-          >
-            {copied ? CheckIcon : CopyIcon}
-          </IconButton>
+          />
         ) : null}
         {canRate ? (
           <>
         <IconButton
           label={labels.goodAnswer}
-          hint={labels.goodAnswer}
-          active={rating === 'up'}
+          image={ICON_RATE_GOOD}
+          checked={rating === 'up'}
           onClick={() => rate('up')}
-        >
-          {ThumbUpIcon}
-        </IconButton>
+        />
         <IconButton
           label={labels.badAnswer}
-          hint={labels.badAnswer}
-          active={rating === 'down'}
+          image={ICON_RATE_BAD}
+          checked={rating === 'down'}
           onClick={() => rate('down')}
-        >
-          {ThumbDownIcon}
-        </IconButton>
+        />
           </>
         ) : null}
         {onRegenerate ? (
           <IconButton
             label={regenerating ? labels.regenerating : labels.regenerate}
-            hint={regenerating ? labels.regenerating : labels.regenerate}
+            image={ICON_REGENERATE}
             onClick={onRegenerate}
-          >
-            {RetryIcon}
-          </IconButton>
+          />
         ) : null}
         {extraActions && message
           ? extraActions.map((action) => (
               <IconButton
                 key={action.id}
                 label={action.label}
-                hint={action.label}
+                image={action.icon}
                 onClick={() => action.action(message)}
-              >
-                {action.icon ?? action.label.slice(0, 1)}
-              </IconButton>
+              />
             ))
           : null}
         {showTime ? (
@@ -542,19 +504,21 @@ function AnswerFooter({
               setNoteOpen(false)
             }}
           />
-          <button
-            type="button"
-            className="text-button"
+          <Button
+            label={labels.feedbackNoteSave}
+            display="label-only"
+            appearance="ghost"
             onClick={() => {
               onRate?.('down', draft || undefined)
               setNoteOpen(false)
             }}
-          >
-            {labels.feedbackNoteSave}
-          </button>
-          <button type="button" className="text-button" onClick={() => setNoteOpen(false)}>
-            {labels.feedbackNoteSkip}
-          </button>
+          />
+          <Button
+            label={labels.feedbackNoteSkip}
+            display="label-only"
+            appearance="ghost"
+            onClick={() => setNoteOpen(false)}
+          />
         </div>
       ) : null}
     </div>
@@ -706,6 +670,7 @@ function TraceBlock({
   labels: Labels
 }) {
   const [more, setMore] = useState(false)
+  const Button = usePart('Button')
   const limit = 2000
   const long = text.length > limit
   const shown = !long || more ? text : `${text.slice(0, limit)}\n…`
@@ -715,9 +680,14 @@ function TraceBlock({
       <div className="trace-block-label">{label}</div>
       <pre>{shown}</pre>
       {long ? (
-        <button type="button" className="trace-more" onClick={() => setMore((value) => !value)}>
-          {more ? labels.showLess : labels.showMore(text.length - limit)}
-        </button>
+        <div className="trace-more">
+          <Button
+            label={more ? labels.showLess : labels.showMore(text.length - limit)}
+            display="label-only"
+            appearance="link"
+            onClick={() => setMore((value) => !value)}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -1016,6 +986,7 @@ const NOTICE_DETAIL_CHARS = 300
 function NoticeLine({ item, language }: { item: NoticeMessage; language: Language }) {
   const labels = bundle(language)
   const [open, setOpen] = useState(false)
+  const Button = usePart('Button')
   if (item.kind === 'lead_woken' && item.woken?.length) {
     return <WokenLine woken={item.woken} labels={labels} />
   }
@@ -1032,9 +1003,14 @@ function NoticeLine({ item, language }: { item: NoticeMessage; language: Languag
         <div className="notice-line-detail">{warning ? `${labels.reason}: ${shown}` : shown}</div>
       ) : null}
       {long ? (
-        <button type="button" className="notice-line-more" onClick={() => setOpen((value) => !value)}>
-          {open ? labels.showLess : labels.showMore(detail.length - NOTICE_DETAIL_CHARS)}
-        </button>
+        <div className="notice-line-more">
+          <Button
+            label={open ? labels.showLess : labels.showMore(detail.length - NOTICE_DETAIL_CHARS)}
+            display="label-only"
+            appearance="link"
+            onClick={() => setOpen((value) => !value)}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -1048,6 +1024,7 @@ function NoticeLine({ item, language }: { item: NoticeMessage; language: Languag
  * at. A question is the subagent's own text, so it is shown as plain text, cut where the server cut it.
  */
 function WokenLine({ woken, labels }: { woken: WokenSubagent[]; labels: Labels }) {
+  const Button = usePart('Button')
   return (
     <div className="notice-line is-woken">
       <ul className="woken-list">
@@ -1055,14 +1032,13 @@ function WokenLine({ woken, labels }: { woken: WokenSubagent[]; labels: Labels }
           const name = subagentDisplayName(item)
           return (
             <li key={`${item.parentToolCallId}|${item.subagentId}`} className={`woken-${item.reason.toLowerCase()}`}>
-              <button
-                type="button"
-                className="woken-link"
+              <Button
+                label={name}
+                display="label-only"
+                appearance="link"
                 aria-label={labels.wokenShowCard(name)}
                 onClick={(event) => showSubagentCard(event.currentTarget, item)}
-              >
-                {name}
-              </button>{' '}
+              />{' '}
               {wokenReason(item, labels)}
               {item.reason === 'ASKS' && item.question ? <span className="woken-question"> {item.question}</span> : null}
             </li>
@@ -1492,6 +1468,7 @@ export const Thread = React.memo(function Thread({
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [showJump, setShowJump] = useState(false)
+  const Button = usePart('Button')
   // Kept while no result changed, so a streamed word does not hand every turn a new map.
   const toolResults = useStable(
     useMemo(() => messages.filter((message): message is ToolResult => message.type === 'tool_result'), [messages]),
@@ -1616,11 +1593,15 @@ export const Thread = React.memo(function Thread({
         </div>
       </div>
       {showJump ? (
-        <button type="button" className="jump-latest" onClick={jumpToLatest} aria-label={labels.jumpToLatest}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M8 3v9M4.5 8.5 8 12l3.5-3.5" />
-          </svg>
-        </button>
+        <div className="jump-latest tl-fab__action">
+          <Button
+            label={labels.jumpToLatest}
+            image={ICON_SCROLL_TO_END}
+            display="icon-only"
+            appearance="secondary"
+            onClick={jumpToLatest}
+          />
+        </div>
       ) : null}
       <span className="sr-only" aria-live="polite">
         {busy ? labels.generating : ''}

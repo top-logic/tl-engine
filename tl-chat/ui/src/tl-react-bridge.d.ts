@@ -183,13 +183,59 @@ declare module 'tl-react-bridge' {
    */
   export function useI18N<K extends string>(keys: Record<K, string>): Record<K, string>
 
+  /** The encoded theme image of a copy to the clipboard. */
+  export const ICON_COPY: string
+
+  /** The encoded theme image saying that a text was copied to the clipboard a moment ago. */
+  export const ICON_COPIED: string
+
+  /** The encoded theme image of a stop, e.g. of a running task. */
+  export const ICON_STOP: string
+
+  /** The encoded theme image of the edit of a sent text in place. */
+  export const ICON_EDIT: string
+
+  /** The encoded theme image of the send of a text. */
+  export const ICON_SEND: string
+
+  /** The encoded theme image rating an answer as good. */
+  export const ICON_RATE_GOOD: string
+
+  /** The encoded theme image rating an answer as bad. */
+  export const ICON_RATE_BAD: string
+
+  /** The encoded theme image of the regeneration of a result. */
+  export const ICON_REGENERATE: string
+
+  /** The encoded theme image scrolling a growing list to its newest entry. */
+  export const ICON_SCROLL_TO_END: string
+
   /** The props of the part `Button`, as far as this bundle draws buttons through it. */
   export interface ButtonPartProps {
+    /** Receives the drawn element. */
+    ref?: ((instance: HTMLElement | null) => void) | { current: HTMLElement | null } | null
+    /** The label; the accessible name, also when the button does not show it. */
     label?: string
+    /** The icon, an encoded theme image. */
     image?: string
     display: 'icon-only' | 'icon-label' | 'label-only'
-    appearance: 'primary' | 'secondary' | 'ghost' | 'link'
+    appearance: 'primary' | 'secondary' | 'ghost' | 'link' | 'menu-item'
+    /** Whether the button triggers a destructive action. */
+    danger?: boolean
+    /** Whether a button showing its icon alone is drawn small. */
+    small?: boolean
+    /** The pressed state of a toggle; absent for a button that is no toggle. */
+    checked?: boolean
+    disabled?: boolean
+    /** An explicit tooltip, shown whatever the button shows. */
+    tooltip?: string
+    /** The badge, part of the accessible name. */
+    badge?: Partial<BadgeJson> | null
+    /** Classes marking the part; they carry no layout. */
+    className?: string
     onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
   }
 
   /** The props of the part `TextInput`, as far as this bundle draws text inputs through it. */

@@ -33,6 +33,8 @@
 				<methods>
 					<!-- Test functions of TestScriptTracerJavaFunctions. -->
 					<method name="testOtherValueMethod" class="test.com.top_logic.model.search.expr.trace.OtherValueMethod$Builder"/>
+					<!-- Test function of TestRequiresOperation. -->
+					<method name="testOperationChecked" class="test.com.top_logic.model.search.expr.config.operations.OperationCheckedMethod$Builder"/>
 				</methods>
 			</instance>
 		</config>

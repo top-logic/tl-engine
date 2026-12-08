@@ -40,6 +40,7 @@ import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
 import com.top_logic.basic.reflect.JavaTypeUtil;
@@ -115,6 +116,7 @@ import com.top_logic.model.search.expr.html.AttributeMacro;
 import com.top_logic.model.search.ui.help.HelpPageIndex;
 import com.top_logic.model.search.ui.help.HelpPageIndex.Page;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 
 /**
  * {@link ExprVisitor} that creates operational {@link SearchExpression} from an {@link Expr} parse
@@ -124,6 +126,10 @@ import com.top_logic.model.util.TLModelUtil;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@ServiceDependencies({
+	// The operations required by TL-Script functions are resolved when the functions are built.
+	CommandGroupRegistry.Module.class
+})
 @ServiceCategory.Of(ScriptingCategory.class)
 public class SearchBuilder<C extends SearchBuilder.Config<?>> extends ConfiguredManagedClass<C>
 		implements ExprVisitor<SearchExpression, TLModel, ConfigurationException>

@@ -25,6 +25,8 @@
 					<role name="TestTLScriptSecurity.NameReader"/>
 					<role name="TestTLScriptSecurity.NameKeeper"/>
 					<role name="TestTLScriptSecurity.NameWriter"/>
+					<role name="TestTLScriptSecurity.FunctionAdministrator"/>
+					<role name="TestTLScriptSecurity.FunctionCommunicator"/>
 				</roles>
 			</instance>
 		</config>
@@ -388,6 +390,17 @@
 						<grant
 							operation="Write"
 							roles="TestTLScriptSecurity.PathWriter"
+						/>
+					</singleton>
+					<!-- The operations a TL-Script function may require (TestRequiresOperation). -->
+					<singleton name="SecurityStructure#ROOT">
+						<grant
+							operation="Administration"
+							roles="TestTLScriptSecurity.FunctionAdministrator"
+						/>
+						<grant
+							operation="ExternalCommunication"
+							roles="TestTLScriptSecurity.FunctionCommunicator"
 						/>
 					</singleton>
 					<singleton name="TestTLScriptSecurity#OFFICE">

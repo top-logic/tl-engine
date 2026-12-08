@@ -137,9 +137,13 @@ active tokens is at the task, the second step leads to the actors of the lane - 
 `actorGroups`, one for the `actorRule`. The roles of an execution are updated when its active
 tokens change, and when the data the actor rule reads changes.
 
-The actor rule becomes a step of the rule's path. A rule reading a derived attribute (e.g.
-`tl.bpe.execution:ProcessExecution#createdBy`) is not used for the roles; the log names the
-attribute.
+The actor rule becomes a step of the rule's path, so a step with `actorRoles` requires a lane whose
+actors the role rules can follow: the lane has `actorGroups` or an `actorRule`, and the actor rule
+reads no derived attribute (e.g. `tl.bpe.execution:ProcessExecution#createdBy`), whose changes are
+not announced. The constraint `StepRolesConstraint` on `actorRoles` and on the `actorGroups` and
+`actorRule` of a lane refuses a workflow violating this: the workflow editor shows the message at
+the field, and saving, importing or updating such a workflow fails with it. A lane whose steps give
+no roles may use any actor rule; it decides only the task list.
 
 A change of a workflow - an import, an update, an edit in the workflow administration - is
 observed by `WorkflowChangeObserver`, which requests the role rules to be loaded again after the

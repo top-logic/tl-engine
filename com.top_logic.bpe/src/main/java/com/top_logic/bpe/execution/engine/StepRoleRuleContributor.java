@@ -18,6 +18,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.bpml.model.Lane;
 import com.top_logic.bpe.bpml.model.ManualTask;
 import com.top_logic.bpe.bpml.model.Participant;
@@ -57,7 +58,8 @@ import com.top_logic.tool.boundsec.wrap.Group;
  * given by {@link Lane#getActorGroups() groups} and actors computed by the
  * {@link Lane#getActorRule() actor function} of the lane are delivered by separate rules. The actor
  * function is used as path step unchanged; it must compute accounts or groups, other objects hold
- * no role.
+ * no role. A workflow whose step cannot give its roles this way is refused by
+ * {@link StepRolesConstraint}, see {@link #problems(ManualTask)}.
  * </p>
  *
  * <p>
@@ -199,6 +201,14 @@ public class StepRoleRuleContributor implements RoleRuleContributor {
 	 * if it has none.
 	 */
 	private static PolymorphicConfiguration<? extends PathElement> actorRule(Lane lane) {
+		Expr rule = actorRuleExpr(lane);
+		return rule == null ? null : pathStep(rule);
+	}
+
+	/**
+	 * The actor function of the given lane as expression, <code>null</code> if it has none.
+	 */
+	private static Expr actorRuleExpr(Lane lane) {
 		SearchExpression rule = lane.getActorRule();
 		if (rule == null) {
 			return null;
@@ -207,18 +217,61 @@ public class StepRoleRuleContributor implements RoleRuleContributor {
 		if (!(source instanceof String text) || text.isBlank()) {
 			return null;
 		}
-		return scriptStep(lane, text);
+		return parse(lane, text);
+	}
+
+	/**
+	 * Why the actors of the given task cannot hold its {@link ManualTask#getActorRoles() actor
+	 * roles}.
+	 *
+	 * <p>
+	 * The roles of a step are given to the members of the {@link Lane#getActorGroups() actor
+	 * groups} of its lane and to the actors its {@link Lane#getActorRule() actor function}
+	 * computes. A step with roles therefore needs a lane with actor groups or an actor function,
+	 * and the actor function must be usable as path of a role rule, see
+	 * {@link PathByExpression#problems(Expr)}.
+	 * </p>
+	 *
+	 * @return The problems, empty if the task has no actor roles or its actors can hold them.
+	 */
+	public static List<ResKey> problems(ManualTask task) {
+		if (task.getActorRoles().isEmpty()) {
+			return List.of();
+		}
+		Lane lane = task.getLane();
+		if (lane == null) {
+			return List.of(I18NConstants.ERROR_STEP_ROLES_WITHOUT_LANE__STEP.fill(task.getName()));
+		}
+		Expr rule = actorRuleExpr(lane);
+		if (rule == null) {
+			if (lane.getActorGroups().isEmpty()) {
+				return List.of(
+					I18NConstants.ERROR_STEP_ROLES_WITHOUT_ACTORS__STEP_LANE.fill(task.getName(), lane.getName()));
+			}
+			return List.of();
+		}
+		return PathByExpression.problems(rule).stream()
+			.map(reason -> I18NConstants.ERROR_STEP_ROLES_UNUSABLE_ACTOR_RULE__STEP_LANE_REASON
+				.fill(task.getName(), lane.getName(), reason))
+			.collect(Collectors.toList());
 	}
 
 	private static PolymorphicConfiguration<? extends PathElement> scriptStep(TLObject owner, String script) {
-		Expr expr;
+		Expr expr = parse(owner, script);
+		return expr == null ? null : pathStep(expr);
+	}
+
+	private static Expr parse(TLObject owner, String script) {
 		try {
-			expr = ExprFormat.INSTANCE.getValue(PathByExpression.Config.EXPRESSION, script);
+			return ExprFormat.INSTANCE.getValue(PathByExpression.Config.EXPRESSION, script);
 		} catch (ConfigurationException ex) {
 			Logger.error("Unable to create the role rules of the workflow element '" + owner + "'.", ex,
 				StepRoleRuleContributor.class);
 			return null;
 		}
+	}
+
+	private static PolymorphicConfiguration<? extends PathElement> pathStep(Expr expr) {
 		PathByExpression.Config result = TypedConfiguration.newConfigItem(PathByExpression.Config.class);
 		result.setExpression(expr);
 		return result;

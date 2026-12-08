@@ -307,6 +307,8 @@ public class TestStepRoleRules extends BasicTestCase {
 			assertFalse(hasRole(_author, execution, _writer));
 		} finally {
 			inTx(() -> {
+				// The step gives roles, so its lane must keep actors.
+				_write.getLane().addActorGroup(_authors);
 				_write.getLane().removeActorGroup(others);
 				others.tDelete();
 				return null;

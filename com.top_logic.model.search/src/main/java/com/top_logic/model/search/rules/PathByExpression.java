@@ -95,6 +95,12 @@ import com.top_logic.util.model.ModelService;
  * such a comparison changes.
  * </p>
  *
+ * <p>
+ * The expression is compiled when the access manager loads its role rules, also at its startup.
+ * The configuration of this module therefore makes the access manager depend on the
+ * {@link SearchBuilder}.
+ * </p>
+ *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class PathByExpression extends AbstractConfiguredInstance<PathByExpression.Config> implements PathElement {

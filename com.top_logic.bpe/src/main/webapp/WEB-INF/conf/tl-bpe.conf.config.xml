@@ -85,6 +85,15 @@
 				</methods>
 			</instance>
 		</config>
+		<!-- The actors of an active step hold the roles of the step on the process execution. -->
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rule-contributors>
+					<contributor class="com.top_logic.bpe.execution.engine.StepRoleRuleContributor"/>
+				</role-rule-contributors>
+			</instance>
+		</config>
+
 		<!-- The elements of a process model and the tokens of a process execution are decided by the object holding them. -->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>

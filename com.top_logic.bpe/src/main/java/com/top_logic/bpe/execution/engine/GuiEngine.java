@@ -29,7 +29,6 @@ import com.top_logic.bpe.bpml.model.Task;
 import com.top_logic.bpe.bpml.model.impl.LaneSetBase;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.bpe.execution.model.Token;
-import com.top_logic.contact.business.PersonContact;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
@@ -70,7 +69,7 @@ public class GuiEngine {
 	}
 
 	/**
-	 * all active {@link Token} for which the given {@link PersonContact} is actor
+	 * All active {@link Token}s for which the given {@link Person} is actor.
 	 */
 	public Set<Token> getTokensFor(Person person) {
 		Set<Token> res = new HashSet<>();
@@ -264,16 +263,16 @@ public class GuiEngine {
 		return isMember(calculate, person);
 	}
 
+	/**
+	 * Whether the given actor computed by an actor rule denotes the given account.
+	 *
+	 * <p>
+	 * An actor is an account or a group. Any other object denotes no account, in accordance with
+	 * the role rules giving the actors of a step their roles, see {@link StepRoleRuleContributor}.
+	 * </p>
+	 */
 	private boolean isMember(Object actor, Person accountToCheck) {
-		Person resultPerson = null;
-		if (actor instanceof PersonContact) {
-			resultPerson = ((PersonContact) actor).getPerson();
-		}
-		else if (actor instanceof Person) {
-			resultPerson = (Person) actor;
-		}
-
-		if (resultPerson != null) {
+		if (actor instanceof Person resultPerson) {
 			Person currentResultPerson = WrapperHistoryUtils.getCurrent(resultPerson);
 			return currentResultPerson == accountToCheck
 				|| (currentResultPerson != null && currentResultPerson.getRepresentativeGroup().containsPerson(accountToCheck));

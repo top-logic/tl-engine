@@ -1008,6 +1008,25 @@
 						<bpml-extension/>
 					</annotations>
 				</property>
+				<reference name="actorRoles"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="tl.accounts:Role"
+				>
+					<annotations>
+						<bpml-extension/>
+						<sort-order value="800.2"/>
+						<export-binding>
+							<impl class="com.top_logic.model.search.providers.AttributeValueBindingByExpression"
+								key-attributes="name"
+								key-fun="role -> $role.get(`tl.accounts:Role#name`)"
+								reference-tag="role"
+								resolver-fun="name -> all(`tl.accounts:Role`).filter(role -> $role.get(`tl.accounts:Role#name`) == $name).firstElement()"
+							/>
+						</export-binding>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 		<class name="ReceiveTask">

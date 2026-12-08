@@ -27,9 +27,11 @@ import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
@@ -47,6 +49,7 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -336,6 +339,42 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	/**
 	 * The builder of a function reports the operation its expression checks.
 	 */
+	/**
+	 * The documentation of a function names the operation the function requires: the declared one,
+	 * or the one the configuration assigns to the function.
+	 */
+	public void testDocumentationNamesRequiredOperation() {
+		assertDocumentedOperation(ADMINISTRATION, FunctionOperations.ADMINISTRATION);
+		assertDocumentedOperation(CLASS_COMMUNICATION, FunctionOperations.EXTERNAL_COMMUNICATION);
+		assertDocumentedOperation(CHECKED_COMMUNICATION, FunctionOperations.EXTERNAL_COMMUNICATION);
+		assertDocumentedOperation(REASSIGNED, TEST_OPERATION);
+
+		String open = documentation(OPEN);
+		assertFalse(open, open.contains(requirement(FunctionOperations.ADMINISTRATION)));
+		assertFalse(open, open.contains(requirement(FunctionOperations.EXTERNAL_COMMUNICATION)));
+	}
+
+	private static void assertDocumentedOperation(String function, String operation) {
+		String documentation = documentation(function);
+		assertTrue(function + ": " + documentation, documentation.contains(requirement(operation)));
+	}
+
+	private static String documentation(String function) {
+		return SearchBuilder.getInstance().getDocumentation(DummyDisplayContext.newInstance(), function).orElse("");
+	}
+
+	/**
+	 * The sentence naming the given operation in the documentation of a function, as it is written
+	 * to HTML.
+	 */
+	private static String requirement(String operation) {
+		Resources resources = DummyDisplayContext.newInstance().getResources();
+		String label = resources.getString(
+			com.top_logic.tool.boundsec.simple.I18NConstants.COMMAND_GROUP_NAMES.key(operation));
+		return TagUtil.encodeXML(resources.getString(
+			com.top_logic.model.search.expr.config.I18NConstants.REQUIRES_OPERATION__OPERATION.fill(label)));
+	}
+
 	public void testBuilderDeclaresCheckedOperation() throws Exception {
 		MethodBuilder<?> builder = SearchBuilder.getInstance().getBuilder(CHECKED_COMMUNICATION);
 		assertEquals(FunctionOperations.EXTERNAL_COMMUNICATION, builder.getDeclaredOperation());

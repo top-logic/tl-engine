@@ -1,5 +1,5 @@
 ---
-description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, giving one function an operation of its own (required-operations of the SearchBuilder), opening one specific call with a privileged-script, declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, GenericMethodWithSecurity), and where the administration lists the functions requiring an operation (SearchBuilder.getRequiredOperations, OperationUseIndex).
+description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, giving one function an operation of its own (required-operations of the SearchBuilder), opening one specific call with a privileged-script, declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, GenericMethodWithSecurity), where the operation a function requires is told (the documentation of the function, SearchBuilder.getRequiredOperations, OperationUseIndex), and where the administration shows the operations of the security root and the roles holding them.
 order: 25
 ---
 
@@ -110,8 +110,8 @@ The function is assigned the operation by its TL-Script name in `required-operat
 ```
 
 From then on `webResource` requires `ReadWebResources` instead of `Administration`: the check of a
-call, the error message, `SearchBuilder.getRequiredOperations()` and the administration all name
-the assigned operation. The entries of all configuration layers are merged by the name of the
+call, the error message, the documentation of the function and
+`SearchBuilder.getRequiredOperations()` all name the assigned operation. The entries of all configuration layers are merged by the name of the
 function; an entry of a higher layer for the same function replaces the operation.
 
 - **Who keeps the function.** A holder of the declared operation holds the assigned one only where
@@ -204,37 +204,62 @@ security setting of the calling script. The declared operation is the default an
 replace for the single function, see
 [giving one function an operation of its own](#giving-one-function-an-operation-of-its-own).
 
-## Where the administration sees the functions
+## Where the administration sees the operations
 
-`SearchBuilder.getRequiredOperations()` lists every registered function requiring an operation with
-that operation - the assigned one, if the configuration assigns the function an operation, else the
-declared one - for annotated methods, hand-written expressions and dynamically registered functions
-alike. The `OperationUseIndex` of `com.top_logic.layout.view` reports each of them to the
-[coverage check](doc:access-configuration#checking-that-the-definition-is-complete-the-coverage-check)
-as a place checking the operation on the security root, named `TL-Script <function>()`.
-
-The administration shows them in *Administration → Access control → Grants*. Select the type of the
-security root in the type tree (module *Central security*, type *Central security*):
+The administration shows the operations of the security root in *Administration → Access control →
+Grants*. Select the type of the security root in the type tree (module *Central security*, type
+*Central security*):
 
 - The table has a column per operation declared for the root singleton, after the built-in ones:
-  *Administration* and *External communication*.
+  *Administration* and *External communication*, and the operations the application declares
+  there.
+- The tooltip of the column header is the description of the operation - the label
+  `commandGroup.<Name>.tooltip` -, telling what a role granted the operation may do.
 - The group *SecurityRoot* in the column *Grant on* has a row per role a user can hold on the
   security root or that is granted an operation there. Its check boxes show the grants in effect
   on the root - a role granted *External communication* is checked in that column - and cannot be
   changed there: the grants are edited in the `<singleton name="SecurityStructure#ROOT">` entry of
   the configuration. The rows of the group named after the type are the grants on the type, which
   do not decide the root once its singleton entry grants an operation.
-- The tooltip of the column header describes the operation and lists, after *Checked on the
-  security root by:*, the views checking the operation there (`<access-control operation="…">`)
-  and the functions requiring it. A function is named `TL-Script sendMail()`; functions sharing
-  the first word of their name are told as one family with their number, e.g.
-  `TL-Script config… (17)`.
+- The tooltip of a role is the description of the role, see
+  [describing a role](doc:access-configuration#describing-a-role).
+
+Which operation a function requires is stated in the documentation of the function: the help the
+script editor shows for a function ends with a sentence naming the operation the function requires
+in a secured script. `SearchBuilder.getDocumentation` adds that sentence for every function
+requiring an operation - the assigned one, if the configuration assigns the function an operation,
+else the declared one - whatever defines the function and its documentation.
+
+`SearchBuilder.getRequiredOperations()` lists every registered function requiring an operation with
+that operation, for annotated methods, hand-written expressions and dynamically registered
+functions alike. The `OperationUseIndex` of `com.top_logic.layout.view` reports each of them to the
+[coverage check](doc:access-configuration#checking-that-the-definition-is-complete-the-coverage-check)
+as a place checking the operation on the security root, named `TL-Script <function>()`.
 
 ## Demo
 
 The page *Demos → Functions requiring an operation* of the React demo
 (`com.top_logic.demo.react`, `views/demo/function-operations-demo.view.xml`) shows the rule with
-three commands: a direct call of `configVariable`, the same value read through the privileged
-function `demoTranslationEnabled`, and a call of `sendMail`. The roles `demo.react.Administrator`
-and `demo.react.Notifier` are granted the two operations in `demoReactConf.config.xml`; the members
-of the groups `demoAdministrators` and `demoNotifiers` hold them on the security root.
+four commands: a direct call of `configVariable`, the same value read through the privileged
+function `demoTranslationEnabled`, a call of `sendMail`, and a call of `webResource`, which the
+application assigns the operation `ReadWebResources` of its own. The application also opens one
+view of the administration with an operation of its own, `ManageInvitations`: the overlays
+`views/app.view.xml` and `views/admin/admin.view.xml` check it at the navigation item
+*Administration*, at the section *Access control* and at the view *Invitations* (see the section
+*Opening one view of the administration* of the article `view-layer/access-control` of the module
+`com.top_logic.layout.view`).
+
+`demoReactConf.config.xml` declares the two operations on the security root, both implied by
+`Administration`, and grants the operations to four roles. The members of a group hold the role of
+that group on the security root:
+
+| Group | Role | Operation | What a member can do |
+|---|---|---|---|
+| `demoAdministrators` | `demo.react.Administrator` | `Administration` | the whole administration, `configVariable`, `webResource` |
+| `demoNotifiers` | `demo.react.Notifier` | `ExternalCommunication` | `sendMail` |
+| `demoInviters` | `demo.react.Inviter` | `ManageInvitations` | *Administration → Access control → Invitations* only: create and send an invitation |
+| `demoResourceReaders` | `demo.react.ResourceReader` | `ReadWebResources` | `webResource`, no other administrative function |
+
+The groups start without members. To try the demo, log in as `root`, create an account per group in
+*Administration → Access control → People* and add it to its group in *Groups*; an account in none
+of the groups is refused every command but the privileged function.

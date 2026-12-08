@@ -17,6 +17,7 @@
 					<en>A2A</en>
 					<de>A2A</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="tl-ai-a2a/admin/a2a.view.xml"/>
 			</tab>
 		</tabs>

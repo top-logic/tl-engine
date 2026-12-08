@@ -103,8 +103,10 @@ public class InitialRolesManager extends KBBasedManagedClass<InitialRolesManager
 		BoundedRole newRole = BoundedRole.createBoundedRole(roleName, kb());
 		newRole.setIsSystem(true);
 
+		// The copy of the shipped description shows in the editor of the role; what is displayed
+		// as the description of the role is BoundedRole#getDescription().
 		newRole.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION,
-			Resources.getInstance().getString(I18NConstants.ROLE_DESCRIPTION.key(roleName), ""));
+			Resources.getInstance().getString(BoundedRole.descriptionKey(roleName), ""));
 
 		Logger.info("Created system wide role " + newRole, this);
 		return newRole;

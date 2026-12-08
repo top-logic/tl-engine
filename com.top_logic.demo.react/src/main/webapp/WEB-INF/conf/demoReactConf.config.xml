@@ -105,13 +105,22 @@
 			roles of the ticket-watcher scenario, see the grants and role rules below. The
 			administrator role and the notifier role, granted the operation "ExternalCommunication" on
 			the security root, are held by the members of the groups "demoAdministrators" and
-			"demoNotifiers", by the role rules on the security root below.
+			"demoNotifiers", by the role rules on the security root below. In the same way, the
+			inviter role, granted the operation "ManageInvitations", is held by the members of the
+			group "demoInviters", and the resource reader role, granted the operation
+			"ReadWebResources", by the members of the group "demoResourceReaders".
+			
+			Each role is described in the resources of the application under the key
+			role.description.<name>; the administration shows the description as the tooltip of the
+			role.
 		-->
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
 					<role name="demo.react.Administrator"/>
 					<role name="demo.react.Notifier"/>
+					<role name="demo.react.Inviter"/>
+					<role name="demo.react.ResourceReader"/>
 					<role name="demo.react.AccountReader"/>
 					<role name="demo.react.User"/>
 					<role name="demo.react.ProjectMember"/>
@@ -126,8 +135,8 @@
 			</instance>
 		</config>
 		<!--
-			The groups whose members hold the administrator role and the notifier role on the
-			security root. They start without members: an administrator adds accounts to them in
+			The groups whose members hold the administrator role, the notifier role, the inviter role
+			and the resource reader role on the security root. They start without members: an administrator adds accounts to them in
 			Administration > Access control > Groups.
 		-->
 		<config service-class="com.top_logic.base.services.InitialGroupManager">
@@ -135,6 +144,8 @@
 				<groups>
 					<group name="demoAdministrators"/>
 					<group name="demoNotifiers"/>
+					<group name="demoInviters"/>
+					<group name="demoResourceReaders"/>
 				</groups>
 			</instance>
 		</config>
@@ -143,6 +154,29 @@
 				<group name="Approve" type="write"/>
 				<group name="ShowPlanning" type="read"/>
 				<group name="ArrangeCockpit" type="write"/>
+				<!--
+					The operations of the security root this application declares in addition to
+					those of the engine, see the entry of the security root in the security-config
+					below: managing the invitations without the rest of the administration, and
+					reading web resources with webResource() without the other administrative
+					functions.
+				-->
+				<group name="ManageInvitations" type="write"/>
+				<group name="ReadWebResources" type="read"/>
+			</instance>
+		</config>
+		<!--
+			The function webResource() requires the operation "ReadWebResources" of this application
+			instead of "Administration", so that a role can be allowed this one function
+			(views/demo/function-operations-demo.view.xml).
+		-->
+		<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
+			<instance>
+				<required-operations>
+					<function name="webResource"
+						operation="ReadWebResources"
+					/>
+				</required-operations>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
@@ -968,6 +1002,28 @@
 						/>
 					</module>
 					<!--
+						The inviter role reads the invitations, creates one and sends it, which changes
+						it: what the view "Invitations" needs to invite an address and to send an
+						invitation again. It neither deletes an invitation nor sees the registrations.
+					-->
+					<class name="tl.security.selfservice:Invitation">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.Inviter"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.Inviter"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.Inviter"
+						/>
+					</class>
+					<!--
 						A user - every member of the "user" group, by the role rule on the security
 						root below - reads the units and currencies, but does not change them.
 					-->
@@ -983,8 +1039,31 @@
 						functions reading the configuration of the application. The notifier role calls
 						the functions reaching out of the application, such as sending a mail
 						(views/demo/function-operations-demo.view.xml).
+						
+						The two operations of this application are implied by "Administration", so an
+						administrator holds them as well. "ManageInvitations" opens the view
+						"Invitations" of the administration and nothing else of it: the overlays
+						views/app.view.xml and views/admin/admin.view.xml check it at the navigation
+						item, at the section and at the view. "ReadWebResources" is the operation the
+						function webResource() requires in this application.
 					-->
 					<singleton name="SecurityStructure#ROOT">
+						<operations>
+							<operation name="ManageInvitations"
+								implied-by="Administration"
+							/>
+							<operation name="ReadWebResources"
+								implied-by="Administration"
+							/>
+						</operations>
+						<grant
+							operation="ManageInvitations"
+							roles="demo.react.Inviter"
+						/>
+						<grant
+							operation="ReadWebResources"
+							roles="demo.react.ResourceReader"
+						/>
 						<grant
 							operation="Administration"
 							roles="demo.react.Administrator"
@@ -1282,6 +1361,24 @@
 							target="SecurityStructure#ROOT"
 						>
 							<group-with-name name="demoNotifiers"/>
+						</singleton-rule>
+						<!--
+							The members of the group "demoInviters" are inviters and the members of the
+							group "demoResourceReaders" resource readers on the security root, where
+							the operations "ManageInvitations" and "ReadWebResources" are granted. The
+							invitations take their roles from the security root.
+						-->
+						<singleton-rule id="InvitersOnRoot"
+							role="demo.react.Inviter"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoInviters"/>
+						</singleton-rule>
+						<singleton-rule id="ResourceReadersOnRoot"
+							role="demo.react.ResourceReader"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoResourceReaders"/>
 						</singleton-rule>
 						<!--
 							Every member of the "user" group is a user on the security root, from which

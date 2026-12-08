@@ -475,6 +475,15 @@ public class TypeGrants {
 	}
 
 	/**
+	 * Whether the given operation applies to a {@link #getSingletons() singleton} of the type only,
+	 * not to the objects of the type: an operation declared in the entry of the singleton, like the
+	 * operations of the security root.
+	 */
+	public boolean isSingletonOperation(BoundCommandGroup operation) {
+		return _columns.contains(operation) && !_operations.contains(operation);
+	}
+
+	/**
 	 * The module singletons of the type with rights of their own: a singleton the access
 	 * definition declares operations for, or grants operations on.
 	 *

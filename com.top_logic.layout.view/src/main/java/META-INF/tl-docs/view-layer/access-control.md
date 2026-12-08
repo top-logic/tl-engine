@@ -148,9 +148,15 @@ root): an operation that is not declared there is a configuration error, as is a
 
 ## The administration
 
-The engine declares the operation `Administration` on the security root and guards the administration
-entry of `app.view.xml` with `<access-control operation="Administration"/>`. Without a grant, only the
-technical super user (`root`) holds it. An application grants it to its administrator roles:
+The engine declares the operation `Administration` on the security root and checks it with
+`<access-control operation="Administration"/>` at every unit leading into the administration: at the
+administration entry of `app.view.xml`, at the tab of every section of `admin/admin.view.xml` and at
+the tab of every view in a section. A module contributing a section or a view gives its tab the same
+check; `TestAdministrationTabs` fails for a tab of the administration without an `<access-control>`
+(an application runs it from its test suite with a class whose `suite()` method returns
+`TestAdministrationTabs.suite(<that class>)`, which checks the administration as merged from all
+its modules). Without a grant, only the technical super user (`root`) holds the operation. An
+application grants it to its administrator roles:
 
 ```xml
 <security-config>
@@ -163,6 +169,68 @@ technical super user (`root`) holds it. An application grants it to its administ
 The rights of a singleton with grants of its own replace the rights of its type for that singleton, so
 an application that also grants other operations on the security root through its type (`<class
 name="SecurityStructure:Root">`) repeats those grants in the `<singleton>` entry.
+
+### Opening one view of the administration
+
+Since every tab checks for itself, an application lets a role into one view without the rest of
+the administration by replacing the operation on the way to that view. It declares an operation of
+its own on the security root, implied by `Administration`, so that an administrator keeps the
+view, and grants it to the role:
+
+```xml
+<singleton name="SecurityStructure#ROOT">
+	<operations>
+		<operation name="ManageInvitations" implied-by="Administration"/>
+	</operations>
+	<grant operation="ManageInvitations" roles="my.app.Inviter"/>
+</singleton>
+```
+
+Its [overlays](doc:view-layer/overlays) put the operation on the three units leading to the view -
+the navigation item, the tab of the section and the tab of the view:
+
+```xml
+<!-- WEB-INF/views/app.view.xml -->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<sidebar config:ref="sidebar">
+		<items>
+			<section id="system">
+				<nav-item id="administration">
+					<access-control operation="ManageInvitations"/>
+				</nav-item>
+			</section>
+		</items>
+	</sidebar>
+</view>
+
+<!-- WEB-INF/views/admin/admin.view.xml -->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<tab-bar config:ref="sections">
+		<tabs>
+			<tab id="access-control" config:operation="update">
+				<access-control operation="ManageInvitations"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+	<tab-bar config:ref="access-control-views">
+		<tabs>
+			<tab id="invitations" config:operation="update">
+				<access-control operation="ManageInvitations"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>
+```
+
+A user holding only `ManageInvitations` sees the administration with the section *Access control*
+and the view *Invitations*; the other sections and views stay hidden, since their tabs check
+`Administration`. The tab of a section is displayed by its own check, not by the tabs inside it: a
+section that holds views opened by different operations gets an operation each of them implies,
+declared once per implying operation (`<operation name="OpenAccessControl"
+implied-by="ManageInvitations"/>` and `<operation name="OpenAccessControl"
+implied-by="ManageRegistrations"/>`; `Administration` implies it through them). The role also needs the rights on the objects the view
+shows, here `Read`, `Write` and `Create` on the invitations. The demo `tl-demo-react` shows the
+case with its group `demoInviters`.
 
 ## The object of a unit in its content
 
@@ -368,19 +436,22 @@ type under *Administration → Access control → Grants* (`admin/access-control
   column per operation applying to the type, the built-in ones first. An attribute row offers
   `Read` and `Write` only. Roles that cannot be held on the type and operations that do not apply
   to it are not offered, since a grant of them has no effect.
-- The tooltip of a column lists the places checking the operation on the type or one of its
-  generalizations; for an operation the application declares, also the places not declaring the
-  type they check (privileged scripts, forms, commands outside a unit of their view file).
+- The tooltip of a column is the description of the operation (`commandGroup.<Name>.tooltip`),
+  followed by the places checking the operation on the type or one of its generalizations; for an
+  operation the application declares, also the places not declaring the type they check
+  (privileged scripts, forms, commands outside a unit of their view file).
+- The tooltip of a role is the description of the role
+  ([describing a role](doc:access-configuration#describing-a-role)), in the role column as
+  everywhere a role is displayed, e.g. among the read roles of the type tree.
 - A module singleton of the type with a `<singleton>` entry of its own - the security root - gets a
   group of rows named after it (`TypeGrants.getSingletons`): a row per role a user can hold on the
   type or that is granted an operation on the singleton, a column per operation declared for the
   singleton in addition to those of the type. The cells show the grants in effect on the singleton
   and cannot be changed in the table; an operation declared for the singleton only is not offered
-  in the rows of the type. For the security root, the tooltip of a column also lists the places
-  checking the operation on the root: the units with an `<access-control>` naming no object, and
-  the TL-Script functions requiring the operation of their caller, those sharing the first word of
-  their name told as one family with their number (article `access-script-functions` of the module
-  `com.top_logic`).
+  in the rows of the type. The tooltip of the column of such an operation is its description alone:
+  what a role granted the operation may do. Which TL-Script function requires an operation of the
+  security root is told by the documentation of the function (article `access-script-functions`
+  of the module `com.top_logic`).
 - A click on a cell stores the grant, or its revocation, at once: a single `<grant>` or `<revoke>`
   of the role in the entry of the type (or of the attribute) in the autoconf file of the
   `SecurityConfigurationService`, applying to the type alone, not to its specializations. A cell
@@ -390,8 +461,8 @@ type under *Administration → Access control → Grants* (`admin/access-control
   grant of the operation is not restricted; granting it to a role restricts the attribute to the
   roles granted, and revoking it from the last of them lifts the restriction again.
 - A role that is granted an operation on the type (in effect or by a stored rule) none of whose
-  grants takes effect gets a row as well, marked ineffective (role `warning` by `row-role`, with a tooltip on the
-  role), so that the grant the coverage check reports as dead can be revoked here.
+  grants takes effect gets a row as well, marked ineffective (role `warning` by `row-role`, with a hint after the
+  description in the tooltip of the role), so that the grant the coverage check reports as dead can be revoked here.
 - A grant held through an implying operation shows a read-only check box.
 - A type delegating to an access parent, and a type exempt from access control, has no grants:
   the panel names the access parent by the labels of its type and reference

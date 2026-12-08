@@ -130,6 +130,7 @@ import com.top_logic.model.search.ui.help.HelpPageIndex.Page;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
+import com.top_logic.util.Resources;
 
 /**
  * {@link ExprVisitor} that creates operational {@link SearchExpression} from an {@link Expr} parse
@@ -619,6 +620,12 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 * Retrieved the documentation for the given method with the given function. The returned value
 	 * is an HTML snipplet describing the function and its parameters.
 	 * 
+	 * <p>
+	 * The documentation of a function {@link #getRequiredOperation(String) requiring an operation}
+	 * ends with a paragraph naming that operation, whatever defines the function and its
+	 * documentation.
+	 * </p>
+	 * 
 	 * @param context
 	 *        Rendering context.
 	 * @param functionName
@@ -628,6 +635,15 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 *         function with that name or the function exists but has no documentation.
 	 */
 	public Optional<String> getDocumentation(DisplayContext context, String functionName) {
+		Optional<String> documentation = declaredDocumentation(context, functionName);
+		String requiredOperation = getRequiredOperation(functionName);
+		if (requiredOperation == null) {
+			return documentation;
+		}
+		return Optional.of(withRequiredOperation(context, documentation.orElse(null), requiredOperation));
+	}
+
+	private Optional<String> declaredDocumentation(DisplayContext context, String functionName) {
 		Optional<String> documentation = internalDocumentation(context, functionName);
 		if (documentation.isPresent()) {
 			return documentation;
@@ -640,6 +656,48 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		}
 
 		return documentation;
+	}
+
+	/**
+	 * The given documentation of a function, completed by a paragraph naming the operation the
+	 * function requires.
+	 *
+	 * @param documentation
+	 *        The documentation of the function, <code>null</code> for a function without one.
+	 * @param requiredOperation
+	 *        The id of the operation, see {@link #getRequiredOperation(String)}.
+	 */
+	private static String withRequiredOperation(DisplayContext context, String documentation,
+			String requiredOperation) {
+		Resources resources = context.getResources();
+		String operationLabel = resources.getString(
+			com.top_logic.tool.boundsec.simple.I18NConstants.COMMAND_GROUP_NAMES.key(requiredOperation));
+		StringWriter requirement = new StringWriter();
+		try (TagWriter out = new TagWriter(requirement)) {
+			out.beginTag(PARAGRAPH);
+			out.writeText(resources.getString(I18NConstants.REQUIRES_OPERATION__OPERATION.fill(operationLabel)));
+			out.endTag(PARAGRAPH);
+		} catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		String container = "</" + DIV + ">";
+		if (documentation != null && documentation.endsWith(container)) {
+			// Inside the element enclosing the documentation, which carries its style.
+			return documentation.substring(0, documentation.length() - container.length()) + requirement
+				+ container;
+		}
+		StringWriter result = new StringWriter();
+		try (TagWriter out = new TagWriter(result)) {
+			if (documentation != null) {
+				out.writeContent(documentation);
+			}
+			out.beginTag(DIV, CLASS_ATTR, DocumentationConstants.DOCUMENTATION_CSS_CLASS);
+			out.writeContent(requirement.toString());
+			out.endTag(DIV);
+		} catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		return result.toString();
 	}
 
 	private Optional<String> internalDocumentation(DisplayContext context, String method) {

@@ -10,13 +10,16 @@ import java.util.Locale;
 
 import junit.framework.Test;
 
+import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageAnalysis;
 import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageCheck;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Cell;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Row;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.view.admin.SecurityGrantFunctions;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.model.TLClass;
@@ -32,8 +35,8 @@ import com.top_logic.util.Resources;
 
 /**
  * Test of the grants of the type of the security root as {@link SecurityGrantFunctions} present
- * them: the operations declared for the root singleton, the roles granted them, and the TL-Script
- * functions requiring them.
+ * them: the operations declared for the root singleton with their descriptions, and the roles
+ * granted them with theirs.
  */
 @SuppressWarnings("javadoc")
 public class TestSingletonGrants extends AbstractModelAccessTest {
@@ -43,12 +46,6 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 
 	/** Role without a grant on the security root. */
 	private static final String ROLE_OTHER = MODULE + ".Viewer";
-
-	/** A function requiring {@link FunctionOperations#ADMINISTRATION}, alone in its family. */
-	private static final String ADMINISTRATION_FUNCTION = "TL-Script changeLog()";
-
-	/** The family of the functions requiring {@link FunctionOperations#ADMINISTRATION} named <code>configVariable...</code>. */
-	private static final String ADMINISTRATION_FAMILY = "TL-Script config… (";
 
 	public void testSingletonOperationsAreColumns() {
 		TypeGrants grants = rootGrants();
@@ -106,16 +103,87 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 			operation(FunctionOperations.EXTERNAL_COMMUNICATION)));
 	}
 
-	public void testColumnTooltipListsFunctions() {
+	public void testColumnTooltipOfSingletonOperationIsItsDescription() {
 		TypeGrants grants = rootGrants();
 
-		ResKey label = SecurityGrantFunctions.operationLabel(grants, operation(FunctionOperations.ADMINISTRATION));
-		String tooltip = Resources.getInstance(Locale.ENGLISH).getString(label.tooltip());
+		for (String id : List.of(FunctionOperations.ADMINISTRATION, FunctionOperations.EXTERNAL_COMMUNICATION)) {
+			BoundCommandGroup operation = operation(id);
+			assertTrue(id, grants.isSingletonOperation(operation));
+			ResKey label = SecurityGrantFunctions.operationLabel(grants, operation);
+			for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+				Resources resources = Resources.getInstance(locale);
+				String description = resources.getString(
+					com.top_logic.tool.boundsec.simple.I18NConstants.COMMAND_GROUP_NAMES.key(id).tooltip());
+				assertFalse(id, description.isEmpty());
+				assertEquals("The tooltip tells what the operation allows, nothing else.", description,
+					resources.getString(label.tooltip()));
+			}
+		}
+	}
 
-		assertTrue(tooltip, tooltip.contains(ADMINISTRATION_FUNCTION));
-		assertTrue("Functions sharing the first word of their name are told as a family: " + tooltip,
-			tooltip.contains(ADMINISTRATION_FAMILY));
-		assertTrue(tooltip, tooltip.contains("security root"));
+	public void testColumnTooltipOfTypeOperationListsItsUses() {
+		TypeGrants grants = rootGrants();
+		BoundCommandGroup read = SimpleBoundCommandGroup.READ;
+
+		assertFalse(grants.isSingletonOperation(read));
+		Resources resources = Resources.getInstance(Locale.ENGLISH);
+		String tooltip = resources.getString(SecurityGrantFunctions.operationLabel(grants, read).tooltip());
+		String description = resources.getString(
+			com.top_logic.tool.boundsec.simple.I18NConstants.COMMAND_GROUP_NAMES.key(read.getID()).tooltip());
+		assertTrue(tooltip, tooltip.startsWith(description));
+	}
+
+	public void testRoleTooltipIsDescriptionOfRole() {
+		TypeGrants grants = rootGrants();
+		BoundedRole communicator = role(ROLE_COMMUNICATOR);
+		String description = Resources.getInstance().getString(BoundedRole.descriptionKey(ROLE_COMMUNICATOR));
+
+		assertFalse(description.isEmpty());
+		assertEquals(description, communicator.getDescription());
+		assertEquals(description, SecurityGrantFunctions.roleTooltip(grants, new Row(null, root(), communicator)));
+		assertEquals(description, SecurityGrantFunctions.roleTooltip(grants, new Row(null, communicator)));
+		assertNull("A role without a description that can be held has no tooltip.",
+			SecurityGrantFunctions.roleTooltip(grants, new Row(null, root(), role(ROLE_OTHER))));
+	}
+
+	public void testRoleDescriptionFollowsLanguage() {
+		BoundedRole communicator = role(ROLE_COMMUNICATOR);
+		ResKey key = BoundedRole.descriptionKey(ROLE_COMMUNICATOR);
+		SubSessionContext session = ThreadContextManager.getSubSession();
+		for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+			assertEquals(Resources.getInstance(locale).getString(key),
+				session.withLocale(locale, communicator::getDescription));
+		}
+		assertFalse(Resources.getInstance(Locale.ENGLISH).getString(key)
+			.equals(Resources.getInstance(Locale.GERMAN).getString(key)));
+	}
+
+	public void testEnteredRoleDescriptionTakesPrecedence() {
+		BoundedRole other = role(ROLE_OTHER);
+		String entered = "Entered by an administrator.";
+
+		Transaction tx = other.getKnowledgeBase().beginTransaction();
+		try {
+			other.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, entered);
+			assertEquals(entered, other.getDescription());
+
+			BoundedRole communicator = role(ROLE_COMMUNICATOR);
+			communicator.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, entered);
+			assertEquals(entered, communicator.getDescription());
+
+			// The copy of the shipped text in another language is no text of an administrator.
+			communicator.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, Resources.getInstance(otherLocale())
+				.getString(BoundedRole.descriptionKey(ROLE_COMMUNICATOR)));
+			assertEquals(Resources.getInstance().getString(BoundedRole.descriptionKey(ROLE_COMMUNICATOR)),
+				communicator.getDescription());
+		} finally {
+			tx.rollback();
+		}
+	}
+
+	private static Locale otherLocale() {
+		Locale current = Resources.getInstance().getLocale();
+		return Locale.GERMAN.getLanguage().equals(current.getLanguage()) ? Locale.ENGLISH : Locale.GERMAN;
 	}
 
 	public void testTypeWithoutSingletonRightsIsUnchanged() {

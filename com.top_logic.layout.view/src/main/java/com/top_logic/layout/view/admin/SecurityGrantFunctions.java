@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -94,15 +93,6 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 
 	/** Marks a list of places that was cut. */
 	private static final String MORE = "…";
-
-	/** Separates the source of a function from its name in the description of a place. */
-	private static final char WORD_SEPARATOR = ' ';
-
-	/** Starts the number of functions of a family. */
-	private static final String FAMILY_SIZE_START = " (";
-
-	/** Ends the number of functions of a family. */
-	private static final String FAMILY_SIZE_END = ")";
 
 	/**
 	 * The grants on the given type, as an editor of them presents them.
@@ -270,14 +260,20 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The label of the given operation, with the places of the application checking it on the
-	 * type as its tooltip.
+	 * The label of the given operation, with what the operation allows as its tooltip.
 	 *
 	 * <p>
-	 * The places listed are those checking the operation on the type or on one of its
+	 * The tooltip of an operation applying to the objects of the type is the description of the
+	 * operation followed by the places of the application checking it on the type or on one of its
 	 * generalizations. A place not declaring the type it checks is listed for an operation an
 	 * application declares only; a built-in operation is checked by too many such places to tell
 	 * something about the type.
+	 * </p>
+	 *
+	 * <p>
+	 * The tooltip of an operation {@link TypeGrants#isSingletonOperation(BoundCommandGroup) declared
+	 * for a module singleton} of the type only, e.g. for the security root, is the description of
+	 * the operation: what a role granted it may do.
 	 * </p>
 	 *
 	 * @param grants
@@ -286,18 +282,19 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 *        An operation, see {@link #operations(TypeGrants)}.
 	 * @return An internationalized label in all supported languages.
 	 */
-	@Label("Label of an operation with its users")
+	@Label("Label of an operation with its description")
 	@SideEffectFree
 	public static ResKey operationLabel(@Mandatory TypeGrants grants, @Mandatory BoundCommandGroup operation) {
+		boolean singletonOperation = grants.isSingletonOperation(operation);
 		List<OperationUse> uses = grants.getUses(operation);
 		List<String> declared = new ArrayList<>();
-		List<String> onRoot = new ArrayList<>();
-		List<String> functions = new ArrayList<>();
 		List<String> undeclared = new ArrayList<>();
 		for (OperationUse use : uses) {
 			switch (use.target()) {
 				case TYPE -> declared.add(use.user());
-				case ROOT -> (use.kind() == OperationUse.Kind.SCRIPT ? functions : onRoot).add(use.user());
+				case ROOT -> {
+					// Checked on the security root, which the description of the operation tells.
+				}
 				case UNKNOWN -> {
 					if (!ApplicableOperations.isBuiltIn(operation)) {
 						undeclared.add(use.user());
@@ -305,83 +302,44 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 				}
 			}
 		}
-		onRoot.addAll(families(functions));
+		boolean unchecked = uses.stream().allMatch(
+			use -> use.target() == OperationUse.Target.UNKNOWN && ApplicableOperations.isBuiltIn(operation));
 		ResKey.Builder builder = ResKey.builder();
 		ResKey.Builder tooltip = builder.suffix(ResKey.TOOLTIP);
 		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
 			Resources resources = Resources.getInstance(locale);
 			builder.add(locale, resources.getString(labelKey(operation)));
-			tooltip.add(locale, operationTooltip(resources, operation, declared, onRoot, undeclared));
+			tooltip.add(locale, singletonOperation ? description(resources, operation)
+				: operationTooltip(resources, operation, declared, undeclared, unchecked));
 		}
 		return builder.build();
 	}
 
-	private static String operationTooltip(Resources resources, BoundCommandGroup operation, List<String> declared,
-			List<String> onRoot, List<String> undeclared) {
-		List<String> paragraphs = new ArrayList<>();
+	/**
+	 * The description of the given operation, empty for an operation without one.
+	 */
+	private static String description(Resources resources, BoundCommandGroup operation) {
 		String description = resources.getString(labelKey(operation).tooltipOptional());
-		if (description != null && !description.isEmpty()) {
+		return description == null ? "" : description;
+	}
+
+	private static String operationTooltip(Resources resources, BoundCommandGroup operation, List<String> declared,
+			List<String> undeclared, boolean unchecked) {
+		List<String> paragraphs = new ArrayList<>();
+		String description = description(resources, operation);
+		if (!description.isEmpty()) {
 			paragraphs.add(description);
 		}
-		if (declared.isEmpty() && onRoot.isEmpty() && undeclared.isEmpty()) {
+		if (unchecked) {
 			paragraphs.add(resources.getString(I18NConstants.GRANTS_NOT_CHECKED));
 		}
 		if (!declared.isEmpty()) {
 			paragraphs.add(resources.getString(I18NConstants.GRANTS_CHECKED_BY__USERS.fill(list(declared))));
 		}
-		if (!onRoot.isEmpty()) {
-			// The functions requiring the operation are found here only, so no family is left out.
-			paragraphs.add(resources.getString(
-				I18NConstants.GRANTS_CHECKED_ON_ROOT__USERS.fill(String.join(SEPARATOR, onRoot))));
-		}
 		if (!undeclared.isEmpty()) {
 			paragraphs.add(resources.getString(I18NConstants.GRANTS_UNDECLARED__USERS.fill(list(undeclared))));
 		}
 		return String.join(PARAGRAPH, paragraphs);
-	}
-
-	/**
-	 * The given TL-Script functions, those sharing the first word of their name told as one family
-	 * with the number of its functions.
-	 *
-	 * <p>
-	 * An operation is required by whole families of functions, e.g. all functions of a
-	 * {@link ScriptPrefix}, which a list of every single function would bury.
-	 * </p>
-	 *
-	 * @param functions
-	 *        The functions as an {@link OperationUse} names them, ordered by their names.
-	 * @return A function alone in its family as it is given, a family as the common start of its
-	 *         names followed by {@link #MORE} and the number of functions.
-	 */
-	static List<String> families(List<String> functions) {
-		Map<String, List<String>> families = new LinkedHashMap<>();
-		for (String function : functions) {
-			families.computeIfAbsent(firstWord(function), unused -> new ArrayList<>()).add(function);
-		}
-		List<String> result = new ArrayList<>();
-		for (Map.Entry<String, List<String>> family : families.entrySet()) {
-			List<String> members = family.getValue();
-			if (members.size() == 1) {
-				result.add(members.get(0));
-			} else {
-				result.add(family.getKey() + MORE + FAMILY_SIZE_START + members.size() + FAMILY_SIZE_END);
-			}
-		}
-		return result;
-	}
-
-	/**
-	 * The given name of a function up to the second word of its camel case name.
-	 */
-	private static String firstWord(String function) {
-		int start = function.lastIndexOf(WORD_SEPARATOR) + 1;
-		for (int n = start + 1; n < function.length(); n++) {
-			if (Character.isUpperCase(function.charAt(n))) {
-				return function.substring(0, n);
-			}
-		}
-		return function;
 	}
 
 	/**
@@ -594,23 +552,29 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * What the role cell of the given row tells: that the role cannot be held on the type, so that
-	 * its grants never take effect and can only be revoked.
+	 * What the role cell of the given row tells: the {@link BoundedRole#getDescription()
+	 * description} of the role, and, for a role that cannot be held on the type, that its grants
+	 * never take effect and can only be revoked.
 	 *
 	 * @param grants
 	 *        The grants, see {@link #of(TLClass)}.
 	 * @param row
 	 *        A row, see {@link #rows(TypeGrants)}.
-	 * @return The tooltip in the language of the user, <code>null</code> for a role that can be
-	 *         held.
+	 * @return The tooltip in the language of the user, <code>null</code> for a role without a
+	 *         description that can be held.
 	 */
 	@Label("Tooltip of the role of a row of the grants")
 	@SideEffectFree
 	public static String roleTooltip(@Mandatory TypeGrants grants, @Mandatory Row row) {
-		if (!grants.isIneffective(row)) {
-			return null;
+		List<String> parts = new ArrayList<>();
+		String description = row.role().getDescription();
+		if (!description.isEmpty()) {
+			parts.add(description);
 		}
-		return Resources.getInstance().getString(I18NConstants.GRANTS_INEFFECTIVE);
+		if (grants.isIneffective(row)) {
+			parts.add(Resources.getInstance().getString(I18NConstants.GRANTS_INEFFECTIVE));
+		}
+		return parts.isEmpty() ? null : String.join(PARAGRAPH, parts);
 	}
 
 	private static Cell cell(TypeGrants grants, Row row, BoundCommandGroup operation) {

@@ -615,6 +615,17 @@
 				</group>
 			</section>
 			<!--
+				The administration is opened by the operation "ManageInvitations" of this application,
+				which "Administration" implies: a member of the group "demoInviters" reaches the view
+				"Invitations" and nothing else of the administration, see the overlay
+				admin/admin.view.xml of this application.
+			-->
+			<section id="system">
+				<nav-item id="administration">
+					<access-control operation="ManageInvitations"/>
+				</nav-item>
+			</section>
+			<!--
 				An item that runs a command instead of leading to a page. Label and icon are
 				the ones the command carries, and the item follows what the command's
 				executability rules decide: without a ticket the count is nothing, so the

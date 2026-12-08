@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -236,6 +237,29 @@ public class AttributeOptions {
 		}
 		return SearchExpression.asList(
 			DeletedObjects.withoutDeleted(SearchExpression.asList(options.execute(values))));
+	}
+
+	/**
+	 * The options a value of the given type is chosen from, computed by the given function or,
+	 * where there is none, offered by the type itself.
+	 *
+	 * <p>
+	 * The options the function computes are offered in its order, without the objects deleted in
+	 * the meantime. Without a function, the options are those of {@link #optionsFor(TLType)}.
+	 * </p>
+	 *
+	 * @param type
+	 *        The model type of the value.
+	 * @param options
+	 *        The function computing the options, {@code null} for the options of the type.
+	 * @return The options, or {@code null} where a value of the type is entered rather than
+	 *         chosen.
+	 */
+	public static List<?> optionsFor(TLType type, Supplier<Object> options) {
+		if (options == null) {
+			return optionsFor(type);
+		}
+		return SearchExpression.asList(DeletedObjects.withoutDeleted(SearchExpression.asList(options.get())));
 	}
 
 	/**

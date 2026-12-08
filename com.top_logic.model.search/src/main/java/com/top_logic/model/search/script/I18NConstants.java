@@ -58,6 +58,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_INVALID_SCRIPT__PROPERTY_PROBLEM;
 
+	/**
+	 * @en {0} (at {1})
+	 */
+	public static ResKey2 ERROR_INVALID_SCRIPT_AT__PROBLEM_LOCATION;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

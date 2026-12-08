@@ -35,6 +35,7 @@ import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.reflect.JavaTypeUtil;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.EvalContext;
@@ -415,8 +416,8 @@ public final class ScriptImplementation {
 	 * @return The executor taking the values of the variables in their order.
 	 * @throws ConfigurationError
 	 *         If the script declares a parameter or uses an undefined variable, see
-	 *         {@link ImplicitVariables#checkScript(Expr, List)}. The error names the property of the
-	 *         configuration holding the script.
+	 *         {@link ImplicitVariables#checkScript(Expr, List)}. The error names the property and
+	 *         the location of the configuration holding the script.
 	 */
 	private static QueryExecutor compile(Variables variables, PropertyDescriptor methodProperty, Expr expression,
 			boolean withoutSecurity) {
@@ -426,8 +427,13 @@ public final class ScriptImplementation {
 		} catch (ConfigurationError ex) {
 			String property = variables.property() == null ? methodProperty.getPropertyName()
 				: variables.property().getPropertyName();
-			throw new ConfigurationError(ImplicitVariables.scriptError(variables.holder(), property, ex.getErrorKey()),
-				ex);
+			ResKey problem = ImplicitVariables.scriptError(variables.holder(), property, ex.getErrorKey());
+			if (variables.holder() != null) {
+				// A script given in text form has no location of its own.
+				problem = I18NConstants.ERROR_INVALID_SCRIPT_AT__PROBLEM_LOCATION.fill(problem,
+					variables.holder().location().toString());
+			}
+			throw new ConfigurationError(problem, ex);
 		}
 		if (withoutSecurity) {
 			result.disableSecurity();

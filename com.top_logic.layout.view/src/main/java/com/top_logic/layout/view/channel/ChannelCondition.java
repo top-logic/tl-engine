@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.channel;
 
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -121,6 +122,35 @@ public interface ChannelCondition {
 			@Override
 			public boolean holds() {
 				return SearchExpression.isTrue(script.execute(ChannelInputs.arguments(channels, supplied)));
+			}
+
+			@Override
+			public List<ViewChannel> channels() {
+				return channels;
+			}
+		};
+	}
+
+	/**
+	 * The condition a function computes from the values of the given channels.
+	 *
+	 * <p>
+	 * The condition holds where the function yields a value TL-Script takes as true, see
+	 * {@link SearchExpression#isTrue(Object)}; nothing at all does not hold.
+	 * </p>
+	 *
+	 * @param function
+	 *        The function reading the current values of the given channels, asked anew on every
+	 *        {@link #holds()}.
+	 * @param inputs
+	 *        The channels whose values the function reads.
+	 */
+	static ChannelCondition of(Supplier<Object> function, List<ViewChannel> inputs) {
+		List<ViewChannel> channels = List.copyOf(inputs);
+		return new ChannelCondition() {
+			@Override
+			public boolean holds() {
+				return SearchExpression.isTrue(function.get());
 			}
 
 			@Override

@@ -24,6 +24,8 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
@@ -70,6 +72,8 @@ import com.top_logic.layout.view.wizard.DynamicStepsSource;
 import com.top_logic.layout.view.wizard.WizardStep;
 import com.top_logic.layout.view.wizard.WizardStepSource;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.model.search.script.TLScriptImplementationProvider;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -136,7 +140,7 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertScope(List.of("f", "folder"), tree, TreeStructureConfig.CHILDREN);
 		assertScope(List.of("f", "folder"), tree, TreeStructureConfig.PARENTS);
 
-		TreeFunctions functions = new TreeFunctions(tree);
+		TreeFunctions functions = new TreeFunctions(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, tree);
 		List<ViewChannel> inputs = List.of(_factor);
 		DefaultTreeUINodeModel model = functions.treeModel(functions.builder(inputs), inputs);
 		assertEquals("froot", model.getRoot().getBusinessObject());
@@ -440,9 +444,36 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		return result;
 	}
 
+	private static List<String> editorVariables(ConfigurationItem config, String property) {
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		Object value = config.value(descriptor);
+		boolean unset = value == null && PolymorphicConfiguration.class.isAssignableFrom(descriptor.getType());
+		if (unset) {
+			// The editor creates the script implementation, before it edits its script.
+			try {
+				value = TLScriptImplementationProvider.newScriptConfig(descriptor);
+			} catch (ConfigurationException ex) {
+				throw new AssertionError(ex);
+			}
+			config.update(descriptor, value);
+		}
+		try {
+			if (value instanceof PolymorphicConfiguration<?> function) {
+				// A function implemented by a script: the editor edits the script of the implementation.
+				ScriptImplementationType type = ScriptImplementationType.forDescriptor(function.descriptor());
+				return ScriptContextVariablesResolver
+					.resolve(new DefaultValueModel(function, type.getProperty(type.getFunctionalMethod())));
+			}
+			return ScriptContextVariablesResolver.resolve(new DefaultValueModel(config, descriptor));
+		} finally {
+			if (unset) {
+				config.update(descriptor, null);
+			}
+		}
+	}
+
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
-		assertEquals("Editor scope of '" + property + "'.", expected, ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property))));
+		assertEquals("Editor scope of '" + property + "'.", expected, editorVariables(config, property));
 		assertEquals("Runtime scope of '" + property + "'.", expected,
 			InputScript.variables(config, config.descriptor().getProperty(property)));
 	}

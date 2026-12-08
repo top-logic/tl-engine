@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), and the scripts of the model annotations (ConstraintCheck, ModeSelector, CssClassProvider, InstanceResolver, Accessor, SecurityObjectProvider, ExecutabilityRule with their converters ToConstraintMessage, ToFormVisibility, ToCssClass, ToGlobalId, ToExecutableState and the traced dependencies), a script as entry of a list property with a format of its own, and how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation).
+description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), a function evaluated in an environment whose script sees its values as variables it does not declare (@ScriptEnvironment, EnvironmentBinding, ImplicitVariables, the functions InputFunction and ItemFunction over the InputValues of the view layer), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), and the scripts of the model annotations (ConstraintCheck, ModeSelector, CssClassProvider, InstanceResolver, Accessor, SecurityObjectProvider, ExecutabilityRule with their converters ToConstraintMessage, ToFormVisibility, ToCssClass, ToGlobalId, ToExecutableState and the traced dependencies), a script as entry of a list property with a format of its own, and how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation).
 order: 30
 ---
 
@@ -134,6 +134,58 @@ public interface MyProvider {
 	}
 }
 ```
+
+## Scripts with an environment
+
+A function that is evaluated in the context of a configuration receives that context as an argument
+of its own: the environment. Its parameter is annotated `@ScriptEnvironment` with the
+`EnvironmentBinding` that names the values of the environment. The functions of the React view
+layer are of this kind, their environment are the values of the inputs the configuration declares
+(`InputValues`, `InputEnvironment`):
+
+```java
+public interface ItemFunction {
+	Object apply(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object item);
+}
+```
+
+A TL-Script implementing such a method is no function of its arguments. It is an expression using
+its values as variables it does not declare (`ImplicitVariables`):
+
+- first the values of the environment. Their number and names depend on the configuration holding
+  the script (`EnvironmentBinding.environmentNames`), e.g. the names of the channels in
+  `inputs="selection as ticket, filter"`,
+- then the other arguments of the method, each named like its parameter. The binding may rename
+  them (`EnvironmentBinding.parameterNames`); in the view layer the `@Supplies` annotations of the
+  property name them, and an attribute such as `row-as` of the element renames one.
+
+```xml
+<derived-channel name="title" inputs="selection as ticket" expr="$ticket.get(`my.module:Ticket#name`)"/>
+
+<table inputs="model" rows="$model.get(`my.module:Project#tickets`)" row-class="$row.get(`my.module:Ticket#state`)"/>
+```
+
+A script declaring a parameter (`x -> ...`) would evaluate to a function instead of a value and is a
+configuration error naming the variables the script sees. So is a script using a variable that is
+neither one of them nor defined by the script itself. Both are reported when the function is
+instantiated. A script editor offers the variables (`ScriptContextVariablesResolver`), and a new
+script starts as the expression `null`.
+
+A Java implementation receives the environment as it is and reads the values it needs:
+
+```java
+public class TicketTitle implements InputFunction {
+	@Override
+	public Object compute(InputValues inputs) {
+		return ((TLObject) inputs.get("ticket")).tValueByName("name");
+	}
+}
+```
+
+The names of the variables come from the configuration containing the script, so the script
+configuration knows its container (`ScriptImplementation.Config` is a `ConfigPart`). A script
+configuration is therefore the value of one property only; to use the same script in two places,
+copy the configuration.
 
 ## Value methods
 

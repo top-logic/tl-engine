@@ -13,6 +13,7 @@ import java.util.Objects;
 
 import org.commonmark.Extension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.ext.task.list.items.TaskListItemsExtension;
 import org.commonmark.node.Node;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
@@ -24,11 +25,13 @@ import com.top_logic.basic.xml.TagWriter;
  * 
  * <p>
  * Besides plain <i>CommonMark</i>, tables in the syntax of <i>GitHub Flavored Markdown</i> are
- * rendered as HTML tables.
+ * rendered as HTML tables, and its task list items ({@code - [ ] open}, {@code - [x] done}) as list
+ * items starting with a read-only (disabled) checkbox.
  * </p>
  * 
  * @see "https://commonmark.org/"
  * @see "https://github.github.com/gfm/#tables-extension-"
+ * @see "https://github.github.com/gfm/#task-list-items-extension-"
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -37,7 +40,8 @@ public class CommonMark {
 	/**
 	 * The syntax extensions understood in addition to plain <i>CommonMark</i>.
 	 */
-	private static final List<Extension> EXTENSIONS = List.of(TablesExtension.create());
+	private static final List<Extension> EXTENSIONS =
+		List.of(TablesExtension.create(), TaskListItemsExtension.create());
 
 	/**
 	 * The parser is thread-safe and can be shared.

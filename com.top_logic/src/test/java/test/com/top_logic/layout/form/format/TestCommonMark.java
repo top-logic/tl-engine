@@ -53,6 +53,15 @@ public class TestCommonMark extends TestCase {
 		assertFalse(html, html.contains("javascript:"));
 	}
 
+	public void testTaskListItemsAreReadOnlyCheckboxes() throws IOException {
+		String html = write("- [ ] open\n- [x] done\n- plain\n");
+		assertEquals(html, 2, html.split("<input type=\"checkbox\" disabled=\"\"", -1).length - 1);
+		assertEquals(html, 1, html.split("checked=\"\"", -1).length - 1);
+		assertFalse(html, html.contains("[ ]"));
+		assertFalse(html, html.contains("[x]"));
+		assertTrue(html, html.contains("<li>plain</li>"));
+	}
+
 	public void testToHtmlIsTheWrittenFragment() throws IOException {
 		String text = "# Title\n\nA [link](javascript:alert(1)) and *more* <b>text</b>.";
 		assertEquals(write(text), CommonMark.toHtml(text));

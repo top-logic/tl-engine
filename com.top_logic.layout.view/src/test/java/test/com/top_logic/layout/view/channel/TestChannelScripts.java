@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.channel;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.PropertyDescriptor;
@@ -101,6 +103,47 @@ public class TestChannelScripts extends BasicTestCase {
 
 		_b.set(5);
 		assertEquals(15, ((Number) derived.get()).intValue());
+	}
+
+	/**
+	 * Tests that the functions of a channel can be implemented by Java classes reading the inputs
+	 * by name.
+	 */
+	public void testFunctionsImplementedInJava() throws Exception {
+		_a.set(1);
+		_b.set(2);
+		ViewChannel derived = createChannel("<derived-channel name='sum' inputs='a, b as second' expr='"
+			+ WeightedSum.class.getName() + "' reverse='" + MinusSecond.class.getName() + "'/>");
+
+		assertEquals(12, ((Number) derived.get()).intValue());
+
+		_b.set(5);
+		assertEquals(15, ((Number) derived.get()).intValue());
+
+		derived.set(45);
+		assertEquals(4, ((Number) _a.get()).intValue());
+	}
+
+	/**
+	 * {@link InputFunction} computing the same as the script <code>$a * 10 + $second</code>.
+	 */
+	public static class WeightedSum implements InputFunction {
+
+		@Override
+		public Object compute(InputValues inputs) {
+			return ((Number) inputs.get("a")).intValue() * 10 + ((Number) inputs.get("second")).intValue();
+		}
+	}
+
+	/**
+	 * {@link ItemFunction} computing the same as the script <code>($value - $second) / 10</code>.
+	 */
+	public static class MinusSecond implements ItemFunction {
+
+		@Override
+		public Object apply(InputValues inputs, Object item) {
+			return (((Number) item).intValue() - ((Number) inputs.get("second")).intValue()) / 10;
+		}
 	}
 
 	/**

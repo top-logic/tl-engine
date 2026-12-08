@@ -26,6 +26,7 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContextManager;
 
@@ -44,6 +45,12 @@ public class TestAccountWriteLocks extends BasicTestCase {
 	private static final String TIMEZONE_ATTR = "timezone";
 
 	private static final String REPRESENTATIVE_GROUP_ATTR = "representativeGroup";
+
+	/**
+	 * The role the test application grants <code>Write</code> on {@link Person#LOCKED_ATTR} of an
+	 * account, on top of the lock of the module.
+	 */
+	private static final String USER_ADMIN_ROLE = "TestAccountWriteLocks.UserAdmin";
 
 	/**
 	 * The attributes of an account nobody but an administrator may write.
@@ -73,6 +80,8 @@ public class TestAccountWriteLocks extends BasicTestCase {
 
 	private Person _admin;
 
+	private Person _userAdmin;
+
 	private final List<Person> _accounts = new ArrayList<>();
 
 	@Override
@@ -84,6 +93,12 @@ public class TestAccountWriteLocks extends BasicTestCase {
 			_other = createAccount("writeLocksOther");
 			_admin = createAccount("writeLocksAdmin");
 			_admin.setAdmin(true);
+			_userAdmin = createAccount("writeLocksUserAdmin");
+		});
+		inTransaction(() -> {
+			BoundedRole userAdminRole = BoundedRole.getRoleByName(USER_ADMIN_ROLE);
+			assertNotNull("No role " + USER_ADMIN_ROLE, userAdminRole);
+			BoundedRole.assignRole(_owner, _userAdmin, userAdminRole);
 		});
 	}
 
@@ -91,6 +106,7 @@ public class TestAccountWriteLocks extends BasicTestCase {
 	protected void tearDown() throws Exception {
 		inTransaction(() -> {
 			for (Person account : _accounts) {
+				BoundedRole.removeRoleAssignments(account);
 				Group representativeGroup = account.getRepresentativeGroup();
 				account.tDelete();
 				if (representativeGroup != null && representativeGroup.tValid()) {
@@ -167,6 +183,29 @@ public class TestAccountWriteLocks extends BasicTestCase {
 			assertTrue("An administrator may write the locked attribute '" + attribute + "' of the own account.",
 				mayWrite(_admin, _admin, attribute));
 		}
+	}
+
+	/**
+	 * A role the application grants <code>Write</code> on a locked attribute writes that attribute
+	 * of the accounts it is held on, and nothing else: the grant of the application adds the role to
+	 * the lock of the module instead of lifting the lock.
+	 */
+	public void testApplicationRoleWritesGrantedLockedAttribute() {
+		assertFalse(_userAdmin.isAdmin());
+		assertTrue("The role granted Write on the locked attribute writes it.",
+			mayWrite(_userAdmin, _owner, Person.LOCKED_ATTR));
+
+		assertFalse("The owner without the role must not write the attribute.",
+			mayWrite(_owner, _owner, Person.LOCKED_ATTR));
+		for (String attribute : LOCKED) {
+			if (attribute.equals(Person.LOCKED_ATTR)) {
+				continue;
+			}
+			assertFalse("The role must not write the locked attribute '" + attribute + "' it is not granted.",
+				mayWrite(_userAdmin, _owner, attribute));
+		}
+		assertFalse("The role is not held on another account.",
+			mayWrite(_userAdmin, _other, Person.LOCKED_ATTR));
 	}
 
 	private static boolean mayWrite(Person person, Person account, String attributeName) {

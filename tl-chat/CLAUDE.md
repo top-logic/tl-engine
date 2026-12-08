@@ -814,16 +814,15 @@ sources join the lead's list when its result is delivered.
 A footnote is a small grey number after the link's text. Hovering (or focusing) it shows the
 source's kind icon and label, where it comes from and which one it is (the page's path, or the
 record's id), and what the source says: prose with the cited passage highlighted - the link's title,
-kept only when what the tool read really contains it - or, for a kind declared `passage="false"`,
+kept only when what the tool read really contains it - or, for an object no tool read a text of,
 the record's fields as a field list. A web page also offers its **archived copy**
 (`/archived-page/{handle}`), kept when the agent read it, so the citation still shows what the page
 said after it changed. Clicking opens the source: the renderer named by `citation-renderer` decides that for a
 host kind (returning nothing leaves the web default, which opens the page).
 
-**Kinds are declared, not invented.** The framework knows `web` and `object`; a host declares its
-own kinds once through the `CitationKinds` service (name, `types` its objects belong to, label,
-whether a passage applies). The model never names a kind - the reading tool decides it - and the
-validator drops a citation of an undeclared kind at DEBUG. A host that cites another way than with
+**Kinds are not configured.** The reading tool decides the kind, never the model: `web` for a page,
+the qualified name of its model type for an object (`SourceKinds`). Every source a run read can be
+cited; the label is the type's label. A host that cites another way than with
 links registers a `CitationMarkerSyntax`. See the developer article `ai/memory-and-citations` (citations).
 
 Under an answer sits a collapsed `Quellen · n zitiert` pill with that answer's sources. The rail's

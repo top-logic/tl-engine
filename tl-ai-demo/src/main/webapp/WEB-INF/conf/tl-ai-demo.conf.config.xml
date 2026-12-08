@@ -3,43 +3,6 @@
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
 		<!--
-			What this application may cite, on top of the framework's `web` and `object`. An event or
-			an invoice a read tool showed the model is put on the run's reading list as one of these
-			kinds, by its type; the reader is shown the label.
-		-->
-		<config service-class="com.top_logic.ai.core.citation.CitationKinds">
-			<instance>
-				<kinds>
-					<kind name="event"
-						description="an event of this application"
-						types="demo.events:Event"
-						passage="false"
-					>
-						<!--
-							`name` is the configuration's vocabulary and stays English in every
-							installation; this is the word the Quellen rail and the marker popover show
-							a reader.
-						-->
-						<label>
-							<de>Veranstaltung</de>
-							<en>Event</en>
-						</label>
-					</kind>
-					<kind name="invoice"
-						description="an invoice of an event in this application"
-						types="demo.events:Invoice"
-						passage="false"
-					>
-						<label>
-							<de>Rechnung</de>
-							<en>Invoice</en>
-						</label>
-					</kind>
-				</kinds>
-			</instance>
-		</config>
-
-		<!--
 			A binary attribute (an invoice's scan) as a file field. The engine's default for
 			tl.core:Binary is a text input in this version, which shows "[no name]" and cannot take a
 			file, so the demo maps the type to the engine's own file control.

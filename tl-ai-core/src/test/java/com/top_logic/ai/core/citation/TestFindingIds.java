@@ -46,7 +46,7 @@ public class TestFindingIds extends TestCase {
 	}
 
 	private static String firstFindingOf(ReadingList list) {
-		ReadSource source = new ReadSource(CitationKinds.WEB, URL, "Report", URL, "Storage reached 41 GWh.", "",
+		ReadSource source = new ReadSource(SourceKinds.WEB, URL, "Report", URL, "Storage reached 41 GWh.", "",
 			Instant.now());
 		list.add(source);
 		return list.recordFinding("Storage reached 41 GWh.", list.find(URL), "Storage reached 41 GWh.", "worker",

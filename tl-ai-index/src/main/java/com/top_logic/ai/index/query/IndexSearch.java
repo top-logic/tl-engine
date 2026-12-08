@@ -25,7 +25,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -506,7 +506,7 @@ public final class IndexSearch {
 			if (known != null && !known.text().isEmpty()) {
 				text = known.text().contains(hit.text()) ? known.text() : known.text() + "\n[...]\n" + hit.text();
 			}
-			list.add(ReadSource.of(CitationKinds.objectKind(hit.object()), hit.id(), hit.label()).withText(text));
+			list.add(ReadSource.of(SourceKinds.of(hit.object()), hit.id(), hit.label()).withText(text));
 		}
 	}
 

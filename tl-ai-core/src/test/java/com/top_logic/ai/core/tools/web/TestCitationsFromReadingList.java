@@ -42,7 +42,7 @@ import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.citation.ArchivedPageServlet;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.CitationValidator;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
@@ -144,11 +144,11 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 			List<String> cited = new ArrayList<>(ids);
 			cited.add(PAGE);
 			assertEquals(cited, citations.stream().map(Citation::id).toList());
-			assertEquals(CitationKinds.OBJECT, citations.get(0).kind());
+			assertEquals(SourceKinds.of(anna), citations.get(0).kind());
 			assertEquals("The label is the object's own.", MetaLabelProvider.INSTANCE.getLabel(anna),
 				citations.get(0).label());
 			Citation page = citations.get(3);
-			assertEquals(CitationKinds.WEB, page.kind());
+			assertEquals(SourceKinds.WEB, page.kind());
 			assertEquals(PAGE, page.url());
 			assertTrue("The page's footnote offers its archived copy: " + page.archiveUrl(),
 				page.archiveUrl().contains(PageArchive.URL_PREFIX));
@@ -444,7 +444,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 
 	/**
 	 * The services an agent run and the archive's route use: accounts and login, the model, the
-	 * archive and the declared kinds.
+	 * archive.
 	 */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
@@ -452,7 +452,6 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 				new TestSuite(TestCitationsFromReadingList.class),
 				ModelService.Module.INSTANCE,
 				PageArchive.Module.INSTANCE,
-				CitationKinds.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE));
 	}

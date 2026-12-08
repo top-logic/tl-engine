@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.citation;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import junit.framework.Test;
@@ -16,9 +17,11 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.ReadSource;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
@@ -220,21 +223,26 @@ public class TestCitationValidator extends TestCase {
 	}
 
 	/**
-	 * An application cites its own way: it declares a syntax in {@link CitationKinds}, and its
-	 * markers hold exactly as links do - a code its tools registered becomes a footnote, an invented
+	 * An application cites its own way: it declares a syntax in the
+	 * {@link AgentApplicationService}, and its markers hold exactly as links do - a code its tools registered becomes a footnote, an invented
 	 * one disappears.
 	 */
 	public void testAnApplicationsOwnMarkerSyntax() throws Exception {
-		CitationKinds.Config config = TypedConfiguration.newConfigItem(CitationKinds.Config.class);
-		config.getMarkerSyntaxes().add(TypedConfiguration.createConfigItemForImplementationClass(RecordCodeMarkers.class));
-		CitationKinds kinds = new CitationKinds(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+		AgentApplicationService.Config<?> config = TypedConfiguration.newConfigItem(AgentApplicationService.Config.class);
+		config.getCitationMarkerSyntaxes()
+			.add(TypedConfiguration.createConfigItemForImplementationClass(RecordCodeMarkers.class));
+		List<CitationMarkerSyntax> syntaxes = new ArrayList<>();
+		syntaxes.add(LinkMarkers.INSTANCE);
+		for (PolymorphicConfiguration<? extends CitationMarkerSyntax> syntax : config.getCitationMarkerSyntaxes()) {
+			syntaxes.add(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(syntax));
+		}
 		ReadingList list = new ReadingList();
 		list.add(ReadSource.of("statement", "FACT-001", "Budget ist freigegeben"));
 		list.add(ReadSource.of("decision", "DEC-002", "Start im Mai"));
 
 		CitationValidator.Result result = CitationValidator.validate(
 			"Das Projekt startet im Mai (FACT-001, DEC-002). Der Termin steht (DEC-999).", list, List.of(),
-			kinds.markerSyntaxes());
+			syntaxes);
 
 		assertEquals("Das Projekt startet im Mai[1][2]. Der Termin steht.", result.text());
 		assertEquals(List.of("FACT-001", "DEC-002"), result.citations().stream().map(Citation::id).toList());

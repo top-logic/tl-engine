@@ -17,7 +17,7 @@ import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.model.TLObject;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.CitationValidator;
 import com.top_logic.ai.core.citation.Finding;
 import com.top_logic.ai.core.citation.PageArchive;
@@ -178,7 +178,7 @@ public record ResearchReport(String question, String effort, String plan, String
 	private static Source source(ReadSource source, Function<String, TLObject> objects, int footnote) {
 		String reference = source.reference();
 		String title = source.title().isEmpty() ? reference : source.title();
-		if (CitationKinds.WEB.equals(source.kind()) || !source.url().isEmpty()) {
+		if (SourceKinds.WEB.equals(source.kind()) || !source.url().isEmpty()) {
 			return new Source(source.kind(), reference, title, source.url(), PageArchive.handleOf(source.archiveUrl()),
 				null, source.readAt(), footnote);
 		}

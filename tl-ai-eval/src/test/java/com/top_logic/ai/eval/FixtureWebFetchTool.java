@@ -14,7 +14,7 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.tools.web.UrlProvenance;
 import com.top_logic.ai.core.tools.web.WebFetchTool;
@@ -25,7 +25,7 @@ import com.top_logic.ai.core.tools.web.WebFetchTool;
  *
  * <p>
  * A fixture page is recorded on the run's reading list as the real tool records a page - kind
- * {@link CitationKinds#WEB}, the address as id and link - and answered in the same envelope, so a
+ * {@link SourceKinds#WEB}, the address as id and link - and answered in the same envelope, so a
  * research run that cites it goes through the real citation path, and an address the run was not
  * given is refused as the real tool refuses it ({@link UrlProvenance}). A fixture page is short and comes
  * in one part, whatever the offset. The archived copy is left out: nobody opens it in an eval.
@@ -75,7 +75,7 @@ public class FixtureWebFetchTool extends WebFetchTool {
 			return "Error: fetch failed (HTTP 404) for " + address;
 		}
 		ReadingListBinding.read(
-			new ReadSource(CitationKinds.WEB, address, page.title(), address, page.text(), "", Instant.now()),
+			new ReadSource(SourceKinds.WEB, address, page.title(), address, page.text(), "", Instant.now()),
 			address);
 		UrlProvenance.recordAllIn(page.text());
 		return UntrustedEnvelope.PAGE_CONTENT.wrap(address, page.text(), 50_000);

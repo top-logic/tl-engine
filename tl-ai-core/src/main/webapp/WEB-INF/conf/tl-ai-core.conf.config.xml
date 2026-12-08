@@ -43,7 +43,6 @@
 					<module key="com.top_logic.ai.core.tools.web.WebToolsService$Module" value="true"/>
 					<!-- Subagent Workers: ends background subagents before the services they use stop -->
 					<module key="com.top_logic.ai.core.agent.subagent.SubagentWorkers$Module" value="true"/>
-					<module key="com.top_logic.ai.core.citation.CitationKinds$Module" value="true"/>
 					<!-- Page Archive: a copy of every web page an agent run read, for its citations -->
 					<module key="com.top_logic.ai.core.citation.PageArchive$Module" value="true"/>
 					<module key="com.top_logic.ai.core.research.ResearchRuns$Module" value="true"/>
@@ -216,49 +215,6 @@
 						<action class="com.top_logic.ai.core.security.AgentNameCheck"/>
 					</hook>
 				</hooks>
-			</instance>
-		</config>
-
-		<!--
-			The deadlines a human gets to answer the agent, both 30 minutes by default: long enough
-			that an end user asked to approve a write to shared business data can think about it,
-			ask a colleague, and come back. An application that needs a shorter or longer clock
-			sets it here; what expiry does is not configurable (an expired approval denies the tool
-			call, an expired question tells the agent to answer without it).
-		-->
-		<!--
-			What an answer may cite. The answer points at a source with a link - [Sommerfest](tl:id),
-			[laut Tagesschau](https://...) - and keeps it as a footnote only when a tool of the run
-			read that source and its kind is declared here. The framework knows `web` (a page
-			webFetch or the browser read) and `object` (an object a read tool showed, of a type no
-			other kind claims). An application declares its own kinds here (its configuration is
-			merged over this one): `types` says which objects are sources of the kind, `label` what
-			a reader is shown, `passage` whether it has a sentence to quote. An application that
-			points at sources another way than with a link adds a <marker-syntaxes> entry - see
-			CitationMarkerSyntax.
-		-->
-		<config service-class="com.top_logic.ai.core.citation.CitationKinds">
-			<instance class="com.top_logic.ai.core.citation.CitationKinds">
-				<kinds>
-					<kind name="web"
-						description="a web page webFetch or the browser read"
-						passage="true"
-					>
-						<label>
-							<de>Webseite</de>
-							<en>Web page</en>
-						</label>
-					</kind>
-					<kind name="object"
-						description="an object of the application a read tool showed"
-						passage="false"
-					>
-						<label>
-							<de>Objekt</de>
-							<en>Object</en>
-						</label>
-					</kind>
-				</kinds>
 			</instance>
 		</config>
 

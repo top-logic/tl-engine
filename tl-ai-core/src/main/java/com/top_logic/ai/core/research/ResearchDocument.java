@@ -36,7 +36,7 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.ai.core.ApplicationUrl;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.CitationValidator;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
@@ -250,21 +250,16 @@ public final class ResearchDocument {
 		ArchivedPage page = source.getPage();
 		if (page != null) {
 			String archive = contextPath + PageArchive.URL_PREFIX + page.getHandle();
-			return new ReadSource(kind(source, CitationKinds.WEB), page.getUrl(), name, page.getUrl(),
+			return new ReadSource(SourceKinds.WEB, page.getUrl(), name, page.getUrl(),
 				PageArchive.text(page), archive, readAt);
 		}
 		TLObject object = source.getObject();
 		if (object != null) {
-			return new ReadSource(kind(source, CitationKinds.OBJECT), ReadFilter.idOf(object), name, "", "", "", readAt);
+			return new ReadSource(SourceKinds.of(object), ReadFilter.idOf(object), name, "", "", "", readAt);
 		}
 		String reference = StringServices.nonNull(source.getUrl());
-		return new ReadSource(kind(source, ""), reference, name, ReadingList.isWebAddress(reference) ? reference : "",
+		return new ReadSource(StringServices.nonNull(source.getKind()), reference, name, ReadingList.isWebAddress(reference) ? reference : "",
 			"", "", readAt);
-	}
-
-	private static String kind(ResearchSource source, String fallback) {
-		String kind = source.getKind();
-		return kind == null || kind.isEmpty() ? fallback : kind;
 	}
 
 	private static void entry(StringBuilder out, Citation citation, ResearchSource source, Resources resources,

@@ -112,8 +112,7 @@ public final class CitationExcerpt {
 	 * @param label
 	 *        the label the model gave the source, used when nothing else can be found
 	 * @param structured
-	 *        whether the kind was declared {@code passage="false"}, i.e. an object with fields
-	 *        rather than prose
+	 *        whether the source is an object with fields rather than prose
 	 * @param evidence
 	 *        this turn's tool results
 	 * @return field lines, a prose window, or {@code label} - never a slice of the raw result; empty for

@@ -408,8 +408,9 @@ public String readStatement(@P("The statement's code, e.g. FACT-001") String cod
 }
 ```
 
-- `kind` is one the application declared in `CitationKinds`; a source of an undeclared kind is never
-  cited.
+- `kind` says what the source is: `web` for a web page, the qualified name of its model type for an
+  object of the application, a word of your own for any other source. A source of every kind can be
+  cited; nothing is declared.
 - `id` is the reference the answer will write - an object id for `[text](tl:<id>)`, or whatever the
   application's own `CitationMarkerSyntax` finds in the text.
 - Outside an agent run `readSource` does nothing, so a tool never fails for calling it.

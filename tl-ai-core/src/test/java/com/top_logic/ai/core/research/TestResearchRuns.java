@@ -37,7 +37,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
@@ -407,7 +407,7 @@ public class TestResearchRuns extends BasicTestCase {
 		list.add(web(NOT_CITED, "Grid outlook", "Grid operators plan 120 new substations until 2030.",
 			read.plusSeconds(60)));
 		list.add(web(HOSTILE, "<img src=x onerror=alert(1)>", "Nothing of use here at all.", read.plusSeconds(120)));
-		list.add(ReadSource.of(CitationKinds.OBJECT, ReadFilter.idOf(_object),
+		list.add(ReadSource.of(SourceKinds.OBJECT, ReadFilter.idOf(_object),
 			MetaLabelProvider.INSTANCE.getLabel(_object)));
 		FindingTools tools = new FindingTools();
 		try (ReadingListBinding.Binding bound = ReadingListBinding.bind(list)) {
@@ -430,7 +430,7 @@ public class TestResearchRuns extends BasicTestCase {
 	private static ReadSource web(String url, String title, String text, Instant readAt) {
 		PageArchive.Copy copy = PageArchive.getInstance().archive(url, title, text, owner);
 		assertNotNull("the page was archived", copy);
-		return new ReadSource(CitationKinds.WEB, url, title, url, text, copy.viewUrl(), readAt);
+		return new ReadSource(SourceKinds.WEB, url, title, url, text, copy.viewUrl(), readAt);
 	}
 
 	private static RunInfo run(String runId, String agent) {

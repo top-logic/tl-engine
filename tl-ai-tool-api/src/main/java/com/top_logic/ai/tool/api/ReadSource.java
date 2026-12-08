@@ -19,8 +19,9 @@ import java.time.Instant;
  * </p>
  *
  * @param kind
- *        What kind of source this is, from the vocabulary the application declares - {@code web},
- *        {@code object}, or an application's own kind. Decided by the tool, never by the model.
+ *        What the source is: {@code web} for a web page, the qualified name of its model type for
+ *        an object of the application, or a word of the tool's own for any other source. Decided
+ *        by the tool, never by the model. A source of every kind can be cited.
  * @param id
  *        The reference an answer writes to point at this source: an object's identifier
  *        ({@code TypeName:id}), a URL, or an application's own record code.

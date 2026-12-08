@@ -20,7 +20,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.core.agent.subagent.SubagentResultDelivery;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.Finding;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
@@ -125,7 +125,7 @@ public class TestFindingTools extends TestCase {
 			+ "Page forty says the plant closed in 2031.";
 		ReadingList list = new ReadingList();
 		String read = list.readPart(REPORT, document, 0, 100);
-		list.add(new ReadSource(CitationKinds.WEB, REPORT, "Plant history", REPORT, read, "", Instant.now()));
+		list.add(new ReadSource(SourceKinds.WEB, REPORT, "Plant history", REPORT, read, "", Instant.now()));
 		try (ReadingListBinding.Binding bound = ReadingListBinding.bind(list)) {
 			assertTrue(_tools.recordFinding("It opened in 2019.", REPORT, "the plant opened in 2019")
 				.startsWith("Recorded"));
@@ -259,7 +259,7 @@ public class TestFindingTools extends TestCase {
 
 	private static ReadingList listWith(String url, String title, String text) {
 		ReadingList list = new ReadingList();
-		list.add(new ReadSource(CitationKinds.WEB, url, title, url, text, "", Instant.now()));
+		list.add(new ReadSource(SourceKinds.WEB, url, title, url, text, "", Instant.now()));
 		return list;
 	}
 

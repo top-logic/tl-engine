@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.basic.Logger;
+import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.citation.CitationMarkerSyntax.Marker;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -33,7 +34,7 @@ import com.top_logic.ai.core.session.Turn;
  * </p>
  *
  * <ul>
- * <li>a reference that names a source on the run's {@link ReadingList}, of a declared kind, becomes
+ * <li>a reference that names a source on the run's {@link ReadingList} becomes
  * a footnote {@code [n]} behind the marker's text. Footnotes are numbered per answer in the order of
  * their first appearance, and a source cited twice keeps its number;</li>
  * <li>a marker none of whose references holds is replaced by its text alone - an invented
@@ -82,7 +83,7 @@ public final class CitationValidator {
 	 * @return cleaned text and the citations that survived
 	 */
 	public static Result validate(String answer, ReadingList sources, List<String> seen) {
-		return validate(answer, sources, seen, CitationKinds.syntaxes());
+		return validate(answer, sources, seen, AgentApplicationService.citationMarkerSyntaxes());
 	}
 
 	/**
@@ -91,7 +92,7 @@ public final class CitationValidator {
 	 *
 	 * @param syntaxes
 	 *        The ways the answer may point at sources, in the order they are asked; see
-	 *        {@link CitationKinds#markerSyntaxes()}.
+	 *        {@link AgentApplicationService#citationMarkerSyntaxes()}.
 	 */
 	public static Result validate(String answer, ReadingList sources, List<String> seen,
 			List<CitationMarkerSyntax> syntaxes) {
@@ -144,7 +145,7 @@ public final class CitationValidator {
 
 		// First pass: number the footnotes in the order the reader meets them. Only then is it known
 		// whether this answer cites at all, which decides what a bracketed number of its own is.
-		Footnotes footnotes = new Footnotes(list, seen, CitationKinds.syntaxes());
+		Footnotes footnotes = new Footnotes(list, seen, AgentApplicationService.citationMarkerSyntaxes());
 		for (Part.TextPart textPart : texts) {
 			footnotes.rewrite(textOf(textPart));
 		}
@@ -312,11 +313,6 @@ public final class CitationValidator {
 			if (source == null) {
 				return null;
 			}
-			if (!declaredKind(source.kind())) {
-				Logger.debug("Citation of an undeclared kind dropped: kind=" + source.kind() + " id="
-					+ source.id(), CitationValidator.class);
-				return null;
-			}
 			Citation known = _byId.get(source.id());
 			if (known != null) {
 				return known;
@@ -330,10 +326,10 @@ public final class CitationValidator {
 			String excerpt;
 			if (!verified.isEmpty()) {
 				excerpt = CitationExcerpt.around(verified, evidence);
-			} else if (!source.text().isEmpty() && kindHasPassage(source.kind())) {
+			} else if (!source.text().isEmpty()) {
 				excerpt = CitationExcerpt.opening(source.text());
 			} else {
-				excerpt = CitationExcerpt.ofSource(source.id(), source.title(), !kindHasPassage(source.kind()),
+				excerpt = CitationExcerpt.ofSource(source.id(), source.title(), !hasPassage(source),
 					evidence);
 			}
 			String archivedAt = source.archiveUrl().isEmpty() ? ""
@@ -341,7 +337,7 @@ public final class CitationValidator {
 			// The popover highlights the passage inside the excerpt, and the excerpt is rendered text:
 			// the passage has to be the same rendering of the same words, or the highlight finds
 			// nothing.
-			Citation citation = new Citation(_byId.size() + 1, "", "", source.kind(), kindLabel(source.kind()),
+			Citation citation = new Citation(_byId.size() + 1, "", "", source.kind(), SourceKinds.label(source.kind()),
 				source.id(), source.title(), source.url(), CitationExcerpt.plain(verified), excerpt,
 				source.archiveUrl(), archivedAt);
 			_byId.put(source.id(), citation);
@@ -387,7 +383,7 @@ public final class CitationValidator {
 	 * </p>
 	 */
 	private static String verifiedPassage(ReadSource source, String passage, List<String> evidence) {
-		if (!kindHasPassage(source.kind())) {
+		if (!hasPassage(source)) {
 			return "";
 		}
 		String trimmed = passage == null ? "" : passage.trim();
@@ -405,25 +401,11 @@ public final class CitationValidator {
 	}
 
 	/**
-	 * Whether the application declared this kind.
-	 *
-	 * <p>
-	 * Unknown outside an application - a unit test validating a hand-built turn - and then nothing
-	 * is refused for being undeclared.
-	 * </p>
+	 * Whether the source has a sentence to quote: a web page has, an object only when a tool read a
+	 * text of it. An object without text is a record with fields, and is shown as that.
 	 */
-	private static boolean declaredKind(String kind) {
-		return !CitationKinds.isActive() || CitationKinds.getInstance().isDeclared(kind);
-	}
-
-	/** What to call this kind in front of a reader; empty outside an application. */
-	private static String kindLabel(String kind) {
-		return CitationKinds.isActive() ? CitationKinds.getInstance().label(kind) : "";
-	}
-
-	/** Whether a source of this kind has a sentence to quote at all. */
-	private static boolean kindHasPassage(String kind) {
-		return !CitationKinds.isActive() || CitationKinds.getInstance().hasPassage(kind);
+	private static boolean hasPassage(ReadSource source) {
+		return SourceKinds.isWeb(source.kind()) || !source.text().isEmpty();
 	}
 
 	/**

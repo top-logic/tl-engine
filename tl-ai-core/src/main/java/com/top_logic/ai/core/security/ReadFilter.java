@@ -39,7 +39,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
@@ -583,7 +583,7 @@ public final class ReadFilter {
 		if (id == null || ReadingListBinding.current() == null) {
 			return;
 		}
-		ReadingListBinding.read(ReadSource.of(CitationKinds.objectKind(obj), id, label), aliases);
+		ReadingListBinding.read(ReadSource.of(SourceKinds.of(obj), id, label), aliases);
 	}
 
 	/**
@@ -623,7 +623,7 @@ public final class ReadFilter {
 		if (id == null || ReadingListBinding.current() == null) {
 			return;
 		}
-		ReadingListBinding.read(ReadSource.of(CitationKinds.objectKind(obj), id,
+		ReadingListBinding.read(ReadSource.of(SourceKinds.of(obj), id,
 			MetaLabelProvider.INSTANCE.getLabel(obj)).withText(text), aliases);
 	}
 

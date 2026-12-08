@@ -24,6 +24,8 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.environment.EnvironmentConfig;
 import com.top_logic.ai.core.agent.environment.SubjectTypeConfig;
 import com.top_logic.ai.core.agent.environment.SubjectTypes;
+import com.top_logic.ai.core.citation.CitationMarkerSyntax;
+import com.top_logic.ai.core.citation.LinkMarkers;
 import com.top_logic.ai.core.tools.model.ObjectIdConfig;
 
 /**
@@ -55,6 +57,7 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 		Config.SUBJECT_TYPES,
 		Config.ENVIRONMENT,
 		Config.OBJECT_IDS,
+		Config.CITATION_MARKER_SYNTAXES,
 	})
 	public interface Config<I extends AgentApplicationService> extends ConfiguredManagedClass.Config<I> {
 
@@ -69,6 +72,9 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 
 		/** Configuration property name for {@link #getObjectIds()}. */
 		String OBJECT_IDS = "object-ids";
+
+		/** Configuration property name for {@link #getCitationMarkerSyntaxes()}. */
+		String CITATION_MARKER_SYNTAXES = "citation-marker-syntaxes";
 
 		/**
 		 * Standing instructions this application adds to the system prompt of every agent run.
@@ -122,6 +128,19 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 		 */
 		@Name(OBJECT_IDS)
 		ObjectIdConfig getObjectIds();
+
+		/**
+		 * Further ways an answer of this application points at its sources, beside the link.
+		 *
+		 * <p>
+		 * The link ({@link LinkMarkers}) is always understood and is not configured here.
+		 * </p>
+		 *
+		 * @see #CITATION_MARKER_SYNTAXES
+		 */
+		@Name(CITATION_MARKER_SYNTAXES)
+		@EntryTag("syntax")
+		List<PolymorphicConfiguration<? extends CitationMarkerSyntax>> getCitationMarkerSyntaxes();
 	}
 
 	private static volatile AgentApplicationService _instance;
@@ -131,6 +150,8 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 	private List<SystemPromptContributor> _promptContributors = List.of();
 
 	private SubjectTypes _subjectTypes = SubjectTypes.NONE;
+
+	private List<CitationMarkerSyntax> _markerSyntaxes = List.of(LinkMarkers.INSTANCE);
 
 	/**
 	 * Creates a new {@link AgentApplicationService} from configuration.
@@ -174,6 +195,13 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 		}
 		_promptContributors = List.copyOf(instances);
 		_subjectTypes = new SubjectTypes(_context, getConfig().getSubjectTypes());
+		List<CitationMarkerSyntax> syntaxes = new ArrayList<>();
+		syntaxes.add(LinkMarkers.INSTANCE);
+		for (PolymorphicConfiguration<? extends CitationMarkerSyntax> syntax
+				: getConfig().getCitationMarkerSyntaxes()) {
+			syntaxes.add(_context.getInstance(syntax));
+		}
+		_markerSyntaxes = List.copyOf(syntaxes);
 		_instance = this;
 	}
 
@@ -237,6 +265,16 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 	public static SubjectTypes subjectTypes() {
 		AgentApplicationService service = _instance;
 		return service == null ? SubjectTypes.NONE : service._subjectTypes;
+	}
+
+	/**
+	 * The ways an answer of this application points at its sources: the link first, then the
+	 * {@link Config#getCitationMarkerSyntaxes() application's own syntaxes} in configuration order.
+	 * Only the link while the service is not running.
+	 */
+	public static List<CitationMarkerSyntax> citationMarkerSyntaxes() {
+		AgentApplicationService service = _instance;
+		return service == null ? List.of(LinkMarkers.INSTANCE) : service._markerSyntaxes;
 	}
 
 	/**

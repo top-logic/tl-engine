@@ -10,7 +10,7 @@ import java.time.Instant;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
@@ -102,7 +102,7 @@ public final class WebSources {
 			}
 		}
 		ReadingListBinding.read(
-			new ReadSource(CitationKinds.WEB, finalUrl, name, finalUrl, text, archiveUrl, readAt),
+			new ReadSource(SourceKinds.WEB, finalUrl, name, finalUrl, text, archiveUrl, readAt),
 			requestedUrl == null ? "" : requestedUrl);
 	}
 

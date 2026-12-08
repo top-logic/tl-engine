@@ -1,5 +1,5 @@
 ---
-description: Read before changing conversation memory or citations in tl-ai-core - ConversationMemory and compaction (CompactionStrategy, SummarizingStrategy, TruncatingStrategy, when the budget is checked), citations - the link markers tl:<id> and http(s), the reading list and its validation (ReadingList, ReadingListBinding, CitationValidator, CitationExcerpt, CitationKinds with <kinds> and <marker-syntaxes>, CitationMarkerSyntax, PageArchive with max-chars and retention-days, CitationDto), research findings (research.recordFinding, listFindings, readSource) and kept research runs (research.saveReport, ResearchRuns, tl.ai.execution:ResearchRun).
+description: Read before changing conversation memory or citations in tl-ai-core - ConversationMemory and compaction (CompactionStrategy, SummarizingStrategy, TruncatingStrategy, when the budget is checked), citations - the link markers tl:<id> and http(s), the reading list and its validation (ReadingList, ReadingListBinding, CitationValidator, CitationExcerpt, SourceKinds and the <citation-marker-syntaxes> of AgentApplicationService, CitationMarkerSyntax, PageArchive with max-chars and retention-days, CitationDto), research findings (research.recordFinding, listFindings, readSource) and kept research runs (research.saveReport, ResearchRuns, tl.ai.execution:ResearchRun).
 order: 66
 ---
 
@@ -44,38 +44,27 @@ A `webSearch` hit is not registered: a result nobody opened was not read. A run 
 
 `CitationValidator.apply(log, answer, readingList)` runs at the end of an `AgentRunner` run, before the transcript is completed. For every marker of the turn's texts, outside code spans and fenced blocks:
 
-1. A reference that names a source on the reading list, of a **declared kind**, becomes a footnote `[n]` behind the marker's text, numbered per answer in reading order; a source cited twice keeps its number.
+1. A reference that names a source on the reading list becomes a footnote `[n]` behind the marker's text, numbered per answer in reading order; a source cited twice keeps its number.
 2. A `tl:` reference that names nothing read loses its link and keeps its text.
 3. An `http(s)` address that names nothing read but occurs in the turn's tool results or in the user's message - a search hit, a page `publishPage` returned - stays an ordinary link; any other address is invented and loses its link.
 4. In an answer that cites, a `[n]` the model wrote itself is written `&#91;n&#93;`, so it cannot pass for a footnote. An answer that cites nothing is not touched.
 
-Images, relative links and links of other schemes are no markers. `CitationExcerpt` produces what the popover shows from what the tool read (`ReadSource.text`), never from the raw transport format: a window around the passage, highlighted, when the link title is a passage of at least 12 characters the read text contains and the kind has `passage="true"`; else the opening sentences of a page, an object's own prose field or its `label: value` fields, or the title.
+Images, relative links and links of other schemes are no markers. `CitationExcerpt` produces what the popover shows from what the tool read (`ReadSource.text`), never from the raw transport format: a window around the passage, highlighted, when the link title is a passage of at least 12 characters the read text contains and the source has a passage (a page, or an object a tool read a text of); else the opening sentences of a page, an object's own prose field or its `label: value` fields, or the title.
 
 ### Kinds
 
-`kind` is a vocabulary the application owns, in the `CitationKinds` service; the tool that read a source decides its kind, not the model. The framework declares `web` (a page `webFetch` or the browser read) and `object` (an object of a type no other kind claims):
+`kind` says what a source is. The tool that read the source decides it, not the model and not the configuration (`SourceKinds`):
 
-```xml
-<config service-class="com.top_logic.ai.core.citation.CitationKinds">
-	<instance>
-		<kinds>
-			<kind name="invoice" description="an invoice of this application" types="billing:Invoice" passage="false">
-				<label>
-					<de>Rechnung</de>
-					<en>Invoice</en>
-				</label>
-			</kind>
-		</kinds>
-	</instance>
-</config>
-```
+- **`web`** - a page `webFetch` or the browser read.
+- **the qualified name of a model type** (`demo.events:Event`) - an object a read tool showed.
+- **a word of the tool's own** - any other source an application tool registers with `context.readSource(...)`.
 
-- **`types`** - the qualified model types whose objects are sources of this kind (a subtype counts); an object is registered with the first kind that claims it.
-- A source whose kind nobody declared is not cited (DEBUG log); outside an application (a unit test) nothing is refused for that.
-- **`passage="false"`** - a structured object: its popover shows the fields the tool read, not a window of text.
-- **`label`** - what the sources rail and the popover show, in the reader's language (`CitationDto.kindLabel`); a `web` source shows its host instead.
+Every source a run read can be cited, whatever its kind. Nothing is declared.
 
-An application whose agents cite another way registers a `CitationMarkerSyntax` in `<marker-syntaxes>` of `CitationKinds` (`<syntax class="com.example.RecordCodeMarkers"/>`). A syntax only finds markers - positions, the text to keep, the references named; whether a reference holds is the reading list's answer, so the application's tools register what they read with `context.readSource(new ReadSource(kind, code, title, ...))` under the reference the markers name. The link syntax (`LinkMarkers`) is asked first, and a marker overlapping an earlier one is ignored. `RecordCodeMarkers` in the tests reads codes in parentheses, `(FACT-001, DEC-002)`.
+- **Label** - what the sources rail and the popover show, in the reader's language (`CitationDto.kindLabel`): the label of the model type, "Object" for a kind that names no type; a `web` source shows its host instead.
+- **Passage** - a page has a sentence to quote, and so has an object a tool read a text of (`ReadSource.text`, for example a hit of the index search). An object without text is a structured record: its popover shows the fields the tool read, not a window of text.
+
+An application whose agents cite another way registers a `CitationMarkerSyntax` in `<citation-marker-syntaxes>` of `AgentApplicationService` (`<syntax class="com.example.RecordCodeMarkers"/>`). A syntax only finds markers - positions, the text to keep, the references named; whether a reference holds is the reading list's answer, so the application's tools register what they read with `context.readSource(new ReadSource(kind, code, title, ...))` under the reference the markers name. The link syntax (`LinkMarkers`) is asked first, and a marker overlapping an earlier one is ignored. `RecordCodeMarkers` in the tests reads codes in parentheses, `(FACT-001, DEC-002)`.
 
 ### The page archive
 

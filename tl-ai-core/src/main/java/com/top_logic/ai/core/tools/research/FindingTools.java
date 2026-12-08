@@ -19,7 +19,7 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
-import com.top_logic.ai.core.citation.CitationKinds;
+import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.Finding;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
@@ -311,7 +311,7 @@ public class FindingTools {
 				+ text.length() + " characters.";
 		}
 		int end = WebFetchTool.windowEnd(text, start, WebFetchTool.windowChars());
-		UntrustedEnvelope envelope = CitationKinds.WEB.equals(read.kind())
+		UntrustedEnvelope envelope = SourceKinds.WEB.equals(read.kind())
 			? UntrustedEnvelope.PAGE_CONTENT
 			: UntrustedEnvelope.MODEL_DATA;
 		StringBuilder out = new StringBuilder(envelope.wrap(read.reference(),

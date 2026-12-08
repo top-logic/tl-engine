@@ -74,7 +74,7 @@ public class TestSubagentSources extends TestCase {
 	 */
 	public void testAPageASubagentReadIsASourceOfTheLead() {
 		SubagentJob job = _registry.register("researcher", "Find the market report.", new CancellationToken());
-		job.readingList().add(new ReadSource(CitationKinds.WEB, REPORT, "Marktbericht 2026", REPORT,
+		job.readingList().add(new ReadSource(SourceKinds.WEB, REPORT, "Marktbericht 2026", REPORT,
 			"Der Markt wächst um vier Prozent.", "", null));
 		job.markTerminal(SubagentJobStatus.DONE,
 			new SubagentResult("The market grows by four percent (" + REPORT + ").", TokenUsage.EMPTY, 1L, 1,

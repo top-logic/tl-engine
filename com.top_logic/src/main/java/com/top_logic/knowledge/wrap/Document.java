@@ -52,7 +52,7 @@ import com.top_logic.util.error.TopLogicException;
  * of type Document.
  * 
  * <p>
- * The content of a document is stored in its binary attribute {@link #CONTENT}. Each
+ * The content of a document is stored in its binary attribute {@link #CONTENT_ATTR}. Each
  * {@link #update(BinaryData) update} stores the new content, increments the
  * {@link #getVersionNumber() version number} and creates a {@link DocumentVersion}. Since documents
  * are versioned, a historic revision of a document reads the content it had in that revision.
@@ -66,12 +66,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 * KOAttribute which stores the version number of the content.
 	 */
 	public static final String VERSION_NUMBER = "versionNumber";
-
-	/**
-	 * KOAttribute which stores the content of the document together with its name, content type
-	 * and size.
-	 */
-	public static final String CONTENT = "content";
 
 	/**
 	 * Size of the document
@@ -93,9 +87,15 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public static final String DOCUMENT_TYPE = "tl.folder:Document";
 
 	/**
-	 * Name of the derived attribute of {@link #DOCUMENT_TYPE} holding the content of the current
-	 * version of the document.
+	 * Name of the attribute holding the content of the document.
 	 *
+	 * <p>
+	 * The table {@link #OBJECT_NAME} stores the content in a binary attribute of this name. The
+	 * property of this name of {@link #DOCUMENT_TYPE} is derived from it and therefore read-only: the
+	 * content is only changed by {@link #update(BinaryData)}, which also creates the new version.
+	 * </p>
+	 *
+	 * @see #getStoredContent()
 	 * @see #getData()
 	 */
 	public static final String CONTENT_ATTR = "content";
@@ -148,11 +148,11 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	}
 
 	/**
-	 * The content stored in the attribute {@link #CONTENT}, <code>null</code> if the document has
+	 * The content stored in the attribute {@link #CONTENT_ATTR}, <code>null</code> if the document has
 	 * no stored content.
 	 */
 	public BinaryData getStoredContent() {
-		return (BinaryData) tGetData(CONTENT);
+		return (BinaryData) tGetData(CONTENT_ATTR);
 	}
 
 	/**
@@ -160,7 +160,9 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 * content type of this document.
 	 *
 	 * <p>
-	 * Value of the derived attribute {@link #CONTENT_ATTR}.
+	 * Value of the property {@link #CONTENT_ATTR} of {@link #DOCUMENT_TYPE}. In contrast to the
+	 * {@link #getStoredContent() stored content}, it follows a later change of the name of this
+	 * document.
 	 * </p>
 	 *
 	 * @return This document, or <code>null</code>, if it has no content.
@@ -175,7 +177,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 * Updates the content of this document.
 	 * 
 	 * <p>
-	 * The given content is stored in the attribute {@link #CONTENT} with the name and content type
+	 * The given content is stored in the attribute {@link #CONTENT_ATTR} with the name and content type
 	 * of this document. The {@link #getVersionNumber() version number} is incremented and a new
 	 * {@link DocumentVersion} is created. Must be called within a transaction.
 	 * </p>
@@ -195,7 +197,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 			throw new IllegalStateException("Unable to update historic element");
 		}
 
-		tSetData(CONTENT, new DocumentContent(data, getName(), getContentType()));
+		tSetData(CONTENT_ATTR, new DocumentContent(data, getName(), getContentType()));
 		updateKOValues(getStoredContent().getSize());
 		tSetData(VERSION_NUMBER, Integer.valueOf(getVersionNumber() + 1));
 

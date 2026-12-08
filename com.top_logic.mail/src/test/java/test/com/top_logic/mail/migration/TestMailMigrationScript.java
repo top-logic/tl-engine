@@ -69,7 +69,7 @@ public class TestMailMigrationScript extends BasicTestCase {
 		MigrateDocumentContentProcessor.Config<?> content =
 			(MigrateDocumentContentProcessor.Config<?>) processors.get(2);
 		assertEquals(Document.OBJECT_NAME, content.getTable());
-		assertEquals(Document.CONTENT, content.getAttribute());
+		assertEquals(Document.CONTENT_ATTR, content.getAttribute());
 		assertEquals(MailFolder.MAIL_DSA_PREFIX,
 			content.getProtocol() + MigrateDocumentContentProcessor.PROTOCOL_SEPARATOR);
 		assertTrue(content.getReader() instanceof MailContentReader.Config);

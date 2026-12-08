@@ -343,7 +343,7 @@ public class MailFactory {
 	 * Creates a {@link Document} holding the content of the given attachment.
 	 * 
 	 * <p>
-	 * The content is stored in the {@link Document#CONTENT content} of the document. Must be called
+	 * The content is stored in the {@link Document#CONTENT_ATTR content} of the document. Must be called
 	 * within a transaction.
 	 * </p>
 	 * 

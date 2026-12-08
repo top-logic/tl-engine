@@ -145,7 +145,7 @@ public class MigrateDocumentContentProcessor
 		 * The name of the binary attribute to store the content in.
 		 */
 		@Name(ATTRIBUTE)
-		@StringDefault(Document.CONTENT)
+		@StringDefault(Document.CONTENT_ATTR)
 		String getAttribute();
 
 		/**

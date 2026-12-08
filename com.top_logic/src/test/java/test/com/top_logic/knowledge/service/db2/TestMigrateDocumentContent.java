@@ -67,7 +67,7 @@ import com.top_logic.knowledge.wrap.Document;
  * <p>
  * The repository is created on disk in the layout {@link FileRepositoryContentReader} reads. The
  * rows of the document table {@link #TABLE} reference versions of the repository, as documents did
- * before their content was stored in the binary attribute {@link Document#CONTENT}.
+ * before their content was stored in the binary attribute {@link Document#CONTENT_ATTR}.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -118,7 +118,7 @@ public class TestMigrateDocumentContent extends AbstractBinaryMigrationTest {
 						+ attribute(Document.VERSION_NUMBER, "Integer")
 						+ (withContent
 							? "<" + HybridBinaryAttribute.Config.TAG_NAME + " " + DOXMLConstants.ATT_NAME_ATTRIBUTE
-								+ "='" + Document.CONTENT + "' " + HybridBinaryAttribute.Config.THRESHOLD + "='1KB'/>"
+								+ "='" + Document.CONTENT_ATTR + "' " + HybridBinaryAttribute.Config.THRESHOLD + "='1KB'/>"
 							: "");
 				MetaObjectConfig config = TypedConfiguration.parse(DOXMLConstants.META_OBJECT_ELEMENT,
 					MetaObjectConfig.class,
@@ -188,28 +188,28 @@ public class TestMigrateDocumentContent extends AbstractBinaryMigrationTest {
 
 		refetchNode2();
 		KnowledgeItem current = node2Item(document);
-		BinaryData currentContent = (BinaryData) current.getAttributeValue(Document.CONTENT);
+		BinaryData currentContent = (BinaryData) current.getAttributeValue(Document.CONTENT_ATTR);
 		assertTrue("Content above the threshold is stored in the blob store.",
 			currentContent instanceof BlobBinaryData);
 		assertContent(v2, "text/csv", "report.txt", currentContent);
 
 		KnowledgeItem historic = HistoryUtils.getKnowledgeItem(
 			HistoryUtils.getHistoryManager(kbNode2()).getRevision(r1.getCommitNumber()), current);
-		BinaryData historicContent = (BinaryData) historic.getAttributeValue(Document.CONTENT);
+		BinaryData historicContent = (BinaryData) historic.getAttributeValue(Document.CONTENT_ATTR);
 		assertFalse("Content below the threshold is stored inline.", historicContent instanceof BlobBinaryData);
 		assertContent(v1, "text/plain", "report.txt", historicContent);
 
 		assertContent(deleted, "text/csv", "deleted.txt",
-			(BinaryData) node2Item(deletedDocument).getAttributeValue(Document.CONTENT));
-		assertNull(node2Item(missing).getAttributeValue(Document.CONTENT));
-		assertNull(node2Item(mail).getAttributeValue(Document.CONTENT));
-		assertNull(node2Item(empty).getAttributeValue(Document.CONTENT));
+			(BinaryData) node2Item(deletedDocument).getAttributeValue(Document.CONTENT_ATTR));
+		assertNull(node2Item(missing).getAttributeValue(Document.CONTENT_ATTR));
+		assertNull(node2Item(mail).getAttributeValue(Document.CONTENT_ATTR));
+		assertNull(node2Item(empty).getAttributeValue(Document.CONTENT_ATTR));
 
 		// A second run leaves migrated rows unchanged.
 		migrate(processor(), TypedConfiguration.newConfigItem(SchemaConfiguration.class));
 		refetchNode2();
 		assertEquals(((BlobBinaryData) currentContent).getKey(),
-			((BlobBinaryData) node2Item(document).getAttributeValue(Document.CONTENT)).getKey());
+			((BlobBinaryData) node2Item(document).getAttributeValue(Document.CONTENT_ATTR)).getKey());
 	}
 
 	/**
@@ -244,9 +244,9 @@ public class TestMigrateDocumentContent extends AbstractBinaryMigrationTest {
 
 			refetchNode2();
 			assertContent(attachment, "application/octet-stream", "attachment.bin",
-				(BinaryData) node2Item(document).getAttributeValue(Document.CONTENT));
-			assertNull(node2Item(missing).getAttributeValue(Document.CONTENT));
-			assertNull(node2Item(repositoryDocument).getAttributeValue(Document.CONTENT));
+				(BinaryData) node2Item(document).getAttributeValue(Document.CONTENT_ATTR));
+			assertNull(node2Item(missing).getAttributeValue(Document.CONTENT_ATTR));
+			assertNull(node2Item(repositoryDocument).getAttributeValue(Document.CONTENT_ATTR));
 		} finally {
 			UnversionedReader.CONTENT.clear();
 		}
@@ -313,14 +313,14 @@ public class TestMigrateDocumentContent extends AbstractBinaryMigrationTest {
 		AddPrimitiveMOAttributeProcessor.Config<?> add = (AddPrimitiveMOAttributeProcessor.Config<?>) processors.get(0);
 		assertEquals(Document.OBJECT_NAME, add.getTable());
 		assertTrue(add.getAttribute() instanceof HybridBinaryAttribute.Config);
-		assertEquals(Document.CONTENT, add.getAttribute().getAttributeName());
+		assertEquals(Document.CONTENT_ATTR, add.getAttribute().getAttributeName());
 		assertTrue(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
 			.getInstance(add.getAttribute()) instanceof HybridBinaryAttribute);
 
 		MigrateDocumentContentProcessor.Config<?> content =
 			(MigrateDocumentContentProcessor.Config<?>) processors.get(1);
 		assertEquals(Document.OBJECT_NAME, content.getTable());
-		assertEquals(Document.CONTENT, content.getAttribute());
+		assertEquals(Document.CONTENT_ATTR, content.getAttribute());
 		assertNull("The reader is taken from the application configuration.", content.getReader());
 	}
 
@@ -387,7 +387,7 @@ public class TestMigrateDocumentContent extends AbstractBinaryMigrationTest {
 	 */
 	private void addContentColumns() throws Exception {
 		MOClass target = (MOClass) kbNode2().getMORepository().getMetaObject(TABLE);
-		AbstractBinaryAttribute content = (AbstractBinaryAttribute) target.getAttribute(Document.CONTENT);
+		AbstractBinaryAttribute content = (AbstractBinaryAttribute) target.getAttribute(Document.CONTENT_ATTR);
 		String tableName = target.getDBMapping().getDBName();
 
 		PooledConnection connection = kb().getConnectionPool().borrowWriteConnection();

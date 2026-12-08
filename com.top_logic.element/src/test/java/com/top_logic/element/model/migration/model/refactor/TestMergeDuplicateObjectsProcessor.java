@@ -36,6 +36,7 @@ import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
@@ -90,11 +91,20 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 
 	private static final String REFERRERS = "Ticket28519_B";
 
+	/** A table with the number column {@link #NUMBER}. */
+	private static final String NUMBERED_OBJECTS = "PreloadTest";
+
+	private static final String NUMBER = "listOrder";
+
 	private static final String FOREIGN_KEY = "referrer";
 
 	private static final String LINKS = WRAPPER_ATTRIBUTE_ASSOCIATION;
 
 	private static final String BAG_LINKS = WRAPPER_ATTRIBUTE_BAG_ASSOCIATION;
+
+	private static final String HISTORIC_LINKS = HISTORIC_WRAPPER_ATTRIBUTE_ASSOCIATION;
+
+	private static final String MIXED_LINKS = MIXED_WRAPPER_ATTRIBUTE_ASSOCIATION;
 
 	private static final String TEXTS = I18NAttributeStorage.I18N_STORAGE_KO_TYPE;
 
@@ -111,6 +121,12 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	private static final String UNIQUE_NAME_INDEX = "uniqueName";
 
 	private static final String ID = BasicTypes.IDENTIFIER_DB_NAME;
+
+	private static final String BRANCH = BasicTypes.BRANCH_DB_NAME;
+
+	private static final long TRUNK = 1;
+
+	private static final long OTHER_BRANCH = 2;
 
 	private static final String REV_MIN = BasicTypes.REV_MIN_DB_NAME;
 
@@ -222,6 +238,200 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 
 		assertEquals(List.of("#1"), read(REFERENCED_OBJECTS, ID));
 		assertEquals(List.of("#10 #1", "#11 #1"), read(REFERRERS, ID, column(REFERRERS, FOREIGN_KEY)));
+	}
+
+	/**
+	 * (b): Links of a reference to a specific revision of its value are redirected in each of their
+	 * rows. Links to different revisions of the value are different values; an owner of the same
+	 * revision of the remaining object and of a duplicate references it once.
+	 */
+	public void testRedirectHistoricLinks() throws Exception {
+		long item = type(ITEM);
+		long historic = attribute(OWNER_TYPE + "#historic");
+		long mixed = attribute(OWNER_TYPE + "#mixed");
+
+		object(OBJECTS, id(1), item, 1, MAX);
+		object(OBJECTS, id(2), item, 2, MAX);
+		flex(id(1), NAME, "a", 1, MAX);
+		flex(id(2), NAME, "a", 2, MAX);
+
+		// An owner of the duplicate only, whose link has two rows.
+		link(HISTORIC_LINKS, id(20), 3, 6, id(10), historic, id(2), 5);
+		link(HISTORIC_LINKS, id(20), 7, MAX, id(10), historic, id(2), 5);
+		// An owner of the same revision of both: The link to the duplicate is the older one.
+		link(HISTORIC_LINKS, id(21), 5, MAX, id(11), historic, id(1), 5);
+		link(HISTORIC_LINKS, id(22), 3, 6, id(11), historic, id(2), 5);
+		link(HISTORIC_LINKS, id(22), 7, MAX, id(11), historic, id(2), 5);
+		// An owner of different revisions of both.
+		link(HISTORIC_LINKS, id(23), 4, MAX, id(12), historic, id(1), 5);
+		link(HISTORIC_LINKS, id(24), 4, MAX, id(12), historic, id(2), 7);
+
+		// The current state and a specific revision of the duplicate.
+		link(MIXED_LINKS, id(30), 3, MAX, id(10), mixed, id(2), MAX);
+		link(MIXED_LINKS, id(31), 3, MAX, id(10), mixed, id(2), 5);
+		// An owner of the current state of both and of a specific revision of the duplicate.
+		link(MIXED_LINKS, id(32), 3, MAX, id(11), mixed, id(1), MAX);
+		link(MIXED_LINKS, id(33), 4, MAX, id(11), mixed, id(2), MAX);
+		link(MIXED_LINKS, id(34), 4, MAX, id(11), mixed, id(2), 5);
+
+		migrate(merge(OBJECTS, ITEM, NAME, false), null);
+
+		assertEquals(List.of("#1"), read(OBJECTS, ID));
+		assertEquals(List.of(
+			"#20 3 6 #10 #1 5",
+			"#20 7 MAX #10 #1 5",
+			"#21 7 MAX #11 #1 5",
+			"#22 3 6 #11 #1 5",
+			"#23 4 MAX #12 #1 5",
+			"#24 4 MAX #12 #1 7"), read(HISTORIC_LINKS, ID, REV_MIN, REV_MAX, source(HISTORIC_LINKS),
+				dest(HISTORIC_LINKS), destRevision(HISTORIC_LINKS)));
+		assertEquals(List.of(
+			"#30 3 MAX #10 #1 MAX",
+			"#31 3 MAX #10 #1 5",
+			"#32 3 MAX #11 #1 MAX",
+			"#34 4 MAX #11 #1 5"), read(MIXED_LINKS, ID, REV_MIN, REV_MAX, source(MIXED_LINKS), dest(MIXED_LINKS),
+				destRevision(MIXED_LINKS)));
+	}
+
+	/**
+	 * Keys in the generic attribute table that are no strings: Objects with the same number,
+	 * boolean, date or empty string are merged. Values of different types are different keys, even
+	 * if they are stored as the same number.
+	 */
+	public void testTypedKeys() throws Exception {
+		long item = type(ITEM);
+		long date = 1_700_000_000_000L;
+
+		for (int n = 1; n <= 15; n++) {
+			object(OBJECTS, id(n), item, n, MAX);
+		}
+		key(id(1), AbstractFlexDataManager.LONG_TYPE, 1L, null, null);
+		key(id(2), AbstractFlexDataManager.LONG_TYPE, 1L, null, null);
+		key(id(3), AbstractFlexDataManager.STRING_TYPE, null, null, "1");
+		key(id(4), AbstractFlexDataManager.DOUBLE_TYPE, null, 1.0d, null);
+		key(id(5), AbstractFlexDataManager.DOUBLE_TYPE, null, 1.0d, null);
+		key(id(6), AbstractFlexDataManager.INTEGER_TYPE, 1L, null, null);
+		key(id(7), AbstractFlexDataManager.BOOLEAN_TRUE, null, null, null);
+		key(id(8), AbstractFlexDataManager.BOOLEAN_TRUE, null, null, null);
+		key(id(9), AbstractFlexDataManager.BOOLEAN_FALSE, null, null, null);
+		key(id(10), AbstractFlexDataManager.DATE_TYPE, date, null, null);
+		key(id(11), AbstractFlexDataManager.DATE_TYPE, date, null, null);
+		key(id(12), AbstractFlexDataManager.DATE_TYPE, date + 1, null, null);
+		key(id(13), AbstractFlexDataManager.LONG_TYPE, date, null, null);
+		key(id(14), AbstractFlexDataManager.EMPTY_STRING_TYPE, null, null, null);
+		key(id(15), AbstractFlexDataManager.EMPTY_STRING_TYPE, null, null, null);
+
+		BufferingProtocol log = migrate(merge(OBJECTS, ITEM, NAME, false), null);
+
+		assertEquals(List.of("#1", "#10", "#12", "#13", "#14", "#3", "#4", "#6", "#7", "#9"), read(OBJECTS, ID));
+		assertInfo(log, "Merging object " + id(2) + " of type '" + ITEM + "' with name '1' into object " + id(1) + ".");
+		assertInfo(log, "Merging object " + id(8) + " of type '" + ITEM + "' with name 'true' into object " + id(7)
+			+ ".");
+		assertInfo(log, "Merging object " + id(15) + " of type '" + ITEM + "' with name '' into object " + id(14)
+			+ ".");
+		assertInfo(log, "Merged 5 duplicate objects");
+	}
+
+	/**
+	 * A key attribute stored as large text is reported once as error and no object of the type is
+	 * touched.
+	 */
+	public void testLargeTextKey() throws Exception {
+		long item = type(ITEM);
+
+		for (int n = 1; n <= 3; n++) {
+			object(OBJECTS, id(n), item, n, MAX);
+			Map<String, Object> values = new LinkedHashMap<>();
+			values.put(AbstractFlexDataManager.BRANCH_DBNAME, TRUNK);
+			values.put(AbstractFlexDataManager.TYPE_DBNAME, OBJECTS);
+			values.put(AbstractFlexDataManager.IDENTIFIER_DBNAME, id(n));
+			values.put(BasicTypes.REV_MIN_DB_NAME, (long) n);
+			values.put(BasicTypes.REV_MAX_DB_NAME, MAX);
+			values.put(AbstractFlexDataManager.ATTRIBUTE_DBNAME, NAME);
+			values.put(AbstractFlexDataManager.DATA_TYPE_DBNAME, AbstractFlexDataManager.CLOB_TYPE);
+			values.put(AbstractFlexDataManager.CLOB_DATA_DBNAME, "a");
+			insertRow(FLEX, values);
+		}
+		// Objects with a comparable second key attribute.
+		flex(id(1), VERSION, "1", 1, MAX);
+		flex(id(2), VERSION, "1", 2, MAX);
+		List<String> before = snapshot();
+
+		BufferingProtocol log = run(merge(OBJECTS, ITEM, VERSION + ", " + NAME, false), null);
+
+		assertEquals(before, snapshot());
+		assertEquals(log.getErrors().toString(), 1, log.getErrors().size());
+		assertContains("Key attribute '" + NAME + "' of type '" + ITEM + "' in table '" + OBJECTS
+			+ "' is stored as large text or binary value, which is no key. No objects of the type merged.",
+			log.getErrors().get(0));
+		assertFalse(log.getInfos().toString(), log.getInfos().stream().anyMatch(info -> info.contains("Merg")));
+	}
+
+	/**
+	 * A key in a table column that is no string: Objects with the same number are merged, an
+	 * object without number is not.
+	 */
+	public void testNumberColumnKey() throws Exception {
+		long item = type(ITEM);
+		String number = column(NUMBERED_OBJECTS, NUMBER);
+
+		Integer[] numbers = { 7, 7, 8, null, null };
+		for (int n = 1; n <= numbers.length; n++) {
+			Map<String, Object> columns = new LinkedHashMap<>();
+			// The mandatory references of the table point to no object.
+			for (MOAttribute attribute : table(NUMBERED_OBJECTS).getAttributes()) {
+				if (attribute instanceof MOReference reference && !PersistentObject.TYPE_REF.equals(reference.getName())) {
+					putReference(columns, reference, NUMBERED_OBJECTS, 0, 0);
+				}
+			}
+			columns.put(number, numbers[n - 1]);
+			object(NUMBERED_OBJECTS, id(n), item, n, n, MAX, columns);
+		}
+
+		BufferingProtocol log = migrate(merge(NUMBERED_OBJECTS, ITEM, NUMBER, false), null);
+
+		assertEquals(List.of("#1 7", "#3 8", "#4 null", "#5 null"), read(NUMBERED_OBJECTS, ID, number));
+		assertInfo(log, "Merging object " + id(2) + " of type '" + ITEM + "' with " + NUMBER + " '7' into object "
+			+ id(1) + ".");
+	}
+
+	/**
+	 * Objects of different branches are not merged, objects of one branch are. The values of an
+	 * object with the identifier of a duplicate in another branch stay.
+	 */
+	public void testBranches() throws Exception {
+		long item = type(ITEM);
+
+		// The same object in two branches.
+		object(OBJECTS, TRUNK, id(1), item, 1, 1, MAX, Map.of());
+		object(OBJECTS, OTHER_BRANCH, id(1), item, 1, 4, MAX, Map.of());
+		flex(OBJECTS, TRUNK, id(1), NAME, "a", 1, MAX);
+		flex(OBJECTS, OTHER_BRANCH, id(1), NAME, "a", 4, MAX);
+		// An object with the same key that only lives in the other branch.
+		object(OBJECTS, OTHER_BRANCH, id(2), item, 5, 5, MAX, Map.of());
+		flex(OBJECTS, OTHER_BRANCH, id(2), NAME, "a", 5, MAX);
+		flex(OBJECTS, OTHER_BRANCH, id(2), NOTE, "note of 2", 5, MAX);
+		// An object with another key in the other branch, that has the key in the trunk.
+		object(OBJECTS, TRUNK, id(3), item, 2, 2, MAX, Map.of());
+		object(OBJECTS, OTHER_BRANCH, id(3), item, 2, 4, MAX, Map.of());
+		flex(OBJECTS, TRUNK, id(3), NAME, "b", 2, MAX);
+		flex(OBJECTS, OTHER_BRANCH, id(3), NAME, "c", 4, MAX);
+		object(OBJECTS, TRUNK, id(4), item, 3, 3, MAX, Map.of());
+		flex(OBJECTS, TRUNK, id(4), NAME, "c", 3, MAX);
+
+		BufferingProtocol log = migrate(merge(OBJECTS, ITEM, NAME, false), (context, protocol, connection) -> {
+			assertTrue("Test needs a database with branches.", context.hasBranchSupport());
+		});
+
+		assertEquals(List.of("1 #1", "1 #3", "1 #4", "2 #1", "2 #3"), read(OBJECTS, BRANCH, ID));
+		assertEquals(List.of(
+			"1 #1 name a",
+			"1 #3 name b",
+			"1 #4 name c",
+			"2 #1 name a",
+			"2 #1 note note of 2",
+			"2 #3 name c"), read(FLEX, AbstractFlexDataManager.BRANCH_DBNAME, ID, FLEX_ATTRIBUTE, FLEX_VALUE));
+		assertInfo(log, "Merged 1 duplicate objects");
 	}
 
 	/**
@@ -555,12 +765,23 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	 */
 	private void object(String table, long id, long type, long revCreate, long revMin, long revMax,
 			Map<String, Object> columns) throws SQLException {
+		object(table, TRUNK, id, type, revCreate, revMin, revMax, columns);
+	}
+
+	/**
+	 * Writes a row of an object of the given model type in the given branch.
+	 *
+	 * @param columns
+	 *        Values of further columns by their database name.
+	 */
+	private void object(String table, long branch, long id, long type, long revCreate, long revMin, long revMax,
+			Map<String, Object> columns) throws SQLException {
 		Map<String, Object> values = new LinkedHashMap<>(columns);
 		values.put(BasicTypes.IDENTIFIER_DB_NAME, id);
 		values.put(BasicTypes.REV_MIN_DB_NAME, revMin);
 		values.put(BasicTypes.REV_MAX_DB_NAME, revMax);
 		values.put(BasicTypes.REV_CREATE_DB_NAME, revCreate);
-		values.put(BasicTypes.BRANCH_DB_NAME, 1L);
+		values.put(BasicTypes.BRANCH_DB_NAME, branch);
 		putReference(values, reference(table, PersistentObject.TYPE_REF), META_ELEMENT_OBJECT_TYPE, type, 0);
 		insertRow(table, values);
 	}
@@ -570,20 +791,46 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	}
 
 	/**
-	 * Writes the value of a primitive attribute of an object of the given table to the generic
-	 * attribute table.
+	 * Writes the text of a primitive attribute of an object of the given table in the trunk to the
+	 * generic attribute table.
 	 */
 	private void flex(String table, long object, String attribute, String value, long revMin, long revMax)
 			throws SQLException {
+		flex(table, TRUNK, object, attribute, value, revMin, revMax);
+	}
+
+	private void flex(String table, long branch, long object, String attribute, String value, long revMin,
+			long revMax) throws SQLException {
+		flex(table, branch, object, attribute, AbstractFlexDataManager.STRING_TYPE, null, null, value, revMin, revMax);
+	}
+
+	/**
+	 * Writes the current value of the attribute {@link #NAME} of an object in {@link #OBJECTS}.
+	 */
+	private void key(long object, byte dataType, Long longData, Double doubleData, String varcharData)
+			throws SQLException {
+		flex(OBJECTS, TRUNK, object, NAME, dataType, longData, doubleData, varcharData, 1, MAX);
+	}
+
+	/**
+	 * Writes a row of the generic attribute table.
+	 *
+	 * @param dataType
+	 *        The type of the value, see {@link AbstractFlexDataManager#DATA_TYPE}.
+	 */
+	private void flex(String table, long branch, long object, String attribute, byte dataType, Long longData,
+			Double doubleData, String varcharData, long revMin, long revMax) throws SQLException {
 		Map<String, Object> values = new LinkedHashMap<>();
-		values.put(AbstractFlexDataManager.BRANCH_DBNAME, 1L);
+		values.put(AbstractFlexDataManager.BRANCH_DBNAME, branch);
 		values.put(AbstractFlexDataManager.TYPE_DBNAME, table);
 		values.put(AbstractFlexDataManager.IDENTIFIER_DBNAME, object);
 		values.put(BasicTypes.REV_MIN_DB_NAME, revMin);
 		values.put(BasicTypes.REV_MAX_DB_NAME, revMax);
 		values.put(AbstractFlexDataManager.ATTRIBUTE_DBNAME, attribute);
-		values.put(AbstractFlexDataManager.DATA_TYPE_DBNAME, AbstractFlexDataManager.STRING_TYPE);
-		values.put(AbstractFlexDataManager.VARCHAR_DATA_DBNAME, value);
+		values.put(AbstractFlexDataManager.DATA_TYPE_DBNAME, dataType);
+		values.put(AbstractFlexDataManager.LONG_DATA_DBNAME, longData);
+		values.put(AbstractFlexDataManager.DOUBLE_DATA_DBNAME, doubleData);
+		values.put(AbstractFlexDataManager.VARCHAR_DATA_DBNAME, varcharData);
 		insertRow(FLEX, values);
 	}
 
@@ -611,7 +858,15 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	 */
 	private void link(String table, long id, long revMin, long revMax, long source, long attribute, long dest)
 			throws SQLException {
-		insertLink(table, id, revMin, revMax, OBJECTS, source, attribute, OBJECTS, dest, 0);
+		link(table, id, revMin, revMax, source, attribute, dest, 0);
+	}
+
+	/**
+	 * Writes a link between objects in {@link #OBJECTS} to the given revision of the value.
+	 */
+	private void link(String table, long id, long revMin, long revMax, long source, long attribute, long dest,
+			long valueRevision) throws SQLException {
+		insertLink(table, id, revMin, revMax, OBJECTS, source, attribute, OBJECTS, dest, valueRevision);
 	}
 
 	private static MOReference reference(String table, String attribute) {
@@ -635,6 +890,14 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 
 	private static String dest(String table) {
 		return column(table, DBKnowledgeAssociation.REFERENCE_DEST_NAME);
+	}
+
+	/**
+	 * The column holding the revision in which the value of a link is referenced.
+	 */
+	private static String destRevision(String table) {
+		return reference(table, DBKnowledgeAssociation.REFERENCE_DEST_NAME).getColumn(ReferencePart.revision)
+			.getDBName();
 	}
 
 	/**
@@ -696,7 +959,7 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	 */
 	private List<String> snapshot() throws SQLException {
 		List<String> result = new ArrayList<>();
-		for (String table : List.of(OBJECTS, FLEX, LINKS, BAG_LINKS, TEXTS)) {
+		for (String table : List.of(OBJECTS, FLEX, LINKS, BAG_LINKS, HISTORIC_LINKS, MIXED_LINKS, TEXTS)) {
 			for (String row : read(table)) {
 				result.add(table + ": " + row);
 			}

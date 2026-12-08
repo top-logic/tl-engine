@@ -32,6 +32,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.sql.DBHelper;
+import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
@@ -147,8 +148,15 @@ public class MergeDuplicateObjectsProcessor
 		 * <p>
 		 * The value of each attribute is read from the column of that name of the
 		 * {@link #getTable() table}, or from the generic attribute table, if the table has no such
-		 * column. Two objects have the same key, if they have the same value in each of the
-		 * attributes. An object without value in one of the attributes is not merged.
+		 * column. The values are compared as they are stored in the column or in a typed data
+		 * column of the generic attribute table: Two objects have the same key, if they have the
+		 * same value of the same type in each of the attributes. An object without value in one of
+		 * the attributes is not merged.
+		 * </p>
+		 *
+		 * <p>
+		 * An attribute stored as large text or as binary value is no key: It is reported as error
+		 * with its table and type, and no objects of that type are merged.
 		 * </p>
 		 */
 		@Name(KEY_ATTRIBUTES)
@@ -438,8 +446,12 @@ public class MergeDuplicateObjectsProcessor
 		 *        The identifiers of the types whose objects share their keys.
 		 */
 		void mergeObjects(String typeName, Set<TLID> types) throws SQLException {
+			Map<List<Object>, List<StoredObject>> groups = groups(typeName, types);
+			if (groups == null) {
+				return;
+			}
 			int merged = 0;
-			for (Map.Entry<List<Object>, List<StoredObject>> group : groups(types).entrySet()) {
+			for (Map.Entry<List<Object>, List<StoredObject>> group : groups.entrySet()) {
 				List<StoredObject> objects = byAge(group.getValue());
 				if (objects.size() < 2) {
 					continue;
@@ -482,6 +494,13 @@ public class MergeDuplicateObjectsProcessor
 						return generic.get(n);
 					}
 				}
+				Object dataType = generic.get(0);
+				if (Byte.valueOf(AbstractFlexDataManager.BOOLEAN_TRUE).equals(dataType)) {
+					return Boolean.TRUE;
+				}
+				if (Byte.valueOf(AbstractFlexDataManager.BOOLEAN_FALSE).equals(dataType)) {
+					return Boolean.FALSE;
+				}
 				return "";
 			}
 			return value;
@@ -491,8 +510,13 @@ public class MergeDuplicateObjectsProcessor
 		 * The living objects of the given types by their key: the branch followed by the value of
 		 * each key attribute. Objects lacking the value of a key attribute are not part of the
 		 * result.
+		 *
+		 * @param typeName
+		 *        The name of the configured type, for the log.
+		 * @return <code>null</code>, if a key attribute cannot be compared. The attribute is reported
+		 *         as error.
 		 */
-		private Map<List<Object>, List<StoredObject>> groups(Set<TLID> types) throws SQLException {
+		private Map<List<Object>, List<StoredObject>> groups(String typeName, Set<TLID> types) throws SQLException {
 			String table = _sql.tableRef(_table.getDBMapping().getDBName());
 			Statement living = new Statement().add(_sql.columnRef(_typeColumn) + " IN (");
 			boolean first = true;
@@ -522,6 +546,12 @@ public class MergeDuplicateObjectsProcessor
 
 			for (String keyAttribute : _keyAttributes) {
 				Map<List<Long>, Object> values = keyValues(keyAttribute, table, living);
+				if (values == null) {
+					_log.error("Key attribute '" + keyAttribute + "' of type '" + typeName + "' in table '"
+						+ _table.getName() + "' is stored as large text or binary value, which is no key. "
+						+ "No objects of the type merged.");
+					return null;
+				}
 				keys.entrySet().removeIf(entry -> {
 					Object value = values.get(entry.getKey());
 					if (value == null) {
@@ -548,12 +578,17 @@ public class MergeDuplicateObjectsProcessor
 		 *
 		 * @param living
 		 *        The condition selecting the living objects in the table.
+		 * @return <code>null</code>, if the attribute is stored as large text or binary value. Such
+		 *         values are not compared.
 		 */
 		private Map<List<Long>, Object> keyValues(String keyAttribute, String table, Statement living)
 				throws SQLException {
 			Statement select = new Statement();
 			MOAttribute keyColumn = _table.getAttributeOrNull(keyAttribute);
 			boolean generic = keyColumn == null || keyColumn.getDbMapping().length != 1;
+			if (!generic && isLarge(keyColumn.getDbMapping()[0].getSQLType())) {
+				return null;
+			}
 			if (generic) {
 				select.add("SELECT " + branchSelect() + _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.DATA_TYPE_DBNAME) + ", "
@@ -584,15 +619,18 @@ public class MergeDuplicateObjectsProcessor
 					Object value;
 					if (generic) {
 						Object dataType = rows.getObject(column++);
+						if (isLarge(dataType)) {
+							return null;
+						}
 						List<Object> data = new ArrayList<>();
 						data.add(dataType instanceof Number number ? Byte.valueOf(number.byteValue()) : dataType);
-						boolean hasValue = isEmptyString(dataType);
+						boolean hasValue = isValue(dataType);
 						for (int n = 0; n < 3; n++) {
 							Object part = rows.getObject(column++);
 							hasValue |= part != null;
 							data.add(part);
 						}
-						// The type of a generic value alone is no value.
+						// A row with a type that needs data, but without data, is no value.
 						value = hasValue ? data : null;
 					} else {
 						value = rows.getObject(column);
@@ -605,9 +643,37 @@ public class MergeDuplicateObjectsProcessor
 			return result;
 		}
 
-		private static boolean isEmptyString(Object dataType) {
-			return dataType instanceof Number
-				&& ((Number) dataType).byteValue() == AbstractFlexDataManager.EMPTY_STRING_TYPE;
+		private static boolean isLarge(DBType columnType) {
+			return columnType == DBType.CLOB || columnType == DBType.BLOB;
+		}
+
+		/**
+		 * Whether the given type of a generic value marks a large text or a binary value.
+		 */
+		private static boolean isLarge(Object dataType) {
+			if (!(dataType instanceof Number)) {
+				return false;
+			}
+			byte type = ((Number) dataType).byteValue();
+			return type == AbstractFlexDataManager.CLOB_TYPE || type == AbstractFlexDataManager.BLOB_TYPE;
+		}
+
+		/**
+		 * Whether the given type of a generic value is the value itself: Such a value has no data
+		 * besides its type.
+		 */
+		private static boolean isValue(Object dataType) {
+			if (!(dataType instanceof Number)) {
+				return false;
+			}
+			switch (((Number) dataType).byteValue()) {
+				case AbstractFlexDataManager.BOOLEAN_TRUE:
+				case AbstractFlexDataManager.BOOLEAN_FALSE:
+				case AbstractFlexDataManager.EMPTY_STRING_TYPE:
+					return true;
+				default:
+					return false;
+			}
 		}
 
 		private String branchSelect() {

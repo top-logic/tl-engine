@@ -67,6 +67,18 @@
 							ordered="true"
 							type="Item"
 						/>
+						<reference name="historic"
+							history-type="historic"
+							kind="forwards"
+							multiple="true"
+							type="Item"
+						/>
+						<reference name="mixed"
+							history-type="mixed"
+							kind="forwards"
+							multiple="true"
+							type="Item"
+						/>
 					</attributes>
 					<generalizations>
 						<generalization type="tl.model:TLObject"/>

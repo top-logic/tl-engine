@@ -8,21 +8,25 @@ package com.top_logic.model.search.expr.config.operations.binary;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.net.URL;
 import java.net.URLConnection;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.xhtmlrenderer.css.sheet.StylesheetInfo;
+import org.xhtmlrenderer.pdf.ITextFontResolver;
 import org.xhtmlrenderer.pdf.ITextOutputDevice;
 import org.xhtmlrenderer.pdf.ITextRenderer;
 import org.xhtmlrenderer.pdf.ITextUserAgent;
 import org.xhtmlrenderer.simple.extend.XhtmlNamespaceHandler;
 
 import com.lowagie.text.DocumentException;
+import com.lowagie.text.pdf.BaseFont;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.StreamUtilities;
@@ -84,6 +88,13 @@ import com.top_logic.util.error.TopLogicException;
  * }}}, "invoice-2024-001")
  * </pre>
  *
+ * <p>
+ * The built-in fonts of a PDF know only the characters of the Windows code page 1252; any other
+ * character (a minus sign, an arrow) is left out. For such text, the style of the HTML names the
+ * font family {@value #UNICODE_FONT_FAMILY}, which is embedded into the PDF. A page that does not
+ * name it is rendered with the built-in fonts as before.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class PdfFile extends GenericMethod {
@@ -117,6 +128,27 @@ public class PdfFile extends GenericMethod {
 	 * Conversion factor from millimeters to inches.
 	 */
 	private static final float INCH_MILLIES_FACTOR = 25.4F;
+
+	/**
+	 * Font family of the embedded font that knows the characters beyond the built-in fonts.
+	 *
+	 * <p>
+	 * A page uses it when its style names it, e.g. {@code body {font-family: Inter}}.
+	 * </p>
+	 */
+	public static final String UNICODE_FONT_FAMILY = "Inter";
+
+	/**
+	 * The files of {@link #UNICODE_FONT_FAMILY}, shipped by the module {@code ext-com-inter-fonts}.
+	 *
+	 * <p>
+	 * There is no italic file; the renderer slants the regular one. The bold file is semi-bold
+	 * (weight 600); for {@code font-weight: bold} (700) the renderer draws it thicker, so a page
+	 * that wants the face as designed writes weight 600.
+	 * </p>
+	 */
+	private static final List<String> UNICODE_FONT_FILES =
+		List.of("/themes/core/fonts/Inter-Regular.ttf", "/themes/core/fonts/Inter-SemiBold.ttf");
 
 	private static final Pattern DIMENSION_PATTERN =
 		Pattern.compile("(" + "(?:" + "\\d+" + "(?:" + "\\.\\d+" + ")?)" + "|" + "(?:" + "\\.\\d+" + ")" + ")(.*)");
@@ -526,6 +558,7 @@ public class PdfFile extends GenericMethod {
 			} else {
 				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES);
 			}
+			addUnicodeFont(renderer.getFontResolver());
 
 			ChainingReplacedElementFactory replacedElementFactory = new ChainingReplacedElementFactory();
 			replacedElementFactory.addFactory(new SVGReplacedElementFactory(offline));
@@ -559,6 +592,16 @@ public class PdfFile extends GenericMethod {
 		} finally {
 			// Ensure output stream is closed
 			out.close();
+		}
+	}
+
+	private static void addUnicodeFont(ITextFontResolver fonts) throws DocumentException, IOException {
+		for (String file : UNICODE_FONT_FILES) {
+			URL font = FileManager.getInstance().getResourceUrl(file);
+			if (font == null) {
+				throw new IOException("Missing font file: " + file);
+			}
+			fonts.addFont(font.toExternalForm(), UNICODE_FONT_FAMILY, BaseFont.IDENTITY_H, BaseFont.EMBEDDED, null);
 		}
 	}
 

@@ -26,6 +26,8 @@
 
 <p><strong>Important:</strong> The HTML must be well-formed XHTML. All tags must be properly closed, and self-closing tags should use XHTML syntax (e.g. <code>&lt;br/&gt;</code> instead of <code>&lt;br&gt;</code>).</p>
 
+<p><strong>Characters:</strong> The built-in fonts of a PDF know only the characters of the Windows code page 1252; other characters such as a minus sign (&#x2212;) or an arrow (&#x2192;) are left out. For such text, the style of the HTML names the font family <code>Inter</code> (e.g. <code>&lt;style&gt;body {font-family: Inter}&lt;/style&gt;</code>), which is embedded into the PDF. Its bold face is semi-bold (<code>font-weight: 600</code>); there is no italic face, italic text is slanted.</p>
+
 <h2>Parameters</h2>
 
 <table class="tlDocTable">

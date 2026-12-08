@@ -49,8 +49,12 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<!-- Described by "role.description.AiChatOwner" in this module's application bundle. -->
-					<role name="AiChatOwner"/>
+					<role name="AiChatOwner">
+						<description>
+							<en>The owner of the agent's conversations with an account and of what the agent kept about that account: a chat session with its runs, questions and plan, and a memory. The role is derived per object from that object's owner and grants reading and editing the object; nobody holds it globally, and a session with no owner has no holder at all.</en>
+							<de>Der Eigentümer der Unterhaltungen der Agenten mit einem Benutzer und dessen, was sich der Agent über diesen Benutzer gemerkt hat: einer Chat-Sitzung mit ihren Läufen, Rückfragen und ihrem Plan sowie eines Gedächtniseintrags. Die Rolle wird je Objekt aus dessen Eigentümer abgeleitet und erlaubt das Lesen und Bearbeiten des Objekts; global hält sie niemand, und eine Sitzung ohne Eigentümer hat keinen Rolleninhaber.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

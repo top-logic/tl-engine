@@ -14,7 +14,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -34,7 +33,6 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.util.MetaObjectUtils;
@@ -104,10 +102,10 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	/** The KO attribute used to store the system role flag. */
     public static final String ROLE_SYSTEM      = "isSystem";    
     
-    /**
-     * KO Attr Description
-     */
-    public static final String ATTRIBUTE_DESCRIPTION      = "description";    
+	/**
+	 * Name of the attribute holding the {@link #getDescriptionKey() description} of the role.
+	 */
+	public static final String ATTRIBUTE_DESCRIPTION = "description";
     
 	/**
 	 * Name of the {@link KnowledgeItem} assigning a {@link BoundedRole} to {@link Group} in a
@@ -239,45 +237,42 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	/**
 	 * What the role is for and where it is held, in the language of the current user.
 	 *
-	 * <p>
-	 * A role an application declares is described by the text the application ships under the
-	 * resource key {@link #descriptionKey(String) of its name}, in every language of the
-	 * application. A text an administrator entered for the role
-	 * ({@link #ATTRIBUTE_DESCRIPTION}) takes precedence over it. The stored copy of the shipped
-	 * text, which a declared role gets when it is created, is no text of an administrator: it is
-	 * recognized by being the shipped text in one of the languages of the application.
-	 * </p>
-	 *
-	 * @return The description, empty for a role without one.
+	 * @return The text of the {@link #getDescriptionKey() description}, empty for a role without
+	 *         one.
 	 */
 	public String getDescription() {
-		String stored = StringServices.nonNull((String) getValue(ATTRIBUTE_DESCRIPTION));
-		ResKey key = descriptionKey(getName());
-		String shipped = Resources.getInstance().getString(key, null);
-		if (StringServices.isEmpty(shipped)) {
-			return stored;
+		ResKey description = getDescriptionKey();
+		if (description == null) {
+			return StringServices.EMPTY_STRING;
 		}
-		if (stored.isEmpty() || isShippedDescription(key, stored)) {
-			return shipped;
-		}
-		return stored;
-	}
-
-	private static boolean isShippedDescription(ResKey key, String text) {
-		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
-			if (text.equals(Resources.getInstance(locale).getString(key, null))) {
-				return true;
-			}
-		}
-		return false;
+		return StringServices.nonNull(Resources.getInstance().getString(description, null));
 	}
 
 	/**
-	 * The resource key under which an application ships the {@link #getDescription() description}
-	 * of the role with the given name.
+	 * What the role is for and where it is held, in all languages of the application.
+	 *
+	 * <p>
+	 * The description is the value of the attribute {@link #ATTRIBUTE_DESCRIPTION} of the role. A
+	 * role declared in the configuration is created with the
+	 * {@link com.top_logic.model.annotate.security.RoleConfig#getDescription() description of its
+	 * declaration}.
+	 * </p>
+	 *
+	 * @return The internationalized description, <code>null</code> for a role without one.
 	 */
-	public static ResKey descriptionKey(String roleName) {
-		return com.top_logic.base.services.I18NConstants.ROLE_DESCRIPTION.key(roleName);
+	public ResKey getDescriptionKey() {
+		return (ResKey) tValueByName(ATTRIBUTE_DESCRIPTION);
+	}
+
+	/**
+	 * Sets the {@link #getDescriptionKey() description} of the role.
+	 *
+	 * @param description
+	 *        The text in the languages of the application, <code>null</code> to remove the
+	 *        description.
+	 */
+	public void setDescription(ResKey description) {
+		tUpdateByName(ATTRIBUTE_DESCRIPTION, description);
 	}
 
     /**

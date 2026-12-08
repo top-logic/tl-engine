@@ -33,7 +33,12 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="AccessTokenOwner"/>
+					<role name="AccessTokenOwner">
+						<description>
+							<en>The owner of an access token. The role is derived per token from its owner and grants read access to that one token; nobody holds it globally.</en>
+							<de>Der Eigentümer eines Zugriffstokens. Die Rolle wird je Token aus dessen Eigentümer abgeleitet und erlaubt den Lesezugriff auf genau dieses Token; global hält sie niemand.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

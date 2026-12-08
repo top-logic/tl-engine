@@ -31,7 +31,12 @@
 					<role name="TestViewModelAccess.Responsible"/>
 					<role name="TestViewModelAccess.Reader"/>
 					<role name="TestViewModelAccess.Viewer"/>
-					<role name="TestViewModelAccess.Finisher"/>
+					<role name="TestViewModelAccess.Finisher">
+						<description>
+							<en>Finishes the tasks of a project.</en>
+							<de>Schließt die Aufgaben eines Projekts ab.</de>
+						</description>
+					</role>
 					<role name="TestViewModelAccess.NameReader"/>
 					<role name="TestViewModelAccess.NameKeeper"/>
 				</roles>

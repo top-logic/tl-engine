@@ -20,8 +20,18 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="SecurityStructure.user"/>
-					<role name="SecurityStructure.superuser"/>
+					<role name="SecurityStructure.user">
+						<description>
+							<en>Role of all users of the application. The members of the group "user", which every newly created account joins, hold this role on the security root.</en>
+							<de>Rolle aller Nutzer der Anwendung. Die Mitglieder der Gruppe "user", in die jeder neu angelegte Zugang aufgenommen wird, haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="SecurityStructure.superuser">
+						<description>
+							<en>Role for users with extended rights. The members of the group "superuser" hold this role on the security root.</en>
+							<de>Rolle für Nutzer mit erweiterten Rechten. Die Mitglieder der Gruppe "superuser" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

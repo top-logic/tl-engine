@@ -17,11 +17,11 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.AccessControlCategory;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KBBasedManagedClass;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.annotate.security.RoleConfig;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
-import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -89,27 +89,62 @@ public class InitialRolesManager extends KBBasedManagedClass<InitialRolesManager
 
 	private void mkRoles(Collection<RoleConfig> roles) {
 		for (RoleConfig roleConfig : roles) {
-			String roleName = roleConfig.getName();
-			mkRole(roleName);
+			mkRole(roleConfig);
 		}
 	}
 
-	private BoundedRole mkRole(String roleName) {
+	private BoundedRole mkRole(RoleConfig declaration) {
+		String roleName = declaration.getName();
 		BoundedRole existingRole = BoundedRole.getRoleByName(kb(), roleName);
 		if (existingRole != null) {
+			if (replacesDescriptionOfExistingRole(existingRole, declaration)) {
+				writeDeclaredDescription(existingRole, declaration);
+			}
 			return existingRole;
 		}
 
 		BoundedRole newRole = BoundedRole.createBoundedRole(roleName, kb());
 		newRole.setIsSystem(true);
-
-		// The copy of the shipped description shows in the editor of the role; what is displayed
-		// as the description of the role is BoundedRole#getDescription().
-		newRole.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION,
-			Resources.getInstance().getString(BoundedRole.descriptionKey(roleName), ""));
+		writeDeclaredDescription(newRole, declaration);
 
 		Logger.info("Created system wide role " + newRole, this);
 		return newRole;
+	}
+
+	/**
+	 * Decides whether the description of a declared role that exists when the application starts
+	 * is replaced by the {@link RoleConfig#getDescription() description of its declaration}.
+	 *
+	 * <p>
+	 * The description of an existing role is kept: the declared description is the initial value
+	 * the role gets when it is created, and the description of the role is edited in the
+	 * administration from then on.
+	 * </p>
+	 *
+	 * @param existingRole
+	 *        The role found in the database.
+	 * @param declaration
+	 *        The declaration of that role.
+	 * @return Whether {@link #writeDeclaredDescription(BoundedRole, RoleConfig)} is called for the
+	 *         role.
+	 */
+	protected boolean replacesDescriptionOfExistingRole(BoundedRole existingRole, RoleConfig declaration) {
+		return false;
+	}
+
+	/**
+	 * Writes the {@link RoleConfig#getDescription() description of the given declaration} into the
+	 * {@link BoundedRole#getDescriptionKey() description} of the given role.
+	 *
+	 * <p>
+	 * A declaration without description leaves the role as it is.
+	 * </p>
+	 */
+	public static void writeDeclaredDescription(BoundedRole role, RoleConfig declaration) {
+		ResKey description = declaration.getDescription();
+		if (description != null) {
+			role.setDescription(description);
+		}
 	}
 
 	/**

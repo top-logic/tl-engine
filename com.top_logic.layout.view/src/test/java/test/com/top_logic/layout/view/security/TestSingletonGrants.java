@@ -10,10 +10,13 @@ import java.util.Locale;
 
 import junit.framework.Test;
 
+import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKeyUtil;
 import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageAnalysis;
 import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageCheck;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants;
@@ -24,6 +27,7 @@ import com.top_logic.layout.view.admin.SecurityGrantFunctions;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.security.RoleConfig;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.util.TLModelUtil;
@@ -136,7 +140,7 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 	public void testRoleTooltipIsDescriptionOfRole() {
 		TypeGrants grants = rootGrants();
 		BoundedRole communicator = role(ROLE_COMMUNICATOR);
-		String description = Resources.getInstance().getString(BoundedRole.descriptionKey(ROLE_COMMUNICATOR));
+		String description = Resources.getInstance().getString(declaredDescription(ROLE_COMMUNICATOR));
 
 		assertFalse(description.isEmpty());
 		assertEquals(description, communicator.getDescription());
@@ -146,44 +150,52 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 			SecurityGrantFunctions.roleTooltip(grants, new Row(null, root(), role(ROLE_OTHER))));
 	}
 
-	public void testRoleDescriptionFollowsLanguage() {
+	public void testDeclaredRoleHasDeclaredDescriptionInEveryLanguage() {
+		TypeGrants grants = rootGrants();
 		BoundedRole communicator = role(ROLE_COMMUNICATOR);
-		ResKey key = BoundedRole.descriptionKey(ROLE_COMMUNICATOR);
+		ResKey declared = declaredDescription(ROLE_COMMUNICATOR);
 		SubSessionContext session = ThreadContextManager.getSubSession();
 		for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
-			assertEquals(Resources.getInstance(locale).getString(key),
-				session.withLocale(locale, communicator::getDescription));
+			String text = ResKeyUtil.getTranslation(declared, locale);
+			assertFalse(locale.toString(), StringServices.isEmpty(text));
+			assertEquals("The role holds the text of its declaration.", text,
+				ResKeyUtil.getTranslation(communicator.getDescriptionKey(), locale));
+			assertEquals(text, session.withLocale(locale, communicator::getDescription));
+			assertEquals("The tooltip is in the language of the user.", text, session.withLocale(locale,
+				() -> SecurityGrantFunctions.roleTooltip(grants, new Row(null, root(), communicator))));
 		}
-		assertFalse(Resources.getInstance(Locale.ENGLISH).getString(key)
-			.equals(Resources.getInstance(Locale.GERMAN).getString(key)));
+		assertFalse(ResKeyUtil.getTranslation(declared, Locale.ENGLISH)
+			.equals(ResKeyUtil.getTranslation(declared, Locale.GERMAN)));
 	}
 
-	public void testEnteredRoleDescriptionTakesPrecedence() {
-		BoundedRole other = role(ROLE_OTHER);
-		String entered = "Entered by an administrator.";
+	public void testEnteredRoleDescriptionReplacesDeclaredOne() {
+		BoundedRole communicator = role(ROLE_COMMUNICATOR);
+		String english = "Entered by an administrator.";
+		String german = "Von einem Administrator eingegeben.";
+		SubSessionContext session = ThreadContextManager.getSubSession();
 
-		Transaction tx = other.getKnowledgeBase().beginTransaction();
+		Transaction tx = communicator.getKnowledgeBase().beginTransaction();
 		try {
-			other.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, entered);
-			assertEquals(entered, other.getDescription());
+			communicator
+				.setDescription(ResKey.builder().add(Locale.ENGLISH, english).add(Locale.GERMAN, german).build());
+			assertEquals(english, session.withLocale(Locale.ENGLISH, communicator::getDescription));
+			assertEquals(german, session.withLocale(Locale.GERMAN, communicator::getDescription));
 
-			BoundedRole communicator = role(ROLE_COMMUNICATOR);
-			communicator.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, entered);
-			assertEquals(entered, communicator.getDescription());
-
-			// The copy of the shipped text in another language is no text of an administrator.
-			communicator.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, Resources.getInstance(otherLocale())
-				.getString(BoundedRole.descriptionKey(ROLE_COMMUNICATOR)));
-			assertEquals(Resources.getInstance().getString(BoundedRole.descriptionKey(ROLE_COMMUNICATOR)),
-				communicator.getDescription());
+			communicator.setDescription(null);
+			assertNull(communicator.getDescriptionKey());
+			assertEquals("", communicator.getDescription());
 		} finally {
 			tx.rollback();
 		}
 	}
 
-	private static Locale otherLocale() {
-		Locale current = Resources.getInstance().getLocale();
-		return Locale.GERMAN.getLanguage().equals(current.getLanguage()) ? Locale.ENGLISH : Locale.GERMAN;
+	private static ResKey declaredDescription(String roleName) {
+		for (RoleConfig declaration : InitialRolesManager.getInstance().getConfig().getRoles()) {
+			if (roleName.equals(declaration.getName())) {
+				return declaration.getDescription();
+			}
+		}
+		throw new AssertionError("No declaration of the role '" + roleName + "'.");
 	}
 
 	public void testTypeWithoutSingletonRightsIsUnchanged() {

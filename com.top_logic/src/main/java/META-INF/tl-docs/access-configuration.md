@@ -885,18 +885,36 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 ### Describing a role
 
 A role is declared by its name in the `<roles>` of the `InitialRolesManager`. What the role is for
-and where it is held is told by its description, a text in every language of the application under
-the resource key `role.description.<name>` in a resource bundle of the module declaring the role:
+and where it is held is told by its description, a text in every language of the application given
+in the declaration of the role (`RoleConfig.getDescription()`):
 
-```properties
-role.description.myapp.Operator = Operates the application: opens the administration and calls the functions reading its configuration. The members of the group "operators" hold this role on the security root.
+```xml
+<config service-class="com.top_logic.base.services.InitialRolesManager">
+	<instance>
+		<roles>
+			<role name="myapp.Operator">
+				<description>
+					<en>Operates the application: opens the administration and calls the functions reading its configuration. The members of the group "operators" hold this role on the security root.</en>
+					<de>Betreibt die Anwendung: öffnet die Administration und ruft die Funktionen auf, die ihre Konfiguration lesen. Die Mitglieder der Gruppe "operators" haben diese Rolle auf der Sicherheitswurzel.</de>
+				</description>
+			</role>
+		</roles>
+	</instance>
+</config>
 ```
+
+The description of a role is the value of its attribute `tl.accounts:Role#description`, an
+internationalized text (`tl.model.i18n:I18NString`), and nothing else: `InitialRolesManager` writes
+the declared description into it when it creates the role, and an administrator edits it per
+language in *Administration → Access control → Roles* from then on. A role that already exists
+keeps its description when the application starts
+(`InitialRolesManager.replacesDescriptionOfExistingRole`).
 
 The administration shows the description as the tooltip of the role wherever a role is displayed
 (`BoundedRole.getDescription()`, the tooltip of `BoundedRoleResourceProvider`), in the language of
-the user. A text an administrator enters for the role in *Administration → Access control → Roles*
-takes precedence over the shipped one. `TestRoleDescriptions` of `com.top_logic` fails for a
-declared role without a description; an application runs it from its test suite with a class whose
+the user; `BoundedRole.getDescriptionKey()` delivers the text in all languages.
+`TestRoleDescriptions` of `com.top_logic` fails for a declared role whose declaration lacks the
+description in one of the languages; an application runs it from its test suite with a class whose
 `suite()` method returns `TestRoleDescriptions.suite(<that class>)`.
 
 ### Roles held on the security root

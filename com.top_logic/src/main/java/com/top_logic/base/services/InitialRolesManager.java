@@ -20,6 +20,7 @@ import com.top_logic.basic.module.category.AccessControlCategory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KBBasedManagedClass;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.annotate.security.RoleConfig;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.model.ModelService;
@@ -137,14 +138,21 @@ public class InitialRolesManager extends KBBasedManagedClass<InitialRolesManager
 	 * {@link BoundedRole#getDescriptionKey() description} of the given role.
 	 *
 	 * <p>
-	 * A declaration without description leaves the role as it is.
+	 * A declaration without description leaves the role as it is. So does an application whose
+	 * model does not define the attribute {@link BoundedRole#ATTRIBUTE_DESCRIPTION} for roles: the
+	 * description is a value of that model attribute, a role without it has none.
 	 * </p>
 	 */
 	public static void writeDeclaredDescription(BoundedRole role, RoleConfig declaration) {
 		ResKey description = declaration.getDescription();
-		if (description != null) {
-			role.setDescription(description);
+		if (description == null) {
+			return;
 		}
+		TLStructuredType type = role.tType();
+		if (type == null || type.getPart(BoundedRole.ATTRIBUTE_DESCRIPTION) == null) {
+			return;
+		}
+		role.setDescription(description);
 	}
 
 	/**

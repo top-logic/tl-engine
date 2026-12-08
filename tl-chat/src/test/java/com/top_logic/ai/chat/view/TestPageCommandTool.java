@@ -628,7 +628,7 @@ public class TestPageCommandTool extends BasicTestCase {
 				new TestSuite(TestPageCommandTool.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
-				ChatWindowService.Module.INSTANCE,
+				ChatService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				ThemeFactory.Module.INSTANCE,

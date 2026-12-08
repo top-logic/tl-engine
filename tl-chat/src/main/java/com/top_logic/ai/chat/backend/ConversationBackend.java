@@ -23,7 +23,7 @@ import com.top_logic.ai.core.agent.event.AgentEventListener;
  *
  * <p>
  * Which conversations a backend answers is decided by a {@link ConversationBackendResolver} of the
- * {@link ConversationBackendService}.
+ * {@link com.top_logic.ai.chat.view.ChatService}.
  * </p>
  *
  * <h2>Threading</h2>

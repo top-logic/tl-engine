@@ -65,7 +65,7 @@
 		<!--
 			Claims the conversations a test installs a backend for. For TestChatBackend.
 		-->
-		<config service-class="com.top_logic.ai.chat.backend.ConversationBackendService">
+		<config service-class="com.top_logic.ai.chat.view.ChatService">
 			<instance>
 				<resolvers>
 					<resolver class="com.top_logic.ai.chat.layout.ScriptedBackend"/>

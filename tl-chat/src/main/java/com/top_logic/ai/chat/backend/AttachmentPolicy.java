@@ -34,7 +34,7 @@ import com.top_logic.layout.react.control.upload.UploadSupport;
  * <p>
  * A {@link ConversationBackend} states it in its {@link BackendFeatures#attachments()}; for the
  * framework's own agent the application configures it with
- * {@link ConversationBackendService.Config#getInternalAttachments()}. The upload of a file to the
+ * {@link com.top_logic.ai.chat.view.ChatService.Config#getInternalAttachments()}. The upload of a file to the
  * chat and the send of a message are checked against the policy of the conversation's answerer
  * ({@link #check(String, long, int, long)}), and the browser offers and accepts only what the policy
  * allows.

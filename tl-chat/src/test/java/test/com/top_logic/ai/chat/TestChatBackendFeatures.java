@@ -33,7 +33,7 @@ import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.view.ChatService;
 import com.top_logic.ai.chat.backend.I18NConstants;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
@@ -139,7 +139,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	/** Precondition: what the policy refusal below relies on reached the application. */
 	public void testFixture() {
 		assertTrue(AiToolAccessService.Module.INSTANCE.isActive());
-		assertTrue(ConversationBackendService.Module.INSTANCE.isActive());
+		assertTrue(ChatService.Module.INSTANCE.isActive());
 	}
 
 	/**
@@ -515,6 +515,6 @@ public class TestChatBackendFeatures extends BasicTestCase {
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE));
+				ChatService.Module.INSTANCE));
 	}
 }

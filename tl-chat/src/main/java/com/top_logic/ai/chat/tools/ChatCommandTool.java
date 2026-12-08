@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 
 import com.top_logic.ai.chat.view.ChatConversationElement;
 import com.top_logic.ai.chat.view.ChatViewBinding;
-import com.top_logic.ai.chat.view.ChatWindowService;
+import com.top_logic.ai.chat.view.ChatService;
 import com.top_logic.ai.chat.view.PageCommand;
 import com.top_logic.ai.tool.api.AnswerMarking;
 import com.top_logic.ai.tool.api.P;
@@ -73,7 +73,7 @@ import com.top_logic.util.error.TopLogicException;
  * they reject is refused with their reason, and its chain does not run.</li>
  * <li><b>The window.</b> The command runs in the sub-session of the browser window the run belongs
  * to and within that window's interaction, through
- * {@link ChatWindowService#inWindow(TLSubSessionContext, Runnable)}. A run without a window has no
+ * {@link ChatService#inWindow(TLSubSessionContext, Runnable)}. A run without a window has no
  * page, says so and runs nothing.</li>
  * </ul>
  *
@@ -231,7 +231,7 @@ public class ChatCommandTool {
 
 		TopLogicException[] failure = new TopLogicException[1];
 		String[] veto = new String[1];
-		WindowAccess access = ChatWindowService.inWindow(window, () -> {
+		WindowAccess access = ChatService.inWindow(window, () -> {
 			try {
 				target.run(values);
 			} catch (TopLogicException ex) {
@@ -269,7 +269,7 @@ public class ChatCommandTool {
 	}
 
 	private static String noCommands(TLSubSessionContext window, Person account) {
-		if (!ChatWindowService.hasWindow(window)) {
+		if (!ChatService.hasWindow(window)) {
 			return NO_PAGE;
 		}
 		if (ChatViewBinding.commands(window, account).isEmpty()) {

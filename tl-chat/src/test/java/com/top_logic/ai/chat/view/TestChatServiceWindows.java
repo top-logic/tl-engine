@@ -40,11 +40,11 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * What {@link ChatWindowService} does with the browser windows of the chat: the {@link RunWindow}
+ * What {@link ChatService} does with the browser windows of the chat: the {@link RunWindow}
  * of a run, a tool's write with a bounded wait, and dropping a deleted chat out of the windows of
  * its owner.
  */
-public class TestChatWindowService extends BasicTestCase {
+public class TestChatServiceWindows extends BasicTestCase {
 
 	/** How long a case waits for a helper thread, in milliseconds. */
 	private static final long TIMEOUT = 20_000;
@@ -95,7 +95,7 @@ public class TestChatWindowService extends BasicTestCase {
 		assertFalse(RunWindow.get().inWindow(TLContextManager.getSubSession(), root -> ran.set(true)));
 		assertFalse(RunWindow.get().inWindow(null, root -> ran.set(true)));
 		assertFalse(ran.get());
-		assertFalse(ChatWindowService.hasWindow(TLContextManager.getSubSession()));
+		assertFalse(ChatService.hasWindow(TLContextManager.getSubSession()));
 	}
 
 	/** A write from a thread with no context of its own runs in the window's sub-session. */
@@ -103,8 +103,8 @@ public class TestChatWindowService extends BasicTestCase {
 		LiveWindow window = open(owner, "writeWindow");
 		AtomicReference<TLSubSessionContext> seen = new AtomicReference<>();
 
-		assertTrue(ChatWindowService.hasWindow(window.subSession()));
-		WindowAccess access = inOtherThread(() -> ChatWindowService.inWindow(window.subSession(),
+		assertTrue(ChatService.hasWindow(window.subSession()));
+		WindowAccess access = inOtherThread(() -> ChatService.inWindow(window.subSession(),
 			() -> seen.set(TLContextManager.getSubSession())));
 
 		assertEquals(WindowAccess.DONE, access);
@@ -132,7 +132,7 @@ public class TestChatWindowService extends BasicTestCase {
 		WindowAccess access;
 		try {
 			assertTrue(holding.await(TIMEOUT, TimeUnit.MILLISECONDS));
-			access = ChatWindowService.inWindow(window.subSession(), runs::incrementAndGet);
+			access = ChatService.inWindow(window.subSession(), runs::incrementAndGet);
 		} finally {
 			release.countDown();
 			command.join(TIMEOUT);
@@ -146,7 +146,7 @@ public class TestChatWindowService extends BasicTestCase {
 	public void testAFailingWriteReachesTheCaller() throws Exception {
 		LiveWindow window = open(owner, "failingWindow");
 		try {
-			ChatWindowService.inWindow(window.subSession(), () -> {
+			ChatService.inWindow(window.subSession(), () -> {
 				throw new IllegalStateException("broken channel");
 			});
 			fail("The failure was swallowed.");
@@ -203,7 +203,7 @@ public class TestChatWindowService extends BasicTestCase {
 		AtomicReference<Throwable> problem = new AtomicReference<>();
 		Thread thread = new Thread(() -> {
 			try {
-				ThreadContext.inSystemContext(TestChatWindowService.class, () -> result.set(computation.get()));
+				ThreadContext.inSystemContext(TestChatServiceWindows.class, () -> result.set(computation.get()));
 			} catch (Throwable ex) {
 				problem.set(ex);
 			}
@@ -227,10 +227,10 @@ public class TestChatWindowService extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
-				new TestSuite(TestChatWindowService.class),
+				new TestSuite(TestChatServiceWindows.class),
 				ModelService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
-				ChatWindowService.Module.INSTANCE));
+				ChatService.Module.INSTANCE));
 	}
 }

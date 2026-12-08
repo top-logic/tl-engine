@@ -22,7 +22,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.view.ChatService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
@@ -319,6 +319,6 @@ public class TestChatStart extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE));
+				ChatService.Module.INSTANCE));
 	}
 }

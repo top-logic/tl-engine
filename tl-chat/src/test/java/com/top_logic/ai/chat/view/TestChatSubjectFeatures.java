@@ -17,7 +17,6 @@ import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.messages.ConversationFeaturesDto;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.view.ChatCommandDriver.Conversation;
@@ -108,7 +107,7 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
 
 			_subject.set(anna);
-			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
+			assertFeatures(ChatService.internalFeatures(), conversation);
 
 			_subject.set(_claimed);
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
@@ -121,13 +120,13 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 	public void testEmptyChannel() throws Exception {
 		Conversation conversation = _driver.conversation(anna, WITH_SUBJECT, "");
 		try {
-			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
+			assertFeatures(ChatService.internalFeatures(), conversation);
 
 			_subject.set(_claimed);
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
 
 			_subject.set(null);
-			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
+			assertFeatures(ChatService.internalFeatures(), conversation);
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -138,7 +137,7 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 		_subject.set(_claimed);
 		Conversation conversation = _driver.conversation(anna);
 		try {
-			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
+			assertFeatures(ChatService.internalFeatures(), conversation);
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -169,6 +168,6 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE));
+				ChatService.Module.INSTANCE));
 	}
 }

@@ -39,7 +39,7 @@ import com.top_logic.ai.core.message.ImageContent;
  *
  * <p>
  * Which files a message may carry is the {@link AttachmentPolicy} of the conversation's answerer
- * ({@link com.top_logic.ai.chat.backend.ConversationBackendService#attachmentPolicy(com.top_logic.ai.chat.backend.BackendFeatures)}),
+ * ({@link com.top_logic.ai.chat.view.ChatService#attachmentPolicy(com.top_logic.ai.chat.backend.BackendFeatures)}),
  * checked when a file is attached and again when the message is sent.
  * </p>
  */

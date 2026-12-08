@@ -27,7 +27,7 @@ import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
 import com.top_logic.ai.chat.backend.BackendRun;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.view.ChatService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
@@ -289,7 +289,7 @@ public class ChatProcessor {
 			AgentSession agentSession = resolveAgentSession(state.getSessionId(), taskTracker.getSessionOwner());
 
 			ConversationBackend backend =
-				agentSession == null ? null : ConversationBackendService.backendFor(agentSession.getSubject());
+				agentSession == null ? null : ChatService.backendFor(agentSession.getSubject());
 			String result;
 			if (backend != null && state.isWake()) {
 				// A lead turn for subagents' news is a turn of the framework's own agent, which does

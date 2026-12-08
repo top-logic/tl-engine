@@ -90,7 +90,7 @@ public final class PageCommand {
 	 * {@link DeclaredParameters#bind(Map, com.top_logic.ai.core.security.ModelSecurity) checked
 	 * against the parameters}. Must be called within the interaction of the window the command is displayed in,
 	 * see
-	 * {@link ChatWindowService#inWindow(com.top_logic.base.context.TLSubSessionContext, Runnable)}.
+	 * {@link ChatService#inWindow(com.top_logic.base.context.TLSubSessionContext, Runnable)}.
 	 * </p>
 	 *
 	 * @param arguments

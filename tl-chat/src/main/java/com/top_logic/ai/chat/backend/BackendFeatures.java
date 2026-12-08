@@ -59,7 +59,7 @@ public record BackendFeatures(boolean regenerate, boolean editMessages, boolean 
 	 *
 	 * <p>
 	 * The files the framework's own agent takes are those of
-	 * {@link ConversationBackendService#internalFeatures()}, which the application configures.
+	 * {@link com.top_logic.ai.chat.view.ChatService#internalFeatures()}, which the application configures.
 	 * </p>
 	 */
 	public static final BackendFeatures INTERNAL =

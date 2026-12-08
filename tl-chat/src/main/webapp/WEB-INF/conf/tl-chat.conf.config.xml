@@ -6,27 +6,19 @@
 			<instance>
 				<modules>
 					<!--
-						Connects agent runs to the browser windows the chat is displayed in: a tool
-						writes into the window of its run, and a deleted chat leaves every window of
-						its owner.
+						The chat: decides which conversations an external backend answers instead
+						of the framework's own agent (without a resolver, none), and connects agent
+						runs to the browser windows the chat is displayed in.
 					-->
-					<module key="com.top_logic.ai.chat.view.ChatWindowService$Module" value="true"/>
-					<!--
-						Decides which conversations an external backend answers instead of the
-						framework's own agent. Without a resolver, none.
-					-->
-					<module key="com.top_logic.ai.chat.backend.ConversationBackendService$Module" value="true"/>
+					<module key="com.top_logic.ai.chat.view.ChatService$Module" value="true"/>
 				</modules>
 			</instance>
-		</config>
-		<config service-class="com.top_logic.ai.chat.view.ChatWindowService">
-			<instance class="com.top_logic.ai.chat.view.ChatWindowService"/>
 		</config>
 		<!--
 			An application adds its resolver to the list, see ConversationBackendResolver.
 		-->
-		<config service-class="com.top_logic.ai.chat.backend.ConversationBackendService">
-			<instance class="com.top_logic.ai.chat.backend.ConversationBackendService">
+		<config service-class="com.top_logic.ai.chat.view.ChatService">
+			<instance class="com.top_logic.ai.chat.view.ChatService">
 				<resolvers/>
 			</instance>
 		</config>

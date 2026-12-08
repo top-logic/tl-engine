@@ -718,7 +718,7 @@ public class TestPresentTool extends BasicTestCase {
 				new TestSuite(TestPresentTool.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
-				ChatWindowService.Module.INSTANCE,
+				ChatService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE));

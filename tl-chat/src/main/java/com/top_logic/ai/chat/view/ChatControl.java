@@ -36,7 +36,6 @@ import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackend;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatState;
@@ -830,7 +829,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (subject != null || factory == null) {
 			return featuresOf(ChatTranscripts.backendAbout(subject));
 		}
-		return ConversationBackendService.backendFeaturesFor(factory.type());
+		return ChatService.backendFeaturesFor(factory.type());
 	}
 
 	/**
@@ -875,7 +874,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		// The files were checked against the same policy when they were attached; the answerer of the
 		// conversation may have changed since.
-		ResKey notCarried = ChatAttachments.refusal(attached, ConversationBackendService.attachmentPolicy(features));
+		ResKey notCarried = ChatAttachments.refusal(attached, ChatService.attachmentPolicy(features));
 		return notCarried == null ? null : SendRefusal.forbidden(Resources.getInstance().getString(notCarried));
 	}
 
@@ -1297,7 +1296,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * <p>
 	 * The size limit an upload is held to before it is read ({@link #maxUploadSize()}) is the
 	 * application-wide one: it is asked before the upload names its chat, and the backends a
-	 * {@link ConversationBackendService} may name are not known in advance. The policy's
+	 * {@link ChatService} may name are not known in advance. The policy's
 	 * {@link AttachmentPolicy#maxFileSize()} is checked by
 	 * {@link ChatAttachments#add(String, String, byte[], AttachmentPolicy)}, file by file.
 	 * </p>
@@ -1313,7 +1312,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			? newChatFeatures(_binding.subject(), _binding.subjectFactory())
 			: featuresOf(ChatTranscripts.backendOf(
 				ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE)));
-		return ConversationBackendService.attachmentPolicy(features);
+		return ChatService.attachmentPolicy(features);
 	}
 
 	/** The answer to a send that went to {@link ChatProcessor#sendMessage}. */

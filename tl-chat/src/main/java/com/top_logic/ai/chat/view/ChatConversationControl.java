@@ -18,7 +18,6 @@ import java.util.function.Supplier;
 import com.top_logic.ai.chat.api.ChatCapabilities;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.backend.BackendFeatures;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
 import com.top_logic.ai.chat.view.ChatConversationElement.Actions;
@@ -130,7 +129,7 @@ public class ChatConversationControl extends ChatControl {
 
 	/**
 	 * State key: what a conversation about the subject of the element offers
-	 * ({@link ConversationBackendService#featuresFor(TLStructuredType)} for the type of the object
+	 * ({@link ChatService#featuresFor(TLStructuredType)} for the type of the object
 	 * in the {@link ChatConversationElement.Config#getSubject() subject} channel), written when the
 	 * control is built and whenever the channel changes. The browser offers these controls in a chat
 	 * that shows no conversation yet; without a subject, the ones of the framework's own agent.
@@ -582,16 +581,16 @@ public class ChatConversationControl extends ChatControl {
 			// The first message creates a subject of this type.
 			subjectType = _subjectFactory.type();
 		} else {
-			return ConversationBackendService.internalFeatures();
+			return ChatService.internalFeatures();
 		}
 		try {
-			return ConversationBackendService.featuresFor(subjectType);
+			return ChatService.featuresFor(subjectType);
 		} catch (RuntimeException ex) {
 			// The send asks the resolvers again and fails there, where the user is told; showing the
 			// chat must not break on it.
 			Logger.warn("Could not ask what a conversation about a " + TLModelUtil.qualifiedName(subjectType)
 				+ " offers.", ex, ChatConversationControl.class);
-			return ConversationBackendService.internalFeatures();
+			return ChatService.internalFeatures();
 		}
 	}
 

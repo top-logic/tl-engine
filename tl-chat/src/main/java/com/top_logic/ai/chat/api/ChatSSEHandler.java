@@ -54,7 +54,7 @@ import com.top_logic.ai.chat.api.messages.TurnCompletedEvent;
 import com.top_logic.ai.chat.api.messages.TurnStartedEvent;
 import com.top_logic.ai.chat.api.messages.WokenSubagent;
 import com.top_logic.ai.chat.backend.ConversationBackend;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.view.ChatService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.Chat;
 import com.top_logic.ai.chat.layout.ChatProcessor;
@@ -463,7 +463,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			TLObject session = ChatHistoryService.findAccessibleSession(sessionId, owner, SimpleBoundCommandGroup.READ);
 			ConversationBackend backend =
 				session instanceof AgentSession agentSession
-					? ConversationBackendService.backendFor(agentSession.getSubject())
+					? ChatService.backendFor(agentSession.getSubject())
 					: null;
 			return backend == null ? null : Integer.valueOf(backend.contextWindow());
 		} catch (RuntimeException ex) {

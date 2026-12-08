@@ -12,7 +12,7 @@ import com.top_logic.model.TLStructuredType;
  * Decides which {@link ConversationBackend} answers a conversation.
  *
  * <p>
- * Configured in the {@link ConversationBackendService}. A resolver decides from what a conversation
+ * Configured in the {@link com.top_logic.ai.chat.view.ChatService}. A resolver decides from what a conversation
  * is about - its subject - and not from the conversation's metadata, which the chat rewrites from
  * its own state. All conversations about subjects of the same type that a resolver answers offer
  * the same: a resolver names these {@link BackendFeatures} for the subject's type, so that the chat

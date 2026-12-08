@@ -9,7 +9,7 @@ import java.util.List;
 
 import com.top_logic.ai.chat.api.ApprovalChoice;
 import com.top_logic.ai.chat.api.SendRefusal;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.view.ChatService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -83,7 +83,7 @@ public final class ChatStart {
 		try {
 			// A conversation a backend answers runs no agent of this application, so the agent
 			// policy does not apply to it, as for a message of the browser.
-			if (ConversationBackendService.backendFor(session.getSubject()) == null) {
+			if (ChatService.backendFor(session.getSubject()) == null) {
 				SendRefusal refusal = SendRefusal.forRun(owner, ChatProcessor.ChatRunOptions.DEFAULT);
 				if (refusal != null) {
 					throw new TopLogicException(I18NConstants.ERROR_NOT_SENT__REASON.fill(refusal.reason()));

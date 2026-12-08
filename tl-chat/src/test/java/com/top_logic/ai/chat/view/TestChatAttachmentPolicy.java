@@ -15,7 +15,6 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -127,8 +126,8 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 
 	/** An application narrows the files of its own agent to PNG images: a PDF is refused. */
 	public void testConfiguredInternalAttachments() throws Exception {
-		ConversationBackendService.Config<?> config = serviceConfig(
-			"<service><" + ConversationBackendService.Config.INTERNAL_ATTACHMENTS + " "
+		ChatService.Config<?> config = serviceConfig(
+			"<service><" + ChatService.Config.INTERNAL_ATTACHMENTS + " "
 				+ AttachmentPolicy.Config.ACCEPTED_TYPES_NAME + "=\"image/png\" "
 				+ AttachmentPolicy.Config.MAX_MESSAGE_SIZE + "=\"1m\"/></service>");
 		AttachmentPolicy policy = AttachmentPolicy.of(config.getInternalAttachments());
@@ -160,13 +159,13 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 			ChatAttachments.refusal(entries, new AttachmentPolicy("*/*", 1, 0, 0)));
 	}
 
-	private static ConversationBackendService.Config<?> serviceConfig(String xml) throws Exception {
+	private static ChatService.Config<?> serviceConfig(String xml) throws Exception {
 		ConfigurationReader reader = new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 			Collections.singletonMap("service",
-				TypedConfiguration.getConfigurationDescriptor(ConversationBackendService.Config.class)));
+				TypedConfiguration.getConfigurationDescriptor(ChatService.Config.class)));
 		reader.setSource(CharacterContents.newContent(xml));
 		ConfigurationItem config = reader.read();
-		return (ConversationBackendService.Config<?>) config;
+		return (ChatService.Config<?>) config;
 	}
 
 	private static List<String> names(ChatAttachments attachments) {

@@ -25,7 +25,6 @@ import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
@@ -205,7 +204,7 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 	 * The files of a deleted chat are dropped; those of other chats stay.
 	 *
 	 * <p>
-	 * The driver's window is none of the live windows {@link ChatWindowService#onSessionDeleted}
+	 * The driver's window is none of the live windows {@link ChatService#onSessionDeleted}
 	 * walks - those are the windows of HTTP sessions -, so the test does for it what the service
 	 * does for each of them.
 	 * </p>
@@ -327,7 +326,6 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE,
-				ChatWindowService.Module.INSTANCE));
+				ChatService.Module.INSTANCE));
 	}
 }

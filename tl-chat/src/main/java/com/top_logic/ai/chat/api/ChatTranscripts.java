@@ -25,7 +25,7 @@ import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackend;
-import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.view.ChatService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
@@ -443,7 +443,7 @@ public final class ChatTranscripts {
 	 */
 	public static ConversationBackend backendAbout(TLObject subject) {
 		try {
-			return ConversationBackendService.backendFor(subject);
+			return ChatService.backendFor(subject);
 		} catch (RuntimeException ex) {
 			// The run asks again and fails there, where the user is told; a request that only reads
 			// the conversation must not break on it.
@@ -458,7 +458,7 @@ public final class ChatTranscripts {
 	 * own agent for <code>null</code>.
 	 */
 	public static ConversationFeaturesDto featuresDto(ConversationBackend backend) {
-		return featuresDto(backend == null ? ConversationBackendService.internalFeatures() : backend.features());
+		return featuresDto(backend == null ? ChatService.internalFeatures() : backend.features());
 	}
 
 	/** What the chat offers in a conversation with the given features. */

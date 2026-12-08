@@ -137,7 +137,7 @@ public class TestChatScopeElement extends BasicTestCase {
 				new TestSuite(TestChatScopeElement.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
-				ChatWindowService.Module.INSTANCE,
+				ChatService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE));

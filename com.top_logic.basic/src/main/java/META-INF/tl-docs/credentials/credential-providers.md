@@ -63,7 +63,7 @@ A consumer with neither `credentials` nor an `api-key` uses `NoCredentials`.
 
 ## The api-key shorthand
 
-Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the LLM providers, the search engines, the embedder of `tl-ai-index` and DeepL. The key is sent in the header the service expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
+Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the LLM providers, the search engines, the embedder of `tl-search` and DeepL. The key is sent in the header the service expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
 
 ```xml
 <provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig" name="anthropic">

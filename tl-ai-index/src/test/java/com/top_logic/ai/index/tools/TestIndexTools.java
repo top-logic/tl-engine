@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -24,7 +25,9 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.tool.api.AnnotatedTools;
+import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
@@ -34,6 +37,8 @@ import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.citation.ReadingList;
+import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;
@@ -59,6 +64,8 @@ import com.top_logic.util.model.ModelService;
 /**
  * A model calls {@code search} and {@code similar} in a real agent run, and reads hits with their ids,
  * their brief agent representation, their passages and the page they are on - marked as business data.
+ * The hits land on the reading list of the run; an object the run may not read and a call in a system
+ * context do not.
  */
 public class TestIndexTools extends BasicTestCase {
 
@@ -76,6 +83,9 @@ public class TestIndexTools extends BasicTestCase {
 
 	/** The tool answers of the last run, by call id. */
 	private final Map<String, String> _answers = new HashMap<>();
+
+	/** The reading list of the last run. */
+	private ReadingList _readingList;
 
 	/** A search and a similarity search: hits with id, passage, page; the start object left out. */
 	public void testModelCallsBothTools() throws Exception {
@@ -116,6 +126,85 @@ public class TestIndexTools extends BasicTestCase {
 		assertTrue(similar, similar.contains("Brief: Material: " + MetaLabelProvider.INSTANCE.getLabel(made[2])));
 		assertFalse("The start object is no hit: " + similar,
 			similar.contains("1. {" + tid(made[1])));
+
+		ReadSource shown = _readingList.find(ObjectIds.idOf(made[1]));
+		assertNotNull("A hit of the search is on the reading list of the run.", shown);
+		assertTrue(shown.text(), shown.text().contains("The base plate is made of anodised aluminium."));
+		ReadSource near = _readingList.find(ObjectIds.idOf(made[2]));
+		assertNotNull("A hit of the similarity search is on the reading list of the run.", near);
+		assertTrue(near.text(), near.text().contains("A base plate of anodised aluminium carries the pump."));
+	}
+
+	/** An object the run may not read is no hit and does not land on the reading list. */
+	public void testUnreadableObjectIsNeitherShownNorListed() throws Exception {
+		Person user = TestPerson.createPerson("tools-reader");
+		TLObject[] made = committed(() -> {
+			TLObject project = create(PROJECT, Map.of("name", "Tools rights"));
+			TLObject open = create(DESCRIBED_MATERIAL, Map.of("name", "Valve sheet", "project", project,
+				"extractedText", "The upsilon valve opens at six bar."));
+			TLObject closed = create(DESCRIBED_MATERIAL, Map.of("name", "Valve secret", "project", project,
+				"extractedText", "The upsilon valve fails at nine bar."));
+			return new TLObject[] { project, open, closed };
+		});
+		Path dir = IndexFixture.tempDir("tl-ai-index-tools");
+		SearchIndex index = SearchFixture.start(CONFIG, dir);
+		try {
+			ModelSecurity rights = new RunRights(new SearchFixture.Rights().read(List.of(made[0], made[1])));
+			SearchFixture.asUser(user, () -> {
+				run(index, rights, new ToolCall("c-search", "search", "{\"query\": \"upsilon valve\"}"));
+				return null;
+			});
+		} finally {
+			index.stop();
+			IndexFixture.deleteRecursively(dir);
+		}
+
+		String search = _answers.get("c-search");
+		assertTrue(search, search.contains(tid(made[1])));
+		assertFalse(search, search.contains(tid(made[2])));
+		assertFalse(search, search.contains("nine bar"));
+		assertNotNull(_readingList.find(ObjectIds.idOf(made[1])));
+		assertNull(_readingList.find(ObjectIds.idOf(made[2])));
+	}
+
+	/**
+	 * In a system context the engine allows every read, so the tools refuse the call with an error
+	 * for the model - even for a run whose rights would allow everything - and list nothing.
+	 */
+	public void testCallInSystemContextIsRefused() throws Exception {
+		TLObject[] made = committed(() -> {
+			TLObject project = create(PROJECT, Map.of("name", "Tools system"));
+			TLObject sheet = create(DESCRIBED_MATERIAL, Map.of("name", "Flange sheet", "project", project,
+				"extractedText", "The phi flange is welded."));
+			return new TLObject[] { project, sheet };
+		});
+		Path dir = IndexFixture.tempDir("tl-ai-index-tools");
+		SearchIndex index = SearchFixture.start(CONFIG, dir);
+		ToolContext context = new ToolContext(security(new RunRights(new SearchFixture.Rights().read(List.of(made)))),
+			ApprovalCallback.AUTO_APPROVE);
+		IndexTools tools = new IndexTools(() -> index);
+		AtomicReference<String> search = new AtomicReference<>();
+		AtomicReference<String> similar = new AtomicReference<>();
+		try {
+			Thread thread = new Thread(() -> ThreadContext.inSystemContext(TestIndexTools.class, () -> {
+				try (ReadingListBinding.Binding binding = ReadingListBinding.bind(context.readingList())) {
+					search.set(tools.search("phi flange", null, null, null, null, null, context));
+					similar.set(tools.similar(ObjectIds.idOf(made[1]), null, null, null, null, context));
+				}
+			}));
+			thread.start();
+			thread.join(60_000);
+		} finally {
+			index.stop();
+			IndexFixture.deleteRecursively(dir);
+		}
+
+		assertNotNull(search.get());
+		assertTrue(search.get(), search.get().startsWith("error: "));
+		assertFalse(search.get(), search.get().contains("welded"));
+		assertNotNull(similar.get());
+		assertTrue(similar.get(), similar.get().startsWith("error: "));
+		assertNull("A refused call lists nothing.", context.readingList().find(ObjectIds.idOf(made[1])));
 	}
 
 	/** How an answer names the given object: the identifier of its identity. */
@@ -134,7 +223,10 @@ public class TestIndexTools extends BasicTestCase {
 			List.of(new TextContent("Wo steht etwas zur Grundplatte?"))));
 		AgentLoop loop = new AgentLoop(new AgentParams("test-model", "You search for the user.", 6,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), new ScriptedModel(calls), catalog);
-		loop.run(conversation, new ToolContext(security(rights), ApprovalCallback.AUTO_APPROVE), event -> {
+		ToolContext context = new ToolContext(security(rights), ApprovalCallback.AUTO_APPROVE);
+		_readingList = context.readingList();
+		_answers.clear();
+		loop.run(conversation, context, event -> {
 			// The tool results in the conversation are what matters.
 		});
 		for (Message message : conversation.messages()) {

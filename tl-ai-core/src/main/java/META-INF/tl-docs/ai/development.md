@@ -21,7 +21,7 @@ The modules follow the engine's layout. Package roots:
 | `tl-ai-a2a` | `com.top_logic.ai.a2a.*` (protocol, server, client) |
 | `tl-ai-views` | `com.top_logic.ai.views` |
 | `tl-ai-vector-index` | `com.top_logic.ai.vector.index.*` |
-| `tl-ai-index`, `tl-ai-index-onnx` | `com.top_logic.ai.index.*` |
+| `tl-ai-index`, `tl-ai-index-onnx` | `com.top_logic.ai.index.*` (the index itself is `com.top_logic.search.*` in the engine module `tl-search`) |
 | `tl-ai-eval` | `com.top_logic.ai.eval` |
 
 Configuration files per module:

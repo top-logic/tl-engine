@@ -22,6 +22,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
 import com.top_logic.convert.FormatConverterFactory;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.util.model.ModelService;
 
@@ -40,6 +41,8 @@ import com.top_logic.util.model.ModelService;
 	// The text of uploaded files.
 	FormatConverterFactory.Module.class,
 	SecretStoreService.Module.class,
+	// The rights a search answers under, see SearchSecurity#forAccount(Person).
+	SecurityConfigurationService.Module.class,
 })
 @Label("Search index")
 @ServiceCategory.Of(ScriptingCategory.class)

@@ -65,7 +65,7 @@ These HTTP consumers of the engine offer `<tls>` next to their `<credentials>`:
 - the Gitea tool,
 - the MCP client (HTTP transport),
 - the A2A client (each remote agent),
-- the embedder of `tl-ai-index`,
+- the embedder of `tl-search`,
 - the OpenAPI client: `<tls>` of the service for TL-Script functions of external APIs (`ServiceMethodRegistry`), used for all its APIs, independently of the security scheme an API declares.
 
 The A2A client reads the agent card of a remote agent with the `<tls>` of the agent, so a server that already demands a client certificate for the card is reachable, but without the headers of its `<credentials>`. Redirects are not followed, so the certificate presented for the card goes only to the host of the configured card URL; the calls, which carry both, go only to the origin of the card URL and the configured `endpoint-origins` of the agent, never to another address the card names.

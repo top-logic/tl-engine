@@ -22,7 +22,7 @@
 	A titled <panel> is used (not the chrome-less <full-page>) because the view carries toolbar
 	commands.
 -->
-<view>
+<view help="admin/system/database">
 	<channels>
 		<channel name="refresh"/>
 		<channel name="job"/>

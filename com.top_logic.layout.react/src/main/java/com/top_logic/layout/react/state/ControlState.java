@@ -21,6 +21,9 @@ public interface ControlState extends de.haumacher.msgbuf.data.DataObject {
 	/** @see #getCssClass() */
 	String CSS_CLASS__PROP = "cssClass";
 
+	/** @see #getFocus() */
+	String FOCUS__PROP = "focus";
+
 	/**
 	 * Whether the control is hidden. A hidden control keeps its component mounted (with its local
 	 * state), the component renders nothing or is styled away.
@@ -42,6 +45,23 @@ public interface ControlState extends de.haumacher.msgbuf.data.DataObject {
 	 * @see #getCssClass()
 	 */
 	com.top_logic.layout.react.state.ControlState setCssClass(String value);
+
+	/**
+	 * The number of the last request to move the keyboard focus into the control, absent while
+	 * there was none. Each request has a number of its own, so that the client answers a request
+	 * once, also when the same control is asked twice in a row.
+	 *
+	 * <p>
+	 * The client focuses the element of the component that is marked as focus target, otherwise
+	 * the first form field in the component, otherwise its first focusable element.
+	 * </p>
+	 */
+	int getFocus();
+
+	/**
+	 * @see #getFocus()
+	 */
+	com.top_logic.layout.react.state.ControlState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.ControlState readControlState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

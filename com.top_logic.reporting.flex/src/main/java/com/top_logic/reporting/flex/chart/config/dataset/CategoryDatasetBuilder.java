@@ -205,10 +205,10 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 	private static CategoryDataset createDataset(ChartTree tree, AbstractDatasetBuilder<?> builder) {
 		DefaultCategoryDataset dataset = new DefaultCategoryDataset();
 
-		List<List<Comparable<?>>> sortedKeysByLevel = collectSortedKeysByLevel(tree, builder);
+		List<List<Object>> sortedKeysByLevel = collectSortedKeysByLevel(tree, builder);
 
 		insertCoordinates(dataset, sortedKeysByLevel, builder);
-		insertValues(builder, tree.getRoot(), 0, new Comparable<?>[sortedKeysByLevel.size()], dataset);
+		insertValues(builder, tree.getRoot(), 0, new Object[sortedKeysByLevel.size()], dataset);
 		
 		return dataset;
 	}
@@ -222,31 +222,31 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 	 *        The builder whose sort order is used to sort the keys.
 	 * @return For each level of the tree the sorted list of keys of the nodes on that level.
 	 */
-	public static List<List<Comparable<?>>> collectSortedKeysByLevel(ChartTree tree,
+	public static List<List<Object>> collectSortedKeysByLevel(ChartTree tree,
 			AbstractDatasetBuilder<?> builder) {
-		List<Set<Comparable<?>>> keysByLevel = collectKeys(tree, builder);
-		List<List<Comparable<?>>> sortedKeysByLevel = sortSets((List) keysByLevel);
+		List<Set<Object>> keysByLevel = collectKeys(tree, builder);
+		List<List<Object>> sortedKeysByLevel = sortSets(keysByLevel);
 		return sortedKeysByLevel;
 	}
 
-	private static void insertCoordinates(DefaultCategoryDataset dataset, List<List<Comparable<?>>> sortedKeysByLevel,
+	private static void insertCoordinates(DefaultCategoryDataset dataset, List<List<Object>> sortedKeysByLevel,
 			AbstractDatasetBuilder<?> builder) {
 		int levelCnt = sortedKeysByLevel.size();
-		Comparable<?>[] zeroCoordinate = new Comparable<?>[levelCnt];
+		Object[] zeroCoordinate = new Object[levelCnt];
 		for (int level = 0; level < levelCnt; level++) {
-			List<Comparable<?>> keysByLevel = sortedKeysByLevel.get(level);
+			List<Object> keysByLevel = sortedKeysByLevel.get(level);
 			if (keysByLevel.isEmpty()) {
 				return;
 			}
 			zeroCoordinate[level] = keysByLevel.get(0);
 		}
 
-		Comparable<?>[] coordinate = new Comparable<?>[levelCnt];
+		Object[] coordinate = new Object[levelCnt];
 		for (int level = 0; level < levelCnt; level++) {
 			System.arraycopy(zeroCoordinate, 0, coordinate, 0, levelCnt);
 
-			List<Comparable<?>> keys = sortedKeysByLevel.get(level);
-			for (Comparable<?> key : keys) {
+			List<Object> keys = sortedKeysByLevel.get(level);
+			for (Object key : keys) {
 				coordinate[level] = key;
 
 				insertCoordinate(dataset, coordinate, builder);
@@ -254,14 +254,14 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 		}
 	}
 
-	private static void insertCoordinate(DefaultCategoryDataset dataset, Comparable<?>[] coordinate,
+	private static void insertCoordinate(DefaultCategoryDataset dataset, Object[] coordinate,
 			AbstractDatasetBuilder<?> builder) {
 		CategoryDataKey dataKey = createDataKey(builder, coordinate);
 		dataset.addValue(null, dataKey.getRow(), dataKey.getColumn());
 	}
 
 	private static void insertValues(AbstractDatasetBuilder<?> builder, ChartNode parent, int level,
-			Comparable<?>[] coordinate, DefaultCategoryDataset dataset) {
+			Object[] coordinate, DefaultCategoryDataset dataset) {
 		
 		int nextLevel = level + 1;
 		for (ChartNode child : parent.getChildren()) {
@@ -276,9 +276,9 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 		}
 	}
 
-	private static CategoryDataKey createDataKey(AbstractDatasetBuilder<?> builder, Comparable<?>[] coordinate) {
-		Comparable<?> row;
-		Comparable<?> column;
+	private static CategoryDataKey createDataKey(AbstractDatasetBuilder<?> builder, Object[] coordinate) {
+		Object row;
+		Object column;
 
 		if (coordinate.length <= 1) {
 			throw new IllegalArgumentException("Cannot insert coordinates for less than two dimensions.");
@@ -287,7 +287,7 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 			if (coordinate.length == 2) {
 				row = coordinate[1];
 			} else {
-				row = new Pair<Comparable<?>, Comparable<?>>(coordinate[1], coordinate[2]);
+				row = new Pair<Object, Object>(coordinate[1], coordinate[2]);
 			}
 		}
 
@@ -297,16 +297,16 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 		return createDataKey(rowKey, columnKey);
 	}
 
-	private static <T extends Comparable<T>> List<List<T>> sortSets(List<Set<T>> sets) {
-		ArrayList<List<T>> result = new ArrayList<>(sets.size());
-		for (Set<T> set : sets) {
+	private static List<List<Object>> sortSets(List<Set<Object>> sets) {
+		ArrayList<List<Object>> result = new ArrayList<>(sets.size());
+		for (Set<Object> set : sets) {
 			result.add(sort(set));
 		}
 		return result;
 	}
 
-	private static <T extends Comparable<T>> List<T> sort(Collection<T> set) {
-		ArrayList<T> list = new ArrayList<>(set);
+	private static List<Object> sort(Collection<Object> set) {
+		ArrayList<Object> list = new ArrayList<>(set);
 		Collections.sort(list, KeyCompare.INSTANCE);
 		return list;
 	}
@@ -317,14 +317,14 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 	 * @return A list with keys for each level in the tree. The list at position zero contains a set
 	 *         with all keys of level 0.
 	 */
-	private static List<Set<Comparable<?>>> collectKeys(ChartTree tree, AbstractDatasetBuilder<?> builder) {
-		List<Set<Comparable<?>>> keys = new ArrayList<>();
+	private static List<Set<Object>> collectKeys(ChartTree tree, AbstractDatasetBuilder<?> builder) {
+		List<Set<Object>> keys = new ArrayList<>();
 		collectKeysForChildren(tree.getRoot(), builder, keys, 0);
 		return keys;
 	}
 	
 	private static void collectKeysForChildren(ChartNode node, AbstractDatasetBuilder<?> builder,
-			List<Set<Comparable<?>>> keysByLevel, int level) {
+			List<Set<Object>> keysByLevel, int level) {
 		if (node.isLeaf()) {
 			return;
 		}
@@ -332,7 +332,7 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 		if (level >= keysByLevel.size()) {
 			keysByLevel.add(new HashSet<>());
 		}
-		Set<Comparable<?>> keys = keysByLevel.get(level);
+		Set<Object> keys = keysByLevel.get(level);
 
 		List<ChartNode> children = node.getChildren();
 		for (int n = 0; n < children.size(); n++) {

@@ -1058,6 +1058,7 @@ export const Composer = React.memo(
         <div className="composer-input" ref={setInputBox}>
           <TokenInput
             ref={area}
+            focusTarget
             combobox={
               referenceCandidates
                 ? {

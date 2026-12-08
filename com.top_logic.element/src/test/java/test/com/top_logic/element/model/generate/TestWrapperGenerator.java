@@ -45,7 +45,6 @@ import com.top_logic.element.structured.wrap.AttributedStructuredElementWrapper;
 import com.top_logic.element.structured.wrap.StructuredElementWrapperFactory;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.config.JavaName;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelNamingConvention;
@@ -79,7 +78,6 @@ public class TestWrapperGenerator extends TestCase {
 
 	private static final String MODULE_CLASH_LAST_MODIFIED = "ticket30446.lastModified";
 
-	private static final String MODULE_CLASH_TYPES = "ticket30446.types";
 
 	private static final String MODULE_WITHOUT_CLASH = "ticket30446.valid";
 
@@ -211,21 +209,6 @@ public class TestWrapperGenerator extends TestCase {
 		assertContains(errors, "'lastModified'");
 		assertContains(errors, "getLastModified()");
 		assertContains(errors, Wrapper.class.getName());
-		assertContains(errors, "<" + JavaName.TAG_NAME);
-		assertTrue("Wrappers generated despite a clash.", listJavaFiles(root).isEmpty());
-	}
-
-	/**
-	 * A reference whose getter clashes with a method inherited from {@link TLScope} by a
-	 * specialization of <code>tl.element:StructuredElement</code> is reported (Ticket #30446).
-	 */
-	public void testClashWithScopeMethod() throws Exception {
-		File root = BasicTestCase.createdCleanTestDir("TestWrapperGeneratorClashScope");
-
-		String errors = generateWithErrors(root, MODULE_CLASH_TYPES);
-
-		assertContains(errors, "'types'");
-		assertContains(errors, "getTypes()");
 		assertContains(errors, "<" + JavaName.TAG_NAME);
 		assertTrue("Wrappers generated despite a clash.", listJavaFiles(root).isEmpty());
 	}

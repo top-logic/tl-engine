@@ -13,7 +13,7 @@
 	the selectedLine channel; "Print to console" prints it to the console of the application
 	(System.out), for an administrator reading the console or a tool collecting it.
 -->
-<view>
+<view help="admin/monitoring/logs">
 	<channels>
 		<channel name="selectedFile"/>
 		<channel name="reload"/>

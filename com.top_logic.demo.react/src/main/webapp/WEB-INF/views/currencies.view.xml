@@ -13,6 +13,10 @@
 	without scrolling sideways: every other column is declared with hide-when-compact="true". The
 	form of the selected currency shows these details as well. The list stays sorted by the sort
 	order while that column is left out.
+	
+	"Edit" of the form puts the keyboard focus into the exchange factor, the value an edit usually
+	changes, instead of the first field: its <edit-action> starts the edit session and names the
+	field in a <focus>.
 -->
 <view>
 	<channels>
@@ -121,8 +125,14 @@
 						input="currency"
 						with-inset="true"
 					>
+						<edit-action>
+							<enter-edit-mode/>
+							<focus element="currencyFactor"/>
+						</edit-action>
 						<field attribute="name"/>
-						<field attribute="factor"/>
+						<field id="currencyFactor"
+							attribute="factor"
+						/>
 						<field attribute="baseUnit"/>
 						<field attribute="format"/>
 						<field attribute="sortOrder"/>

@@ -30,12 +30,12 @@ public class ChartNode extends LazyTypedAnnotatable implements Comparable<ChartN
 	private Number _value;
 
 	@Inspectable
-	private Map<Comparable<?>, ChartNode> _children;
+	private Map<Object, ChartNode> _children;
 
 	private boolean _isLeaf;
 
 	@Inspectable
-	private final Comparable<?> _key;
+	private final Object _key;
 
 	private final ChartTree _tree;
 
@@ -55,7 +55,7 @@ public class ChartNode extends LazyTypedAnnotatable implements Comparable<ChartN
 	 * @param value
 	 *        the number-value to be visualized in a chart
 	 */
-	public ChartNode(Comparable<?> key, ChartNode parent, List<?> objects, Number value) {
+	public ChartNode(Object key, ChartNode parent, List<?> objects, Number value) {
 		this(key, parent, objects, value, parent._tree, parent._level + 1);
 	}
 
@@ -75,7 +75,7 @@ public class ChartNode extends LazyTypedAnnotatable implements Comparable<ChartN
 	 * @param level
 	 *        the level in the tree where this node is located
 	 */
-	public ChartNode(Comparable<?> key, ChartNode parent, List<?> objects, Number value, ChartTree tree, int level) {
+	public ChartNode(Object key, ChartNode parent, List<?> objects, Number value, ChartTree tree, int level) {
 		_key = key;
 		_parent = parent;
 		_objects = objects;
@@ -131,7 +131,7 @@ public class ChartNode extends LazyTypedAnnotatable implements Comparable<ChartN
 	 *        the key of a {@link ChartNode} that is expected to be a child of this
 	 * @return the child {@link ChartNode} with the given key or null if no such child exists
 	 */
-	public ChartNode getChildByKey(Comparable<?> key) {
+	public ChartNode getChildByKey(Object key) {
 		return _children == null ? null : _children.get(key);
 	}
 
@@ -183,7 +183,7 @@ public class ChartNode extends LazyTypedAnnotatable implements Comparable<ChartN
 	/**
 	 * the key of this node, must be unique within its siblings
 	 */
-	public Comparable<?> getKey() {
+	public Object getKey() {
 		return _key;
 	}
 

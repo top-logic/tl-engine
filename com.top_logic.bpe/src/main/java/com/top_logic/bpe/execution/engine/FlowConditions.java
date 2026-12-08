@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.bpe.bpml.display.ConfigurableCondition;
 import com.top_logic.bpe.bpml.display.RuleCondition;
 import com.top_logic.bpe.bpml.display.RuleType;
 import com.top_logic.bpe.bpml.display.SequenceFlowRule;
@@ -52,7 +52,7 @@ public final class FlowConditions {
 			return Stream.empty();
 		}
 		return rule.getRuleConditions().stream()
-			.map(config -> (RuleCondition) new ConfigurableCondition(null, (ConfigurableCondition.Config<?>) config))
+			.<RuleCondition> map(TypedConfigUtil::createInstance)
 			.filter(condition -> types.contains(condition.getRuleType()));
 	}
 

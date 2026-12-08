@@ -323,8 +323,8 @@ public class MailFactory {
 
 	private static void addAttachments(Mail aMail, Message aMailMessage, Attachments someAttachments)
 			throws MessagingException, DataObjectException {
-        KnowledgeObject theKO = aMail.tHandle();
-        KnowledgeBase   theKB = theKO.getKnowledgeBase();
+		KnowledgeItem theKO = aMail.tHandle();
+		KnowledgeBase theKB = aMail.tKnowledgeBase();
 
         for (Attachment theAtt : someAttachments.attachments) {
 			Document theDoc = createAttachment(aMailMessage, theAtt, theKB);

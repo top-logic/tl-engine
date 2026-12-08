@@ -87,7 +87,8 @@ public final class ScriptImplementationFormat extends AbstractConfigurationValue
 			expectedDescriptor.getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME);
 		Class<?> implementationClass =
 			(Class<?>) classProperty.getValueProvider().getValue(classProperty.getPropertyName(), className);
-		return TypedConfiguration.createConfigItemForImplementationClass(implementationClass, expectedDescriptor);
+		return TypedConfiguration.createConfigItemForImplementationClass(implementationClass, expectedDescriptor,
+			_property);
 	}
 
 	@Override

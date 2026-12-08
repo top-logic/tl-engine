@@ -31,19 +31,13 @@ import net.bytebuddy.dynamic.loading.MultipleParentClassLoader;
 import net.bytebuddy.dynamic.scaffold.subclass.ConstructorStrategy;
 import net.bytebuddy.implementation.Implementation;
 import net.bytebuddy.implementation.MethodCall;
-import net.bytebuddy.implementation.bytecode.assign.Assigner;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
-import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.binding.DynamicBinding;
-import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLPrimitive;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TransientObject;
@@ -71,19 +65,14 @@ import com.top_logic.model.util.TLModelUtil;
  * </p>
  *
  * <p>
- * A generated interface may extend framework interfaces (e.g. {@link Wrapper} and {@link TLScope})
- * whose methods do not work on an object without persistent storage. The generated class
- * implements these methods by fixed rules:
+ * A generated interface may extend framework interfaces (e.g. {@link Wrapper}) whose methods do not
+ * work on an object without persistent storage. The generated class implements these methods by
+ * fixed rules:
  * </p>
  * <ul>
- * <li>{@link Wrapper#tHandle()} narrows the result of the {@link TLObject#tHandle() handle} of the
- * base class to {@link KnowledgeObject}. An object without persistent counterpart fails with an
- * {@link UnsupportedOperationException} (see {@link TLObject#tHandle()}).</li>
  * <li>{@link Wrapper#getValue(String)} and {@link Wrapper#setValue(String, Object)} read and write
  * the value of the object itself through {@link TLObject#tValueByName(String)} and
  * {@link TLObject#tUpdateByName(String, Object)}, see {@link Methods}.</li>
- * <li>The methods of {@link TLScope} deliver the values of the persistent counterpart of the object,
- * and empty values for an object without one, see {@link Methods}.</li>
  * </ul>
  *
  * <p>
@@ -110,11 +99,6 @@ public final class TypedObjectClasses {
 	 * Suffix of the names of the generated classes.
 	 */
 	private static final String CLASS_NAME_SUFFIX = "Typed";
-
-	/**
-	 * Name of the method {@link Wrapper#tHandle()}.
-	 */
-	private static final String T_HANDLE = "tHandle";
 
 	/**
 	 * Implementations of the generated classes for methods of framework interfaces, indexed by the
@@ -147,7 +131,6 @@ public final class TypedObjectClasses {
 
 	private static Map<Signature, Function<Class<?>, Implementation>> createRules() {
 		Map<Signature, Function<Class<?>, Implementation>> result = new HashMap<>();
-		result.put(Signature.of(method(Wrapper.class, T_HANDLE)), TypedObjectClasses::narrowedHandle);
 		for (Method staticMethod : Methods.class.getDeclaredMethods()) {
 			int modifiers = staticMethod.getModifiers();
 			if (!Modifier.isPublic(modifiers) || !Modifier.isStatic(modifiers)) {
@@ -159,23 +142,6 @@ public final class TypedObjectClasses {
 			result.put(signature, base -> MethodCall.invoke(staticMethod).withThis().withAllArguments());
 		}
 		return result;
-	}
-
-	/**
-	 * Implementation of {@link Wrapper#tHandle()} calling the handle method of the given base class
-	 * and narrowing its result to {@link KnowledgeObject}.
-	 */
-	private static Implementation narrowedHandle(Class<?> base) {
-		return MethodCall.invoke(method(base, T_HANDLE)).onSuper()
-			.withAssigner(Assigner.DEFAULT, Assigner.Typing.DYNAMIC);
-	}
-
-	private static Method method(Class<?> type, String name, Class<?>... parameterTypes) {
-		try {
-			return type.getMethod(name, parameterTypes);
-		} catch (NoSuchMethodException ex) {
-			throw new IllegalArgumentException("No method '" + name + "' in '" + type.getName() + "'.", ex);
-		}
 	}
 
 	/**
@@ -372,7 +338,7 @@ public final class TypedObjectClasses {
 		for (Signature signature : rulesFor(base, interfaces)) {
 			// Defined explicitly with the signature of the interface method: Matching the inherited
 			// method would find the method of the base class for a method with a narrowed return
-			// type (e.g. tHandle()).
+			// type.
 			builder = builder
 				.defineMethod(signature.name(), signature.returnType(), Visibility.PUBLIC)
 				.withParameters(signature.parameterTypes())
@@ -445,12 +411,6 @@ public final class TypedObjectClasses {
 	 * Each method implements the interface method of the same name. Its first parameter is the
 	 * object the interface method is called on, followed by the parameters of the interface method.
 	 * </p>
-	 *
-	 * <p>
-	 * The persistent counterpart of an object that is not {@link TLObject#tTransient() transient}
-	 * is the persistent object with its {@link TLObject#tId() identity}, e.g. the edited object of
-	 * a form buffer. A transient object has none.
-	 * </p>
 	 */
 	@FrameworkInternal
 	public static final class Methods {
@@ -477,75 +437,6 @@ public final class TypedObjectClasses {
 		 */
 		public static void setValue(TLObject self, String attributeName, Object value) {
 			self.tUpdateByName(attributeName, value);
-		}
-
-		/**
-		 * Implementation of {@link TLScope#getClasses()} delivering the classes of the
-		 * persistent counterpart.
-		 */
-		public static Collection<TLClass> getClasses(TLObject self) {
-			TLScope scope = persistentScope(self);
-			return scope == null ? List.of() : scope.getClasses();
-		}
-
-		/**
-		 * Implementation of {@link TLScope#getAssociations()} delivering the associations of the
-		 * persistent counterpart.
-		 */
-		public static Collection<TLAssociation> getAssociations(TLObject self) {
-			TLScope scope = persistentScope(self);
-			return scope == null ? List.of() : scope.getAssociations();
-		}
-
-		/**
-		 * Implementation of {@link TLScope#getEnumerations()} delivering the enumerations of the
-		 * persistent counterpart.
-		 */
-		public static Collection<TLEnumeration> getEnumerations(TLObject self) {
-			TLScope scope = persistentScope(self);
-			return scope == null ? List.of() : scope.getEnumerations();
-		}
-
-		/**
-		 * Implementation of {@link TLScope#getDatatypes()} delivering the data types of the
-		 * persistent counterpart.
-		 */
-		public static Collection<TLPrimitive> getDatatypes(TLObject self) {
-			TLScope scope = persistentScope(self);
-			return scope == null ? List.of() : scope.getDatatypes();
-		}
-
-		/**
-		 * Implementation of {@link TLScope#getTypes()} delivering the types of the
-		 * persistent counterpart.
-		 */
-		public static Collection<TLType> getTypes(TLObject self) {
-			TLScope scope = persistentScope(self);
-			return scope == null ? List.of() : scope.getTypes();
-		}
-
-		/**
-		 * Implementation of {@link TLScope#getType(String)} looking up the type in the
-		 * persistent counterpart.
-		 */
-		public static TLType getType(TLObject self, String name) {
-			TLScope scope = persistentScope(self);
-			return scope == null ? null : scope.getType(name);
-		}
-
-		/**
-		 * The persistent object the given object stands for as {@link TLScope}.
-		 *
-		 * @return The persistent object with the {@link TLObject#tId() identity} of the given
-		 *         object, or <code>null</code> if the given object is {@link TLObject#tTransient()
-		 *         transient} or the persistent object is no {@link TLScope}.
-		 */
-		private static TLScope persistentScope(TLObject self) {
-			if (self.tTransient()) {
-				return null;
-			}
-			TLObject persistent = self.tHandle().getWrapper();
-			return persistent instanceof TLScope scope ? scope : null;
 		}
 
 	}

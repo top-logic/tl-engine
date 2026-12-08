@@ -21,7 +21,6 @@ import com.top_logic.basic.Log;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Protocol;
-import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.MapUtil;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -44,16 +43,13 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.element.config.ClassConfig;
 import com.top_logic.element.config.DefinitionReader;
 import com.top_logic.element.config.ExtendsConfig;
 import com.top_logic.element.config.ModelConfig;
 import com.top_logic.element.config.ModuleConfig;
 import com.top_logic.element.config.ObjectTypeConfig;
-import com.top_logic.element.meta.MetaElementException;
 import com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
-import com.top_logic.element.meta.schema.HolderType;
 import com.top_logic.element.model.diff.apply.ApplyModelPatch;
 import com.top_logic.element.model.diff.compare.CreateModelPatch;
 import com.top_logic.element.model.diff.config.DiffElement;
@@ -70,7 +66,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
@@ -278,8 +273,7 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 		}
 
 		try {
-			return registerFactory(ApplicationConfig.getInstance().getServiceStartupContext(), module,
-				_modelConfig.getModule(moduleName));
+			return registerFactory(ApplicationConfig.getInstance().getServiceStartupContext(), module);
 		} catch (ConfigurationException ex) {
 			throw new ConfigurationError(ex);
 		}
@@ -596,12 +590,12 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 		return ApplicationObjectUtil.iTableTypeName(tableName);
 	}
 
-	private ModelFactory registerFactory(final InstantiationContext context, TLModule module, ModuleConfig moduleConfig)
+	private ModelFactory registerFactory(final InstantiationContext context, TLModule module)
 			throws ConfigurationException {
 		String moduleName = module.getName();
 
 		ModelFactory newFactory = createFactory(context, moduleName);
-		newFactory.startUp(moduleConfig, module);
+		newFactory.startUp(module);
 
 		return MapUtil.putIfAbsent(_factories, moduleName, newFactory);
 	}
@@ -699,82 +693,6 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 	 */
 	public static DynamicModelService getInstance() {
 		return (DynamicModelService) ModelService.getInstance();
-	}
-
-	/**
-	 * @see ModelFactory#setupLocalScope(TLModule, TLScope, String, TLFactory)
-	 */
-	public void setupLocalScope(TLModule module, TLScope scopeInstance, String className) {
-		getFactory(module).setupLocalScope(module, scopeInstance, className, getFactory());
-	}
-
-	/**
-	 * @see DynamicModelService#lookupType(TLModel, Object, String, String, String)
-	 */
-	public TLType lookupType(Object scopeBase, String scopeRef, String moduleName, String interfaceName) {
-		return lookupType(getModel(), scopeBase, scopeRef, moduleName, interfaceName);
-	}
-
-	/**
-	 * Find the {@link TLType} with the given meta element type relative to the given attributed
-	 * object.
-	 * 
-	 * <p>
-	 * The search of the requested {@link TLType} is done according to the scope reference
-	 * specification:
-	 * </p>
-	 * 
-	 * <ul>
-	 * <li>{@link HolderType#GLOBAL} for a search for a global {@link TLType}.</li>
-	 * <li>{@link HolderType#THIS} for looking up the {@link TLType} within the given scope base
-	 * object.</li>
-	 * <li>{@link HolderType#PARENT} for looking up the {@link TLType} within the parent node of the
-	 * scope base object (in a structure).</li>
-	 * <li>An {@link ClassConfig#getName() class type name} to search the {@link TLType} in the
-	 * first ancestor of the given scope base object that is of the given type.</li>
-	 * </ul>
-	 * 
-	 * @param scopeBase
-	 *        The original object relative to which the {@link TLType} is searched. May be
-	 *        <code>null</code> in a search for global {@link TLType}s.
-	 * @param scopeRef
-	 *        See above.
-	 * @param moduleName
-	 *        The module that defines the class type.
-	 * @param interfaceName
-	 *        The type of the searched {@link TLType} (must not be <code>null</code>).
-	 * @return The {@link TLType} matching the search criteria, or <code>null</code>, if none is
-	 *         found.
-	 */
-	public static TLType lookupType(TLModel model, Object scopeBase, String scopeRef, String moduleName,
-			String interfaceName) {
-		if (StringServices.isEmpty(interfaceName)) {
-			return null;
-		}
-		if (StringServices.isEmpty(scopeRef)) {
-			throw new IllegalArgumentException(
-				"Missing scope reference in search for interface '" + interfaceName + "'.");
-		}
-	
-		TLScope scope;
-		try {
-			scope = HolderType.findScope(scopeBase, scopeRef);
-		} catch (IllegalArgumentException ex) {
-			throw new MetaElementException("Scope lookup '" + scopeRef + "' in '" + scopeBase + "' failed.", ex);
-		}
-		if (scope == null) {
-			if (interfaceName.indexOf(TLModelUtil.QUALIFIED_NAME_SEPARATOR) != -1) {
-				return TLModelUtil.findType(model, interfaceName);
-			} else {
-				TLModule module = model.getModule(moduleName);
-				if (module == null) {
-					return null;
-				}
-				return module.getType(interfaceName);
-			}
-		} else {
-			return scope.getType(interfaceName);
-		}
 	}
 
 	/**

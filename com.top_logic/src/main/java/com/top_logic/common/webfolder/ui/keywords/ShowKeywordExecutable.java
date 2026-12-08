@@ -10,7 +10,7 @@ import java.util.Collection;
 import com.top_logic.common.webfolder.model.FolderContent;
 import com.top_logic.common.webfolder.ui.commands.AbstractWebfolderAction;
 import com.top_logic.knowledge.analyze.AnalyseHelper;
-import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -40,7 +40,7 @@ public class ShowKeywordExecutable extends AbstractWebfolderAction {
 
 	@Override
 	public HandlerResult executeCommand(DisplayContext context) {
-		KnowledgeObject ko = getContentObject().tHandle();
+		KnowledgeItem ko = getContentObject().tHandle();
 		Collection<String> keywords = new AnalyseHelper().searchKeywords(ko);
 		if (keywords.isEmpty()) {
 			return emptySearchResult(context);

@@ -128,6 +128,7 @@
 		<module>../com.top_logic.reporting.common</module>
 		<module>../com.top_logic.reporting.flex</module>
 		<module>../com.top_logic.reporting.office</module>
+		<module>../com.top_logic.search</module>
 		<module>../com.top_logic.search.base</module>
 		<module>../com.top_logic.search.lucene</module>
 		<module>../com.top_logic.security.auth.pac4j</module>

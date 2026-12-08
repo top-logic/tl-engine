@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Hybrid search over the demo's events and sessions (tl-ai-index, issue #902).
+	Hybrid search over the demo's events and sessions (tl-search with the agent tools of tl-ai-index).
 
 	Albert gets index.search and index.similar and finds an event by what it is about, also in
 	another language: "Gibt es eine Veranstaltung zur Kühlkette für Impfstoffe?" finds the English
@@ -18,16 +18,8 @@
 -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
-		<config service-class="com.top_logic.basic.module.ModuleSystem">
-			<instance>
-				<modules>
-					<module key="com.top_logic.ai.index.AiIndexService$Module" value="true"/>
-				</modules>
-			</instance>
-		</config>
-
-		<config service-class="com.top_logic.ai.index.AiIndexService">
-			<instance class="com.top_logic.ai.index.AiIndexService">
+		<config service-class="com.top_logic.search.SearchIndexService">
+			<instance class="com.top_logic.search.SearchIndexService">
 				<embedder class="com.top_logic.ai.index.onnx.OnnxEmbedder"
 					model-dir="%AI_INDEX_MODEL_DIR%"
 					model-file="model_int8.onnx"

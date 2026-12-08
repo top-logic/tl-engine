@@ -15,19 +15,19 @@ import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
-import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
-import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.ai.index.AiIndexService;
-import com.top_logic.ai.index.config.IndexedType;
-import com.top_logic.ai.index.query.Hit;
-import com.top_logic.ai.index.query.Hits;
-import com.top_logic.ai.index.query.SearchMode;
-import com.top_logic.ai.index.query.SearchRequest;
-import com.top_logic.ai.index.sync.IndexStatus;
+import com.top_logic.ai.index.tools.IndexReadingList;
+import com.top_logic.search.ObjectIds;
+import com.top_logic.search.query.SearchSecurity;
+import com.top_logic.search.SearchIndexService;
+import com.top_logic.search.config.IndexedType;
+import com.top_logic.search.query.Hit;
+import com.top_logic.search.query.Hits;
+import com.top_logic.search.query.SearchMode;
+import com.top_logic.search.query.SearchRequest;
+import com.top_logic.search.sync.IndexStatus;
 import com.top_logic.util.TLContext;
 
 /**
@@ -57,7 +57,8 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 * @return The objects found, best first.
 	 */
 	public static List<TLObject> search(@Mandatory String query, Map<String, Object> options) {
-		Hits hits = AiIndexService.getInstance().index().search(request(query, options), security());
+		Hits hits = IndexReadingList
+			.register(SearchIndexService.getInstance().index().search(request(query, options), security()));
 		return objects(hits);
 	}
 
@@ -75,7 +76,8 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 * @return The objects found, best first, without the given one.
 	 */
 	public static List<TLObject> similar(@Mandatory TLObject object, Map<String, Object> options) {
-		Hits hits = AiIndexService.getInstance().index().similar(object, request(null, options), security());
+		Hits hits = IndexReadingList
+			.register(SearchIndexService.getInstance().index().similar(object, request(null, options), security()));
 		return objects(hits);
 	}
 
@@ -87,7 +89,7 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 *         {@code meaning}, {@code lastError} and {@code embedderProblem}.
 	 */
 	public static Map<String, Object> status() {
-		AiIndexService service = AiIndexService.getInstance();
+		SearchIndexService service = SearchIndexService.getInstance();
 		IndexStatus status = service.index().status();
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("ready", status.ready());
@@ -103,9 +105,8 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 		return result;
 	}
 
-	private static ModelAccessRightsSecurity security() {
-		Person user = TLContext.currentUser();
-		return new ModelAccessRightsSecurity(user);
+	private static SearchSecurity security() {
+		return SearchSecurity.forAccount(TLContext.currentUser());
 	}
 
 	private static List<TLObject> objects(Hits hits) {
@@ -121,7 +122,7 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 		Set<String> types = strings(given.get("types"));
 		Set<String> scopes = new LinkedHashSet<>();
 		for (Object scope : values(given.get("scopes"))) {
-			scopes.add(scope instanceof TLObject object ? ReadFilter.idOf(object) : String.valueOf(scope));
+			scopes.add(scope instanceof TLObject object ? ObjectIds.idOf(object) : String.valueOf(scope));
 		}
 		Map<String, Set<String>> filters = new LinkedHashMap<>();
 		if (given.get("filters") instanceof Map<?, ?> map) {
@@ -141,7 +142,7 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	private static Set<String> strings(Object value) {
 		Set<String> result = new LinkedHashSet<>();
 		for (Object element : values(value)) {
-			result.add(element instanceof TLObject object ? ReadFilter.idOf(object) : String.valueOf(element));
+			result.add(element instanceof TLObject object ? ObjectIds.idOf(object) : String.valueOf(element));
 		}
 		return result;
 	}

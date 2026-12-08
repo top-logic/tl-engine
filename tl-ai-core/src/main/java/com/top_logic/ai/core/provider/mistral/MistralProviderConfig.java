@@ -7,6 +7,7 @@ package com.top_logic.ai.core.provider.mistral;
 
 import java.util.List;
 
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -93,13 +94,13 @@ public class MistralProviderConfig implements LLMProviderConfig {
 	@Override
 	public LLMProvider createProvider() {
 		return new MistralProvider(
-			_credentials, _tls, ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()),
+			_credentials, _tls, HttpClients.normalizeBaseUrl(_config.getBaseUrl()),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders());
 	}
 
 	@Override
 	public List<String> discoverModels() {
-		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
+		String baseUrl = HttpClients.normalizeBaseUrl(_config.getBaseUrl());
 		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, baseUrl);
 	}
 

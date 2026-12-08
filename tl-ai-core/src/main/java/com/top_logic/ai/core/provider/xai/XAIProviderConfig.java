@@ -8,6 +8,7 @@ package com.top_logic.ai.core.provider.xai;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -148,7 +149,7 @@ public class XAIProviderConfig implements LLMProviderConfig {
 
 	@Override
 	public LLMProvider createProvider() {
-		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
+		String baseUrl = HttpClients.normalizeBaseUrl(_config.getBaseUrl());
 		int connectTimeout = _config.getConnectTimeout();
 		int requestTimeout = _config.getRequestTimeout();
 		Map<String, String> customHeaders = _config.getCustomHeaders();
@@ -162,7 +163,7 @@ public class XAIProviderConfig implements LLMProviderConfig {
 	@Override
 	public List<String> discoverModels() {
 		return ModelDiscoveryHelper.fetchModels(_credentials, _tls,
-			ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()));
+			HttpClients.normalizeBaseUrl(_config.getBaseUrl()));
 	}
 
 	@Override

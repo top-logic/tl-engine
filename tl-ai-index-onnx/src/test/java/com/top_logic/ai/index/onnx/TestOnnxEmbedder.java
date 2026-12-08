@@ -20,8 +20,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.ai.index.embed.AbstractEmbedder;
-import com.top_logic.ai.index.lucene.Vectors;
+import com.top_logic.search.embed.AbstractEmbedder;
+import com.top_logic.search.lucene.Vectors;
 
 /**
  * The in-process model finds the English translation of a German sentence: the property the whole

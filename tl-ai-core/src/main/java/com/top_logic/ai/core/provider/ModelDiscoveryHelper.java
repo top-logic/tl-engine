@@ -154,23 +154,6 @@ public final class ModelDiscoveryHelper {
 		return client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 	}
 
-	/**
-	 * Normalizes a base URL by stripping trailing slashes and {@code /v1} suffix.
-	 */
-	public static String normalizeBaseUrl(String baseUrl) {
-		if (baseUrl == null) {
-			return null;
-		}
-		String trimmed = baseUrl.trim();
-		while (trimmed.endsWith("/")) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
-		if (trimmed.endsWith("/v1")) {
-			trimmed = trimmed.substring(0, trimmed.length() - 3);
-		}
-		return trimmed;
-	}
-
 	private static List<String> parseModelIds(String json) {
 		List<String> models = new ArrayList<>();
 		try (JsonReader reader = new JsonReader(new StringR(json))) {

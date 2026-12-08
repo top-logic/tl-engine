@@ -25,13 +25,13 @@ import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.model.TidResolver;
-import com.top_logic.ai.index.AiIndex;
-import com.top_logic.ai.index.AiIndexService;
-import com.top_logic.ai.index.query.Hit;
-import com.top_logic.ai.index.query.Hits;
-import com.top_logic.ai.index.query.SearchMode;
-import com.top_logic.ai.index.query.SearchRefusedException;
-import com.top_logic.ai.index.query.SearchRequest;
+import com.top_logic.search.SearchIndex;
+import com.top_logic.search.SearchIndexService;
+import com.top_logic.search.query.Hit;
+import com.top_logic.search.query.Hits;
+import com.top_logic.search.query.SearchMode;
+import com.top_logic.search.query.SearchRefusedException;
+import com.top_logic.search.query.SearchRequest;
 
 /**
  * The agent tools of the index: {@code index.search} and {@code index.similar}.
@@ -49,22 +49,22 @@ import com.top_logic.ai.index.query.SearchRequest;
  */
 public class IndexTools {
 
-	private final Supplier<AiIndex> _index;
+	private final Supplier<SearchIndex> _index;
 
 	private final boolean _ofService;
 
 	/**
-	 * The tools of the application's {@link AiIndexService}.
+	 * The tools of the application's {@link SearchIndexService}.
 	 */
 	public IndexTools() {
-		_index = () -> AiIndexService.getInstance().index();
+		_index = () -> SearchIndexService.getInstance().index();
 		_ofService = true;
 	}
 
 	/**
 	 * The tools of the given index.
 	 */
-	public IndexTools(Supplier<AiIndex> index) {
+	public IndexTools(Supplier<SearchIndex> index) {
 		_index = index;
 		_ofService = false;
 	}
@@ -103,7 +103,7 @@ public class IndexTools {
 		}
 		try {
 			ReadFilter reader = ReadFilter.of(context);
-			Hits hits = _index.get().search(request, reader.security());
+			Hits hits = IndexReadingList.register(_index.get().search(request, new RunSearchSecurity(reader.security())));
 			return render("Search for '" + query.strip() + "'", hits, reader);
 		} catch (SearchRefusedException ex) {
 			return "error: " + ex.getMessage();
@@ -140,7 +140,8 @@ public class IndexTools {
 			return "error: A filter must be written as name=value, e.g. kind=RISK.";
 		}
 		try {
-			Hits hits = _index.get().similar(object, request, security);
+			Hits hits =
+				IndexReadingList.register(_index.get().similar(object, request, new RunSearchSecurity(security)));
 			return render("Objects similar to " + ReadFilter.identityJson(object), hits, reader);
 		} catch (SearchRefusedException ex) {
 			return "error: " + ex.getMessage();
@@ -151,7 +152,7 @@ public class IndexTools {
 	 * Why the tools can do nothing in this run, or <code>null</code>.
 	 */
 	public String unavailable(ToolExecutionContext context) {
-		if (_ofService && !AiIndexService.Module.INSTANCE.isActive()) {
+		if (_ofService && !SearchIndexService.Module.INSTANCE.isActive()) {
 			return "This application has no search index.";
 		}
 		return null;

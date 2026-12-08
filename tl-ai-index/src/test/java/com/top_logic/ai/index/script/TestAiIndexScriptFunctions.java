@@ -5,7 +5,7 @@
  */
 package com.top_logic.ai.index.script;
 
-import static com.top_logic.ai.index.config.IndexTestModel.*;
+import static com.top_logic.search.config.IndexTestModel.*;
 
 import java.util.List;
 import java.util.Map;

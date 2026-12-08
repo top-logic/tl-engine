@@ -11,22 +11,14 @@ does not touch the engine's word index (`DefaultIndexingService`) and does not d
 
 ## Switching it on
 
-Depend on `tl-ai-index`, switch the module on and configure the types:
+Depend on `tl-search` (the index) and `tl-ai-index` (the tools of the agents) and configure the types:
 
 ```xml
-<config service-class="com.top_logic.basic.module.ModuleSystem">
-	<instance>
-		<modules>
-			<module key="com.top_logic.ai.index.AiIndexService$Module" value="true"/>
-		</modules>
-	</instance>
-</config>
-
-<config service-class="com.top_logic.ai.index.AiIndexService">
-	<instance class="com.top_logic.ai.index.AiIndexService"
+<config service-class="com.top_logic.search.SearchIndexService">
+	<instance class="com.top_logic.search.SearchIndexService"
 		readable-scopes="all(`my:Project`)"
 	>
-		<embedder class="com.top_logic.ai.index.embed.OpenAiCompatibleEmbedder"
+		<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
 			base-url="https://embed.example.eu"
 			model="Snowflake/snowflake-arctic-embed-m-v2.0"
 			dimensions="768"
@@ -65,7 +57,7 @@ Then give an agent the tools `index.search` and `index.similar`.
 | `embedder` | How texts become vectors. None: the index searches words only. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regex for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
 | `types/type` | `name` (qualified class; applies to sub classes without their own entry), `<text attribute=".."/>` or `<text name=".." script=".." reads="a,b"/>` (script: object -> text, or a class implementing `IndexedTypeConfig.TextPart.Text`), `scope` (script: object -> scope objects, or a class implementing `IndexedTypeConfig.Scope`), `<keywords>` (`<keyword name=".." script=".." reads="a,b"/>`, script: object -> values, or a class implementing `IndexedTypeConfig.Keyword.Values`: a search filtered by it shows an object only to a reader of these attributes), `label-prefix` (default true: the object's label goes in front of each chunk when it is embedded). |
-| `readable-scopes` | Script without arguments, or a class implementing `AiIndexConfig.ScopeCandidates`: every scope object a reader may search in. Run as the reader, filtered by the reader's rights. Without it, scoped types are filtered by type only. |
+| `readable-scopes` | Script without arguments, or a class implementing `SearchIndexConfig.ScopeCandidates`: every scope object a reader may search in. Run as the reader, filtered by the reader's rights. Without it, scoped types are filtered by type only. |
 | `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks. Model-dependent: measure related and unrelated texts of the application and set it between. |
 | `max-candidates` | How deep a search goes when the reader may not read the best hits (2000). |
 | `batch-size`, `revision-slice`, `build-step-millis` | Worker tuning: objects per batch (64), revisions per commit (1000), length of a build step (10 s). |
@@ -205,7 +197,7 @@ exact dot product of the raw vectors.
 - `aiIndexSearch(query, {"types": [...], "scopes": [...], "filters": {...}, "mode": "hybrid", "limit": 10})`
   and `aiIndexSimilar(object, {...})` return objects, best first, under the session user's rights.
   `aiIndexStatus()` tells where the index stands.
-- `AiIndexService.getInstance().index().search(SearchRequest, ModelSecurity)` and `.similar(...)`
+- `SearchIndexService.getInstance().index().search(SearchRequest, SearchSecurity)` and `.similar(...)`
   return `Hits` with the chunk text, its locator (attribute, offsets, page) and the ranks.
 
 ## Operations
@@ -217,7 +209,7 @@ exact dot product of the raw vectors.
 
 ## Tests
 
-`mvn -pl tl-ai-index test -DskipTests=false` - recall on planted vectors, the hybrid query, the HTTP
+`mvn -pl com.top_logic.search,tl-ai-index test -DskipTests=false` - recall on planted vectors, the hybrid query, the HTTP
 embedder against a fake server, the chunker, the sync against an H2 knowledge base (create, update,
 link change, delete, catch-up after a stop and after a crash, a new generation without embedding, a
 bounded build), the rights and the bounded search (the same work for 200 and 2,000 unreadable objects),

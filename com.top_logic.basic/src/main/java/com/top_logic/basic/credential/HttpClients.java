@@ -33,4 +33,31 @@ public final class HttpClients {
 		return builder;
 	}
 
+	/**
+	 * The base address of a service whose resources are addressed below the path {@code /v1}:
+	 * without surrounding white space, without trailing slashes and without a trailing {@code /v1}.
+	 *
+	 * <p>
+	 * A consumer appends the versioned path of its resource (e.g. {@code /v1/models}), whether the
+	 * configured address names the version or not.
+	 * </p>
+	 *
+	 * @param baseUrl
+	 *        The configured address, may be <code>null</code>.
+	 * @return The normalized address, <code>null</code> for <code>null</code>.
+	 */
+	public static String normalizeBaseUrl(String baseUrl) {
+		if (baseUrl == null) {
+			return null;
+		}
+		String trimmed = baseUrl.trim();
+		while (trimmed.endsWith("/")) {
+			trimmed = trimmed.substring(0, trimmed.length() - 1);
+		}
+		if (trimmed.endsWith("/v1")) {
+			trimmed = trimmed.substring(0, trimmed.length() - 3);
+		}
+		return trimmed;
+	}
+
 }

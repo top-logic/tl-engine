@@ -32,11 +32,11 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.ai.index.embed.AbstractEmbedder;
-import com.top_logic.ai.index.embed.EmbeddingException;
+import com.top_logic.search.embed.AbstractEmbedder;
+import com.top_logic.search.embed.EmbeddingException;
 
 /**
- * An {@link com.top_logic.ai.index.embed.Embedder} that runs the model in this process, on the
+ * An {@link com.top_logic.search.embed.Embedder} that runs the model in this process, on the
  * CPU: ONNX Runtime for the model, the Hugging Face tokenizer of DJL for the text.
  *
  * <p>

@@ -8,6 +8,7 @@ package com.top_logic.ai.core.provider.anthropic;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -119,7 +120,7 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 
 	@Override
 	public LLMProvider createProvider() {
-		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
+		String baseUrl = HttpClients.normalizeBaseUrl(_config.getBaseUrl());
 		return new AnthropicMessagesProvider(
 			_credentials, _tls, baseUrl, _config.getVersion(),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders(),
@@ -128,7 +129,7 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 
 	@Override
 	public List<String> discoverModels() {
-		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
+		String baseUrl = HttpClients.normalizeBaseUrl(_config.getBaseUrl());
 		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, baseUrl,
 			Map.of(AnthropicMessagesProvider.VERSION_HEADER, _config.getVersion()));
 	}

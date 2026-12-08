@@ -8,6 +8,7 @@ package com.top_logic.ai.core.provider.openai;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -29,7 +30,6 @@ import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.AuthScheme;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
-import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
 
@@ -165,7 +165,7 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 
 	@Override
 	public LLMProvider createProvider() {
-		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
+		String baseUrl = HttpClients.normalizeBaseUrl(_config.getBaseUrl());
 		int connectTimeout = _config.getConnectTimeout();
 		int requestTimeout = _config.getRequestTimeout();
 		Map<String, String> customHeaders = _config.getCustomHeaders();

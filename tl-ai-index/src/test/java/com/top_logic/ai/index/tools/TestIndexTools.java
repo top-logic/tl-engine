@@ -5,7 +5,7 @@
  */
 package com.top_logic.ai.index.tools;
 
-import static com.top_logic.ai.index.config.IndexTestModel.*;
+import static com.top_logic.search.config.IndexTestModel.*;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -50,9 +50,10 @@ import com.top_logic.ai.core.provider.StreamHandler;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.ToolCatalog;
-import com.top_logic.ai.index.AiIndex;
-import com.top_logic.ai.index.lucene.IndexFixture;
-import com.top_logic.ai.index.query.SearchFixture;
+import com.top_logic.search.ObjectIds;
+import com.top_logic.search.SearchIndex;
+import com.top_logic.search.lucene.IndexFixture;
+import com.top_logic.search.query.SearchFixture;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -61,8 +62,11 @@ import com.top_logic.util.model.ModelService;
  */
 public class TestIndexTools extends BasicTestCase {
 
+	/** A material with an agent representation. */
+	private static final String DESCRIBED_MATERIAL = "test.aiindex:DescribedMaterial";
+
 	private static final String CONFIG = """
-		<index readable-scopes="all(`test.aiindex:Project`)">
+		<index readable-scopes="all(`test.searchindex:Project`)">
 			<chunking page-marker="^\\[p\\.(\\d+)\\]$"/>
 			<types>
 		""" + STATEMENT_CONFIG + MATERIAL_CONFIG + """
@@ -78,20 +82,20 @@ public class TestIndexTools extends BasicTestCase {
 		Person user = TestPerson.createPerson("tools-user");
 		TLObject[] made = committed(() -> {
 			TLObject project = create(PROJECT, Map.of("name", "Tools"));
-			TLObject spec = create(MATERIAL, Map.of("name", "Pump specification", "project", project,
+			TLObject spec = create(DESCRIBED_MATERIAL, Map.of("name", "Pump specification", "project", project,
 				"extractedText", "[p.1]\nIntroduction.\n[p.2]\nThe base plate is made of anodised aluminium."));
-			TLObject twin = create(MATERIAL, Map.of("name", "Pump datasheet", "project", project,
+			TLObject twin = create(DESCRIBED_MATERIAL, Map.of("name", "Pump datasheet", "project", project,
 				"extractedText", "[p.1]\nA base plate of anodised aluminium carries the pump."));
 			return new TLObject[] { project, spec, twin };
 		});
 		Path dir = IndexFixture.tempDir("tl-ai-index-tools");
-		AiIndex index = SearchFixture.start(CONFIG, dir);
+		SearchIndex index = SearchFixture.start(CONFIG, dir);
 		try {
-			ModelSecurity rights = new SearchFixture.Rights().read(List.of(made));
+			ModelSecurity rights = new RunRights(new SearchFixture.Rights().read(List.of(made)));
 			SearchFixture.asUser(user, () -> {
 				run(index, rights,
-					new ToolCall("c-search", "search", "{\"query\": \"anodised base plate\", \"types\": [\"test.aiindex:Material\"]}"),
-					new ToolCall("c-similar", "similar", "{\"id\": \"" + ReadFilter.idOf(made[1]) + "\"}"));
+					new ToolCall("c-search", "search", "{\"query\": \"anodised base plate\", \"types\": [\"test.searchindex:Material\"]}"),
+					new ToolCall("c-similar", "similar", "{\"id\": \"" + ObjectIds.idOf(made[1]) + "\"}"));
 				return null;
 			});
 		} finally {
@@ -116,10 +120,10 @@ public class TestIndexTools extends BasicTestCase {
 
 	/** How an answer names the given object: the identifier of its identity. */
 	private static String tid(TLObject object) {
-		return "\"" + ReadFilter.TID + "\":\"" + ReadFilter.idOf(object) + "\"";
+		return "\"" + ReadFilter.TID + "\":\"" + ObjectIds.idOf(object) + "\"";
 	}
 
-	private void run(AiIndex index, ModelSecurity rights, ToolCall... calls) {
+	private void run(SearchIndex index, ModelSecurity rights, ToolCall... calls) {
 		ToolCatalog catalog = new ToolCatalog();
 		for (Tool tool : AnnotatedTools.from(new IndexTools(() -> index))) {
 			catalog.register(tool);

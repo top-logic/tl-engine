@@ -5,6 +5,10 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -128,9 +132,6 @@ import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.impl.TLModelImpl;
-import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -1881,14 +1882,15 @@ public class TestValueInputElement extends TestCase {
 	}
 
 	/** The number the given constant expression computes. */
-	private static Double evaluated(Expr expr) {
-		return Double.valueOf(((Number) QueryExecutor.compile(expr).execute()).doubleValue());
+	private static Double evaluated(PolymorphicConfiguration<? extends InputFunction> function) {
+		InputFunction instance = new DefaultInstantiationContext(TestValueInputElement.class).getInstance(function);
+		return Double.valueOf(((Number) instance.compute(InputValues.NONE)).doubleValue());
 	}
 
-	/** The given TL-Script expression. */
-	private static Expr script(String source) {
+	/** The given TL-Script expression as the function of the given property. */
+	private static Object script(PropertyDescriptor property, String source) {
 		try {
-			return ExprFormat.INSTANCE.getValue(NumberInputControlProvider.Config.MIN, source);
+			return ScriptImplementations.getProvider().parse(property, source);
 		} catch (ConfigurationException ex) {
 			throw new AssertionError("Not a TL-Script expression: " + source, ex);
 		}
@@ -1900,8 +1902,10 @@ public class TestValueInputElement extends TestCase {
 			TypedConfiguration.newConfigItem(NumberInputControlProvider.Config.class);
 		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.DISPLAY),
 			NumberDisplay.SLIDER);
-		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MIN), script("0.0"));
-		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MAX), script("10.0"));
+		PropertyDescriptor min = config.descriptor().getProperty(NumberInputControlProvider.Config.MIN);
+		config.update(min, script(min, "0.0"));
+		PropertyDescriptor max = config.descriptor().getProperty(NumberInputControlProvider.Config.MAX);
+		config.update(max, script(max, "10.0"));
 		return config;
 	}
 

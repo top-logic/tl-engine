@@ -5,6 +5,14 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.Date;
+import java.util.function.Function;
+import com.top_logic.model.search.script.ScriptEnvironment;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -32,16 +40,12 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ExpressionCalendarModel.EventExprs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -138,8 +142,7 @@ public class CalendarElement implements UIElement {
 		@Name(OBJECTS)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getObjects();
+		PolymorphicConfiguration<? extends InputFunction> getObjects();
 
 		/**
 		 * The per-field expressions deriving a calendar event from a business object.
@@ -242,8 +245,7 @@ public class CalendarElement implements UIElement {
 		@Supplies(value = DEFAULT_ENTRY_AS, renamedBy = ENTRY_AS)
 		@Supplies(START_VARIABLE)
 		@Supplies(END_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOnMove();
+		PolymorphicConfiguration<? extends MoveHandler> getOnMove();
 
 		/**
 		 * Write-back expression applied when the user resizes an event. Without it, resizing is
@@ -259,8 +261,7 @@ public class CalendarElement implements UIElement {
 		@Name(ON_RESIZE)
 		@Supplies(value = DEFAULT_ENTRY_AS, renamedBy = ENTRY_AS)
 		@Supplies(END_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOnResize();
+		PolymorphicConfiguration<? extends ResizeHandler> getOnResize();
 
 		/**
 		 * Write-back expression applied when the user selects an empty slot and confirms the title
@@ -279,8 +280,94 @@ public class CalendarElement implements UIElement {
 		@Supplies(END_VARIABLE)
 		@Supplies(ALL_DAY_VARIABLE)
 		@Supplies(TITLE_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOnCreate();
+		PolymorphicConfiguration<? extends CreateHandler> getOnCreate();
+
+		/**
+		 * The function writing back a calendar entry the user moved.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the entry, its new start
+		 * and end and the inputs as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface MoveHandler {
+
+			/**
+			 * Stores the new time of the given entry.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param entry
+			 *        The business object of the moved event.
+			 * @param start
+			 *        The new start of the event.
+			 * @param end
+			 *        The new end of the event.
+			 * @return The result of the function, which the calendar does not use.
+			 */
+			Object move(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object entry, Date start,
+					Date end);
+
+		}
+
+		/**
+		 * The function writing back a calendar entry the user resized.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the entry, its new end and
+		 * the inputs as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface ResizeHandler {
+
+			/**
+			 * Stores the new end of the given entry.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param entry
+			 *        The business object of the resized event.
+			 * @param end
+			 *        The new end of the event.
+			 * @return The result of the function, which the calendar does not use.
+			 */
+			Object resize(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object entry, Date end);
+
+		}
+
+		/**
+		 * The function creating the business object of a calendar entry for a slot the user
+		 * selected.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the slot, the typed title
+		 * and the inputs as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface CreateHandler {
+
+			/**
+			 * Creates the business object of an event in the given slot.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param start
+			 *        The start of the selected slot.
+			 * @param end
+			 *        The end of the selected slot.
+			 * @param allDay
+			 *        Whether the slot spans whole days.
+			 * @param title
+			 *        The title the user typed.
+			 * @return The created business object, {@code null} if none was created.
+			 */
+			Object create(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Date start, Date end,
+					boolean allDay, String title);
+
+		}
 	}
 
 	/**
@@ -333,48 +420,42 @@ public class CalendarElement implements UIElement {
 		@Mandatory
 		@NonNullable
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getStart();
+		PolymorphicConfiguration<? extends ItemFunction> getStart();
 
 		/**
 		 * Expression computing the event's end time (a date). Without it, events last one hour.
 		 */
 		@Name(END)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getEnd();
+		PolymorphicConfiguration<? extends ItemFunction> getEnd();
 
 		/**
 		 * Expression computing whether the event spans whole days. Without it, events are timed.
 		 */
 		@Name(ALL_DAY)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getAllDay();
+		PolymorphicConfiguration<? extends ItemFunction> getAllDay();
 
 		/**
 		 * Expression computing the event's title.
 		 */
 		@Name(TITLE)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTitle();
+		PolymorphicConfiguration<? extends ItemFunction> getTitle();
 
 		/**
 		 * Expression computing the event's hover tooltip.
 		 */
 		@Name(TOOLTIP)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends ItemFunction> getTooltip();
 
 		/**
 		 * Expression computing the event's category key, which selects its color.
 		 */
 		@Name(CATEGORY)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCategory();
+		PolymorphicConfiguration<? extends ItemFunction> getCategory();
 
 		/**
 		 * Expression computing the event's CSS color, taking precedence over the color that the
@@ -383,37 +464,34 @@ public class CalendarElement implements UIElement {
 		 */
 		@Name(COLOR)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColor();
+		PolymorphicConfiguration<? extends ItemFunction> getColor();
 
 		/**
 		 * Expression computing whether the event may be moved. Without it, events are movable.
 		 */
 		@Name(MOVABLE)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getMovable();
+		PolymorphicConfiguration<? extends ItemFunction> getMovable();
 
 		/**
 		 * Expression computing whether the event may be resized. Without it, events are resizable.
 		 */
 		@Name(RESIZABLE)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getResizable();
+		PolymorphicConfiguration<? extends ItemFunction> getResizable();
 	}
 
 	private final Config _config;
 
-	private final QueryExecutor _objectsExecutor;
+	private final Function<Object[], Object> _objectsExecutor;
 
 	private final EventExprs _eventExprs;
 
-	private final QueryExecutor _onMove;
+	private final Config.MoveHandler _onMove;
 
-	private final QueryExecutor _onResize;
+	private final Config.ResizeHandler _onResize;
 
-	private final QueryExecutor _onCreate;
+	private final Config.CreateHandler _onCreate;
 
 	/**
 	 * Creates a {@link CalendarElement} from configuration.
@@ -421,23 +499,23 @@ public class CalendarElement implements UIElement {
 	@CalledByReflection
 	public CalendarElement(InstantiationContext context, Config config) {
 		_config = config;
-		_objectsExecutor = InputScript.compile(config, Config.OBJECTS);
+		_objectsExecutor = ChannelInputs.evaluator(config.getInputs(), context.getInstance(config.getObjects()));
 
 		EventConfig event = config.getEvent();
 		_eventExprs = new EventExprs(
-			InputScript.compile(event, EventConfig.START),
-			InputScript.compile(event, EventConfig.END),
-			InputScript.compile(event, EventConfig.ALL_DAY),
-			InputScript.compile(event, EventConfig.TITLE),
-			InputScript.compile(event, EventConfig.TOOLTIP),
-			InputScript.compile(event, EventConfig.CATEGORY),
-			InputScript.compile(event, EventConfig.COLOR),
-			InputScript.compile(event, EventConfig.MOVABLE),
-			InputScript.compile(event, EventConfig.RESIZABLE));
+			context.getInstance(event.getStart()),
+			context.getInstance(event.getEnd()),
+			context.getInstance(event.getAllDay()),
+			context.getInstance(event.getTitle()),
+			context.getInstance(event.getTooltip()),
+			context.getInstance(event.getCategory()),
+			context.getInstance(event.getColor()),
+			context.getInstance(event.getMovable()),
+			context.getInstance(event.getResizable()));
 
-		_onMove = InputScript.compile(config, Config.ON_MOVE);
-		_onResize = InputScript.compile(config, Config.ON_RESIZE);
-		_onCreate = InputScript.compile(config, Config.ON_CREATE);
+		_onMove = context.getInstance(config.getOnMove());
+		_onResize = context.getInstance(config.getOnResize());
+		_onCreate = context.getInstance(config.getOnCreate());
 	}
 
 	@Override
@@ -446,7 +524,8 @@ public class CalendarElement implements UIElement {
 		Collection<?> objects = executeObjectsQuery(_objectsExecutor, ChannelInputs.arguments(inputChannels));
 
 		ExpressionCalendarModel model =
-			new ExpressionCalendarModel(inputChannels, objects, _eventExprs, _onMove, _onResize, _onCreate);
+			new ExpressionCalendarModel(_config.getInputs(), inputChannels, objects, _eventExprs, _onMove, _onResize,
+				_onCreate);
 
 		CalendarViewControl control = new CalendarViewControl(context, model);
 		Granularity granularity = _config.getGranularity();
@@ -485,7 +564,7 @@ public class CalendarElement implements UIElement {
 		}
 
 		// Refresh the objects when observed objects change or an input channel changes.
-		QueryExecutor objectsExecutor = _objectsExecutor;
+		Function<Object[], Object> objectsExecutor = _objectsExecutor;
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(
 			new ArrayList<>(objects),
 			args -> new ArrayList<>(executeObjectsQuery(objectsExecutor, args)),
@@ -520,8 +599,9 @@ public class CalendarElement implements UIElement {
 		return control;
 	}
 
-	private static Collection<?> executeObjectsQuery(QueryExecutor objectsExecutor, Object[] channelValues) {
-		Object result = objectsExecutor.execute(channelValues);
+	private static Collection<?> executeObjectsQuery(Function<Object[], Object> objectsExecutor,
+			Object[] channelValues) {
+		Object result = objectsExecutor.apply(channelValues);
 		if (result instanceof Collection<?> collection) {
 			return collection;
 		}

@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.tiles;
 
+import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -353,8 +355,12 @@ public class TestFrameParamScripts extends BasicTestCase {
 	}
 
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
+		PolymorphicConfiguration<?> function =
+			(PolymorphicConfiguration<?>) config.value(config.descriptor().getProperty(property));
+		// A function implemented by a script: the editor edits the script of the implementation.
+		ScriptImplementationType type = ScriptImplementationType.forDescriptor(function.descriptor());
 		assertEquals("Editor scope of '" + property + "'.", expected, ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property))));
+			.resolve(new DefaultValueModel(function, type.getProperty(type.getFunctionalMethod()))));
 		assertEquals("Runtime scope of '" + property + "'.", expected,
 			InputScript.variables(config, config.descriptor().getProperty(property)));
 	}

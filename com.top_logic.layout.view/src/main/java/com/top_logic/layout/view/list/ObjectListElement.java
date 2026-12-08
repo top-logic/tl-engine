@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.list;
 
+import java.util.function.Function;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
@@ -49,7 +52,6 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -66,9 +68,6 @@ import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
 
@@ -330,8 +329,7 @@ public class ObjectListElement implements UIElement {
 		 */
 		@Name(ITEMS)
 		@Mandatory
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getItems();
+		PolymorphicConfiguration<? extends InputFunction> getItems();
 
 		/**
 		 * TL-Script expression attaching a newly composed element.
@@ -352,8 +350,7 @@ public class ObjectListElement implements UIElement {
 		 */
 		@Name(LINK)
 		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLink();
+		PolymorphicConfiguration<? extends ItemFunction> getLink();
 
 		/**
 		 * TL-Script expression detaching an element.
@@ -366,8 +363,7 @@ public class ObjectListElement implements UIElement {
 		 */
 		@Name(REMOVE)
 		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRemove();
+		PolymorphicConfiguration<? extends ItemFunction> getRemove();
 
 		/**
 		 * What {@link #getLink() linking} an element does in the model, checked in the model access
@@ -592,11 +588,11 @@ public class ObjectListElement implements UIElement {
 
 	private final Config _config;
 
-	private final QueryExecutor _itemsExecutor;
+	private final Function<Object[], Object> _itemsExecutor;
 
-	private final QueryExecutor _linkExecutor;
+	private final ItemFunction _linkExecutor;
 
-	private final QueryExecutor _removeExecutor;
+	private final ItemFunction _removeExecutor;
 
 	private final List<UIElement> _itemContent;
 
@@ -614,9 +610,9 @@ public class ObjectListElement implements UIElement {
 	@CalledByReflection
 	public ObjectListElement(InstantiationContext context, Config config) {
 		_config = config;
-		_itemsExecutor = InputScript.compile(config, Config.ITEMS);
-		_linkExecutor = InputScript.compile(config, Config.LINK);
-		_removeExecutor = InputScript.compile(config, Config.REMOVE);
+		_itemsExecutor = ChannelInputs.evaluator(config.getInputs(), context.getInstance(config.getItems()));
+		_linkExecutor = context.getInstance(config.getLink());
+		_removeExecutor = context.getInstance(config.getRemove());
 		_itemContent = instantiate(context, config.getItem());
 		_newElementContent = instantiate(context, config.getNewElement());
 		PolymorphicConfiguration<? extends ViewCommand> onActivate = config.getOnActivate();
@@ -666,7 +662,7 @@ public class ObjectListElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _config.getInputs());
 
-		ObjectListScope scope = new ObjectListScope(inputs, _linkExecutor, _removeExecutor);
+		ObjectListScope scope = new ObjectListScope(_config.getInputs(), inputs, _linkExecutor, _removeExecutor);
 		ActionScope accessScope = accessScope(_config);
 		scope.initAccess(accessScope,
 			CommandAccess.create(_config.getLinkAccess(), accessScope, context,
@@ -690,7 +686,7 @@ public class ObjectListElement implements UIElement {
 				_config.getActivationButton());
 		}
 
-		QueryExecutor itemsExecutor = _itemsExecutor;
+		Function<Object[], Object> itemsExecutor = _itemsExecutor;
 		List<Object> initialElements = computeElements(itemsExecutor, ChannelInputs.arguments(inputs));
 		items.showElements(initialElements);
 
@@ -716,8 +712,8 @@ public class ObjectListElement implements UIElement {
 	 *        The values of the input channels, in declaration order; an object that was deleted is
 	 *        passed on as nothing.
 	 */
-	private static List<Object> computeElements(QueryExecutor itemsExecutor, Object[] inputValues) {
-		Object result = itemsExecutor.execute(AliveValues.alive(inputValues));
+	private static List<Object> computeElements(Function<Object[], Object> itemsExecutor, Object[] inputValues) {
+		Object result = itemsExecutor.apply(AliveValues.alive(inputValues));
 		if (result instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
 		}

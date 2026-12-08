@@ -16,7 +16,6 @@ import java.util.function.BooleanSupplier;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * A condition over the current values of channels, together with the channels it reads, so that
@@ -86,42 +85,6 @@ public interface ChannelCondition {
 			@Override
 			public boolean holds() {
 				return self.holds() && other.holds();
-			}
-
-			@Override
-			public List<ViewChannel> channels() {
-				return channels;
-			}
-		};
-	}
-
-	/**
-	 * The condition a TL-Script computes from the values of the given channels.
-	 *
-	 * <p>
-	 * The condition holds where the script yields a value TL-Script takes as true, see
-	 * {@link SearchExpression#isTrue(Object)}; nothing at all does not hold.
-	 * </p>
-	 *
-	 * @param script
-	 *        The compiled script, taking the values of the given channels followed by the given
-	 *        supplied values, see {@link InputScript}. {@code null} for no script, which yields
-	 *        {@link #ALWAYS}.
-	 * @param inputs
-	 *        The channels whose current values lead the arguments of the script.
-	 * @param supplied
-	 *        The values the script receives behind the values of the channels, fixed for the
-	 *        condition.
-	 */
-	static ChannelCondition of(QueryExecutor script, List<ViewChannel> inputs, Object... supplied) {
-		if (script == null) {
-			return ALWAYS;
-		}
-		List<ViewChannel> channels = List.copyOf(inputs);
-		return new ChannelCondition() {
-			@Override
-			public boolean holds() {
-				return SearchExpression.isTrue(script.execute(ChannelInputs.arguments(channels, supplied)));
 			}
 
 			@Override

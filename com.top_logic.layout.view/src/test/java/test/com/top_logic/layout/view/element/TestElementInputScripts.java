@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
 import java.util.Collections;
 import java.util.List;
 
@@ -183,8 +184,8 @@ public class TestElementInputScripts extends BasicTestCase {
 		instantiation.getInstance(switchConfig);
 		instantiation.checkErrors();
 
-		assertEquals(Boolean.TRUE, InputScript.compile(switchConfig.getCases().get(0), SwitchElement.CaseConfig.TEST)
-			.execute("on"));
+		assertEquals(Boolean.TRUE, instantiation.getInstance(switchConfig.getCases().get(0).getTest())
+			.compute(InputValues.of(List.of("s"), "on")));
 	}
 
 	private static List<String> editorVariables(ConfigurationItem config, String property) {

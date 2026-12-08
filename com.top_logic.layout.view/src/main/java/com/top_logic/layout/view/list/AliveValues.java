@@ -86,7 +86,7 @@ public final class AliveValues {
 	 *        The value as delivered by an input channel, may be {@code null}.
 	 * @return The given value, or {@code null} if it is no longer {@link TLObject#tValid() valid}.
 	 */
-	static Object aliveOrNull(Object value) {
+	public static Object aliveOrNull(Object value) {
 		if (value instanceof TLObject object && !object.tValid()) {
 			return null;
 		}

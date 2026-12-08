@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -195,9 +197,10 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertScope(List.of("f", "comment"), list, ObjectListElement.Config.LINK);
 		assertScope(List.of("f", "comment"), list, ObjectListElement.Config.REMOVE);
 
-		ObjectListScope scope = new ObjectListScope(List.of(_factor),
-			InputScript.compile(list, ObjectListElement.Config.LINK),
-			InputScript.compile(list, ObjectListElement.Config.REMOVE));
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestElementSuppliedScripts.class);
+		ObjectListScope scope = new ObjectListScope(list.getInputs(), List.of(_factor),
+			instantiation.getInstance(list.getLink()), instantiation.getInstance(list.getRemove()));
+		instantiation.checkErrors();
 		assertEquals("f:link:x", scope.linkElement("x"));
 		assertEquals("f:remove:x", scope.removeElement("x"));
 
@@ -233,8 +236,8 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertEquals(1, ((Number) columns.get(1).get(ReactKanbanBoardControl.COLUMN_COUNT)).intValue());
 
 		try {
-			InputScript.compile(board, KanbanBoardElement.Config.ON_REORDER)
-				.execute("f", "fx", List.of("x", "x"));
+			new DefaultInstantiationContext(TestElementSuppliedScripts.class).getInstance(board.getOnReorder())
+				.reorder(InputValues.of(InputRef.names(board.getInputs()), "f"), "fx", List.of("x", "x"));
 			fail("The reorder function throws.");
 		} catch (TopLogicException ex) {
 			assertTrue(ex.getMessage(), String.valueOf(ex.getMessage()).contains("fx:2:f"));
@@ -260,15 +263,17 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertScope(List.of("f", "appointment", "end"), calendar, CalendarElement.Config.ON_RESIZE);
 		assertScope(List.of("f", "start", "end", "allDay", "title"), calendar, CalendarElement.Config.ON_CREATE);
 
-		ExpressionCalendarModel model = new ExpressionCalendarModel(List.of(_factor), List.of(),
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestElementSuppliedScripts.class);
+		ExpressionCalendarModel model = new ExpressionCalendarModel(calendar.getInputs(), List.of(_factor), List.of(),
 			new ExpressionCalendarModel.EventExprs(
-				InputScript.compile(event, CalendarElement.EventConfig.START),
+				instantiation.getInstance(event.getStart()),
 				null, null,
-				InputScript.compile(event, CalendarElement.EventConfig.TITLE),
+				instantiation.getInstance(event.getTitle()),
 				null, null, null, null, null),
-			InputScript.compile(calendar, CalendarElement.Config.ON_MOVE),
-			InputScript.compile(calendar, CalendarElement.Config.ON_RESIZE),
-			InputScript.compile(calendar, CalendarElement.Config.ON_CREATE));
+			instantiation.getInstance(calendar.getOnMove()),
+			instantiation.getInstance(calendar.getOnResize()),
+			instantiation.getInstance(calendar.getOnCreate()));
+		instantiation.checkErrors();
 
 		Date date = new Date();
 		CalendarEvent created = model.createEvent(date, date, true, "t");

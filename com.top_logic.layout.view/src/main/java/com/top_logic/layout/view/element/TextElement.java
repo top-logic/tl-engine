@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.List;
 import java.util.Set;
 
@@ -31,15 +34,11 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -197,8 +196,7 @@ public class TextElement implements UIElement {
 		 */
 		@Name(TOOLTIP)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends InputFunction> getTooltip();
 	}
 
 	private final ResKey _label;
@@ -215,7 +213,10 @@ public class TextElement implements UIElement {
 
 	private final TextAppearance _appearance;
 
-	private final QueryExecutor _tooltip;
+	private final InputFunction _tooltip;
+
+	/** The name of the input, as the {@link Config#getTooltip() tooltip function} sees it. */
+	private final List<String> _inputNames;
 
 	/**
 	 * Creates a new {@link TextElement} from configuration.
@@ -229,7 +230,8 @@ public class TextElement implements UIElement {
 		_variant = config.getVariant();
 		_tone = config.getTone();
 		_appearance = config.getAppearance();
-		_tooltip = InputScript.compile(config, Config.TOOLTIP);
+		_tooltip = context.getInstance(config.getTooltip());
+		_inputNames = _inputRef == null ? List.of() : List.of(_inputRef.getName());
 	}
 
 	@Override
@@ -259,7 +261,7 @@ public class TextElement implements UIElement {
 		}
 		ReactTextControl control = text(context, _label != null ? Resources.getInstance().getString(_label) : "");
 		if (_tooltip != null) {
-			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.execute()));
+			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.NONE)));
 		}
 		return control;
 	}
@@ -272,7 +274,8 @@ public class TextElement implements UIElement {
 		if (_tooltip == null) {
 			return;
 		}
-		setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.execute(value)));
+		setTooltipHtml(control,
+			AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.of(_inputNames, value))));
 	}
 
 	private static void setTooltipHtml(ReactTextControl control, String html) {

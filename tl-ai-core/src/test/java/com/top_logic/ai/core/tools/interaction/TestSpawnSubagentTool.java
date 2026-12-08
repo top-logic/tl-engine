@@ -22,6 +22,8 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistryBinding;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
+import com.top_logic.ai.core.agent.subagent.SubagentWorkersSetup;
+import com.top_logic.basic.thread.ThreadContextManager;
 
 /**
  * Tests {@link SpawnSubagentTool}: async spawn path and no-registry fallback.
@@ -95,7 +97,7 @@ public class TestSpawnSubagentTool extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(new TestSuite(TestSpawnSubagentTool.class),
-				SubagentWorkers.Module.INSTANCE));
+			ServiceTestSetup.createSetup(new SubagentWorkersSetup(new TestSuite(TestSpawnSubagentTool.class)),
+				ThreadContextManager.Module.INSTANCE));
 	}
 }

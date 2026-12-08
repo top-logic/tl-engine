@@ -65,7 +65,7 @@ public class SubagentSpawner {
 
 	/**
 	 * The tool error of a spawn while {@link SubagentWorkers} is not running: the application is
-	 * starting or stopping, or does not run that service.
+	 * starting or stopping, or does not record agent runs.
 	 */
 	public static final String NO_WORKERS_REFUSAL = "ERROR: No subagent was started: the application runs no"
 		+ " background subagents right now - it is starting or shutting down. Do the work yourself.";
@@ -129,8 +129,8 @@ public class SubagentSpawner {
 		}
 
 		// A subagent works on a thread of its own, which has to end before the services it uses stop;
-		// SubagentWorkers ends it then, so without that service no subagent is started.
-		if (SubagentWorkers.getInstance() == null) {
+		// SubagentWorkers ends it then, so no subagent is started while they do not run.
+		if (!SubagentWorkers.isRunning()) {
 			return ToolResult.of(NO_WORKERS_REFUSAL);
 		}
 

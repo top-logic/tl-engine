@@ -13,129 +13,113 @@ import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.module.ConfiguredManagedClass;
-import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.module.ServiceDependencies;
-import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContextManager;
 
 /**
- * Runs the subagents that agents start in the background.
+ * Ends the subagents that agents start in the background before the services they use stop.
  *
  * <p>
- * Background subagents are started only while this service runs. Stopping it - when the application
- * shuts down - cancels every subagent and waits a few seconds for the running ones to end, before the
- * services they use stop.
+ * Background subagents are started only between {@link #start()} and {@link #stop()}. The
+ * {@link com.top_logic.ai.core.execution.AgentExecutionStore} calls both: it starts the workers
+ * when it has started, and stops them before it stops its own writer. Stopping cancels every
+ * subagent and waits a few seconds for the running ones to end.
  * </p>
  *
  * @implNote A background subagent works on a thread of its {@link SubagentJobRegistry}, and the
  *           registries are kept for the process in {@link SubagentRegistries}, not by a service:
  *           saving the agent runtime's configuration must not stop work in progress. Their threads
  *           still need the services a run uses - at the least the {@link ThreadContextManager} every
- *           run is executed in - so they must end before those services stop. A registry
- *           {@link #track(SubagentJobRegistry) reports to the running service} when it is given a
- *           job. Stopping the service {@link SubagentJobRegistry#shutdown() shuts down} every
+ *           run is executed in, and the store that records the run - so they must end before those
+ *           services stop. A registry {@link #track(SubagentJobRegistry) reports here} when it is
+ *           given a job. {@link #stop()} {@link SubagentJobRegistry#shutdown() shuts down} every
  *           registry it was told about - running jobs are cancelled through their tokens, queued
  *           ones end cancelled without running - and waits at most {@link #STOP_TIMEOUT} for the
  *           running ones to end. Then it forgets all registries of {@link SubagentRegistries}, so
  *           that a restart starts with fresh ones.
  */
-@ServiceDependencies({
-	ThreadContextManager.Module.class
-})
-@ServiceCategory.Of(AICategory.class)
-public class SubagentWorkers extends ConfiguredManagedClass<SubagentWorkers.Config<?>> {
+public final class SubagentWorkers {
 
-	/** How long stopping the service waits, in total, for running subagents to end. */
+	/** How long {@link #stop()} waits, in total, for running subagents to end. */
 	public static final Duration STOP_TIMEOUT = Duration.ofSeconds(10);
 
-	/** Configuration of {@link SubagentWorkers}. */
-	public interface Config<I extends SubagentWorkers> extends ConfiguredManagedClass.Config<I> {
-		// Nothing to configure.
+	private enum State {
+		/** Not started, or stopped: no subagent is started. */
+		IDLE,
+
+		/** Subagents are started and their registries are tracked. */
+		RUNNING,
+
+		/** {@link #stop()} is at work: a registry that reports now is shut down at once. */
+		STOPPING
 	}
 
-	private static volatile SubagentWorkers _instance;
+	private static final Set<SubagentJobRegistry> REGISTRIES = Collections.newSetFromMap(new WeakHashMap<>());
+
+	/** Guarded by {@link #REGISTRIES}. */
+	private static State _state = State.IDLE;
+
+	private SubagentWorkers() {
+		// Static methods only.
+	}
 
 	/**
-	 * The registries that were given a job while this service ran; guarded by itself.
-	 *
-	 * <p>
-	 * Weakly referenced: a registry that {@link SubagentRegistries} forgot and nobody else holds has no
-	 * job left to stop - a running job keeps its registry reachable from its thread - and must not be
-	 * kept in memory by this set until the service stops.
-	 * </p>
+	 * Allows background subagents to be started.
 	 */
-	private final Set<SubagentJobRegistry> _registries = Collections.newSetFromMap(new WeakHashMap<>());
-
-	/** Whether this service has begun to stop; guarded by {@link #_registries}. */
-	private boolean _stopped;
+	public static void start() {
+		synchronized (REGISTRIES) {
+			_state = State.RUNNING;
+		}
+	}
 
 	/**
-	 * Creates a {@link SubagentWorkers} from configuration.
-	 *
-	 * @param context
-	 *        For instantiation of dependent configured objects.
-	 * @param config
-	 *        The configuration.
+	 * Whether background subagents are started right now.
 	 */
-	public SubagentWorkers(InstantiationContext context, Config<?> config) {
-		super(context, config);
+	public static boolean isRunning() {
+		synchronized (REGISTRIES) {
+			return _state == State.RUNNING;
+		}
 	}
 
-	/** The running instance, or <code>null</code> if the service is not started. */
-	public static SubagentWorkers getInstance() {
-		return _instance;
-	}
-
-	@Override
-	protected void startUp() {
-		super.startUp();
-		_instance = this;
-	}
-
-	@Override
-	protected void shutDown() {
+	/**
+	 * Cancels every background subagent, waits at most {@link #STOP_TIMEOUT} for the running ones
+	 * to end, and forgets all registries. No subagent is started until the next {@link #start()}.
+	 */
+	public static void stop() {
 		List<SubagentJobRegistry> registries;
-		synchronized (_registries) {
-			_stopped = true;
-			registries = new ArrayList<>(_registries);
-			_registries.clear();
+		synchronized (REGISTRIES) {
+			if (_state != State.RUNNING) {
+				return;
+			}
+			_state = State.STOPPING;
+			registries = new ArrayList<>(REGISTRIES);
+			REGISTRIES.clear();
 		}
-		int stillRunning = shutdown(registries, STOP_TIMEOUT.toMillis());
-		if (stillRunning > 0) {
-			Logger.warn(stillRunning + " subagent(s) still running " + STOP_TIMEOUT.toSeconds()
-				+ " seconds after they were cancelled; the services they use stop nevertheless.",
-				SubagentWorkers.class);
+		try {
+			int stillRunning = shutdown(registries, STOP_TIMEOUT.toMillis());
+			if (stillRunning > 0) {
+				Logger.warn(stillRunning + " subagent(s) still running " + STOP_TIMEOUT.toSeconds()
+					+ " seconds after they were cancelled; the services they use stop nevertheless.",
+					SubagentWorkers.class);
+			}
+			SubagentRegistries.clear();
+		} finally {
+			synchronized (REGISTRIES) {
+				_state = State.IDLE;
+			}
 		}
-		SubagentRegistries.clear();
-		_instance = null;
-		super.shutDown();
 	}
 
 	/**
-	 * Tells the running service about a registry that is given a job, so that stopping the service
-	 * stops the registry's jobs.
-	 *
-	 * <p>
-	 * A registry given a job once the service has begun to stop is shut down at once: its jobs end
-	 * cancelled without running. Without a service - a unit test that drives a registry by itself -
-	 * nothing happens.
-	 * </p>
+	 * Takes note of a registry that was given a job, so that {@link #stop()} ends its jobs.
 	 */
 	static void track(SubagentJobRegistry registry) {
-		SubagentWorkers service = _instance;
-		if (service != null) {
-			service.add(registry);
-		}
-	}
-
-	private void add(SubagentJobRegistry registry) {
-		synchronized (_registries) {
-			if (!_stopped) {
-				_registries.add(registry);
+		synchronized (REGISTRIES) {
+			if (_state == State.RUNNING) {
+				REGISTRIES.add(registry);
+				return;
+			}
+			if (_state == State.IDLE) {
 				return;
 			}
 		}
@@ -163,23 +147,5 @@ public class SubagentWorkers extends ConfiguredManagedClass<SubagentWorkers.Conf
 			}
 		}
 		return stillRunning;
-	}
-
-	/**
-	 * {@link TypedRuntimeModule} for {@link SubagentWorkers}.
-	 */
-	public static final class Module extends TypedRuntimeModule<SubagentWorkers> {
-
-		/** Singleton {@link Module} instance. */
-		public static final Module INSTANCE = new Module();
-
-		private Module() {
-			// Singleton.
-		}
-
-		@Override
-		public Class<SubagentWorkers> getImplementation() {
-			return SubagentWorkers.class;
-		}
 	}
 }

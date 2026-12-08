@@ -41,8 +41,6 @@
 					<module key="com.top_logic.ai.core.execution.AgentExecutionStore$Module" value="true"/>
 					<!-- Web Tools Service: config for webSearch / webFetch -->
 					<module key="com.top_logic.ai.core.tools.web.WebToolsService$Module" value="true"/>
-					<!-- Subagent Workers: ends background subagents before the services they use stop -->
-					<module key="com.top_logic.ai.core.agent.subagent.SubagentWorkers$Module" value="true"/>
 					<!-- Page Archive: a copy of every web page an agent run read, for its citations -->
 					<module key="com.top_logic.ai.core.citation.PageArchive$Module" value="true"/>
 					<!--
@@ -228,10 +226,6 @@
 				max-chars="1000000"
 				retention-days="90"
 			/>
-		</config>
-
-		<config service-class="com.top_logic.ai.core.agent.subagent.SubagentWorkers">
-			<instance class="com.top_logic.ai.core.agent.subagent.SubagentWorkers"/>
 		</config>
 
 		<config service-class="com.top_logic.ai.core.tools.web.WebToolsService">

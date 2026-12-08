@@ -25,7 +25,7 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.listener.Listener;
 import com.top_logic.basic.logging.Level;
-import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
@@ -82,9 +82,14 @@ public class TestSubagentWorkers extends TestCase {
 		assertTrue("job started", started.await(PATIENCE_SECONDS, TimeUnit.SECONDS));
 		assertEquals("waits for the running one", 1, registry.queuePosition(queued));
 
-		List<Logger.LogEntry> entries = recorded(() -> ModuleUtil.INSTANCE.restart(
-			SubagentWorkers.Module.INSTANCE,
-			() -> assertNull("registries forgotten", SubagentRegistries.find(key))));
+		List<Logger.LogEntry> entries = recorded(() -> {
+			SubagentWorkers.stop();
+			try {
+				assertNull("registries forgotten", SubagentRegistries.find(key));
+			} finally {
+				SubagentWorkers.start();
+			}
+		});
 
 		assertTrue("the stop waited for the running job", ended.get());
 		assertEquals(SubagentJobStatus.CANCELLED, running.status());
@@ -134,7 +139,7 @@ public class TestSubagentWorkers extends TestCase {
 	 */
 	public void testNoSpawnWithoutTheService() throws Exception {
 		SubagentJobRegistry registry = new SubagentJobRegistry(1);
-		ModuleUtil.INSTANCE.shutDown(SubagentWorkers.Module.INSTANCE);
+		SubagentWorkers.stop();
 		try (SubagentRegistryBinding.Binding b = SubagentRegistryBinding.bind(registry)) {
 			ToolResult result = new SpawnSubagentTool(failingFactory())
 				.execute(Map.of("agent", "helper", "task", "do x"), ToolContext.EMPTY);
@@ -142,7 +147,7 @@ public class TestSubagentWorkers extends TestCase {
 			assertEquals(SubagentSpawner.NO_WORKERS_REFUSAL, result.text());
 			assertEquals("no job registered", 0, registry.byStatus(SubagentJobStatus.values()).size());
 		} finally {
-			ModuleUtil.INSTANCE.startUp(SubagentWorkers.Module.INSTANCE);
+			SubagentWorkers.start();
 		}
 	}
 
@@ -202,7 +207,7 @@ public class TestSubagentWorkers extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(new TestSuite(TestSubagentWorkers.class),
-				SubagentWorkers.Module.INSTANCE));
+			ServiceTestSetup.createSetup(new SubagentWorkersSetup(new TestSuite(TestSubagentWorkers.class)),
+				ThreadContextManager.Module.INSTANCE));
 	}
 }

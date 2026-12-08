@@ -52,6 +52,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
+import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.model.AgentExecution;
@@ -322,6 +323,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			});
 		cancelOrphanedPendingInteractions();
 		failOrphanedRunningExecutions(bootTime);
+		SubagentWorkers.start();
 	}
 
 	/**
@@ -580,6 +582,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	@Override
 	protected void shutDown() {
+		// Before the writer stops: a subagent records its run through this store.
+		SubagentWorkers.stop();
 		if (_researchRuns != null) {
 			_researchRuns.stop();
 			_researchRuns = null;

@@ -22,6 +22,8 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistryBinding;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
+import com.top_logic.ai.core.agent.subagent.SubagentWorkersSetup;
+import com.top_logic.basic.thread.ThreadContextManager;
 
 /**
  * Tests the async spawn path of {@link DelegationTool}: with a registry bound, {@code execute}
@@ -100,6 +102,7 @@ public class TestDelegationToolAsync extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(new TestSuite(TestDelegationToolAsync.class), SubagentWorkers.Module.INSTANCE));
+			ServiceTestSetup.createSetup(new SubagentWorkersSetup(new TestSuite(TestDelegationToolAsync.class)),
+				ThreadContextManager.Module.INSTANCE));
 	}
 }

@@ -318,6 +318,22 @@ body ends the start with "Port is occupied". The server answers `/admin/stop` on
 from the local machine (a loopback address); a request from any other address gets `403` and the
 server keeps running.
 
+The first start on an empty database creates the account `root` with a generated password and logs
+it once, as one framed message of level `WARN` at the end of the start messages (the log is the
+console here):
+
+```
+*************************************************
+***                                           ***
+***  Initial password for 'root': <password>  ***
+***                                           ***
+*************************************************
+```
+
+The variable `tl_initial_password` (environment variable or system property) gives the password
+instead; then the log contains only a line of level `INFO` saying that the password was set from
+the variable, without the password.
+
 ## The generic OpenID Connect login
 
 An application generated with `useSSO=true` logs in through any OpenID Connect provider: its own

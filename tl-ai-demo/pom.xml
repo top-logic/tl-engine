@@ -30,6 +30,11 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-browser</artifactId>
     </dependency>
+    <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files, shown as slide pictures. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-presentation</artifactId>
+    </dependency>
     <!-- The "Albert" tab of the classic LayoutServlet UI, hosting the React chat. -->
     <dependency>
       <groupId>com.top-logic</groupId>

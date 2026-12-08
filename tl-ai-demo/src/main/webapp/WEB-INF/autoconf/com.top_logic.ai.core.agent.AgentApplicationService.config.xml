@@ -22,8 +22,8 @@
 				</environment>
 
 				<!--
-					What every run about an event is told about it: the free places as a fact, and one
-					rule. Each run whose subject is an event gets both, whichever way it starts: a chat
+					What every run about an event is told about it: the free places as a fact, and the
+					rules for naming an event and for writing its briefing. Each run whose subject is an event gets both, whichever way it starts: a chat
 					started with "Chat starten" on an event, aiAgentChat or aiAgentChatAsync with an event,
 					and the scheduled task NextEventBriefing. The run detail of the agent activity shows
 					them in the group "Umgebung". See the developer article ai/environment.
@@ -33,7 +33,12 @@
 						<fact name="Freie Plätze">
 							<value>e -> $e.get(`demo.events:Event#remainingCapacity`)</value>
 						</fact>
-						<instructions>e -> "Nenne bei einer Veranstaltung immer Datum und Raum."</instructions>
+						<instructions><![CDATA[e -> "Nenne bei einer Veranstaltung immer Datum und Raum. "
+							+ "Ein Briefing zur Veranstaltung (für Referenten, Presse oder Team) legst du mit createObject an: "
+							+ "Typ demo.events:Briefing, Container die Veranstaltung, Werte name und text (Markdown). "
+							+ "Eine Veranstaltung hat ein Briefing; ein neues ersetzt das alte, ändere ein bestehendes daher mit editText. "
+							+ "Zeige das Briefing danach mit present. Kein createDocument dafür: "
+							+ "das Briefing gehört zur Veranstaltung und ist für alle sichtbar, die sie lesen."]]></instructions>
 					</subject-type>
 				</subject-types>
 			</instance>

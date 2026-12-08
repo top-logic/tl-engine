@@ -69,7 +69,7 @@ public class TestPresentedObjectsPane extends TestCase {
 	/** The overlay adds the demo's section after the shipped section "sources". */
 	public void testTheOverlayAddsTheEventsSection() throws Exception {
 		SideRailElement.Config rail = search(view(), SideRailElement.Config.class, r -> "rail".equals(r.getId()));
-		assertEquals(Arrays.asList("presented", "progress", "sources", "events", "memories"),
+		assertEquals(Arrays.asList("presented", "progress", "sources", "events", "documents", "memories"),
 			rail.getSections().stream().map(SectionConfig::getName).collect(Collectors.toList()));
 	}
 
@@ -100,14 +100,14 @@ public class TestPresentedObjectsPane extends TestCase {
 
 		String schema = parameters.schemaJson();
 		assertTrue(schema,
-			schema.contains("\"enum\":[\"overview\",\"sessions\",\"registrations\",\"sponsorships\",\"invoices\"]"));
+			schema.contains("\"enum\":[\"overview\",\"sessions\",\"briefing\",\"registrations\",\"sponsorships\",\"invoices\"]"));
 
 		assertEquals("sessions", parameters.bind(Map.of("tab", "sessions"), null).get("tab"));
 		try {
 			parameters.bind(Map.of("tab", "speakers"), null);
 			fail("A tab that is not allowed is refused.");
 		} catch (InvalidArguments ex) {
-			assertTrue(ex.getMessage(), ex.getMessage().contains("overview, sessions, registrations, sponsorships, invoices"));
+			assertTrue(ex.getMessage(), ex.getMessage().contains("overview, sessions, briefing, registrations, sponsorships, invoices"));
 		}
 	}
 

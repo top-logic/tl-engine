@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The briefing of an event: a text in Markdown (demo.events:Briefing, annotated <document>), shown
+	with <document-view>. Its title bar exports it to PDF, HTML or Markdown and, for an account that
+	may change the event, edits the text in a Markdown editor.
+	
+	The content of the tab "briefing" of event-detail.view.xml. The <view-ref> there binds "event".
+	Albert writes the briefing (see the instructions of the subject type demo.events:Event in
+	AgentApplicationService.config.xml); the derived channel follows the event, so a briefing Albert
+	creates appears without a reload.
+-->
+<view>
+	<channels>
+		<channel name="event"/>
+		<derived-channel name="briefing"
+			inputs="event"
+		>
+			<expr><![CDATA[ifElse(isEmpty($event), null, $event.get(`demo.events:Event#briefing`))]]></expr>
+		</derived-channel>
+	</channels>
+	<stack>
+		<visible-if
+			expr="$briefing == null"
+			input="briefing"
+		>
+			<inset>
+				<text>
+					<label>
+						<en>No briefing yet. Ask Albert to write one for this event.</en>
+						<de>Noch kein Briefing. Bitte Albert, eines für diese Veranstaltung zu schreiben.</de>
+					</label>
+				</text>
+			</inset>
+		</visible-if>
+		<document-view input="briefing"/>
+	</stack>
+</view>

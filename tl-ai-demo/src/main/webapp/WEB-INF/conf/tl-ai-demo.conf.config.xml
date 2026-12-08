@@ -153,7 +153,8 @@
 			</instance>
 		</config>
 		<!--
-			The parts of an event, decided by the object holding them. Registrations, sponsorships and
+			The parts of an event, decided by the object holding them: the briefing, for example, is read
+			and changed by whoever reads and changes the event, as its programme is. Registrations, sponsorships and
 			invoices decide by their own grants (demo.events.security.config.xml).
 		-->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
@@ -163,6 +164,9 @@
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="demo.events:Attachment">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.events:Briefing">
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="demo.events:InvoiceLine">
@@ -184,7 +188,8 @@
 		<!--
 			What every account of the demo may do with the agent tools, and what an unattended run may
 			reach. The demo grants no roles of its own (no <tool-access>): every account may read and
-			change data in its own model access rights, and run TL-Script.
+			change data in its own model access rights, run TL-Script and use its own workspace (the
+			tasks, the published pages, the memories and the documents the agent creates for it).
 
 			The baseline replaces the engine's read-only default (model.read, data.read) - a policy that
 			writes <baseline> gets exactly what it lists.
@@ -202,6 +207,7 @@
 					<grant group="data.read"/>
 					<grant group="data.write"/>
 					<grant group="script"/>
+					<grant group="workspace"/>
 				</baseline>
 				<background-allowlist>
 					<grant group="model.read"/>

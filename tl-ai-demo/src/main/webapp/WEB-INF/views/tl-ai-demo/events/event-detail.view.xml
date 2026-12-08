@@ -2,7 +2,8 @@
 
 <!--
 	One event, on tabs: an overview with the figures the model computes and the master data, then
-	its four compositions - the programme, the registrations, the sponsors and the invoices.
+	its compositions - the programme, the briefing, the registrations, the sponsors and the invoices.
+	The briefing is a document: a <document-view> in place of a form (event-briefing.view.xml).
 	
 	One form around the whole <tab-bar>: the event is edited and saved as one, whichever tab the
 	user changes it on. A <composition-table> adds, edits and removes rows of a composite reference,
@@ -54,6 +55,18 @@
 						<de>Programm</de>
 					</label>
 					<view-ref view="tl-ai-demo/events/event-sessions.view.xml"/>
+				</tab>
+				<tab id="briefing">
+					<label>
+						<en>Briefing</en>
+						<de>Briefing</de>
+					</label>
+					<view-ref view="tl-ai-demo/events/event-briefing.view.xml">
+						<bind
+							channel="event"
+							to="event"
+						/>
+					</view-ref>
 				</tab>
 				<tab id="registrations">
 					<label>

@@ -239,7 +239,7 @@
 					</create-transient>
 				</agent-command>
 				<agent-command name="openEventTab"
-					description="Opens the page Veranstaltungen at one part of an event - its overview (figures and master data), programme (sessions), registrations, sponsors or invoices - where the user sees and edits it. Use it, rather than showing the data in the chat, whenever the user asks to see, open or show one of these parts of an event."
+					description="Opens the page Veranstaltungen at one part of an event - its overview (figures and master data), programme (sessions), briefing, registrations, sponsors or invoices - where the user sees and edits it. Use it, rather than showing the data in the chat, whenever the user asks to see, open or show one of these parts of an event."
 				>
 					<parameters>
 						<property name="tab"
@@ -249,11 +249,11 @@
 								<en>Tab</en>
 								<de>Reiter</de>
 								<tooltip>
-									<en>The tab to open: "overview" (figures and master data), "sessions" (programme), "registrations", "sponsorships" (sponsors) or "invoices".</en>
+									<en>The tab to open: "overview" (figures and master data), "sessions" (programme), "briefing", "registrations", "sponsorships" (sponsors) or "invoices".</en>
 								</tooltip>
 							</label>
 							<mandatory/>
-							<allowed-values value="overview, sessions, registrations, sponsorships, invoices"/>
+							<allowed-values value="overview, sessions, briefing, registrations, sponsorships, invoices"/>
 						</property>
 						<property name="event"
 							type="com.top_logic.model.TLObject"
@@ -285,6 +285,9 @@
 						</case>
 						<case match="'sessions'">
 							<show-view view="tl-ai-demo/events/event-sessions.view.xml"/>
+						</case>
+						<case match="'briefing'">
+							<show-view view="tl-ai-demo/events/event-briefing.view.xml"/>
 						</case>
 						<case match="'registrations'">
 							<show-view view="tl-ai-demo/events/event-registrations.view.xml"/>

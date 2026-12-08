@@ -143,7 +143,7 @@ public class ModelDigestGeneratorTest extends BasicTestCase {
 		String english = ModelDigestGenerator.generate(model, false, ModelSecurity.UNCHECKED, Locale.ENGLISH);
 		String german = ModelDigestGenerator.generate(model, false, ModelSecurity.UNCHECKED, Locale.GERMAN);
 
-		assertTrue(english, english.contains("## demo.events (13 types, 8 enums)\n"
+		assertTrue(english, english.contains("## demo.events (14 types, 8 enums)\n"
 			+ "// Demo model for events, venues, sessions, registrations, sponsorships and invoices.\n"));
 		assertTrue(english, english.contains("\n// An event such as a conference, with sessions, registrations,"
 			+ " sponsorships and invoices.\nclass Event extends Named, Documented {\n"));

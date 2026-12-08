@@ -118,6 +118,9 @@
 							ordered="true"
 							type="Task"
 						/>
+						<reference name="mainTask"
+							type="Task"
+						/>
 						<reference name="steps"
 							composite="true"
 							multiple="true"

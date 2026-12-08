@@ -174,11 +174,14 @@ public record AttachmentPolicy(String acceptedTypes, int maxFiles, long maxFileS
 	}
 
 	/**
-	 * Configuration of an {@link AttachmentPolicy}, see {@link AttachmentPolicy#of(Config)}.
+	 * Configuration of an {@link AttachmentPolicy}.
 	 *
 	 * <p>
-	 * Without settings of its own it describes {@link AttachmentPolicy#MODEL_READABLE}.
+	 * Without settings of its own it allows the images the language model reads and PDF.
 	 * </p>
+	 *
+	 * @see AttachmentPolicy#of(Config)
+	 * @see AttachmentPolicy#MODEL_READABLE
 	 */
 	public interface Config extends AcceptedFileTypesConfig {
 

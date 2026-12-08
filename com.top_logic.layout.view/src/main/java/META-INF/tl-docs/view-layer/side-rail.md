@@ -49,7 +49,8 @@ chat. The demo application shows it under *Side rail* (`demo/side-rail-demo.view
 - `open` (default `true`) - whether the rail starts open, for a user who has not opened or closed it
   yet.
 - `width` (pixels, default 280) - the width of the column outside a split panel, which the user drags
-  at its inner edge; the drawer has it as well.
+  at its inner edge. The drawer has this width as well where the area beside the strip holds it
+  twice; in a smaller area the drawer spans the area beside the strip.
 - `drawer-below` (rem, default 0 = never) - see [narrow areas](#narrow-areas).
 
 ## Sections

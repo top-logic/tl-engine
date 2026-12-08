@@ -275,20 +275,42 @@ describe('the rail in a narrow area', () => {
     expect(await sentCommand(CMD_SET_DRAWER)).toEqual({ [ARG_DRAWER]: true });
   });
 
-  it('opens the drawer beside the strip once the rail has shrunk to it', async () => {
-    await mountRail({}, 560);
+  /**
+   * Mounts a rail with a 280 px column into an area of the given width whose rail element spans the
+   * whole area - the panes of a split panel below each other, as on a phone - while its strip takes
+   * the given columns, and returns the style of the drawer.
+   */
+  async function drawerBesideStrip(
+      side: string, area: number, stripLeft: number, stripRight: number): Promise<CSSStyleDeclaration> {
+    await mountRail({ side, drawerBelow: 80 }, area);
     expect(observers.some((observer) => observer.targets.includes(rail()))).toBe(true);
-    let railRight = 320;
-    rail().getBoundingClientRect = () => ({ left: 0, right: railRight }) as DOMRect;
-
-    // Still as wide as the column, e.g. while the split panel has not yet shrunk its pane.
-    resize(560);
-    expect(drawer()!.style.insetInlineStart).toBe('320px');
-
-    // The pane shrank to the strip: the rail's own observer reports it.
-    railRight = 41;
+    rail().getBoundingClientRect = () => ({ left: 0, right: area }) as DOMRect;
+    const strip = rail().querySelector<HTMLElement>(':scope > .tl-side-rail__strip')!;
+    strip.getBoundingClientRect = () => ({ left: stripLeft, right: stripRight }) as DOMRect;
     act(() => observers.filter((observer) => observer.targets.includes(rail())).forEach((observer) => observer.fire()));
-    expect(drawer()!.style.insetInlineStart).toBe('41px');
+    return drawer()!.style;
+  }
+
+  it('opens a start drawer beside its strip over the whole rest of a small area', async () => {
+    const style = await drawerBesideStrip('left', 560, 0, 41);
+    expect(style.insetInlineStart).toBe('41px');
+    expect(style.insetInlineEnd).toBe('0px');
+    expect(style.width).toBe('auto');
+  });
+
+  it('opens an end drawer beside its strip over the whole rest of a small area', async () => {
+    const style = await drawerBesideStrip('right', 560, 519, 560);
+    expect(style.insetInlineEnd).toBe('41px');
+    expect(style.insetInlineStart).toBe('0px');
+    expect(style.width).toBe('auto');
+  });
+
+  it('gives the drawer the width of the column, at most the rest, where the area holds it twice', async () => {
+    const style = await drawerBesideStrip('right', 1000, 959, 1000);
+    expect(style.insetInlineEnd).toBe('41px');
+    expect(style.insetInlineStart).toBe('');
+    expect(style.width).toBe('');
+    expect(style.maxWidth).toBe('959px');
   });
 
   it('opens the section of a strip icon in the modal drawer, the focus inside', async () => {

@@ -44,14 +44,16 @@ import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.ui.TLCssClass;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.util.TLContextManager;
 
 /**
- * Tests that the CSS classes of the cells of a row being edited in a {@link RowSetTableControl}
- * follow the edited values, while the inputs of the row stay the ones they are: the class a
- * {@link TLCssClass} annotation computes for the {@link #NUMBER} of a task, and the class the
- * {@code cell-class} of the column computes for its {@link #NAME}.
+ * Tests that the CSS classes and the color roles of the cells of a row being edited in a
+ * {@link RowSetTableControl} follow the edited values, while the inputs of the row stay the ones
+ * they are: the class a {@link TLCssClass} annotation computes for the {@link #NUMBER} of a task,
+ * the role the {@code cell-role} of that column computes, and the class the {@code cell-class} of
+ * the column computes for its {@link #NAME}.
  */
 @SuppressWarnings("javadoc")
 public class TestRowSetTableCellClasses extends AbstractModelAccessTest {
@@ -67,6 +69,9 @@ public class TestRowSetTableCellClasses extends AbstractModelAccessTest {
 
 	/** State key of the CSS classes of the cells of a row, by column name. */
 	private static final String CELL_CLASSES = "cellClasses";
+
+	/** State key of the color roles of the cells of a row, by column name. */
+	private static final String CELL_ROLES = "cellRoles";
 
 	/** The name the cell class of the {@link #NAME} column marks with {@link #LONG}. */
 	private static final String LONG_NAME = "a task with a long name";
@@ -86,7 +91,8 @@ public class TestRowSetTableCellClasses extends AbstractModelAccessTest {
 		_reactContext = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
 		ColumnDeclaration name = column("<column attribute='" + NAME + "'"
 			+ " cell-class=\"$value.length() > 10 ? '" + LONG + "' : null\"/>");
-		ColumnDeclaration number = column("<column attribute='" + NUMBER + "'><annotations>"
+		ColumnDeclaration number = column("<column attribute='" + NUMBER + "'"
+			+ " cell-role=\"$value > " + CssClassFixture.LIMIT + " ? 'warning' : null\"><annotations>"
 			+ "<css-class value='" + CssClassFixture.MARKED + "'>"
 			+ "<dynamic-css-class class='" + CssClassFixture.Threshold.class.getName() + "'/>"
 			+ "</css-class></annotations></column>");
@@ -159,6 +165,28 @@ public class TestRowSetTableCellClasses extends AbstractModelAccessTest {
 		assertSameControls(inputs, rowControls());
 	}
 
+	/**
+	 * The role the cell role of a column computes follows the value entered in the cell, and the
+	 * inputs of the row are not built again.
+	 */
+	public void testCellRoleFollowsEditedValue() {
+		assertTrue(_form.enterEditMode());
+		TLObject row = editedRow();
+		assertNull(cellRoles().get(NUMBER));
+		List<ReactControl> inputs = rowControls();
+
+		model(row, NUMBER).setValue(Long.valueOf(CssClassFixture.LIMIT + 1));
+
+		assertEquals(ValueColor.WARNING.getExternalName(), cellRoles().get(NUMBER));
+		assertNull("A cell without a role stays without one.", cellRoles().get(NAME));
+		assertSameControls(inputs, rowControls());
+
+		model(row, NUMBER).setValue(Long.valueOf(CssClassFixture.LIMIT));
+
+		assertNull("The role is dropped again with the value calling for it.", cellRoles().get(NUMBER));
+		assertSameControls(inputs, rowControls());
+	}
+
 	/** The classes of the edited values stay with the saved row. */
 	public void testClassesAfterSave() {
 		assertTrue(_form.enterEditMode());
@@ -205,6 +233,12 @@ public class TestRowSetTableCellClasses extends AbstractModelAccessTest {
 	/** The CSS classes of the cells of the single row as the client receives them, by column name. */
 	private Map<?, ?> cellClasses() {
 		Object result = rowState().get(CELL_CLASSES);
+		return result == null ? Map.of() : (Map<?, ?>) result;
+	}
+
+	/** The color roles of the cells of the single row as the client receives them, by column name. */
+	private Map<?, ?> cellRoles() {
+		Object result = rowState().get(CELL_ROLES);
 		return result == null ? Map.of() : (Map<?, ?>) result;
 	}
 

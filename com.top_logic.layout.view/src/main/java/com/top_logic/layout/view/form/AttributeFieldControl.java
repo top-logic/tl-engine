@@ -131,6 +131,14 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 */
 	private BiFunction<Object, Object, String> _cssClass;
 
+	private final FormControl.FieldChangeListener _cssClassListener = this::onCssClassDependencyChanged;
+
+	/**
+	 * Whether the {@link #_cssClassListener} observes the form, which it does while the displayed
+	 * attribute has a {@link #_cssClass class function}.
+	 */
+	private boolean _cssClassListenerRegistered;
+
 	private final AttributeModeTracker _modeTracker;
 
 	/**
@@ -376,6 +384,12 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * has no such class.
 	 *
 	 * <p>
+	 * The class is computed again whenever the value of the attribute changes, the form displays
+	 * another object or the displayed object is changed, and whenever another attribute is changed
+	 * in the form: the class may be computed from any value of the object.
+	 * </p>
+	 *
+	 * <p>
 	 * The class stands beside the one the view configures for the field and the one marking the
 	 * state of the value, see {@link ReactFormFieldChromeControl#setAttributeCssClass(String)}.
 	 * </p>
@@ -396,11 +410,41 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			_cssClassPart = part;
 			_cssClass = AnnotationCssClassProvider.forAttribute(part);
 		}
+		observeCssClassDependencies(_cssClass != null);
 		TLObject object = _model.getObject();
 		if (_cssClass == null || object == null || !object.tValid()) {
 			return null;
 		}
 		return _cssClass.apply(object, object.tValue(part));
+	}
+
+	/**
+	 * Starts or stops following the changes of the other attributes in the form with the CSS class
+	 * of the displayed attribute.
+	 */
+	private void observeCssClassDependencies(boolean observe) {
+		if (observe == _cssClassListenerRegistered) {
+			return;
+		}
+		if (observe) {
+			_formControl.addFieldChangeListener(_cssClassListener);
+		} else {
+			_formControl.removeFieldChangeListener(_cssClassListener);
+		}
+		_cssClassListenerRegistered = observe;
+	}
+
+	/**
+	 * Computes the CSS class again when another attribute has changed in the form. A change of the
+	 * displayed attribute itself is followed by the listener of its model.
+	 */
+	private void onCssClassDependencyChanged(TLStructuredTypePart changedPart) {
+		if (_disposed || _model == null) {
+			return;
+		}
+		if (changedPart != _model.getPart()) {
+			applyCssClass();
+		}
 	}
 
 	/**
@@ -532,6 +576,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			_formControl.removeFieldChangeListener(_unitListener);
 			_unitListenerRegistered = false;
 		}
+		observeCssClassDependencies(false);
 		_unitDependencies = Collections.emptySet();
 		if (_model != null) {
 			if (_modelListener != null) {

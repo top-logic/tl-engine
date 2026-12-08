@@ -1987,8 +1987,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/**
 	 * Builds the read-only cells of the rows again that were built from the changed value, so they
 	 * show it; the cells of rows being edited are kept, so their inputs stay as they are, and only
-	 * the CSS classes of their cells are computed again - those of the changed row among them, so
-	 * that a class computed from the value follows it while it is edited.
+	 * the CSS classes and the color roles of their cells are computed again - those of the changed
+	 * row among them, so that a class or a role computed from the value follows it while it is
+	 * edited.
 	 *
 	 * <p>
 	 * The cells are built again when the interaction has completed
@@ -2069,7 +2070,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				_editDecisions.remove(row);
 				stale.add(_arrangement.key(row));
 			} else {
-				// The inputs of a row being edited stay; the classes of its cells follow the value.
+				// The inputs of a row being edited stay; the classes and the roles of its cells follow
+				// the value.
 				restyled.add(_arrangement.key(row));
 			}
 		}
@@ -2078,7 +2080,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			return;
 		}
 		if (!restyled.isEmpty()) {
-			_tableControl.refreshCellClasses(restyled);
+			_tableControl.refreshCellStyling(restyled);
 		}
 		if (!stale.isEmpty()) {
 			_tableControl.invalidateRowCells(stale);

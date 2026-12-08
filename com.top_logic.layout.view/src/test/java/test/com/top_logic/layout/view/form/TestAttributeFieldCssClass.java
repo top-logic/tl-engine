@@ -5,6 +5,9 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import junit.framework.Test;
 
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -39,7 +42,8 @@ import com.top_logic.util.model.ModelService;
  * The {@link #TITLE} of the ticket is annotated with the static class {@link #MARKED} and the
  * algorithm {@link Urgent}. The {@link #NICKNAME} carries the static class {@link #NAMED}; its
  * explicit value is kept in {@link #CUSTOM_NICKNAME} and its fallback is the {@link #STATUS}. The
- * {@link #STATUS} has no annotation.
+ * {@link #STATUS} has no annotation. The {@link #PRIORITY} is annotated with the algorithm
+ * {@link Escalated}, which computes its class from the {@link #TITLE} of the ticket.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -50,6 +54,12 @@ public class TestAttributeFieldCssClass extends AbstractTicketFormTest {
 
 	/** Name of the attribute storing the explicit value of the {@link #NICKNAME}. */
 	private static final String CUSTOM_NICKNAME = "customNickname";
+
+	/** Name of the attribute whose class is computed from the {@link #TITLE}. */
+	private static final String PRIORITY = "priority";
+
+	/** The class {@link Escalated} computes for the {@link #PRIORITY} of a ticket with an urgent title. */
+	private static final String ESCALATED = "escalated";
 
 	/** The static class of the {@link #TITLE}. */
 	private static final String MARKED = "marked";
@@ -76,6 +86,9 @@ public class TestAttributeFieldCssClass extends AbstractTicketFormTest {
 		try {
 			_ticketType.getPart(TITLE).setAnnotation(CssClassFixture.cssClass("<css-class value='" + MARKED
 				+ "'><dynamic-css-class class='" + Urgent.class.getName() + "'/></css-class>"));
+
+			TLModelUtil.addProperty(_ticketType, PRIORITY, text).setAnnotation(CssClassFixture.cssClass(
+				"<css-class><dynamic-css-class class='" + Escalated.class.getName() + "'/></css-class>"));
 
 			TLModelUtil.addProperty(_ticketType, CUSTOM_NICKNAME, text);
 			TLClassProperty nickname = TLModelUtil.addProperty(_ticketType, NICKNAME, text);
@@ -208,6 +221,87 @@ public class TestAttributeFieldCssClass extends AbstractTicketFormTest {
 		assertEquals(CONFIGURED, cssClass(_status));
 	}
 
+	/**
+	 * A class computed from another attribute of the object follows the edit of that attribute, and
+	 * its reset.
+	 */
+	public void testClassFollowsOtherAttribute() {
+		AttributeFieldControl priority = field(PRIORITY);
+		assertNull(cssClass(priority));
+
+		_form.enterEditMode();
+		model(_title).setValue(URGENT_PREFIX + "Outage");
+
+		assertEquals(ESCALATED, cssClass(priority));
+		assertFalse("The field itself is not edited.", priority.isDirty());
+
+		model(_title).setValue("Login fails");
+
+		assertNull("The class is dropped when the other attribute has its value again.", cssClass(priority));
+
+		model(_title).setValue(URGENT_PREFIX + "Outage");
+		assertEquals(ESCALATED, cssClass(priority));
+		_form.executeCancel();
+
+		assertNull("The class is dropped with the cancelled edit of the other attribute.", cssClass(priority));
+	}
+
+	/**
+	 * A class computed from another attribute follows an attribute that has no field in the form
+	 * and is written into the edited object.
+	 */
+	public void testClassFollowsAttributeWithoutField() {
+		FormControl form = new FormControl(_context, _ticket, NO_MODEL_MESSAGE, lockHandler());
+		form.setModelScope(_scope);
+		AttributeFieldControl priority = new AttributeFieldControl(_context, form, form, PRIORITY, null, false, null);
+		priority.createChromeControl();
+		form.attach();
+		form.enterEditMode();
+
+		form.getOverlay().tUpdate(_ticketType.getPart(TITLE), URGENT_PREFIX + "Outage");
+
+		assertEquals(ESCALATED, cssClass(priority));
+	}
+
+	/**
+	 * Only the field of an attribute with a class follows the changes of the other attributes: it
+	 * observes the form with one listener more than the field of an attribute without, and stops
+	 * observing with the end of its life.
+	 */
+	public void testOnlyAnnotatedFieldObservesForm() {
+		assertEquals("The field of an attribute with a class observes the form once more.",
+			observers(STATUS) + 1, observers(PRIORITY));
+	}
+
+	/**
+	 * The number of listeners the field of the given attribute observes the changes of the other
+	 * attributes of a form with.
+	 */
+	private int observers(String attribute) {
+		List<FormControl.FieldChangeListener> listeners = new ArrayList<>();
+		FormControl form = new FormControl(_context, _ticket, NO_MODEL_MESSAGE, lockHandler()) {
+			@Override
+			public void addFieldChangeListener(FieldChangeListener listener) {
+				listeners.add(listener);
+				super.addFieldChangeListener(listener);
+			}
+
+			@Override
+			public void removeFieldChangeListener(FieldChangeListener listener) {
+				listeners.remove(listener);
+				super.removeFieldChangeListener(listener);
+			}
+		};
+		form.setModelScope(_scope);
+		AttributeFieldControl field = new AttributeFieldControl(_context, form, form, attribute, null, false, null);
+		field.createChromeControl();
+		int result = listeners.size();
+
+		field.getChromeControl().cleanupTree();
+		assertEquals("A field at the end of its life observes nothing.", List.of(), listeners);
+		return result;
+	}
+
 	private static String cssClass(AttributeFieldControl field) {
 		return field.getChromeControl().getCssClass();
 	}
@@ -230,6 +324,21 @@ public class TestAttributeFieldCssClass extends AbstractTicketFormTest {
 			lastModel = model;
 			lastAttribute = attribute;
 			return value instanceof String text && text.startsWith(URGENT_PREFIX) ? URGENT : null;
+		}
+
+	}
+
+	/**
+	 * {@link CssClassProvider} computing {@link TestAttributeFieldCssClass#ESCALATED} for an
+	 * attribute of a ticket whose {@link AbstractTicketFormTest#TITLE title} starts with the
+	 * {@link TestAttributeFieldCssClass#URGENT_PREFIX}, whatever the value of the attribute is.
+	 */
+	public static class Escalated implements CssClassProvider {
+
+		@Override
+		public String getCssClass(TLObject model, TLStructuredTypePart attribute, Object value) {
+			Object title = model == null ? null : model.tValueByName(TITLE);
+			return title instanceof String text && text.startsWith(URGENT_PREFIX) ? ESCALATED : null;
 		}
 
 	}

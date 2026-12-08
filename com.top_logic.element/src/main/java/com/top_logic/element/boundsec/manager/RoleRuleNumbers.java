@@ -179,6 +179,13 @@ final class RoleRuleNumbers {
 	}
 
 	/**
+	 * Whether this state was read from the database, i.e. the numbers were stored before.
+	 */
+	boolean hasState() {
+		return _serialized != null;
+	}
+
+	/**
 	 * Whether the security storage holds entries consistent with this state.
 	 */
 	boolean isStorageConsistent() {

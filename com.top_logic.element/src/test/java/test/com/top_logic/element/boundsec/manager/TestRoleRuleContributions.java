@@ -25,12 +25,15 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.element.util.ElementWebTestSetup;
 
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.element.boundsec.manager.LoadedRulesAccess;
+import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.element.boundsec.manager.RoleRuleContributor;
 import com.top_logic.element.boundsec.manager.StorageAccessManager;
 import com.top_logic.element.boundsec.manager.rule.PathElement;
@@ -353,13 +356,129 @@ public class TestRoleRuleContributions extends BasicTestCase {
 		TestingRoleRuleContributor.setRules(List.of(rule(RULE_A, GROUP_A, "a")));
 		CountingGroupPath.resetCounters();
 
-		createObject();
+		CollectingLogListener warnings = new CollectingLogListener(Set.of(Level.WARN), true);
+		try {
+			createObject();
+		} finally {
+			warnings.deactivate();
+		}
 
+		assertEquals("Differing rules of another node not reported.", 1, foreignRuleWarnings(warnings));
 		assertTrue("Rule of this node not computed.", CountingGroupPath.count("a") > 0);
 		assertEquals("Rule of the other node evaluated.", 0, CountingGroupPath.count("a2"));
 		assertEquals(generation + 1, LoadedRulesAccess.storedGeneration());
 		assertEquals(generation + 1, LoadedRulesAccess.loadedGeneration());
 		assertEntries(Map.of(numberA, GROUP_A));
+	}
+
+	/**
+	 * A node whose loaded rules belong to no generation (e.g. during the startup) commits a change
+	 * of the data its contributed rules are derived from: the commit brings the storage in line with
+	 * the changed rules without reporting another node.
+	 */
+	public void testOwnRuleChangeInCommitIsNotForeign() {
+		load(rule(RULE_A, GROUP_A, "a"));
+		int numberA = number(RULE_A);
+		long generation = LoadedRulesAccess.storedGeneration();
+		LoadedRulesAccess.restore(LoadedRulesAccess.withoutGeneration(LoadedRulesAccess.current()));
+		TestingRoleRuleContributor.setRules(List.of(rule(RULE_A, GROUP_B, "a2")));
+
+		CollectingLogListener warnings = new CollectingLogListener(Set.of(Level.WARN), true);
+		try {
+			createObject();
+		} finally {
+			warnings.deactivate();
+		}
+
+		assertEquals("Own change reported as rules of another node.", 0, foreignRuleWarnings(warnings));
+		assertEquals(generation + 1, LoadedRulesAccess.storedGeneration());
+		assertEquals(generation + 1, LoadedRulesAccess.loadedGeneration());
+		assertEntries(Map.of(numberA, GROUP_B));
+	}
+
+	/**
+	 * A commit that loads changed rules and fails afterwards leaves the loaded rules unchanged.
+	 */
+	public void testFailedCommitRestoresRules() {
+		load(rule(RULE_A, GROUP_A, "a"));
+		int numberA = number(RULE_A);
+		Object outdated = LoadedRulesAccess.current();
+		load(rule(RULE_A, GROUP_B, "a2"));
+		long generation = LoadedRulesAccess.storedGeneration();
+
+		LoadedRulesAccess.restore(outdated);
+		TestingRoleRuleContributor.setRules(List.of(rule(RULE_A, GROUP_C, "a3")));
+		TLClass type = (TLClass) TLModelUtil.findType(TYPE);
+		try {
+			inTransaction(() -> {
+				ModelService.getInstance().getFactory().createObject(type);
+				((CommitHandler) kb()).addCommittable(new FailingCommittable());
+			});
+			fail("Commit must fail.");
+		} catch (RuntimeException ex) {
+			// Expected.
+		}
+
+		assertSame("Rules of a failed commit kept.", outdated, LoadedRulesAccess.current());
+		assertEquals(generation, LoadedRulesAccess.storedGeneration());
+		assertEntries(Map.of(numberA, GROUP_B));
+	}
+
+	/**
+	 * The stored state of the rules is missing, as in a database whose storage was never built:
+	 * commits and loads before the rebuild at the end of the startup report nothing, and the
+	 * rebuild uses the rules current at that time.
+	 */
+	public void testRebuildAtEndOfStartupUsesCurrentRules() {
+		load(rule(RULE_A, GROUP_A, "a"));
+		LoadedRulesAccess.clearStoredState();
+
+		CollectingLogListener messages = new CollectingLogListener(Set.of(Level.INFO, Level.WARN), true);
+		boolean[] reloaded = { true };
+		try {
+			// A startup hook changes the data of the contributed rules and commits.
+			TestingRoleRuleContributor.setRules(List.of(rule(RULE_A, GROUP_B, "a2")));
+			createObject();
+
+			// A load requested by the change runs before the rebuild.
+			TestingRoleRuleContributor.setRules(List.of(rule(RULE_A, GROUP_B, "a2"), rule(RULE_C, GROUP_C, "c")));
+			inSystemContext(() -> reloaded[0] = accessManager().reloadRoleRules());
+
+			// A further change whose load is requested but not yet run, when the rebuild starts.
+			TestingRoleRuleContributor.setRules(List.of(rule(RULE_A, GROUP_C, "a3"), rule(RULE_C, GROUP_C, "c")));
+			inSystemContext(() -> accessManager().initSecurityAfterStartup());
+		} finally {
+			messages.deactivate();
+		}
+		assertFalse("Load without stored state reported as consistent.", reloaded[0]);
+		// The test setup does not run the end of the startup before: the rebuild follows.
+		assertEquals("Missing state reported before the rebuild at the end of the startup.", 0,
+			count(messages, "not consistent"));
+		assertEquals("Reported as rules of another node.", 0, count(messages, "another cluster node"));
+
+		assertEquals(LoadedRulesAccess.storedGeneration(), LoadedRulesAccess.loadedGeneration());
+		assertEntries(Map.of(number(RULE_A), GROUP_C, number(RULE_C), GROUP_C));
+
+		// The requested load after the rebuild finds nothing to do.
+		long generation = LoadedRulesAccess.storedGeneration();
+		CountingGroupPath.resetCounters();
+		inSystemContext(() -> assertTrue(accessManager().reloadRoleRules()));
+		assertEquals(generation, LoadedRulesAccess.storedGeneration());
+		assertEquals(0, CountingGroupPath.count("a3"));
+	}
+
+	private static int foreignRuleWarnings(CollectingLogListener log) {
+		return count(log, "another cluster node");
+	}
+
+	private static int count(CollectingLogListener log, String text) {
+		int result = 0;
+		for (LogEntry entry : log.getLogEntries()) {
+			if (entry.getCaller() == StorageAccessManager.class && entry.getMessage().contains(text)) {
+				result++;
+			}
+		}
+		return result;
 	}
 
 	private void createObject() {
@@ -506,6 +625,34 @@ public class TestRoleRuleContributions extends BasicTestCase {
 				Thread.currentThread().interrupt();
 				return false;
 			}
+		}
+
+		@Override
+		public boolean rollback(CommitContext context) {
+			return true;
+		}
+
+	}
+
+	/**
+	 * {@link Committable} failing the commit of its transaction after the security storage was
+	 * updated.
+	 */
+	private static final class FailingCommittable implements Committable {
+
+		@Override
+		public boolean prepare(CommitContext context) {
+			return true;
+		}
+
+		@Override
+		public boolean prepareDelete(CommitContext context) {
+			return true;
+		}
+
+		@Override
+		public boolean commit(CommitContext context) {
+			return false;
 		}
 
 		@Override

@@ -212,6 +212,12 @@ public class StorageAccessManager extends ElementAccessManager {
 	 */
 	protected boolean dirty = false;
 
+	/**
+	 * Whether {@link #initRulesAfterStartup()} has run, i.e. a {@link #dirty} storage is rebuilt
+	 * at the next startup and no longer at the end of the running one.
+	 */
+	private volatile boolean _initialized;
+
     private final ElementSecurityUpdateManager securityUpdateManager;
 
     /**
@@ -698,26 +704,66 @@ public class StorageAccessManager extends ElementAccessManager {
 		return synchronizeStorage(rules);
 	}
 
+	/**
+	 * Brings the security storage in line with the rules at the end of the startup.
+	 *
+	 * <p>
+	 * The rules are loaded again, so that the storage is built with the rules of all data committed
+	 * during the startup, e.g. by startup hooks changing the data a {@link RoleRuleContributor}
+	 * derives its rules from. A load requested concurrently (by {@link #refreshRoleRules()}) runs
+	 * either before, then its result is loaded again here, or after, then it brings the storage
+	 * built here in line with the rules it loads.
+	 * </p>
+	 */
 	@Override
-	public void initSecurityAfterStartup() {
-		if (resetOnInit || dirty || securityStorage.isDirty()) {
-			if (skipRebuildOnStartup) {
-				Logger.warn("Skipping rebuilding of SecurityStorage as configured. Security could be inconsistent.",
-					StorageAccessManager.class);
-				return;
+	void initRulesAfterStartup() {
+		synchronized (_loadLock) {
+			LoadedRules current = collectRoleRules(getLoadedRules().getSecurityParents());
+			if (current == null) {
+				current = getLoadedRules();
 			}
-
-			if (rebuildAfterStartup) {
-				RebuildStorageAfterStartupThread.rebuildAfterStartup();
-			} else {
-				synchronized (_loadLock) {
-					rebuildStorage(getLoadedRules());
+			try {
+				if (resetOnInit || dirty || securityStorage.isDirty()) {
+					if (skipRebuildOnStartup) {
+						Logger.warn(
+							"Skipping rebuilding of SecurityStorage as configured. Security could be inconsistent.",
+							StorageAccessManager.class);
+						setLoadedRules(current);
+					} else if (rebuildAfterStartup) {
+						setLoadedRules(current);
+						RebuildStorageAfterStartupThread.rebuildAfterStartup();
+					} else {
+						rebuildStorage(current);
+					}
+				} else if (!skipRebuildOnStartup) {
+					synchronizeStorage(current);
+				} else {
+					setLoadedRules(current);
 				}
+			} finally {
+				_initialized = true;
 			}
-		} else if (!skipRebuildOnStartup) {
-			synchronized (_loadLock) {
-				synchronizeStorage(getLoadedRules());
-			}
+		}
+	}
+
+	/**
+	 * Marks the security storage for a complete rebuild.
+	 *
+	 * <p>
+	 * Before the end of the startup, the rebuild follows in the running startup, see
+	 * {@link #initRulesAfterStartup()}: nothing is reported then. Afterwards, the storage is rebuilt
+	 * at the next startup, which is reported once.
+	 * </p>
+	 */
+	private void requireRebuild(RoleRuleNumbers stored) {
+		if (dirty) {
+			return;
+		}
+		dirty = true;
+		if (_initialized) {
+			Logger.info("The security storage is not consistent with the numbers of the role rules"
+				+ (stored.hasState() ? "" : ", which are not stored yet")
+				+ ", it is rebuilt completely at the next startup.", StorageAccessManager.class);
 		}
 	}
 
@@ -734,7 +780,7 @@ public class StorageAccessManager extends ElementAccessManager {
 	Map<String, Integer> assignRuleNumbers(Set<String> ruleIds) {
 		RoleRuleNumbers stored = RoleRuleNumbers.read(ConnectionPoolRegistry.getDefaultConnectionPool());
 		if (!stored.isStorageConsistent()) {
-			dirty = true;
+			requireRebuild(stored);
 		}
 		return numbersOf(stored.withNumbers(ruleIds), ruleIds);
 	}
@@ -791,8 +837,8 @@ public class StorageAccessManager extends ElementAccessManager {
 		if (!numbersOf(rebuilt, ids).equals(numbers)) {
 			Logger.error("Numbers of role rules were changed by another cluster node during the rebuild of the"
 				+ " security storage, it is rebuilt at the next startup.", StorageAccessManager.class);
-			RoleRuleNumbers.update(pool, stored -> stored.inconsistent().nextGeneration());
-			dirty = true;
+			RoleRuleNumbers inconsistent = RoleRuleNumbers.update(pool, stored -> stored.inconsistent().nextGeneration());
+			requireRebuild(inconsistent);
 			return false;
 		}
 		setLoadedRules(numbered.withGeneration(rebuilt.getGeneration()));
@@ -822,9 +868,7 @@ public class StorageAccessManager extends ElementAccessManager {
 			RoleRuleNumbers stored = RoleRuleNumbers.read(ConnectionPoolRegistry.getDefaultConnectionPool());
 			LoadedRules numbered = numbered(rules, stored);
 			if (!stored.isStorageConsistent()) {
-				Logger.info("Security storage is not consistent with the numbers of the role rules,"
-					+ " it is rebuilt at the next startup.", StorageAccessManager.class);
-				dirty = true;
+				requireRebuild(stored);
 				setLoadedRules(numbered.withGeneration(stored.getGeneration()));
 				return false;
 			}
@@ -872,8 +916,11 @@ public class StorageAccessManager extends ElementAccessManager {
 	 * <p>
 	 * Called in each commit before its changes of the storage are computed. If the generation of
 	 * the storage differs from the generation of the loaded rules, the storage was updated by
-	 * another cluster node: The rules are loaded again and the storage is brought in line with
-	 * them, see {@link #synchronizeInCommit(ElementSecurityStorage, CommitHandler, LoadedRules, boolean)}.
+	 * another cluster node, or this node has loaded rules that are not yet brought in line with the
+	 * storage: The rules are loaded again and the storage is brought in line with them, see
+	 * {@link #synchronizeInCommit(ElementSecurityStorage, CommitHandler, LoadedRules, boolean)}.
+	 * The rules are loaded in the commit, so that a {@link RoleRuleContributor} sees the changes of
+	 * the running transaction. If the commit fails, the rules loaded before are restored.
 	 * </p>
 	 *
 	 * <p>
@@ -899,7 +946,13 @@ public class StorageAccessManager extends ElementAccessManager {
 					+ ", the rules loaded before are used.", StorageAccessManager.class);
 				return;
 			}
-			synchronizeInCommit(storage, committer, rules, true);
+			// Only if this node had loaded a generation, another node has stored a newer one.
+			boolean foreign = loaded.getGeneration() != LoadedRules.NO_GENERATION;
+			synchronizeInCommit(storage, committer, rules, foreign);
+			LoadedRules installed = getLoadedRules();
+			if (installed != loaded) {
+				committer.addCommittable(new RestoreOnRollback(loaded, installed));
+			}
 		} catch (SQLException | StorageException ex) {
 			throw new IllegalStateException("Unable to update the security storage for changed role rules.", ex);
 		}
@@ -928,21 +981,20 @@ public class StorageAccessManager extends ElementAccessManager {
 	 * Must be called while synchronized on {@link #_ruleLock} within the commit.
 	 * </p>
 	 *
-	 * @param catchUp
-	 *        Whether the update is not requested, but required because the rules of this node
-	 *        differ from the rules of the generation of the storage.
+	 * @param foreign
+	 *        Whether the generation of the storage was stored by another cluster node after this
+	 *        node had loaded the rules of the former generation. A difference of the rules then
+	 *        means that the nodes run different rule definitions, which is reported.
 	 * @return Whether the storage is consistent with the rules.
 	 */
 	private boolean synchronizeInCommit(ElementSecurityStorage storage, CommitHandler committer, LoadedRules rules,
-			boolean catchUp) throws SQLException, StorageException {
+			boolean foreign) throws SQLException, StorageException {
 		PooledConnection connection = committer.createCommitContext().getConnection();
 		for (int attempt = 0; attempt < MAX_SYNCHRONIZE_ATTEMPTS; attempt++) {
 			RoleRuleNumbers stored = RoleRuleNumbers.read(connection);
 			LoadedRules numbered = numbered(rules, stored);
 			if (!stored.isStorageConsistent()) {
-				Logger.info("Security storage is not consistent with the numbers of the role rules,"
-					+ " it is rebuilt at the next startup.", StorageAccessManager.class);
-				dirty = true;
+				requireRebuild(stored);
 				setLoadedRules(numbered.withGeneration(stored.getGeneration()));
 				return false;
 			}
@@ -957,10 +1009,11 @@ public class StorageAccessManager extends ElementAccessManager {
 				// Changed concurrently by a complete rebuild of the storage.
 				continue;
 			}
-			if (catchUp) {
-				Logger.warn("The role rules of this node differ from the role rules the security storage was last"
-					+ " updated with by another cluster node, the entries of " + plan.describe()
-					+ " are computed with the rules of this node.", StorageAccessManager.class);
+			if (foreign) {
+				Logger.warn("The role rules of this node differ from the role rules of generation "
+					+ stored.getGeneration() + " of the security storage, which another cluster node stored."
+					+ " The entries of " + plan.describe() + " are computed with the rules of this node.",
+					StorageAccessManager.class);
 			}
 			setLoadedRules(numbered.withGeneration(updated.getGeneration()));
 			Logger.info("Updating security storage for " + plan.describe() + ".", StorageAccessManager.class);
@@ -1115,6 +1168,10 @@ public class StorageAccessManager extends ElementAccessManager {
 
 		private boolean _result;
 
+		private LoadedRules _previous;
+
+		private LoadedRules _installed;
+
 		RuleSynchronization(ElementSecurityStorage storage, LoadedRules rules) {
 			_storage = storage;
 			_rules = rules;
@@ -1130,9 +1187,11 @@ public class StorageAccessManager extends ElementAccessManager {
 		@Override
 		public boolean prepare(CommitContext context) {
 			synchronized (_ruleLock) {
+				_previous = getLoadedRules();
 				try {
 					_result = synchronizeInCommit(_storage, (CommitHandler) PersistencyLayer.getKnowledgeBase(),
 						_rules, false);
+					_installed = getLoadedRules();
 					return true;
 				} catch (SQLException | StorageException | RuntimeException ex) {
 					Logger.error("Unable to update the security storage for changed role rules.", ex,
@@ -1154,6 +1213,46 @@ public class StorageAccessManager extends ElementAccessManager {
 
 		@Override
 		public boolean rollback(CommitContext context) {
+			if (_installed != null) {
+				replaceLoadedRules(_installed, _previous);
+			}
+			return true;
+		}
+
+	}
+
+	/**
+	 * Restores the rules loaded before a commit replaced them, if the commit fails.
+	 */
+	private final class RestoreOnRollback implements Committable {
+
+		private final LoadedRules _previous;
+
+		private final LoadedRules _installed;
+
+		RestoreOnRollback(LoadedRules previous, LoadedRules installed) {
+			_previous = previous;
+			_installed = installed;
+		}
+
+		@Override
+		public boolean prepare(CommitContext context) {
+			return true;
+		}
+
+		@Override
+		public boolean prepareDelete(CommitContext context) {
+			return true;
+		}
+
+		@Override
+		public boolean commit(CommitContext context) {
+			return true;
+		}
+
+		@Override
+		public boolean rollback(CommitContext context) {
+			replaceLoadedRules(_installed, _previous);
 			return true;
 		}
 

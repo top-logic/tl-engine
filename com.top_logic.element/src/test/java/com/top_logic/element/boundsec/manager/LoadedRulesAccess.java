@@ -7,6 +7,7 @@ package com.top_logic.element.boundsec.manager;
 
 import java.sql.SQLException;
 
+import com.top_logic.basic.db.schema.properties.DBProperties;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.PooledConnection;
@@ -35,6 +36,33 @@ public final class LoadedRulesAccess {
 	 */
 	public static void restore(Object rules) {
 		accessManager().setLoadedRules((ElementAccessManager.LoadedRules) rules);
+	}
+
+	/**
+	 * The given rules returned by {@link #current()}, as loaded on a node before they are brought
+	 * in line with the security storage.
+	 */
+	public static Object withoutGeneration(Object rules) {
+		return ((ElementAccessManager.LoadedRules) rules).withGeneration(ElementAccessManager.LoadedRules.NO_GENERATION);
+	}
+
+	/**
+	 * Deletes the stored numbers and generation of the role rules, as in a database whose security
+	 * storage was never built.
+	 */
+	public static void clearStoredState() {
+		ConnectionPool pool = ConnectionPoolRegistry.getDefaultConnectionPool();
+		PooledConnection connection = pool.borrowWriteConnection();
+		try {
+			DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY, RoleRuleNumbers.PROPERTY, null);
+			DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY, RoleRuleNumbers.GENERATION_PROPERTY,
+				null);
+			connection.commit();
+		} catch (SQLException ex) {
+			throw new IllegalStateException(ex);
+		} finally {
+			pool.releaseWriteConnection(connection);
+		}
 	}
 
 	/**

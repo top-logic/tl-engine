@@ -954,9 +954,12 @@ reason). The reason of a row from a role rule is the *number* of the rule.
 - **Cluster.** Every commit compares the stored generation with the generation of the rules its
   node has loaded, before it computes its changes of the storage. If another node has changed the
   generation, the commit first loads the rules (configured and contributed) and continues with
-  them; it recomputes nothing if their definitions match the stored hashes. If they differ (the
-  nodes run different configurations), the commit brings the storage in line with the rules of its
-  own node as described above, and logs a warning naming the rules. A node that has loaded new
+  them; it recomputes nothing if their definitions match the stored hashes. If they differ, the
+  commit brings the storage in line with the rules of its own node as described above. This is the
+  normal case for a node whose rules are not yet in line with the storage (during the startup) and
+  whose transaction changes the data of contributed rules; if instead the node had the rules of the
+  former generation, the nodes run different rule definitions, which is logged as a warning naming
+  the rules. Rules loaded in a commit that fails are replaced by the rules loaded before. A node that has loaded new
   rules also announces this to the other nodes, which load the rules in the background unless they
   already have the current generation; this keeps the rules of idle nodes current, the rows of the
   storage do not depend on it.
@@ -969,6 +972,10 @@ reason). The reason of a row from a role rule is the *number* of the rule.
   role parents are combined when access is checked, so changing them requires no rebuild. An
   inheritance rule reads the roles of its source objects without the role parents, and a role
   parent with history mode `anchored` gives roles only to historic versions, which are not stored.
+- **Rebuild at the end of the startup.** A rebuild required during the startup (e.g. on a new
+  database) runs at its end, after the startup hooks, with the rules loaded at that time; a load
+  requested concurrently runs before it or brings the rebuilt storage in line afterwards. Commits
+  and loads before the rebuild compute no entries of changed rules and report nothing.
 - **Upgrade.** A database without the property `roleRules.numbers` gets a complete rebuild at the
   first startup. The properties `roleRules.version` and `security-parents.version` are deleted
   when the numbers are stored for the first time.
@@ -989,6 +996,9 @@ like the configured ones:
 	</instance>
 </config>
 ```
+
+The process engine (`tl-bpe`) gives the actors of a workflow step their roles on the process object
+this way, see the section "Step security" of its article `bpe/task-execution`.
 
 - The id of a contributed rule must not be used by another rule. A rule with a duplicate id, an
   unknown role or another problem is reported in the log and left out; the other rules are used.
@@ -1053,7 +1063,9 @@ editor writes it as the difference to the base.
 ## Checking that the definition is complete: the coverage check
 
 `SecurityCoverageCheck` (module `com.top_logic.element`) analyses every non-abstract class of every
-module not listed in its `excluded-modules` and reports, per type:
+module not listed in its `excluded-modules` and reports, per type, the findings below. With
+`log-findings` (the default), it writes them to the log at the end of the startup, after the startup
+hooks, so that role rules contributed for data a startup hook creates are taken into account:
 
 | Finding | Meaning | Fix |
 |---|---|---|

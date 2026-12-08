@@ -36,6 +36,7 @@ import com.top_logic.base.cluster.ClusterManagerListener;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.TLID;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageCheck;
 import com.top_logic.element.boundsec.manager.rule.PathNavigation;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.model.export.PreloadContext;
@@ -518,6 +519,55 @@ public class ElementAccessManager extends AccessManager {
 	}
 
 	/**
+	 * Replaces the loaded rules, if they are still the expected ones.
+	 *
+	 * @return Whether the rules were replaced.
+	 */
+	final boolean replaceLoadedRules(LoadedRules expected, LoadedRules replacement) {
+		synchronized (_ruleLock) {
+			if (_loaded != expected) {
+				return false;
+			}
+			_loaded = replacement;
+			return true;
+		}
+	}
+
+	/**
+	 * Loads the rules at the end of the startup, writes the findings of the
+	 * {@link SecurityCoverageCheck} to the log, if configured.
+	 *
+	 * <p>
+	 * At this point, the startup hooks have run, so that the rules of a {@link RoleRuleContributor}
+	 * deriving them from data created by a startup hook are known.
+	 * </p>
+	 */
+	@Override
+	public void initSecurityAfterStartup() {
+		initRulesAfterStartup();
+		if (SecurityCoverageCheck.Module.INSTANCE.isActive()) {
+			SecurityCoverageCheck.getInstance().logFindings();
+		}
+	}
+
+	/**
+	 * Loads the rules with the data committed during the startup.
+	 *
+	 * <p>
+	 * Subclasses keeping data derived from the rules (e.g. a security storage) bring it in line with
+	 * the loaded rules.
+	 * </p>
+	 */
+	void initRulesAfterStartup() {
+		synchronized (_loadLock) {
+			LoadedRules current = collectRoleRules(_loaded.getSecurityParents());
+			if (current != null) {
+				setLoadedRules(current);
+			}
+		}
+	}
+
+	/**
 	 * Requests to load the role rules again on all cluster nodes, e.g. because the rules of a
 	 * {@link RoleRuleContributor} changed.
 	 *
@@ -629,7 +679,7 @@ public class ElementAccessManager extends AccessManager {
 	 * @return The rules, <code>null</code> if a configured rule has a problem or the rules cannot
 	 *         be loaded.
 	 */
-	private LoadedRules collectRoleRules(Map<TLClass, Collection<NavigationRule>> securityParents) {
+	final LoadedRules collectRoleRules(Map<TLClass, Collection<NavigationRule>> securityParents) {
 		return collectRoleRules(securityParents, this::assignRuleNumbers);
 	}
 

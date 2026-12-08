@@ -21,8 +21,10 @@ import com.top_logic.model.TLObject;
 
 /**
  * {@link AttributeValueLocator} that reads the attribute with the configured name of a
- * {@link ValueProvider}, a {@link NamedValues} or a {@link TLObject} (through
- * {@link TLObject#tValueByName(String)}).
+ * {@link ValueProvider}, a {@link NamedValues} or a {@link TLObject}.
+ * 
+ * @implNote The attribute of a {@link TLObject} is read through
+ *           {@link TLObject#tValueByName(String)}.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

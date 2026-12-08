@@ -282,7 +282,7 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 		}
 		String notice = PersonManager.getManager().takeInitialPasswordNotice();
 		if (notice != null) {
-			Logger.warn(frameStartupNotice(notice), AbstractStartStopListener.class);
+			Logger.info(frameStartupNotice(notice), AbstractStartStopListener.class);
 		}
 	}
 

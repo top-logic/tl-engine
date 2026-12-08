@@ -319,7 +319,7 @@ from the local machine (a loopback address); a request from any other address ge
 server keeps running.
 
 The first start on an empty database creates the account `root` with a generated password and logs
-it once, as one framed message of level `WARN` at the end of the start messages (the log is the
+it once, as one framed message of level `INFO` at the end of the start messages (the log is the
 console here):
 
 ```

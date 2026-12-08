@@ -30,7 +30,7 @@ without it, the vector index is disabled and the application starts anyway. The 
 and how an application changes the providers.
 
 The first start creates the H2 database under `tmp/` and logs the generated initial password of the
-`root` account once, as a framed message of level `WARN` at the end of the start messages (the log is
+`root` account once, as a framed message of level `INFO` at the end of the start messages (the log is
 the console when starting with `mvn`):
 
 ```

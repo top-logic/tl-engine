@@ -5,10 +5,8 @@
  */
 package com.top_logic.layout.view.channel;
 
-import java.util.ArrayList;
 import java.util.List;
 
-import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.model.search.script.EnvironmentBinding;
@@ -52,20 +50,12 @@ public class InputEnvironment implements EnvironmentBinding {
 	@Override
 	public List<String> parameterNames(ConfigurationItem holder, PropertyDescriptor property,
 			List<String> declaredNames) {
-		List<Supplies> supplies = InputScript.supplies(property);
-		if (supplies.isEmpty()) {
+		if (InputScript.supplies(property).isEmpty()) {
 			InputScript.checkInputNames(InputScript.inputs(holder, property), declaredNames);
 			return declaredNames;
 		}
-		if (supplies.size() != declaredNames.size()) {
-			throw new ConfigurationError("The property '" + property + "' names " + supplies.size()
-				+ " supplied values, its function takes the arguments " + declaredNames + ".");
-		}
+		List<String> result = InputScript.suppliedNames(holder, property, declaredNames);
 		InputScript.checkNames(holder, property);
-		List<String> result = new ArrayList<>(supplies.size());
-		for (Supplies supplied : supplies) {
-			result.add(InputScript.suppliedName(holder, supplied));
-		}
 		return result;
 	}
 

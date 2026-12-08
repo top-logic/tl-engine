@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,8 +34,6 @@ import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewRefFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -196,8 +195,7 @@ public class OpenViewWindowCommand implements ViewCommand {
 		 */
 		@Name(VALUE)
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getValue();
+		PolymorphicConfiguration<? extends ActionFunction> getValue();
 	}
 
 	private final String _viewPath;
@@ -230,9 +228,10 @@ public class OpenViewWindowCommand implements ViewCommand {
 		_resizable = config.getResizable();
 		_singletonKey = config.getSingletonKey();
 		_arguments = CommandArguments.of(config, ActionScope.of(context));
+		InstantiationContext scoped = _arguments.scope().bind(context);
 		for (ChannelValue value : config.getChannelValues()) {
 			_channels.add(value.getChannel());
-			_values.add(ActionScript.compile(value.getValue(), _arguments.scope(), List.of()));
+			_values.add(ActionScript.of(scoped.getInstance(value.getValue()), List.of()));
 		}
 	}
 

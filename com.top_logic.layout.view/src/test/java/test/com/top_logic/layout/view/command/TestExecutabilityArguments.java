@@ -26,6 +26,9 @@ import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -305,9 +308,9 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 
 		ActionArguments shown = ActionArguments.of(DisplayTargetService.OBJECT, "Shown");
 		assertEquals(ResKey.text("Shown"),
-			ShowStep.fromConfig(shows.get(0), DisplayTargetService.OBJECT_SCOPE).labelFor(shown));
+			ShowStep.fromConfig(instantiation, shows.get(0), DisplayTargetService.OBJECT_SCOPE).labelFor(shown));
 		assertEquals("Shown",
-			ShowStep.fromConfig(shows.get(1), DisplayTargetService.OBJECT_SCOPE).bindings().get(0).evaluate(shown));
+			ShowStep.fromConfig(instantiation, shows.get(1), DisplayTargetService.OBJECT_SCOPE).bindings().get(0).evaluate(shown));
 	}
 
 	private static void assertRuleError(String xml) throws ConfigurationException {
@@ -332,9 +335,20 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 		return config;
 	}
 
-	private static List<String> editorVariables(ConfigurationItem config, String property) {
-		return ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property)));
+	/**
+	 * The variables the script editor offers for the script implementing the function in the given
+	 * property.
+	 */
+	static List<String> editorVariables(ConfigurationItem config, String property) {
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		PolymorphicConfiguration<?> function = (PolymorphicConfiguration<?>) config.value(descriptor);
+		// The editor edits the script of the implementation.
+		for (PropertyDescriptor script : function.descriptor().getProperties()) {
+			if (function.value(script) instanceof Expr) {
+				return ScriptContextVariablesResolver.resolve(new DefaultValueModel(function, script));
+			}
+		}
+		throw new AssertionError("No script in '" + property + "'.");
 	}
 
 	/**

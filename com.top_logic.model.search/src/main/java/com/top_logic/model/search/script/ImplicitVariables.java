@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.container.ConfigPart;
@@ -326,6 +327,22 @@ public final class ImplicitVariables {
 		 *         If the configuration holding the script names the variables inconsistently.
 		 */
 		public Variables variables(ConfigurationItem script) {
+			return variables(null, script);
+		}
+
+		/**
+		 * The variables of a script implementing the method that is being instantiated.
+		 *
+		 * @param context
+		 *        The context instantiating the script, {@code null} outside an instantiation.
+		 * @param script
+		 *        The configuration of the script implementation.
+		 * @throws ConfigurationError
+		 *         If the configuration holding the script names the variables inconsistently.
+		 *
+		 * @see #variables(ConfigurationItem)
+		 */
+		public Variables variables(InstantiationContext context, ConfigurationItem script) {
 			ConfigurationItem holder = script instanceof ConfigPart part ? part.container() : null;
 			PropertyDescriptor property = holder == null ? null : holdingProperty(holder, script);
 
@@ -338,7 +355,8 @@ public final class ImplicitVariables {
 			if (property == null) {
 				return new Variables(null, null, Collections.emptyList(), declared);
 			}
-			List<String> environmentNames = binding.environmentNames(holder, property);
+			List<String> environmentNames = context == null ? binding.environmentNames(holder, property)
+				: binding.environmentNames(context, holder, property);
 			return new Variables(holder, property, environmentNames,
 				binding.parameterNames(holder, property, declared));
 		}

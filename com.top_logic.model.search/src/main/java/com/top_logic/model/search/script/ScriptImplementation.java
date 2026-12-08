@@ -178,7 +178,7 @@ public final class ScriptImplementation {
 				environmentValues = null;
 				query = compile(expression, unchecked);
 			} else {
-				Variables variables = environment.variables(config);
+				Variables variables = environment.variables(context, config);
 				environmentValues = new EnvironmentValues(environment, variables.environmentNames());
 				query = compile(variables, property, expression, unchecked);
 			}

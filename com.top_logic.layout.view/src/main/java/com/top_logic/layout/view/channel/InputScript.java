@@ -221,6 +221,39 @@ public final class InputScript {
 	}
 
 	/**
+	 * The names of the variables holding the values supplied to the function of the given property.
+	 *
+	 * @param config
+	 *        The configuration holding the function.
+	 * @param property
+	 *        The property holding the function.
+	 * @param declaredNames
+	 *        The names of the parameters of the function taking the supplied values, in their
+	 *        order.
+	 * @return The {@link #suppliedName(ConfigurationItem, Supplies) name} of each {@link Supplies}
+	 *         declaration of the property, which name the arguments in their order. The given
+	 *         names for a property without such a declaration.
+	 * @throws ConfigurationError
+	 *         If the property declares another number of supplied values than the function takes.
+	 */
+	public static List<String> suppliedNames(ConfigurationItem config, PropertyDescriptor property,
+			List<String> declaredNames) {
+		List<Supplies> supplies = supplies(property);
+		if (supplies.isEmpty()) {
+			return declaredNames;
+		}
+		if (supplies.size() != declaredNames.size()) {
+			throw new ConfigurationError("The property '" + property + "' names " + supplies.size()
+				+ " supplied values, its function takes the arguments " + declaredNames + ".");
+		}
+		List<String> result = new ArrayList<>(supplies.size());
+		for (Supplies supplied : supplies) {
+			result.add(suppliedName(config, supplied));
+		}
+		return result;
+	}
+
+	/**
 	 * The name of the variable holding a supplied value.
 	 *
 	 * @param config

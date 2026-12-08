@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
 
 /**
@@ -34,6 +35,27 @@ public interface EnvironmentBinding {
 	 *         name shadows an equal earlier one.
 	 */
 	List<String> environmentNames(ConfigurationItem holder, PropertyDescriptor property);
+
+	/**
+	 * The names of the values of the environment of a script that is being instantiated.
+	 *
+	 * <p>
+	 * A binding whose names depend on where the script is instantiated reads them from the given
+	 * context. They must be the names a script editor offers for the same configuration, see
+	 * {@link #environmentNames(ConfigurationItem, PropertyDescriptor)}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context instantiating the script.
+	 * @param holder
+	 *        The configuration holding the script.
+	 * @param property
+	 *        The property of the given configuration holding the script.
+	 */
+	default List<String> environmentNames(InstantiationContext context, ConfigurationItem holder,
+			PropertyDescriptor property) {
+		return environmentNames(holder, property);
+	}
 
 	/**
 	 * The names of the variables holding the arguments of the implemented method.

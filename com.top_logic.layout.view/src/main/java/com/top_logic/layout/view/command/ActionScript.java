@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.command;
 
-import com.top_logic.model.search.script.ImplicitVariables;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,24 +13,22 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.NamedInputs;
-import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
- * A TL-Script of a {@link ViewAction} over the {@link ActionArguments arguments} of its chain.
+ * A function of a {@link ViewAction} over the {@link ActionArguments arguments} of its chain, as
+ * the action calls it.
  *
  * <p>
- * Every action that takes a script - the script it executes, the message it asks for, the
- * condition it branches on - compiles it into an {@link ActionScript}, so all of them see the same
- * variables in the same way: the script uses the arguments defined at the position of the action
- * as variables, followed by the {@link NamedInputs inputs} of the action itself, without declaring
- * them. A script whose action adds values of its own - the value a switch decides on, say - sees
- * them as further variables behind those.
+ * Every action that takes a function - the script it executes, the message it asks for, the
+ * condition it branches on - calls it through an {@link ActionScript}, so all of them pass the same
+ * values in the same way. A TL-Script implementing the function uses the arguments defined at the
+ * position of the action as variables, followed by the {@link NamedInputs inputs} of the action
+ * itself, without declaring them. A script whose action adds values of its own - the value a switch
+ * decides on, say - sees them as further variables behind those.
  * </p>
  *
  * @see #variables(ActionScope, List, List)
+ * @see ActionEnvironment
  */
 public interface ActionScript {
 
@@ -42,10 +39,10 @@ public interface ActionScript {
 	 *        The context the action executes in. It is a {@link ViewContext} whenever the action
 	 *        declares inputs, since those are resolved in it.
 	 * @param arguments
-	 *        The arguments of the chain; they hold at least the names of the scope the script was
-	 *        compiled in.
+	 *        The arguments of the chain; they hold at least the names of the scope the function was
+	 *        instantiated in.
 	 * @param additional
-	 *        The values of the additional variables the script was compiled with, in their order.
+	 *        The values the action supplies in addition, in their order.
 	 * @return The script's result.
 	 */
 	Object execute(ReactContext context, ActionArguments arguments, Object... additional);
@@ -96,69 +93,33 @@ public interface ActionScript {
 	}
 
 	/**
-	 * Compiles the TL-Script of an action instantiated in the given scope.
+	 * The script calling the given function with the {@link ActionValues values} of an execution.
 	 *
-	 * @param script
-	 *        The script, using the {@link #variables(ActionScope, List, List) variables} without
-	 *        declaring them.
-	 * @param scope
-	 *        The scope the action is instantiated in.
+	 * @param function
+	 *        The function, e.g. the value of a configuration property instantiated in the scope of
+	 *        the action. Implemented by a TL-Script, it sees the
+	 *        {@link #variables(ActionScope, List, List) variables} of that scope and the inputs of
+	 *        the configuration holding it, see {@link ActionEnvironment}.
 	 * @param inputs
-	 *        The inputs of the action itself.
-	 * @param additional
-	 *        The names of the values passed as additional values on execution.
-	 * @throws com.top_logic.basic.ConfigurationError
-	 *         If the script declares a parameter, see {@link ImplicitVariables}.
+	 *        The inputs of the action itself, whose current values the function sees.
 	 */
-	static ActionScript compile(Expr script, ActionScope scope, List<InputRef> inputs, String... additional) {
-		return of(ImplicitVariables.compile(script, variables(scope, inputs, List.of(additional))), scope, inputs);
+	static ActionScript of(ActionFunction function, List<InputRef> inputs) {
+		return (context, arguments, additional) -> function.execute(ActionValues.of(context, arguments, inputs));
 	}
 
 	/**
-	 * Compiles a script of an action instantiated in the given scope that is evaluated without the
-	 * access rights of the current user (see {@link QueryExecutor#disableSecurity()}), e.g. a script
-	 * computing the objects an access check decides on: an object the user may not even see is
-	 * refused by the check instead of vanishing from the result.
+	 * The script calling the given function with the {@link ActionValues values} of an execution
+	 * and the single additional value passed on execution.
 	 *
-	 * @see #compile(Expr, ActionScope, List, String...)
-	 */
-	static ActionScript compileWithoutSecurity(Expr script, ActionScope scope) {
-		QueryExecutor executor = ImplicitVariables.compile(script, variables(scope, List.of(), List.of()));
-		executor.disableSecurity();
-		return of(executor, scope, List.of());
-	}
-
-	/**
-	 * The {@link ActionScript} evaluating the given compiled script, e.g. one whose security checks
-	 * are {@link QueryExecutor#disableSecurity() disabled}.
-	 *
-	 * @param executor
-	 *        The script, compiled with the {@link #variables(ActionScope, List, List) variables} of
-	 *        the given scope and inputs, followed by the additional ones.
-	 * @param scope
-	 *        The scope the action is instantiated in.
+	 * @param function
+	 *        The function taking the value the action supplies.
 	 * @param inputs
-	 *        The inputs of the action itself.
+	 *        The inputs of the action itself, whose current values the function sees.
+	 *
+	 * @see #of(ActionFunction, List)
 	 */
-	private static ActionScript of(QueryExecutor executor, ActionScope scope, List<InputRef> inputs) {
-		List<String> scopeNames = scope.names();
-		return (context, arguments, additionalValues) -> {
-			List<Object> args = arguments.values(scopeNames);
-			if (!inputs.isEmpty()) {
-				ViewContext viewContext = (ViewContext) context;
-				for (InputRef input : inputs) {
-					ViewChannel channel = viewContext.resolveChannel(input.getChannel());
-					args.add(channel.get());
-				}
-			}
-			for (Object value : additionalValues) {
-				args.add(value);
-			}
-			Object[] values = new Object[args.size()];
-			for (int n = 0; n < values.length; n++) {
-				values[n] = SearchExpression.normalizeValue(args.get(n));
-			}
-			return executor.execute(values);
-		};
+	static ActionScript withValue(ActionValueFunction function, List<InputRef> inputs) {
+		return (context, arguments, additional) -> function
+			.execute(ActionValues.of(context, arguments, inputs), additional[0]);
 	}
 }

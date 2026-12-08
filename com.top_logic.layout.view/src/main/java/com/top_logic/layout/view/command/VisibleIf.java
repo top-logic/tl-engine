@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -12,8 +13,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -70,8 +69,7 @@ public class VisibleIf extends ScriptedRule {
 		 */
 		@Name(EXPR)
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getExpr();
 	}
 
 	/**
@@ -79,7 +77,7 @@ public class VisibleIf extends ScriptedRule {
 	 */
 	@CalledByReflection
 	public VisibleIf(InstantiationContext context, Config config) {
-		super(context, config.getExpr());
+		super(context, context.getInstance(config.getExpr()));
 	}
 
 	@Override

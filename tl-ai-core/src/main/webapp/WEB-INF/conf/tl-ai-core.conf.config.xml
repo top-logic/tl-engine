@@ -45,7 +45,6 @@
 					<module key="com.top_logic.ai.core.agent.subagent.SubagentWorkers$Module" value="true"/>
 					<!-- Page Archive: a copy of every web page an agent run read, for its citations -->
 					<module key="com.top_logic.ai.core.citation.PageArchive$Module" value="true"/>
-					<module key="com.top_logic.ai.core.research.ResearchRuns$Module" value="true"/>
 					<!--
 						Role-based tool access, applied to every agent run. Active by default and not
 						switchable: a policy present while the module was off would be silently
@@ -229,14 +228,6 @@
 				max-chars="1000000"
 				retention-days="90"
 			/>
-		</config>
-
-		<!--
-			Keeps research runs as tl.ai.execution:ResearchRun objects when the research skill calls
-			research.saveReport (Issue #764), in a transaction of its own on its own thread.
-		-->
-		<config service-class="com.top_logic.ai.core.research.ResearchRuns">
-			<instance class="com.top_logic.ai.core.research.ResearchRuns"/>
 		</config>
 
 		<config service-class="com.top_logic.ai.core.agent.subagent.SubagentWorkers">

@@ -61,6 +61,7 @@ import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.research.ResearchRuns;
 import com.top_logic.ai.core.screenshots.Screenshots;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.session.Part;
@@ -292,6 +293,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	private ThreadPoolExecutor _writer;
 
+	private ResearchRuns _researchRuns;
+
 	private volatile Thread _writerThread;
 
 	private final CopyOnWriteArrayList<ChangeListener> _changeListeners = new CopyOnWriteArrayList<>();
@@ -309,6 +312,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		// Before the writer exists: no run of this process can have been recorded yet, which is
 		// what makes this instant a safe cut-off for the orphan sweep below.
 		Date bootTime = new Date();
+		_researchRuns = new ResearchRuns();
 		_writer = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
 			new LinkedBlockingQueue<>(), runnable -> {
 				Thread thread = new Thread(runnable, "agent-execution-store");
@@ -576,6 +580,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	@Override
 	protected void shutDown() {
+		if (_researchRuns != null) {
+			_researchRuns.stop();
+			_researchRuns = null;
+		}
 		if (_writer != null) {
 			WriterShutdown.stop(_writer, "agent-data");
 			_writer = null;
@@ -710,6 +718,13 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 */
 	public static AgentExecutionStore getInstance() {
 		return Module.INSTANCE.getImplementationInstance();
+	}
+
+	/**
+	 * What keeps the research runs of this application, on a writer thread of its own.
+	 */
+	public ResearchRuns researchRuns() {
+		return _researchRuns;
 	}
 
 	// ---- AgentSession ----

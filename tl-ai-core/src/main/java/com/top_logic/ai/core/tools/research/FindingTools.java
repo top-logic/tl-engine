@@ -23,6 +23,7 @@ import com.top_logic.ai.core.citation.SourceKinds;
 import com.top_logic.ai.core.citation.Finding;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.research.ResearchReport;
 import com.top_logic.ai.core.research.ResearchRuns;
@@ -171,7 +172,7 @@ public class FindingTools {
 		if (list == null) {
 			return "Error: a research run is kept only within an agent run.";
 		}
-		if (!ResearchRuns.Module.INSTANCE.isActive()) {
+		if (!AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return "Error: this application keeps no research runs. Give the user the report as your answer.";
 		}
 		if (question == null || question.isBlank() || report == null || report.isBlank()) {
@@ -189,7 +190,7 @@ public class FindingTools {
 			context == null ? null : context::resolveObject, RunInfoBinding.current().runId(), Instant.now());
 		ResearchRuns.Saved saved;
 		try {
-			saved = ResearchRuns.getInstance().save(kept, BrowsingPolicies.currentAccountQuietly());
+			saved = AgentExecutionStore.getInstance().researchRuns().save(kept, BrowsingPolicies.currentAccountQuietly());
 		} catch (ResearchRuns.StillWriting ex) {
 			// The write goes on and is kept; a second call would only replace it with the same.
 			return "The research run is still being written and will be kept. Do not call saveReport again;"

@@ -21,13 +21,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.module.ConfiguredManagedClass;
-import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.module.ServiceDependencies;
-import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
@@ -38,6 +32,7 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.citation.Finding;
 import com.top_logic.ai.core.citation.PageArchive;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.WriterShutdown;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
@@ -46,7 +41,6 @@ import com.top_logic.ai.core.execution.model.ResearchRun;
 import com.top_logic.ai.core.execution.model.ResearchSource;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.util.model.ModelService;
 
 /**
  * Keeps research runs as {@link ResearchRun} objects.
@@ -70,21 +64,16 @@ import com.top_logic.util.model.ModelService;
  * that account, read the run, its parts and the archived pages they reference. Administrators read
  * everything anyway.
  * </p>
+ *
+ * <p>
+ * A part of the {@link AgentExecutionStore}, which creates it when it starts and stops it when it
+ * shuts down: see {@link AgentExecutionStore#researchRuns()}.
+ * </p>
  */
-@ServiceDependencies({
-	ModelService.Module.class,
-	PersistencyLayer.Module.class,
-})
-@ServiceCategory.Of(AICategory.class)
-public class ResearchRuns extends ConfiguredManagedClass<ResearchRuns.Config<?>> {
+public class ResearchRuns {
 
 	/** How long a run waits for its report to be written. */
 	private static final Duration WRITE_TIMEOUT = Duration.ofSeconds(30);
-
-	/** Configuration of {@link ResearchRuns}. */
-	public interface Config<I extends ResearchRuns> extends ConfiguredManagedClass.Config<I> {
-		// Nothing to configure.
-	}
 
 	/**
 	 * What {@link ResearchRuns#save(ResearchReport, Person)} did.
@@ -110,37 +99,17 @@ public class ResearchRuns extends ConfiguredManagedClass<ResearchRuns.Config<?>>
 		}
 	}
 
-	private ExecutorService _worker;
+	private final ExecutorService _worker = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "tl-ai-research-runs");
+		thread.setDaemon(true);
+		return thread;
+	});
 
 	/**
-	 * Creates a {@link ResearchRuns} from configuration.
-	 *
-	 * @param context
-	 *        For instantiation of dependent configured objects.
-	 * @param config
-	 *        The configuration.
+	 * Ends the writer after the writes in progress.
 	 */
-	public ResearchRuns(InstantiationContext context, Config<?> config) {
-		super(context, config);
-	}
-
-	@Override
-	protected void startUp() {
-		super.startUp();
-		_worker = Executors.newSingleThreadExecutor(task -> {
-			Thread thread = new Thread(task, "tl-ai-research-runs");
-			thread.setDaemon(true);
-			return thread;
-		});
-	}
-
-	@Override
-	protected void shutDown() {
-		if (_worker != null) {
-			WriterShutdown.stop(_worker, "research run");
-			_worker = null;
-		}
-		super.shutDown();
+	public void stop() {
+		WriterShutdown.stop(_worker, "research run");
 	}
 
 	/**
@@ -334,26 +303,5 @@ public class ResearchRuns extends ConfiguredManagedClass<ResearchRuns.Config<?>>
 
 	private static Date date(Instant instant) {
 		return instant == null ? null : Date.from(instant);
-	}
-
-	/** The running instance. */
-	public static ResearchRuns getInstance() {
-		return Module.INSTANCE.getImplementationInstance();
-	}
-
-	/** Module of {@link ResearchRuns}. */
-	public static final class Module extends TypedRuntimeModule<ResearchRuns> {
-
-		/** Singleton {@link Module} instance. */
-		public static final Module INSTANCE = new Module();
-
-		private Module() {
-			// Singleton.
-		}
-
-		@Override
-		public Class<ResearchRuns> getImplementation() {
-			return ResearchRuns.class;
-		}
 	}
 }

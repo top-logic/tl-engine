@@ -33,6 +33,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.model.search.readonly.SideEffects;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;

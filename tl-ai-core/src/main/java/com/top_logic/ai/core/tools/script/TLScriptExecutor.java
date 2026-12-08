@@ -5,7 +5,6 @@
  */
 package com.top_logic.ai.core.tools.script;
 
-import java.io.StringReader;
 import java.util.List;
 import java.util.function.Function;
 
@@ -18,18 +17,15 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
-import com.top_logic.model.search.expr.parser.Token;
-import com.top_logic.model.search.expr.parser.TokenMgrError;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.readonly.ReadOnlyScripts;
+import com.top_logic.model.search.readonly.ReadOnlyScripts.ChangingScript;
+import com.top_logic.model.search.readonly.ReadOnlyScripts.InvalidScript;
+import com.top_logic.model.search.readonly.ReadOnlyScripts.Problem;
+import com.top_logic.model.search.readonly.SideEffects;
 import com.top_logic.model.search.ui.ModelReferenceChecker;
-import com.top_logic.util.Resources;
-import com.top_logic.util.model.ModelService;
 
 /**
  * Core utility for validating, compiling and executing TL-Script, shared by the tools that run it.
@@ -193,83 +189,31 @@ public class TLScriptExecutor {
 	 * @return The validation result.
 	 */
 	public static ValidationResult validate(String script) {
-		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(script));
-
 		try {
-			// Step 1: Parse (syntax validation)
-			Expr expr = parser.expr();
-
-			// Step 2: Check for trailing content (garbage after valid expression)
-			Token currentToken = parser.token;
-			if (currentToken.kind != SearchExpressionParserConstants.EOF) {
-				currentToken = parser.getNextToken();
-			}
-			if (currentToken.kind != SearchExpressionParserConstants.EOF) {
-				// Trailing garbage found
-				int line = currentToken.beginLine;
-				int column = currentToken.beginColumn;
-				return ValidationResult.create()
-					.setValid(false)
-					.setError(ValidationError.create()
-						.setType(ErrorType.SYNTAX_ERROR)
-						.setMessage("Unexpected content after expression")
-						.setLine(line)
-						.setColumn(column));
-			}
-
-			// Step 3: Full validation (model references + type checking)
-			ModelReferenceChecker.checkModelElements(expr);
-
-			// Success - all validation passed
 			return ValidationResult.create()
 				.setValid(true)
-				.setExpr(expr);
-
-		} catch (ParseException ex) {
-			// Syntax error with location information
-			Token errorToken = ex.currentToken.next;
-			int line = errorToken.beginLine;
-			int column = errorToken.beginColumn;
-			String message = ex.getMessage();
+				.setExpr(ReadOnlyScripts.parse(script));
+		} catch (InvalidScript ex) {
 			return ValidationResult.create()
 				.setValid(false)
 				.setError(ValidationError.create()
-					.setType(ErrorType.SYNTAX_ERROR)
-					.setMessage(message)
-					.setLine(line)
-					.setColumn(column));
-
-		} catch (TokenMgrError ex) {
-			// Lexical error (invalid characters, malformed tokens)
-			return ValidationResult.create()
-				.setValid(false)
-				.setError(ValidationError.create()
-					.setType(ErrorType.LEXICAL_ERROR)
+					.setType(errorType(ex.getProblem()))
 					.setMessage(ex.getMessage())
-					.setLine(0)
-					.setColumn(0));
-
-		} catch (I18NRuntimeException ex) {
-			// Model reference or type checking error
-			String message = Resources.getInstance().getString(ex.getErrorKey());
-			return ValidationResult.create()
-				.setValid(false)
-				.setError(ValidationError.create()
-					.setType(ErrorType.VALIDATION_ERROR)
-					.setMessage(message)
-					.setLine(0)
-					.setColumn(0));
-
-		} catch (Exception ex) {
-			// Unexpected error during validation
-			return ValidationResult.create()
-				.setValid(false)
-				.setError(ValidationError.create()
-					.setType(ErrorType.VALIDATION_ERROR)
-					.setMessage("Validation failed: " + ex.getMessage())
-					.setLine(0)
-					.setColumn(0));
+					.setLine(ex.getLine())
+					.setColumn(ex.getColumn()));
 		}
+	}
+
+	private static ErrorType errorType(Problem problem) {
+		switch (problem) {
+			case SYNTAX:
+				return ErrorType.SYNTAX_ERROR;
+			case LEXICAL:
+				return ErrorType.LEXICAL_ERROR;
+			case VALIDATION:
+				return ErrorType.VALIDATION_ERROR;
+		}
+		throw new IllegalArgumentException("No such problem: " + problem);
 	}
 
 	/**
@@ -343,12 +287,11 @@ public class TLScriptExecutor {
 	 *         As {@link #compile(String)}.
 	 */
 	public static QueryExecutor compileReadOnly(String script) {
-		SearchExpression expression = expression(script);
-		String effect = SideEffects.firstEffect(expression);
-		if (effect != null) {
-			throw new NotReadOnly(effect);
+		try {
+			return ReadOnlyScripts.compileReadOnly(script);
+		} catch (ChangingScript ex) {
+			throw new NotReadOnly(ex.getFunction());
 		}
-		return executor(expression);
 	}
 
 	/**
@@ -370,24 +313,11 @@ public class TLScriptExecutor {
 	}
 
 	private static SearchExpression expression(String script) {
-		ValidationResult validation = validate(script);
-		if (!validation.isValid()) {
-			throw new IllegalArgumentException(validation.getError().getMessage());
-		}
-		try {
-			return SearchBuilder.toSearchExpression(ModelService.getApplicationModel(), validation.getExpr());
-		} catch (I18NRuntimeException ex) {
-			throw new IllegalArgumentException(Resources.getInstance().getString(ex.getErrorKey()), ex);
-		}
+		return ReadOnlyScripts.expression(script);
 	}
 
 	private static QueryExecutor executor(SearchExpression expression) {
-		try {
-			return QueryExecutor.compile(PersistencyLayer.getKnowledgeBase(), ModelService.getApplicationModel(),
-				expression);
-		} catch (I18NRuntimeException ex) {
-			throw new IllegalArgumentException(Resources.getInstance().getString(ex.getErrorKey()), ex);
-		}
+		return ReadOnlyScripts.compile(expression);
 	}
 
 	/**
@@ -477,10 +407,7 @@ public class TLScriptExecutor {
 	 *         own sentence, see {@link #messageOf(RuntimeException)}.
 	 */
 	public static Object evaluate(QueryExecutor executor, Object... args) {
-		Args scriptArgs = prepareArgs(List.of(args));
-		return PersistencyLayer.getKnowledgeBase().withoutModifications(() -> executor.executeWith(
-			executor.context(true, null, null),
-			scriptArgs));
+		return ReadOnlyScripts.evaluate(executor, args);
 	}
 
 	/**
@@ -488,7 +415,7 @@ public class TLScriptExecutor {
 	 * {@link ExceptionUtil#reason(Throwable) reason} of the failure.
 	 */
 	public static String messageOf(RuntimeException failure) {
-		return ExceptionUtil.reason(failure);
+		return ReadOnlyScripts.messageOf(failure);
 	}
 
 	/**

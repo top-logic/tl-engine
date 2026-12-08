@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.tools.script;
+package com.top_logic.model.search.readonly;
 
 import java.util.List;
 
@@ -28,22 +28,23 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * What a script does besides computing its value, read from its compiled expression.
  *
  * <p>
- * The tools that run scripts are split by this answer: {@code query} and {@code present} take a
- * script without an effect, {@code changeData} takes one with an effect, and the dry run of
- * {@code changeData} executes a script only when every effect is a write to the knowledge base, which
- * rolling the dry run back takes back.
+ * Who runs a script written at run time is split by this answer: a reader such as
+ * {@link ReadOnlyScripts#compileReadOnly(String)} takes a script without an effect, and a dry run
+ * executes a script only when every effect is a write to the knowledge base, which rolling the dry
+ * run back takes back.
  * </p>
  *
  * <p>
  * <b>Why not the engine's {@link HasSideEffects}.</b> It answers for the outermost call of a
  * function only and does not look into the function's arguments, so {@code toString($x.delete())}
  * or {@code all(`m:T`).foreach(x -> $x.delete()).firstElement()} pass it as free of effects. The
- * compiler it was written for loses an optimization at worst; a read-only tool would run a function
- * with an effect outside the knowledge base - which nothing undoes - without anybody being asked.
+ * compiler it was written for loses an optimization at worst; a read-only caller would run a
+ * function with an effect outside the knowledge base - which nothing undoes - without anybody being
+ * asked.
  * This class looks at every part of the expression.
  * </p>
  */
-final class SideEffects {
+public final class SideEffects {
 
 	private SideEffects() {
 		// Static utility.
@@ -53,13 +54,13 @@ final class SideEffects {
 	 * The name {@link #firstEffect(SearchExpression)} reports for setting an attribute named by a
 	 * literal: the TL-Script function {@code set}, which compiles to an {@link Update}.
 	 */
-	static final String SET = "set";
+	public static final String SET = "set";
 
 	/**
 	 * Whether the expression has any effect: a write to the knowledge base, or a function that acts
 	 * outside it.
 	 */
-	static boolean any(SearchExpression expression) {
+	public static boolean any(SearchExpression expression) {
 		return firstEffect(expression) != null;
 	}
 
@@ -72,7 +73,7 @@ final class SideEffects {
 	 * an effect is read from its body and the bodies of the configured functions it calls.
 	 * </p>
 	 */
-	static String firstEffect(SearchExpression expression) {
+	public static String firstEffect(SearchExpression expression) {
 		return expression.visit(FirstEffect.INSTANCE, null);
 	}
 
@@ -86,7 +87,7 @@ final class SideEffects {
 	 * for, which is any function not known to write the knowledge base.
 	 * </p>
 	 */
-	static String outsideKnowledgeBase(SearchExpression expression) {
+	public static String outsideKnowledgeBase(SearchExpression expression) {
 		return expression.visit(OutsideKnowledgeBase.INSTANCE, null);
 	}
 

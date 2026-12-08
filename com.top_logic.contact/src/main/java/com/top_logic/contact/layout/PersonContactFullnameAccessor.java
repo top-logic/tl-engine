@@ -27,7 +27,7 @@ public class PersonContactFullnameAccessor extends ReadOnlyAccessor<PersonContac
      */
     @Override
 	public Object getValue(PersonContact aObject, String aProperty) {
-		Object firstName = aObject.getValue(PersonContact.FIRST_NAME);
+		Object firstName = aObject.tValueByName(PersonContact.FIRST_NAME);
 		if (firstName == null) {
 			return aObject.getName();
 		} else {

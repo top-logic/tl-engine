@@ -84,13 +84,13 @@ public class DummyWrapper implements Wrapper {
 	}
 
 	@Override
-	public KnowledgeBase getKnowledgeBase() {
+	public KnowledgeBase tKnowledgeBase() {
 		return DummyKnowledgeBase.INSTANCE;
 	}
 
 	@Override
-	public Long getLastModified() {
-		return null;
+	public long tLastModificationTime() {
+		return 0L;
 	}
 
 	@Override
@@ -99,13 +99,13 @@ public class DummyWrapper implements Wrapper {
 	}
 
 	@Override
-	public Date getModified() {
+	public Date tLastModificationDate() {
 		return null;
 	}
 
 	@Override
 	public String getName() throws WrapperRuntimeException {
-		return (String) getValue(AbstractWrapper.NAME_ATTRIBUTE);
+		return (String) tValueByName(AbstractWrapper.NAME_ATTRIBUTE);
 	}
 
 	/**
@@ -113,12 +113,7 @@ public class DummyWrapper implements Wrapper {
 	 */
 	@Override
 	public void setName(String name) {
-		setValue(AbstractWrapper.NAME_ATTRIBUTE, name);
-	}
-
-	@Override
-	public Object getValue(String attributeName) {
-		return tValueByName(attributeName);
+		tUpdateByName(AbstractWrapper.NAME_ATTRIBUTE, name);
 	}
 
 	@Override
@@ -143,31 +138,26 @@ public class DummyWrapper implements Wrapper {
 	}
 
 	@Override
-	public void setValue(String attributeName, Object value) {
-		tUpdateByName(attributeName, value);
-	}
-
-	@Override
 	public void tUpdateByName(String partName, Object value) {
 		_values.put(partName, value);
 	}
 
 	@Override
-	public Date getCreated() {
+	public Date tCreationDate() {
 		//  TODO BHU Automatically created
 		if (true) throw new UnsupportedOperationException();
 		return null;
 	}
 
 	@Override
-	public Person getCreator() {
+	public Person tCreator() {
 		//  TODO BHU Automatically created
 		if (true) throw new UnsupportedOperationException();
 		return null;
 	}
 
 	@Override
-	public Person getModifier() {
+	public Person tLastModifier() {
 		//  TODO BHU Automatically created
 		if (true) throw new UnsupportedOperationException();
 		return null;

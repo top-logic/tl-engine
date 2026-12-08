@@ -43,7 +43,6 @@ import com.top_logic.element.meta.kbbased.AttributedWrapper;
 import com.top_logic.element.model.generate.WrapperGenerator;
 import com.top_logic.element.structured.wrap.AttributedStructuredElementWrapper;
 import com.top_logic.element.structured.wrap.StructuredElementWrapperFactory;
-import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.config.JavaName;
 import com.top_logic.model.impl.TLModelImpl;
@@ -76,7 +75,7 @@ public class TestWrapperGenerator extends TestCase {
 
 	private static final String PACKAGE_WITHOUT_SINGLETON = "test/ticket29806/plain";
 
-	private static final String MODULE_CLASH_LAST_MODIFIED = "ticket30446.lastModified";
+	private static final String MODULE_CLASH_CLASS = "ticket30446.class";
 
 
 	private static final String MODULE_WITHOUT_CLASH = "ticket30446.valid";
@@ -198,17 +197,17 @@ public class TestWrapperGenerator extends TestCase {
 	}
 
 	/**
-	 * An attribute whose getter clashes with a method inherited from {@link Wrapper} by the
-	 * implementation class is reported (Ticket #30446).
+	 * An attribute whose getter clashes with a method declared in a class the implementation class
+	 * inherits from is reported (Ticket #30446).
 	 */
-	public void testClashWithWrapperMethod() throws Exception {
-		File root = BasicTestCase.createdCleanTestDir("TestWrapperGeneratorClashWrapper");
+	public void testClashWithClassMethod() throws Exception {
+		File root = BasicTestCase.createdCleanTestDir("TestWrapperGeneratorClashClass");
 
-		String errors = generateWithErrors(root, MODULE_CLASH_LAST_MODIFIED);
+		String errors = generateWithErrors(root, MODULE_CLASH_CLASS);
 
-		assertContains(errors, "'lastModified'");
-		assertContains(errors, "getLastModified()");
-		assertContains(errors, Wrapper.class.getName());
+		assertContains(errors, "'class'");
+		assertContains(errors, "getClass()");
+		assertContains(errors, Object.class.getName());
 		assertContains(errors, "<" + JavaName.TAG_NAME);
 		assertTrue("Wrappers generated despite a clash.", listJavaFiles(root).isEmpty());
 	}

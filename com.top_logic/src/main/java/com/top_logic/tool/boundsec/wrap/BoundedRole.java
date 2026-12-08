@@ -297,7 +297,7 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 
     @Override
 	public void setName(String aName) {
-        this.setValue(NAME_ATTRIBUTE, aName);
+        this.tSetData(NAME_ATTRIBUTE, aName);
     }    
 
     /**

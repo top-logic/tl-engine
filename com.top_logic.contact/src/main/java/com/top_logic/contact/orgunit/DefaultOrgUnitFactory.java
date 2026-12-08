@@ -68,7 +68,7 @@ public class DefaultOrgUnitFactory extends OrgUnitFactory {
 		}
 		{
 			try {
-				orgUnitBase.setValue(OrgUnitBase.ATTRIBUTE_ORG_ID, handler.generateId(orgUnitBase));
+				orgUnitBase.tUpdateByName(OrgUnitBase.ATTRIBUTE_ORG_ID, handler.generateId(orgUnitBase));
 			} catch (Exception ex) {
 				throw new TopLogicException(DefaultOrgUnitFactory.class, "create.number",
 					new Object[] { orgUnitBase.getName() }, ex);

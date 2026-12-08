@@ -23,7 +23,7 @@ import com.top_logic.util.Utils;
  */
 public class WrapperValueFilter implements Filter<Object> {
 
-	/** The attribute name to be requested via {@link Wrapper#getValue(String)}. */
+	/** The attribute name to be requested via {@link com.top_logic.model.TLObject#tValueByName(String)}. */
 	private String	attribute;
 
 	/** The filterValue to accept. */

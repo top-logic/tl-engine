@@ -52,7 +52,6 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.AdaptiveDetailElement;
 import com.top_logic.layout.view.element.CalendarElement;
@@ -478,9 +477,7 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 	}
 
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
-		assertEquals("Editor scope of '" + property + "'.", expected, editorVariables(config, property));
-		assertEquals("Runtime scope of '" + property + "'.", expected,
-			InputScript.variables(config, config.descriptor().getProperty(property)));
+		assertEquals("Scope of '" + property + "'.", expected, editorVariables(config, property));
 	}
 
 	/**

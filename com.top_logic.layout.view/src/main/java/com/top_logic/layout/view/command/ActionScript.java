@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.command;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.util.ResKey;
@@ -27,7 +26,6 @@ import com.top_logic.layout.view.channel.NamedInputs;
  * decides on, say - sees them as further variables behind those.
  * </p>
  *
- * @see #variables(ActionScope, List, List)
  * @see ActionEnvironment
  */
 public interface ActionScript {
@@ -71,35 +69,12 @@ public interface ActionScript {
 	}
 
 	/**
-	 * The variables a script sees: the names of the given scope, followed by the names of the given
-	 * inputs and the given additional names.
-	 *
-	 * <p>
-	 * A later name shadows an equal earlier one.
-	 * </p>
-	 *
-	 * @param scope
-	 *        The scope the action is instantiated in.
-	 * @param inputs
-	 *        The inputs of the action itself.
-	 * @param additional
-	 *        The names of values the action adds for the script.
-	 */
-	static List<String> variables(ActionScope scope, List<InputRef> inputs, List<String> additional) {
-		List<String> result = new ArrayList<>(scope.names());
-		result.addAll(InputRef.names(inputs));
-		result.addAll(additional);
-		return result;
-	}
-
-	/**
 	 * The script calling the given function with the {@link ActionValues values} of an execution.
 	 *
 	 * @param function
 	 *        The function, e.g. the value of a configuration property instantiated in the scope of
-	 *        the action. Implemented by a TL-Script, it sees the
-	 *        {@link #variables(ActionScope, List, List) variables} of that scope and the inputs of
-	 *        the configuration holding it, see {@link ActionEnvironment}.
+	 *        the action. Implemented by a TL-Script, it sees the names of that scope and the inputs
+	 *        of the configuration holding it as variables, see {@link ActionEnvironment}.
 	 * @param inputs
 	 *        The inputs of the action itself, whose current values the function sees.
 	 */

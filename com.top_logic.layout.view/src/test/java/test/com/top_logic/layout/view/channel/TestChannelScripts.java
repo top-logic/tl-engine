@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.channel;
 
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.PropertyDescriptor;
 import java.util.Collections;
 import java.util.List;
@@ -38,7 +40,6 @@ import com.top_logic.layout.view.channel.ChannelConfig;
 import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DerivedChannelConfig;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ValueChannelConfig;
@@ -46,7 +47,6 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.util.model.ModelService;
 
@@ -205,12 +205,13 @@ public class TestChannelScripts extends BasicTestCase {
 		Part part = TypedConfiguration.newConfigItem(Part.class);
 		holder.getParts().add(part);
 
+		PropertyDescriptor script = part.descriptor().getProperty(Part.SCRIPT);
+		part.update(script, ScriptImplementations.getProvider().parse(script, "$" + Part.ROW));
+
 		assertEquals(List.of(Part.ROW), editorVariables(part, Part.SCRIPT));
 
 		holder.setRowAs("ticket");
 		assertEquals(List.of("ticket"), editorVariables(part, Part.SCRIPT));
-		assertEquals(List.of("ticket"),
-			InputScript.variables(part, part.descriptor().getProperty(Part.SCRIPT)));
 	}
 
 	private static List<String> editorVariables(ConfigurationItem config, String property) {
@@ -308,8 +309,7 @@ public class TestChannelScripts extends BasicTestCase {
 		 */
 		@Name(SCRIPT)
 		@Supplies(value = ROW, renamedBy = Holder.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getScript();
+		PolymorphicConfiguration<? extends ItemFunction> getScript();
 	}
 
 	/**

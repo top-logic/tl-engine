@@ -55,9 +55,9 @@ public class ChannelInputs {
 	 * declaration order, followed by the given values.
 	 *
 	 * <p>
-	 * For a script compiled with {@link InputScript#compile(com.top_logic.basic.config.ConfigurationItem, String)},
-	 * these are the values of its variables: the inputs followed by the values the element supplies,
-	 * in the order of {@link InputScript#variables(com.top_logic.basic.config.ConfigurationItem, com.top_logic.basic.config.PropertyDescriptor)}.
+	 * These are the values of a script compiled with the names of the inputs followed by names of
+	 * its own as variables. A function over the inputs is called with
+	 * {@link #values(List, List)} instead.
 	 * </p>
 	 *
 	 * @param inputs

@@ -5,6 +5,12 @@
  */
 package test.com.top_logic.layout.view.command;
 
+import com.top_logic.layout.basic.ThemeImage;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodHandles.Lookup;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.util.Resources;
 import static test.com.top_logic.layout.view.command.TestConfiguredActionArguments.*;
 
 import java.util.Collections;
@@ -199,6 +205,108 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 		ViewCommandModel model = ViewCommandModel.forCommand(context, command, commandConfig, config.getOnLinkAs());
 		assertFalse(model.executability("o").isExecutable());
 		assertTrue(model.executability("p").isExecutable());
+	}
+
+	/**
+	 * Tests that the script editor offers the expressions computing the appearance of a command the
+	 * arguments of the command - its inputs, the value of its trigger and its parameters -, exactly
+	 * those the runtime evaluates them with, and that a script using each of them evaluates.
+	 */
+	public void testEditorScopeOfCommandExpressions() throws Exception {
+		DefaultViewContext context = context(Map.of(SELECTION, "s", OTHER, "css:bi bi-star"));
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestExecutabilityArguments.class);
+		HtmlElement.Config config = read(instantiation, "html", HtmlElement.Config.class,
+			parameterizedLink("label-expr='$ticket' tooltip-expr='$target' image-expr='$" + OTHER
+				+ "' active-expr='$" + ParameterizedCommand.PARAMETER + " == null'"));
+		ViewCommand.Config commandConfig = (ViewCommand.Config) config.getOnLink();
+
+		List<String> runtime = new CommandArguments(commandConfig.getInputs(), config.getOnLinkAs(),
+			commandConfig.parameterNames()).scope().names();
+		assertEquals(List.of("ticket", OTHER, "target", ParameterizedCommand.PARAMETER), runtime);
+		for (String property : List.of(ViewCommand.Config.LABEL_EXPR, ViewCommand.Config.TOOLTIP_EXPR,
+			ViewCommand.Config.IMAGE_EXPR, ViewCommand.Config.ACTIVE_EXPR)) {
+			assertEquals(property, runtime, editorVariables(commandConfig, property));
+		}
+
+		ViewCommand command = ViewCommands.instantiate(instantiation, commandConfig, config.getOnLinkAs());
+		instantiation.checkErrors();
+		ViewCommandModel model = ViewCommandModel.forCommand(context, command, commandConfig, config.getOnLinkAs());
+		assertEquals("The first input.", "s", model.label("t"));
+		assertEquals("The value of the trigger.", "t", model.tooltip("t"));
+		assertEquals("The second input.", ThemeImage.fromValue("css:bi bi-star"), model.image("t"));
+		assertTrue("The parameter has no value.", model.active("t"));
+	}
+
+	/**
+	 * Tests that an expression of a command using an undefined variable is refused with a message
+	 * naming each variable the expression sees once.
+	 */
+	public void testUndefinedVariableOfCommandExpression() throws Exception {
+		DefaultViewContext context = context(Map.of(SELECTION, "s", OTHER, "o"));
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestExecutabilityArguments.class);
+		HtmlElement.Config config = read(instantiation, "html", HtmlElement.Config.class,
+			parameterizedLink("label-expr='$unknown'"));
+		ViewCommand.Config commandConfig = (ViewCommand.Config) config.getOnLink();
+		ViewCommand command = ViewCommands.instantiate(instantiation, commandConfig, config.getOnLinkAs());
+		instantiation.checkErrors();
+		try {
+			ViewCommandModel.forCommand(context, command, commandConfig, config.getOnLinkAs());
+			fail("The expression is refused.");
+		} catch (ConfigurationError ex) {
+			String message = Resources.getInstance().getString(ex.getErrorKey());
+			assertTrue(message, message.contains("$unknown"));
+			for (String name : List.of("ticket", OTHER, "target", ParameterizedCommand.PARAMETER)) {
+				String variable = "$" + name;
+				int first = message.indexOf(variable);
+				assertTrue(variable + " is named in: " + message, first >= 0);
+				assertEquals(variable + " is named once in: " + message, first, message.lastIndexOf(variable));
+			}
+		}
+	}
+
+	/**
+	 * A link of an HTML display naming its value <code>target</code>, run by a
+	 * {@link ParameterizedCommand} with two inputs and the given attributes.
+	 */
+	private static String parameterizedLink(String attributes) {
+		return "<html input='" + OTHER + "' " + HtmlElement.Config.LINK_AS + "='target'>"
+			+ "<on-link class='" + ParameterizedCommand.class.getName() + "' inputs='" + SELECTION + " as ticket, "
+			+ OTHER + "' " + attributes + "/>"
+			+ "</html>";
+	}
+
+	/**
+	 * A command with a parameter, whose value its caller passes.
+	 */
+	public static class ParameterizedCommand extends GenericViewCommand {
+
+		/** The name of the parameter. */
+		public static final String PARAMETER = "topic";
+
+		/**
+		 * Configuration of a {@link ParameterizedCommand}.
+		 */
+		public interface Config extends GenericViewCommand.Config {
+
+			/** Access to the default methods of this interface for the configuration proxy. */
+			Lookup LOOKUP = MethodHandles.lookup();
+
+			@Override
+			@ClassDefault(ParameterizedCommand.class)
+			Class<? extends ViewCommand> getImplementationClass();
+
+			@Override
+			default List<String> parameterNames() {
+				return List.of(PARAMETER);
+			}
+		}
+
+		/**
+		 * Creates a {@link ParameterizedCommand} from configuration.
+		 */
+		public ParameterizedCommand(InstantiationContext context, Config config) {
+			super(context, config);
+		}
 	}
 
 	/**

@@ -29,7 +29,6 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.element.AbstractTableElement.CriterionConfig;
 import com.top_logic.layout.view.element.AbstractTableElement.PresetConfig;
 import com.top_logic.layout.view.element.AlertElement;
@@ -217,9 +216,7 @@ public class TestElementInputScripts extends BasicTestCase {
 	}
 
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
-		assertEquals("Editor scope of '" + property + "'.", expected, editorVariables(config, property));
-		assertEquals("Runtime scope of '" + property + "'.", expected,
-			InputScript.variables(config, config.descriptor().getProperty(property)));
+		assertEquals("Scope of '" + property + "'.", expected, editorVariables(config, property));
 	}
 
 	/**

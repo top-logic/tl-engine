@@ -33,7 +33,6 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.tiles.FrameParamConfig;
 import com.top_logic.layout.view.tiles.FrameRoute;
@@ -359,10 +358,8 @@ public class TestFrameParamScripts extends BasicTestCase {
 			(PolymorphicConfiguration<?>) config.value(config.descriptor().getProperty(property));
 		// A function implemented by a script: the editor edits the script of the implementation.
 		ScriptImplementationType type = ScriptImplementationType.forDescriptor(function.descriptor());
-		assertEquals("Editor scope of '" + property + "'.", expected, ScriptContextVariablesResolver
+		assertEquals("Scope of '" + property + "'.", expected, ScriptContextVariablesResolver
 			.resolve(new DefaultValueModel(function, type.getProperty(type.getFunctionalMethod()))));
-		assertEquals("Runtime scope of '" + property + "'.", expected,
-			InputScript.variables(config, config.descriptor().getProperty(property)));
 	}
 
 	private static FrameRouteConfig parse(String xml) throws ConfigurationException {

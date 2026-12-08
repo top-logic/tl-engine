@@ -62,8 +62,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -607,7 +605,7 @@ final class PresentationPane {
 
 		ChartElement.Config chart = TypedConfiguration.newConfigItem(ChartElement.Config.class);
 		set(chart, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(CHART), CHART_VARIABLE)));
-		set(chart, ChartElement.Config.DATA, expr(ChartElement.Config.DATA, "$" + CHART_VARIABLE));
+		set(chart, ChartElement.Config.DATA, function(chart, ChartElement.Config.DATA, "$" + CHART_VARIABLE));
 		set(chart, ChartElement.Config.HANDLERS, List.of(handler));
 
 		ReactControl control = control(chart, context);
@@ -793,14 +791,6 @@ final class PresentationPane {
 			}
 		}
 		return result;
-	}
-
-	private static Expr expr(String property, String source) {
-		try {
-			return ExprFormat.INSTANCE.getValue(property, source);
-		} catch (ConfigurationException ex) {
-			throw new IllegalStateException("The pane's own expression does not parse: " + source, ex);
-		}
 	}
 
 	/** The function of the given property of the given configuration that the given script implements. */

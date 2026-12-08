@@ -5,7 +5,9 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
@@ -40,22 +42,23 @@ import com.top_logic.model.search.script.ScriptEnvironment;
  * </ol>
  *
  * <p>
- * The script uses the variables as <code>$name</code> without declaring them. A later name shadows
- * an equal earlier one.
+ * The script uses the variables as <code>$name</code> without declaring them. Each name is a
+ * variable once: an input hides an argument of the same name, and a supplied value hides both.
  * </p>
  *
  * @see ScriptEnvironment
- * @see ActionScript#variables(ActionScope, List, List)
+ * @see ActionValues#get(String)
  */
 public class ActionEnvironment implements EnvironmentBinding {
 
 	/**
 	 * The names of the scope a script editor derives from the configuration tree, see
-	 * {@link ActionScopes#scopeAt(ConfigurationItem)}, followed by the names of the inputs.
+	 * {@link ActionScopes#scopeOf(ConfigurationItem, PropertyDescriptor)}, followed by the names of
+	 * the inputs.
 	 */
 	@Override
 	public List<String> environmentNames(ConfigurationItem holder, PropertyDescriptor property) {
-		return ActionScript.variables(ActionScopes.scopeAt(holder), inputs(holder, property), List.of());
+		return names(ActionScopes.scopeOf(holder, property), holder, property);
 	}
 
 	/**
@@ -65,7 +68,20 @@ public class ActionEnvironment implements EnvironmentBinding {
 	@Override
 	public List<String> environmentNames(InstantiationContext context, ConfigurationItem holder,
 			PropertyDescriptor property) {
-		return ActionScript.variables(ActionScope.of(context), inputs(holder, property), List.of());
+		return names(ActionScope.of(context), holder, property);
+	}
+
+	/**
+	 * The names of the given scope and of the inputs, each once, without the names of the values
+	 * the action supplies.
+	 */
+	private static List<String> names(ActionScope scope, ConfigurationItem holder, PropertyDescriptor property) {
+		Set<String> result = new LinkedHashSet<>(scope.names());
+		result.addAll(InputRef.names(inputs(holder, property)));
+		for (Supplies supplied : InputScript.supplies(property)) {
+			result.remove(InputScript.suppliedName(holder, supplied));
+		}
+		return List.copyOf(result);
 	}
 
 	@Override

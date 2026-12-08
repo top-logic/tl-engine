@@ -106,6 +106,16 @@ public class MyElement implements UIElement {
   documentation becomes label and tooltip in the view editor, so write it for a reader.
 - Keep the element stateless: it is parsed once and shared by every session. Anything the user
   changes belongs in the control.
+- **A property computed from channel values is a function, not a script.** The configuration extends
+  `Inputs` (or `SingleInput`) and declares the property as
+  `PolymorphicConfiguration<? extends InputFunction>`; for a value computed per item the element
+  supplies, as `PolymorphicConfiguration<? extends ItemFunction>` with a `@Supplies("item")`
+  annotation naming the item. The constructor instantiates the function with
+  `context.getInstance(config.getValue())`, and `createControl` evaluates it with the values of the
+  channels: `function.compute(ChannelInputs.values(inputs, ChannelInputs.resolve(context, inputs)))`.
+  A view then gives a TL-Script using the inputs as variables (`value="$a + $b"`) or the class name of
+  a Java implementation; the script editor offers the variables without further declaration, see
+  [named inputs](doc:view-layer/channels#named-inputs-variables-instead-of-parameters).
 - An element that should not claim a global tag can be placed by `class=` instead — see
   [the composition principle](doc:view-layer/basics#the-viewxml-layer-is-a-composition-layer-not-a-place-for-new-react-components).
 - **Every element inherits `css-class`** from `UIElement.Config`, so the configuration declares

@@ -17,15 +17,10 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.layout.form.values.edit.ValueModel;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
-import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
 
 /**
- * A TL-Script property of an element or channel whose script sees the {@link Inputs inputs} of
- * its configuration and the values the element {@link Supplies supplies} as variables.
+ * The names a function of an element or channel sees when it is implemented by a TL-Script: the
+ * {@link Inputs inputs} of its configuration and the values the element {@link Supplies supplies}.
  *
  * <p>
  * The variables of such a script are, in this order:
@@ -43,52 +38,25 @@ import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
  *
  * <p>
  * The script uses the variables as <code>$name</code> without declaring them; a script declaring a
- * parameter is a configuration error, see {@link ImplicitVariables}. So is an input named like a supplied
- * value, or two supplied values of the same name: the script could not tell them apart. The input
- * is then renamed with {@value CommaSeparatedInputRefs#AS}, the supplied value with the property
- * {@link Supplies#renamedBy()} of its supplier.
+ * parameter is a configuration error, see {@link ImplicitVariables}. So is an input named like a
+ * supplied value, or two supplied values of the same name: the script could not tell them apart.
+ * The input is then renamed with {@value CommaSeparatedInputRefs#AS}, the supplied value with the
+ * property {@link Supplies#renamedBy()} of its supplier.
  * </p>
  *
  * <p>
- * To give a script property these variables, annotate it with
- * {@link ScriptContextVariables}({@link Variables}) for the script editor and one {@link Supplies}
- * per supplied value, compile it with {@link #compile(ConfigurationItem, String)}, and evaluate
- * the result with the values of {@link ChannelInputs#arguments(List, Object...)} - the current
- * values of the inputs followed by the supplied values.
+ * To give a property these variables, declare it as a function over the {@link InputValues} of the
+ * configuration ({@link InputFunction}, {@link ItemFunction} or an interface of its own whose
+ * method takes the values as its {@link InputEnvironment}), annotate one {@link Supplies} per
+ * supplied value, instantiate the function through the instantiation context and call it with the
+ * values of {@link ChannelInputs#values(List, List)} and the supplied values. The
+ * {@link InputEnvironment} names the variables for the runtime and the script editor alike.
  * </p>
  */
 public final class InputScript {
 
 	private InputScript() {
 		// Static utilities only.
-	}
-
-	/**
-	 * Compiles the script in the given property of the given configuration.
-	 *
-	 * @param config
-	 *        The configuration holding the script.
-	 * @param property
-	 *        The name of the script property.
-	 * @return The executor taking the values of the {@link #variables(ConfigurationItem, PropertyDescriptor)
-	 *         variables} in their order, {@code null} when the property holds no script.
-	 */
-	public static QueryExecutor compile(ConfigurationItem config, String property) {
-		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
-		if (descriptor == null) {
-			throw new IllegalArgumentException(
-				"No property '" + property + "' in '" + config.getConfigurationInterface().getName() + "'.");
-		}
-		Expr script = (Expr) config.value(descriptor);
-		if (script == null) {
-			return null;
-		}
-		try {
-			checkNames(config, descriptor);
-			return ImplicitVariables.compile(script, variables(config, descriptor));
-		} catch (ConfigurationError ex) {
-			throw new ConfigurationError(ImplicitVariables.scriptError(config, property, ex.getErrorKey()), ex);
-		}
 	}
 
 	/**
@@ -155,24 +123,6 @@ public final class InputScript {
 			throw new ConfigurationError(I18NConstants.ERROR_INPUT_NAMED_LIKE_SUPPLIED__NAME_INPUT_ATTRIBUTE
 				.fill(name, input.toString(), clash.renamedBy()));
 		}
-	}
-
-	/**
-	 * The variables a script in the given property sees.
-	 *
-	 * @param config
-	 *        The configuration holding the script.
-	 * @param property
-	 *        The script property.
-	 * @return The names of the {@link #inputs(ConfigurationItem, PropertyDescriptor) inputs},
-	 *         followed by the names of the supplied values.
-	 */
-	public static List<String> variables(ConfigurationItem config, PropertyDescriptor property) {
-		List<String> result = new ArrayList<>(InputRef.names(inputs(config, property)));
-		for (Supplies supplied : supplies(property)) {
-			result.add(suppliedName(config, supplied));
-		}
-		return result;
 	}
 
 	/**
@@ -281,18 +231,5 @@ public final class InputScript {
 			}
 		}
 		return supplied.value();
-	}
-
-	/**
-	 * {@link ScriptContextVariablesProvider} offering the
-	 * {@link InputScript#variables(ConfigurationItem, PropertyDescriptor) variables} of an
-	 * {@link InputScript} property.
-	 */
-	public static class Variables implements ScriptContextVariablesProvider {
-
-		@Override
-		public List<String> getVariables(ValueModel valueModel) {
-			return variables(valueModel.getModel(), valueModel.getProperty());
-		}
 	}
 }

@@ -66,8 +66,10 @@ public class TestDirectDownload extends BasicTestCase {
 		}
 
 		@Override
-		public URI createDownloadUrl(String key, long size, String contentType, String fileName) {
-			return SIGNING_BASE.resolve(key + "?size=" + size + "&type=" + contentType + "&name=" + fileName);
+		public URI createDownloadUrl(String key, long size, String contentType, String fileName,
+				boolean attachment) {
+			return SIGNING_BASE.resolve(key + "?size=" + size + "&type=" + contentType + "&name=" + fileName
+				+ (attachment ? "&attachment" : ""));
 		}
 	}
 
@@ -106,25 +108,33 @@ public class TestDirectDownload extends BasicTestCase {
 
 	/** Content not kept in a blob store is never downloaded directly. */
 	public void testInlineContent() {
-		assertNull(DirectDownload.getDirectDownloadUrl(null));
+		assertNull(DirectDownload.getDirectDownloadUrl(null, false));
 		BinaryData inline = BinaryDataFactory.createBinaryData(bytes("hello"), "text/plain", "a.txt");
 		assertFalse(inline instanceof DirectDownload);
-		assertNull(DirectDownload.getDirectDownloadUrl(inline));
+		assertNull(DirectDownload.getDirectDownloadUrl(inline, false));
 	}
 
 	/** A store without download URLs streams its content. */
 	public void testStoreWithoutDownloadUrls() throws IOException {
 		BlobBinaryData blob = upload(BlobStoreService.DEFAULT_STORE_NAME, "a.txt");
-		assertNull(blob.getDirectDownloadUrl());
-		assertNull(DirectDownload.getDirectDownloadUrl(blob));
+		assertNull(blob.getDirectDownloadUrl(false));
+		assertNull(DirectDownload.getDirectDownloadUrl(blob, false));
 	}
 
 	/** The URL is created by the store from the key and the metadata of the value. */
 	public void testStoreWithDownloadUrls() throws IOException {
 		BlobBinaryData blob = upload(SIGNING_STORE, "a.txt");
 		URI expected = SIGNING_BASE.resolve(blob.getKey() + "?size=5&type=text/plain&name=a.txt");
-		assertEquals(expected, blob.getDirectDownloadUrl());
-		assertEquals(expected, DirectDownload.getDirectDownloadUrl(blob));
+		assertEquals(expected, blob.getDirectDownloadUrl(false));
+		assertEquals(expected, DirectDownload.getDirectDownloadUrl(blob, false));
+	}
+
+	/** A download to save as a file is requested as attachment from the store. */
+	public void testAttachment() throws IOException {
+		BlobBinaryData blob = upload(SIGNING_STORE, "a.txt");
+		URI expected = SIGNING_BASE.resolve(blob.getKey() + "?size=5&type=text/plain&name=a.txt&attachment");
+		assertEquals(expected, blob.getDirectDownloadUrl(true));
+		assertEquals(expected, DirectDownload.getDirectDownloadUrl(blob, true));
 	}
 
 	/** A value without name passes no file name to the store. */
@@ -132,13 +142,13 @@ public class TestDirectDownload extends BasicTestCase {
 		BlobBinaryData blob = upload(SIGNING_STORE, null);
 		assertEquals(BinaryData.NO_NAME, blob.getName());
 		assertEquals(SIGNING_BASE.resolve(blob.getKey() + "?size=5&type=text/plain&name=null"),
-			DirectDownload.getDirectDownloadUrl(blob));
+			DirectDownload.getDirectDownloadUrl(blob, false));
 	}
 
 	/** The default implementation of a store issues no download URLs. */
 	public void testDefaultStore() {
 		BlobStore store = BlobStoreService.getInstance().getStore(null);
-		assertNull(store.createDownloadUrl("any", 1000, "text/plain", "a.txt"));
+		assertNull(store.createDownloadUrl("any", 1000, "text/plain", "a.txt", false));
 	}
 
 	private static BlobBinaryData upload(String store, String name) throws IOException {

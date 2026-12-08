@@ -350,7 +350,7 @@ public class TestS3BlobStore extends AbstractBlobStoreContractTest {
 			byte[] content = bytes(1000);
 			String key = store.put(new ByteArrayInputStream(content), content.length, CONTENT_TYPE);
 			String fileName = "\u00DCbersicht M\u00E4rz.pdf";
-			URI url = store.createDownloadUrl(key, content.length, "application/pdf", fileName);
+			URI url = store.createDownloadUrl(key, content.length, "application/pdf", fileName, false);
 			assertNotNull(url);
 
 			HttpClient http = HttpClient.newHttpClient();

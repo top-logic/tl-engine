@@ -334,7 +334,7 @@ public class TestAzureBlobStore extends AbstractBlobStoreContractTest {
 			byte[] content = bytes(1000);
 			String key = store.put(new ByteArrayInputStream(content), content.length, CONTENT_TYPE);
 			String fileName = "Übersicht März.pdf";
-			URI url = store.createDownloadUrl(key, content.length, "application/pdf", fileName);
+			URI url = store.createDownloadUrl(key, content.length, "application/pdf", fileName, false);
 			assertNotNull(url);
 
 			HttpClient http = HttpClient.newHttpClient();
@@ -354,7 +354,7 @@ public class TestAzureBlobStore extends AbstractBlobStoreContractTest {
 			assertEquals(206, range.statusCode());
 			assertTrue(Arrays.equals(Arrays.copyOfRange(content, 10, 30), range.body()));
 
-			URI other = store.createDownloadUrl(UUID.randomUUID().toString(), content.length, null, null);
+			URI other = store.createDownloadUrl(UUID.randomUUID().toString(), content.length, null, null, false);
 			HttpResponse<byte[]> missing =
 				http.send(HttpRequest.newBuilder(other).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
 			assertEquals(404, missing.statusCode());

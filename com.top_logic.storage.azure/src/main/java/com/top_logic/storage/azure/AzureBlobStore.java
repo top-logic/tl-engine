@@ -737,13 +737,14 @@ public class AzureBlobStore extends AbstractBlobStore<AzureBlobStore.Config<?>> 
 	 * Creates a URL with a shared access signature for reading the blob, if direct downloads are
 	 * enabled, the content has at least the configured minimum size, and the account key is
 	 * known. The signature forces the response headers <code>Content-Type</code>,
-	 * <code>Content-Disposition</code> (<code>inline</code> with the given file name) and
+	 * <code>Content-Disposition</code> (the requested presentation with the given file name) and
 	 * <code>Cache-Control</code> ({@link #DIRECT_DOWNLOAD_CACHE_CONTROL}), independent of the
 	 * properties of the stored blob.
 	 * </p>
 	 */
 	@Override
-	public URI createDownloadUrl(String key, long size, String contentType, String fileName) {
+	public URI createDownloadUrl(String key, long size, String contentType, String fileName,
+			boolean attachment) {
 		Config<?> config = getConfig();
 		if (!config.getDirectDownload() || size < config.getDirectDownloadMinSize()
 			|| _account.getCredential() == null) {
@@ -753,7 +754,7 @@ public class AzureBlobStore extends AbstractBlobStore<AzureBlobStore.Config<?>> 
 		BlobServiceSasSignatureValues signature = new BlobServiceSasSignatureValues(
 			OffsetDateTime.now().plus(_directDownloadLifetime), new BlobSasPermission().setReadPermission(true))
 				.setContentType(contentType == null ? DEFAULT_CONTENT_TYPE : contentType)
-				.setContentDisposition(ContentDisposition.headerValue(ContentDisposition.INLINE, fileName))
+				.setContentDisposition(ContentDisposition.headerValue(attachment, fileName))
 				.setCacheControl(DIRECT_DOWNLOAD_CACHE_CONTROL);
 		try {
 			String sas = blob.generateSas(signature);

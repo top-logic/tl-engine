@@ -128,8 +128,8 @@ public interface BlobStore extends AutoCloseable {
 	 * given key directly from the storage.
 	 *
 	 * <p>
-	 * The response to the URL announces the given content type and file name, since the store
-	 * keeps no such metadata itself. A store that cannot issue such URLs, or has direct downloads
+	 * The response to the URL announces the given content type, file name and presentation, since
+	 * the store keeps no such metadata itself. A store that cannot issue such URLs, or has direct downloads
 	 * disabled, returns <code>null</code>; the content is then streamed by the application server.
 	 * </p>
 	 *
@@ -142,11 +142,14 @@ public interface BlobStore extends AutoCloseable {
 	 *        The MIME type the download is delivered with.
 	 * @param fileName
 	 *        The file name proposed to the browser, or <code>null</code> for none.
+	 * @param attachment
+	 *        Whether the browser saves the content as a file instead of displaying it.
 	 * @return The download URL, or <code>null</code> if the content must be streamed.
 	 *
 	 * @see com.top_logic.basic.io.binary.DirectDownload
 	 */
-	default URI createDownloadUrl(String key, long size, String contentType, String fileName) {
+	default URI createDownloadUrl(String key, long size, String contentType, String fileName,
+			boolean attachment) {
 		return null;
 	}
 

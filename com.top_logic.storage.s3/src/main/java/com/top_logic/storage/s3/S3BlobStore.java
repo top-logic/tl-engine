@@ -65,7 +65,7 @@ import com.top_logic.basic.config.constraint.annotation.Comparision;
 import com.top_logic.basic.config.constraint.annotation.ComparisonDependency;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.HasURLFormat;
-import com.top_logic.basic.config.constraint.impl.MandatoryIfGiven;
+import com.top_logic.basic.config.constraint.impl.MandatoryIfSet;
 import com.top_logic.basic.config.constraint.impl.NonNegative;
 import com.top_logic.basic.config.format.MemorySizeFormat;
 import com.top_logic.basic.config.format.MillisFormat;
@@ -414,7 +414,7 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 		 */
 		@Name(SECRET_KEY)
 		@Format(SecretSourceFormat.class)
-		@Constraint(value = MandatoryIfGiven.class, args = @Ref(ACCESS_KEY))
+		@Constraint(value = MandatoryIfSet.class, args = @Ref(ACCESS_KEY))
 		PolymorphicConfiguration<? extends SecretSource> getSecretKey();
 
 		/**
@@ -1064,13 +1064,14 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 	 * <p>
 	 * Creates a presigned URL for reading the object, if direct downloads are enabled and the
 	 * content has at least the configured minimum size. The URL forces the response headers
-	 * <code>Content-Type</code>, <code>Content-Disposition</code> (<code>inline</code> with the
-	 * given file name) and <code>Cache-Control</code> ({@link #DIRECT_DOWNLOAD_CACHE_CONTROL}),
+	 * <code>Content-Type</code>, <code>Content-Disposition</code> (the requested presentation
+	 * with the given file name) and <code>Cache-Control</code> ({@link #DIRECT_DOWNLOAD_CACHE_CONTROL}),
 	 * independent of the metadata of the stored object.
 	 * </p>
 	 */
 	@Override
-	public URI createDownloadUrl(String key, long size, String contentType, String fileName) {
+	public URI createDownloadUrl(String key, long size, String contentType, String fileName,
+			boolean attachment) {
 		Config<?> config = getConfig();
 		if (!config.getDirectDownload() || size < config.getDirectDownloadMinSize()) {
 			return null;
@@ -1079,7 +1080,7 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 			.bucket(_bucket)
 			.key(getObjectName(key))
 			.responseContentType(contentType == null ? DEFAULT_CONTENT_TYPE : contentType)
-			.responseContentDisposition(ContentDisposition.headerValue(ContentDisposition.INLINE, fileName))
+			.responseContentDisposition(ContentDisposition.headerValue(attachment, fileName))
 			.responseCacheControl(DIRECT_DOWNLOAD_CACHE_CONTROL)
 			.build();
 		try {

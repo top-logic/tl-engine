@@ -35,7 +35,7 @@ import com.top_logic.basic.io.binary.DirectDownload;
  *
  * <p>
  * A {@link DirectDownload} is offered if the store issues download URLs, see
- * {@link BlobStore#createDownloadUrl(String, long, String, String)}.
+ * {@link BlobStore#createDownloadUrl(String, long, String, String, boolean)}.
  * </p>
  *
  * @see BlobUpload
@@ -152,12 +152,12 @@ public final class BlobBinaryData extends AbstractBinaryData implements DirectDo
 	 * not issue download URLs for this content.
 	 * </p>
 	 *
-	 * @see BlobStore#createDownloadUrl(String, long, String, String)
+	 * @see BlobStore#createDownloadUrl(String, long, String, String, boolean)
 	 */
 	@Override
-	public URI getDirectDownloadUrl() {
+	public URI getDirectDownloadUrl(boolean attachment) {
 		String fileName = BinaryData.NO_NAME.equals(_name) ? null : _name;
-		return getStore().createDownloadUrl(_key, _size, _contentType, fileName);
+		return getStore().createDownloadUrl(_key, _size, _contentType, fileName, attachment);
 	}
 
 	private String describe() {

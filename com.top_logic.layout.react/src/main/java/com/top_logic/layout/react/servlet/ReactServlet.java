@@ -320,7 +320,7 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
-		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data);
+		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, false);
 		if (directDownloadUrl != null) {
 			// The browser fetches the content from the storage. The target URL expires soon, so the
 			// redirect must not be cached.
@@ -371,8 +371,14 @@ public class ReactServlet extends TopLogicServlet {
 		}
 		try {
 			BinaryData data = download.data();
+			response.setHeader(HEADER_CACHE_CONTROL, CACHE_CONTROL_NO_STORE);
+			URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, true);
+			if (directDownloadUrl != null) {
+				// The browser fetches the file from the storage, which announces it as attachment.
+				response.sendRedirect(directDownloadUrl.toASCIIString());
+				return;
+			}
 			ContentDisposition.setAttachment(response, data.getName());
-			response.setHeader("Cache-Control", "no-store");
 			sendData(response, data);
 		} finally {
 			download.discard();

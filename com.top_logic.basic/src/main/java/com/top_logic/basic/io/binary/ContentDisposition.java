@@ -54,6 +54,21 @@ public final class ContentDisposition {
 	/**
 	 * The value of the {@link #HEADER} header.
 	 *
+	 * @param attachment
+	 *        Whether the browser saves the content as a file ({@link #ATTACHMENT}) instead of
+	 *        displaying it ({@link #INLINE}).
+	 * @param fileName
+	 *        The file name proposed to the browser, or <code>null</code> or empty for none.
+	 *
+	 * @see #headerValue(String, String)
+	 */
+	public static String headerValue(boolean attachment, String fileName) {
+		return headerValue(attachment ? ATTACHMENT : INLINE, fileName);
+	}
+
+	/**
+	 * The value of the {@link #HEADER} header.
+	 *
 	 * @param dispositionType
 	 *        The disposition type, {@link #INLINE} or {@link #ATTACHMENT}.
 	 * @param fileName

@@ -116,16 +116,16 @@ public class TestAzureDirectDownload extends BasicTestCase {
 		AzureBlobStore.Config<?> config = newConfig();
 		config.setDirectDownload(false);
 		try (AzureBlobStore store = create(config)) {
-			assertNull(store.createDownloadUrl(_key, 100 * MIB, PDF, "a.pdf"));
+			assertNull(store.createDownloadUrl(_key, 100 * MIB, PDF, "a.pdf", false));
 		}
 	}
 
 	/** Content below the minimum size is streamed. */
 	public void testMinSize() throws Exception {
 		try (AzureBlobStore store = create(newConfig())) {
-			assertNull(store.createDownloadUrl(_key, MIB - 1, PDF, "a.pdf"));
-			assertNull("Content of unknown size is streamed.", store.createDownloadUrl(_key, -1, PDF, "a.pdf"));
-			assertNotNull(store.createDownloadUrl(_key, MIB, PDF, "a.pdf"));
+			assertNull(store.createDownloadUrl(_key, MIB - 1, PDF, "a.pdf", false));
+			assertNull("Content of unknown size is streamed.", store.createDownloadUrl(_key, -1, PDF, "a.pdf", false));
+			assertNotNull(store.createDownloadUrl(_key, MIB, PDF, "a.pdf", false));
 		}
 	}
 
@@ -138,7 +138,7 @@ public class TestAzureDirectDownload extends BasicTestCase {
 		config.setConnectionString(FixedSecretSource.config("BlobEndpoint=" + ENDPOINT
 			+ ";SharedAccessSignature=sv=2024-08-04&ss=b&srt=sco&sp=rwdlac&se=2030-01-01T00:00:00Z&sig=abc"));
 		try (AzureBlobStore store = create(config)) {
-			assertNull(store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf"));
+			assertNull(store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf", false));
 		}
 	}
 
@@ -147,7 +147,7 @@ public class TestAzureDirectDownload extends BasicTestCase {
 		String fileName = "Übersicht März \"final\".pdf";
 		try (AzureBlobStore store = create(newConfig())) {
 			Instant before = Instant.now();
-			URI url = store.createDownloadUrl(_key, 2 * MIB, PDF, fileName);
+			URI url = store.createDownloadUrl(_key, 2 * MIB, PDF, fileName, false);
 			Instant after = Instant.now();
 
 			assertEquals("http", url.getScheme());
@@ -176,16 +176,25 @@ public class TestAzureDirectDownload extends BasicTestCase {
 	/** The signature depends on the key and the forced headers. */
 	public void testSignatureDiffers() throws Exception {
 		try (AzureBlobStore store = create(newConfig())) {
-			String pdf = query(store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf")).get(PARAM_SIGNATURE);
-			String other = query(store.createDownloadUrl(_key, 2 * MIB, PDF, "b.pdf")).get(PARAM_SIGNATURE);
+			String pdf = query(store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf", false)).get(PARAM_SIGNATURE);
+			String other = query(store.createDownloadUrl(_key, 2 * MIB, PDF, "b.pdf", false)).get(PARAM_SIGNATURE);
 			assertFalse("The file name must be part of the signature.", pdf.equals(other));
+		}
+	}
+
+	/** A download to save as a file announces the content as attachment. */
+	public void testAttachment() throws Exception {
+		try (AzureBlobStore store = create(newConfig())) {
+			URI url = store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf", true);
+			assertEquals("attachment; filename=\"a.pdf\"; filename*=UTF-8''a.pdf",
+				query(url).get(PARAM_CONTENT_DISPOSITION));
 		}
 	}
 
 	/** Without file name, the disposition carries no file name. */
 	public void testNoFileName() throws Exception {
 		try (AzureBlobStore store = create(newConfig())) {
-			Map<String, String> query = query(store.createDownloadUrl(_key, 2 * MIB, null, null));
+			Map<String, String> query = query(store.createDownloadUrl(_key, 2 * MIB, null, null, false));
 			assertEquals(ContentDisposition.INLINE, query.get(PARAM_CONTENT_DISPOSITION));
 			assertEquals("application/octet-stream", query.get(PARAM_CONTENT_TYPE));
 		}
@@ -198,7 +207,7 @@ public class TestAzureDirectDownload extends BasicTestCase {
 		try (AzureBlobStore store = create(config)) {
 			assertEquals(URI.create("https://files.example.com/"), store.getPublicEndpoint());
 
-			URI url = store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf");
+			URI url = store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf", false);
 			assertEquals("https", url.getScheme());
 			assertEquals("files.example.com", url.getHost());
 			assertEquals(-1, url.getPort());
@@ -221,7 +230,7 @@ public class TestAzureDirectDownload extends BasicTestCase {
 		try (AzureBlobStore store = create(config)) {
 			assertEquals(Duration.ofMinutes(5), store.getDirectDownloadLifetime());
 			Instant before = Instant.now();
-			URI url = store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf");
+			URI url = store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf", false);
 			Instant after = Instant.now();
 			assertExpiry(query(url), before, after, Duration.ofMinutes(5));
 		}

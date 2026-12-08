@@ -32,6 +32,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -88,6 +89,7 @@ import com.top_logic.util.model.ModelService;
  * changeSetRestrict}.
  * </p>
  */
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class ChangeLog extends GenericMethodWithSecurity {
 
 	/**
@@ -119,8 +121,6 @@ public class ChangeLog extends GenericMethodWithSecurity {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		checkOperation(FunctionOperations.ADMINISTRATION);
-
 		TLObject obj = arguments[0] == null ? null : asTLObject(arguments[0]);
 
 		int maxEntries = arguments[1] != null ? asInt(arguments[1]) : 0;

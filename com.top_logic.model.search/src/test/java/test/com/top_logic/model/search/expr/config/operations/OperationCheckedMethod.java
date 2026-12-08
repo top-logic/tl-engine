@@ -18,6 +18,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 
 /**
  * Test {@link GenericMethod} echoing its argument, which requires
@@ -25,6 +26,7 @@ import com.top_logic.model.search.expr.config.operations.FunctionOperations;
  *
  * @see TestRequiresOperation
  */
+@RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
 public class OperationCheckedMethod extends GenericMethodWithSecurity {
 
 	/**
@@ -54,13 +56,7 @@ public class OperationCheckedMethod extends GenericMethodWithSecurity {
 	}
 
 	@Override
-	public boolean canEvaluateAtCompileTime(Object[] arguments) {
-		return false;
-	}
-
-	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		checkOperation(FunctionOperations.EXTERNAL_COMMUNICATION);
 		return arguments[0];
 	}
 

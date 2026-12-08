@@ -55,6 +55,7 @@ import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBui
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -65,6 +66,7 @@ import com.top_logic.util.error.TopLogicException;
  * must hold the operation {@link FunctionOperations#EXTERNAL_COMMUNICATION} on the security root.
  * </p>
  */
+@RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
 public class SendMail extends GenericMethodWithSecurity {
 
 	private static final String TEXT_PLAIN__UTF8 = textPlain();
@@ -91,8 +93,6 @@ public class SendMail extends GenericMethodWithSecurity {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		checkOperation(FunctionOperations.EXTERNAL_COMMUNICATION);
-
 		String subject = asString(arguments[0]);
 		List<Address> to = asAddresses(arguments[1]);
 		Object body = arguments[2];

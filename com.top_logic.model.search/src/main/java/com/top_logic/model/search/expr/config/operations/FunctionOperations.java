@@ -45,6 +45,21 @@ public final class FunctionOperations {
 	}
 
 	/**
+	 * The id of the operation the given function implementation {@link RequiresOperation declares}
+	 * to require.
+	 *
+	 * @param implementation
+	 *        The class of the expression implementing a function, or a {@link TLScriptFunctions}
+	 *        class.
+	 * @return The {@link RequiresOperation#value() id} of the required operation, or
+	 *         <code>null</code>, if the class declares none.
+	 */
+	public static String declaredOperation(Class<?> implementation) {
+		RequiresOperation annotation = implementation.getAnnotation(RequiresOperation.class);
+		return annotation == null ? null : annotation.value();
+	}
+
+	/**
 	 * Resolves the operation with the given id that the function with the given name requires.
 	 *
 	 * @param functionName

@@ -26,15 +26,18 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.I18NConstants;
+import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
@@ -251,6 +254,67 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 			return;
 		}
 		assertTrue("A function requiring an unknown operation must not be built: " + builder, log.hasErrors());
+		assertMentionsUnknownOperation(log.getError());
+	}
+
+	/**
+	 * The registry of the functions lists every function requiring an operation, however the
+	 * function is implemented.
+	 */
+	public void testRequiredOperationsEnumerated() {
+		Map<String, BoundCommandGroup> operations = SearchBuilder.getInstance().getRequiredOperations();
+
+		assertOperation(operations, FunctionOperations.ADMINISTRATION, ADMINISTRATION);
+		assertOperation(operations, FunctionOperations.EXTERNAL_COMMUNICATION, COMMUNICATION);
+		assertOperation(operations, FunctionOperations.EXTERNAL_COMMUNICATION, CLASS_COMMUNICATION);
+		assertOperation(operations, FunctionOperations.ADMINISTRATION, CLASS_ADMINISTRATION);
+		assertOperation(operations, FunctionOperations.EXTERNAL_COMMUNICATION, CHECKED_COMMUNICATION);
+		for (String function : ADMINISTRATION_CALLS.keySet()) {
+			assertOperation(operations, FunctionOperations.ADMINISTRATION, function);
+		}
+		assertFalse("A function without operation is not listed.", operations.containsKey(OPEN));
+		assertFalse(operations.containsKey("toString"));
+	}
+
+	private static void assertOperation(Map<String, BoundCommandGroup> operations, String expected,
+			String function) {
+		BoundCommandGroup operation = operations.get(function);
+		assertNotNull("Function '" + function + "' is not listed.", operation);
+		assertEquals(function, expected, operation.getID());
+	}
+
+	/**
+	 * The builder of a function reports the operation its expression checks.
+	 */
+	public void testBuilderDeclaresCheckedOperation() throws Exception {
+		MethodBuilder<?> builder = SearchBuilder.getInstance().getBuilder(CHECKED_COMMUNICATION);
+		assertEquals(FunctionOperations.EXTERNAL_COMMUNICATION, builder.getRequiredOperation());
+		GenericMethodWithSecurity call = (GenericMethodWithSecurity) builder.build(null,
+			new SearchExpression[] { SearchExpressionFactory.literal("a") });
+		assertEquals(builder.getRequiredOperation(), call.getRequiredOperation());
+		assertFalse("A function requiring an operation must be checked when the script runs.",
+			call.canEvaluateAtCompileTime(new Object[] { "a" }));
+	}
+
+	/**
+	 * A function whose expression class requires an unknown operation cannot be registered.
+	 */
+	public void testUnknownOperationOfExpressionIsConfigurationError() throws Exception {
+		@SuppressWarnings("unchecked")
+		MethodBuilder.Config<?> method = (MethodBuilder.Config<?>) TypedConfiguration
+			.createConfigItemForImplementationClass(UnknownOperationMethod.Builder.class);
+		method.setName("testUnknownOperationMethod");
+		SearchBuilder.Config<?> config = TypedConfiguration.newConfigItem(SearchBuilder.Config.class);
+		config.getMethods().add(method);
+
+		BufferingProtocol log = new BufferingProtocol();
+		try {
+			new DefaultInstantiationContext(log).getInstance(config);
+		} catch (RuntimeException ex) {
+			assertMentionsUnknownOperation(String.valueOf(ex.getMessage()) + " " + ex.getCause());
+			return;
+		}
+		assertTrue("A function requiring an unknown operation must not be registered.", log.hasErrors());
 		assertMentionsUnknownOperation(log.getError());
 	}
 

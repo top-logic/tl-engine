@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import org.jsoup.Jsoup;
@@ -110,12 +112,14 @@ import com.top_logic.model.search.expr.config.dom.Expr.TypeLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
 import com.top_logic.model.search.expr.config.dom.ExprVisitor;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.model.search.expr.documentation.DocumentationConstants;
 import com.top_logic.model.search.expr.html.AttributeMacro;
 import com.top_logic.model.search.ui.help.HelpPageIndex;
 import com.top_logic.model.search.ui.help.HelpPageIndex.Page;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 
 /**
@@ -219,6 +223,11 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	private void createBuilder(InstantiationContext context, MethodBuilder.Config<?> builderConfig,
 			Map<Object, Factory> factories) {
 		MethodBuilder<?> builder = context.getInstance(builderConfig);
+		String requiredOperation = builder.getRequiredOperation();
+		if (requiredOperation != null) {
+			// An unknown operation is a configuration error.
+			FunctionOperations.resolve(builderConfig.getName(), requiredOperation);
+		}
 		_builders.put(builderConfig.getName(), builder);
 		
 		Object id = builder.getId();
@@ -239,6 +248,32 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		List<String> result = internalMethodNames();
 		for (MethodResolver resolver : _resolvers) {
 			result.addAll(resolver.getMethodNames());
+		}
+		return result;
+	}
+
+	/**
+	 * The functions that require an operation of their caller, with that operation.
+	 *
+	 * <p>
+	 * A function is listed, if a script evaluated with the access rights of the current user may
+	 * call it only for a user holding the operation on the security root, see
+	 * {@link MethodBuilder#getRequiredOperation()}.
+	 * </p>
+	 *
+	 * @return The required operations by the names of the functions, in the order of the names.
+	 */
+	public SortedMap<String, BoundCommandGroup> getRequiredOperations() {
+		SortedMap<String, BoundCommandGroup> result = new TreeMap<>();
+		for (String name : getMethodNames()) {
+			MethodBuilder<?> builder = getBuilder(name);
+			if (builder == null) {
+				continue;
+			}
+			String requiredOperation = builder.getRequiredOperation();
+			if (requiredOperation != null) {
+				result.put(name, FunctionOperations.resolve(name, requiredOperation));
+			}
 		}
 		return result;
 	}

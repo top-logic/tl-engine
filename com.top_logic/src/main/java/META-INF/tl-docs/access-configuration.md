@@ -990,7 +990,9 @@ module not listed in its `excluded-modules` and reports, per type:
 The places checking an operation are reported to the check by the `OperationUseProvider`s of its
 `operation-uses`: `com.top_logic.layout.view` contributes the `OperationUseIndex`, which scans the
 `*.view.xml` files (`<access-control>`, the `<access>` of commands, `<form edit-operation>`) and the
-privileged scripts of the configured TL-Script functions (see the section "Administration of
+privileged scripts of the configured TL-Script functions, and lists the [TL-Script functions
+requiring an operation](doc:access-script-functions) as places checking it on the security root
+(see the section "Administration of
 grants" of the article `view-layer/access-control` of that module). A place
 naming the type it checks is checked against that type and its concrete specializations; a type
 delegating to an access parent, restricted to operations or not, is not checked for applicability

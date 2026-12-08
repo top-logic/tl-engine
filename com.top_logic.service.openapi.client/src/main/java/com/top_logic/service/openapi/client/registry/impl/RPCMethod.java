@@ -17,6 +17,7 @@ import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -29,6 +30,7 @@ import com.top_logic.util.error.TopLogicException;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
 public class RPCMethod extends GenericMethodWithSecurity {
 
 	private final CallHandler _handler;
@@ -67,7 +69,6 @@ public class RPCMethod extends GenericMethodWithSecurity {
 	 */
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		checkOperation(FunctionOperations.EXTERNAL_COMMUNICATION);
 		try {
 			if (usesSecurity()) {
 				return _handler.execute(arguments);

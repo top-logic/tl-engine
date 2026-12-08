@@ -35,6 +35,7 @@ import com.top_logic.model.util.TLModelUtil;
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class AliasResolver extends GenericMethodWithSecurity {
 
 	/**
@@ -57,20 +58,8 @@ public class AliasResolver extends GenericMethodWithSecurity {
 		return TLModelUtil.findType(TypeSpec.STRING_TYPE);
 	}
 
-	/**
-	 * The check of the required operation depends on the current user and on the security setting
-	 * of the calling script, so a call with a literal argument must not be replaced by its value
-	 * when the expression is compiled.
-	 */
-	@Override
-	public boolean canEvaluateAtCompileTime(Object[] arguments) {
-		return false;
-	}
-
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		checkOperation(FunctionOperations.ADMINISTRATION);
-
 		String alias = asString(arguments[0]);
 		if (alias == null) {
 			return null;

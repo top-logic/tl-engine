@@ -87,15 +87,16 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	private final boolean _canEvaluateAtCompileTime;
 
 	/**
-	 * The operation the Java method {@link RequiresOperation requires}, or <code>null</code>.
+	 * The id of the operation the Java method {@link RequiresOperation requires}, or
+	 * <code>null</code>.
 	 */
-	private final BoundCommandGroup _requiredOperation;
+	private final String _requiredOperation;
 
 	/**
 	 * Creates a {@link TLScriptMethod}.
 	 */
 	protected TLScriptMethod(String name, Method java, boolean sideEffectFree, boolean canEvaluateAtCompileTime,
-			BoundCommandGroup requiredOperation, Converter[] conversions, int securityIndex,
+			String requiredOperation, Converter[] conversions, int securityIndex,
 			SearchExpression[] arguments, boolean usesSecurity) {
 		super(name, arguments, usesSecurity);
 		_java = java;
@@ -128,10 +129,12 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	}
 
 	@Override
+	public String getRequiredOperation() {
+		return _requiredOperation;
+	}
+
+	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		if (_requiredOperation != null) {
-			FunctionOperations.check(usesSecurity(), getName(), _requiredOperation);
-		}
 		for (Converter conversion : _conversions) {
 			conversion.convert(arguments);
 		}
@@ -210,7 +213,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 		private final boolean _canEvaluateAtCompileTime;
 
-		private final BoundCommandGroup _requiredOperation;
+		private final String _requiredOperation;
 
 		private final List<DocumentationParameter> _documentationParams = new ArrayList<>();
 
@@ -308,11 +311,12 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 				_securityIndex = securityIndex;
 
 				RequiresOperation requiresOperation = _method.getAnnotation(RequiresOperation.class);
-				if (requiresOperation == null) {
-					requiresOperation = _method.getDeclaringClass().getAnnotation(RequiresOperation.class);
+				_requiredOperation = requiresOperation != null ? requiresOperation.value()
+					: FunctionOperations.declaredOperation(_method.getDeclaringClass());
+				if (_requiredOperation != null) {
+					// An unknown operation is a configuration error.
+					FunctionOperations.resolve(getName(), _requiredOperation);
 				}
-				_requiredOperation = requiresOperation == null ? null
-					: FunctionOperations.resolve(getName(), requiresOperation.value());
 
 				SideEffectFree sideEffectFree = _method.getAnnotation(SideEffectFree.class);
 				if (sideEffectFree != null) {
@@ -599,6 +603,11 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		@Override
 		public Object getId() {
 			return _method;
+		}
+
+		@Override
+		public String getRequiredOperation() {
+			return _requiredOperation;
 		}
 
 		/**

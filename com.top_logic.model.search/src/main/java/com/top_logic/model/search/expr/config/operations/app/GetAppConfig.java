@@ -24,6 +24,7 @@ import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBui
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -34,6 +35,7 @@ import com.top_logic.util.error.TopLogicException;
  * must hold the operation {@link FunctionOperations#ADMINISTRATION} on the security root.
  * </p>
  */
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class GetAppConfig extends GenericMethodWithSecurity {
 
 	/**
@@ -58,8 +60,6 @@ public class GetAppConfig extends GenericMethodWithSecurity {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		checkOperation(FunctionOperations.ADMINISTRATION);
-
 		Object serviceArg = arguments[0];
 		Object configArg = arguments[1];
 

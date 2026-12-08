@@ -8,6 +8,9 @@ package com.top_logic.model.search.expr;
 
 import com.top_logic.model.search.WithSecurityCheck;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -53,23 +56,47 @@ public abstract class GenericMethodWithSecurity extends GenericMethod implements
 	}
 
 	/**
-	 * Checks that the current user may call this function, which requires the operation with the
-	 * given id.
+	 * The id of the operation the current user must hold on the security root to call this function
+	 * from an evaluation that {@link #usesSecurity() uses security}, or <code>null</code>, if the
+	 * function is open to every user.
 	 *
 	 * <p>
-	 * To be called at the start of the evaluation. A call from an evaluation that does not
-	 * {@link #usesSecurity() use security} is not checked.
+	 * A function declares the operation with a {@link RequiresOperation} annotation at its class.
 	 * </p>
 	 *
-	 * @param operationId
-	 *        The id of the required operation, e.g. {@link FunctionOperations#ADMINISTRATION} or
-	 *        {@link FunctionOperations#EXTERNAL_COMMUNICATION}.
+	 * @see MethodBuilder#getRequiredOperation()
+	 */
+	public String getRequiredOperation() {
+		return FunctionOperations.declaredOperation(getClass());
+	}
+
+	/**
+	 * Checks the {@link #getRequiredOperation() required operation} before the function is
+	 * evaluated.
+	 *
 	 * @throws TopLogicException
 	 *         If the current user does not hold the operation on the security root.
 	 * @see FunctionOperations#check(boolean, String, String)
 	 */
-	protected final void checkOperation(String operationId) {
-		FunctionOperations.check(usesSecurity(), getName(), operationId);
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		if (usesSecurity()) {
+			String operationId = getRequiredOperation();
+			if (operationId != null) {
+				FunctionOperations.check(true, getName(), operationId);
+			}
+		}
+		return super.internalEval(definitions, args);
 	}
-}
 
+	/**
+	 * A function {@link #getRequiredOperation() requiring an operation} depends on the current
+	 * user and on the security setting of the calling script, so a call with literal arguments is
+	 * not replaced by its value when the expression is compiled.
+	 */
+	@Override
+	public boolean canEvaluateAtCompileTime(Object[] arguments) {
+		return getRequiredOperation() == null;
+	}
+
+}

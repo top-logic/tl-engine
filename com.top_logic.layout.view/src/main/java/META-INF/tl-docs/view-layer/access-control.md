@@ -370,7 +370,9 @@ type under *Administration → Access control → Grants* (`admin/access-control
   to it are not offered, since a grant of them has no effect.
 - The tooltip of a column lists the places checking the operation on the type or one of its
   generalizations; for an operation the application declares, also the places not declaring the
-  type they check (privileged scripts, forms, commands outside a unit of their view file).
+  type they check (privileged scripts, forms, commands outside a unit of their view file). For the
+  type of the security root, the places include the TL-Script functions requiring the operation of
+  their caller (article `access-script-functions` of the module `com.top_logic`).
 - A click on a cell stores the grant, or its revocation, at once: a single `<grant>` or `<revoke>`
   of the role in the entry of the type (or of the attribute) in the autoconf file of the
   `SecurityConfigurationService`, applying to the type alone, not to its specializations. A cell

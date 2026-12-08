@@ -265,6 +265,18 @@
 						<property name="view"
 							type="tl.view:ViewDefinition"
 						/>
+						<reference name="reports"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Report"
+						/>
+						<reference name="subtasks"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Task"
+						/>
 					</attributes>
 				</class>
 

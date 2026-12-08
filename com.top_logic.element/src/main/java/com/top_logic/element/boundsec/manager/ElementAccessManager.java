@@ -6,9 +6,13 @@
 package com.top_logic.element.boundsec.manager;
 
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,10 +21,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import javax.xml.stream.XMLStreamException;
 
+import com.top_logic.base.cluster.ClusterManager;
+import com.top_logic.base.cluster.ClusterManager.PropertyType;
+import com.top_logic.base.cluster.ClusterManagerListener;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.TLID;
 import com.top_logic.dob.identifier.ObjectKey;
@@ -41,25 +53,23 @@ import com.top_logic.basic.Log;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.col.BidiHashMap;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.TupleFactory;
 import com.top_logic.basic.col.map.MultiMaps;
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
-import com.top_logic.basic.db.schema.properties.DBProperties;
 import com.top_logic.basic.module.ServiceDependencies;
-import com.top_logic.basic.sql.ConnectionPoolRegistry;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.boundsec.ElementBoundHelper;
 import com.top_logic.element.boundsec.manager.rule.NavigationRule;
@@ -67,11 +77,14 @@ import com.top_logic.element.boundsec.manager.rule.PathElement;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider.Type;
 import com.top_logic.element.boundsec.manager.rule.RoleRule;
+import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRulesConfig;
 import com.top_logic.element.boundsec.manager.rule.config.SecurityParentsConfig;
 import com.top_logic.element.meta.MetaElementFactory;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.RefetchTimeout;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -87,7 +100,6 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.Resources;
-import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -104,6 +116,8 @@ import com.top_logic.util.model.ModelService;
 	MetaElementFactory.Module.class,
 	BoundHelper.Module.class,
 	InitialRolesManager.Module.class,
+	/* Announces changes of the role rules to the other cluster nodes. */
+	ClusterManager.Module.class,
 })
 public class ElementAccessManager extends AccessManager {
 
@@ -117,6 +131,12 @@ public class ElementAccessManager extends AccessManager {
 
 		/** Property name of {@link #getSecurityParents()}. */
 		String SECURITY_PARENTS = "security-parents";
+
+		/** Property name of {@link #getRoleRuleContributors()}. */
+		String ROLE_RULE_CONTRIBUTORS = "role-rule-contributors";
+
+		/** Tag name of an entry of {@link #getRoleRuleContributors()}. */
+		String CONTRIBUTOR = "contributor";
 
 		/**
 		 * Types whose instances can be used for attribute classification, together with the module
@@ -152,6 +172,16 @@ public class ElementAccessManager extends AccessManager {
 		 */
 		void setSecurityParents(SecurityParentsConfig roleRules);
 
+		/**
+		 * Sources of role rules that are used in addition to {@link #getRoleRules()}.
+		 *
+		 * @see RoleRuleContributor
+		 * @see ElementAccessManager#refreshRoleRules()
+		 */
+		@Name(ROLE_RULE_CONTRIBUTORS)
+		@EntryTag(CONTRIBUTOR)
+		List<PolymorphicConfiguration<? extends RoleRuleContributor>> getRoleRuleContributors();
+
 	}
 
 	/**
@@ -177,23 +207,23 @@ public class ElementAccessManager extends AccessManager {
 
 	}
 
-	/** Key to store the current version of the role rule definition in the database. */
-	private static final String ROLE_RULES_CONFIG_VERSION_PROPERTY = "roleRules.version";
+	/**
+	 * Name of the cluster property through which a node requests the other nodes to load the role
+	 * rules again.
+	 *
+	 * @see #refreshRoleRules()
+	 */
+	public static final String PROPERTY_ROLE_RULES_CHANGED = "sec_role_rules_changed";
 
 	/**
-	 * Suffix of the stored version of the rule definitions that identifies which entries the rules
-	 * produce in a security storage.
-	 *
-	 * <p>
-	 * Whenever a change of the engine lets unchanged rules produce other entries, this value is
-	 * changed. The stored version then differs from the computed one at the first startup with the
-	 * new engine, which lets a security storage be rebuilt once.
-	 * </p>
+	 * Name of the thread loading the role rules after a {@link #refreshRoleRules() refresh request}.
 	 */
-	private static final String STORAGE_CONTENT_VERSION = ":2";
+	private static final String REFRESH_THREAD_NAME = "RoleRuleRefresh";
 
-	/** Key to store the current version of the role parents definition in the database. */
-	private static final String SECURITY_PARENTS_CONFIG_VERSION_PROPERTY = "security-parents.version";
+	/**
+	 * Algorithm of the hash identifying the definition of a role rule.
+	 */
+	private static final String DEFINITION_HASH_ALGORITHM = "SHA-256";
 
 	/**
 	 * Called by the {@link TypedConfiguration} for creating a {@link ElementAccessManager}.
@@ -211,14 +241,29 @@ public class ElementAccessManager extends AccessManager {
 	public ElementAccessManager(InstantiationContext context, Config config) {
 		super(context, config);
 		_boundHelper = (ElementBoundHelper) BoundHelper.getInstance();
+		_contributors = TypedConfiguration.getInstanceList(context, config.getRoleRuleContributors());
 	}
 
 	@Override
 	protected void startUp() {
 		super.startUp();
-		init();
 		_securityModuleByClass = loadRoleRootForMetaElements();
-		loadInitialRules();
+		synchronized (_loadLock) {
+			LoadedRules initial = collectInitialRules();
+			if (initial != null) {
+				setLoadedRules(initial);
+			}
+		}
+		_refreshExecutor = Executors.newSingleThreadExecutor(job -> {
+			Thread thread = new Thread(job, REFRESH_THREAD_NAME);
+			thread.setDaemon(true);
+			return thread;
+		});
+		ClusterManager clusterManager = ClusterManager.getInstance();
+		if (!clusterManager.isDeclared(PROPERTY_ROLE_RULES_CHANGED)) {
+			clusterManager.declareValue(PROPERTY_ROLE_RULES_CHANGED, PropertyType.STRING);
+		}
+		clusterManager.addClusterMessageListener(_clusterListener);
 	}
 
 	private Map<TLClass, TLModule> loadRoleRootForMetaElements() {
@@ -255,48 +300,56 @@ public class ElementAccessManager extends AccessManager {
 		return (Config) super.getConfig();
 	}
 
-    /**
-	 * The rules declared for the access manager.
-	 */
-	private Map<TLClass, Collection<RoleProvider>> rules;
-
-    private Map<String, RoleProvider> ruleIds;
-
-	private BidiHashMap/* <String, Integer> */ruleNumbers;
-    
-    /**
-     * MetaAttributes that participate in a rule path.
-     *
-     * Updates to such attributes must trigger recalculation of access rights.
-     */
-    private Map<TLStructuredTypePart, Set<RoleProvider> > pathAttributes;
-
-	private Map<TLClass, Collection<RoleProvider>> _resolvedMERules;
-
-	private Map<TLClass, Set<BoundedRole>> _potentialRolesForType;
-
 	/**
-	 * Resolved security-parent rules per type.
+	 * The loaded role rules and role parent rules.
 	 *
 	 * <p>
-	 * Initialized to an empty map so that a failed rule load (an exception, or reported problems in
-	 * {@link #loadSecurityParentRules()}) does not leave it <code>null</code>: {@link #getSecurityParents(BoundObject)}
-	 * is consulted on every access check and must not fail with a {@link NullPointerException}. On a
-	 * failed reload the previously resolved rules are retained; only a successful load replaces them.
+	 * A load of the rules prepares a complete new instance and replaces this one, so that a request
+	 * running concurrently sees either the rules before or the rules after the load.
+	 * </p>
+	 *
+	 * @see #setLoadedRules(LoadedRules)
+	 */
+	private volatile LoadedRules _loaded = LoadedRules.EMPTY;
+
+	/**
+	 * Lock held while the {@link #getLoadedRules() loaded rules} are replaced.
+	 *
+	 * <p>
+	 * Code that must see the same rules during an operation, e.g. while the entries of a security
+	 * storage are updated, holds this lock.
 	 * </p>
 	 */
-	private Map<TLClass, Collection<NavigationRule>> _resolvedSecurityParents = Collections.emptyMap();
+	protected final Object _ruleLock = new Object();
+
+	/**
+	 * Lock held during a load of the rules, so that loads run one after the other.
+	 *
+	 * <p>
+	 * A load acquires {@link #_ruleLock} only to replace the loaded rules, never while it evaluates
+	 * the definitions of the rules.
+	 * </p>
+	 */
+	protected final Object _loadLock = new Object();
+
+	private final List<RoleRuleContributor> _contributors;
+
+	private final ClusterManagerListener _clusterListener = new RefreshListener();
+
+	private ExecutorService _refreshExecutor;
+
+	/**
+	 * The refresh that is requested but not yet started, <code>null</code> if there is none.
+	 *
+	 * <p>
+	 * Must be accessed while synchronized on {@link #_refreshLock}.
+	 * </p>
+	 */
+	private Future<Boolean> _pendingRefresh;
+
+	private final Object _refreshLock = new Object();
 
 	private Map<TLClass, TLModule> _securityModuleByClass;
-
-	/** Properties derived from the loaded rules. */
-	private volatile RuleAnalysis _analysis = RuleAnalysis.EMPTY;
-
-	/** The roles granted by some role rule. */
-	private Set<BoundRole> _ruleRoles = Collections.emptySet();
-
-    /** Flag indicating that storage/cache based subclasses should refresh their storage/cache. */
-    protected boolean dirty = false;
 
     /**
      * Flag indicating whether element access manager is currently in update/cached mode
@@ -376,18 +429,6 @@ public class ElementAccessManager extends AccessManager {
     }
 
 
-    /**
-     * This method initializes the {@link ElementAccessManager}.
-     */
-	private void init() {
-        this.rules            = new HashMap< >();
-        this.ruleIds          = new HashMap<>();
-        this.ruleNumbers      = new BidiHashMap();
-		_resolvedMERules = new HashMap<>();
-		_potentialRolesForType = new HashMap<>();
-        this.pathAttributes   = new HashMap< >();
-    }
-
 	private TLModule getSecurityModule(MEConfig meConfig, Log log) {
 		String structureName = meConfig.getRoleRoot();
 		if (StringServices.isEmpty(structureName)) {
@@ -396,32 +437,161 @@ public class ElementAccessManager extends AccessManager {
 		return TLModelUtil.findModule(structureName);
 	}
 
-    /**
-     * Note: storage/cache based subclasses must override this method and check the
-     * {@link #dirty} flag. if the flag is <code>true</code>, they have to reset their
-     * storage/cache afterwards.<br/>
-     * Warning: Dirty flag is only set when {@code RoleRules.xml} doesn't exist. If this file was
-     * changed manually instead of deleted, the dirty flag won't be set.
-     *
-     * @see com.top_logic.tool.boundsec.manager.AccessManager#reload()
-     */
-    @Override
+	/**
+	 * Loads the role parent rules and the role rules again.
+	 *
+	 * <p>
+	 * Subclasses keeping data derived from the rules (e.g. a security storage) refresh it, too.
+	 * </p>
+	 *
+	 * @see com.top_logic.tool.boundsec.manager.AccessManager#reload()
+	 */
+	@Override
 	public boolean reload() {
-		this.init();
-		return loadInitialRules();
-	}
-
-	private boolean loadInitialRules() {
-		boolean securityParentsresult = loadSecurityParentRules();
-		boolean roleRuleResult = loadInitialRoleRules();
-		_analysis = new RuleAnalysis(_resolvedMERules, _resolvedSecurityParents);
-		return roleRuleResult && securityParentsresult;
+		synchronized (_loadLock) {
+			Map<TLClass, Collection<NavigationRule>> securityParents = loadSecurityParentRules();
+			LoadedRules loaded = collectRoleRules(
+				securityParents != null ? securityParents : _loaded.getSecurityParents());
+			if (loaded == null) {
+				// Derived data is rebuilt nevertheless, with the rules loaded before.
+				installRules(_loaded, true);
+				return false;
+			}
+			boolean installed = installRules(loaded, true);
+			return installed && loaded.isComplete() && securityParents != null;
+		}
 	}
 
 	/**
-	 * Loads the role parent rules file if necessary.
+	 * Loads the role rules again: the configured rules and the rules delivered by the
+	 * {@link Config#getRoleRuleContributors() contributors}.
+	 *
+	 * <p>
+	 * The role parent rules are kept. Subclasses keeping data derived from the role rules (e.g. a
+	 * security storage) update it for the rules that changed.
+	 * </p>
+	 *
+	 * @return Whether all rules were loaded without problems. If a configured rule has a problem,
+	 *         the rules are not changed. A contributed rule with a problem is left out, the other
+	 *         rules are used.
+	 *
+	 * @see #refreshRoleRules()
 	 */
-	private boolean loadSecurityParentRules() {
+	public boolean reloadRoleRules() {
+		synchronized (_loadLock) {
+			LoadedRules loaded = collectRoleRules(_loaded.getSecurityParents());
+			if (loaded == null) {
+				return false;
+			}
+			boolean installed = installRules(loaded, false);
+			return installed && loaded.isComplete();
+		}
+	}
+
+	/**
+	 * Replaces the loaded rules with the given ones.
+	 *
+	 * <p>
+	 * Subclasses keeping data derived from the rules (e.g. a security storage) bring it in line with
+	 * the given rules.
+	 * </p>
+	 *
+	 * @param rules
+	 *        The rules of a load.
+	 * @param rebuild
+	 *        Whether derived data is computed again completely. Otherwise, only the data of rules
+	 *        whose definition changed is computed again.
+	 * @return Whether the derived data is consistent with the given rules.
+	 */
+	boolean installRules(LoadedRules rules, boolean rebuild) {
+		setLoadedRules(rules);
+		return true;
+	}
+
+	/**
+	 * Replaces the loaded rules.
+	 */
+	final void setLoadedRules(LoadedRules rules) {
+		synchronized (_ruleLock) {
+			_loaded = rules;
+		}
+	}
+
+	/**
+	 * Requests to load the role rules again on all cluster nodes, e.g. because the rules of a
+	 * {@link RoleRuleContributor} changed.
+	 *
+	 * <p>
+	 * A background thread of this node loads the rules with {@link #reloadRoleRules()} and then
+	 * announces the load to the other cluster nodes. A node receiving the announcement loads the
+	 * rules, too, unless its rules are already {@link #hasCurrentRules() current}. Requests that
+	 * arrive before a pending load started are served by that load. The change of the contributed
+	 * rules must be committed before the request.
+	 * </p>
+	 *
+	 * @return The load on this node. Its result is the result of {@link #reloadRoleRules()}.
+	 */
+	public Future<Boolean> refreshRoleRules() {
+		synchronized (_refreshLock) {
+			if (_pendingRefresh == null) {
+				_pendingRefresh = _refreshExecutor.submit(this::runRefresh);
+			}
+			return _pendingRefresh;
+		}
+	}
+
+	private Boolean runRefresh() throws RefetchTimeout {
+		synchronized (_refreshLock) {
+			_pendingRefresh = null;
+		}
+		return ThreadContext.inSystemContext(ElementAccessManager.class, () -> {
+			PersistencyLayer.getKnowledgeBase().refetch();
+			Boolean result = Boolean.valueOf(reloadRoleRules());
+			ClusterManager.getInstance().setValue(PROPERTY_ROLE_RULES_CHANGED, UUID.randomUUID().toString());
+			return result;
+		});
+	}
+
+	private void scheduleFollowUp() {
+		_refreshExecutor.submit(this::runFollowUp);
+	}
+
+	private Boolean runFollowUp() throws RefetchTimeout {
+		return ThreadContext.inSystemContext(ElementAccessManager.class, () -> {
+			// The announced load was committed on another node.
+			PersistencyLayer.getKnowledgeBase().refetch();
+			if (hasCurrentRules()) {
+				return Boolean.TRUE;
+			}
+			return Boolean.valueOf(reloadRoleRules());
+		});
+	}
+
+	/**
+	 * Whether the loaded rules are the rules another cluster node has loaded last.
+	 *
+	 * <p>
+	 * This implementation cannot decide this and answers <code>false</code>. A subclass keeping a
+	 * security storage compares the generation of the storage with the generation of the loaded
+	 * rules.
+	 * </p>
+	 */
+	boolean hasCurrentRules() {
+		return false;
+	}
+
+	private LoadedRules collectInitialRules() {
+		Map<TLClass, Collection<NavigationRule>> securityParents = loadSecurityParentRules();
+		return collectRoleRules(securityParents != null ? securityParents : Collections.emptyMap());
+	}
+
+	/**
+	 * Loads the role parent rules.
+	 *
+	 * @return The rules applying to the objects of each concrete type, <code>null</code> if the
+	 *         rules have problems.
+	 */
+	private Map<TLClass, Collection<NavigationRule>> loadSecurityParentRules() {
 		try {
 			SecurityParentsConfig securityParents = getConfig().getSecurityParents();
 			NavigationRulesImporter rulesImporter = NavigationRulesImporter.loadRules(securityParents.getRules());
@@ -431,10 +601,8 @@ public class ElementAccessManager extends AccessManager {
 				for (ResKey theProblem : rulesImporter.getProblems()) {
 					Logger.error("Problem while reloading role parents: " + resource.getString(theProblem), this);
 				}
-				return false;
+				return null;
 			}
-			storeConfigVersion(securityParents, SecurityParentsConfig.class, Config.SECURITY_PARENTS,
-				SECURITY_PARENTS_CONFIG_VERSION_PROPERTY);
 
 			HashMap<TLClass, Collection<NavigationRule>> resolved = new HashMap<>();
 			for (Entry<TLClass, Collection<NavigationRule>> entry : rulesImporter.getRules().entrySet()) {
@@ -446,69 +614,135 @@ public class ElementAccessManager extends AccessManager {
 				}
 			}
 
-			_resolvedSecurityParents = resolved;
-			return true;
+			return resolved;
 		} catch (Exception e) {
 			Logger.error("Unable to reload security.", e, this);
-			return false;
+			return null;
 		}
 	}
 
 	/**
-	 * Loads the initial role rules file if necessary.
+	 * Loads the configured and contributed role rules.
+	 *
+	 * @param securityParents
+	 *        The role parent rules to combine the role rules with.
+	 * @return The rules, <code>null</code> if a configured rule has a problem or the rules cannot
+	 *         be loaded.
 	 */
-	private boolean loadInitialRoleRules() {
-		try {
-			RoleRulesConfig roleRules = getConfig().getRoleRules();
-			RoleRulesImporter roleRulesImporter = RoleRulesImporter.loadRules(roleRules);
-			if (!roleRulesImporter.getProblems().isEmpty()) {
-				/* Use english resources, because messages are written to log. */
-				Resources resource = Resources.getLogInstance();
-				for (ResKey theProblem : roleRulesImporter.getProblems()) {
-					Logger.error("Problem while reloading security rules: " + resource.getString(theProblem), this);
-				}
-				return false;
-            }
-			storeConfigVersion(roleRules, RoleRulesConfig.class, "roleRules", ROLE_RULES_CONFIG_VERSION_PROPERTY);
-			this.setRulesInternal(roleRulesImporter.getRules());
-            return true;
-        }
-        catch (Exception e) {
-            Logger.error("Unable to reload security.", e, this);
-            return false;
-        }
-    }
+	private LoadedRules collectRoleRules(Map<TLClass, Collection<NavigationRule>> securityParents) {
+		return collectRoleRules(securityParents, this::assignRuleNumbers);
+	}
 
-	private <T extends ConfigurationItem> void storeConfigVersion(T item, Class<T> staticType, String rootTag,
-			String propertyName) {
-		String configVersion = configHash(item, staticType, rootTag);
-		DBProperties dbProperties = new DBProperties(ConnectionPoolRegistry.getDefaultConnectionPool());
-		boolean versionChanged = dbProperties.setProperty(DBProperties.GLOBAL_PROPERTY, propertyName, configVersion);
-		if (versionChanged) {
-			dirty = true;
+	/**
+	 * Loads the configured and contributed role rules with the given numbering.
+	 *
+	 * @param securityParents
+	 *        The role parent rules to combine the role rules with.
+	 * @param numbering
+	 *        Assigns the numbers to the identifiers of the loaded rules.
+	 * @return The rules, <code>null</code> if a configured rule has a problem or the rules cannot
+	 *         be loaded.
+	 */
+	final LoadedRules collectRoleRules(Map<TLClass, Collection<NavigationRule>> securityParents,
+			Function<Set<String>, Map<String, Integer>> numbering) {
+		try {
+			RuleCollector collector = new RuleCollector();
+			List<ResKey> problems = new ArrayList<>();
+			for (RoleRuleConfig rule : getConfig().getRoleRules().getRules()) {
+				collector.add(rule, problems);
+			}
+			if (!problems.isEmpty()) {
+				logProblems("Problem while reloading security rules: ", problems);
+				return null;
+			}
+			for (RoleRuleContributor contributor : _contributors) {
+				Collection<? extends RoleRuleConfig> contributed;
+				try {
+					contributed = contributor.getRoleRules();
+				} catch (RuntimeException ex) {
+					Logger.error("Unable to get role rules from contributor " + contributor + ".", ex, this);
+					collector.markIncomplete();
+					continue;
+				}
+				for (RoleRuleConfig rule : contributed) {
+					collector.add(rule, problems);
+				}
+			}
+			if (!problems.isEmpty()) {
+				logProblems("Problem with a contributed role rule, the rule is not used: ", problems);
+				collector.markIncomplete();
+			}
+			return collector.complete(securityParents, numbering);
+		} catch (Exception e) {
+			Logger.error("Unable to reload security.", e, this);
+			return null;
 		}
 	}
 
-	private <T extends ConfigurationItem> String configHash(T item, Class<T> staticType, String rootTag) {
-		String configVersion;
-		try {
-			StringWriter out = new StringWriter();
-			try (ConfigurationWriter w = new ConfigurationWriter(out)) {
-				w.write(rootTag, staticType, item);
-			}
-			configVersion = out.toString().hashCode() + STORAGE_CONTENT_VERSION;
-		} catch (XMLStreamException ex) {
-			configVersion = String.valueOf(System.currentTimeMillis());
+	private void logProblems(String prefix, List<ResKey> problems) {
+		/* Use english resources, because messages are written to log. */
+		Resources resource = Resources.getLogInstance();
+		for (ResKey problem : problems) {
+			Logger.error(prefix + resource.getString(problem), this);
 		}
-		return configVersion;
+	}
+
+	/**
+	 * Assigns the numbers under which the entries of the role rules with the given identifiers
+	 * stand in a security storage.
+	 *
+	 * <p>
+	 * The numbers of this implementation are the positions of the identifiers in their sorted
+	 * order. A subclass keeping a security storage takes the numbers from the state of the storage.
+	 * </p>
+	 *
+	 * @param ruleIds
+	 *        The identifiers of all loaded role rules.
+	 * @return The number by rule identifier, an entry for each of the given identifiers, each with
+	 *         a different number.
+	 */
+	Map<String, Integer> assignRuleNumbers(Set<String> ruleIds) {
+		List<String> sorted = new ArrayList<>(ruleIds);
+		Collections.sort(sorted);
+		Map<String, Integer> result = new HashMap<>();
+		for (int n = 0, size = sorted.size(); n < size; n++) {
+			result.put(sorted.get(n), Integer.valueOf(n));
+		}
+		return result;
+	}
+
+	/**
+	 * The currently loaded role rules.
+	 */
+	final LoadedRules getLoadedRules() {
+		return _loaded;
+	}
+
+	/**
+	 * Hash identifying the definition of the given rule.
+	 */
+	private static String definitionHash(RoleRuleConfig rule) {
+		StringWriter out = new StringWriter();
+		try (ConfigurationWriter w = new ConfigurationWriter(out)) {
+			w.write(RoleRulesConfig.XML_TAG_RULE, RoleRuleConfig.class, rule);
+		} catch (XMLStreamException ex) {
+			throw new IllegalArgumentException("Unable to serialize role rule '" + rule.getId() + "'.", ex);
+		}
+		try {
+			byte[] digest = MessageDigest.getInstance(DEFINITION_HASH_ALGORITHM)
+				.digest(out.toString().getBytes(StandardCharsets.UTF_8));
+			return Base64.getEncoder().withoutPadding().encodeToString(digest);
+		} catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException("No digest algorithm " + DEFINITION_HASH_ALGORITHM + ".", ex);
+		}
 	}
 
 	@Override
 	protected void shutDown() {
-		if (dirty) {
-			/* Reset property in case startup has not been finished completely, e.g. in tests. */
-			DBProperties dbProperties = new DBProperties(ConnectionPoolRegistry.getDefaultConnectionPool());
-			dbProperties.setProperty(DBProperties.GLOBAL_PROPERTY, ROLE_RULES_CONFIG_VERSION_PROPERTY, null);
+		ClusterManager.getInstance().removeClusterMessageListener(_clusterListener);
+		if (_refreshExecutor != null) {
+			_refreshExecutor.shutdownNow();
+			_refreshExecutor = null;
 		}
 		super.shutDown();
 	}
@@ -519,86 +753,55 @@ public class ElementAccessManager extends AccessManager {
 	 * @see #getResolvedMERules()
 	 */
 	public Map<TLClass, Collection<RoleProvider>> getRules() {
-        return (rules);
-    }
+		return _loaded.getRules();
+	}
 
-    /**
-     * The rules that apply to instances of the given type, including inherited rules.
-     */
-    public Collection<RoleProvider> getRules(TLClass aME) {
-		return getResolvedMERules().getOrDefault(aME, Collections.emptyList());
-    }
-
-    /**
-	 * Set the internal rule caches according to the given rules
-	 *
-	 * @param someRules
-	 *        the rules mapped by the meta element / meta object they are declared on.
+	/**
+	 * The rules that apply to instances of the given type, including inherited rules.
 	 */
-	private void setRulesInternal(Map<TLClass, Collection<RoleProvider>> someRules) {
-		Map<TLClass, Collection<RoleProvider>> theRules = someRules == null
-			? Collections.emptyMap()
-    	    : someRules;
-		_resolvedMERules = resolveRules(theRules);
-		_potentialRolesForType = resolvePotentialRoles(_resolvedMERules);
-        this.pathAttributes   = resolveMetaAttributes(theRules);
-        this.rules            = theRules;
-        this.ruleIds          = new HashMap<>();
-        this.ruleNumbers      = new BidiHashMap();
-		Set<BoundRole> ruleRoles = new HashSet<>();
-		for (Collection<RoleProvider> theRuleColl : theRules.values()) {
-			for (RoleProvider theRule : theRuleColl) {
-				ruleRoles.add(theRule.getRole());
-                String   theId   = theRule.getId();
-                if (this.ruleIds.containsKey(theId)) {
-					throw new TopLogicException(I18NConstants.ERROR_DUPLICATE_RULE_ID__ID.fill(theId));
-                }
-                this.ruleIds.put(theId, theRule);
-            }
-        }
-        List<String> theIds = new ArrayList<>(this.ruleIds.keySet());
-        Collections.sort(theIds);
-        int theSize = theIds.size();
-        for (int i = 0; i < theSize; i++) {
-            String theRuleId = theIds.get(i);
-			this.ruleNumbers.put(theRuleId, i);
-        }
-		_ruleRoles = ruleRoles;
-    }
+	public Collection<RoleProvider> getRules(TLClass aME) {
+		return getResolvedMERules().getOrDefault(aME, Collections.emptyList());
+	}
 
 	/**
 	 * Properties derived from the loaded rules: which rules are not stored, and which roles may be
 	 * held beyond the entries of a security storage.
 	 */
 	public RuleAnalysis getRuleAnalysis() {
-		return _analysis;
+		return _loaded.getAnalysis();
 	}
 
 	/**
 	 * The number under which the given rule is stored in the security storage.
+	 *
+	 * <p>
+	 * A rule keeps its number as long as a rule with its identifier is loaded, also across
+	 * changes of its definition and restarts of the application.
+	 * </p>
 	 * 
 	 * @see #getRulefromPersitancyId(Integer)
 	 */
 	public Integer getPersitancyId(RoleProvider aRule) {
-		return (Integer) this.ruleNumbers.get(aRule.getId());
-    }
+		return _loaded.getNumber(aRule.getId());
+	}
 
 	/**
 	 * Resolves the rule that is stored under the given number in the security storage.
 	 * 
+	 * @return The rule, <code>null</code> if no loaded rule has the given number.
+	 * 
 	 * @see #getPersitancyId(RoleProvider)
 	 */
 	public RoleProvider getRulefromPersitancyId(Integer aPersitancyID) {
-        String theID = (String)this.ruleNumbers.getKey(aPersitancyID);
-        return this.ruleIds.get(theID);
-    }
+		return _loaded.getRuleByNumber(aPersitancyID);
+	}
 
 	/**
 	 * Determines the rules which uses the given part.
 	 */
-    public Set<RoleProvider> getRules(TLStructuredTypePart aMA) {
-		return pathAttributes.getOrDefault(aMA, Collections.emptySet());
-    }
+	public Set<RoleProvider> getRules(TLStructuredTypePart aMA) {
+		return _loaded.getPathAttributes().getOrDefault(aMA, Collections.emptySet());
+	}
 
 	private Map<TLClass, Set<BoundedRole>> resolvePotentialRoles(
 			Map<TLClass, Collection<RoleProvider>> resolvedMERules) {
@@ -655,7 +858,7 @@ public class ElementAccessManager extends AccessManager {
 	public Set<RoleProvider> getRulesWithSourceRole(BoundRole aRole, Type aType) {
         Set<RoleProvider> theResult = new HashSet<>();
 
-		addMatchingProvides(aRole, aType, theResult, this.ruleIds.values());
+		addMatchingProvides(aRole, aType, theResult, _loaded.getRulesById().values());
 
         return theResult;
     }
@@ -723,7 +926,7 @@ public class ElementAccessManager extends AccessManager {
 	 * @see Config#getSecurityParents()
 	 */
 	public Collection<NavigationRule> getRoleParentRules(TLClass type) {
-		return _resolvedSecurityParents.getOrDefault(type, Collections.emptyList());
+		return _loaded.getSecurityParents().getOrDefault(type, Collections.emptyList());
 	}
 
 	@Override
@@ -840,7 +1043,7 @@ public class ElementAccessManager extends AccessManager {
 		Set<BoundRole> result = new HashSet<>(super.getRoles(aPerson, context));
 		if (context != null) {
 			Collection<Group> theGroups = getGroups(aPerson);
-			for (BoundRole role : _ruleRoles) {
+			for (BoundRole role : _loaded.getRuleRoles()) {
 				if (!result.contains(role) && CollectionUtil.containsAny(theGroups, getEffectiveGroups(context, role))) {
 					result.add(role);
 				}
@@ -895,7 +1098,7 @@ public class ElementAccessManager extends AccessManager {
 			result.addAll(getEffectiveGroups(parent, role));
 		}
 		if (wrapper.tValid() && RuleHistory.isHistoric(wrapper) && wrapper.tType() instanceof TLClass type
-			&& _analysis.hasAnchoredRoleParents(type)) {
+			&& _loaded.getAnalysis().hasAnchoredRoleParents(type)) {
 			for (NavigationRule rule : getRoleParentRules(type)) {
 				if (rule.getHistory().getMode() != HistoryMode.ANCHORED) {
 					continue;
@@ -949,7 +1152,7 @@ public class ElementAccessManager extends AccessManager {
 	 */
 	protected final void addRuleGroups(Set<Group> result, Wrapper wrapper, BoundRole role,
 			Predicate<? super RoleRule> filter) {
-		for (Collection<RoleProvider> theRules : this.rules.values()) {
+		for (Collection<RoleProvider> theRules : _loaded.getRules().values()) {
 			for (RoleProvider provider : theRules) {
 				RoleRule rule = (RoleRule) provider;
 				if (!rule.getRole().equals(role) || !filter.test(rule)) {
@@ -1203,17 +1406,325 @@ public class ElementAccessManager extends AccessManager {
 	/**
 	 * The resolved rules declared for the access manager (respecting the inherit flag)
 	 */
-    public Map<TLClass, Collection<RoleProvider>> getResolvedMERules() {
-		return _resolvedMERules;
-    }
+	public Map<TLClass, Collection<RoleProvider>> getResolvedMERules() {
+		return _loaded.getResolvedRules();
+	}
 
 	@Override
 	public boolean canHaveRole(TLClass type, BoundedRole role) {
-		return _potentialRolesForType.getOrDefault(type, Collections.emptySet()).contains(role);
+		return _loaded.getPotentialRoles().getOrDefault(type, Collections.emptySet()).contains(role);
 	}
 
 	final BoundObject getSecurityRoot() {
 		return _boundHelper.securityRoot();
+	}
+
+	/**
+	 * Collects the role rules of a load, see {@link ElementAccessManager#reloadRoleRules()}.
+	 */
+	private final class RuleCollector {
+
+		private final Map<String, BoundedRole> _roles = BoundedRole.getAll()
+			.stream()
+			.collect(Collectors.toMap(BoundRole::getName, Function.identity()));
+
+		private final Map<TLClass, Collection<RoleProvider>> _rules = new HashMap<>();
+
+		private final Map<String, RoleProvider> _rulesById = new HashMap<>();
+
+		private final Map<String, String> _hashes = new HashMap<>();
+
+		private boolean _complete = true;
+
+		/**
+		 * Adds the rules of the given definition, unless the definition has a problem.
+		 *
+		 * @param problems
+		 *        The problems of the definition are added to this list.
+		 */
+		void add(RoleRuleConfig definition, List<ResKey> problems) {
+			RoleRulesImporter importer = new RoleRulesImporter(_roles::get);
+			importer.loadRule(definition);
+			if (!importer.getProblems().isEmpty()) {
+				problems.addAll(importer.getProblems());
+				return;
+			}
+			Map<TLClass, Collection<RoleProvider>> rules = importer.getRules();
+			Set<String> ids = new HashSet<>();
+			for (Collection<RoleProvider> rulesOfType : rules.values()) {
+				for (RoleProvider rule : rulesOfType) {
+					String id = rule.getId();
+					if (_rulesById.containsKey(id) || !ids.add(id)) {
+						problems.add(I18NConstants.ERROR_DUPLICATE_RULE_ID__ID.fill(id));
+						return;
+					}
+				}
+			}
+			String hash = definitionHash(definition);
+			for (Entry<TLClass, Collection<RoleProvider>> entry : rules.entrySet()) {
+				for (RoleProvider rule : entry.getValue()) {
+					MultiMaps.add(_rules, entry.getKey(), rule, ArrayList::new);
+					_rulesById.put(rule.getId(), rule);
+					_hashes.put(rule.getId(), hash);
+				}
+			}
+		}
+
+		/**
+		 * Records that a rule that should be loaded is left out.
+		 */
+		void markIncomplete() {
+			_complete = false;
+		}
+
+		/**
+		 * Creates the {@link LoadedRules} of the collected rules.
+		 *
+		 * @param securityParents
+		 *        The role parent rules applying to the objects of each concrete type.
+		 */
+		LoadedRules complete(Map<TLClass, Collection<NavigationRule>> securityParents,
+				Function<Set<String>, Map<String, Integer>> numbering) {
+			Map<String, Integer> numbers = numbering.apply(_rulesById.keySet());
+			Map<TLClass, Collection<RoleProvider>> resolved = resolveRules(_rules);
+			Set<BoundRole> ruleRoles = new HashSet<>();
+			for (RoleProvider rule : _rulesById.values()) {
+				ruleRoles.add(rule.getRole());
+			}
+			return new LoadedRules(_rules, _rulesById, numbers, _hashes, resolved,
+				resolvePotentialRoles(resolved), resolveMetaAttributes(_rules), ruleRoles, securityParents,
+				_complete, LoadedRules.NO_GENERATION);
+		}
+
+	}
+
+	/**
+	 * The role rules and role parent rules of a load together with the indexes derived from them.
+	 *
+	 * <p>
+	 * An instance is not modified after its creation.
+	 * </p>
+	 */
+	static final class LoadedRules {
+
+		/**
+		 * {@link #getGeneration() Generation} of rules that do not belong to a state of the
+		 * security storage.
+		 */
+		static final long NO_GENERATION = -1;
+
+		/**
+		 * {@link LoadedRules} without rules.
+		 */
+		static final LoadedRules EMPTY = new LoadedRules(Collections.emptyMap(), Collections.emptyMap(),
+			Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(),
+			Collections.emptyMap(), Collections.emptySet(), Collections.emptyMap(), true, NO_GENERATION);
+
+
+		private final Map<TLClass, Collection<RoleProvider>> _rules;
+
+		private final Map<String, RoleProvider> _rulesById;
+
+		private final Map<String, Integer> _numbers;
+
+		private final Map<Integer, RoleProvider> _rulesByNumber;
+
+		private final Map<String, String> _hashes;
+
+		private final Map<TLClass, Collection<RoleProvider>> _resolvedRules;
+
+		private final Map<TLClass, Set<BoundedRole>> _potentialRoles;
+
+		private final Map<TLStructuredTypePart, Set<RoleProvider>> _pathAttributes;
+
+		private final Set<BoundRole> _ruleRoles;
+
+		private final Map<TLClass, Collection<NavigationRule>> _securityParents;
+
+		private final RuleAnalysis _analysis;
+
+		private final boolean _complete;
+
+		private final long _generation;
+
+		LoadedRules(Map<TLClass, Collection<RoleProvider>> rules, Map<String, RoleProvider> rulesById,
+				Map<String, Integer> numbers, Map<String, String> hashes,
+				Map<TLClass, Collection<RoleProvider>> resolvedRules, Map<TLClass, Set<BoundedRole>> potentialRoles,
+				Map<TLStructuredTypePart, Set<RoleProvider>> pathAttributes, Set<BoundRole> ruleRoles,
+				Map<TLClass, Collection<NavigationRule>> securityParents, boolean complete, long generation) {
+			_rules = rules;
+			_rulesById = rulesById;
+			_numbers = numbers;
+			_hashes = hashes;
+			_resolvedRules = resolvedRules;
+			_potentialRoles = potentialRoles;
+			_pathAttributes = pathAttributes;
+			_ruleRoles = ruleRoles;
+			_securityParents = securityParents;
+			_analysis = new RuleAnalysis(resolvedRules, securityParents);
+			_complete = complete;
+			_generation = generation;
+			_rulesByNumber = indexByNumber(numbers, rulesById);
+		}
+
+		private LoadedRules(LoadedRules other, Map<String, Integer> numbers, long generation) {
+			_rules = other._rules;
+			_rulesById = other._rulesById;
+			_numbers = numbers;
+			_hashes = other._hashes;
+			_resolvedRules = other._resolvedRules;
+			_potentialRoles = other._potentialRoles;
+			_pathAttributes = other._pathAttributes;
+			_ruleRoles = other._ruleRoles;
+			_securityParents = other._securityParents;
+			_analysis = other._analysis;
+			_complete = other._complete;
+			_generation = generation;
+			_rulesByNumber = indexByNumber(numbers, _rulesById);
+		}
+
+		private static Map<Integer, RoleProvider> indexByNumber(Map<String, Integer> numbers,
+				Map<String, RoleProvider> rulesById) {
+			Map<Integer, RoleProvider> result = new HashMap<>();
+			for (Entry<String, Integer> entry : numbers.entrySet()) {
+				result.put(entry.getValue(), rulesById.get(entry.getKey()));
+			}
+			return result;
+		}
+
+		/**
+		 * These rules with the given numbers and generation.
+		 */
+		LoadedRules withNumbers(Map<String, Integer> numbers, long generation) {
+			return new LoadedRules(this, numbers, generation);
+		}
+
+		/**
+		 * These rules with the given generation.
+		 */
+		LoadedRules withGeneration(long generation) {
+			return generation == _generation ? this : new LoadedRules(this, _numbers, generation);
+		}
+
+		/**
+		 * The generation of the security storage these rules belong to.
+		 *
+		 * <p>
+		 * A security storage keeping the entries of the rules counts its changes. The rules of a
+		 * load belong to a generation, if the entries of this generation are computed with rules of
+		 * the same definitions and numbers. {@link #NO_GENERATION}, if the rules belong to no
+		 * generation.
+		 * </p>
+		 */
+		long getGeneration() {
+			return _generation;
+		}
+
+		/**
+		 * The rules by the type they are declared for.
+		 */
+		Map<TLClass, Collection<RoleProvider>> getRules() {
+			return _rules;
+		}
+
+		/**
+		 * The rules by their identifier.
+		 */
+		Map<String, RoleProvider> getRulesById() {
+			return _rulesById;
+		}
+
+		/**
+		 * The number of the rule with the given identifier.
+		 */
+		Integer getNumber(String ruleId) {
+			return _numbers.get(ruleId);
+		}
+
+		/**
+		 * The rule with the given number.
+		 */
+		RoleProvider getRuleByNumber(Integer number) {
+			return _rulesByNumber.get(number);
+		}
+
+		/**
+		 * Hash of the definition the rule with the given identifier was created from.
+		 */
+		String getDefinitionHash(String ruleId) {
+			return _hashes.get(ruleId);
+		}
+
+		/**
+		 * The rules applying to the objects of each concrete type.
+		 */
+		Map<TLClass, Collection<RoleProvider>> getResolvedRules() {
+			return _resolvedRules;
+		}
+
+		/**
+		 * The roles some rule may grant on the objects of a type.
+		 */
+		Map<TLClass, Set<BoundedRole>> getPotentialRoles() {
+			return _potentialRoles;
+		}
+
+		/**
+		 * The rules by the attributes their paths navigate.
+		 */
+		Map<TLStructuredTypePart, Set<RoleProvider>> getPathAttributes() {
+			return _pathAttributes;
+		}
+
+		/**
+		 * The roles granted by some rule.
+		 */
+		Set<BoundRole> getRuleRoles() {
+			return _ruleRoles;
+		}
+
+		/**
+		 * The role parent rules applying to the objects of each concrete type.
+		 */
+		Map<TLClass, Collection<NavigationRule>> getSecurityParents() {
+			return _securityParents;
+		}
+
+		/**
+		 * Properties derived from the role rules and role parent rules.
+		 */
+		RuleAnalysis getAnalysis() {
+			return _analysis;
+		}
+
+		/**
+		 * Whether all rules that should be loaded were loaded.
+		 */
+		boolean isComplete() {
+			return _complete;
+		}
+
+	}
+
+	/**
+	 * Loads the role rules when another cluster node requests it.
+	 *
+	 * @see ElementAccessManager#refreshRoleRules()
+	 */
+	private final class RefreshListener implements ClusterManagerListener {
+
+		@Override
+		public void clusterPropertyChanged(String propertyName, Object oldValue, Object newValue, boolean thisNode) {
+			if (!thisNode && PROPERTY_ROLE_RULES_CHANGED.equals(propertyName)) {
+				scheduleFollowUp();
+			}
+		}
+
+		@Override
+		public void clusterPropertyChangeConfirmed(String propertyName, Object currentValue) {
+			// Loading starts as soon as the change is announced.
+		}
+
 	}
 
 }

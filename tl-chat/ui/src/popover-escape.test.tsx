@@ -159,8 +159,8 @@ async function mountAnswer(): Promise<HTMLElement> {
       React.createElement('input', { id: 'after' }),
     ),
   )
-  await eventually(() => expect(find('.cite-marker')).not.toBeNull())
-  return find('.cite-marker')!
+  await eventually(() => expect(buttonNamed(document, labels.citationMarker(1))).not.toBeNull())
+  return buttonNamed(document, labels.citationMarker(1))!
 }
 
 /** Focuses the marker, which opens the popover of its source once the answer listens. */

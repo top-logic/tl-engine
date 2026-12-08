@@ -17,9 +17,9 @@
  * `<chat-conversation/>`, `<chat-dock/>`, `<presentation-pane/>` and the section elements are
  * placed by a view wherever it likes, with no common root around them, so the component tokens
  * below and the base CSS after them are scoped to each of them. A popup of the chat
- * (`.tl-chat-popup`) stands in the body, outside every one of them, and is a root as well. Their buttons would otherwise fall
- * back to browser chrome (grey, square, bordered) and every `var(--r-1)` to nothing. One rule for
- * all of them rather than a copy per root, so a token added here reaches every element.
+ * (`.tl-chat-popup`) stands in the body, outside every one of them, and is a root as well. Outside
+ * them every `var(--r-1)` would fall back to nothing. One rule for all of them rather than a copy per
+ * root, so a token added here reaches every element.
  */
 .tl-chat-conversation,
 .tl-chat-dock,
@@ -209,7 +209,7 @@
 /*
  * It holds the .stage (normal and .is-empty), so the conversation element only has to be the fill
  * box that lets .stage take the height its panel gives it - and carry the typography. Its tokens,
- * box-sizing, button reset and focus ring come from the shared rule at the top of this file.
+ * box-sizing and focus ring come from the shared rules at the top of this file.
  */
 .tl-chat-conversation {
   /*
@@ -1201,20 +1201,9 @@
   letter-spacing: 0.01em;
 }
 
+/* The place of the copy button, at the end of the head. */
 .code-copy {
-  padding: 0.1875rem 0.5rem;
-  border-radius: var(--r-1);
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-}
-
-.code-copy:hover {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
-.code-copy.is-done {
-  color: var(--support-success, #04a38d);
+  flex: 0 0 auto;
 }
 
 .code-block pre {
@@ -2363,27 +2352,16 @@
 }
 
 /*
- * A citation marker: a small grey number after the sentence. Not a chip - it says where the fact
- * comes from without taking the eye off the text that carries it.
+ * The place of a citation marker: a small number raised after the sentence. Not a chip - it says
+ * where the fact comes from without taking the eye off the text that carries it. The line height
+ * keeps the raised number from making its line taller.
  */
-.cite-marker {
-  display: inline;
+.cite-slot {
   /* The space in front of the marker, which the tokenizer removed so it cannot become a line break. */
   margin-inline-start: 0.2rem;
-  padding: 0 0.1rem;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
   font-size: 0.72em;
   line-height: 1;
   vertical-align: super;
-  cursor: pointer;
-}
-
-.cite-marker:hover,
-.cite-marker:focus-visible {
-  color: var(--chat-link);
-  text-decoration: underline;
 }
 
 /* The content of the popover of a source; the surface is the popover of the UI, at the marker. */

@@ -464,7 +464,7 @@ declare module 'tl-react-bridge' {
   export function usePart(name: 'Listbox'): ReactTypes.FC<ListboxPartProps>
 
   /** Renders `children` into `container`, outside the element tree around it (React's `createPortal`). */
-  export function createPortal(children: ReactTypes.ReactNode, container: Element): ReactTypes.ReactPortal
+  export function createPortal(children: ReactTypes.ReactNode, container: Element, key?: string | null): ReactTypes.ReactPortal
 
   /**
    * The mark of a surface floating at an anchor: a modal surface around the anchor accepts the focus in it, and a

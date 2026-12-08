@@ -812,7 +812,8 @@ list: every read tool registers what it read on the run's `ReadingList`, and the
 link to a source on that list into a footnote and drops the link of anything else. A sub-agent's
 sources join the lead's list when its result is delivered.
 
-A footnote is a small grey number after the link's text. Hovering (or focusing) it shows the
+A footnote is a small raised number after the link's text, drawn with the part `Button` (appearance
+`link`) in a place the Markdown leaves for it, like the copy button of a code block (`CopyButton`). Hovering (or focusing) it shows the
 source's kind icon and label, where it comes from and which one it is (the page's path, or the
 record's id), and what the source says: prose with the cited passage highlighted - the link's title,
 kept only when what the tool read really contains it - or, for a kind declared `passage="false"`,

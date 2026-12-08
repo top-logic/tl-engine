@@ -148,11 +148,15 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	 * @param headless
 	 *        Whether the section has no header and is always expanded, for content that brings a
 	 *        title bar of its own.
+	 * @param maxHeight
+	 *        The largest height in pixels of a section that takes the height of its content,
+	 *        {@code 0} for a section sharing the height of the column with the other expanded
+	 *        sections.
 	 * @param content
 	 *        The content of the section.
 	 */
 	public record Section(String name, String label, String icon, int width, boolean headless,
-			ReactControl content) {
+			int maxHeight, ReactControl content) {
 		// Sole record.
 	}
 
@@ -612,6 +616,9 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 			entry.put(SideRailState.Section.HIDDEN__PROP, Boolean.valueOf(_hidden.contains(name)));
 			if (section.headless()) {
 				entry.put(SideRailState.Section.HEADLESS__PROP, Boolean.TRUE);
+			}
+			if (section.maxHeight() > 0) {
+				entry.put(SideRailState.Section.MAX_HEIGHT__PROP, Integer.valueOf(section.maxHeight()));
 			}
 			BadgeDisplay badge = _badges.get(name);
 			if (badge != null) {

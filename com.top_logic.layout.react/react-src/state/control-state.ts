@@ -2684,6 +2684,14 @@ export namespace SideRailStateJson {
 		headless: boolean;
 
 		/**
+		 * The largest height of the section in pixels, header included. Above zero, the section takes
+		 * the height of its content up to this height, and the other expanded sections share the
+		 * rest of the column. Zero: the expanded section shares the height of the column equally
+		 * with the other expanded sections.
+		 */
+		maxHeight: number;
+
+		/**
 		 * The content of the section. Present in {@link SideRailSectionsStateJson.sections} only.
 		 */
 		content?: ChildControlJson;

@@ -295,6 +295,9 @@ public class SideRailElement implements UIElement {
 		/** Configuration name for {@link #getWidth()}. */
 		String WIDTH = "width";
 
+		/** Configuration name for {@link #getMaxHeight()}. */
+		String MAX_HEIGHT = "max-height";
+
 		/** Configuration name for {@link #getReveal()}. */
 		String REVEAL = "reveal";
 
@@ -357,6 +360,20 @@ public class SideRailElement implements UIElement {
 		@Name(WIDTH)
 		@IntDefault(0)
 		int getWidth();
+
+		/**
+		 * Largest height in pixels of the section, header included, {@code 0} for none.
+		 *
+		 * <p>
+		 * With a height, the section takes the height of its content up to this height and the other
+		 * expanded sections share the rest of the column, e.g. for a short list below a section
+		 * showing a document. Content higher than that scrolls within the section. Without a height,
+		 * the expanded sections share the height of the column equally.
+		 * </p>
+		 */
+		@Name(MAX_HEIGHT)
+		@IntDefault(0)
+		int getMaxHeight();
 
 		/**
 		 * Whether the section shows itself whenever an input of its {@link #getVisibility()
@@ -463,7 +480,7 @@ public class SideRailElement implements UIElement {
 			String label = section.getLabel() == null ? null : resources.getString(section.getLabel(), null);
 			sections.add(new Section(name, StringServices.isEmpty(label) ? name : label,
 				StringServices.nonEmpty(section.getIcon()), Math.max(0, section.getWidth()), !section.getHeader(),
-				ContentControls.toControl(entry._children(), sectionContext)));
+				Math.max(0, section.getMaxHeight()), ContentControls.toControl(entry._children(), sectionContext)));
 			Object storedExpansion = storedSections.get(name);
 			if (storedExpansion instanceof Boolean value ? value.booleanValue() : section.getOpen()) {
 				expanded.add(name);

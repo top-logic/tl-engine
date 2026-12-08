@@ -392,6 +392,24 @@ describe('a section without header', () => {
   });
 });
 
+describe('a section with a largest height', () => {
+  it('takes the height of its content up to its limit instead of a share of the column', async () => {
+    await mountRail({
+      body: {
+        controlId: BODY_ID,
+        module: 'TLSideRailSections',
+        state: { sections: sections(true, { sources: { expanded: true, maxHeight: 240 } }) },
+      },
+    });
+    const limited = document.getElementById('content-sources')!.closest('section')!;
+    expect(limited.style.flex).toBe('0 1 auto');
+    expect(limited.style.maxHeight).toBe('240px');
+    const sharing = document.getElementById('content-tasks')!.closest('section')!;
+    expect(sharing.style.flex).toBe('');
+    expect(sharing.style.maxHeight).toBe('');
+  });
+});
+
 describe('the side', () => {
   it('is written as a modifier of the root', async () => {
     await mountRail({ side: 'right' });

@@ -108,6 +108,9 @@ public interface SideRailState extends com.top_logic.layout.react.state.ControlS
 		/** @see #isHeadless() */
 		String HEADLESS__PROP = "headless";
 
+		/** @see #getMaxHeight() */
+		String MAX_HEIGHT__PROP = "maxHeight";
+
 		/** @see #getContent() */
 		String CONTENT__PROP = "content";
 
@@ -186,6 +189,19 @@ public interface SideRailState extends com.top_logic.layout.react.state.ControlS
 		 * @see #isHeadless()
 		 */
 		com.top_logic.layout.react.state.SideRailState.Section setHeadless(boolean value);
+
+		/**
+		 * The largest height of the section in pixels, header included. Above zero, the section takes
+		 * the height of its content up to this height, and the other expanded sections share the
+		 * rest of the column. Zero: the expanded section shares the height of the column equally
+		 * with the other expanded sections.
+		 */
+		int getMaxHeight();
+
+		/**
+		 * @see #getMaxHeight()
+		 */
+		com.top_logic.layout.react.state.SideRailState.Section setMaxHeight(int value);
 
 		/**
 		 * The content of the section. Present in {@link SideRailSectionsState#getSections()} only.

@@ -116,7 +116,8 @@
 }
 
 /* Aufgeklappte Abschnitte teilen sich die Höhe der Spalte; ein einziger füllt sie, z. B. ein Inhalt, der selbst
-   rollt und eine begrenzte Höhe braucht. */
+   rollt und eine begrenzte Höhe braucht. Ein Abschnitt mit maxHeight nimmt statt dessen die Höhe seines Inhalts
+   bis zu dieser Höhe; das setzt TLSideRailSections am Abschnitt. */
 .tl-side-rail__section:has(> .tl-side-rail__header[aria-expanded="true"]),
 .tl-side-rail__section[data-tl-state~="headless"] {
   flex: 1 1 0;

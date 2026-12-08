@@ -43,6 +43,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
+import com.top_logic.util.Resources;
 
 /**
  * {@link RoleRuleContributor} giving the actors of a {@link ManualTask} its
@@ -58,8 +59,8 @@ import com.top_logic.tool.boundsec.wrap.Group;
  * given by {@link Lane#getActorGroups() groups} and actors computed by the
  * {@link Lane#getActorRule() actor function} of the lane are delivered by separate rules. The actor
  * function is used as path step unchanged; it must compute accounts or groups, other objects hold
- * no role. A workflow whose step cannot give its roles this way is refused by
- * {@link StepRolesConstraint}.
+ * no role. A step that cannot give its roles this way is logged, and {@link StepRolesConstraint}
+ * shows the problem in the workflow editor.
  * </p>
  *
  * <p>
@@ -132,6 +133,10 @@ public class StepRoleRuleContributor implements RoleRuleContributor {
 		if (roles.isEmpty()) {
 			return;
 		}
+		List<ResKey> problems = problems(task);
+		for (ResKey problem : problems) {
+			Logger.warn(Resources.getLogInstance().getString(problem), StepRoleRuleContributor.class);
+		}
 		Lane lane = task.getLane();
 		if (lane == null) {
 			return;
@@ -139,7 +144,7 @@ public class StepRoleRuleContributor implements RoleRuleContributor {
 
 		PolymorphicConfiguration<? extends PathElement> activeAtTask = activeAtTask(task);
 		PolymorphicConfiguration<? extends PathElement> groups = actorGroups(lane);
-		PolymorphicConfiguration<? extends PathElement> actorRule = actorRule(lane);
+		PolymorphicConfiguration<? extends PathElement> actorRule = problems.isEmpty() ? actorRule(lane) : null;
 		if (activeAtTask == null || (groups == null && actorRule == null)) {
 			return;
 		}

@@ -140,9 +140,10 @@ tokens change, and when the data the actor rule reads changes.
 The actor rule becomes a step of the rule's path, so a step with `actorRoles` requires a lane whose
 actors the role rules can follow: the lane has `actorGroups` or an `actorRule`, and the actor rule
 reads no derived attribute (e.g. `tl.bpe.execution:ProcessExecution#createdBy`), whose changes are
-not announced. The constraint `StepRolesConstraint` on `actorRoles` and on the `actorGroups` and
-`actorRule` of a lane refuses a workflow violating this: the workflow editor shows the message at
-the field, and saving, importing or updating such a workflow fails with it. A lane whose steps give
+not announced. A step violating this gives no roles through the failing path. The constraint
+`StepRolesConstraint` on `actorRoles` and on the `actorGroups` and `actorRule` of a lane reports it
+as a warning: the workflow editor shows the message at the field, the workflow is stored and
+imported as it is, and the server log names the step whenever the rules are built. A lane whose steps give
 no roles may use any actor rule; it decides only the task list.
 
 A change of a workflow - an import, an update, an edit in the workflow administration - is

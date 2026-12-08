@@ -10,30 +10,35 @@ import static test.com.top_logic.bpe.execution.engine.TestStepRoleRules.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 
 import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
 
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.bpml.BPMLDefinitions;
 import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.Lane;
+import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.TlBpeBpmlFactory;
 import com.top_logic.bpe.execution.engine.I18NConstants;
+import com.top_logic.bpe.execution.engine.StepRoleRuleContributor;
 import com.top_logic.bpe.execution.engine.StepRolesConstraint;
+import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.TLConstraints;
 import com.top_logic.model.annotate.util.ConstraintCheck;
+import com.top_logic.model.annotate.util.ConstraintCheck.ConstraintType;
 import com.top_logic.model.search.persistency.attribute.expr.ExprStorageMapping;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * Test that a workflow whose step has {@link com.top_logic.bpe.bpml.model.ManualTask#getActorRoles()
- * actor roles} its actors cannot hold is refused by {@link StepRolesConstraint}, on import and on
- * edit.
+ * actor roles} its actors cannot hold is reported by {@link StepRolesConstraint} as a warning,
+ * stored nevertheless and left without role rules.
  *
  * <p>
  * The workflow is the fixture of {@link TestStepRoleRules}; the tests add an actor function to the
@@ -51,18 +56,30 @@ public class TestStepRolesConstraint extends BasicTestCase {
 
 	private static int _count;
 
-	public void testDerivedActorRuleWithRolesRefusedOnImport() {
-		assertRefused(I18NConstants.ERROR_STEP_ROLES_UNUSABLE_ACTOR_RULE__STEP_LANE_REASON.fill(null, null, null),
-			() -> importWorkflow(actorRule(DERIVED_ACTOR_RULE), REVIEW_ROLES));
+	public void testDerivedActorRuleWithRolesReported() {
+		Collaboration workflow = importWorkflow(actorRule(DERIVED_ACTOR_RULE), REVIEW_ROLES);
+		try {
+			assertReported(I18NConstants.ERROR_STEP_ROLES_UNUSABLE_ACTOR_RULE__STEP_LANE_REASON.fill(null, null, null),
+				workflow);
+			assertNoRules(workflow);
+		} finally {
+			delete(workflow);
+		}
 	}
 
 	public void testDerivedActorRuleWithoutRolesAccepted() {
-		delete(importWorkflow(actorRule(DERIVED_ACTOR_RULE), ""));
+		Collaboration workflow = importWorkflow(actorRule(DERIVED_ACTOR_RULE), "");
+		try {
+			assertNotReported(workflow);
+		} finally {
+			delete(workflow);
+		}
 	}
 
 	public void testValidActorRuleWithRolesAccepted() {
 		Collaboration workflow = importWorkflow(actorRule(STORED_ACTOR_RULE), REVIEW_ROLES);
 		try {
+			assertNotReported(workflow);
 			inTx(() -> {
 				BPMLDefinitions.release(workflow);
 				return null;
@@ -72,31 +89,73 @@ public class TestStepRolesConstraint extends BasicTestCase {
 		}
 	}
 
-	public void testLaneWithoutActorsRefused() {
-		assertRefused(I18NConstants.ERROR_STEP_ROLES_WITHOUT_ACTORS__STEP_LANE.fill(null, null),
-			() -> importWorkflow("", REVIEW_ROLES));
+	public void testLaneWithoutActorsReported() {
+		Collaboration workflow = importWorkflow("", REVIEW_ROLES);
+		try {
+			assertReported(I18NConstants.ERROR_STEP_ROLES_WITHOUT_ACTORS__STEP_LANE.fill(null, null), workflow);
+			assertNoRules(workflow);
+		} finally {
+			delete(workflow);
+		}
 	}
 
 	/**
-	 * Changing the actor function of a lane to one the role rules cannot follow is refused, and
-	 * the form of the workflow editor shows the message at the field.
+	 * A workflow with a problem can be stored and corrected afterwards: the check only warns.
 	 */
-	public void testEditingActorRuleRefused() {
+	public void testProblemIsStoredAndCorrected() {
 		Collaboration workflow = importWorkflow(actorRule(STORED_ACTOR_RULE), REVIEW_ROLES);
 		try {
 			Lane lane = lane(workflow, "Lane_Reviewer");
-			ResKey unusable = I18NConstants.ERROR_STEP_ROLES_UNUSABLE_ACTOR_RULE__STEP_LANE_REASON.fill(null, null, null);
-			assertRefused(unusable, () -> inTx(() -> {
+			inTx(() -> {
 				lane.setActorRule(script(DERIVED_ACTOR_RULE));
-
-				TLStructuredTypePart actorRule = TlBpeBpmlFactory.getActorRuleLaneSetAttr();
-				ResKey message = constraint(actorRule).check(lane, actorRule);
-				assertEquals(unusable.plain(), message.plain());
 				return null;
-			}));
-			assertEquals(STORED_ACTOR_RULE, ExprStorageMapping.INSTANCE.getStorageObject(lane.getActorRule()));
+			});
+			assertEquals(DERIVED_ACTOR_RULE, ExprStorageMapping.INSTANCE.getStorageObject(lane.getActorRule()));
+			assertReported(I18NConstants.ERROR_STEP_ROLES_UNUSABLE_ACTOR_RULE__STEP_LANE_REASON.fill(null, null, null),
+				workflow);
+
+			inTx(() -> {
+				lane.setActorRule(script(STORED_ACTOR_RULE));
+				return null;
+			});
+			assertNotReported(workflow);
 		} finally {
 			delete(workflow);
+		}
+	}
+
+	/**
+	 * Asserts that the check at the actor function of the reviewer lane warns with the message of
+	 * the given template (a key filled with arbitrary arguments).
+	 */
+	private static void assertReported(ResKey template, Collaboration workflow) {
+		TLStructuredTypePart actorRule = TlBpeBpmlFactory.getActorRuleLaneSetAttr();
+		ConstraintCheck check = constraint(actorRule);
+		assertEquals(ConstraintType.WARNING, check.type());
+		ResKey message = check.check(lane(workflow, "Lane_Reviewer"), actorRule);
+		assertNotNull("Expected the message " + template.plain() + ".", message);
+		assertEquals(template.plain(), message.plain());
+	}
+
+	private static void assertNotReported(Collaboration workflow) {
+		TLStructuredTypePart actorRule = TlBpeBpmlFactory.getActorRuleLaneSetAttr();
+		assertNull(constraint(actorRule).check(lane(workflow, "Lane_Reviewer"), actorRule));
+	}
+
+	/**
+	 * Asserts that the steps of the given workflow contribute no role rule.
+	 */
+	private static void assertNoRules(Collaboration workflow) {
+		Lane lane = lane(workflow, "Lane_Reviewer");
+		Collection<? extends RoleRuleConfig> rules =
+			new StepRoleRuleContributor(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, null)
+				.getRoleRules();
+		for (Node node : lane.getNodes()) {
+			String prefix = StepRoleRuleContributor.RULE_ID_PREFIX + IdentifierUtil.toExternalForm(node.tIdLocal())
+				+ ":";
+			for (RoleRuleConfig rule : rules) {
+				assertFalse("Unexpected rule " + rule.getId(), rule.getId().startsWith(prefix));
+			}
 		}
 	}
 
@@ -148,43 +207,6 @@ public class TestStepRolesConstraint extends BasicTestCase {
 			workflow.tDelete();
 			return null;
 		});
-	}
-
-	/**
-	 * Asserts that the given action fails with the message of the given template (a key filled
-	 * with arbitrary arguments).
-	 */
-	private static void assertRefused(ResKey template, Runnable action) {
-		try {
-			action.run();
-		} catch (RuntimeException ex) {
-			for (Throwable current = ex; current != null; current = current.getCause()) {
-				if (current instanceof TopLogicException denial && contains(denial.getErrorKey(), template)) {
-					return;
-				}
-			}
-			throw new AssertionError("Expected the message " + template.plain() + ", but got: " + ex, ex);
-		}
-		fail("Expected the workflow to be refused.");
-	}
-
-	/**
-	 * Whether the given message is the message of the given template or names it as argument, as
-	 * a commit refusal names the problem of a constraint.
-	 */
-	private static boolean contains(ResKey message, ResKey template) {
-		if (message.plain().equals(template.plain())) {
-			return true;
-		}
-		Object[] arguments = message.arguments();
-		if (arguments != null) {
-			for (Object argument : arguments) {
-				if (argument instanceof ResKey key && contains(key, template)) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	public static Test suite() {

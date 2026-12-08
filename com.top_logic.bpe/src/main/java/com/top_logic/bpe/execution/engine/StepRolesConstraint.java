@@ -25,20 +25,22 @@ import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.util.Pointer;
 
 /**
- * {@link ConstraintCheck} that refuses a workflow step whose actors cannot hold its
+ * {@link ConstraintCheck} that warns about a workflow step whose actors cannot hold its
  * {@link ManualTask#getActorRoles() actor roles}.
  *
  * <p>
  * The roles of a step are computed by role rules (see {@link StepRoleRuleContributor}), which
  * follow the actor groups and the actor function of the step's lane. The check reports the
  * {@link StepRoleRuleContributor#problems(ManualTask) problems} of a step: a step with roles in a
- * lane without actors, or with an actor function that cannot serve as path of a role rule.
+ * lane without actors, or with an actor function that cannot serve as path of a role rule. Such a
+ * step gives no roles through the failing path. The check is a {@link ConstraintType#WARNING
+ * warning}: the workflow is stored and imported as it is, so that it can be corrected afterwards.
  * </p>
  *
  * <p>
  * Annotated to the actor roles of a step, the check examines the step. Annotated to the actor
- * groups or the actor function of a lane, it examines the steps of the lane, so that a change of
- * the lane cannot invalidate its steps.
+ * groups or the actor function of a lane, it examines the steps of the lane, so that the lane shows
+ * the problems of its steps.
  * </p>
  */
 public class StepRolesConstraint extends AbstractConfiguredInstance<StepRolesConstraint.Config>
@@ -65,6 +67,11 @@ public class StepRolesConstraint extends AbstractConfiguredInstance<StepRolesCon
 			.flatMap(List::stream)
 			.findFirst()
 			.orElse(null);
+	}
+
+	@Override
+	public ConstraintType type() {
+		return ConstraintType.WARNING;
 	}
 
 	@Override

@@ -56,6 +56,27 @@ import com.top_logic.mig.html.HTMLConstants;
  */
 public class SVGReplacedElementFactory implements ReplacedElementFactory {
 
+	private final boolean _offline;
+
+	/**
+	 * Creates a {@link SVGReplacedElementFactory} that renders SVG files of any URL.
+	 */
+	public SVGReplacedElementFactory() {
+		this(false);
+	}
+
+	/**
+	 * Creates a {@link SVGReplacedElementFactory}.
+	 *
+	 * @param offline
+	 *        Whether only SVG images embedded as {@code data:} URLs are rendered: an SVG file of
+	 *        another URL is left to the other factories. (An embedded SVG has no document URL, so
+	 *        Batik loads no external resource of it.)
+	 */
+	public SVGReplacedElementFactory(boolean offline) {
+		_offline = offline;
+	}
+
 	@Override
 	public ReplacedElement createReplacedElement(LayoutContext c, BlockBox box, UserAgentCallback uac, int cssWidth,
 			int cssHeight) {
@@ -65,7 +86,7 @@ public class SVGReplacedElementFactory implements ReplacedElementFactory {
 		}
 		String sourceAttr = element.getAttribute(HTMLConstants.SRC_ATTR);
 		// Support both .svg file references and data URI SVG images
-		if (!sourceAttr.endsWith(".svg") && !isSvgDataUri(sourceAttr)) {
+		if (!isSvgDataUri(sourceAttr) && (_offline || !sourceAttr.endsWith(".svg"))) {
 			return null;
 		}
 

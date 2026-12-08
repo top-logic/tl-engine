@@ -5,7 +5,8 @@
     pageWidth: $width, pageHeight: $height,
     marginLeft: $ml, marginRight: $mr,
     marginTop: $mt, marginBottom: $mb,
-    resolution: $dpi
+    resolution: $dpi,
+    offline: $offline
 )</code>
 </pre>
 
@@ -119,6 +120,13 @@
 			<td>The rendering resolution in DPI (dots per inch). Higher values produce better quality, but larger files. This also influences how <code>pageSize</code> dimensions are calculated (e.g. A4 at 150 DPI = 1240x1754 px, A4 at 300 DPI = 2480x3508 px).</td>
 			<td>no</td>
 			<td>150</td>
+		</tr>
+		<tr>
+			<td>offline</td>
+			<td>Boolean</td>
+			<td>If <code>true</code>, the server fetches nothing the HTML refers to by a URL: images, stylesheets and fonts of another address (<code>http:</code>, <code>file:</code>, ...) are left out, only resources embedded as <code>data:</code> URLs are rendered. Use it for HTML the application does not vouch for, e.g. text written by a user or an agent, so that a URL in it cannot make the server request an address of its choosing.</td>
+			<td>no</td>
+			<td>false</td>
 		</tr>
 	</thead>
 </table>

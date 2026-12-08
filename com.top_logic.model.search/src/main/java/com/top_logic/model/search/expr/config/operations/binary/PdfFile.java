@@ -8,11 +8,16 @@ package com.top_logic.model.search.expr.config.operations.binary;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.net.URLConnection;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.xhtmlrenderer.css.sheet.StylesheetInfo;
+import org.xhtmlrenderer.pdf.ITextOutputDevice;
 import org.xhtmlrenderer.pdf.ITextRenderer;
+import org.xhtmlrenderer.pdf.ITextUserAgent;
+import org.xhtmlrenderer.simple.extend.XhtmlNamespaceHandler;
 
 import com.lowagie.text.DocumentException;
 
@@ -221,6 +226,7 @@ public class PdfFile extends GenericMethod {
 		Object marginTopVal = arguments[9];
 		Object marginBottomVal = arguments[10];
 		float resolution = asFloat(arguments[11]);
+		boolean offline = asBoolean(arguments[12]);
 
 		// Determine page dimensions: start with pageSize if given, then apply adjustments
 		double pageWidth;
@@ -280,7 +286,7 @@ public class PdfFile extends GenericMethod {
 		try {
 			// Convert HTML to PDF with specified parameters and return as binary data
 			byte[] pdfBytes = convertHtmlToPdf(html, pageWidth, pageHeight, resolution,
-				marginLeft, marginRight, marginTop, marginBottom);
+				marginLeft, marginRight, marginTop, marginBottom, offline);
 
 			// Wrap as BinaryData with appropriate content type and filename
 			return BinaryDataFactory.createBinaryData(pdfBytes, "application/pdf", filename);
@@ -494,6 +500,9 @@ public class PdfFile extends GenericMethod {
 	 *        The top margin in pixels.
 	 * @param marginBottom
 	 *        The bottom margin in pixels.
+	 * @param offline
+	 *        Whether the renderer must not fetch anything the content refers to by a URL; only
+	 *        resources embedded as {@code data:} URLs are rendered.
 	 * @return The PDF content as byte array.
 	 * @throws DocumentException
 	 *         If PDF generation fails.
@@ -501,7 +510,7 @@ public class PdfFile extends GenericMethod {
 	 *         If I/O operations fail.
 	 */
 	private byte[] convertHtmlToPdf(String html, double pageWidth, double pageHeight, float resolution,
-			double marginLeft, double marginRight, double marginTop, double marginBottom)
+			double marginLeft, double marginRight, double marginTop, double marginBottom, boolean offline)
 			throws DocumentException, IOException {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 
@@ -509,10 +518,17 @@ public class PdfFile extends GenericMethod {
 			// Create ITextRenderer with resolution conversion factor
 			// Factor converts DPI to points: resolution DPI / 72 points per inch
 			float resolutionFactor = resolution / DPI_TO_POINTS_FACTOR;
-			ITextRenderer renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES);
+			ITextRenderer renderer;
+			if (offline) {
+				ITextOutputDevice device = new ITextOutputDevice(resolutionFactor);
+				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES, device,
+					new OfflineUserAgent(device, ANTI_ALIASING_PASSES));
+			} else {
+				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES);
+			}
 
 			ChainingReplacedElementFactory replacedElementFactory = new ChainingReplacedElementFactory();
-			replacedElementFactory.addFactory(new SVGReplacedElementFactory());
+			replacedElementFactory.addFactory(new SVGReplacedElementFactory(offline));
 			replacedElementFactory.addFactory(renderer.getSharedContext().getReplacedElementFactory());
 			
 			// Configure SVG support for rendering SVG images in HTML
@@ -594,6 +610,37 @@ public class PdfFile extends GenericMethod {
 	}
 
 	/**
+	 * {@link ITextUserAgent} that fetches nothing: every resource the content refers to by a URL
+	 * - an image, a stylesheet, a font, on the network or in the file system - is missing.
+	 *
+	 * <p>
+	 * Resources embedded as {@code data:} URLs do not pass through
+	 * {@link #openConnection(String)} and are rendered as usual, and so is the renderer's own
+	 * default stylesheet, which it loads by its class path URL. Used for content the server must
+	 * not act on, e.g. HTML an agent wrote: a URL in it would otherwise make the server request
+	 * an address of the content's choosing.
+	 * </p>
+	 */
+	static final class OfflineUserAgent extends ITextUserAgent {
+
+		private static final String DEFAULT_STYLESHEET =
+			new XhtmlNamespaceHandler().getDefaultStylesheet().map(StylesheetInfo::getUri).orElse(null);
+
+		OfflineUserAgent(ITextOutputDevice device, int dotsPerPixel) {
+			super(device, dotsPerPixel);
+		}
+
+		@Override
+		protected URLConnection openConnection(String uri) throws IOException {
+			if (uri != null && uri.equals(DEFAULT_STYLESHEET)) {
+				return super.openConnection(uri);
+			}
+			throw new IOException("Resources are not fetched for this document: " + uri);
+		}
+
+	}
+
+	/**
 	 * {@link AbstractSimpleMethodBuilder} creating a {@link PdfFile} function.
 	 */
 	public static final class Builder extends AbstractSimpleMethodBuilder<PdfFile> {
@@ -612,6 +659,7 @@ public class PdfFile extends GenericMethod {
 			.optional("marginTop")
 			.optional("marginBottom")
 			.optional("resolution", 150f)
+			.optional("offline", false)
 			.build();
 
 		/**

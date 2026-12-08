@@ -25,14 +25,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.ai.mcp.server.MCPServerService">
-			<instance class="com.top_logic.ai.mcp.server.MCPServerService"
-				server-name="TopLogic MCP Server"
-				server-version="1.0.0"
-				keep-alive-interval="30"
-			/>
-		</config>
-
 		<!-- Names the MCP endpoint and its server card in llms.txt and the AI Catalog while MCPServerService runs. -->
 		<config service-class="com.top_logic.base.discovery.AgentDiscoveryService">
 			<instance>

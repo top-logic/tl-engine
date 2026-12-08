@@ -30,7 +30,10 @@
 		</config>
 
 		<config service-class="com.top_logic.ai.browser.BrowserToolsService">
-			<!-- Domain policy is layered, applied in this fixed order of precedence:
+			<!-- This section sets no property: every property keeps the default of
+			     BrowserToolsService.Config. An application sets only what differs.
+
+			     Domain policy is layered, applied in this fixed order of precedence:
 			       1. SSRF always wins: private/loopback/internal addresses are refused
 			          unconditionally and no setting below can relax this.
 			       2. blocked-domains always applies: an origin matching the host or any
@@ -128,22 +131,7 @@
 			     state. The stored login state is encrypted at rest via the platform EncryptionService
 			     - if no encryption key is installed, saving is refused rather than stored in plaintext
 			     (the tl-ai-demo config wires an EncryptionService instance with a key). -->
-			<instance class="com.top_logic.ai.browser.BrowserToolsService"
-				headless="true"
-				cookie-pools-enabled="true"
-				navigation-timeout-seconds="30"
-				action-timeout-seconds="8"
-				navigation-settle-millis="1500"
-				max-page-bytes="5000000"
-				max-page-chars="50000"
-				allowed-domains=""
-				blocked-domains=""
-				allow-any-domains="false"
-				apply-allowlist-to-all-requests="false"
-				max-concurrent-sessions="4"
-				session-idle-timeout-seconds="300"
-				acquire-timeout-seconds="10"
-			/>
+			<instance class="com.top_logic.ai.browser.BrowserToolsService"/>
 		</config>
 
 		<!-- The tools: web-browser.* drives the session's Chromium. -->

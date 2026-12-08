@@ -611,7 +611,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 
 		{
             KnowledgeObject theGroupKO = this.tHandle();
-            KnowledgeObject theABW_KO = theABW.tHandle();
+            KnowledgeItem theABW_KO = theABW.tHandle();
 
 			Iterator<KnowledgeAssociation> it = theGroupKO.getIncomingAssociations(DEFINES_GROUP_ASSOCIATION);
             if (it.hasNext()) {   // is already bound

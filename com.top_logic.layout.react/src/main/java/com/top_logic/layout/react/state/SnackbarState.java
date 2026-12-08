@@ -173,6 +173,9 @@ public interface SnackbarState extends com.top_logic.layout.react.state.ControlS
 	@Override
 	com.top_logic.layout.react.state.SnackbarState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.SnackbarState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.SnackbarState readSnackbarState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.SnackbarState_Impl result = new com.top_logic.layout.react.state.impl.SnackbarState_Impl();

@@ -7,21 +7,23 @@ package com.top_logic.ai.core.representation;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.annotate.TargetType;
 import com.top_logic.model.config.TLTypeAnnotation;
-import com.top_logic.model.search.expr.config.dom.Expr;
 
 /**
  * How an object of the annotated type looks to a language model.
  *
  * <p>
- * Each property is a TL-Script function that takes the object and returns its description, either as
- * a string, which is taken as <i>Markdown</i>, or as an {@link HTMLFragment}, e.g. an HTML literal
- * with a table or a list, which is converted to <i>Markdown</i>. A value inserted into an HTML
+ * Each property is a function that takes the object and returns its description, either as a
+ * string, which is taken as <i>Markdown</i>, or as an {@link HTMLFragment}, e.g. an HTML literal
+ * with a table or a list, which is converted to <i>Markdown</i>, see
+ * {@link Description}. A value inserted into an HTML
  * literal is escaped automatically. A reference to another object is written with
  * {@link AgentRepresentationFunctions#ref(com.top_logic.model.TLObject)}, so that the agent can
  * continue with its identifier.
@@ -68,7 +70,7 @@ public interface AgentRepresentation extends TLTypeAnnotation {
 	 */
 	@Name(FULL)
 	@Mandatory
-	Expr getFull();
+	PolymorphicConfiguration<? extends Description> getFull();
 
 	/**
 	 * A description of an object in a single line, shown in lists.
@@ -79,6 +81,31 @@ public interface AgentRepresentation extends TLTypeAnnotation {
 	 * </p>
 	 */
 	@Name(BRIEF)
-	Expr getBrief();
+	PolymorphicConfiguration<? extends Description> getBrief();
+
+	/**
+	 * A description of an object for a language model.
+	 *
+	 * @see AgentRepresentation#getFull()
+	 * @see AgentRepresentation#getBrief()
+	 */
+	interface Description {
+
+		/**
+		 * Describes the given object.
+		 *
+		 * <p>
+		 * Computed as the acting user, without modifications of the knowledge base.
+		 * </p>
+		 *
+		 * @param object
+		 *        The object to describe.
+		 * @return The description: a <i>Markdown</i> string, an {@link HTMLFragment}, which is
+		 *         converted to <i>Markdown</i>, or a list of those, whose descriptions are given one
+		 *         per line. Nothing or an empty text gives no description.
+		 */
+		Object describe(TLObject object);
+
+	}
 
 }

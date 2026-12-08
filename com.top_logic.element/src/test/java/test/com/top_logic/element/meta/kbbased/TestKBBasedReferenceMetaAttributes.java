@@ -74,7 +74,7 @@ public class TestKBBasedReferenceMetaAttributes extends BasicTestCase {
         // Create a three step hierarchy MetaElements and add them to the list (holder)
 		TLModel tlModel = ModelService.getApplicationModel();
 		TLModule module = TLModelUtil.makeModule(tlModel, TestKBBasedReferenceMetaAttributes.class.getName());
-		TLClass me = TestMetaElementFactory.addME(module, attributed, "referenceTest");
+		TLClass me = TestMetaElementFactory.addME(module, "referenceTest");
         
 		PersistentObjectImpl.setMetaElement(attributed, me);
 		TLType referenceType = attributed.tType();

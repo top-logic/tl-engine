@@ -175,7 +175,7 @@ public class WysiwygControlProvider implements ReactFieldControlProvider {
 				context.error("The trigger '" + trigger + "' is used by more than one mention of the editor.");
 				continue;
 			}
-			_mentions.add(new Mention(mentionConfig));
+			_mentions.add(new Mention(context, mentionConfig));
 		}
 	}
 

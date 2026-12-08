@@ -29,7 +29,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
  * shows what it showed before.
  * </p>
  *
- * @see OpenViewWindowCommand
+ * @see OpenViewWindowAction
  */
 public class ViewWindowContent implements ReactControlProvider {
 
@@ -60,7 +60,7 @@ public class ViewWindowContent implements ReactControlProvider {
 		ViewContext viewContext = new DefaultViewContext(windowContext, _viewPath);
 		// A view that cannot be loaded or built is shown as a placeholder in the window.
 		ReactControl result = ViewUnitControl.create(viewContext, _viewPath,
-			ctx -> (ReactControl) ViewLoader.getOrLoadView(_viewPath).createControl(ctx));
+			ctx -> (ReactControl) ctx.createControl(ViewLoader.getOrLoadView(_viewPath)));
 		_viewContext = viewContext;
 		write(_values);
 		return result;

@@ -9,19 +9,21 @@ import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.config.constraint.algorithm.ValueConstraint;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.ai.core.agent.AgentFilter;
@@ -95,8 +97,8 @@ public interface SubjectTypeConfig extends AgentFilter {
 	List<Fact> getFacts();
 
 	/**
-	 * Rule text that each run about an object of the type follows: a TL-Script function of the
-	 * subject that gives the text.
+	 * Rule text that each run about an object of the type follows: a function of the subject that
+	 * gives the text, see {@link Instructions}.
 	 *
 	 * <p>
 	 * The text stands in the system prompt after the texts of the prompt contributors. It is data:
@@ -110,12 +112,30 @@ public interface SubjectTypeConfig extends AgentFilter {
 	@Name(INSTRUCTIONS)
 	@Label("Instructions")
 	@Nullable
-	Expr getInstructions();
+	PolymorphicConfiguration<? extends Instructions> getInstructions();
+
+	/**
+	 * The rule text of the runs about an object of the {@link SubjectTypeConfig#getType() type}.
+	 *
+	 * @see SubjectTypeConfig#getInstructions()
+	 */
+	interface Instructions {
+
+		/**
+		 * Computes the rule text that a run about the given subject follows, when the run starts.
+		 *
+		 * @param subject
+		 *        The subject of the run.
+		 * @return The rule text. Nothing or an empty text adds no rules.
+		 */
+		String instructions(TLObject subject);
+
+	}
 
 	/**
 	 * One fact about the subject of a run.
 	 */
-	interface Fact extends TopLogicAgentDefinitions.FactConfig {
+	interface Fact extends TopLogicAgentDefinitions.FactProperties {
 
 		// No @TagName: the tag of the agent's fact would then name two types, and the list of the facts
 		// of an agent would offer this one too. The list of the entry names its element.
@@ -124,7 +144,7 @@ public interface SubjectTypeConfig extends AgentFilter {
 		String TAG_NAME = "fact";
 
 		/**
-		 * TL-Script function of the subject computing the value, for example
+		 * Function of the subject computing the value, for example
 		 * {@code e -> $e.get(`my.module:Event#freeSeats`)}.
 		 *
 		 * <p>
@@ -132,9 +152,30 @@ public interface SubjectTypeConfig extends AgentFilter {
 		 * fails or gives an empty value gives no line.
 		 * </p>
 		 */
-		@Override
 		@Name(VALUE)
-		Expr getValue();
+		@Label("Value")
+		@Mandatory
+		@NonNullable
+		PolymorphicConfiguration<? extends Value> getValue();
+
+		/**
+		 * The computation of the value of a {@link Fact} about the subject of a run.
+		 *
+		 * @see Fact#getValue()
+		 */
+		interface Value {
+
+			/**
+			 * Computes the value of the fact about the given subject when a run starts.
+			 *
+			 * @param subject
+			 *        The subject of the run.
+			 * @return The value: a string, or an object whose label is stated. Nothing or an empty
+			 *         text gives no line.
+			 */
+			Object value(TLObject subject);
+
+		}
 	}
 
 	/**

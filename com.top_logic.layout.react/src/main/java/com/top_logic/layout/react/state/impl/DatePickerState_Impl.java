@@ -179,6 +179,12 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.DatePickerState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return DATE_PICKER_STATE__TYPE;
 	}

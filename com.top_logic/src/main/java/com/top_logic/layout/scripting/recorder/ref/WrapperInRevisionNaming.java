@@ -104,7 +104,7 @@ public class WrapperInRevisionNaming extends AbstractGlobalModelNamingScheme<Wra
 		return HistoryUtils.getRevision(getWrappedObject(model));
 	}
 
-	private KnowledgeObject getWrappedObject(Wrapper model) {
+	private KnowledgeItem getWrappedObject(Wrapper model) {
 		return model.tHandle();
 	}
 

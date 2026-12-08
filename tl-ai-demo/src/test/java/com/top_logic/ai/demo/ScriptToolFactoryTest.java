@@ -30,6 +30,7 @@ import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigurationDescriptorConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.func.Function0;
@@ -367,10 +368,11 @@ public class ScriptToolFactoryTest extends BasicTestCase {
 	 * A configured script tool states what compaction keeps in place of its result, computed from
 	 * that result.
 	 */
-	public void testSummaryIsComputedFromTheResult() {
+	public void testSummaryIsComputedFromTheResult() throws ConfigurationException {
 		ScriptToolConfig config = scriptConfig("count", ToolMode.READ, "$items", stringList("items"));
-		config.update(config.descriptor().getProperty(ScriptToolConfig.SUMMARY),
-			parseExpr("rows -> $rows.size() + \" rows\""));
+		PropertyDescriptor summary = config.descriptor().getProperty(ScriptToolConfig.SUMMARY);
+		config.update(summary,
+			summary.getValueProvider().getValue(ScriptToolConfig.SUMMARY, "rows -> $rows.size() + \" rows\""));
 
 		ToolResult result = singleTool(config)
 			.execute(Map.of("items", List.of("a", "b", "c")), ToolContext.EMPTY);

@@ -18,12 +18,11 @@ import org.altcha.altcha.v2.Altcha.Solution;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.security.captcha.CaptchaService;
 import com.top_logic.security.captcha.I18NConstants;
@@ -226,15 +225,14 @@ public class TestCaptchaService extends BasicTestCase {
 		CaptchaService.Config<?> config = (CaptchaService.Config<?>) ApplicationConfig.getInstance()
 			.getServiceConfiguration(CaptchaService.class);
 		PropertyDescriptor property = config.descriptor().getProperty(CaptchaService.Config.HMAC_KEY);
-		LiteralSecretSource.Config value;
+		FixedSecretSource.Config value;
 		if (key == null) {
 			if (config.value(property) == null) {
 				return;
 			}
 			value = null;
 		} else {
-			value = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-			value.setValue(key);
+			value = FixedSecretSource.config(key);
 		}
 		config.update(property, value);
 		ModuleUtil.INSTANCE.restart(CaptchaService.Module.INSTANCE, null);

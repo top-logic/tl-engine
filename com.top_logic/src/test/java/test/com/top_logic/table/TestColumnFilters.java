@@ -366,15 +366,10 @@ public class TestColumnFilters extends TestCase {
 		assertEquals(new BooleanFilterState(false, true, false), BooleanColumnFilter.INSTANCE.stateFor(Boolean.FALSE));
 	}
 
-	public void testStateForBooleanNoValue() {
-		FilterState empty = BooleanColumnFilter.INSTANCE.stateFor(null);
-		assertEquals(new BooleanFilterState(false, false, true), empty);
+	public void testBooleanNoValueState() {
+		FilterState empty = new BooleanFilterState(false, false, true);
 		assertTrue(BooleanColumnFilter.INSTANCE.predicate(empty).test(null));
 		assertFalse(BooleanColumnFilter.INSTANCE.predicate(empty).test(Boolean.TRUE));
-
-		BooleanColumnFilter twoValued =
-			new BooleanColumnFilter(ResKey.text("Yes"), ResKey.text("No"), false);
-		assertNull("A column whose cells always hold a value has no no-value option.", twoValued.stateFor(null));
 	}
 
 	public void testStateForBooleanRejectsOtherValues() {

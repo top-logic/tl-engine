@@ -9,7 +9,6 @@ import java.util.Set;
 
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
@@ -105,11 +104,6 @@ public abstract class PersistentStructuredTypePart extends PersistentTypePart im
 	@Override
 	public Object tValue(TLStructuredTypePart part) {
 		return PersistentObjectImpl.getValue(this, part);
-	}
-
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		PersistentObjectImpl.generateFullText(buffer, this);
 	}
 
 	@Override

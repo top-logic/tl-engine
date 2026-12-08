@@ -275,7 +275,14 @@ function isButtonLike(el: Element | null): boolean {
   return node.tagName === 'BUTTON' || node.getAttribute('role') === 'button';
 }
 
-function handleKeydown(e: KeyboardEvent): void {
+/**
+ * Dispatches a keydown to the bound gestures of the active scopes, the innermost first.
+ *
+ * It is the listener the dispatcher installs on the document (see {@link initKeyboardDispatcher}). A page whose own
+ * key handling sits on the document as well (a classic LayoutServlet page hosting React controls) calls it for the
+ * keys of its React elements before its own handler, which then never sees them.
+ */
+export function dispatchKeydown(e: KeyboardEvent): void {
   // The dispatcher is a FALLBACK: it runs in the bubble phase, so a focused widget's own
   // key handler (e.g. a menu/dropdown's arrow + Enter navigation) gets first dibs and, by
   // calling preventDefault(), tells the dispatcher to stand down.
@@ -348,5 +355,5 @@ export function initKeyboardDispatcher(): void {
   document.addEventListener('keydown', takeEndedComposition, true);
   document.addEventListener('keyup', forgetEndedComposition, true);
   // Bubble phase: focused widgets handle their own keys first; we are the fallback.
-  document.addEventListener('keydown', handleKeydown, false);
+  document.addEventListener('keydown', dispatchKeydown, false);
 }

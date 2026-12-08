@@ -159,7 +159,7 @@ public final class ContentSection {
 	 */
 	public ReactControl createContent(ViewContext contentContext) {
 		return AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-			ctx -> ContentControls.toControl(_children, ctx));
+			ctx -> ContentControls.toControl(_children, ctx, _id));
 	}
 
 }

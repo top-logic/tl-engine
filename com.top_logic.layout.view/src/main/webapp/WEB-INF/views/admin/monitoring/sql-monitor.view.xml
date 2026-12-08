@@ -12,7 +12,7 @@
 	Stop while running (they are mutually exclusive). A titled <panel> is used (not the
 	chrome-less <full-page>) because the view carries toolbar commands.
 -->
-<view>
+<view help="admin/monitoring/sql">
 	<channels>
 		<channel name="sqlStats"
 			init="sqlMonitorStatistics()"

@@ -6,7 +6,7 @@
 	with a suffix. The copy is in development and is written to the selection channel bound to the
 	selection of the administration.
 -->
-<view>
+<view help="admin/workflows">
 	<channels>
 		<channel name="model"/>
 		<channel name="name"

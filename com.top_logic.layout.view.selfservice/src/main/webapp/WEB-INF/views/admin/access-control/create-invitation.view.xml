@@ -6,7 +6,7 @@
 	address that has an account or an open invitation already. A mail that cannot be sent leaves the
 	invitation in place, to be sent again from the list of invitations.
 -->
-<view>
+<view help="admin/access-control/invitations">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>

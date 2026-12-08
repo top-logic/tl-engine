@@ -164,6 +164,9 @@ public interface CheckboxState extends com.top_logic.layout.react.state.FieldSta
 	@Override
 	com.top_logic.layout.react.state.CheckboxState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.CheckboxState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.CheckboxState readCheckboxState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.CheckboxState_Impl result = new com.top_logic.layout.react.state.impl.CheckboxState_Impl();

@@ -18,7 +18,6 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
@@ -34,7 +33,7 @@ import com.top_logic.util.error.TopLogicException;
  */
 public final class ChatSubjectFactory {
 
-	private final QueryExecutor _function;
+	private final ChatConversationElement.Config.SubjectFactory _function;
 
 	private final TLStructuredType _type;
 
@@ -50,7 +49,8 @@ public final class ChatSubjectFactory {
 	 * @param subject
 	 *        The channel that shows the created subject; <code>null</code> for none.
 	 */
-	public ChatSubjectFactory(QueryExecutor function, TLStructuredType type, ViewChannel subject) {
+	public ChatSubjectFactory(ChatConversationElement.Config.SubjectFactory function, TLStructuredType type,
+			ViewChannel subject) {
 		_function = function;
 		_type = type;
 		_subject = subject;
@@ -77,7 +77,7 @@ public final class ChatSubjectFactory {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		Transaction tx = kb.beginTransaction(I18NConstants.CREATED_CHAT_SUBJECT);
 		try {
-			Object result = _function.execute(text, binaryData(attachments));
+			Object result = _function.create(text, binaryData(attachments));
 			if (!(result instanceof TLObject subject) || !TLModelUtil.isCompatibleInstance(_type, subject)) {
 				throw new TopLogicException(
 					I18NConstants.ERROR_SUBJECT_NOT_OF_TYPE__TYPE.fill(TLModelUtil.qualifiedName(_type)));

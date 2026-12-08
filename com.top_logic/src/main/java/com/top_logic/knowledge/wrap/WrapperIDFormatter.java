@@ -12,7 +12,7 @@ import java.text.ParsePosition;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
-import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Revision;
 
@@ -33,11 +33,11 @@ public class WrapperIDFormatter extends Format {
 	public StringBuffer format(Object anObject, StringBuffer aBuffer, FieldPosition aPos) {
 		{
             Wrapper         theWrapper = (Wrapper) anObject;
-            KnowledgeObject theKO      = theWrapper.tHandle();
-            String          theName    = IdentifierUtil.toExternalForm(theKO.getObjectName());
-            String          theType    = theKO.tTable().getName();
-			long theBranch = theKO.getBranchContext();
-			long theRev = theKO.getHistoryContext();
+			ObjectKey theKey = theWrapper.tId();
+			String theName = IdentifierUtil.toExternalForm(theKey.getObjectName());
+			String theType = theWrapper.tTable().getName();
+			long theBranch = theKey.getBranchContext();
+			long theRev = theKey.getHistoryContext();
 
             aBuffer.append(theName).append(SEPARATOR).append(theType).append(SEPARATOR).append(theBranch);
 

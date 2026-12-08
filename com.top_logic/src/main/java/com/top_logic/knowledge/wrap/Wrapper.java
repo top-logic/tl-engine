@@ -24,8 +24,6 @@ import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.SourceIterator;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
-import com.top_logic.knowledge.searching.FullTextSearchable;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
@@ -43,10 +41,7 @@ import com.top_logic.util.TLContext;
  * 
  * @author    <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
-public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>, ValueProvider, FullTextSearchable {
-
-	@Override
-	KnowledgeObject tHandle();
+public interface Wrapper extends WrapperLifecycle, TLNamed, ValueProvider {
 
     /**
 	 * Return the attribute value for the given key.
@@ -211,11 +206,6 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 		return tKnowledgeBase();
 	}
     
-	@Override
-	default void generateFullText(FullTextBuBuffer buffer) {
-		buffer.add(getName());
-	}
-
 	/**
 	 * Returns a mapping contains all values of this wrapper.
 	 * 
@@ -232,76 +222,6 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 			result.put(attributeName, getValue(attributeName));
 		}
 		return result;
-	}
-
-    /**
-     * Stable comparison along the name of the Wrappers.
-     * 
-     * Will care for invalid Wrappers. In case of equal names the object identity
-     * will be used to discriminate them, see {@link #compareIdentity(TLObject, TLObject)}.
-     * 
-     * In case you want to sort Wrappers by {@link #getName()} use the {@link WrapperNameComparator}. 
-     */
-    @Override
-	default int compareTo(Wrapper anOtherWrapper) {
-
-        if (this == anOtherWrapper) {
-            return 0;
-        }
-        if (!this.tValid()) {
-            if (!anOtherWrapper.tValid()) {
-                return 0;
-            }
-            return 1;
-        }
-        if (!anOtherWrapper.tValid()) {
-            return -1;
-        }
-        
-        String  theOtherName    = anOtherWrapper.getName();
-        String  theName         = getName();
-        
-        int result = 0;
-        if (theName != null) {
-            if (theOtherName != null) {
-                result = theName.compareTo(theOtherName);
-            } else { // theOtherName == null 
-                return  -1;
-            }
-        } else { // theName == null
-            if (theOtherName != null) {
-                return 1;
-            } // else { // both are null
-        }
-        if (result == 0) { // Not the same wrapper, but the same name ?
-			result = compareIdentity(this, anOtherWrapper);
-        }
-        return result;
-    }
-
-	/**
-	 * Stable order of two objects with the same name.
-	 * 
-	 * <p>
-	 * Two persistent objects are ordered by their {@link #tId() object keys}. A persistent object
-	 * is ordered before a {@link #tTransient() transient} one. Two transient objects are ordered by
-	 * their {@link System#identityHashCode(Object) identity hash codes}, which is stable as long as
-	 * the objects live.
-	 * </p>
-	 */
-	private static int compareIdentity(TLObject left, TLObject right) {
-		boolean leftPersistent = !left.tTransient();
-		boolean rightPersistent = !right.tTransient();
-		if (leftPersistent) {
-			if (rightPersistent) {
-				return left.tId().toString().compareTo(right.tId().toString());
-			}
-			return -1;
-		}
-		if (rightPersistent) {
-			return 1;
-		}
-		return Integer.compare(System.identityHashCode(left), System.identityHashCode(right));
 	}
 
 	/**
@@ -613,7 +533,7 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 	 * @return the partners or an empty List if none is found; never null
 	 */
 	default List getOutgoingWrappers(String anKAType, String aKOType) {
-		DestinationIterator theAssociations = new DestinationIterator(this.tHandle(), anKAType);
+		DestinationIterator theAssociations = new DestinationIterator((KnowledgeObject) tHandle(), anKAType);
 
 		return AbstractWrapper.getWrappersFromAssociations(theAssociations, aKOType);
 	}
@@ -629,7 +549,7 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 	 * @return the partners or an empty List if none is found; never null
 	 */
 	default List getIncomingWrappers(String anKAType, String aKOType) {
-		SourceIterator theAssociations = new SourceIterator(this.tHandle(), anKAType);
+		SourceIterator theAssociations = new SourceIterator((KnowledgeObject) tHandle(), anKAType);
 
 		return AbstractWrapper.getWrappersFromAssociations(theAssociations, aKOType);
 	}
@@ -672,7 +592,7 @@ public interface Wrapper extends WrapperLifecycle, TLNamed, Comparable<Wrapper>,
 	public static final Mapping<Wrapper, ObjectKey> KEY_MAPPING = new Mapping<>() {
 		@Override
 		public ObjectKey map(Wrapper aInput) {
-			return aInput.tHandle().tId();
+			return aInput.tId();
 		}
 	};
 

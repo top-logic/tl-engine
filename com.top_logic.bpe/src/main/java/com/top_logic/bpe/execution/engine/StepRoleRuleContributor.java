@@ -33,6 +33,7 @@ import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -242,7 +243,7 @@ public class StepRoleRuleContributor implements RoleRuleContributor {
 	 * @return The problems, empty if the task has no actor roles or its actors can hold them.
 	 */
 	public static List<ResKey> problems(ManualTask task) {
-		if (task.getActorRoles().isEmpty()) {
+		if (values(task, TlBpeBpmlFactory.getActorRolesManualTaskAttr()).isEmpty()) {
 			return List.of();
 		}
 		Lane lane = task.getLane();
@@ -251,7 +252,7 @@ public class StepRoleRuleContributor implements RoleRuleContributor {
 		}
 		Expr rule = actorRuleExpr(lane);
 		if (rule == null) {
-			if (lane.getActorGroups().isEmpty()) {
+			if (values(lane, TlBpeBpmlFactory.getActorGroupsLaneSetAttr()).isEmpty()) {
 				return List.of(
 					I18NConstants.ERROR_STEP_ROLES_WITHOUT_ACTORS__STEP_LANE.fill(task.getName(), lane.getName()));
 			}
@@ -261,6 +262,20 @@ public class StepRoleRuleContributor implements RoleRuleContributor {
 			.map(reason -> I18NConstants.ERROR_STEP_ROLES_UNUSABLE_ACTOR_RULE__STEP_LANE_REASON
 				.fill(task.getName(), lane.getName(), reason))
 			.collect(Collectors.toList());
+	}
+
+	/**
+	 * The values of the given multi-valued reference of the given workflow element.
+	 *
+	 * <p>
+	 * The value is read as plain {@link Collection}: a workflow element edited in a form delivers
+	 * the selection of the form field, which is a {@link List} also for a reference whose generated
+	 * getter returns a {@link java.util.Set}.
+	 * </p>
+	 */
+	private static Collection<?> values(TLObject element, TLReference reference) {
+		Object value = element.tValue(reference);
+		return value == null ? List.of() : (Collection<?>) value;
 	}
 
 	private static PolymorphicConfiguration<? extends PathElement> scriptStep(TLObject owner, String script) {

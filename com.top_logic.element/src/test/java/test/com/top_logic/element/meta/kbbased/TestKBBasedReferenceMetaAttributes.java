@@ -88,7 +88,7 @@ public class TestKBBasedReferenceMetaAttributes extends BasicTestCase {
 
         assertTrue (MetaElementUtil.hasLocalMetaAttribute(me, "typedSet"));
         
-        attributed.setValue("typedSet", Collections.singletonList(attributed));
+        attributed.tUpdateByName("typedSet", Collections.singletonList(attributed));
 
         // check single wrapper attribute
 		ReferenceConfig singletonConfig =
@@ -101,7 +101,7 @@ public class TestKBBasedReferenceMetaAttributes extends BasicTestCase {
 
         assertTrue (MetaElementUtil.hasLocalMetaAttribute(me, "typed"));
         
-        attributed.setValue("typed", attributed);
+        attributed.tUpdateByName("typed", attributed);
         
         // check attribute without reference builder
 		ReferenceConfig regularConfig = TestKBBasedMetaAttributes.referenceConfig("typedNoRefBuilder",

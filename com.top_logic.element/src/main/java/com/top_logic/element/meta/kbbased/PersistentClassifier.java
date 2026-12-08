@@ -5,8 +5,6 @@
  */
 package com.top_logic.element.meta.kbbased;
 
-import java.util.Set;
-
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.wrap.list.FastListElement;
 import com.top_logic.model.TLObject;
@@ -28,17 +26,6 @@ public class PersistentClassifier extends FastListElement {
 	}
 
 	@Override
-	public Set<String> getAllAttributeNames() {
-		Set<String> theResult = super.getAllAttributeNames();
-
-		for (TLStructuredTypePart part : tType().getAllParts()) {
-			theResult.add(part.getName());
-		}
-
-		return theResult;
-	}
-
-	@Override
 	public TLObject tContainer() {
 		return PersistentObjectImpl.tContainer(this);
 	}
@@ -49,18 +36,13 @@ public class PersistentClassifier extends FastListElement {
 	}
 
 	@Override
-	public Object getValue(String anAttribute) {
-		return PersistentObjectImpl.getValue(this, anAttribute);
-	}
-
-	@Override
 	public Object tValue(TLStructuredTypePart part) {
 		return PersistentObjectImpl.getValue(this, part);
 	}
 
 	@Override
-	public void setValue(String aKey, Object aValue) {
-		PersistentObjectImpl.setValue(this, aKey, aValue);
+	public void tUpdate(TLStructuredTypePart part, Object value) {
+		PersistentObjectImpl.setValue(this, part, value);
 	}
 
 }

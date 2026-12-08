@@ -311,7 +311,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.Wrapper#getCreator()"/>
+									<method-call method="com.top_logic.model.TLObject#tCreator()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
@@ -325,7 +325,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.demo.model.types.DemoTypesA#getModifier()"/>
+									<method-call method="com.top_logic.demo.model.types.DemoTypesA#tLastModifier()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
@@ -339,7 +339,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.Wrapper#getCreated()"/>
+									<method-call method="com.top_logic.model.TLObject#tCreationDate()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
@@ -353,7 +353,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.Wrapper#getModified()"/>
+									<method-call method="com.top_logic.model.TLObject#tLastModificationDate()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>

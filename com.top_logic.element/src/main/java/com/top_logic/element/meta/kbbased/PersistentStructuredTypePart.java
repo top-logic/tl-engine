@@ -5,8 +5,6 @@
  */
 package com.top_logic.element.meta.kbbased;
 
-import java.util.Set;
-
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.model.TLObject;
@@ -76,17 +74,6 @@ public abstract class PersistentStructuredTypePart extends PersistentTypePart im
 	}
 
 	@Override
-	public Set<String> getAllAttributeNames() {
-		Set<String> theResult = super.getAllAttributeNames();
-
-		for (TLStructuredTypePart part : tType().getAllParts()) {
-			theResult.add(part.getName());
-		}
-
-		return theResult;
-	}
-
-	@Override
 	public TLObject tContainer() {
 		return PersistentObjectImpl.tContainer(this);
 	}
@@ -97,18 +84,8 @@ public abstract class PersistentStructuredTypePart extends PersistentTypePart im
 	}
 
 	@Override
-	public Object getValue(String anAttribute) {
-		return PersistentObjectImpl.getValue(this, anAttribute);
-	}
-
-	@Override
 	public Object tValue(TLStructuredTypePart part) {
 		return PersistentObjectImpl.getValue(this, part);
-	}
-
-	@Override
-	public void setValue(String aKey, Object aValue) {
-		PersistentObjectImpl.setValue(this, aKey, aValue);
 	}
 
 	@Override

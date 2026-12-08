@@ -38,7 +38,6 @@ import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.objects.LifecycleAttributes;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -141,6 +140,30 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
     }
 
 	/**
+	 * The name of the data source holding the content of this document.
+	 * 
+	 * @return The data source name, or <code>null</code> if this document has no physical
+	 *         resource.
+	 */
+	public String getDSN() {
+		return tGetDataString(KOAttributes.PHYSICAL_RESOURCE);
+	}
+
+	/**
+	 * The physical representation of this document.
+	 * 
+	 * @return The {@link DataAccessProxy} of {@link #getDSN()}, or <code>null</code> if this
+	 *         document has no physical resource.
+	 */
+	public DataAccessProxy getDAP() throws DatabaseAccessException {
+		String dsn = getDSN();
+		if (dsn == null) {
+			return null;
+		}
+		return new DataAccessProxy(dsn);
+	}
+
+	/**
 	 * Method returns the content of the represented document.
 	 * 
 	 * @return The content of the document. Must be {@link InputStream#close() closed} after
@@ -149,7 +172,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public InputStream getContent() throws DatabaseAccessException {
 		DataAccessProxy theDap = getDAP();
 		if (theDap != null && theDap.exists() && theDap.isEntry()) {
-			return dap.getEntry(String.valueOf(getVersionNumber()));
+			return theDap.getEntry(String.valueOf(getVersionNumber()));
 		} else {
 			return null;
 		}
@@ -280,7 +303,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public Person getUpdater() {
 		final Revision updateRevision = getUpdateRevision();
-		return WrapperHistoryUtils.getWrapper(updateRevision, this).getModifier();
+		return WrapperHistoryUtils.getWrapper(updateRevision, this).tLastModifier();
 	}
 
 	/**
@@ -296,7 +319,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	private Revision getUpdateRevision() {
 		final Long updateRevisionNumber = getUpdateRevisionNumber();
-		return getKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
+		return tKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
 	}
 
 	/**
@@ -437,7 +460,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public boolean exists() {
         DataAccessProxy theDAP = getDAP();
-		if (dap == null) {
+		if (theDAP == null) {
 			return false;
 		}
 
@@ -554,36 +577,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return false;
     }
     
-    /**
-     * @see com.top_logic.knowledge.wrap.Wrapper#getValue(java.lang.String)
-     */
-    @Override
-	public Object getValue(String aKey) {
-        if ("changed".equals(aKey)) {
-            try {
-				return tGetDataLong(LifecycleAttributes.MODIFIED);
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else if ("size".equals(aKey)) {
-            try {
-				return (this.getSize());
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else {
-            return (super.getValue(aKey));
-        }
-    }
-
     /**
 	 * Create a new Document with the specified name, physical resource, and size 0.
 	 * 

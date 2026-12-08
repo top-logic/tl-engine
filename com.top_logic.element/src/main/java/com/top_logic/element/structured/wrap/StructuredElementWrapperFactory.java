@@ -151,7 +151,7 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 			KnowledgeBase kb;
 			Branch branch;
 			if (parentElement != null) {
-				kb = parentElement.getKnowledgeBase();
+				kb = parentElement.tKnowledgeBase();
 				branch = WrapperHistoryUtils.getBranch(parentElement);
 			} else {
 				kb = getKnowledgeBase();

@@ -87,7 +87,7 @@ public class UnitWrapper extends AbstractWrapper implements Unit {
 
     @Override
 	public void setName(String aName) {
-    	setValue(UnitWrapper.NAME_ATTRIBUTE, aName);
+    	tSetData(UnitWrapper.NAME_ATTRIBUTE, aName);
     }
 
     /** 
@@ -120,7 +120,7 @@ public class UnitWrapper extends AbstractWrapper implements Unit {
 
     @Override
 	public void setSortOrder(Integer aSortOrder) {
-    	this.setValue(UnitWrapper.SORT_ORDER,  aSortOrder);
+    	this.tSetData(UnitWrapper.SORT_ORDER,  aSortOrder);
     }
 
     /**
@@ -139,14 +139,14 @@ public class UnitWrapper extends AbstractWrapper implements Unit {
      */
     @Override
 	public void setConversionFactor(Double aFactor) throws IllegalStateException {
-        this.setValue(Currency.FACTOR,  aFactor);
+        this.tSetData(Currency.FACTOR,  aFactor);
     }
 
     /** 
      * This method sets the conversion factor.
      */
     public void setConversionFactor(double aFactor) throws IllegalStateException {
-        this.setValue(Currency.FACTOR,  Double.valueOf(aFactor));
+        this.tSetData(Currency.FACTOR,  Double.valueOf(aFactor));
     }
 
     /**
@@ -173,12 +173,12 @@ public class UnitWrapper extends AbstractWrapper implements Unit {
 
     @Override
 	public String getFormatSpec() {
-		return (String) getValue(FORMAT);
+		return tGetDataString(FORMAT);
 	}
 
 	@Override
 	public void setFormatSpec(String formatSpec) {
-		setValue(FORMAT, formatSpec);
+		tSetData(FORMAT, formatSpec);
     }
 
     /**

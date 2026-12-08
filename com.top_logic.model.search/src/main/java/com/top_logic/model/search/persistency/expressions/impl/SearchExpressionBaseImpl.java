@@ -29,32 +29,32 @@ public abstract class SearchExpressionBaseImpl extends AttributedWrapper impleme
 
 	@Override
 	public String getExpression() {
-		return (String) getValue(EXPRESSION_ATTR);
+		return (String) tValueByName(EXPRESSION_ATTR);
 	}
 
 	@Override
 	public void setExpression(String newValue) {
-		setValue(EXPRESSION_ATTR, newValue);
+		tUpdateByName(EXPRESSION_ATTR, newValue);
 	}
 
 	@Override
 	public String getName() {
-		return (String) getValue(NAME_ATTR);
+		return (String) tValueByName(NAME_ATTR);
 	}
 
 	@Override
 	public void setName(String newValue) {
-		setValue(NAME_ATTR, newValue);
+		tUpdateByName(NAME_ATTR, newValue);
 	}
 
 	@Override
 	public String getVersion() {
-		return (String) getValue(VERSION_ATTR);
+		return (String) tValueByName(VERSION_ATTR);
 	}
 
 	@Override
 	public void setVersion(String newValue) {
-		setValue(VERSION_ATTR, newValue);
+		tUpdateByName(VERSION_ATTR, newValue);
 	}
 
 }

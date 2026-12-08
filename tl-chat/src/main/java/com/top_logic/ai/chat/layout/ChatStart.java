@@ -15,6 +15,7 @@ import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.util.error.TopLogicException;
 
@@ -55,10 +56,16 @@ public final class ChatStart {
 	 * @return The new conversation, a run answering the message is in progress.
 	 * @throws TopLogicException
 	 *         If the message cannot be sent: the agent policy refuses it, the installation has no
-	 *         room for a run. The conversation is not kept then.
+	 *         room for a run. The conversation is not kept then. Also if a background run executes
+	 *         this call, for example in the script of a tool or in a fact of its agent.
 	 */
 	public static AgentSession start(TLSubSessionContext window, String conversation, Person owner,
 			TLObject subject, String text) {
+		if (RunSecurityBinding.executesBackgroundRun()) {
+			// The chat run is attended and asks with the owner's approval mode, so it would be wider
+			// than the run that executes this call: the background allowlist would not bound it.
+			throw new TopLogicException(I18NConstants.ERROR_STARTED_IN_BACKGROUND_RUN);
+		}
 		String message = text == null ? "" : text.trim();
 		if (message.isEmpty()) {
 			throw new TopLogicException(I18NConstants.ERROR_EMPTY_MESSAGE);
@@ -76,7 +83,7 @@ public final class ChatStart {
 		try {
 			// A conversation a backend answers runs no agent of this application, so the agent
 			// policy does not apply to it, as for a message of the browser.
-			if (ConversationBackendService.backendFor(session) == null) {
+			if (ConversationBackendService.backendFor(session.getSubject()) == null) {
 				SendRefusal refusal = SendRefusal.forRun(owner, ChatProcessor.ChatRunOptions.DEFAULT);
 				if (refusal != null) {
 					throw new TopLogicException(I18NConstants.ERROR_NOT_SENT__REASON.fill(refusal.reason()));

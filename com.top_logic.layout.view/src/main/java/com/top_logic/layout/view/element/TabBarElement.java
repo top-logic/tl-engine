@@ -28,6 +28,7 @@ import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -145,10 +146,6 @@ public class TabBarElement implements UIElement {
 		Map<String, BadgeBinding> badges = new LinkedHashMap<>();
 		for (TabEntry entry : _tabs) {
 			ContentSection section = entry._section();
-			if (!section.isAccessible()) {
-				// Access denied for the current user: omit the tab entirely.
-				continue;
-			}
 			// The tab lies within the scope enclosing the tab bar (a sidebar item, say), so what a
 			// form of the tab holds unsaved is held unsaved there as well.
 			DirtyChannel dirtyChannel = new DirtyChannel(context.getDirtyChannel());
@@ -156,7 +153,8 @@ public class TabBarElement implements UIElement {
 			// context must already say where that content will sit.
 			ViewContext tabContext = context.withScope(RevealPath.class, here.append(this, section.getId()));
 			TabDefinition tabDef = new TabDefinition(section.getId(), section.label(),
-				() -> createContent(section, tabContext, dirtyChannel), dirtyChannel);
+				() -> ViewUnitControl.create(tabContext, ctx -> createContent(section, ctx, dirtyChannel)),
+				dirtyChannel);
 			if (section.getIcon() != null) {
 				tabDef.withIcon(section.getIcon());
 			}

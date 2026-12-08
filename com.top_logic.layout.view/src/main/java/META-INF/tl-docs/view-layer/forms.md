@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling), when a channel write must ask about unsaved changes, when saving, cancelling or switching the edit mode of a form with an action chain (<save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -24,6 +24,18 @@ chosen), laid out by `orientation` (`vertical`, the default, or `horizontal`). `
 drops the filter input of the dropdown, which then jumps to an option by typing the beginning of its
 label. `order` (`OptionOrder`) states the order the options are offered in, whatever the shape:
 `by-label` sorts them by their labels, `as-given` keeps the order their source gives them.
+
+**Segments on a touch-only device.** Where the only pointer is a finger (the media query
+`(hover: none) and (pointer: coarse)`: a phone, a tablet), each segment of `display="segmented"`
+keeps its full label. A bar that does not fit scrolls sideways inside its frame, without a
+scrollbar, and the selected and the focused segment stay in view. This is on by default; there is no
+option. With a mouse or a trackpad the bar does not change: where the box around it limits its width
+(a flex row, such as the head of a calendar), the segments shrink and a label ends with an ellipsis,
+whose full text the tooltip shows; in a form field nothing limits the bar, and labels that are too
+long make it grow past its column. An application that does nothing gets this. Long labels make
+the user scroll the bar on a phone, so short labels are still better. To see it in a desktop
+browser, switch on the device mode of Chrome DevTools with a phone (for example "iPhone 12 Pro"):
+the media query then matches.
 
 Where `display` and `orientation` say nothing, the field decides: `FieldSpec.getSelectDisplay()` and
 `FieldSpec.getSelectOrientation()`, which `FieldControlService` takes from the model annotations
@@ -388,7 +400,10 @@ decides how the editor shows it: `chip` (the default) is a unit removed as a who
 editable, stored with the trigger in the attribute `data-mention`; `link` is an ordinary link whose
 text is edited like the text around it. A click on an object link of the displayed text leads to the
 object, Ctrl+click (Cmd+click) does so while editing. The list is the part `Listbox`, as for the
-suggestions of a text. The project demo offers the members of a ticket's project under `@`:
+suggestions of a text. A link to an object that the reader may not discover is shown as the
+placeholder `*****`, which the editor keeps until the user deletes it, see
+[the rule for object links in a formatted text](doc:access-discover-spec#r11b---object-links-in-a-formatted-text-are-masked-elements).
+The project demo offers the members of a ticket's project under `@`:
 
 ```xml
 <property name="description" type="tl.model.wysiwyg:Html">
@@ -565,6 +580,10 @@ Only a persistent object is locked: a transient draft, such as the object of a c
 
 A form entering edit mode by itself - when it is displayed with `initial-edit-mode="true"` or an `editMode` channel holding `true`, and when a form with `initial-edit-mode="true"` switches to another object - does not fail on an object someone else has locked: it shows the object read-only, sets its `editMode` channel to `false`, and tells the user in passing that the object is shown read-only, with the details of the conflict. Whether these name the holder of the lock is decided by `report-lock-owner-details` of the application's `TokenService`. The Edit button and `<enter-edit-mode/>` still fail with the message of the lock held there.
 
+**A form holds the lock only while it is displayed.** A form in edit mode that goes out of view - a tab or sidebar item left, a unit hidden, a dialog closed, whatever stops displaying it (its control is detached) - leaves edit mode and releases the lock; displayed again, it enters edit mode again (`FormControl.onDetach` / `onAttach`). A form starting in edit mode enters it when it is first displayed, not when it is built. So two forms on the same object displayed one at a time - the settings dialog's *Account* tab and a tab a module adds for another attribute of the account - each edit the object while they are shown, instead of the second one finding the lock taken by the first. A form holding unsaved changes is not hidden silently: its container asks to save or discard them first ([unsaved changes](#unsaved-changes-are-asked-before-a-channel-write-transitively)), and a form hidden another way keeps them and its lock. A container replacing one content by another detaches the content it leaves before it builds and attaches the new one, so the new form finds the lock free. Cancelling the edit of a hidden form ends it for good: the form is displayed in view mode.
+
+The rows of a row-editing table in the form are saved with the form and are not locked by default; a lock strategy of the form computing them from its object locks them with it, see [editing rows in a form](doc:view-layer/tables#in-a-form-saved-with-the-form). A row-editing table outside a form edits and locks each row on its own, see [editing rows row by row](doc:view-layer/tables#without-a-form-row-by-row).
+
 A form that deliberately works without a lock disables locking explicitly:
 
 ```xml
@@ -732,7 +751,7 @@ A normalizer written in Java implements `ValueNormalizer`; it receives the edite
 
 ## Saving with an action chain
 
-A `<form>` offers Edit, Save and Cancel in the toolbar of the enclosing panel by itself. Save stores the input if there is any and ends the edit session (`FormControl.executeSave()`), Cancel drops the input and ends it (`FormControl.executeCancel()`). `<save-action>` and `<cancel-action>` replace what the two buttons do with an action chain, written like the actions of a `<generic-command>` (see [commands](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments)). The chain runs in the form's context without arguments; `<read-form-object/>` results in the object the form displays, and `<store-form-state/>` in the object it stored, which their follow-up actions in `<with-result>` see (see [actions with a result](doc:view-layer/commands#actions-with-a-result-with-result)). Save stays enabled while the form displays an error and refuses to store it, see [validation](#validation).
+A `<form>` offers Edit, Save and Cancel in the toolbar of the enclosing panel by itself. Edit starts the edit session and puts the cursor into the first input field of the form, so that the user types right away (`FormControl.executeEdit()`); in a form whose fields start with a row-editing table, that is the first editor of the selected row (see [editing rows in a form](doc:view-layer/tables#in-a-form-saved-with-the-form)). Save stores the input if there is any and ends the edit session (`FormControl.executeSave()`), Cancel drops the input and ends it (`FormControl.executeCancel()`). `<edit-action>`, `<save-action>` and `<cancel-action>` replace what the three buttons do with an action chain, written like the actions of a `<generic-command>` (see [commands](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments)). The chain runs in the form's context without arguments; `<read-form-object/>` results in the object the form displays, and `<store-form-state/>` in the object it stored, which their follow-up actions in `<with-result>` see (see [actions with a result](doc:view-layer/commands#actions-with-a-result-with-result)). Save stays enabled while the form displays an error and refuses to store it, see [validation](#validation).
 
 Four actions work on the edit session of the form they run in:
 
@@ -759,9 +778,25 @@ A save that post-processes the stored values stores them and runs its script ove
 </form>
 ```
 
+An `<edit-action>` decides what Edit does - where the cursor goes, for instance. The chain starts the edit session itself with `<enter-edit-mode/>`, which leaves the focus alone, and names the element taking it in a `<focus>` (see [moving the keyboard focus](doc:view-layer/commands#moving-the-keyboard-focus-focus)); a `<field>` is such an element once it has an `id`. The currencies of the React demo put the cursor into the exchange factor, the value an edit usually changes, instead of the name (`currencies.view.xml`):
+
+```xml
+<form input="currency">
+	<edit-action>
+		<enter-edit-mode/>
+		<focus element="currencyFactor"/>
+	</edit-action>
+	<field attribute="name"/>
+	<field id="currencyFactor" attribute="factor"/>
+	...
+</form>
+```
+
+The Edit button is offered as without the chain: it follows the `edit-operation` and the `<edit-executability>` rules of the form. A form that enters edit mode without a click on Edit - with `initial-edit-mode="true"`, through its `editMode` channel, or by the `<enter-edit-mode/>` of another command - does not move the focus; such a command adds a `<focus>` naming the form.
+
 `<leave-edit-mode/>` belongs outside the `<with-transaction>`: inside it, the form would show view mode before the commit, and a commit that fails would have ended the edit session already. Like `<enter-edit-mode/>` and `<discard-form-state/>`, it changes the state of the view, so placing it inside the transaction is reported as a configuration error (see [transactions](doc:view-layer/commands#transactions-with-transaction)). After it, a failed commit aborts the chain before the form leaves edit mode, so the form stays in edit mode.
 
-The actions find the form only where the form runs them: in its `<save-action>` and `<cancel-action>`, and in the commands of its own `<commands>`. A command in the `<commands>` of a surrounding `<panel>` runs outside the form, and the four actions have no effect there. A form with `mode-switch="false"` offers no Edit, Save and Cancel of its own, so its `<commands>` can provide them with these actions. The form publishes its mode on the channel named by `editMode`, and the commands decide on it whether they are shown. The tickets demo derives the ticket in view mode and in edit mode from that channel and hides each command while its main argument is empty:
+The actions find the form only where the form runs them: in its `<edit-action>`, `<save-action>` and `<cancel-action>`, and in the commands of its own `<commands>`. A command in the `<commands>` of a surrounding `<panel>` runs outside the form, and the four actions have no effect there. A form with `mode-switch="false"` offers no Edit, Save and Cancel of its own, so its `<commands>` can provide them with these actions. The form publishes its mode on the channel named by `editMode`, and the commands decide on it whether they are shown. The tickets demo derives the ticket in view mode and in edit mode from that channel and hides each command while its main argument is empty:
 
 ```xml
 <channels>
@@ -883,8 +918,10 @@ A view embedded into a `<form>` - a `<dynamic-view>` or a `<view-ref>` among the
 shares the form: its `<field>`s edit the form's object, and `<store-form-state>` in its commands
 stores the form. A form whose fields depend on the type of its object, a creation form for a type
 chosen in the same dialog say, embeds them with `viewFields(type)`, a view with a `<fields>` grid
-holding a `<field>` for each attribute the type declares itself (`FieldElement.writeFields` writes
-the same fields into a view built as XML text):
+holding a `<field>` for each attribute of the type, the inherited ones first (from the root type
+down, each type's own attributes in declaration order); an attribute the model hides
+(`<visibility value="hidden"/>`) gets no field, as it gets no column in a table
+(`FieldElement.writeFields` writes the same fields into a view built as XML text):
 
 ```xml
 <channels>
@@ -905,6 +942,48 @@ the same fields into a view built as XML text):
 The validation of the form covers the constraints of the object's type as always, so a mandatory
 attribute stops `<store-form-state>` with the error at its field. The dynamic view keeps its fields
 as long as the type stays the same.
+
+## Fields matching the type of the object: `<type-fields/>`
+
+A form showing objects of several types - the detail of a list holding objects of different
+subtypes, say - needs no `<switch>` with a case per type. `<type-fields/>` inside the `<form>`
+shows the fields matching the type of the form's object:
+
+- If the type of the object or one of its generalizations names a view file with the model
+  annotation `<form-view view="..."/>` (`TLFormView`), that view is embedded; the most specific
+  annotated type wins. The path is relative to `/WEB-INF/views/`, as for `<view-ref>`. The view is
+  an ordinary view with `<fields>`, `<field>`, panels and so on; its fields edit the object of the
+  form, and the form's commands save them.
+- Otherwise, a field is shown for each attribute of the type, the inherited ones first, as
+  `viewFields(type)` writes them.
+
+```xml
+<form input="item">
+	<field attribute="name"/>
+	<type-fields/>
+</form>
+```
+
+```xml
+<class name="Article">
+	<annotations>
+		<form-view view="forms/article.view.xml"/>
+	</annotations>
+	...
+</class>
+```
+
+When the form shows an object of another type, the content is built anew; for another object of the
+same type it stays and its fields show the new object. Without an object, nothing is shown. As the
+example shows, `<type-fields/>` can be combined with other content of the form, e.g. a fixed head
+above it. A `<form-view>` naming a view file that cannot be loaded shows the placeholder of a view
+that cannot be loaded, as `<view-ref>` does. Outside a `<form>`, `<type-fields/>` is a configuration
+error, as `<field>` is.
+
+Demo: *Fields of the type* (`views/demo/type-fields-demo.view.xml` in `com.top_logic.demo.react`) - a
+catalog of books (no form view, a field for each attribute) and articles (the grouped view
+`demo/type-fields/article.view.xml` their type names with `<form-view>`); the create dialog uses
+`<type-fields/>` as well.
 
 ## Reacting to a field change: `<value-listeners>`
 
@@ -939,7 +1018,7 @@ A listener written in Java implements `AttributeValueListener` and receives the 
 
 A `<config-form>` edits a `ConfigurationItem` instead of a model object. The control of each property is chosen by the annotations stating what its value means (`@MultiLine`, `@Code`, `@Html`, ...) and by its value type, through maps of the `ConfigControlService` that modules extend; see [controls of configuration forms](doc:config-form-controls).
 
-The item comes from the channel named by `input`, or, with `type` and no value on the channel, is a fresh item of that configuration interface. With `withEditMode="true"` (the default) the form is read-only until Edit starts a working copy of the item; the commands go into the toolbar of the enclosing panel. Without a `<save-action>`, Apply checks the copy and carries it over into the item, Cancel drops it. `withEditMode="false"` writes every change straight into the item, for a caller with a save cycle of its own (e.g. a dialog whose command runs `<check-config-form/>` before saving, guarded by `<config-form-valid/>`).
+The item comes from the channel named by `input`, or, with `type` and no value on the channel, is a fresh item of that configuration interface. With `withEditMode="true"` (the default) the form is read-only until Edit starts a working copy of the item and puts the cursor into its first input field; the commands go into the toolbar of the enclosing panel. Without a `<save-action>`, Apply checks the copy and carries it over into the item, Cancel drops it. `withEditMode="false"` writes every change straight into the item, for a caller with a save cycle of its own (e.g. a dialog whose command runs `<check-config-form/>` before saving, guarded by `<config-form-valid/>`).
 
 A `<save-action>` persists what was edited: the command is then called Save, and the chain runs over the working copy. The copy is its argument, named after the `input` channel, or `config` for a form without one, so a Java `ViewAction` receives it as input and a script reads its properties with `$config['name']`. Save first checks the copy as Apply does and is disabled while a field shows an error. Only once the chain ran through is the copy carried over into the item and edit mode left; a chain that fails (an exception, a `TopLogicException`) or is aborted (e.g. by `<notify stop="true"/>`) leaves the form in edit mode with the edits intact, and the error is reported like that of any command. A `<cancel-action>` runs with the same argument before Cancel drops the copy.
 

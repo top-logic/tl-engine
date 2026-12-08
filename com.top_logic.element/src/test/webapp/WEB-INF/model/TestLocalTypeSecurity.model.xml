@@ -6,10 +6,13 @@
 		<module name="TestLocalTypeSecurity">
 			<types>
 				<!--
-					Role rule and grants: the owner may read and write it. Declares local types
-					specializing the global types below.
+					Role rule and grants: the owner may read and write it. Scope of the types the test
+					creates for each holder, specializing the global types below.
 				-->
 				<class name="Holder">
+					<annotations>
+						<implementation-binding class-name="test.com.top_logic.element.boundsec.manager.LocalTypeHolder"/>
+					</annotations>
 					<attributes>
 						<reference name="owner"
 							type="tl.accounts:Person"
@@ -25,31 +28,9 @@
 							type="Free"
 						/>
 					</attributes>
-					<types>
-						<interface name="LocalBase"/>
-						<class name="LocalItem">
-							<generalizations>
-								<generalization
-									scope="this"
-									type="LocalBase"
-								/>
-								<generalization type="Item"/>
-							</generalizations>
-						</class>
-						<class name="LocalFree">
-							<generalizations>
-								<generalization type="Free"/>
-							</generalizations>
-						</class>
-						<class name="LocalGranted">
-							<generalizations>
-								<generalization type="Granted"/>
-							</generalizations>
-						</class>
-					</types>
 				</class>
 
-				<!-- Composition part without any definition: delegates to its container by default. -->
+				<!-- Composition part with its container as access parent. -->
 				<class name="Item">
 					<attributes>
 						<property name="name"

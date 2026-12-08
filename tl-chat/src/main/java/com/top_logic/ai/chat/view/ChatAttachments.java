@@ -32,13 +32,14 @@ import com.top_logic.ai.core.message.ImageContent;
  * </p>
  *
  * <p>
- * One per conversation of a window, like the text the composer holds: switching to another chat of
- * the same conversation keeps the files, as it keeps the text.
+ * One per chat session of a conversation of a window, see {@link ChatViewBinding#attachments(String)}:
+ * switching the conversation to another chat shows that chat's files, and the files of the chat
+ * that was left wait for it.
  * </p>
  *
  * <p>
  * Which files a message may carry is the {@link AttachmentPolicy} of the conversation's answerer
- * ({@link com.top_logic.ai.chat.backend.ConversationBackendService#attachmentPolicy(com.top_logic.ai.core.execution.model.AgentSession)}),
+ * ({@link com.top_logic.ai.chat.backend.ConversationBackendService#attachmentPolicy(com.top_logic.ai.chat.backend.BackendFeatures)}),
  * checked when a file is attached and again when the message is sent.
  * </p>
  */
@@ -102,8 +103,9 @@ public final class ChatAttachments {
 	 * Why a message may not carry the given files, or <code>null</code> if it may.
 	 *
 	 * <p>
-	 * Asked when the message is sent: the files were attached under the policy of the chat shown
-	 * then, and the chat the message goes to may take less.
+	 * Asked when the message is sent: the answerer the files were checked against when they were
+	 * attached need not be the one the message reaches - the subject of a chat not created yet may
+	 * have changed since.
 	 * </p>
 	 *
 	 * @param entries
@@ -163,6 +165,34 @@ public final class ChatAttachments {
 			_entries.removeAll(sent);
 		}
 		changed();
+	}
+
+	/**
+	 * Moves the given files to the message being written in another chat session, e.g. those of an
+	 * unsent first message to the chat that message created; a file attached since is left.
+	 *
+	 * @param target
+	 *        The files of the other chat session.
+	 * @param entries
+	 *        The files to move, as {@link #entries()} answered them.
+	 */
+	public void moveTo(ChatAttachments target, Collection<Entry> entries) {
+		List<Entry> moved = new ArrayList<>(entries.size());
+		synchronized (_entries) {
+			for (Entry entry : entries) {
+				if (_entries.remove(entry)) {
+					moved.add(entry);
+				}
+			}
+		}
+		if (moved.isEmpty()) {
+			return;
+		}
+		synchronized (target._entries) {
+			target._entries.addAll(moved);
+		}
+		changed();
+		target.changed();
 	}
 
 	/** The files attached now, in the order they were attached. */

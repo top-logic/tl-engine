@@ -1,4 +1,4 @@
-import { React, isCompositionKey } from 'tl-react-bridge'
+import { React, focusTargetProps, isCompositionKey } from 'tl-react-bridge'
 import { parseDraft, referenceSummary, serializeReference, type ReferenceToken } from './reference'
 
 const { useCallback, useEffect, useImperativeHandle, useRef } = React
@@ -27,6 +27,11 @@ export interface TokenInputHandle {
   insertReference: (token: ReferenceToken) => void
   /** Replaces the whole draft, focuses the editor and puts the caret behind the new text. */
   setDraft: (text: string) => void
+  /**
+   * Replaces the whole draft without taking the focus; an editor that has it keeps the caret behind
+   * the new text.
+   */
+  restoreDraft: (text: string) => void
   /** Replaces the text between `from` and the caret, e.g. the "@query" that opened a picker. */
   replaceBefore: (length: number, text: string) => void
   /** The word being typed directly before the caret, for the "@" picker. */
@@ -56,6 +61,8 @@ export const TokenInput = React.forwardRef(function TokenInput(
     ariaLabel,
     className,
     disabled,
+    combobox,
+    focusTarget,
   }: {
     value: string
     onChange: (next: string) => void
@@ -68,6 +75,16 @@ export const TokenInput = React.forwardRef(function TokenInput(
     ariaLabel: string
     className?: string
     disabled?: boolean
+    /**
+     * Makes the editor a combobox controlling a list of suggestions at it (the "@" list): whether the list is open,
+     * its ID, and the ID of its active entry. The focus stays in the editor, which names the entry the arrows moved to.
+     */
+    combobox?: { expanded: boolean; controls?: string; activeDescendant?: string }
+    /**
+     * Marks the editor as the element that takes the focus when the server asks to focus the control
+     * around it (a `<focus>` action naming the element).
+     */
+    focusTarget?: boolean
   },
   ref: React.Ref<TokenInputHandle>,
 ) {
@@ -157,6 +174,16 @@ export const TokenInput = React.forwardRef(function TokenInput(
         el.focus()
         atEnd(el)
         rememberCaret()
+        emit()
+      },
+      restoreDraft: (text: string) => {
+        const el = host.current
+        if (!el) return
+        writeDraft(el, text)
+        if (document.activeElement === el) {
+          atEnd(el)
+          rememberCaret()
+        }
         emit()
       },
       replaceBefore: (length: number, text: string) => {
@@ -272,10 +299,15 @@ export const TokenInput = React.forwardRef(function TokenInput(
       className={`token-input${empty ? ' is-empty' : ''}${className ? ` ${className}` : ''}`}
       contentEditable={!disabled}
       suppressContentEditableWarning
-      role="textbox"
-      aria-multiline="true"
+      role={combobox ? 'combobox' : 'textbox'}
+      aria-multiline={combobox ? undefined : 'true'}
+      aria-autocomplete={combobox ? 'list' : undefined}
+      aria-expanded={combobox ? combobox.expanded : undefined}
+      aria-controls={combobox?.controls}
+      aria-activedescendant={combobox?.activeDescendant}
       aria-label={ariaLabel}
       data-placeholder={placeholder}
+      {...(focusTarget ? focusTargetProps : undefined)}
       spellCheck
       onBeforeInput={ensureCaret}
       onFocus={ensureCaret}

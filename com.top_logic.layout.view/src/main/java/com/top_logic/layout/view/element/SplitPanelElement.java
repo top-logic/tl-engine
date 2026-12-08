@@ -28,6 +28,7 @@ import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.structure.Scrolling;
+import com.top_logic.layout.view.ContentPartConfig;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -91,7 +92,7 @@ public class SplitPanelElement implements UIElement {
 	 * Configuration for a single pane in the split panel.
 	 */
 	@TagName("pane")
-	public interface PaneConfig extends PaneSizeConfig {
+	public interface PaneConfig extends PaneSizeConfig, ContentPartConfig {
 
 		/** Configuration name for {@link #getId()}. */
 		String ID = "id";
@@ -184,7 +185,7 @@ public class SplitPanelElement implements UIElement {
 			// of its own for slots, so that a slot-content in a pane reaches the slot of its own pane.
 			ViewContext paneContext =
 				context.childContext(String.valueOf(i)).withChildSlotPath(slotSegment(pane, i));
-			personalization.addPane(splitPanel, i, createContent(pane._children(), paneContext));
+			personalization.addPane(splitPanel, i, createContent(pane, paneContext));
 		}
 
 		return splitPanel;
@@ -199,8 +200,8 @@ public class SplitPanelElement implements UIElement {
 		return id == null || id.isEmpty() ? String.valueOf(index) : id;
 	}
 
-	private static ReactControl createContent(List<UIElement> elements, ViewContext context) {
-		return ContentControls.toControl(elements, context);
+	private static ReactControl createContent(PaneEntry pane, ViewContext context) {
+		return ContentControls.toControl(pane._children(), context, pane._id());
 	}
 
 	private record PaneEntry(String _id, ChildConstraint _constraint, List<UIElement> _children) {

@@ -978,8 +978,47 @@ public class Util {
 	}
 
 	/**
+	 * Fetches the {@link TLType} a migration step changes, logging a warning when it is missing.
+	 *
+	 * <p>
+	 * A migration processor uses this to skip its step on a database whose stored model does not
+	 * contain the changed type or its module, e.g. when the module's migrations are enforced by
+	 * {@link com.top_logic.knowledge.service.migration.MigrationService.Config#getMinimumModules()}
+	 * on a database that never had the module. The automatic model update creates the module with
+	 * its current definition afterwards.
+	 * </p>
+	 *
+	 * @param log
+	 *        The migration log receiving the warning.
+	 * @param con
+	 *        The database connection.
+	 * @param typeName
+	 *        Name of the type the step changes.
+	 * @param step
+	 *        Description of the step that is skipped when the type is missing, used in the
+	 *        warning.
+	 * @return The type, or <code>null</code> when the type or its module does not exist in the
+	 *         stored model.
+	 */
+	public Type getTLTypeOrWarn(Log log, PooledConnection con, QualifiedTypeName typeName, String step)
+			throws SQLException, MigrationException {
+		String moduleName = typeName.getModuleName();
+		Module module = getTLModule(con, TLContext.TRUNK_ID, moduleName);
+		if (module == null) {
+			log.info(step + " skipped: No module with name '" + moduleName + "' found.", Protocol.WARN);
+			return null;
+		}
+		Type type = getTLTypeOrNull(con, module, typeName.getTypeName());
+		if (type == null) {
+			log.info(step + " skipped: No type '" + qualifiedName(typeName) + "' found.", Protocol.WARN);
+			return null;
+		}
+		return type;
+	}
+
+	/**
 	 * Fetches an existing {@link TLType} from the database.
-	 * 
+	 *
 	 * @throws MigrationException
 	 *         When no such type exists.
 	 */
@@ -1315,7 +1354,7 @@ public class Util {
 			associationType.getModule().getModuleName(), associationType.getTypeName(),
 			TLStructuredTypeColumns.SELF_ASSOCIATION_END_NAME,
 			moduleName, ownerName, false, false, false,
-			false, true, false, false, false, HistoryType.CURRENT, DeletionPolicy.CLEAR_REFERENCE, null);
+			composite, !composite, false, false, false, HistoryType.CURRENT, DeletionPolicy.CLEAR_REFERENCE, null);
 
 		TypePart targetEnd = createTLAssociationEnd(log, con, branch,
 			associationType.getModule().getModuleName(), associationType.getTypeName(),
@@ -1387,6 +1426,15 @@ public class Util {
 		Reference reference =
 			internalCreateTLReference(log, con, branch, module, type, refName, selfEnd.getID(), annotations);
 
+		TypePart forwardsEnd = getTLTypePart(con, tlType, inverseRefName);
+		if (forwardsEnd != null && isComposite(con, forwardsEnd)) {
+			// The back of a composition references the single container of a part. As in a model
+			// definition, only the navigability is taken from the inverse reference.
+			updateTLStructuredTypePart(con, selfEnd, null, null, null, null, null, Boolean.FALSE, Boolean.TRUE,
+				Boolean.FALSE, Boolean.FALSE, Boolean.FALSE, Boolean.valueOf(navigate), null, null, null, null);
+			return reference;
+		}
+
 		CompiledStatement sql = query(
 			parameters(
 				branchParamDef(),
@@ -1427,6 +1475,30 @@ public class Util {
 
 		return reference;
 
+	}
+
+	/**
+	 * Whether the given {@link TLAssociationEnd} is {@link TLAssociationEnd#isComposite() composite}.
+	 */
+	public boolean isComposite(PooledConnection con, TypePart end) throws SQLException {
+		CompiledStatement sql = query(
+			parameters(
+				branchParamDef(),
+				parameterDef(DBType.ID, "endID")),
+			select(
+				columns(
+					columnDef(SQLH.mangleDBName(TLAssociationEnd.COMPOSITE_ATTR))),
+				table(SQLH.mangleDBName(ApplicationObjectUtil.META_ATTRIBUTE_OBJECT_TYPE)),
+				and(
+					eqBranch(),
+					eqSQL(
+						column(BasicTypes.IDENTIFIER_DB_NAME),
+						parameter(DBType.ID, "endID")),
+					eqSQL(column(BasicTypes.REV_MAX_DB_NAME), literalLong(Revision.CURRENT_REV)))))
+							.toSql(con.getSQLDialect());
+		try (ResultSet dbResult = sql.executeQuery(con, end.getBranch(), end.getID())) {
+			return dbResult.next() && dbResult.getBoolean(1);
+		}
 	}
 
 	/**
@@ -1546,19 +1618,25 @@ public class Util {
 
 	/**
 	 * Adds a generalisation for the given specialisation.
+	 *
+	 * @return Whether the generalisation was added, <code>false</code> when the specialisation
+	 *         already has it.
 	 */
-	public void addGeneralisation(PooledConnection con, QualifiedTypeName specialisation,
+	public boolean addGeneralisation(PooledConnection con, QualifiedTypeName specialisation,
 			QualifiedTypeName generalisation)
 			throws SQLException, MigrationException {
-		addGeneralisation(con, TLContext.TRUNK_ID,
+		return addGeneralisation(con, TLContext.TRUNK_ID,
 			specialisation.getModuleName(), specialisation.getTypeName(),
 			generalisation.getModuleName(), generalisation.getTypeName());
 	}
 
 	/**
 	 * Adds a generalisation for the given specialisation.
+	 *
+	 * @return Whether the generalisation was added, <code>false</code> when the specialisation
+	 *         already has it.
 	 */
-	public void addGeneralisation(PooledConnection con, long branch, String specialisationModule,
+	public boolean addGeneralisation(PooledConnection con, long branch, String specialisationModule,
 			String specialisationName, String generalisationModule, String generalisationName)
 			throws SQLException, MigrationException {
 		Type generalization = getTLClass(con, getTLModuleOrFail(con, generalisationModule), generalisationName);
@@ -1573,8 +1651,14 @@ public class Util {
 				+ TLModelUtil.qualifiedName(specialisationModule, specialisationName) + " found for generalization "
 				+ TLModelUtil.qualifiedName(generalisationModule, generalisationName) + ".");
 		}
+		for (TypeGeneralization existing : getTLClassGeneralizationLinks(con, specialization)) {
+			if (existing.getDestination().equals(generalization.getID())) {
+				return false;
+			}
+		}
 		int newOrderValue = newGeneralizationOrder(con, branch, specialization.getID());
 		addGeneralization(con, branch, specialization.getID(), generalization.getID(), newOrderValue);
+		return true;
 	}
 
 	/**
@@ -1802,6 +1886,95 @@ public class Util {
 				result.putIfAbsent(tlId(dbResult, identifierAlias),
 					dbResult.getString(moduleNameAlias) + ":" + dbResult.getString(typeNameAlias) + "#"
 						+ dbResult.getString(referenceNameAlias));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Fetches the container ends of compositions in the stored model that are multiple or no
+	 * aggregate.
+	 *
+	 * <p>
+	 * A container end is the {@link TLStructuredTypeColumns#SELF_ASSOCIATION_END_NAME own end} of
+	 * an association whose other end is {@link TLAssociationEnd#isComposite() composite}. Such an
+	 * end refers to the single container of a part, it must be single and an
+	 * {@link TLAssociationEnd#isAggregate() aggregate}. Only the current state of the model is
+	 * considered.
+	 * </p>
+	 *
+	 * @return The found ends with their qualified names (<code>module:Association#self</code>),
+	 *         ordered by branch and identifier.
+	 */
+	public Map<BranchIdType, String> getInvalidCompositionContainerEnds(PooledConnection connection)
+			throws SQLException {
+		DBHelper sqlDialect = connection.getSQLDialect();
+
+		String self = "s";
+		String other = "o";
+		String owner = "t";
+		String module = "m";
+
+		String partTable = SQLH.mangleDBName(ApplicationObjectUtil.META_ATTRIBUTE_OBJECT_TYPE);
+		String identifier = BasicTypes.IDENTIFIER_DB_NAME;
+		String revMax = BasicTypes.REV_MAX_DB_NAME;
+		String name = SQLH.mangleDBName(TLNamed.NAME);
+		String impl = SQLH.mangleDBName(ApplicationObjectUtil.IMPLEMENTATION_NAME);
+		String partOwner = refID(ApplicationObjectUtil.META_ELEMENT_ATTR);
+
+		String branchAlias = "branch";
+		String identifierAlias = "id";
+		String typeNameAlias = "typeName";
+		String moduleNameAlias = "moduleName";
+		CompiledStatement selectEnds = query(
+			select(
+				columns(
+					columnDef(branchColumnRef(self), branchAlias),
+					columnDef(identifier, self, identifierAlias),
+					columnDef(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), owner, typeNameAlias),
+					columnDef(SQLH.mangleDBName(ApplicationObjectUtil.MODULE_NAME_ATTR), module, moduleNameAlias)),
+				innerJoin(
+					innerJoin(
+						innerJoin(
+							table(partTable, self),
+							table(partTable, other),
+							and(
+								eqSQL(branchColumnRef(other), branchColumnRef(self)),
+								eqSQL(column(other, partOwner), column(self, partOwner)),
+								eqSQL(column(other, revMax), literalLong(Revision.CURRENT_REV)),
+								eqSQL(column(other, impl), literalString(TLStructuredTypeColumns.ASSOCIATION_END_IMPL)),
+								eqSQL(column(other, SQLH.mangleDBName(TLAssociationEnd.COMPOSITE_ATTR)),
+									literal(DBType.BOOLEAN, Boolean.TRUE)))),
+						table(SQLH.mangleDBName(ApplicationObjectUtil.META_ELEMENT_OBJECT_TYPE), owner),
+						and(
+							eqSQL(branchColumnRef(owner), branchColumnRef(self)),
+							eqSQL(column(owner, identifier), column(self, partOwner)),
+							eqSQL(column(owner, revMax), literalLong(Revision.CURRENT_REV)))),
+					table(SQLH.mangleDBName(TlModelFactory.KO_NAME_TL_MODULE), module),
+					and(
+						eqSQL(branchColumnRef(module), branchColumnRef(self)),
+						eqSQL(column(module, identifier), column(owner, refID(PersistentType.MODULE_REF))),
+						eqSQL(column(module, revMax), literalLong(Revision.CURRENT_REV)))),
+				and(
+					eqSQL(column(self, impl), literalString(TLStructuredTypeColumns.ASSOCIATION_END_IMPL)),
+					eqSQL(column(self, name), literalString(TLStructuredTypeColumns.SELF_ASSOCIATION_END_NAME)),
+					eqSQL(column(self, revMax), literalLong(Revision.CURRENT_REV)),
+					or(
+						eqSQL(column(self, SQLH.mangleDBName(TLAssociationEnd.MULTIPLE_ATTR)),
+							literal(DBType.BOOLEAN, Boolean.TRUE)),
+						eqSQL(column(self, SQLH.mangleDBName(TLAssociationEnd.AGGREGATE_ATTR)),
+							literal(DBType.BOOLEAN, Boolean.FALSE)))),
+				orders(
+					order(branchColumnRef(self)),
+					order(column(self, identifier))))).toSql(sqlDialect);
+
+		Map<BranchIdType, String> result = new LinkedHashMap<>();
+		try (ResultSet dbResult = selectEnds.executeQuery(connection)) {
+			while (dbResult.next()) {
+				BranchIdType end = BranchIdType.newInstance(BranchIdType.class, dbResult.getLong(branchAlias),
+					tlId(dbResult, identifierAlias), ApplicationObjectUtil.META_ATTRIBUTE_OBJECT_TYPE);
+				result.put(end, dbResult.getString(moduleNameAlias) + ":" + dbResult.getString(typeNameAlias) + "#"
+					+ TLStructuredTypeColumns.SELF_ASSOCIATION_END_NAME);
 			}
 		}
 		return result;

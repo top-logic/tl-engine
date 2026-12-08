@@ -1,5 +1,5 @@
 ---
-description: Read before writing a tool that reads or discloses model objects, or when an agent sees too much or nothing - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (filterSecurity), which tools disclose what, and how tool RBAC on the security root and per-object rights combine.
+description: Read before writing a tool that reads or discloses model objects, or when an agent sees too much or nothing - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (canRead, filterSecurity), which tools disclose what, and how tool RBAC on the security root and per-object rights combine.
 order: 30
 ---
 
@@ -49,7 +49,7 @@ public interface ModelSecurity {
 | `accessibleTypes(group)` | `getAccessibleTypes(person, group)` |
 | `filterReadable(coll)` | `isReadAllowed(person, obj)` per element |
 
-`filterReadable` iterates rather than calling `SearchExpression.filterSecurity(person, coll)`: that helper is `Object`-typed and shape-preserving, so a `Collection<T>` routed through it would need an unchecked cast, for no gain. There is no mode in which the facade answers `true` everywhere; `ModelSecurity.UNCHECKED` does, but it is a test seam.
+`filterReadable` iterates rather than calling `SearchExpression.filterSecurity(person, coll)`: that helper is `Object`-typed and shape-preserving, so a `Collection<T>` routed through it would need an unchecked cast, for no gain. There is no mode in which the facade answers `true` everywhere; `ModelSecurity.UNCHECKED` does, but no run of an account carries it: it is a test seam in the first place, and outside the tests the model security of the trusted internal calls that act for no account, for example a check of the configuration.
 
 ## The `ReadFilter` chokepoint
 
@@ -63,6 +63,7 @@ What `ReadFilter` enforces:
 1. An unreadable object contributes **nothing** - no `_tid`, no `_type`, no `_display`, no attribute value - and is *omitted* from a collection rather than replaced by a placeholder, because a placeholder still discloses existence and count.
 2. `attributesOf` respects **per-attribute** Read; an attribute the principal may not read is left out and the object still renders.
 3. Filtering is recursive, through collections, map keys, map values, arrays and object-valued attributes. The traversal mirrors `SearchExpression.filterSecurity`, down to returning the input unchanged when nothing had to be removed.
+4. A formatted text (an HTML attribute, also in several languages) keeps each object link with a copy of the label and the identity of its object. A link to an object the principal may not read becomes the placeholder of a masked element, as in the user interface, see [the rule for object links in a formatted text](doc:access-discover-spec#r11b---object-links-in-a-formatted-text-are-masked-elements).
 
 **What a refused identifier is told.** "Invalid TID format" is true of every wrong identifier and helps with none of them, so `TidDiagnostics` classifies the string the model wrote and names the remedy: a uuid copied out of a read answer, an object pasted in its printed form, a type name no table has, an abstract table, an id the engine's parser rejects, or none of those. An application adds the one class the framework cannot know - the code its own users speak, `LEAD-014` - as a pattern and a sentence in the `<object-ids>` section of `AgentApplicationService`; a configured hint is tried first. The classification runs on the error path only and asks the type repository about the type name, never the database about the object. Every refusing branch of `resolve` calls the same method with the same string, so an object the principal may not read and an object that does not exist are refused with the same sentence, character for character (`TestTidResolverDiagnostics.testAHiddenObjectIsRefusedLikeAMissingOne`).
 
@@ -91,14 +92,16 @@ Only TL-Script's **attribute** access (`AccessLike.lookupValue`) consults `Model
 
 A label discloses whatever the model's label provider renders. A type with a `name` attribute is labelled by its name; a type without one gets the generic *"Unnamed object of type Ticket"*, so coercing such objects discloses how many of them the account may discover and nothing else.
 
-**The caller narrows further with `filterSecurity(...)`** - the engine's TL-Script function behind `SearchExpression.filterSecurity` - which applies the current user's *Read* permissions to a value, dropping the objects the user may discover but not read, recursively through collections and maps. Applied *before* the coercion, there is no object left to label:
+**The caller narrows further with `canRead()`** - the engine's TL-Script function that tells whether the current user may read an object. Filtering with it *before* the coercion or the count leaves no object the user may discover but not read:
 
 ```
-filterSecurity(all(`pm:Project`)).map(p -> toString($p))   // the labels of the projects the user may read
-all(`pm:Project`).map(p -> toString($p))                   // the labels of the projects the user may discover
+all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))   // the labels of the projects the user may read
+all(`pm:Project`).map(p -> toString($p))                              // the labels of the projects the user may discover
 ```
 
-The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `TL_writingDataChanges` carries) and that skill's security section say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
+`filterSecurity(...)` does not narrow to readable objects: it applies the *Discover* right (`SearchExpression.filterSecurity`), the safety net for a value assembled from unsecured sources. On a value of a secured script, whose sources deliver discoverable objects only, it changes nothing.
+
+The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `tl-change-data` carries), that skill's security section and the skill `tl-query-data` say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
 
 ## What the tools disclose
 

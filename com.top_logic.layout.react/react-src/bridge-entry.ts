@@ -34,6 +34,7 @@ export { isCompositionKey } from './bridge/keyboard-dispatcher';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable } from './bridge/focus-trap';
+export { FOCUS_TARGET_ATTR, focusTargetProps, useFocusEntry } from './bridge/focus-request';
 export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, tooltipProps } from './bridge/tooltip-host';
 export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
 export type { CommandOptions, CommandResponse } from './bridge/command-channel';
@@ -49,10 +50,10 @@ export { useTabList } from './bridge/tab-list';
 export type { TabProps, PanelProps, TabListOptions } from './bridge/tab-list';
 export { TabStrip, SCROLL_START_KEY, SCROLL_END_KEY } from './bridge/TabStrip';
 export type { TabStripProps } from './bridge/TabStrip';
-export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollLeft, pageScrollLeft, EDGE_START, EDGE_END, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
-export type { StripEdge, StripGeometry, StripExtent, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
-export { Menu, MenuItem, MenuHeader, MenuSeparator, useEscapeClose, useRovingMenu, menuItemClassName } from './bridge/menu';
-export type { MenuProps } from './bridge/menu';
+export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
+export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
+export { Menu, MenuItem, MenuHeader, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
+export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
 export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes } from './bridge/parts';
@@ -106,6 +107,13 @@ export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDra
 export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
 export type { DropVerdict, HintAnchor } from './bridge/drop-hint';
 export { startPointerDrag, DRAG_SHIELD_CLASS } from './bridge/pointer-drag';
+export {
+  ACTIVATABLE_CLASS, ACTIVATION_ACTION_CLASS, ActivationButton, ActivationOpenButton, activationProps,
+  endsTextSelection,
+} from './bridge/activatable';
+export type {
+  ActivationAction, ActivationButtonProps, ActivationMode, ActivationOpenButtonProps, ActivationProps,
+} from './bridge/activatable';
 export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
@@ -188,17 +196,19 @@ export type {
   SliderStateJson,
   FloatingActionStateJson,
   DataListStateJson,
+  SideRailStateJson,
+  SideRailSectionsStateJson,
 } from './state/control-state';
 export { useI18N } from './bridge/i18n';
 export { useCopyToClipboard, COPIED_DISPLAY_MS } from './bridge/clipboard';
 export type { CopyToClipboard, CopyOutcome } from './bridge/clipboard';
-export { scrollToAnchor } from './bridge/scroll';
+export { scrollToAnchor, scrollingAncestor } from './bridge/scroll';
 export { resolveAddress, isScriptAddress, opensPage } from './bridge/address';
 export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-mode';
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth } from './bridge/element-size';
+export { useElementWidth, useElementHeight } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useFocusAfterRemove } from './bridge/focus-after-remove';
@@ -206,7 +216,7 @@ export type { FocusAfterRemove } from './bridge/focus-after-remove';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
 export type { KeyedTransitionOptions } from './bridge/transition';
-export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier } from './bridge/fill';
+export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier, FillGate, FlowRegion, useFlowRegion, useFlowHeight } from './bridge/fill';
 export type { FillHost } from './bridge/fill';
 export { default as TLChild } from './bridge/TLChild';
 export { ThemeIcon } from './bridge/ThemeIcon';
@@ -250,15 +260,17 @@ export { jsx, jsxs, Fragment } from 'react/jsx-runtime';
 
 // Expose bridge functions on window so that server-generated inline scripts
 // (e.g. TLReact.mount(...) from ReactControl), FunctionCall events of the server
-// (e.g. TLReact.webAuthnSignal(...) from ReactWebAuthnControl) and GWT-compiled code
-// (e.g. ReactBridge.subscribe()) can call them.
+// (e.g. TLReact.webAuthnSignal(...) from ReactWebAuthnControl), GWT-compiled code
+// (e.g. ReactBridge.subscribe()) and a page hosting React controls among its own
+// (TLReact.dispatchKeydown(...) from a classic page's host script) can call them.
 import { mount, mountField, discoverAndMount } from './bridge/tl-react-bridge';
 import { subscribe as sseSubscribe, unsubscribe as sseUnsubscribe } from './bridge/sse-client';
 import { scrollToAnchor } from './bridge/scroll';
 import { webAuthnSignal } from './bridge/webauthn-signals';
+import { dispatchKeydown } from './bridge/keyboard-dispatcher';
 (window as any).TLReact = {
   mount, mountField, discoverAndMount, subscribe: sseSubscribe, unsubscribe: sseUnsubscribe, scrollToAnchor,
-  webAuthnSignal,
+  webAuthnSignal, dispatchKeydown,
 };
 
 // Initialize window self-close notification for multi-window support.
@@ -301,3 +313,8 @@ initFocusTrap();
 // with which the open surfaces close themselves on an outside press.
 import { initOutsidePress } from './bridge/outside-press';
 initOutsidePress();
+export {
+  useTableViewPreferences,
+  resetTableViewPreferencesForTest,
+} from './bridge/table-view-preferences';
+export type { TableViewPreferences } from './bridge/table-view-preferences';

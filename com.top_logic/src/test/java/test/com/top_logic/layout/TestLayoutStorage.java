@@ -11,7 +11,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
-import java.util.Iterator;
 
 import javax.xml.stream.XMLStreamException;
 
@@ -27,8 +26,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.FileSystemCache;
-import com.top_logic.basic.io.PathUpdate;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutComponent.Config;
 import com.top_logic.mig.html.layout.LayoutConstants;
@@ -50,30 +47,33 @@ public class TestLayoutStorage extends BasicTestCase {
 	private static final String LAYOUT_FILENAME = "newLayout.layout.xml";
 
 	/**
+	 * Maximum time in milliseconds to wait for {@link LayoutStorage} to reflect a change in the
+	 * file system.
+	 */
+	private static final long UPDATE_TIMEOUT_MS = 10000;
+
+	/**
+	 * Time in milliseconds between two queries of {@link LayoutStorage} while waiting for a change.
+	 */
+	private static final long POLL_INTERVAL_MS = 20;
+
+	/**
 	 * Tests if the storage updates incremental on filesystem events.
 	 */
 	public void testIncrementalUpdates() throws IOException, InterruptedException, ConfigurationException {
 		File newFile = null;
 
 		try {
-			assertMissingLayout(LAYOUT_FILENAME);
-
-			Iterator<PathUpdate> updates = FileSystemCache.getCache().getUpdates();
+			assertNull(LayoutStorage.getInstance().getLayout(LAYOUT_FILENAME));
 
 			newFile = writeLayoutIntoFilesystem(LAYOUT_FILENAME, TEST_CONTENT);
-			waitForUpdate(updates);
-
-			assertHasLayout(LAYOUT_FILENAME, TEST_CONTENT);
+			waitForLayout(LAYOUT_FILENAME, TEST_CONTENT);
 
 			writeLayoutIntoFilesystem(LAYOUT_FILENAME, TEST_CHANGED_CONTENT);
-			waitForUpdate(updates);
-
-			assertHasLayout(LAYOUT_FILENAME, TEST_CHANGED_CONTENT);
+			waitForLayout(LAYOUT_FILENAME, TEST_CHANGED_CONTENT);
 
 			assertTrue(newFile.delete());
-			waitForUpdate(updates);
-
-			assertMissingLayout(LAYOUT_FILENAME);
+			waitForLayout(LAYOUT_FILENAME, null);
 		} finally {
 			if (newFile != null && newFile.exists()) {
 				newFile.delete();
@@ -81,31 +81,49 @@ public class TestLayoutStorage extends BasicTestCase {
 		}
 	}
 
-	private void waitForUpdate(Iterator<PathUpdate> updates) throws InterruptedException {
-		Thread.sleep(10);
-
-		int sleepCnt = 0;
-		while (!updates.hasNext()) {
-			Thread.sleep(10);
-			sleepCnt++;
-			if (sleepCnt > 100) {
-				// No update found, will fail later on.
+	/**
+	 * Queries {@link LayoutStorage} until the layout with the given key has the expected content.
+	 * 
+	 * <p>
+	 * The file system watcher reports changes asynchronously. Each access to
+	 * {@link LayoutStorage#getLayout(String)} applies the changes reported so far.
+	 * </p>
+	 *
+	 * @param expectedContent
+	 *        The expected content of the layout, or {@code null} if the layout is expected to be
+	 *        missing.
+	 */
+	private void waitForLayout(String layoutKey, String expectedContent)
+			throws InterruptedException, ConfigurationException {
+		long deadline = System.currentTimeMillis() + UPDATE_TIMEOUT_MS;
+		while (true) {
+			String content = layoutContent(layoutKey);
+			if (StringServices.equals(expectedContent, content)) {
 				return;
 			}
+			if (System.currentTimeMillis() >= deadline) {
+				fail("Layout '" + layoutKey + "' not updated within " + UPDATE_TIMEOUT_MS + "ms: expected "
+					+ describe(expectedContent) + " but was " + describe(content) + ".");
+			}
+			Thread.sleep(POLL_INTERVAL_MS);
 		}
-		updates.next();
 	}
 
-	private void assertHasLayout(String layoutKey, String content) throws InterruptedException, ConfigurationException {
+	private static String describe(String content) {
+		return content == null ? "missing layout" : "content '" + content + "'";
+	}
+
+	/**
+	 * The content of the layout with the given key, or {@code null} if there is no such layout.
+	 */
+	private String layoutContent(String layoutKey) throws ConfigurationException {
 		TLLayout layout = LayoutStorage.getInstance().getLayout(layoutKey);
-		assertNotNull(layout);
+		if (layout == null) {
+			return null;
+		}
 		Config config = layout.get();
 		assertInstanceof(config, SimpleComponent.Config.class);
-		assertEquals(content, ((SimpleComponent.Config) config).getContent());
-	}
-
-	private void assertMissingLayout(String layoutKey) {
-		assertNull(LayoutStorage.getInstance().getLayout(layoutKey));
+		return ((SimpleComponent.Config) config).getContent();
 	}
 
 	private File writeLayoutIntoFilesystem(String layoutKey, String content) throws IOException, FileNotFoundException {

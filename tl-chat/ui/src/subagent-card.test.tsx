@@ -593,7 +593,7 @@ describe('many cards on one turn', () => {
       onCancel: async () => undefined, onStopAll: async () => undefined, onLoadTranscript: async () => [],
     })))
     commit(() => (container.querySelector('.working-chip') as HTMLButtonElement).click())
-    const rows = Array.from(container.querySelectorAll('.activity-item strong')).map((el) => el.textContent)
+    const rows = Array.from(document.querySelectorAll('#subagent-activity-panel .activity-item strong')).map((el) => el.textContent)
     expect(rows).toEqual(['four', 'three', 'two', 'one'])
   })
 })
@@ -629,7 +629,7 @@ describe('what the subagents spent', () => {
         onCancel: async () => undefined, onStopAll: async () => undefined, onLoadTranscript: async () => [],
       })))
       commit(() => (container.querySelector('.working-chip') as HTMLButtonElement).click())
-      const row = container.querySelector('.activity-item strong')
+      const row = document.querySelector('#subagent-activity-panel .activity-item strong')
       expect(row?.textContent).toBe('Evidenz - listInstances')
     } finally {
       root.unmount()

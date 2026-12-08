@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-rail>, <chat-dock>), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and the routes /html/{id}, /screenshot/{id} and /archived-page/{handle}.
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and the routes /html/{id}, /screenshot/{id} and /archived-page/{handle}.
 order: 67
 ---
 
@@ -32,6 +32,7 @@ A page can let its agent run some of its commands - open the form in which the u
 - **Two tools** in the group `interaction`, registered by `tl-chat` as the factory `page-commands` and given to `TL_SingleAgent`: `pageCommands` lists the names and descriptions and, for a command with [parameters](doc:ai/chat-ui#parameters-of-a-command), the JSON schema of its arguments; `runPageCommand(command, arguments)` runs one (`ChatCommandTool`). An agent of the application names `page-commands.pageCommands` and `page-commands.runPageCommand` in its `<tools>`.
 - **The run's window.** `ChatConversationControl` builds each command in its view context (`ViewCommandModel.forCommand`) and offers it on the `ChatViewBinding` while it is displayed (`PageCommand`); the tool looks the name up across the bindings of the run's window and account, like a `present` channel, and runs it within the window's interaction through `ChatWindowService.inWindow`. The rules decide over the inputs as they are then and over the arguments the agent passed (`ViewCommandModel.execute(input, parameterValues)`), so a command they reject is refused with their reason and its chain does not run.
 - **Refused with a reason**: a name the page does not list (the answer names the ones it does), arguments that do not fit the command's parameters, a command not executable now or not for these arguments, a page holding unsaved changes the command's `check-dirty` asks about, and a run without a window. A run whose window displays no such element is not offered the tools (`Tool.unavailableReason`). Refusals of the tool itself - the name, the arguments, the page - are English sentences. A refusal of the command's rules is answered as the structured `ApplicationRefusal` (`ApplicationRefusals`, see [text for the model](doc:ai/development#text-for-the-model-and-text-for-people)): `{"refused": true, "command": …, "reasons": [{"text": …}]}`. The reasons of a rule are the application's text in the user's language and are not mixed into an English sentence.
+- **A window of its own.** A command's chain may open a view in a browser window of its own with the action `<open-window>` (see [opening a window of a view](doc:view-layer/commands#opening-a-window-of-a-view-open-window)); the window is opened from the run's window. A browser opens a window only shortly after a click of the user, and the agent's run is no click: the browser may block the window. The block is not reported back to the agent.
 - **No approval.** Both tools are `READ`: the page decided which of its commands an agent may trigger, and the approval card would sit in the page the command acts on. List commands whose effect the user completes in the page - a dialog the user fills in and saves, a view the user looks at - not a chain that changes data by itself.
 
 #### Parameters of a command
@@ -113,26 +114,80 @@ A command that needs a value the agent cannot pass - a selection the user makes,
 
 ### A conversation answered from outside
 
-A conversation can be answered by a process outside of the agent loop - a coding agent in a container, a remote agent - while the chat keeps everything around the run: send lock and busy refusal, the user's message persisted first, the delivery to every window showing the conversation, stop, history and cost. Such a process is a `ConversationBackend` (package `com.top_logic.ai.chat.backend` in `tl-chat`); which conversations it answers is decided by the `ConversationBackendResolver`s of the `ConversationBackendService`, asked in their configured order before every run, the first that names a backend winning. `tl-chat` configures none; an application adds its own:
+A conversation can be answered by a process outside of the agent loop - a coding agent in a container, a remote agent - while the chat keeps everything around the run: send lock and busy refusal, the user's message persisted first, the delivery to every window showing the conversation, stop, history and cost. Such a process is a `ConversationBackend` (package `com.top_logic.ai.chat.backend` in `tl-chat`); which conversations it answers is decided by the `ConversationBackendResolver`s of the `ConversationBackendService`, asked in their configured order, the first that answers winning. `tl-chat` configures none; an application adds its own:
 
 ```xml
 <config service-class="com.top_logic.ai.chat.backend.ConversationBackendService">
     <instance>
         <resolvers>
-            <resolver class="my.app.WorkspaceBackendResolver"/>
+            <resolver class="my.app.TaskBackendResolver"/>
         </resolvers>
     </instance>
 </config>
 ```
 
-A resolver decides from what the conversation is - typically `AgentSession#subject` - and never from the session's `metadata`, which the chat rewrites from its own state.
+What a conversation can do depends on its kind, not on the single object it is about: all conversations about objects of one type that the same resolver answers offer the same. A resolver therefore answers two questions:
 
-The subject is there before the first run asks: `<chat-conversation subject="…">` offers its channel to its chat while it is displayed, and the first `send` of a conversation, which creates its session before the message goes, creates it with what stands there. A conversation can also be started on the server, from a command - `chatStart(chatId, subject, text)` (`ChatStart`) creates the session about `subject` and sends `text` through the chat `chatId` of the window, as if typed there; written to that chat's `input` channel, the session shows the run while it is written.
+- `backendFor(TLObject subject)` - which backend answers a conversation about this subject (`AgentSession#subject`), `null` when the resolver does not answer it. Asked before every run and whenever the chat wants to know what an existing conversation supports - loading it, sending into it, regenerating or editing a message -, so the answer is cheap and the same for the same subject. A conversation without a subject is answered by the framework's own agent without asking a resolver. A resolver never decides from the session's `metadata`, which the chat rewrites from its own state.
+- `featuresFor(TLStructuredType subjectType)` - what a conversation about an object of this type offers (the backend's `features()`, see below), `null` for a type the resolver does not answer. Asked for a chat that shows no conversation yet, so it is known before the first message - and before the subject exists. It must match the `features()` of the backends `backendFor` names for subjects of that type.
+
+`ConversationBackendService.backendFor(subject)` and `ConversationBackendService.featuresFor(subjectType)` ask the configured resolvers; without a subject, or without a resolver that answers, the framework's own agent is meant (`null` resp. `ConversationBackendService.internalFeatures()`: `BackendFeatures.INTERNAL` with the configured `internal-attachments`).
+
+```java
+public class TaskBackendResolver implements ConversationBackendResolver {
+
+    /** What every conversation about a task offers: plain messages with files. */
+    private static final BackendFeatures TASK_FEATURES =
+        new BackendFeatures(false, false, false, false, false, false, true, false);
+
+    public TaskBackendResolver(InstantiationContext context, PolymorphicConfiguration<?> config) {
+        // Nothing configured.
+    }
+
+    @Override
+    public ConversationBackend backendFor(TLObject subject) {
+        // The application's own ConversationBackend, whose features() are the given ones.
+        return isTask(subject.tType()) ? new TaskBackend(subject, TASK_FEATURES) : null;
+    }
+
+    @Override
+    public BackendFeatures featuresFor(TLStructuredType subjectType) {
+        return isTask(subjectType) ? TASK_FEATURES : null;
+    }
+
+    private static boolean isTask(TLStructuredType type) {
+        return TLModelUtil.isGeneralization((TLStructuredType) TLModelUtil.findType("my.module:Task"), type);
+    }
+}
+```
+
+The subject stands on the session before its first run asks: `<chat-conversation subject="…">` offers its channel to its chat while it is displayed, and the first `send` of a conversation creates its session with what stands there, before the message goes. Every run of the conversation is about that object: the model reads it in the environment block of the run if the user may read it ([the subject of a run](doc:ai/environment#the-subject-of-a-run)). A conversation can also be started on the server, from a command - `chatStart(chatId, subject, text)` (`ChatStart`) creates the session about `subject` and sends `text` through the chat `chatId` of the window, as if typed there; written to that chat's `input` channel, the session shows the run while it is written.
+
+A page on which every conversation has an object of its own that comes into being with it - a task created by its first message - gives the element a factory for the subject and the type it creates:
+
+```xml
+<chat-conversation input="chatSession" subject="task"
+    subject-type="my.module:Task"
+    subject-factory="text -> attachments -> {
+        task = new(`my.module:Task`);
+        $task.set(`my.module:Task#name`, $text);
+        $task;
+    }"/>
+```
+
+`subject-factory` is a TL-Script function of the text of the first message and the list of its files (as binary data) that returns the subject, or the name of a Java class implementing `ChatConversationElement.Config.SubjectFactory`; it returns the created object as its last expression, since `set` returns nothing. `subject-type` is required with it. An empty chat offers what a conversation about an object of `subject-type` offers (`featuresFor`). The factory only works for the send that creates a conversation, and only while the `subject` channel holds no object - one standing there is the subject as without a factory. The first message then goes like this:
+
+1. **Checks without a session.** Everything decidable before anything exists: the features for `subject-type` - when a resolver answers the type, the message is checked against its `featuresFor` (e.g. files); only when none answers does the agent policy apply (`SendRefusal.forRun`), as for every conversation the framework's own agent answers - and the room for the run. A refusal creates nothing.
+2. **The factory**, in a transaction of its own, as the signed-in account: what it may create is what that account may create. A `TopLogicException` it throws refuses the message with its text (`forbidden`); a result that is `null` or no object of `subject-type` refuses it with a sentence naming the type. Either way the transaction is rolled back, nothing exists, and the text stays in the composer.
+3. **The session** is created about the new object; a bound `subject` channel shows it.
+4. **A failure afterwards** - e.g. another run took the last place meanwhile - keeps the session with its subject: no subject is left without its conversation. The answer names the session, the browser opens it, the text stays in the composer and the message's files move to that session, so sending again goes into it.
+
+A draft that is never sent creates nothing. Without `subject-factory`, a first message that is refused - by the policy, the backend's features or the room - is refused before its session is created, so it leaves nothing behind either.
 
 - `send(turn, sink, cancel)` runs on the chat's worker thread and blocks until the run has ended. The backend reports its work as `AgentEvent`s into `sink`, from `RunStarted` to `RunCompleted`, and `RunRecording` records them as the conversation's execution with its transcript, tokens and cost, recorded under `agentName()`.
 - **Events only on that thread.** The thread carries the run's frame - the user's sub-session, the bound `ConversationLogListener`, the processing state - and the recording takes its events one at a time in run order. A backend that reads its process on a thread of its own queues what it reads and drains the queue inside `send`; the sink refuses an event from another thread, one after `send` returned and every event after a refused one, and the run then ends in an error.
 - **Stop** cancels `cancel` on the thread of the stop request (`CancellationToken#onCancel`); the backend ends its work, emits `RunCompleted` with `ABORTED` and returns what it has. A backend that throws, or returns without `RunCompleted`, ends the run in an error: recorded as `ERROR` with an error part in the turn (`RunRecording#fail`; kind `APPLICATION_ERROR` unless a `ProviderException` caused it, message the failure's `I18NFailure` text in the user's language), reported to the windows as such, and the chat is free for the next message.
-- `features()` (`BackendFeatures`) states which functions beyond sending the backend supports - regenerate, editing, the agent / model / effort / MCP pickers, approvals - and which files a message may carry (`attachments`, an `AttachmentPolicy`, see [attachments](#attachments)). The browser receives them as `features` with the transcript of the conversation and with the answer to every `send` (`ConversationFeaturesDto`) and hides what is not supported (`ui/src/features.ts`: one object gates the transcript's regenerate and edit, the composer's pickers, the attachment button and the auto-approve switch; absent means everything). The server refuses an unsupported regenerate (`regenerate`), edit (`editSend`) and a message with files the policy does not allow (`send`) as `forbidden` with a sentence, like a policy refusal.
+- `features()` (`BackendFeatures`) states which functions beyond sending the backend supports - regenerate, editing, the agent / model / effort / MCP pickers, approvals - and which files a message may carry (`attachments`, an `AttachmentPolicy`, see [attachments](#attachments)). The browser receives them as `features` with the transcript of the conversation and with the answer to every `send` (`ConversationFeaturesDto`), and a `<chat-conversation subject="…">` states the features of the type of the object in its channel (`featuresFor`, state `subjectFeatures`, updated when the channel changes), which a new, empty chat offers before its first message. The browser hides what is not supported (`ui/src/features.ts`: one object gates the transcript's regenerate and edit, the composer's pickers, the attachment button and the auto-approve switch; absent means everything). The `<controls>` of a `<chat-conversation>` restrict further where a page wants less than the backend offers; they need not repeat its features. The server refuses an unsupported regenerate (`regenerate`), edit (`editSend`) and a message with files the policy does not allow (`send`) as `forbidden` with a sentence, like a policy refusal.
 - **No agent policy for such a conversation.** `send` and `regenerate` do not ask the agent security policy about the account's agents, model or MCP choice there - no agent of this application runs, and an account that may run none can still talk to the backend. Ownership, the busy refusal, the send lock and the installation's room and budget are checked as for every chat.
 - A lead turn for subagents' news is never started for such a conversation: only the framework's agent spawns subagents.
 - **Context and cost.** The context gauge of such a conversation measures against `contextWindow()` of the backend - the window its process reported, zero while unknown, and then no gauge is shown -, never the window of the framework's agent. The cost a run reports in `RunCompleted` is shown after the run's duration line, live from the `run_completed` frame and after a reload from the recorded execution (`runs` of the conversation's transcript), the same as for a run of the framework's agent. The duration line after a reload is measured from the recorded execution as well - from its start, which is the run's `RunStarted`, to its end - so the time the backend took to start its process before the run is left out, as it is live.
@@ -169,13 +224,13 @@ new BackendFeatures(false, false, false, false, false, false,
 
 A type the language model cannot read, allowed there, reaches the model as a placeholder naming the file, not as its content (`ChatProcessor.toContentPart`).
 
-The policy is the same for every view of a chat: all `<chat-conversation>` elements of one `chat-id` in a window share the files attached, so the limits are not configured on the element. `ConversationBackendService.attachmentPolicy(...)` is the one place that answers which policy applies - the backend's for a conversation a backend answers, the configured one otherwise.
+The limits are not configured on the element: they belong to whoever answers the chat. `ConversationBackendService.attachmentPolicy(...)` is the one place that answers which policy applies - the backend's for a conversation a backend answers, the configured one otherwise.
 
-**Browser and server check the same limits.** The policy reaches the browser as `attachments` of the conversation's `features` (`AttachmentPolicyDto`: the `accept` attribute of the file input, the allowed types, the three limits; `maxFiles` `0` for no files) and, for a chat not created yet, as the `attachmentPolicy` state of the chat control, which the control publishes again with its upload size limit whenever the conversation switches to another chat. The file picker offers only the allowed types; dropping, pasting or picking a file the policy does not allow refuses it before the upload with a sentence - the type is not allowed (naming the allowed types), the file is too large, one file too many, the message too large. The upload checks the file against the policy of the chat shown and answers the same sentences. When the message is sent, its files are checked again against the policy of the chat it goes to - switching to another chat can change who answers -, and a send whose files that chat does not take is refused with the sentence naming the file; the files stay attached.
+**Browser and server check the same limits.** The policy reaches the browser only as `attachments` of a chat's features (`AttachmentPolicyDto`: the `accept` attribute of the file input, the allowed types, the three limits; `maxFiles` `0` for no files): for an existing chat those of its transcript and of the answer to `send`, for the chat not created yet the `subjectFeatures` of the `<chat-conversation>` - the policy of the backend answering a conversation about its subject or the type of its `subject-factory`, else the configured one. The file picker offers only the allowed types; dropping, pasting or picking a file the policy does not allow refuses it before the upload with a sentence - the type is not allowed (naming the allowed types), the file is too large, one file too many, the message too large. The upload names the chat its files belong to (form part `sessionId`, none for the chat not created yet), and the server checks each file against the policy of that chat's answerer - for the chat not created yet the backend its first send will ask, resolved from the element's subject the same way - and answers the same sentences. The size limit the server holds an upload to before reading it (`UploadHandler.maxUploadSize()`) is the application-wide one, since it is asked before the upload names its chat; the policy's own file size is checked file by file. When the message is sent, its files are checked again against the policy of the chat it goes to - the subject of a chat not created yet may have changed in the meantime -, and a send whose files that chat does not take is refused with the sentence naming the file; the files stay attached.
 
 ### The front end
 
-One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vite), mounted into the React view layer by the view elements `<chat-conversation>`, `<chat-rail>` and `<chat-dock>`. `tl-chat/CLAUDE.md` describes its toolchain and development loop. It is shown in two kinds of page:
+One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vite), mounted into the React view layer by the view elements `<chat-conversation>`, `<chat-dock>`, `<chat-sources>` and `<presentation-pane>`; the column beside the conversation is the engine's `<side-rail>`. `<chat chat-id="…">` (`ChatScopeElement`) names the conversation of the chat elements inside it and holds exactly one element, without an element of its own on the page; the shipped chat views put the chat list, the conversation and the side panel into a `<split-panel orientation="horizontal" resizable="true">` inside it, whose widths the user drags and the split panel remembers, and in which a closed or narrow `<side-rail>` shrinks its pane to its strip. `tl-chat/CLAUDE.md` describes its toolchain and development loop. It is shown in two kinds of page:
 
 - **React pages** (`/view/`), where the view elements stand in a `.view.xml`.
 - **Classic LayoutServlet pages**, through `tl-chat-classic`: `ReactViewComponent` writes a React view into a classic tab, with the classic window as the React window. A host gets the chat tab by depending on `tl-chat-classic` and chooses the view it shows. The bridge works around gaps of the classic layout, each marked in the code; `tl-chat-classic/CLAUDE.md` lists them.

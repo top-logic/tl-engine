@@ -9,6 +9,7 @@ import java.util.Set;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DirtyChannel;
@@ -31,6 +32,52 @@ import com.top_logic.layout.view.slot.SlotRegistry;
 public interface ViewContext extends ReactContext {
 
 	/**
+	 * Builds the control of the given element in this context.
+	 *
+	 * <p>
+	 * This is the one place where the control of an element is built: a container builds the
+	 * controls of its children through it, never by calling {@link UIElement#createControl(ViewContext)}
+	 * directly. An element with an {@link UIElement.Config#getId() id} is recorded with its control
+	 * in the {@link FocusTargets} of its view, so that a command can move the focus to it.
+	 * </p>
+	 *
+	 * @param element
+	 *        The element to build.
+	 * @return The control of the element.
+	 *
+	 * @see #createControl(UIElement, String)
+	 */
+	default IReactControl createControl(UIElement element) {
+		return createControl(element, null);
+	}
+
+	/**
+	 * Builds the control of the given element, the content of a part of a container that has an id
+	 * of its own (a tab, a pane, a case of a {@code <switch>}, an item of a sidebar).
+	 *
+	 * <p>
+	 * Like {@link #createControl(UIElement)}; the control is recorded in the {@link FocusTargets}
+	 * of the view under the id of the part as well, so that a command can move the focus into the
+	 * part by its id.
+	 * </p>
+	 *
+	 * @param element
+	 *        The element to build.
+	 * @param partId
+	 *        The id of the part of the container the element is the content of, {@code null} for
+	 *        none.
+	 * @return The control of the element.
+	 */
+	default IReactControl createControl(UIElement element, String partId) {
+		IReactControl control = element.createControl(this);
+		FocusTargets targets = getScope(FocusTargets.class);
+		if (targets != null) {
+			targets.built(element, partId, control);
+		}
+		return control;
+	}
+
+	/**
 	 * Creates a child context with an appended path segment.
 	 *
 	 * <p>
@@ -47,8 +94,11 @@ public interface ViewContext extends ReactContext {
 	 * The personalization key for the current position in the view tree.
 	 *
 	 * <p>
-	 * Auto-derived from the tree path (e.g. "view.sidebar", "view.split-panel"). UIElements may
-	 * override this with an explicit personalization key from configuration.
+	 * Auto-derived from the tree path: a container extends it via {@link #childContext(String)} by
+	 * one segment per child - the id of the child, or its index for an anonymous one - so that
+	 * stateful elements in different children have keys of their own (e.g.
+	 * "view.sidebar-item.events.split-panel"). UIElements may override this with an explicit
+	 * personalization key from configuration.
 	 * </p>
 	 */
 	String getPersonalizationKey();

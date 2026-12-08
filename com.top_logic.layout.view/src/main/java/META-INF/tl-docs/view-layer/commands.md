@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -7,7 +7,7 @@ order: 50
 
 ## A command is a chain of actions over named arguments
 
-`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<write-channel>`, `<download>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
+`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
 
 **The arguments of a chain are named values** (`ActionArguments`), and **they flow unchanged through the chain**: every action of the chain sees the same arguments, whatever the actions before it produced. Which names exist is decided by what triggered the chain:
 
@@ -26,7 +26,7 @@ order: 50
 
 - **A command with neither inputs nor a trigger value** has the single argument `input`, whose value is `null` (`CommandArguments.DEFAULT_ARGUMENT`).
 
-An action that has to wait — `<confirm>`, which opens a dialog — suspends the chain and resumes it from the dialog's answer, or aborts it on cancel. Its affirmative answer is drawn as destructive when what follows it in the chain is destructive — a `<delete-object/>`, also nested in a `<with-transaction>` or a branch — or when the command is in the clique `delete`: a command deleting by `<execute-script>` says so with `clique="delete"`. The dialog shows the message of a `<confirm>` with its line breaks, so a message is structured into lines with `\n` — the escape of a TL-Script string literal (`#('Delete milestone {0}?\nDue: {1}'@en)`), and equally a line break in a `ResKey` from Java; `<verify-identity>` (`VerifyIdentityAction`) is the same shape with the answer being the proof that the person at the keyboard still is the holder of the session's own account, given the way the session was established: a session established at an external identity provider re-authenticates there in a second browser window — the provider's answer returns to the authentication servlet, which completes the pending `IdentityVerifications` entry and resumes the chain in the window that asked (a failure of the resumed chain is shown in that window like any other command failure, through `CommandErrors`, and leaves the confirmed identity itself standing) — while every other session is asked for its password, which the account's `AuthenticationDevice` checks. `<identify-externally handler="..."/>` (`IdentifyExternallyAction`) waits the same way for a sign-in at the login method its input names (a `LoginMethod` ID whose method `canIdentify()`), whichever method established the session. It hands the identity the provider confirms to the configured `IdentityVerificationHandler` with the session's account, resumes the chain when the handler accepts it, and shows the handler's reason and aborts when it refuses or fails. Both actions answer in the window that ran the command, never in the window of the provider's sign-in: a sign-in as another account (`<verify-identity>`) or one that comes back after the token has expired (`IdentityVerificationHandler#expired`) also shows its reason there and aborts (`ChainAwaitingIdentity`). A result that reached that window is `VerificationResult#delivered()`, and the sign-in window closes itself. It fails closed: a cancelled prompt, an account that neither a provider nor a device can confirm, or a context without a dialog all abort; an abort skips the remaining actions and runs the compensations the executed actions registered, newest first, as does a failure.
+An action that has to wait — `<confirm>`, which opens a dialog — suspends the chain and resumes it from the dialog's answer, or aborts it on cancel. Its affirmative answer is drawn in the tone of the command (see [the tone of a command](#the-tone-of-a-command)): destructive when what follows it in the chain is destructive — a `<delete-object/>`, also nested in a `<with-transaction>` or a branch — or when the command is destructive by its configuration: a command deleting by `<execute-script>` says so with `tone="danger"`. The dialog shows the message of a `<confirm>` with its line breaks, so a message is structured into lines with `\n` — the escape of a TL-Script string literal (`#('Delete milestone {0}?\nDue: {1}'@en)`), and equally a line break in a `ResKey` from Java; `<verify-identity>` (`VerifyIdentityAction`) is the same shape with the answer being the proof that the person at the keyboard still is the holder of the session's own account, given with any factor the account has; the user chooses among them in one dialog. The password is offered only to an account that has one (`AuthenticationDevice#hasPasswordLogin`), and the account's `AuthenticationDevice` checks it. A sign-in at an external identity provider is offered for the login method that established the session and for every method the account has a connected identity at (`LoginMethod#isLinked`, with `canIdentify()`). It re-authenticates in a second browser window — the provider's answer returns to the authentication servlet, which completes the pending `IdentityVerifications` entry and resumes the chain in the window that asked (a failure of the resumed chain is shown in that window like any other command failure, through `CommandErrors`, and leaves the confirmed identity itself standing). Further factors are `IdentityFactor`s that modules list in the `IdentityFactorsConfig` of their configuration fragment (e.g. the passkeys of `tl-security-passkey`), each offered as a button when `isOffered` answers for the account. An account whose only factor is one sign-in is sent to a dialog waiting for that sign-in directly. Whichever factor answers first settles the chain; the others are withdrawn, so a sign-in arriving later continues nothing. `<identify-externally handler="..."/>` (`IdentifyExternallyAction`) waits the same way for a sign-in at the login method its input names (a `LoginMethod` ID whose method `canIdentify()`), whichever method established the session. It hands the identity the provider confirms to the configured `IdentityVerificationHandler` with the session's account, resumes the chain when the handler accepts it, and shows the handler's reason and aborts when it refuses or fails. Both actions answer in the window that ran the command, never in the window of the provider's sign-in: a sign-in as another account (`<verify-identity>`) or one that comes back after the token has expired (`IdentityVerificationHandler#expired`) also shows its reason there and aborts (`ChainAwaitingIdentity`). A result that reached that window is `VerificationResult#delivered()`, and the sign-in window closes itself. It fails closed: a cancelled prompt, an account without any factor, or a context without a dialog all abort; an abort skips the remaining actions and runs the compensations the executed actions registered, newest first, as does a failure.
 
 ## Actions with a result: `<with-result>`
 
@@ -46,13 +46,13 @@ The result of an action does not reach the actions *following* it. An action wit
 
 - **Actions with a result**: `<execute-script>` and `<evaluate-script>` (the value of the script), `<create-transient>`, `<persist-transient>`, `<read-form-object>`, `<store-form-state>`, `<link-element>`, `<remove-element>`, `<start-job>`, `<create-account>`, `<set-password>`, `<with-transaction>` (the result of its last inner action, see [transactions](#transactions-with-transaction)) and the load actions of the administration views. Chains of producers nest: `<store-form-state><with-result><persist-transient><with-result><write-channel name="selection"/></with-result></persist-transient></with-result></store-form-state>`.
 - An action with a result accepts follow-up actions only inside its `<with-result>`; an action written directly into it is a configuration error.
-- **Actions without a result**: `<open-dialog>` (the chain goes on once the dialog is open), `<write-channel>`, `<close-dialog>`, `<close-popover>`, `<delete-object>`, and the containers `<if>` and `<switch>`. The actions inside a container run with the arguments the container sees; a sibling following the container does not see what happened inside, so an action working with a result produced inside a branch is nested there too.
+- **Actions without a result**: `<open-dialog>` (the chain goes on once the dialog is open), `<open-window>`, `<write-channel>`, `<close-dialog>`, `<close-popover>`, `<delete-object>`, and the containers `<if>` and `<switch>`. The actions inside a container run with the arguments the container sees; a sibling following the container does not see what happened inside, so an action working with a result produced inside a branch is nested there too.
 
 ## Transactions: `<with-transaction>`
 
 `<with-transaction>` (`WithTransactionAction`) runs the actions written inside it in one transaction with the arguments of the chain, commits it with its `<commitMessage>` (filled with the label of the default argument) and results in the result of its last inner action. When an inner action throws, the transaction is rolled back and the command fails.
 
-The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
+The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
 
 ```xml
 <generic-command inputs="model" placement="BUTTON_BAR">
@@ -120,7 +120,7 @@ The declarative way to react on changes within the commit, without writing a `Mo
 
 ## Scripts use the arguments as variables
 
-Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>` and `<notify>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionScript`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
+Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>` and `<notify>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `<channel-values>` of `<open-window>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionScript`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
 
 - The names are known when the view is loaded: every trigger and every action with a result declares the names it defines, and the actions are compiled against the names of their position (`ActionScope`). A script using a name that is not defined there is a **configuration error** reported at load time; the script editor offers exactly the defined names for completion.
 - **An action's own `inputs`** (`<execute-script>`, `<if>`, `<confirm>`, `<notify>`, `<download>`, `<open-url>`, `<start-job>`) add one variable per channel, named after the channel or its `as`, behind the arguments of the chain: ``<execute-script function="$context.add(`m:Container#items`, $ticket)" inputs="context"/>``.
@@ -181,7 +181,7 @@ Two actions branch the chain by a script over its arguments. `<if>` decides betw
 
 ## Toolbar groups: command cliques
 
-A command names its clique (`clique="…"` on any view command, default `create`); the commands of one clique form one group of the toolbar (`ToolbarBuilder`). Which cliques exist, in which order their groups are displayed, and whether a group is shown inline or folded into a menu is application configuration of the `CommandCliqueService` — the standard cliques are configured in `tl-layout-view.conf.config.xml`: `create`, `edit`, `delete`, `commit`, `navigate` inline, then `view`, `export` and `more` as menus. A menu clique carries a `label` (a `ResKey`, resolved in the user's language when the toolbar is built) and optionally an `icon` (a `ThemeImage`); a menu with an icon shows the label as the trigger's accessible name, one without shows it as the trigger's text. A command in the clique `delete` is destructive whatever its actions are: its button and the affirmative answer of every `<confirm>` in its chain are drawn as destructive (`CommandCliques#tone`).
+A command names its clique (`clique="…"` on any view command, default `create`); the commands of one clique form one group of the toolbar (`ToolbarBuilder`). Which cliques exist, in which order their groups are displayed, and whether a group is shown inline or folded into a menu is application configuration of the `CommandCliqueService` — the standard cliques are configured in `tl-layout-view.conf.config.xml`: `create`, `edit`, `delete`, `commit`, `navigate` inline, then `view`, `export` and `more` as menus. A menu clique carries a `label` (a `ResKey`, resolved in the user's language when the toolbar is built) and optionally an `icon` (a `ThemeImage`); a menu with an icon shows the label as the trigger's accessible name, one without shows it as the trigger's text. The clique decides where a command is placed, not whether it is destructive. Its tone is a property of its own, see [the tone of a command](#the-tone-of-a-command).
 
 An application adds or relabels a clique in its own configuration; entries are keyed by `name`, so an entry with an existing name overrides that clique, and a new name is appended (or placed with `config:position`/`config:reference`):
 
@@ -204,6 +204,22 @@ An application adds or relabels a clique in its own configuration; entries are k
 
 A clique that is not configured is not an error: its commands form an inline group without label after the groups of all configured cliques.
 
+### The tone of a command
+
+Whether a command is destructive is its *tone* (`tone="…"` on any view command, `default` or `danger`, `ButtonTone`). The tone colours the command's button or menu entry and the affirmative answer of every `<confirm>` in its chain, so a command in the overflow menu can be destructive as well:
+
+```xml
+<generic-command name="closeWorkspace" clique="more" tone="danger">
+  <confirm expr="..."/>
+  <execute-script function="..."/>
+</generic-command>
+```
+
+- **A set `tone` always wins** — over the clique and over the actions: `tone="default"` draws also a command in the clique `delete`, or one with a `<delete-object>` in its chain, and its confirmations as ordinary.
+- **Without `tone`**, the tone follows what the command does: a command with a destructive action (`<delete-object>`, also nested) is destructive, and so is a command in the clique `delete` whatever its actions are.
+
+The tone a command takes from its configuration is resolved in one place, `CommandCliques#tone(ViewCommand.Config)`; without one, the tone of its actions applies (`ViewCommand#getTone()`).
+
 ## Icon, label or both: the display mode
 
 Whether a button shows the command's icon, its label or both is the command's `display="icon-only|icon-label|label-only"` (on any view command, `ViewCommand.Config#getDisplay`). An icon-only button shows its label as tooltip. `icon-only` on a command without an `image` is refused with a warning, and the button shows its label; a command with an image that requests nothing shows icon and label. A command scope sets the default for every button it renders whose command requests no mode: `command-display` on `<panel>`, `<window>` and `<full-page>` (`CommandScopeElement`) applies to the configured commands and to those contributed by child elements (e.g. a form's edit and save buttons), and `command-display` on `<accordion>` (default `icon-only`) to the buttons of its section headers; the command's own `display` always wins.
@@ -224,6 +240,21 @@ A `<button>` (`ButtonElement`) shows its one command the same way, so its mode i
 ## A badge at the button
 
 A command carries a badge - a count or a dot at its button, its menu entry and its `<command-item>` in the sidebar - through `badge`, `badge-role` and `badge-label` on its configuration (`ViewCommand.Config` mixes in `WithBadge`). The badge stands after the label, over the corner of the icon of an icon-only button, and is part of the button's accessible name. The value rules and how the badge follows the model are described in [Badges](doc:view-layer/badges).
+
+## A toggle: `active-expr`
+
+A command whose effect can be in force - a button that opens and closes a panel, a filter that is on or off - is a toggle: its `active-expr` is an expression over the command's arguments like `label-expr`, `image-expr` and `tooltip-expr`, evaluated whenever those are. While it yields a value TL-Script takes as true, the button is shown pressed; assistive technology reads the button of a toggle as pressed or not pressed (`aria-pressed`). A command without `active-expr` is no toggle.
+
+```xml
+<generic-command image="css:bi bi-layout-sidebar-reverse" inputs="railOpen" active-expr="$railOpen">
+	<label><en>Side rail</en></label>
+	<execute-script function="!$railOpen">
+		<with-result>
+			<write-channel name="railOpen"/>
+		</with-result>
+	</execute-script>
+</generic-command>
+```
 
 ## Floating actions: `<floating-action>`
 
@@ -303,6 +334,42 @@ While `selectedScope` is empty, the opener is visible but disabled: with `refere
 </generic-command>
 ```
 
+## Moving the keyboard focus: `<focus>`
+
+`<focus element="…"/>` (`FocusAction`) moves the keyboard focus to the element of the view whose `id` it names, so that the user can type right away - into the name field of an object a command has just created, say. Every run of the action moves the focus, also when the element had it before.
+
+- **The target** is the first input field of the element: its first enabled form field, or, without one, its first focusable control. A text field gets the caret at the end of its text. A control can name another target by marking it (`focusTargetProps` of `tl-react-bridge`, the attribute `data-tl-focus-target`): the chat names its input field, so a focused chat keeps its draft and the user writes on. A control whose first field is not where the user continues names the field a focus entering it goes to (`useFocusEntry` of `tl-react-bridge`): a table editing its rows names the first editor of its selected row, which takes the focus when the first input field of the focused element lies in the table; fields in front of the table keep it. The id of a part with content of its own - a `<tab>`, an accordion section, a `<pane>`, a `<case>` of a `<switch>`, a `<nav-item>` - names that content.
+- **The scope** is the view file of the command and the overlays of that file. An element of a view embedded with `<view-ref>`, of a dialog or of another window is out of reach; each view file has its own ids.
+- **An element that is not built yet** gets the focus as soon as it appears: a request for the content of a tab the same command reveals, or for a form a `<write-channel>` before it shows, waits until the element is built in that interaction. An element that does not appear in it, because its tab stays hidden or its case is not chosen, is not focused, and the request is dropped (`FocusTargets`).
+- **The load check**: an id that names no element of the view, or a part without content of its own (a menu group, an entry of the bottom bar, a group, section or command of the sidebar), is an error of the view when it is loaded.
+
+The Edit button of a `<form>` puts the cursor into the first input field of the form without a `<focus>`; an `<edit-action>` of the form with a `<focus>` names another element (see [forms](doc:view-layer/forms#saving-with-an-action-chain)).
+
+A command creating a keyword, showing it in the form beside the list and putting the caret into its name field (`keywords.view.xml` of the React demo). The command belongs to the form's `<commands>`, so `<enter-edit-mode>` switches that form:
+
+```xml
+<form id="keywordForm" input="keyword">
+  <field attribute="name"/>
+  <field attribute="catalog"/>
+  <commands>
+    <generic-command image="css:bi bi-plus-circle" placement="TOOLBAR">
+      <label><en>Create</en><de>Anlegen</de></label>
+      <access>
+        <create type="demo.tickets:Keyword"/>
+      </access>
+      <with-transaction>
+        <execute-script function="new(`demo.tickets:Keyword`)..set(`demo.tickets:Keyword#name`, 'Keyword')"/>
+        <with-result>
+          <write-channel name="keyword"/>
+          <enter-edit-mode/>
+          <focus element="keywordForm"/>
+        </with-result>
+      </with-transaction>
+    </generic-command>
+  </commands>
+</form>
+```
+
 ## Opening a web address: `<open-url>`
 
 `<open-url>` (`OpenUrlAction`) opens an address in the browser — the homepage of the selected company, a document in another system. Its `url` is a script over the arguments of the chain and the action's `inputs` computing the address, absolute or relative to the address of the application's page; without `url`, the value the action processes (see [`value`](#actions-processing-one-value-value)) is the address. A chain that computes no address — `null` or an empty text — opens nothing and goes on. The action passes its value on unchanged.
@@ -334,6 +401,26 @@ A toolbar command opening the address of the selected row, and the same as the a
 - An address another application opens — `mailto:`, `tel:` — is handed to the browser like a clicked link, whatever `new-window` says: no empty window opens, and the page of the application stays.
 - An address of a scheme that runs script (`javascript:`, `vbscript:`, `data:`) is never opened, and the `LinkDisplay` of a column shows it without a link (`bridge/address.ts`).
 - A cell that shows the address itself as a link the user clicks is a column `display` (`LinkDisplay`), see [displaying a cell](doc:view-layer/tables#displaying-a-cell-or-a-node-display-and-nodecontent); row activation is described in [tables](doc:view-layer/tables#row-activation).
+
+## Opening a window of a view: `<open-window>`
+
+`<open-window view="…">` (`OpenViewWindowAction`) opens a browser window of its own showing a `.view.xml` - a side window such as the help of the application, the script recorder or a detail pop-out. `view` names the view relative to `/WEB-INF/views/`, `title` the title of the window, `width` and `height` its initial size in pixels, `resizable` whether the user may resize it. With a `singleton-key`, the action brings an open window of the same key to the front instead of opening a second one. Its `<channel-values>` are scripts over the arguments of the chain, computed in the window executing the chain and written into channels of the window's view - also into an already open singleton window, as a navigation of it, see [the values of a window](doc:view-layer/channels). The chain goes on with its value unchanged; a chain running without a window (headless) opens nothing and goes on as well.
+
+A menu entry opening the script recorder - name, image, label and the rules of visibility belong to the command, the properties of the window to the action:
+
+```xml
+<generic-command name="record" image="css:bi bi-record-circle">
+  <label><en>Record</en><de>Aufzeichnen</de></label>
+  <executability>
+    <authenticated-only/>
+  </executability>
+  <open-window view="script-recorder.view.xml" singleton-key="script-recorder" width="420" height="320">
+    <title><en>Script Recorder</en><de>Skript-Rekorder</de></title>
+  </open-window>
+</generic-command>
+```
+
+- **A browser opens a window only shortly after a click of the user**, like for [`<open-url>`](#opening-a-web-address-open-url). Place `<open-window>` in a chain the user triggers, before anything that takes long. A chain run without a click of the user - e.g. a page command an AI agent runs (`<agent-command>`) - may find its window blocked by the browser; the blocked window is not reported back to the chain.
 
 ## Reverting a commit: `<revert-change-set>`
 

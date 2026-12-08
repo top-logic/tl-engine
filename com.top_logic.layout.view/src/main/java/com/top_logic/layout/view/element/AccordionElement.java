@@ -39,6 +39,7 @@ import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ToolbarBuilder;
@@ -259,10 +260,6 @@ public class AccordionElement implements UIElement {
 		List<ViewCommandModel> commandModels = new ArrayList<>();
 		for (SectionEntry entry : _sections) {
 			ContentSection section = entry._section();
-			if (!section.isAccessible()) {
-				// Access denied for the current user: omit the section entirely.
-				continue;
-			}
 			String id = section.getId();
 
 			// The content of a section is created only when the section is first expanded, so the
@@ -286,7 +283,8 @@ public class AccordionElement implements UIElement {
 
 			Boolean storedExpansion = stored.get(id);
 			AccordionSection accordionSection =
-				new AccordionSection(id, section.label(), () -> section.createContent(contentContext))
+				new AccordionSection(id, section.label(),
+					() -> ViewUnitControl.create(contentContext, section::createContent))
 					.withExpanded(storedExpansion != null ? storedExpansion.booleanValue() : entry._expanded())
 					.withIcon(section.getIcon())
 					.withActions(actions);

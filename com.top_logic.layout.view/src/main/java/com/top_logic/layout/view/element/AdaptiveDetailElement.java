@@ -28,6 +28,7 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayUnit;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.structure.Scrolling;
@@ -37,7 +38,15 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
+import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputsOf;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.ReactAdaptiveDetailControl.Level;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -99,6 +108,12 @@ public class AdaptiveDetailElement implements UIElement {
 		/** Configuration name for {@link #getDrawerSize()}. */
 		String DRAWER_SIZE = "drawer-size";
 
+		/** Configuration name for {@link #getLabel()}. */
+		String LABEL = "label";
+
+		/** Name of the variable the {@link #getLabel() label} sees the selected object as. */
+		String ENTRY = "entry";
+
 		/** Default value of {@link #getDrawerSize()}. */
 		int DEFAULT_DRAWER_SIZE = 420;
 
@@ -153,14 +168,13 @@ public class AdaptiveDetailElement implements UIElement {
 		List<ChannelRef> getResetOn();
 
 		/**
-		 * Label of the breadcrumb's home crumb (the one that returns to the empty selector). Without one, the first crumb reads "Overview".
+		 * Label of the first level, the selector without a selection. Without one, the first level reads "Overview".
 		 *
 		 * <p>
-		 * Only meaningful on the outermost {@code <adaptive-detail>}: in compact mode it renders a
-		 * single breadcrumb spanning all nested levels ({@code home > selected-master >
-		 * selected-detail ...}); tapping a crumb clears the selections from that level down. Nested
-		 * elements contribute their selected object's label and do not render a breadcrumb of their
-		 * own.
+		 * Only meaningful on the outermost {@code <adaptive-detail>}: in compact mode it shows one bar
+		 * above the detail for all nested levels, with a link back to the previous level. On the
+		 * first detail, the link names the first level with this label. Nested elements contribute
+		 * their selected object's label as the name of their level and show no bar of their own.
 		 * </p>
 		 */
 		@Name(HOME_LABEL)
@@ -191,6 +205,27 @@ public class AdaptiveDetailElement implements UIElement {
 		@Name(DRAWER_SIZE)
 		@IntDefault(DEFAULT_DRAWER_SIZE)
 		int getDrawerSize();
+
+		/**
+		 * TL-Script expression computing the text that names the selected object: the title of the
+		 * {@link DetailDisplay#DRAWER drawer} and, on a narrow viewport, the name in the link
+		 * back to the object, shown above the detail of a nested element.
+		 *
+		 * <p>
+		 * The expression sees the selected object as the variable {@value #ENTRY}, and no channel:
+		 * the element has no inputs. Unset, or where the expression yields nothing, the object is
+		 * named by its own label - which suits a model object, but not a value such as a
+		 * dictionary, whose label lists its entries.
+		 * </p>
+		 *
+		 * @implNote {@link InputsOf} names this configuration, which has no inputs, so that the
+		 *           expression does not take up the inputs of an element containing this one.
+		 */
+		@Name(LABEL)
+		@Supplies(ENTRY)
+		@InputsOf(Config.class)
+		@ScriptContextVariables(InputScript.Variables.class)
+		Expr getLabel();
 	}
 
 	/**
@@ -304,12 +339,14 @@ public class AdaptiveDetailElement implements UIElement {
 
 	/**
 	 * Whether this element is nested inside another {@code <adaptive-detail>}'s detail. Set by the
-	 * enclosing element; a nested element suppresses its own breadcrumb (the outermost element
-	 * renders one spanning all levels).
+	 * enclosing element; a nested element shows no bar of its own (the outermost element shows one
+	 * bar for all levels, with the link back to the previous level).
 	 */
 	private boolean _nested;
 
 	private final String _cssClass;
+
+	private final QueryExecutor _label;
 
 	/**
 	 * Creates a new {@link AdaptiveDetailElement} from configuration.
@@ -333,6 +370,26 @@ public class AdaptiveDetailElement implements UIElement {
 			nested._nested = true;
 		}
 		_cssClass = config.getCssClass();
+		_label = InputScript.compile(config, Config.LABEL);
+	}
+
+	/**
+	 * The text naming the given selected object, see {@link Config#getLabel()}.
+	 *
+	 * @param selected
+	 *        The object selected at the level of this element.
+	 * @return The name in the link back to it on a narrow viewport and the title of the drawer
+	 *         showing its detail.
+	 */
+	public String label(Object selected) {
+		if (_label != null && selected != null) {
+			Object result = _label.execute(selected);
+			if (result != null) {
+				return result instanceof ResKey key ? Resources.getInstance().getString(key)
+					: SearchExpression.asString(result);
+			}
+		}
+		return MetaLabelProvider.INSTANCE.getLabel(selected);
 	}
 
 	/**
@@ -390,12 +447,12 @@ public class AdaptiveDetailElement implements UIElement {
 		List<ViewChannel> resetOn = _resetOnRefs.stream().map(context::resolveChannel).collect(Collectors.toList());
 
 		boolean coordinator = !_nested;
-		List<ViewChannel> chain;
+		List<Level> chain;
 		String homeLabel;
 		if (coordinator) {
 			chain = new ArrayList<>();
 			for (AdaptiveDetailElement level = this; level != null; level = level.firstNestedAdaptiveDetail()) {
-				chain.add(context.resolveChannel(level._selectionRef));
+				chain.add(new Level(context.resolveChannel(level._selectionRef), level::label));
 			}
 			homeLabel = _homeLabel == null ? null : Resources.getInstance().getString(_homeLabel);
 		} else {

@@ -18,7 +18,7 @@ order: 10
 | `AIScriptFunctions.aiAgentChatAsync` | the same account; the function refuses a sub-session without a `Person`, and the background run re-enters that sub-session |
 | `aiCallTool` | the calling account; the function applies the tool permission check itself, since it dispatches a tool directly and never passes the agent loop's gate |
 | Delegated child, detached subagent | the parent's principal, inherited unchanged |
-| `/mcp/*`, `/a2a/*` | the account the request's credential names. The authentication filter rejects a request it cannot attribute to one - and rejects a credential mapped to *no* account, which the engine would otherwise read as "run this in system context". The run is classified **background**, because a remote caller has nobody to answer an approval prompt ([the MCP endpoint](doc:ai/security/mcp-endpoint)) |
+| `/mcp/*`, `/a2a/*` | the account the request's credential names. The authentication filter rejects a request it cannot attribute to one - and rejects a credential mapped to *no* account, which the engine would otherwise read as "run this in system context". The run is classified **background**, because a remote caller has nobody to answer an approval prompt, and is bounded by the tool groups of the credential (`RunPrincipal.credential`, [what a client may do](doc:ai/security/mcp-endpoint#what-a-client-may-do-the-tool-groups-of-its-credential)) |
 | The scheduler task `AgentTask` | its configured `run-as` account - a real account holding real roles, administered like any other. It binds that account to its sub-session, so the run acts, and is recorded, as that account, bounded by the `<background-allowlist>` |
 
 The resolved `Person` is captured on the `SecurityContext` at construction and is **not** re-read from `TLContext` per check: a concurrent tool batch runs on worker threads that re-establish the sub-session, and a design that re-reads thread state per check is one thread-local bug away from checking the wrong user.
@@ -36,13 +36,15 @@ Genuine framework-internal bypasses - the security storage rebuild, migrations -
 
 ## Test seams
 
-Three permissive constructs exist, all of them test seams that no production path reaches:
+Three permissive constructs exist. They are test seams in the first place, and no run of an account carries one:
 
 | Construct | Why it exists |
 |---|---|
 | `SecurityContext.UNRESTRICTED` | a context with no principal, for unit tests of anything that merely needs *a* context |
 | `ToolContext.EMPTY` | the same, wrapped with `AUTO_APPROVE` and a no-op transaction scope |
 | `ModelSecurity.UNCHECKED`, `ToolAuthorization.UNCHECKED` | the engine's model rights need a booted `SecurityConfigurationService` and the tool policy a booted `AiToolAccessService`; a unit test about how a context *behaves* has neither |
+
+Outside the tests, `ModelSecurity.UNCHECKED` is the model security of the trusted internal calls that act for no account, for example a check of the configuration that looks up every agent and skill with `AgentDefinitionQuery`. Such a call passes it explicitly, so that it shows where it happens.
 
 `AiToolAccessService.authorizationFor` and `ModelAccessRightsSecurity` both throw when their service is down, rather than granting everything - both services are registered active by default, so absence is a deliberate deactivation and not a state to be permissive about.
 

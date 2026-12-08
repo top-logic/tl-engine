@@ -6,7 +6,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-ai-core</artifactId>
@@ -64,6 +64,13 @@
       <artifactId>tl-element</artifactId>
     </dependency>
 
+    <!-- ReadFilter masks the object links of a formatted text before a model reads it. Declared
+         explicitly rather than relying on the transitive path through tl-service-openapi-server. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-wysiwyg-core</artifactId>
+    </dependency>
+
     <dependency>
       <groupId>com.vladsch.flexmark</groupId>
       <artifactId>flexmark-html2md-converter</artifactId>
@@ -117,6 +124,12 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-view</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

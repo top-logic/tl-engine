@@ -12,13 +12,17 @@
 	- on the conversation "conversation": the composer's invitation, the read-only display of a chat
 	about a paid invoice, the demo's working indicator, the facts about the situation, the first questions of a new chat, the "@" mentions of events, venues
 	and invoices, and the commands "createInvoice" and "openEventTab" the agent may run;
-	- on the rail "rail": the section "events" after the shipped section "sources".
+	- on the rail "rail": the section "events" after the shipped section "sources"; like the shipped
+	sections, it gives way to what the agent presents.
+	
+	Both stand in the split panel "chatSplit" inside the shipped <chat>, which this fragment enters by
+	its id.
 -->
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<channels>
 		<channel name="invoiceEvent"/>
 	</channels>
-	<chat config:ref="albert">
+	<split-panel config:ref="chatSplit">
 		<!--
 			`working-indicator` is what stands where the answer will appear while the agent works:
 			here the demo's own example animation instead of the chat's three dots. An SVG is placed
@@ -120,8 +124,8 @@
 						<de>Welche Veranstaltungen sind fast voll?</de>
 					</label>
 					<value><![CDATA[open -> {
-						"en": "Which events have the fewest seats left, and how much has each of them earned so far?",
-						"de": "Welche Veranstaltungen haben die wenigsten freien Plätze, und was hat jede bisher eingenommen?"
+						"en": "Which events have the fewest seats left, and how many registrations does each of them have?",
+						"de": "Welche Veranstaltungen haben die wenigsten freien Plätze, und wie viele Anmeldungen hat jede?"
 					}.internationalize()]]></value>
 				</prompt>
 				<prompt icon="css:bi bi-exclamation-triangle">
@@ -133,6 +137,7 @@
 						"en": "Which incoming invoices are overdue and not paid yet? Show them to me.",
 						"de": "Welche eingehenden Rechnungen sind überfällig und noch nicht bezahlt? Zeig sie mir."
 					}.internationalize()]]></value>
+					<access-control operation="ShowInvoices"/>
 				</prompt>
 				<prompt icon="css:bi bi-question-circle">
 					<label>
@@ -141,8 +146,8 @@
 					</label>
 					<value><![CDATA[open -> ifElse(isEmpty($open),
 						{
-							"en": "Open the next upcoming event and summarise its programme and budget.",
-							"de": "Öffne die nächste anstehende Veranstaltung und fasse Programm und Budget zusammen."
+							"en": "Open the next upcoming event and summarise its programme and how many places are left.",
+							"de": "Öffne die nächste anstehende Veranstaltung und fasse ihr Programm und die freien Plätze zusammen."
 						}.internationalize(),
 						{
 							"en": "Please explain “",
@@ -175,7 +180,7 @@
 				event chosen, as "Neu" on the Rechnungen page does.
 				
 				After "Erstellen" the dialog writes the new invoice to its "selection", bound here to
-				the rail's pane, so the invoice opens beside the conversation.
+				the pane in the rail, so the invoice opens beside the conversation.
 				
 				"Zeig mir das Programm von KI im Mittelstand" opens the page Veranstaltungen with that
 				event selected and its tab "Programm" open. The parameter "tab" takes one of the tab ids
@@ -214,7 +219,7 @@
 							<write-channel name="invoiceEvent"/>
 						</with-result>
 					</execute-script>
-					<execute-script function="new(`demo.events:Invoice`, transient: true)">
+					<create-transient type="demo.events:Invoice">
 						<with-result>
 							<open-dialog
 								bind-input-to="model"
@@ -231,7 +236,7 @@
 								/>
 							</open-dialog>
 						</with-result>
-					</execute-script>
+					</create-transient>
 				</agent-command>
 				<agent-command name="openEventTab"
 					description="Opens the page Veranstaltungen at one part of an event - its overview (figures and master data), programme (sessions), registrations, sponsors or invoices - where the user sees and edits it. Use it, rather than showing the data in the chat, whenever the user asks to see, open or show one of these parts of an event."
@@ -296,20 +301,24 @@
 		</chat-conversation>
 		<!--
 			Nothing chat-specific: an ordinary <data-list> of this application's own objects, in a rail
-			section. Picking one writes it to "paneObject", which is what opens the pane.
+			section. Picking one writes it to "paneObject", which shows it in the section "presented".
 		-->
-		<chat-rail config:ref="rail">
+		<side-rail config:ref="rail">
 			<section name="events"
 				config:position="after"
 				config:reference="sources"
 				icon="css:bi bi-calendar-event"
+				open="false"
 			>
 				<label>
 					<en>Events</en>
 					<de>Veranstaltungen</de>
 				</label>
+				<visibility
+					expr="isEmpty($paneObject)"
+					inputs="paneObject"
+				/>
 				<data-list
-					collapsible="false"
 					observed-types="demo.events:Event"
 					row-actions="hover"
 					row-channel="event"
@@ -419,6 +428,6 @@
 						.sort((e -> $e.get(`demo.events:Event#startDate`)).comparator().desc())]]></rows>
 				</data-list>
 			</section>
-		</chat-rail>
-	</chat>
+		</side-rail>
+	</split-panel>
 </view>

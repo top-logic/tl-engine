@@ -48,6 +48,11 @@ import com.top_logic.layout.view.command.CommandScope;
  * placing a second one beside it.
  * </p>
  *
+ * <p>
+ * The content area is the {@link MaximizeArea area} a maximizable panel inside covers when it is
+ * maximized.
+ * </p>
+ *
  * @implNote The slot lists are keyed by the configuration interface of their entries, which makes
  *           an entry of an overlay an update of the base's entry of the same kind.
  */
@@ -119,6 +124,18 @@ public class AppShellElement implements UIElement {
 		List<UIElement.Config> getFooter();
 	}
 
+	/** Segment naming the {@link Config#getHeader() header} region. */
+	private static final String HEADER_REGION = "header";
+
+	/** Segment naming the {@link Config#getNotices() notices} region. */
+	private static final String NOTICES_REGION = "notices";
+
+	/** Segment naming the {@link Config#getContent() content} region. */
+	private static final String CONTENT_REGION = "content";
+
+	/** Segment naming the {@link Config#getFooter() footer} region. */
+	private static final String FOOTER_REGION = "footer";
+
 	private final List<UIElement> _header;
 
 	private final List<UIElement> _notices;
@@ -178,17 +195,28 @@ public class AppShellElement implements UIElement {
 
 		// Create slot controls. Each of the four structural slots (header, notices, content, footer)
 		// gets its own slot-path segment so that <slot> placeholders and <slot-content>
-		// contributions declared in different regions have distinct positions for routing.
-		ReactControl header = createSlotControl(scopedContext.withChildSlotPath("header"), _header);
-		ReactControl notices = createSlotControl(scopedContext.withChildSlotPath("notices"), _notices);
-		ReactControl content = createSlotControl(scopedContext.withChildSlotPath("content"), _content);
-		ReactControl footer = createSlotControl(scopedContext.withChildSlotPath("footer"), _footer);
+		// contributions declared in different regions have distinct positions for routing, and its
+		// own personalization segment so that stateful elements in different regions keep apart
+		// personalizations. The content is the area a maximized panel covers, unless an element
+		// inside sets a nearer one (a sidebar around the content of its items).
+		ReactControl header = createSlotControl(region(scopedContext, HEADER_REGION), _header);
+		ReactControl notices = createSlotControl(region(scopedContext, NOTICES_REGION), _notices);
+		ReactControl content = MaximizeArea.create(region(scopedContext, CONTENT_REGION),
+			contentContext -> createSlotControl(contentContext, _content));
+		ReactControl footer = createSlotControl(region(scopedContext, FOOTER_REGION), _footer);
 
 		ReactAppShellControl shellControl =
 			new ReactAppShellControl(context, header, notices, content, footer, snackbar, errorSink);
 		shellControl.setCssClass(_cssClass);
 		shellControl.attach();
 		return shellControl;
+	}
+
+	/**
+	 * The context of the region of the shell with the given name.
+	 */
+	private static ViewContext region(ViewContext context, String region) {
+		return context.childContext(region).withChildSlotPath(region);
 	}
 
 	private static ReactControl createSlotControl(ViewContext context, List<UIElement> elements) {

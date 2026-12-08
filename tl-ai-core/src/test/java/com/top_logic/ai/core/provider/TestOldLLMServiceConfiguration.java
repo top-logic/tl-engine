@@ -35,12 +35,14 @@ public class TestOldLLMServiceConfiguration extends TestCase {
 					<instance class="com.top_logic.ai.core.provider.LLMService">
 						<providers>
 							<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
-								api-key="unencrypted:test"
 								models="app-model"
 								name="anthropic"
-							/>
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
 						</providers>
-						<agent-execution chat-entry-point="App_Agent" default-model="app-model" default-provider="anthropic">
+						<agent-execution chat-entry-point="App_Agent" default-model="app-model">
 							<agent-overrides>
 								<agent name="App_Agent" max-turns="60"/>
 							</agent-overrides>
@@ -86,7 +88,6 @@ public class TestOldLLMServiceConfiguration extends TestCase {
 			"<model-catalog> to LLMProviderService <model-catalog>",
 			"<failover> to LLMProviderService <failover>",
 			"<agent-execution default-model> to AgentRuntimeService default-model",
-			"<agent-execution default-provider> to AgentRuntimeService default-provider",
 			"<agent-execution chat-entry-point> to AgentRuntimeService chat-entry-point",
 			"<agent-execution><agent-overrides> to AgentRuntimeService <agent-overrides>",
 			"<security-context> to AgentRuntimeService <security-context>",

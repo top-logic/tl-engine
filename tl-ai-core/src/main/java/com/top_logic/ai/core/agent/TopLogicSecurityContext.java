@@ -14,7 +14,7 @@ import com.top_logic.base.operation.OperationMode;
 import com.top_logic.base.operation.OperationModeService;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.security.AiToolAccessService;
-import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
 import com.top_logic.ai.core.security.RoleToolAccess;
@@ -82,14 +82,33 @@ public class TopLogicSecurityContext implements SecurityContext {
 	 *         wastes a provider round trip and produces a confusing half-run.
 	 */
 	public static TopLogicSecurityContext forRun(Person principal, boolean background) {
+		return forRun(principal, background, null);
+	}
+
+	/**
+	 * Creates the {@link SecurityContext} for one agent run started by a client with a credential.
+	 *
+	 * @param principal
+	 *        The authenticated user the run acts as. Never <code>null</code>.
+	 * @param background
+	 *        Whether the run has no human to answer approval prompts.
+	 * @param credential
+	 *        The scope of the credential; for a background run the ceiling in place of the policy's
+	 *        background allowlist. <code>null</code> for a run without a credential.
+	 * @throws IllegalStateException
+	 *         If {@code principal} is <code>null</code>, see {@link #forRun(Person, boolean)}.
+	 * @see AiToolAccessService#authorizationFor(Person, boolean, CredentialScope)
+	 */
+	public static TopLogicSecurityContext forRun(Person principal, boolean background,
+			CredentialScope credential) {
 		if (principal == null) {
 			throw new IllegalStateException("An agent run acts as an authenticated user, and this run"
 				+ " has none. Start it from an entry point that resolves the acting account (the chat"
 				+ " UI, or a TL-Script call, both of which act as the logged-in account), or - for an"
 				+ " unattended run - as a configured service account.");
 		}
-		return new TopLogicSecurityContext(new ModelAccessRightsSecurity(principal),
-			AiToolAccessService.authorizationFor(principal, background),
+		return new TopLogicSecurityContext(ModelSecurity.forAccount(principal),
+			AiToolAccessService.authorizationFor(principal, background, credential),
 			AiToolAccessService.runAuthorizationFor(principal));
 	}
 

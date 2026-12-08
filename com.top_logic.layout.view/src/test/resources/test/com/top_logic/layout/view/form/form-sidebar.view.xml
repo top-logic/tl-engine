@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<sidebar>
+		<nav-item id="first">
+			<form
+				initial-edit-mode="true"
+				input="item"
+				mode-switch="false"
+			>
+				<field attribute="name"/>
+			</form>
+		</nav-item>
+		<nav-item id="second">
+			<form
+				initial-edit-mode="true"
+				input="item"
+				mode-switch="false"
+			>
+				<field attribute="name"/>
+			</form>
+		</nav-item>
+	</sidebar>
+</view>

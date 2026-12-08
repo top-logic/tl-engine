@@ -56,6 +56,9 @@ public class TestAppShellOverlay extends TestCase {
 	/** The application shell as tl-layout-view ships it, read from this module's web application. */
 	private static final String APP_VIEW = "src/main/webapp/WEB-INF/views/app.view.xml";
 
+	/** The help button, which opens the trailing area of the app bar of the shell. */
+	private static final String HELP_BUTTON = "help-button.view.xml";
+
 	/** The development menu, which the shell places in the trailing area of its app bar. */
 	private static final String DEV_MENU = "dev-menu.view.xml";
 
@@ -167,7 +170,7 @@ public class TestAppShellOverlay extends TestCase {
 			ids(section(items.get(0)).getItems()));
 		assertEquals(List.of(ADMINISTRATION), ids(section(items.get(1)).getItems()));
 		assertEquals(text("TopLogic", "TopLogic"), appBar(shell).getTitle());
-		assertEquals(List.of(DEV_MENU, USER_MENU), views(appBar(shell).getTrailing()));
+		assertEquals(List.of(HELP_BUTTON, DEV_MENU, USER_MENU), trailing(appBar(shell).getTrailing()));
 		assertEquals("Maintenance and session timeout notice.", 2, shell.getNotices().size());
 
 		assertInstantiates(view);
@@ -208,8 +211,8 @@ public class TestAppShellOverlay extends TestCase {
 		assertEquals("The overlay extends the one app bar of the shell.", 1, shell.getHeader().size());
 		AppBarElement.Config appBar = appBar(shell);
 		assertEquals(text("My App"), appBar.getTitle());
-		assertEquals("The trailing area is the one of the shell.", List.of(DEV_MENU, USER_MENU),
-			views(appBar.getTrailing()));
+		assertEquals("The trailing area is the one of the shell.", List.of(HELP_BUTTON, DEV_MENU, USER_MENU),
+			trailing(appBar.getTrailing()));
 		assertEquals(1, appBar.getLeading().size());
 		assertEquals(1, appBar.getChildren().size());
 		assertEquals("The notices of the shell.", 2, shell.getNotices().size());
@@ -231,7 +234,7 @@ public class TestAppShellOverlay extends TestCase {
 		AppShellElement.Config shell = shell(merged);
 		assertEquals(1, shell.getNotices().size());
 		assertEquals(List.of("home"), ids(sidebar(shell).getItems()));
-		assertEquals(List.of(USER_MENU), views(appBar(shell).getTrailing()));
+		assertEquals(List.of(USER_MENU), trailing(appBar(shell).getTrailing()));
 		assertEquals(text("Own shell"), appBar(shell).getTitle());
 		assertNull("The base's drawer toggle is gone with the rest of it.",
 			nullIfEmpty(sidebar(shell).getDrawerOpenSlotName()));
@@ -318,9 +321,15 @@ public class TestAppShellOverlay extends TestCase {
 		return items.stream().map(SidebarItemConfig::getId).collect(Collectors.toList());
 	}
 
-	private static List<String> views(List<UIElement.Config> elements) {
+	/**
+	 * The elements of a trailing area: a referenced view by its path, any other element by its id
+	 * behind a {@code #}.
+	 */
+	private static List<String> trailing(List<UIElement.Config> elements) {
 		return elements.stream()
-			.map(element -> ((ReferenceElement.Config) element).getView().getPath())
+			.map(element -> element instanceof ReferenceElement.Config ref
+				? ref.getView().getPath()
+				: "#" + element.getId())
 			.collect(Collectors.toList());
 	}
 

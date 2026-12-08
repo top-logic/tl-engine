@@ -20,6 +20,8 @@ import com.top_logic.basic.config.annotation.MapBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.credential.SecretSource;
@@ -47,7 +49,7 @@ public interface LLMProviderConfig {
 	 * an optional {@link #getModels() models} allowlist.
 	 * </p>
 	 */
-	interface Config extends PolymorphicConfiguration<LLMProviderConfig>, NamedConfigMandatory {
+	interface Config extends PolymorphicConfiguration<LLMProviderConfig>, NamedConfigMandatory, ClientTLSConfig {
 
 		/** Configuration property name for {@link #getModels()}. */
 		String MODELS = "models";
@@ -217,20 +219,33 @@ public interface LLMProviderConfig {
 	}
 
 	/**
+	 * The client TLS of the connections to the API of this provider.
+	 *
+	 * @return The {@link Config#getTls() configured} client TLS, <code>null</code> for the default
+	 *         TLS settings of the JVM.
+	 */
+	default ClientTLS getClientTLS() {
+		return null;
+	}
+
+	/**
 	 * Whether this provider can serve requests now.
 	 *
 	 * <p>
-	 * A provider whose {@link #getCredentials() credentials} are not available is inactive: it is
-	 * never called, and a run on one of its models uses another one or fails with a message naming
-	 * the {@link #credentialsReference() missing secret}. Asked each time a run chooses a provider,
-	 * so that a secret provided later activates the provider without a restart.
+	 * A provider whose {@link #getCredentials() credentials} or {@link #getClientTLS() client TLS}
+	 * material are not available is inactive: it is never called, and a run on one of its models
+	 * uses another one or fails, with a message naming the {@link #credentialsReference() missing
+	 * secret} of the credentials. Asked each time a run chooses a provider, so that a secret provided
+	 * later activates the provider without a restart.
 	 * </p>
 	 *
 	 * @see CredentialProvider#isAvailable()
+	 * @see ClientTLS#isAvailable()
 	 */
 	default boolean isAvailable() {
 		CredentialProvider credentials = getCredentials();
-		return credentials == null || credentials.isAvailable();
+		ClientTLS tls = getClientTLS();
+		return (credentials == null || credentials.isAvailable()) && (tls == null || tls.isAvailable());
 	}
 
 	/**
@@ -271,7 +286,7 @@ public interface LLMProviderConfig {
 	 * <p>
 	 * Decides which vendor-specific options the model is given, see {@link ApiFamilies}. A provider
 	 * that serves the models of one vendor only answers its {@link #getCatalogProviderId() catalog
-	 * provider ID}; a provider that serves the models of several vendors (e.g. Google Vertex AI) answers
+	 * provider ID}; a provider that serves the models of several vendors (e.g. AWS Bedrock or Google Vertex AI) answers
 	 * the family of the model's vendor.
 	 * </p>
 	 *

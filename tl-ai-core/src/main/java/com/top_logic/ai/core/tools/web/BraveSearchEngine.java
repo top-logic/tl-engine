@@ -31,7 +31,10 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.tools.web.messages.BraveSearchResponse;
@@ -59,7 +62,7 @@ public final class BraveSearchEngine implements WebSearchEngine {
 	/**
 	 * Configuration of {@link BraveSearchEngine}.
 	 */
-	public interface Config extends PolymorphicConfiguration<BraveSearchEngine> {
+	public interface Config extends PolymorphicConfiguration<BraveSearchEngine>, ClientTLSConfig {
 
 		/**
 		 * Configuration property name for the API key.
@@ -95,8 +98,7 @@ public final class BraveSearchEngine implements WebSearchEngine {
 		 * </pre>
 		 *
 		 * <p>
-		 * An attribute value is an encrypted key, or a plain key with the prefix
-		 * <code>unencrypted:</code>. Configuring both an API key and {@link #getCredentials()
+		 * Configuring both an API key and {@link #getCredentials()
 		 * credentials} is an error.
 		 * </p>
 		 *
@@ -135,10 +137,6 @@ public final class BraveSearchEngine implements WebSearchEngine {
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-		.connectTimeout(TIMEOUT)
-		.build();
-
 	private final CredentialProvider _credentials;
 
 	private final String _baseUrl;
@@ -161,7 +159,9 @@ public final class BraveSearchEngine implements WebSearchEngine {
 		_credentials = CredentialProvider.create(context, LABEL, config.getCredentials(), config.getApiKey(),
 			API_KEY_HEADER, null);
 		_baseUrl = config.getBaseUrl();
-		_http = new SearchHttp(LABEL, HTTP_CLIENT, _credentials, sleeper, Clock.systemUTC());
+		ClientTLS tls = context.getInstance(config.getTls());
+		HttpClient client = HttpClients.newBuilder(tls).connectTimeout(TIMEOUT).build();
+		_http = new SearchHttp(LABEL, client, _credentials, sleeper, Clock.systemUTC());
 	}
 
 	@Override

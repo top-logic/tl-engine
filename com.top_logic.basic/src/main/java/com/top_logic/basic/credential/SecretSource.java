@@ -26,6 +26,12 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * <p>
+ * The secret of a source may also be an access token issued by an authorization server, e.g. by a
+ * {@link CredentialProvider} that obtains and renews tokens and acts as {@link SecretSource} at the
+ * same time. Such a source caches the token and drops it on {@link #invalidate()}.
+ * </p>
+ *
+ * <p>
  * A consumer declares a secret as configuration property of type
  * {@link PolymorphicConfiguration} with the {@link SecretSourceFormat}:
  * </p>
@@ -37,7 +43,7 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * <p>
- * Such a property accepts two forms in the configuration:
+ * Such a property accepts two forms in the configuration, both given as element:
  * </p>
  *
  * <ul>
@@ -68,20 +74,15 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * </li>
- * <li>An attribute value is an encrypted secret (or a value with the prefix
- * <code>unencrypted:</code>) and stands for a {@link LiteralSecretSource}. This is the form of an
- * encrypted {@link String} property, so existing configurations keep working:
- *
- * <pre>
- * &lt;my-service api-key="unencrypted:my-secret-key"/&gt;
- * </pre>
- *
- * </li>
  * </ul>
  *
  * <p>
- * Writing such a configuration back produces the attribute form (with the secret encrypted) for a
- * {@link LiteralSecretSource}, the element without <code>class</code> for a
+ * A secret given as attribute value or element text is a configuration error: the configuration
+ * holds no secret, see {@link SecretSourceFormat}.
+ * </p>
+ *
+ * <p>
+ * Writing such a configuration back produces the element without <code>class</code> for a
  * {@link NamedSecretSource} and the element with <code>class</code> for all other sources. The
  * service editor preselects the {@link NamedSecretSource} for a new mandatory secret, since it
  * keeps the secret out of the configuration files. A property may choose another default with an
@@ -153,6 +154,20 @@ public interface SecretSource {
 			// Present but not readable, reported when the secret is used.
 			return true;
 		}
+	}
+
+	/**
+	 * Informs this source that the secret last delivered was rejected, e.g. by a server answering
+	 * with HTTP status 401.
+	 *
+	 * <p>
+	 * A source that caches its secret, e.g. an issued access token, drops it, so that the next call
+	 * to {@link #getSecret()} fetches a fresh one. Sources reading their secret on each call
+	 * (variable, file, named secret) ignore the call.
+	 * </p>
+	 */
+	default void invalidate() {
+		// No cached secret.
 	}
 
 	/**

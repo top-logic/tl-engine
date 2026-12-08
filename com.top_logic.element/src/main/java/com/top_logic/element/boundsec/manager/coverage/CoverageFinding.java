@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -74,10 +75,17 @@ public final class CoverageFinding {
 	 *
 	 * @param type
 	 *        The type without a role source.
+	 * @param containers
+	 *        The compositions holding objects of the type. If there are any, the message proposes
+	 *        the container as access parent.
 	 * @return The new finding.
 	 */
-	public static CoverageFinding noRoleSource(TLClass type) {
-		ResKey message = I18NConstants.NO_ROLE_SOURCE__TYPE.fill(TLModelUtil.qualifiedName(type));
+	public static CoverageFinding noRoleSource(TLClass type, List<TLReference> containers) {
+		String typeName = TLModelUtil.qualifiedName(type);
+		ResKey message = containers.isEmpty()
+			? I18NConstants.NO_ROLE_SOURCE__TYPE.fill(typeName)
+			: I18NConstants.NO_ROLE_SOURCE_PART__TYPE_CONTAINERS.fill(typeName,
+				containers.stream().map(TLModelUtil::qualifiedName).collect(Collectors.joining(", ")));
 		return new CoverageFinding(FindingKind.NO_ROLE_SOURCE, type, message, null, Collections.emptySet(),
 			Collections.emptyList());
 	}
@@ -179,6 +187,26 @@ public final class CoverageFinding {
 	 */
 	public static CoverageFinding historyRules(FindingKind kind, TLClass type, ResKey message, List<String> ruleIds) {
 		return new CoverageFinding(kind, type, message, null, Collections.emptySet(), List.copyOf(ruleIds));
+	}
+
+	/**
+	 * Creates a {@link FindingKind#IGNORED_GRANT} finding.
+	 *
+	 * @param type
+	 *        The type carrying the grant.
+	 * @param operation
+	 *        The granted operation its access parent decides alone.
+	 * @param roles
+	 *        The roles the operation is granted to.
+	 * @return The new finding.
+	 */
+	public static CoverageFinding ignoredGrant(TLClass type, BoundCommandGroup operation, Set<BoundedRole> roles) {
+		String roleNames =
+			roles.stream().map(BoundedRole::getName).sorted().collect(Collectors.joining(DETAIL_SEPARATOR));
+		ResKey message = I18NConstants.IGNORED_GRANT__TYPE_OPERATION_ROLES
+			.fill(TLModelUtil.qualifiedName(type), operationLabel(operation), roleNames);
+		return new CoverageFinding(FindingKind.IGNORED_GRANT, type, message, operation,
+			Collections.unmodifiableSet(new LinkedHashSet<>(roles)), Collections.emptyList());
 	}
 
 	/**

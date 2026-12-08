@@ -28,6 +28,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
+import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.introspection.ListToolsTool;
@@ -75,13 +76,13 @@ public class SecDemoListToolsTest extends SecDemoPersonaTest {
 	private static final String LIST_TOOLS = "listTools";
 
 	/** Every tool of it needs {@code agent.meta} or {@code agent.authoring}. */
-	private static final String AUTHORING_SKILL = "TL_agenticAuthoring";
+	private static final String AUTHORING_SKILL = "tl-agentic-authoring";
 
 	/** Both read groups, which every persona holds. */
-	private static final String READABLE_SKILL = "TL_modelExploration";
+	private static final String READABLE_SKILL = "tl-model-exploration";
 
 	/** Three tools, all {@code workspace}, which nobody holds. */
-	private static final String WORKSPACE_SKILL = "TL_taskManagement";
+	private static final String WORKSPACE_SKILL = "tl-task-management";
 
 	/** Precondition: the capability is implicit and the fixture grants it nowhere explicitly. */
 	public void testTheCapabilityIsImplicitAndNotGrantedAnywhere() {
@@ -361,13 +362,14 @@ public class SecDemoListToolsTest extends SecDemoPersonaTest {
 	}
 
 	private static SkillDefinition skill(String name) {
-		SkillDefinition definition = AgentDefinitionQuery.getInstance().findSkillByName(name);
+		SkillDefinition definition = AgentDefinitionQuery.getInstance().findSkillByName(name, ModelSecurity.UNCHECKED);
 		assertNotNull("The framework skill '" + name + "' must exist.", definition);
 		return definition;
 	}
 
 	private static AgentDefinition agent() {
-		AgentDefinition agent = AgentDefinitionQuery.getInstance().findAgentByName(ENTRY_AGENT);
+		AgentDefinition agent =
+			AgentDefinitionQuery.getInstance().findAgentByName(ENTRY_AGENT, ModelSecurity.UNCHECKED);
 		assertNotNull("The framework agent '" + ENTRY_AGENT + "' must exist; this test bed assumes"
 			+ " the agents shipped in 'tl-ai-core.conf.config.xml'.", agent);
 		return agent;

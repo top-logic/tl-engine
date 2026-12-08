@@ -33,13 +33,17 @@ import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.security.AccessParentFunction;
+import com.top_logic.model.security.AnyOfRelation;
 import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.security.OperationRestriction;
+import com.top_logic.model.security.RefererRelation;
 import com.top_logic.model.search.expr.config.operations.AdminOnly;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -157,14 +161,47 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	/**
 	 * What the given access parent decides, for the explanation of the grants of the type
 	 * delegating to it.
+	 *
+	 * <p>
+	 * An {@link AnyOfRelation} is told as several access parents, its label naming the candidates
+	 * with the operations each of them is restricted to. An access parent not restricted to some
+	 * operations that does not {@link AccessParentFunction#delegatesCreation() decide Create}, like
+	 * a {@link RefererRelation}, is told as several access parents leaving Create to the type. An
+	 * access parent {@link AccessParentFunction#includesSelf() including} the object itself is told
+	 * as the type deciding together with its access parents.
+	 * </p>
 	 */
 	static ResKey delegation(AccessParentFunction parent) {
+		if (parent.includesSelf()) {
+			return I18NConstants.GRANTS_DELEGATED_WITH_SELF__CANDIDATES.fill(parent.getLabel());
+		}
 		Set<BoundCommandGroup> operations = parent.getOperations();
+		if (operations == null && !parent.delegatesCreation()) {
+			return I18NConstants.GRANTS_DELEGATED_ANY_OF_OWN_CREATE__CANDIDATES.fill(parent.getLabel());
+		}
+		if (parent instanceof AnyOfRelation) {
+			if (operations == null) {
+				return I18NConstants.GRANTS_DELEGATED_ANY_OF__CANDIDATES.fill(parent.getLabel());
+			}
+			return (delegatesDiscover(parent) ? I18NConstants.GRANTS_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS
+				: I18NConstants.GRANTS_DELEGATED_RESTRICTED_ANY_OF_DISCOVER_IMPLIED__CANDIDATES_OPERATIONS)
+					.fill(parent.getLabel(), operationLabels(operations));
+		}
 		if (operations == null) {
 			return I18NConstants.GRANTS_DELEGATED__PARENT.fill(parent.getLabel());
 		}
-		return I18NConstants.GRANTS_DELEGATED_RESTRICTED__PARENT_OPERATIONS.fill(parent.getRelation().getLabel(),
-			operationLabels(operations));
+		return (delegatesDiscover(parent) ? I18NConstants.GRANTS_DELEGATED_RESTRICTED__PARENT_OPERATIONS
+			: I18NConstants.GRANTS_DELEGATED_RESTRICTED_DISCOVER_IMPLIED__PARENT_OPERATIONS)
+				.fill(parent.getRelation().getLabel(), operationLabels(operations));
+	}
+
+	/**
+	 * Whether the given access parent decides Discover as an operation of its own, rather than
+	 * leaving it to the operations it delegates (<code>discover="implied"</code>, see
+	 * {@link OperationRestriction#getDiscover()}).
+	 */
+	static boolean delegatesDiscover(AccessParentFunction parent) {
+		return parent.delegates(SimpleBoundCommandGroup.DISCOVER);
 	}
 
 	/**

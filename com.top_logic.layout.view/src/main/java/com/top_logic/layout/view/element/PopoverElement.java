@@ -39,6 +39,7 @@ import com.top_logic.layout.react.state.PopoverState.Placement;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.command.ClosePopoverAction;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -285,10 +286,12 @@ public class PopoverElement implements UIElement {
 		if (_trigger.isEmpty()) {
 			return null;
 		}
-		ViewContext triggerContext = context.withChildSlotPath(TRIGGER_SEGMENT);
+		ViewContext triggerContext = context.childContext(TRIGGER_SEGMENT).withChildSlotPath(TRIGGER_SEGMENT);
 		List<ReactControl> controls = new ArrayList<>(_trigger.size());
 		for (int i = 0; i < _trigger.size(); i++) {
-			controls.add((ReactControl) _trigger.get(i).createControl(triggerContext.withChildSlotPath(Integer.toString(i))));
+			String segment = Integer.toString(i);
+			controls.add((ReactControl) triggerContext.childContext(segment).withChildSlotPath(segment)
+				.createControl(_trigger.get(i)));
 		}
 		if (controls.size() == 1) {
 			return controls.get(0);
@@ -327,8 +330,8 @@ public class PopoverElement implements UIElement {
 
 		@Override
 		public ReactControl get() {
-			return ContentControls.toControl(_elements,
-				_context.withScope(ReactPopoverControl.class, _popover));
+			return ViewUnitControl.create(_context.withScope(ReactPopoverControl.class, _popover),
+				ctx -> ContentControls.toControl(_elements, ctx));
 		}
 	}
 }

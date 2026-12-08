@@ -4,7 +4,7 @@
 
 	<parent>
 		<groupId>com.top-logic</groupId>
-		<version>8.0.0-SNAPSHOT</version>
+		<version>8.1.0-SNAPSHOT</version>
 		<artifactId>tl-parent-all</artifactId>
 		<relativePath>..</relativePath>
 	</parent>
@@ -68,6 +68,7 @@
 		<module>../com.top_logic.convert</module>
 		<module>../com.top_logic.credential.azure</module>
 		<module>../com.top_logic.credential.oauth</module>
+		<module>../com.top_logic.credential.tls</module>
 		<module>../com.top_logic.dob</module>
 		<module>../com.top_logic.dob.persist</module>
 		<module>../com.top_logic.doc</module>

@@ -17,7 +17,6 @@ import java.util.Map;
 
 import com.top_logic.ai.chat.api.AccountRuns;
 import com.top_logic.ai.chat.api.ApprovalChoice;
-import com.top_logic.ai.chat.api.ChatPreferencesStore;
 import com.top_logic.ai.chat.api.ChatSSEHandler;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.DtoMapper;
@@ -25,7 +24,6 @@ import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.SendRefusal;
 import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.CancelReply;
-import com.top_logic.ai.chat.api.messages.ChatPreferencesDto;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
@@ -36,6 +34,7 @@ import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
+import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -48,9 +47,7 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.thread.ThreadContextManager;
-import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -72,19 +69,19 @@ import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 
-import de.haumacher.msgbuf.io.StringR;
-import de.haumacher.msgbuf.json.JsonReader;
 
 /**
  * Base class of the controls of the chat elements that join a conversation's browser store - a
- * {@code <chat-conversation>}, a {@code <chat-rail>}, a {@code <chat-dock>}, a rail section.
+ * {@code <chat-conversation>}, a {@code <chat-dock>}, a {@code <chat-sources>}.
  *
  * <p>
  * Every such control binds its window's conversation once through {@link ChatViewBinding}, writes
- * the bootstrap the store is built from, and reads the user's stored layout again on every render.
+ * the bootstrap the store is built from, and reads who is signed in and the language again on every
+ * render.
  * The store holds one stream of the conversation's frames for all elements of the conversation and
  * attaches it through whichever of them it can reach, so every one of these controls answers the
  * stream commands: {@link #CMD_ATTACH_STREAM}, {@link #CMD_DETACH_STREAM} and
@@ -104,8 +101,8 @@ import de.haumacher.msgbuf.json.JsonReader;
  * {@link #CMD_DELETE_SESSION}), sending ({@link #CMD_SEND}, {@link #CMD_EDIT_SEND},
  * {@link #CMD_REGENERATE}), answering and stopping runs and subagents ({@link #CMD_RESPOND},
  * {@link #CMD_CANCEL}, {@link #CMD_MESSAGE_SUBAGENT}, {@link #CMD_CANCEL_SUBAGENT}), the
- * auto-approve switch ({@link #CMD_SET_APPROVAL_MODE}), ratings ({@link #CMD_RATE}), the prompt
- * improver ({@link #CMD_IMPROVE_PROMPT}) and the layout ({@link #CMD_SAVE_LAYOUT}); and it serves
+ * auto-approve switch ({@link #CMD_SET_APPROVAL_MODE}), ratings ({@link #CMD_RATE}) and the prompt
+ * improver ({@link #CMD_IMPROVE_PROMPT}); and it serves
  * the transcripts the
  * browser reads ({@link #getDownloadData(String)}): a chat's transcript is read from the
  * {@code /react-api/data} endpoint of the control, under a key {@link #DATA_SESSION} or
@@ -208,7 +205,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * Takes {@link #ARG_TEXT} and the turn settings {@link #ARG_AGENT}, {@link #ARG_MODEL},
 	 * {@link #ARG_MCP_OVERRIDE}, {@link #ARG_MCP_SERVERS}, {@link #ARG_EFFORT} and
 	 * {@link #ARG_APPROVAL_MODE}; a send that creates its chat titles it {@link #ARG_TITLE}. The
-	 * message carries the files attached to it ({@link #handleUpload(DisplayContext, Collection)})
+	 * message carries the files attached in the chat it names, or in the chat not yet created when it
+	 * names none ({@link #handleUpload(DisplayContext, Collection)})
 	 * and is told what the page states about the situation ({@link ChatViewBinding#facts()}).
 	 * </p>
 	 *
@@ -245,7 +243,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String CMD_REGENERATE = "regenerate";
 
 	/**
-	 * Command that takes one file off the message being written; takes {@link #ARG_ATTACHMENT_ID}.
+	 * Command that takes one file off the message being written in a chat session; takes
+	 * {@link #ARG_ATTACHMENT_ID} and {@link #ARG_SESSION_ID} (empty for the conversation the next
+	 * send creates).
 	 */
 	public static final String CMD_REMOVE_ATTACHMENT = "removeAttachment";
 
@@ -284,6 +284,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_REMOVE_ATTACHMENT}: the id of the file. */
 	public static final String ARG_ATTACHMENT_ID = "attachmentId";
+
+	/**
+	 * Form part of an upload ({@link #handleUpload(DisplayContext, Collection)}): the id of the chat
+	 * session the files are attached in, empty or absent for the conversation the next send creates.
+	 */
+	public static final String UPLOAD_SESSION_PART = "sessionId";
 
 
 
@@ -325,23 +331,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String STATUS_ERROR = "error";
 
 	/**
-	 * State key of the files attached to the message being written, a list of
-	 * {@link DraftAttachmentDto}.
+	 * State key of the files attached to the messages being written in this conversation: a map from
+	 * the id of a chat session - {@link ChatViewBinding#NEW_CONVERSATION} for the conversation the
+	 * next send creates - to the list of {@link DraftAttachmentDto} attached in it. A session with no
+	 * files has no entry. The browser shows the entry of the session it displays.
 	 */
 	public static final String STATE_DRAFT_ATTACHMENTS = "draftAttachments";
-
-	/**
-	 * State key of the files an upload to this control may hold, an
-	 * {@link com.top_logic.ai.chat.api.messages.AttachmentPolicyDto}: the {@link AttachmentPolicy} of
-	 * the chat the conversation shows, see {@link #maxUploadSize()}.
-	 *
-	 * <p>
-	 * Published again whenever the conversation switches to another chat, together with the size
-	 * limit under {@link UploadSupport#MAX_UPLOAD_SIZE}. The browser applies it to a chat that states
-	 * no policy of its own with its features, a chat not created yet.
-	 * </p>
-	 */
-	public static final String STATE_ATTACHMENT_POLICY = "attachmentPolicy";
 
 	/**
 	 * Command that answers an approval or a question a run of the account waits for, whichever of
@@ -441,18 +436,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String CMD_CANCEL_SUBAGENT = "cancelSubagent";
 
-	/**
-	 * Technical command that stores the user's layout of one chat - rail, pane width, sections - in
-	 * the personal configuration ({@link ChatPreferencesStore}).
-	 *
-	 * <p>
-	 * Takes {@link #ARG_LAYOUT_KEY}, the key the layout is stored under - one layout per
-	 * {@code chat-id} - and {@link #ARG_LAYOUT}, a {@link ChatPreferencesDto} holding what the user
-	 * decided: a fact they never touched is absent.
-	 * </p>
-	 */
-	public static final String CMD_SAVE_LAYOUT = "saveLayout";
-
 	/** Argument of {@link #CMD_RESPOND} and the prompt improvement: the id of the request. */
 	public static final String ARG_REQUEST_ID = "requestId";
 
@@ -492,12 +475,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String ARG_PARENT_TOOL_CALL_ID = "parentToolCallId";
 
-	/** Argument of {@link #CMD_SAVE_LAYOUT}: the key the layout is stored under. */
-	public static final String ARG_LAYOUT_KEY = "layoutKey";
-
-	/** Argument of {@link #CMD_SAVE_LAYOUT}: the layout, as a {@link ChatPreferencesDto}. */
-	public static final String ARG_LAYOUT = "layout";
-
 
 
 	/** {@link ChatStatusReply#getStatus()}: done. */
@@ -528,9 +505,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	/** Writes the attached files into this control's state; listens while the control is displayed. */
 	private final Runnable _publishAttachments = this::publishAttachments;
 
-	/** Follows the chat the conversation shows, to publish its {@link #STATE_ATTACHMENT_POLICY}. */
-	private Registration _policyWatch = Registration.NONE;
-
 	/**
 	 * Creates a {@link ChatControl}.
 	 *
@@ -541,7 +515,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @param chatId
 	 *        The resolved {@code chat-id} of the conversation the element joins.
 	 * @param element
-	 *        The element's tag, e.g. {@code chat-rail}, for the join diagnostic.
+	 *        The element's tag, e.g. {@code chat-dock}, for the join diagnostic.
 	 */
 	protected ChatControl(ReactContext context, String reactModule, String chatId, String element) {
 		super(context, null, reactModule);
@@ -556,25 +530,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		addCleanupAction(hidden);
 
 		// The browser refuses a larger file before it is transmitted.
-		publishAttachmentPolicy();
+		putState(UploadSupport.MAX_UPLOAD_SIZE, Long.valueOf(maxUploadSize()));
 		publishAttachments();
-		ChatAttachments attachments = _binding.attachments();
-		Runnable unlisten = () -> {
-			attachments.removeListener(_publishAttachments);
-			_policyWatch.dispose();
-		};
+		Runnable unlisten = () -> _binding.removeAttachmentListener(_publishAttachments);
 		addAttachListener(() -> {
-			attachments.addListener(_publishAttachments);
+			_binding.addAttachmentListener(_publishAttachments);
 			publishAttachments();
-			_policyWatch.dispose();
-			Registration switched = _binding.tracker().addActiveSessionListener(
-				(sessionId, owner) -> publishAttachmentPolicy(attachmentPolicy(sessionId, owner)));
-			Registration adopted = _binding.addChatAdoptedListener(this::publishAttachmentPolicy);
-			_policyWatch = Registration.onDispose(() -> {
-				switched.dispose();
-				adopted.dispose();
-			});
-			publishAttachmentPolicy();
 		});
 		addDetachListener(unlisten);
 		addCleanupAction(unlisten);
@@ -586,7 +547,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * Re-reads who is signed in, the session's language and the user's stored layout.
+	 * Re-reads who is signed in, the session's language and the user's auto-approve choice.
 	 *
 	 * <p>
 	 * A browser reload re-renders the control tree the window already holds, so this hook is the
@@ -599,33 +560,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		super.onBeforeWrite();
 		_binding.writeRenderState(this::putState);
 		publishAttachments();
-		publishAttachmentPolicy();
-	}
-
-	/**
-	 * Switches the conversation to the given chat for a command of this element, see
-	 * {@link TaskProgressTracker#adoptActiveSessionId(String, Person)}, and tells the conversation's
-	 * elements ({@link ChatViewBinding#chatAdopted()}).
-	 */
-	private boolean adopt(String sessionId, Person person) {
-		boolean adopted = _binding.tracker().adoptActiveSessionId(sessionId, person);
-		if (adopted) {
-			_binding.chatAdopted();
-		}
-		return adopted;
 	}
 
 	private void publishAttachments() {
-		putState(STATE_DRAFT_ATTACHMENTS, _binding.attachments().list());
-	}
-
-	private void publishAttachmentPolicy() {
-		publishAttachmentPolicy(attachmentPolicy());
-	}
-
-	private void publishAttachmentPolicy(AttachmentPolicy policy) {
-		putState(UploadSupport.MAX_UPLOAD_SIZE, Long.valueOf(maxUploadSize(policy)));
-		putState(STATE_ATTACHMENT_POLICY, ChatTranscripts.attachmentPolicyDto(policy));
+		putState(STATE_DRAFT_ATTACHMENTS, _binding.attachmentLists());
 	}
 
 	/**
@@ -672,7 +610,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return reply.setOpened(false);
 		}
 		TaskProgressTracker tracker = _binding.tracker();
-		boolean opened = adopt(id, person);
+		boolean opened = tracker.adoptActiveSessionId(id, person);
 		reply.setOpened(opened);
 		if (opened) {
 			reply.setRunState(RunStateFrame.of(tracker, person));
@@ -778,7 +716,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return status(STATUS_FORBIDDEN);
 		}
 		boolean edit = fromTurn != null;
-		ChatAttachments draft = _binding.attachments();
+		// The files of the chat the send goes to; those of the conversation it creates when it names
+		// none. Read before the chat is created, under the key the browser attached them with.
+		ChatAttachments draft = _binding.attachments(blankToNull(stringArg(args, ARG_SESSION_ID)));
 		List<ChatAttachments.Entry> attached = edit ? List.of() : draft.entries();
 		String text = stringArg(args, ARG_TEXT);
 		String message = text == null ? "" : text.trim();
@@ -795,19 +735,48 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 		TaskProgressTracker tracker = _binding.tracker();
 		String sessionId = blankToNull(stringArg(args, ARG_SESSION_ID));
+		// One reading of the account's spend for the pre-checks, the send and the run (#835).
+		RunLimits.SpendReading spendReading = RunLimits.spendReading(tracker.getSessionOwner());
 		TLObject created = null;
+		// Whether the send created the subject of the chat it created: such a chat is kept also when
+		// the send fails, so that no subject is left without its conversation.
+		boolean keep = false;
 		if (sessionId == null) {
+			TLObject subject = _binding.subject();
+			ChatSubjectFactory factory = subject == null ? _binding.subjectFactory() : null;
+			// What refuses the first message without the chat is asked before the chat exists, so that
+			// a refused first message leaves nothing behind.
+			BackendFeatures features = newChatFeatures(subject, factory);
+			ChatSendReply refusal = firstSendRefusal(tracker, person, features,
+				runOptions(args, blankToNull(stringArg(args, ARG_EFFORT))), attached, spendReading);
+			if (refusal != null) {
+				return refusal;
+			}
+			if (factory != null) {
+				try {
+					subject = factory.create(message, ChatAttachments.contentOf(attached));
+				} catch (TopLogicException ex) {
+					return status(STATUS_FORBIDDEN).setReason(Resources.getInstance().getString(ex.getErrorKey()));
+				}
+			}
 			// The first send is what brings a chat into being, titled after what was said, with the
 			// mode the user set on it before it existed, about what the page shows now.
 			created = ChatHistoryService.createSession(blankToDefault(stringArg(args, ARG_TITLE), DEFAULT_TITLE),
-				person, shown == null ? ApprovalMode.MANUAL : shown, _binding.subject());
+				person, shown == null ? ApprovalMode.MANUAL : shown, subject);
 			if (created == null) {
+				if (factory != null) {
+					factory.discard(subject);
+				}
 				return status(STATUS_ERROR);
 			}
 			// The chat was written on the store's writer thread, at a revision newer than this
 			// thread's view of the knowledge base.
 			HistoryUtils.updateSessionRevision();
 			sessionId = ChatSessionIds.idOf(created);
+			if (factory != null) {
+				keep = true;
+				factory.show(subject);
+			}
 		} else {
 			// The id arrives from the browser, so without this it names whichever chat the caller
 			// cares to type.
@@ -818,17 +787,21 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		boolean sent = false;
 		try {
-			if (!adopt(sessionId, person)) {
-				return status(STATUS_NOT_FOUND);
-			}
-			ChatSendReply reply = sendInto(tracker, person, sessionId, message, attached, shown, args, fromTurn);
+			ChatSendReply reply = tracker.adoptActiveSessionId(sessionId, person)
+				? sendInto(tracker, person, sessionId, message, attached, shown, args, fromTurn, spendReading)
+				: status(STATUS_NOT_FOUND);
 			sent = STATUS_PROCESSING.equals(reply.getStatus());
 			if (sent) {
 				draft.removeAll(attached);
+			} else if (keep) {
+				// The chat stays open with the message unsent: a send again goes into it, with the same
+				// files.
+				draft.moveTo(_binding.attachments(sessionId), attached);
+				reply.setSessionId(sessionId);
 			}
 			return reply;
 		} finally {
-			if (created != null && !sent) {
+			if (created != null && !sent && !keep) {
 				// A send that went nowhere has produced nothing to keep, and an empty chat in the
 				// list is a row the user would have to tidy away.
 				ChatHistoryService.deleteSession(created);
@@ -836,10 +809,86 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 	}
 
-	/** Sends a message into the chat the conversation has just been switched to. */
+	/** What a conversation the given backend answers offers, <code>null</code> for the framework's own agent. */
+	private static BackendFeatures featuresOf(ConversationBackend backend) {
+		return backend == null ? null : backend.features();
+	}
+
+	/**
+	 * What the backend offers that answers the conversation a send creates, <code>null</code> for the
+	 * framework's own agent.
+	 *
+	 * @param subject
+	 *        The object the conversation is created about, <code>null</code> for none.
+	 * @param factory
+	 *        What creates the subject with the first message when there is none, <code>null</code>
+	 *        for nothing.
+	 * @see ChatViewBinding#subject()
+	 * @see ChatViewBinding#subjectFactory()
+	 */
+	private static BackendFeatures newChatFeatures(TLObject subject, ChatSubjectFactory factory) {
+		if (subject != null || factory == null) {
+			return featuresOf(ChatTranscripts.backendAbout(subject));
+		}
+		return ConversationBackendService.backendFeaturesFor(factory.type());
+	}
+
+	/**
+	 * Why the first message of a conversation that does not exist yet is not sent, or
+	 * <code>null</code> when nothing that is decidable without the conversation refuses it.
+	 *
+	 * @param features
+	 *        What the backend that will answer the conversation offers, <code>null</code> for the
+	 *        framework's own agent.
+	 */
+	private static ChatSendReply firstSendRefusal(TaskProgressTracker tracker, Person person,
+			BackendFeatures features, ChatProcessor.ChatRunOptions options, List<ChatAttachments.Entry> attached,
+			RunLimits.SpendReading spendReading) {
+		SendRefusal refusal = sendRefusal(features, person, options, attached);
+		if (refusal != null) {
+			return refused(refusal);
+		}
+		String noRoom = ChatProcessor.noRoomReason(tracker, spendReading);
+		if (noRoom != null) {
+			return status(STATUS_REJECTED).setReason(noRoom);
+		}
+		return null;
+	}
+
+	/**
+	 * Why a message with the given files and turn settings is not sent into a conversation with the
+	 * given features, or <code>null</code> when it may be sent.
+	 *
+	 * @param features
+	 *        What the backend that answers the conversation offers, <code>null</code> for the
+	 *        framework's own agent.
+	 */
+	private static SendRefusal sendRefusal(BackendFeatures features, Person person,
+			ChatProcessor.ChatRunOptions options, List<ChatAttachments.Entry> attached) {
+		// A conversation a backend answers runs no agent of this application, so what the agent policy
+		// says about the account's agents does not apply to it; what the backend supports does.
+		if (features == null) {
+			SendRefusal refusal = SendRefusal.forRun(person, options);
+			if (refusal != null) {
+				return refusal;
+			}
+		}
+		// The files were checked against the same policy when they were attached; the answerer of the
+		// conversation may have changed since.
+		ResKey notCarried = ChatAttachments.refusal(attached, ConversationBackendService.attachmentPolicy(features));
+		return notCarried == null ? null : SendRefusal.forbidden(Resources.getInstance().getString(notCarried));
+	}
+
+	/**
+	 * Sends a message into the chat the conversation has just been switched to.
+	 *
+	 * @param spendReading
+	 *        The reading of the account's spend the send's checks share, see
+	 *        {@link RunLimits#spendReading}.
+	 */
 	private ChatSendReply sendInto(TaskProgressTracker tracker, Person person, String sessionId,
 			String message, List<ChatAttachments.Entry> attached, ApprovalMode shown, Map<String, Object> args,
-			Integer fromTurn) {
+			Integer fromTurn, RunLimits.SpendReading spendReading) {
 		// The turn runs with the mode the switch shows at the send, whatever reached the server
 		// before: a switch still on its way must not make the turn ask while the browser answers by
 		// itself, or approve while the person sees the switch off.
@@ -853,23 +902,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		ChatProcessor.ChatRunOptions options = runOptions(args, effort);
 		ConversationBackend backend =
 			ChatTranscripts.backendOf(ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE));
-		// A conversation a backend answers runs no agent of this application, so what the agent policy
-		// says about the account's agents does not apply to it; what the backend supports does.
-		SendRefusal refusal = backend == null ? SendRefusal.forRun(person, options) : null;
-		if (refusal == null) {
-			// The files were attached under the policy of the chat shown then; this message goes to
-			// the chat it names, whose answerer may take less.
-			ResKey notCarried =
-				ChatAttachments.refusal(attached, ConversationBackendService.attachmentPolicy(backend));
-			if (notCarried != null) {
-				refusal = SendRefusal.forbidden(Resources.getInstance().getString(notCarried));
-			}
-		}
+		SendRefusal refusal = sendRefusal(featuresOf(backend), person, options, attached);
 		if (refusal != null) {
 			return refused(refusal);
 		}
-		// One reading of the account's spend for the pre-check, the send and the run (#835).
-		RunLimits.SpendReading spendReading = RunLimits.spendReading(tracker.getSessionOwner());
 		int removedTurns = 0;
 		if (fromTurn != null) {
 			// Before the turns are dropped: an edit refused afterwards would have removed what the
@@ -932,7 +968,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		// Switches the conversation to the chat, as a send does: it starts a run, and a run is sent
 		// into the chat the conversation shows. The regenerate button sits under an answer of the chat
 		// on screen, so this is the chat it shows already.
-		adopt(sessionId, person);
+		tracker.adoptActiveSessionId(sessionId, person);
 		if (tracker.hasActiveProcessingState()) {
 			return status(STATUS_BUSY);
 		}
@@ -975,13 +1011,18 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * Takes a file off the message being written, see {@link #CMD_REMOVE_ATTACHMENT}.
 	 */
 	@ReactCommandHandler(value = CMD_REMOVE_ATTACHMENT, params = {
-		@ReactParam(name = ARG_ATTACHMENT_ID, type = "string", description = "The id of the file.")
+		@ReactParam(name = ARG_ATTACHMENT_ID, type = "string", description = "The id of the file."),
+		@ReactParam(name = ARG_SESSION_ID, type = "string",
+			description = "The chat the file is attached in; empty for a chat not yet created.")
 	})
 	public void removeAttachment(Map<String, Object> args) {
 		String id = stringArg(args, ARG_ATTACHMENT_ID);
-		if (id != null) {
-			_binding.attachments().remove(id);
+		String sessionId = blankToNull(stringArg(args, ARG_SESSION_ID));
+		Person person = actingPerson();
+		if (id == null || person == null || writeRefusal(sessionId, person) != null) {
+			return;
 		}
+		_binding.attachments(sessionId).remove(id);
 	}
 
 	/**
@@ -1194,37 +1235,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * Stores the user's layout of a chat, see {@link #CMD_SAVE_LAYOUT}.
-	 */
-	@ReactCommandHandler(value = CMD_SAVE_LAYOUT, technical = true, params = {
-		@ReactParam(name = ARG_LAYOUT_KEY, type = "string", description = "The key the layout is stored under."),
-		@ReactParam(name = ARG_LAYOUT, type = "object", required = true, description = "The layout.")
-	})
-	public void saveLayout(Map<String, Object> args) {
-		if (actingPerson() == null) {
-			return;
-		}
-		Object layout = args == null ? null : args.get(ARG_LAYOUT);
-		if (!(layout instanceof Map<?, ?>)) {
-			return;
-		}
-		ChatPreferencesDto preferences;
-		try {
-			preferences = ChatPreferencesDto.readChatPreferencesDto(new JsonReader(new StringR(JSON.toString(layout))));
-		} catch (IOException | RuntimeException ex) {
-			Logger.info("Ignoring an unreadable chat layout: " + ex.getMessage(), ChatControl.class);
-			return;
-		}
-		ChatPreferencesStore.save(stringArg(args, ARG_LAYOUT_KEY), preferences);
-	}
-
-	/**
 	 * Attaches the uploaded files to the message being written in this conversation.
 	 *
 	 * <p>
-	 * A file the message cannot carry - of a type, a size or one file more than the
-	 * {@link AttachmentPolicy} of the chat shown allows - is not attached; the
-	 * {@link AttachmentUploadReply} says why, one sentence per file. The files attached are in this
+	 * The files are attached in the chat session the form part {@link #UPLOAD_SESSION_PART} names -
+	 * in the conversation the next send creates when it names none - and only when the account may
+	 * write that session. A file the message cannot carry - of a type, a size or one file more than
+	 * the {@link AttachmentPolicy} of that chat's answerer allows, see
+	 * {@link #attachmentPolicy(String, Person)} - is not attached; the {@link AttachmentUploadReply}
+	 * says why, one sentence per file. The files attached are in this
 	 * control's state ({@link #STATE_DRAFT_ATTACHMENTS}), and in that of every other displayed chat
 	 * control of the conversation.
 	 * </p>
@@ -1232,11 +1251,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	@Override
 	public AttachmentUploadReply handleUpload(DisplayContext context, Collection<jakarta.servlet.http.Part> parts) {
 		Person person = actingPerson();
-		if (person == null || writeRefusal(_binding.tracker().getActiveSessionId(), person) != null) {
+		String sessionId = blankToNull(uploadSession(parts));
+		if (person == null || writeRefusal(sessionId, person) != null) {
 			return null;
 		}
-		ChatAttachments attachments = _binding.attachments();
-		AttachmentPolicy policy = attachmentPolicy();
+		ChatAttachments attachments = _binding.attachments(sessionId);
+		AttachmentPolicy policy = attachmentPolicy(sessionId, person);
 		List<String> refused = new ArrayList<>();
 		for (jakarta.servlet.http.Part part : parts) {
 			if (!UploadSupport.FILE_PART.equals(part.getName())) {
@@ -1257,34 +1277,43 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return AttachmentUploadReply.create().setReason(refused);
 	}
 
-	/**
-	 * The size limit of one attached file: the {@link AttachmentPolicy#maxFileSize()} of the chat
-	 * shown, or the application's own limit where that is smaller.
-	 */
-	@Override
-	public long maxUploadSize() {
-		return maxUploadSize(attachmentPolicy());
-	}
-
-	private static long maxUploadSize(AttachmentPolicy policy) {
-		return UploadSupport.effectiveMaxUploadSize(policy.maxFileSize());
-	}
-
-	/**
-	 * Which files a message may carry in the chat this conversation shows: the policy of its
-	 * answerer, that of the framework's own agent for a chat not created yet.
-	 */
-	private AttachmentPolicy attachmentPolicy() {
-		return attachmentPolicy(_binding.tracker().getActiveSessionId(), actingPerson());
+	/** The text of the upload's {@link #UPLOAD_SESSION_PART}, <code>null</code> when it has none. */
+	private static String uploadSession(Collection<jakarta.servlet.http.Part> parts) {
+		for (jakarta.servlet.http.Part part : parts) {
+			if (UPLOAD_SESSION_PART.equals(part.getName())) {
+				try (InputStream in = part.getInputStream()) {
+					return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+				} catch (IOException ex) {
+					throw new UncheckedIOException("Failed to read the chat of an upload.", ex);
+				}
+			}
+		}
+		return null;
 	}
 
 	/**
-	 * Which files a message may carry in the given chat, as the given person reads it.
+	 * Which files a message may carry in the given chat: the {@link AttachmentPolicy} of its answerer.
+	 *
+	 * <p>
+	 * The size limit an upload is held to before it is read ({@link #maxUploadSize()}) is the
+	 * application-wide one: it is asked before the upload names its chat, and the backends a
+	 * {@link ConversationBackendService} may name are not known in advance. The policy's
+	 * {@link AttachmentPolicy#maxFileSize()} is checked by
+	 * {@link ChatAttachments#add(String, String, byte[], AttachmentPolicy)}, file by file.
+	 * </p>
+	 *
+	 * @param sessionId
+	 *        The chat; <code>null</code> for the one the next send creates, answered by whoever
+	 *        answers a conversation about the element's subject.
+	 * @param person
+	 *        The account, who may write the chat.
 	 */
-	private static AttachmentPolicy attachmentPolicy(String sessionId, Person person) {
-		TLObject session = sessionId == null || person == null ? null
-			: ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.READ);
-		return ConversationBackendService.attachmentPolicy(ChatTranscripts.backendOf(session));
+	private AttachmentPolicy attachmentPolicy(String sessionId, Person person) {
+		BackendFeatures features = sessionId == null
+			? newChatFeatures(_binding.subject(), _binding.subjectFactory())
+			: featuresOf(ChatTranscripts.backendOf(
+				ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE)));
+		return ConversationBackendService.attachmentPolicy(features);
 	}
 
 	/** The answer to a send that went to {@link ChatProcessor#sendMessage}. */

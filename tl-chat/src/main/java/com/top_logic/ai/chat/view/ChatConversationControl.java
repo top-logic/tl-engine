@@ -7,7 +7,6 @@ package com.top_logic.ai.chat.view;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +17,8 @@ import java.util.function.Supplier;
 
 import com.top_logic.ai.chat.api.ChatCapabilities;
 import com.top_logic.ai.chat.api.ChatTranscripts;
+import com.top_logic.ai.chat.backend.BackendFeatures;
+import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
 import com.top_logic.ai.chat.view.ChatConversationElement.Actions;
@@ -26,32 +27,46 @@ import com.top_logic.ai.chat.view.ChatConversationElement.Config;
 import com.top_logic.ai.chat.view.ChatConversationElement.Context;
 import com.top_logic.ai.chat.view.ChatConversationElement.Controls;
 import com.top_logic.ai.chat.view.ChatConversationElement.Fact;
+import com.top_logic.ai.chat.view.ChatConversationElement.HeaderCommands;
 import com.top_logic.ai.chat.view.ChatConversationElement.Mention;
 import com.top_logic.ai.chat.view.ChatConversationElement.Prompt;
 import com.top_logic.ai.chat.view.ChatConversationElement.Prompts;
 import com.top_logic.ai.chat.view.ChatConversationElement.Selection;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.button.CommandPlacement;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.CommandScope;
+import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.model.TracedComputationObserver;
+import com.top_logic.layout.view.security.AccessChecks;
+import com.top_logic.layout.view.security.SecuredObject;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.UnitAccess.Display;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -114,6 +129,15 @@ public class ChatConversationControl extends ChatControl {
 	public static final String STATE_READ_ONLY = "readOnly";
 
 	/**
+	 * State key: what a conversation about the subject of the element offers
+	 * ({@link ConversationBackendService#featuresFor(TLStructuredType)} for the type of the object
+	 * in the {@link ChatConversationElement.Config#getSubject() subject} channel), written when the
+	 * control is built and whenever the channel changes. The browser offers these controls in a chat
+	 * that shows no conversation yet; without a subject, the ones of the framework's own agent.
+	 */
+	public static final String STATE_SUBJECT_FEATURES = "subjectFeatures";
+
+	/**
 	 * Command by which the browser reports the conversation it shows, see
 	 * {@link #publishSession(Map)}. Takes {@link #ARG_PUBLISHED_ID}.
 	 */
@@ -145,8 +169,20 @@ public class ChatConversationControl extends ChatControl {
 
 	private final ViewChannel _busyChannel;
 
-	/** The compiled {@link ChatConversationElement.Config#getWritable()}, <code>null</code> for none. */
-	private final QueryExecutor _writable;
+	/** The {@link ChatConversationElement.Config#getWritable()} function, <code>null</code> for none. */
+	private final ChatConversationElement.Config.Writable _writable;
+
+	/**
+	 * Decides {@link #STATE_READ_ONLY} for the session shown, and decides it again when a commit
+	 * changes a value the decision read.
+	 */
+	private final TracedComputationObserver<Boolean> _readOnly;
+
+	/**
+	 * Creates the subject of a conversation with its first message, see
+	 * {@link Config#getSubjectFactory()}; <code>null</code> for none.
+	 */
+	private final ChatSubjectFactory _subjectFactory;
 
 	/** The account's chat list, as the browser is told it. */
 	private final SessionListWatch _sessions;
@@ -202,11 +238,11 @@ public class ChatConversationControl extends ChatControl {
 
 	private List<String> _mcpServers;
 
-	private QueryExecutor _mentionRows;
+	private Mention.Rows _mentionRows;
 
-	private QueryExecutor _mentionLabel;
+	private LabelProvider _mentionLabel;
 
-	private QueryExecutor _mentionText;
+	private LabelProvider _mentionText;
 
 	private int _mentionLimit;
 
@@ -226,6 +262,21 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	private final List<PromptSpec> _prompts = new ArrayList<>();
 
+	/**
+	 * State: the cards of the {@code <prompts>} the acting user is offered, in their order, each a
+	 * map of {@link #PROMPT_LABEL}, {@link #PROMPT_ICON} and {@link #PROMPT_TEXT}.
+	 */
+	public static final String STATE_PROMPTS = "prompts";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: what the card says. */
+	public static final String PROMPT_LABEL = "label";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: the encoded icon of the card. */
+	public static final String PROMPT_ICON = "icon";
+
+	/** Field of a card in {@link #STATE_PROMPTS}: the text a click puts into the composer. */
+	public static final String PROMPT_TEXT = "text";
+
 	/** The channels whose values are the leading arguments of every prompt expression. */
 	private final List<ViewChannel> _promptInputs = new ArrayList<>();
 
@@ -238,6 +289,12 @@ public class ChatConversationControl extends ChatControl {
 	/** Whether {@link #_offers} are offered now. */
 	private boolean _offering;
 
+	/**
+	 * State: the toolbar of the {@link Config#getCommands() commands} at the end of the head of the
+	 * transcript; absent without commands.
+	 */
+	public static final String HEADER_COMMANDS = "headerCommands";
+
 	/** The dock this conversation is in, <code>null</code> outside a dock. */
 	private ChatDockScope _dock;
 
@@ -246,8 +303,13 @@ public class ChatConversationControl extends ChatControl {
 	 * {@link Config#getAgentCommands() agent commands} on its own.
 	 */
 	public ChatConversationControl(ViewContext context, Config config) {
-		this(context, config, ChatConversationElement.instantiateAgentCommands(
-			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
+		this(context, config,
+			ChatConversationElement.instantiateAgentCommands(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+				config),
+			HeaderCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config),
+			ChatConversationElement.promptAccess(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config),
+			ChatConversationElement.Functions.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+				config));
 	}
 
 	/**
@@ -255,8 +317,16 @@ public class ChatConversationControl extends ChatControl {
 	 *
 	 * @param agentCommands
 	 *        The commands instantiated from {@link Config#getAgentCommands()}, in their order.
+	 * @param headerCommands
+	 *        The commands instantiated from {@link Config#getCommands()}, in their order.
+	 * @param promptAccess
+	 *        The access checks of the {@link Config#getPrompts() cards}, one per card in their order,
+	 *        {@code null} for a card without one.
+	 * @param functions
+	 *        The functions instantiated from the configuration.
 	 */
-	public ChatConversationControl(ViewContext context, Config config, List<ViewCommand> agentCommands) {
+	public ChatConversationControl(ViewContext context, Config config, List<ViewCommand> agentCommands,
+			HeaderCommands headerCommands, List<UnitAccess> promptAccess, ChatConversationElement.Functions functions) {
 		// The element's own chat-id when it has one, otherwise the enclosing <chat>'s, otherwise
 		// "default".
 		super(context, blankToDefault(config.getReactElement(), "TLChatConversation"),
@@ -293,6 +363,7 @@ public class ChatConversationControl extends ChatControl {
 		putState("timestamp", Boolean.valueOf(actions.getTimestamp()));
 		List<String> host = actions.getHost();
 		putState("hostActions", host == null ? List.of() : List.copyOf(host));
+		writeHeaderCommands(context, headerCommands);
 
 		// Composer.
 		putState("promptImprovementEnabled", Boolean.valueOf(configuredImprover != null));
@@ -303,20 +374,20 @@ public class ChatConversationControl extends ChatControl {
 		// A model-bound <mention> supplies the @ candidates declaratively and wins over the name above.
 		Mention mention = config.getMention();
 		if (mention != null) {
-			setupMention(context, mention);
+			setupMention(context, mention, functions);
 		}
 		// What this page states about the situation. Evaluated on the server, in the acting user's
 		// context, whenever a message is sent in this chat. The user's own text is never touched by
 		// any of this.
 		// The selection first, because it is the one thing the user is most likely asking about, and
 		// the block is read top down.
-		setupSelection(context, config.getSelection());
+		setupSelection(context, config.getSelection(), functions.selectionLabel());
 		setupContext(context, config.getContext());
 		offerFacts();
 		// The other direction: what this page offers the user to ask, evaluated the same way and for
 		// the same reason - a card that names the open invoice has to be re-evaluated when another
 		// one is opened.
-		setupPrompts(context, config.getPrompts());
+		setupPrompts(context, config.getPrompts(), promptAccess);
 		List<String> menuItems = config.getMenuItems();
 		putState("menuItems", menuItems == null ? List.of() : List.copyOf(menuItems));
 		Controls controls = config.getControls();
@@ -334,10 +405,10 @@ public class ChatConversationControl extends ChatControl {
 		ChannelRef inputRef = config.getInput();
 		ViewChannel input =
 			inputRef == null ? new DefaultViewChannel(INTERNAL_INPUT) : context.resolveChannel(inputRef);
-		Expr writable = config.getWritable();
-		_writable = writable == null ? null : QueryExecutor.compile(writable);
+		_writable = functions.writable();
+		_readOnly = TracedComputationObserver.bind(this, context, () -> isReadOnly(null), this::writeReadOnly);
 		_selection = new SessionSelection(input, this::putState, ChatConversationControl::currentPerson,
-			this::writeReadOnly);
+			this::observeReadOnly);
 		ViewChannel.ChannelListener listener = _selection.listener();
 		input.addListener(listener);
 		addCleanupAction(() -> input.removeListener(listener));
@@ -357,10 +428,26 @@ public class ChatConversationControl extends ChatControl {
 		// What a conversation started here is about: offered to the chat while this control offers
 		// the agent anything (offersToAgent), and read by the request that creates the conversation,
 		// before its first message is sent.
+		// What a conversation about it offers is what an empty chat offers, and follows the channel.
+		// Without an object there, the first message creates one, if the element says how.
 		ChannelRef subjectRef = config.getSubject();
-		if (subjectRef != null) {
-			ViewChannel subject = context.resolveChannel(subjectRef);
+		ViewChannel subjectChannel = subjectRef == null ? null : context.resolveChannel(subjectRef);
+		_subjectFactory = subjectFactory(config, functions.subjectFactory(), subjectChannel);
+		if (_subjectFactory != null) {
+			ChatSubjectFactory factory = _subjectFactory;
+			offerToAgent(() -> binding().offerSubjectFactory(factory),
+				() -> binding().withdrawSubjectFactory(factory));
+		}
+		if (subjectChannel != null) {
+			ViewChannel subject = subjectChannel;
 			offerToAgent(() -> binding().offerSubject(subject), () -> binding().withdrawSubject(subject));
+			ViewChannel.ChannelListener featuresListener =
+				(sender, oldValue, newValue) -> writeSubjectFeatures(newValue);
+			subject.addListener(featuresListener);
+			addCleanupAction(() -> subject.removeListener(featuresListener));
+			writeSubjectFeatures(subject.get());
+		} else {
+			writeSubjectFeatures(null);
 		}
 
 		ChannelRef busyRef = config.getBusy();
@@ -469,25 +556,101 @@ public class ChatConversationControl extends ChatControl {
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
 		_sessions.write();
-		writeReadOnly(_selection.selected());
+		observeReadOnly(_selection.selected());
 		Person person = signedInPerson();
 		putState(STATE_CAPABILITIES, person == null ? ChatCapabilitiesResponse.create()
 			: ChatCapabilities.build(person, binding().tracker().getPromptImproverAgentName()));
 	}
 
 	/**
-	 * Writes {@link #STATE_READ_ONLY} for the given session, the one the conversation shows.
+	 * Writes {@link #STATE_SUBJECT_FEATURES} for the given value of the subject channel.
+	 *
+	 * @param subjectValue
+	 *        The channel's value; no single object (see {@link ChatViewBinding#singleObject(Object)})
+	 *        is no subject.
+	 */
+	private void writeSubjectFeatures(Object subjectValue) {
+		TLObject subject = ChatViewBinding.singleObject(subjectValue);
+		putState(STATE_SUBJECT_FEATURES, ChatTranscripts.featuresDto(subjectFeatures(subject)));
+	}
+
+	private BackendFeatures subjectFeatures(TLObject subject) {
+		TLStructuredType subjectType;
+		if (subject != null) {
+			subjectType = subject.tType();
+		} else if (_subjectFactory != null) {
+			// The first message creates a subject of this type.
+			subjectType = _subjectFactory.type();
+		} else {
+			return ConversationBackendService.internalFeatures();
+		}
+		try {
+			return ConversationBackendService.featuresFor(subjectType);
+		} catch (RuntimeException ex) {
+			// The send asks the resolvers again and fails there, where the user is told; showing the
+			// chat must not break on it.
+			Logger.warn("Could not ask what a conversation about a " + TLModelUtil.qualifiedName(subjectType)
+				+ " offers.", ex, ChatConversationControl.class);
+			return ConversationBackendService.internalFeatures();
+		}
+	}
+
+	/**
+	 * The {@link ChatSubjectFactory} of the given configuration, <code>null</code> for none.
+	 *
+	 * @param function
+	 *        The instantiated {@link Config#getSubjectFactory()}, <code>null</code> for none.
+	 * @param subject
+	 *        The channel that shows the subject; <code>null</code> for none.
+	 */
+	private static ChatSubjectFactory subjectFactory(ChatConversationElement.Config config,
+			ChatConversationElement.Config.SubjectFactory function, ViewChannel subject) {
+		if (function == null) {
+			return null;
+		}
+		String missingType = ChatConversationElement.missingSubjectType(config);
+		if (missingType != null) {
+			throw new ConfigurationError(missingType);
+		}
+		TLModelPartRef typeRef = config.getSubjectType();
+		if (!(typeRef.resolveType() instanceof TLStructuredType type)) {
+			throw new ConfigurationError("The '" + ChatConversationElement.Config.SUBJECT_TYPE + "' '"
+				+ typeRef.qualifiedName() + "' of a <chat-conversation> is no class.");
+		}
+		return new ChatSubjectFactory(function, type, subject);
+	}
+
+	/**
+	 * Decides {@link #STATE_READ_ONLY} for the given session, the one the conversation shows, and
+	 * follows the values the decision reads from now on.
 	 *
 	 * @param session
 	 *        The session shown, <code>null</code> for a new conversation.
 	 */
-	private void writeReadOnly(TLObject session) {
-		putState(STATE_READ_ONLY, Boolean.valueOf(session != null && !mayWrite(currentPerson(), session)));
+	private void observeReadOnly(TLObject session) {
+		_readOnly.setComputation(() -> isReadOnly(session));
+	}
+
+	/**
+	 * Whether the acting account may not change the given session in this conversation.
+	 *
+	 * @param session
+	 *        The session shown, <code>null</code> for a new conversation, which is never read-only.
+	 */
+	private Boolean isReadOnly(TLObject session) {
+		return Boolean.valueOf(session != null && !mayWrite(currentPerson(), session));
+	}
+
+	/**
+	 * Writes the decided {@link #STATE_READ_ONLY}.
+	 */
+	private void writeReadOnly(Boolean readOnly) {
+		putState(STATE_READ_ONLY, readOnly);
 	}
 
 	@Override
 	protected boolean isWritable(TLObject session) {
-		return _writable == null || SearchExpression.isTrue(_writable.execute(session));
+		return _writable == null || _writable.writable(session);
 	}
 
 	/**
@@ -824,13 +987,11 @@ public class ChatConversationControl extends ChatControl {
 	 * a selection the same way - label, type and the identifier the tools read back.
 	 * </p>
 	 */
-	private void setupSelection(ViewContext context, Selection selection) {
+	private void setupSelection(ViewContext context, Selection selection, LabelProvider naming) {
 		if (selection == null) {
 			return;
 		}
 		ViewChannel channel = context.resolveChannel(selection.getChannel());
-		QueryExecutor naming =
-			selection.getLabel() == null ? null : QueryExecutor.compile(selection.getLabel());
 		_facts.add(new SelectionSpec(selection.getName(), channel, naming));
 	}
 
@@ -850,7 +1011,10 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		for (Fact fact : facts.getFacts()) {
-			_facts.add(new FactSpec(fact.getName(), fact.getStable(), QueryExecutor.compile(fact.getValue())));
+			// Compiled here, so that an expression that does not compile fails the page.
+			QueryExecutor value = QueryExecutor.compile(fact.getValue());
+			AgentFact compiled = new AgentFact(fact.getName(), fact.getStable(), value::execute);
+			_facts.add(compiled::evaluate);
 		}
 		for (ChannelRef ref : facts.getInputs()) {
 			_factInputs.add(context.resolveChannel(ref));
@@ -894,8 +1058,8 @@ public class ChatConversationControl extends ChatControl {
 	 * {@code <chat-dock>} only while that dock is open.
 	 *
 	 * <p>
-	 * A closed dock keeps its content displayed - hidden, so that the rail's badges and the browser
-	 * store follow the conversation - but nobody sees it. One conversation has one set of
+	 * A closed dock keeps its content displayed - hidden, so that the browser store follows the
+	 * conversation - but nobody sees it. One conversation has one set of
 	 * registrations on its {@link ChatViewBinding}, and the allow list of {@code present} is the
 	 * union of the window's displayed channels, so a closed dock that offered its pane would take the
 	 * tables of a page showing the same conversation, the last one attached winning.
@@ -925,15 +1089,18 @@ public class ChatConversationControl extends ChatControl {
 		}
 	}
 
-	/** Evaluates every fact as the page states it now. */
+	/** Evaluates every fact as the page states it now, without the facts that have no value. */
 	List<EnvironmentFact> currentFacts() {
 		Object[] arguments = new Object[_factInputs.size()];
 		for (int n = 0; n < arguments.length; n++) {
 			arguments[n] = _factInputs.get(n).get();
 		}
 		List<EnvironmentFact> out = new ArrayList<>(_facts.size());
-		for (ContextEntry fact : _facts) {
-			out.add(new EnvironmentFact(fact.name(), fact.evaluate(arguments), fact.stable()));
+		for (ContextEntry entry : _facts) {
+			EnvironmentFact fact = entry.evaluate(arguments);
+			if (fact != null) {
+				out.add(fact);
+			}
 		}
 		return List.copyOf(out);
 	}
@@ -947,16 +1114,31 @@ public class ChatConversationControl extends ChatControl {
 	 * read. The browser then holds a finished sentence, so clicking a card costs no round trip -
 	 * the composer is filled in the same tick as the caret moves.
 	 * </p>
+	 *
+	 * <p>
+	 * A card with an {@link Prompt#getAccessControl() access control} is decided at the same
+	 * moments, for the acting user: the shared check is bound to this session's channels, and a
+	 * check over an object follows its own input channels too.
+	 * </p>
 	 */
-	private void setupPrompts(ViewContext context, Prompts prompts) {
+	private void setupPrompts(ViewContext context, Prompts prompts, List<UnitAccess> promptAccess) {
 		if (prompts == null || prompts.getCards().isEmpty()) {
 			// A <prompts> that offers no card wires no input either: the inputs exist to be the
 			// arguments of expressions there are none of.
 			return;
 		}
-		for (Prompt prompt : prompts.getCards()) {
+		List<Prompt> cards = prompts.getCards();
+		for (int n = 0; n < cards.size(); n++) {
+			Prompt prompt = cards.get(n);
+			UnitAccess access = n < promptAccess.size() ? promptAccess.get(n) : null;
+			SecuredObject secured = access == null ? null : access.bind(context);
+			if (access != null && access.isReactive()) {
+				Registration observation = secured.observe(this::serializePrompts);
+				addCleanupAction(observation::dispose);
+			}
 			_prompts.add(new PromptSpec(ChatViewBinding.resolveText(prompt.getLabel()),
-				ChatIcons.encode(context, prompt.getIcon()), QueryExecutor.compile(prompt.getValue())));
+				ChatIcons.encode(context, prompt.getIcon()), QueryExecutor.compile(prompt.getValue()), access,
+				secured));
 		}
 		for (ChannelRef ref : prompts.getInputs()) {
 			ViewChannel channel = context.resolveChannel(ref);
@@ -1019,26 +1201,56 @@ public class ChatConversationControl extends ChatControl {
 		}
 		List<Map<String, Object>> out = new ArrayList<>(_prompts.size());
 		for (PromptSpec prompt : _prompts) {
+			if (!prompt.isOffered()) {
+				continue;
+			}
 			Map<String, Object> entry = new LinkedHashMap<>();
-			entry.put("label", prompt.label());
-			entry.put("icon", prompt.icon());
-			entry.put("text", prompt.evaluate(arguments));
+			entry.put(PROMPT_LABEL, prompt.label());
+			entry.put(PROMPT_ICON, prompt.icon());
+			entry.put(PROMPT_TEXT, prompt.evaluate(arguments));
 			out.add(entry);
 		}
-		putState("prompts", out);
+		putState(STATE_PROMPTS, out);
 	}
 
 	/**
-	 * One compiled {@code <prompt>}: its label and icon, which the configuration fixed, and the
-	 * expression that says what clicking it puts into the composer.
+	 * One compiled {@code <prompt>}: its label and icon, which the configuration fixed, the
+	 * expression that says what clicking it puts into the composer, and the access check that
+	 * decides whether the acting user is offered it.
 	 *
 	 * <p>
 	 * A card whose expression throws is pushed with an empty text and the browser leaves it out -
 	 * the same trade the facts make. A mistyped expression costs the user one card; it does not
 	 * cost them the page they were reading.
 	 * </p>
+	 *
+	 * @param access
+	 *        The shared access check of the card, {@code null} for a card offered to everybody.
+	 * @param secured
+	 *        The object the check is decided on, bound to this session; {@code null} without check.
 	 */
-	private record PromptSpec(String label, String icon, QueryExecutor value) {
+	private record PromptSpec(String label, String icon, QueryExecutor value, UnitAccess access,
+			SecuredObject secured) {
+
+		/**
+		 * Whether the acting user is offered this card now: the operation is allowed on the
+		 * security root, or on the current object of the check.
+		 */
+		boolean isOffered() {
+			if (!AccessChecks.isOffered(access)) {
+				return false;
+			}
+			if (access == null) {
+				return true;
+			}
+			try {
+				return access.decide(secured) == Display.CONTENT;
+			} catch (RuntimeException ex) {
+				Logger.warn("Access to chat prompt card '" + label + "' could not be decided: " + ex.getMessage(),
+					ex, ChatConversationControl.class);
+				return false;
+			}
+		}
 
 		/**
 		 * The text as it stands now.
@@ -1062,48 +1274,21 @@ public class ChatConversationControl extends ChatControl {
 	 * One line this page states about the situation, whoever wrote it.
 	 *
 	 * <p>
-	 * Two implementations - a host's {@code <fact>} and the {@code <selection/>} - because they are
-	 * one thing to everything downstream: a message sent in the chat is told both, and the
-	 * harness sorts them into the system prompt or the turn by {@link #stable()} alone.
+	 * Two kinds - a host's {@code <fact>} and the {@code <selection/>} - because they are one thing
+	 * to everything downstream: a message sent in the chat is told both, and the harness sorts them
+	 * into the system prompt or the turn by {@link EnvironmentFact#stable()} alone.
 	 * </p>
 	 */
 	private interface ContextEntry {
 
-		/** What the fact is called in front of the model. */
-		String name();
-
-		/** Whether the value holds for the whole conversation. */
-		boolean stable();
-
 		/**
-		 * The value as it stands now.
+		 * The fact as it stands now, or <code>null</code> when it has no value: a line without a
+		 * value tells the model nothing.
 		 *
 		 * @param arguments
 		 *        The current values of the {@code <context>} inputs, in configured order.
 		 */
-		String evaluate(Object[] arguments);
-	}
-
-	/**
-	 * One compiled {@code <fact>}.
-	 *
-	 * <p>
-	 * A fact that throws is sent as an empty value rather than taking the page down: a mistyped
-	 * expression costs the agent one line of context, and the user is in the middle of a sentence.
-	 * </p>
-	 */
-	private record FactSpec(String name, boolean stable, QueryExecutor value) implements ContextEntry {
-
-		@Override
-		public String evaluate(Object[] arguments) {
-			try {
-				return label(value.execute(arguments));
-			} catch (RuntimeException ex) {
-				Logger.warn("Chat context fact '" + name + "' could not be evaluated: " + ex.getMessage(),
-					ex, ChatConversationControl.class);
-				return "";
-			}
-		}
+		EnvironmentFact evaluate(Object[] arguments);
 	}
 
 	/**
@@ -1114,27 +1299,31 @@ public class ChatConversationControl extends ChatControl {
 	 * of the {@code <context>} inputs - a page states a selection without writing a {@code <context>}
 	 * at all.
 	 * </p>
+	 *
+	 * <p>
+	 * Never stable: what the user has selected is the value that changes most often in a
+	 * conversation, and the environment block has to stay byte-identical across its turns.
+	 * </p>
 	 */
-	private record SelectionSpec(String name, ViewChannel channel, QueryExecutor naming)
+	private record SelectionSpec(String name, ViewChannel channel, LabelProvider naming)
 			implements ContextEntry {
 
 		@Override
-		public boolean stable() {
-			// Never. What the user has selected is the value that changes most often in a
-			// conversation, and the environment block has to stay byte-identical across its turns.
-			return false;
-		}
-
-		@Override
-		public String evaluate(Object[] arguments) {
+		public EnvironmentFact evaluate(Object[] arguments) {
+			String value;
 			try {
-				return ChatSelection.describe(channel.get(),
-					naming == null ? null : object -> label(naming.execute(object)));
+				value = ChatSelection.describe(channel.get(),
+					naming == null ? null : naming::getLabel);
 			} catch (RuntimeException ex) {
-				Logger.warn("The chat could not state the selection '" + name + "': " + ex.getMessage(),
-					ex, ChatConversationControl.class);
-				return "";
+				// The same rule as for a fact: no value, no line. And only the class of the exception
+				// in the warning: its message can quote the data of the selected object.
+				Logger.warn("The chat could not state the selection '" + name + "' ("
+					+ ex.getClass().getName() + ").", ChatConversationControl.class);
+				Logger.debug("The chat could not state the selection '" + name + "'.", ex,
+					ChatConversationControl.class);
+				return null;
 			}
+			return new EnvironmentFact(name, value, false);
 		}
 	}
 
@@ -1147,10 +1336,10 @@ public class ChatConversationControl extends ChatControl {
 	 * browser, so {@link Mention#getLimit()} bounds the payload.
 	 * </p>
 	 */
-	private void setupMention(ViewContext context, Mention mention) {
-		_mentionRows = QueryExecutor.compile(mention.getRows());
-		_mentionLabel = mention.getLabel() == null ? null : QueryExecutor.compile(mention.getLabel());
-		_mentionText = mention.getText() == null ? null : QueryExecutor.compile(mention.getText());
+	private void setupMention(ViewContext context, Mention mention, ChatConversationElement.Functions functions) {
+		_mentionRows = functions.mentionRows();
+		_mentionLabel = functions.mentionLabel();
+		_mentionText = functions.mentionText();
 		_mentionLimit = Math.max(1, mention.getLimit());
 		Set<TLStructuredType> observed = resolveObservedTypes(mention.getObservedTypes());
 
@@ -1198,12 +1387,8 @@ public class ChatConversationControl extends ChatControl {
 		putState("referenceCandidates", out);
 	}
 
-	private static Collection<?> executeRows(QueryExecutor rows) {
-		Object result = rows.execute();
-		if (result instanceof Collection<?> collection) {
-			return collection;
-		}
-		return result == null ? Collections.emptyList() : Collections.singletonList(result);
+	private static Collection<?> executeRows(Mention.Rows rows) {
+		return rows.rows();
 	}
 
 	private static Set<TLStructuredType> resolveObservedTypes(List<TLModelPartRef> refs) {
@@ -1236,14 +1421,14 @@ public class ChatConversationControl extends ChatControl {
 		if (id.isEmpty()) {
 			return Map.of();
 		}
-		String label = _mentionLabel != null ? label(_mentionLabel.execute(object)) : label(object);
+		String label = _mentionLabel != null ? _mentionLabel.getLabel(object) : label(object);
 		Map<String, Object> token = new LinkedHashMap<>();
 		// The qualified type and the identifier the tools read (#616): with them the agent can answer
 		// about a referenced object without a call, or read it with getInstance in one.
 		token.put("kind", object.tType() == null ? "" : TLModelUtil.qualifiedName(object.tType()));
 		token.put("id", id);
 		token.put("label", label);
-		token.put("text", _mentionText != null ? label(_mentionText.execute(object)) : label);
+		token.put("text", _mentionText != null ? _mentionText.getLabel(object) : label);
 		return token;
 	}
 
@@ -1277,5 +1462,21 @@ public class ChatConversationControl extends ChatControl {
 			return flag.booleanValue();
 		}
 		return value != null && Boolean.parseBoolean(String.valueOf(value));
+	}
+
+	/**
+	 * Puts the {@link Config#getCommands() commands} as a toolbar into the head of the transcript.
+	 */
+	private void writeHeaderCommands(ViewContext context, HeaderCommands headerCommands) {
+		if (headerCommands.commands().isEmpty()) {
+			return;
+		}
+		List<ViewCommandModel> models =
+			ViewCommands.buildCommandModels(context, headerCommands.commands(), headerCommands.configs());
+		ViewCommands.registerLifecycle(context, models, this);
+		ReactToolbarControl toolbar = ToolbarBuilder.buildLive(context, new CommandScope(models),
+			List.of(CommandPlacement.TOOLBAR, CommandPlacement.BUTTON_BAR), CommandCliqueService.getInstance(),
+			ButtonDisplayMode.ICON_ONLY);
+		putState(HEADER_COMMANDS, toolbar);
 	}
 }

@@ -40,15 +40,18 @@ import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
+import com.top_logic.ai.chat.view.ChatConversationControl;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
@@ -73,7 +76,8 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * The commands of the chat controls are run as the browser sends them ({@link ChatCommandDriver}).
- * The backend is the test resolver {@link ScriptedBackend}, claiming one conversation per test.
+ * The backend is the test resolver {@link ScriptedBackend}, claiming the conversations about one
+ * subject per test.
  * </p>
  */
 public class TestChatBackendFeatures extends BasicTestCase {
@@ -88,6 +92,10 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 	private static final long TIMEOUT_MILLIS = 60_000;
 
+	private static final String SUBJECT = "chatSubject";
+
+	private static final byte[] CONTENT = { 1, 2, 3, 4 };
+
 	private static final AttachmentPolicy CSV_AND_ZIP = new AttachmentPolicy("text/csv, *.zip", 2, 1024, 2048);
 
 	private static Person anna;
@@ -97,6 +105,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	private ChatCommandDriver.Conversation _conversation;
 
 	private TaskProgressTracker _window;
+
+	private TLObject _subject;
 
 	private AgentSession _chat;
 
@@ -108,7 +118,9 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		if (anna == null) {
 			anna = TestPerson.createPerson("anna-with-a-backend");
 		}
-		_chat = (AgentSession) ChatHistoryService.createSession("Backend " + getName(), anna);
+		_subject = ChatHistoryService.createSession("What the backend works on " + getName(), anna);
+		_chat = (AgentSession) ChatHistoryService.createSession("Backend " + getName(), anna, ApprovalMode.MANUAL,
+			_subject);
 		HistoryUtils.updateSessionRevision();
 		_driver = new ChatCommandDriver("backendWindow", "backend-" + getName());
 		_conversation = _driver.conversation(anna);
@@ -192,19 +204,24 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		assertRefused(reply, I18NConstants.EDIT_NOT_SUPPORTED);
 	}
 
-	/** A backend that accepts no files is refused a message with one. */
+	/**
+	 * A backend that accepts no files is refused a file on upload, and a message with one attached
+	 * before it answered the chat.
+	 */
 	public void testAttachmentIsRefused() throws Exception {
+		assertAccepted(upload(id(), "dot.png"));
 		claim(BackendFeatures.NONE);
 
-		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP, List.of()),
-			_driver.upload(_conversation, "dot.png", "image/png", new byte[] { 1, 2, 3, 4 }));
+		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP,
+			List.of(Resources.getInstance().getString(I18NConstants.ATTACHMENTS_NOT_SUPPORTED))),
+			upload(id(), "noch-eins.png"));
 
 		Map<String, Object> reply = command(ChatControl.CMD_SEND,
 			Map.of(ChatControl.ARG_TEXT, "Sieh dir das an", ChatControl.ARG_SESSION_ID, id()));
 
 		assertRefused(reply, I18NConstants.ATTACHMENTS_NOT_SUPPORTED);
 		assertEquals("A refused send leaves the file with the message.", 1,
-			ChatCommandDriver.attachments(_conversation).entries().size());
+			ChatCommandDriver.attachments(_conversation, id()).entries().size());
 	}
 
 	/**
@@ -213,16 +230,10 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	 */
 	public void testBackendTakesTheFilesOfItsPolicy() throws Exception {
 		claim(new BackendFeatures(false, false, false, false, false, false, CSV_AND_ZIP, false));
-		assertTrue(_window.adoptActiveSessionId(id(), anna));
 
-		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP, List.of()),
-			_driver.upload(_conversation, "daten.csv", "text/csv", new byte[] { 1, 2 }));
-		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP, List.of()),
-			_driver.upload(_conversation, "archiv.zip", "application/zip", new byte[] { 3, 4 }));
-		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP, List.of(Resources.getInstance().getString(
-			com.top_logic.ai.chat.view.I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bild.png",
-				CSV_AND_ZIP.typesLabel())))),
-			_driver.upload(_conversation, "bild.png", "image/png", new byte[] { 5, 6 }));
+		assertAccepted(upload(id(), "daten.csv"));
+		assertAccepted(upload(id(), "archiv.zip"));
+		assertNotOfTypes(CSV_AND_ZIP, "bild.png", upload(id(), "bild.png"));
 
 		Map<String, Object> reply = command(ChatControl.CMD_SEND,
 			Map.of(ChatControl.ARG_TEXT, "Hier die Daten", ChatControl.ARG_SESSION_ID, id()));
@@ -232,7 +243,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		assertEquals(1, _turns.size());
 		assertEquals(List.of("daten.csv", "archiv.zip"),
 			_turns.get(0).attachments().stream().map(AttachmentDto::getFileName).toList());
-		assertEquals(List.of(), ChatCommandDriver.attachments(_conversation).entries());
+		assertEquals(List.of(), ChatCommandDriver.attachments(_conversation, id()).entries());
 	}
 
 	/**
@@ -240,8 +251,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	 * goes to a chat a backend answers, and the send is refused, naming the file.
 	 */
 	public void testSendChecksThePolicyOfTheAnsweringChat() throws Exception {
-		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP, List.of()),
-			_driver.upload(_conversation, "bild.png", "image/png", new byte[] { 1, 2, 3, 4 }));
+		assertAccepted(upload(id(), "bild.png"));
 		claim(new BackendFeatures(false, false, false, false, false, false, CSV_AND_ZIP, false));
 
 		Map<String, Object> reply = command(ChatControl.CMD_SEND,
@@ -250,37 +260,71 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		assertRefused(reply, com.top_logic.ai.chat.view.I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES
 			.fill("bild.png", CSV_AND_ZIP.typesLabel()));
 		assertEquals("A refused send leaves the file with the message.", 1,
-			ChatCommandDriver.attachments(_conversation).entries().size());
+			ChatCommandDriver.attachments(_conversation, id()).entries().size());
 		assertEquals(List.of(), _turns);
 	}
 
 	/**
-	 * The limits an upload to the conversation is checked against follow the chat it shows: switching
-	 * between a backend's chat and a chat of the framework's own agent publishes them again.
+	 * An upload is checked against the policy of the chat it names, whichever chat the conversation
+	 * shows: the backend's for the backend's chat, the configured one of the framework's own agent
+	 * for a chat of that agent.
 	 */
-	public void testPublishedLimitsFollowTheChatShown() throws Exception {
-		AgentSession internal = (AgentSession) ChatHistoryService.createSession("Internal " + getName(), anna);
+	public void testUploadIsCheckedAgainstThePolicyOfTheChatItNames() throws Exception {
+		String internal = idOf(ChatHistoryService.createSession("Internal " + getName(), anna));
 		HistoryUtils.updateSessionRevision();
 		claim(new BackendFeatures(false, false, false, false, false, false, CSV_AND_ZIP, false));
 
-		select(id());
-		assertEquals(Long.valueOf(UploadSupport.effectiveMaxUploadSize(CSV_AND_ZIP.maxFileSize())),
-			_conversation.state(UploadSupport.MAX_UPLOAD_SIZE));
-		AttachmentPolicyDto backendPolicy =
-			(AttachmentPolicyDto) _conversation.state(ChatControl.STATE_ATTACHMENT_POLICY);
-		assertEquals(List.of("text/csv", "*.zip"), backendPolicy.getTypes());
-		assertEquals("text/csv,.zip", backendPolicy.getAccept());
-
-		select(idOf(internal));
-		assertEquals(Long.valueOf(UploadSupport.effectiveMaxUploadSize(AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE)),
-			_conversation.state(UploadSupport.MAX_UPLOAD_SIZE));
-		AttachmentPolicyDto internalPolicy =
-			(AttachmentPolicyDto) _conversation.state(ChatControl.STATE_ATTACHMENT_POLICY);
-		assertEquals(AttachmentPolicy.MODEL_READABLE.types(), internalPolicy.getTypes());
+		select(internal);
+		assertAccepted(upload(id(), "daten.csv"));
+		assertNotOfTypes(CSV_AND_ZIP, "bild.png", upload(id(), "bild.png"));
 
 		select(id());
-		assertEquals(Long.valueOf(UploadSupport.effectiveMaxUploadSize(CSV_AND_ZIP.maxFileSize())),
-			_conversation.state(UploadSupport.MAX_UPLOAD_SIZE));
+		assertAccepted(upload(internal, "bild.png"));
+		assertNotOfTypes(AttachmentPolicy.MODEL_READABLE, "daten.csv", upload(internal, "daten.csv"));
+
+		assertEquals(List.of("daten.csv"), fileNames(_conversation, id()));
+		assertEquals(List.of("bild.png"), fileNames(_conversation, internal));
+	}
+
+	/**
+	 * An upload to the chat not created yet is checked against the policy of the backend that
+	 * answers a conversation about the element's subject, the one the first send creates.
+	 */
+	public void testUploadToANewChatIsCheckedAgainstTheSubjectsBackend() throws Exception {
+		claim(new BackendFeatures(false, false, false, false, false, false, CSV_AND_ZIP, false));
+		ChatCommandDriver.Conversation about = conversationAboutTheSubject();
+		try {
+			assertAccepted(_driver.upload(about, "daten.csv", "text/csv", CONTENT));
+			assertNotOfTypes(CSV_AND_ZIP, "bild.png", _driver.upload(about, "bild.png", "image/png", CONTENT));
+			assertEquals(List.of("daten.csv"), fileNames(about, null));
+		} finally {
+			about.cleanupTree();
+		}
+
+		// Without a subject, the framework's own agent answers the chat not created yet.
+		assertAccepted(upload(null, "bild.png"));
+		assertNotOfTypes(AttachmentPolicy.MODEL_READABLE, "daten.csv", upload(null, "daten.csv"));
+	}
+
+	/**
+	 * What an empty chat offers states the attachment policy of the backend that answers a
+	 * conversation about the subject, and the configured one of the framework's own agent without a
+	 * subject.
+	 */
+	public void testSubjectFeaturesCarryThePolicyOfTheSubjectsAnswerer() throws Exception {
+		claim(new BackendFeatures(false, false, false, false, false, false, CSV_AND_ZIP, false));
+		ChatCommandDriver.Conversation about = conversationAboutTheSubject();
+		try {
+			AttachmentPolicyDto policy = subjectFeatures(about).getAttachments();
+			assertEquals(List.of("text/csv", "*.zip"), policy.getTypes());
+			assertEquals(CSV_AND_ZIP.maxFileSize(), policy.getMaxFileSize());
+		} finally {
+			about.cleanupTree();
+		}
+
+		AttachmentPolicyDto internal = subjectFeatures(_conversation).getAttachments();
+		assertEquals(AttachmentPolicy.MODEL_READABLE.types(), internal.getTypes());
+		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE, internal.getMaxFileSize());
 	}
 
 	/** The features of a backend's conversation carry the backend's attachment policy. */
@@ -306,7 +350,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 	/** The features of a conversation of the framework's own agent carry the configured policy. */
 	public void testFeaturesOfTheOwnAgentCarryTheInternalPolicy() {
-		AttachmentPolicyDto policy = ChatTranscripts.featuresDto(null).getAttachments();
+		AttachmentPolicyDto policy = ChatTranscripts.featuresDto((ConversationBackend) null).getAttachments();
 
 		assertEquals(AttachmentPolicy.MODEL_READABLE.types(), policy.getTypes());
 		assertEquals("image/png,image/jpeg,image/gif,image/webp,application/pdf", policy.getAccept());
@@ -340,10 +384,15 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		assertFalse(body, body.contains("\":false"));
 	}
 
+	/**
+	 * Lets a backend with the given features answer the conversations about the test's subject, and
+	 * name these features for a conversation about an object of the subject's type.
+	 */
 	private void claim(BackendFeatures features) {
 		ConversationBackend backend = backend(features);
-		AgentSession claimed = _chat;
-		ScriptedBackend.install(session -> session.equals(claimed) ? backend : null);
+		TLObject claimed = _subject;
+		ScriptedBackend.install(subject -> subject.equals(claimed) ? backend : null,
+			type -> type.equals(claimed.tType()) ? features : null);
 	}
 
 	private ConversationBackend backend(BackendFeatures features) {
@@ -387,6 +436,40 @@ public class TestChatBackendFeatures extends BasicTestCase {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}
+	}
+
+	/** A conversation of Anna's whose subject channel shows the test's subject. */
+	private ChatCommandDriver.Conversation conversationAboutTheSubject() throws Exception {
+		ViewChannel subject = new DefaultViewChannel(SUBJECT);
+		subject.set(_subject);
+		_driver.registerChannel(SUBJECT, subject);
+		return _driver.conversation(anna, "subject='" + SUBJECT + "'", "");
+	}
+
+	private static ConversationFeaturesDto subjectFeatures(ChatCommandDriver.Conversation conversation) {
+		return (ConversationFeaturesDto) conversation.state(ChatConversationControl.STATE_SUBJECT_FEATURES);
+	}
+
+	/** Uploads a file of the given name to the given chat, the one not created yet for <code>null</code>. */
+	private Map<String, Object> upload(String sessionId, String fileName) {
+		return _driver.upload(_conversation, sessionId, fileName, "application/octet-stream", CONTENT);
+	}
+
+	private static List<String> fileNames(ChatCommandDriver.Conversation conversation, String sessionId) {
+		return ChatCommandDriver.attachments(conversation, sessionId).entries().stream()
+			.map(entry -> entry.attachment().getFileName())
+			.toList();
+	}
+
+	private static void assertAccepted(Map<String, Object> reply) {
+		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP, List.of()), reply);
+	}
+
+	private static void assertNotOfTypes(AttachmentPolicy policy, String fileName, Map<String, Object> reply) {
+		assertEquals(Map.of(AttachmentUploadReply.REASON__PROP, List.of(Resources.getInstance().getString(
+			com.top_logic.ai.chat.view.I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill(fileName,
+				policy.typesLabel())))),
+			reply);
 	}
 
 	/** Opens the given chat in the conversation, as a pick from the chat list does. */

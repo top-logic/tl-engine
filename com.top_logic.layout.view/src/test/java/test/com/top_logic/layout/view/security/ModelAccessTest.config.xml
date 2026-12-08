@@ -10,6 +10,8 @@
 					<declaration file="/WEB-INF/model/TestViewFallbackStorage.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewCheckDependencies.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewTypedBuffers.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewTextValue.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewTypeFields.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -131,10 +133,37 @@
 						</access-parent>
 					</class>
 					<!--
-						The milestones of a project and the notes of a category have no configuration:
-						as composition parts without a role source, they are decided by their
-						container.
+						The reports of a project decide for themselves: the responsible of the project
+						reads, writes and creates them, but no role deletes one.
 					-->
+					<class name="TestViewModelAccess:Report">
+						<access-parent>
+							<self/>
+						</access-parent>
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Create"
+							roles="TestViewModelAccess.Responsible"
+						/>
+					</class>
+					<!-- The milestones of a project and the notes of a category are decided by their container. -->
+					<class name="TestViewModelAccess:Milestone">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestViewModelAccess:Note">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
 					<!--
 						An annex delegates Read to its project and decides Write by its own grant, see
 						TestTypeLevelPolicy.
@@ -150,6 +179,21 @@
 							operation="Write"
 							roles="TestViewModelAccess.Finisher"
 						/>
+					</class>
+					<!--
+						An attachment is decided by the category holding it, and delegates Read to every
+						annex referring to it as well, see TestTypeLevelPolicy.
+					-->
+					<class name="TestViewModelAccess:Attachment">
+						<access-parent>
+							<any-of>
+								<container/>
+								<referer
+									operations="Read"
+									reference="TestViewModelAccess:Annex#attachments"
+								/>
+							</any-of>
+						</access-parent>
 					</class>
 					<!-- A remark is decided by an access parent whose type is not known statically. -->
 					<class name="TestViewModelAccess:Remark">
@@ -349,6 +393,17 @@
 								<step attribute="TestViewModelAccess:Project#finisher"/>
 							</path>
 						</rule>
+						<inheritance-rule id="TestViewModelAccess_Report_Responsible"
+							meta-element="TestViewModelAccess:Report"
+							role="TestViewModelAccess.Responsible"
+						>
+							<path>
+								<step
+									attribute="TestViewModelAccess:Project#reports"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
 						<inheritance-rule id="TestViewModelAccess_Task_Responsible"
 							meta-element="TestViewModelAccess:Task"
 							role="TestViewModelAccess.Responsible"

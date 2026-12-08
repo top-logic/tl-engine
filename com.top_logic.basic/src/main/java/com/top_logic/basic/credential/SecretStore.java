@@ -15,8 +15,8 @@ import com.top_logic.basic.exception.I18NRuntimeException;
  * <p>
  * A {@link NamedSecretSource} names a secret, the store configured in the {@link SecretStoreService}
  * decides where the secrets live: in environment variables ({@link EnvironmentSecretStore}), in
- * the files of a directory ({@link DirectorySecretStore}), in the configuration itself
- * ({@link LiteralSecretStore}) or in several of them ({@link ChainSecretStore}).
+ * the files of a directory ({@link DirectorySecretStore}) or in several of them
+ * ({@link ChainSecretStore}).
  * </p>
  *
  * <p>

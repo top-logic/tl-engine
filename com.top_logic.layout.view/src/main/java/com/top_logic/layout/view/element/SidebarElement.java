@@ -32,6 +32,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.view.ContentPartConfig;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.react.control.sidebar.DrawerToggleControl;
@@ -41,6 +42,7 @@ import com.top_logic.layout.react.control.sidebar.SidebarItem;
 import com.top_logic.layout.structure.PersonalizingExpandable;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -116,6 +118,15 @@ public class SidebarElement implements UIElement {
 
 		/**
 		 * The ID of the initially active item, or empty for the first navigation item.
+		 *
+		 * <p>
+		 * The item is opened only for a user who sees it. An item whose {@code <access-control>}
+		 * the user can never pass is not built, and an item whose {@code <visibility>} condition does
+		 * not hold when the sidebar is built is not drawn (nor is one in a group or section that is
+		 * not drawn). For such a user, the sidebar opens the first navigation item the user sees
+		 * instead, in the order the items are listed, as it does without this setting. An item that
+		 * is open when its entry is left out later stays open.
+		 * </p>
 		 */
 		@Name(ACTIVE_ITEM)
 		String getActiveItem();
@@ -240,8 +251,10 @@ public class SidebarElement implements UIElement {
 		 * @param site
 		 *        What the sidebar offers the item being built: the context of the item's content,
 		 *        and the bindings to the control that will display it.
-		 * @return The item, or {@code null} when the item must be omitted (e.g. because access is
-		 *         denied for the current user).
+		 * @return The item, or {@code null} when the item offers nothing to display (e.g. a command
+		 *         item without command). An item with an access check is always built; its entry is
+		 *         withheld while the check hides it, see
+		 *         {@link SidebarElement#withholdWhileHidden(SidebarItem, UnitAccess, ChannelCondition, ViewContext, ItemSite)}.
 		 */
 		SidebarItem createSidebarItem(ViewContext context, ItemSite site);
 
@@ -394,7 +407,7 @@ public class SidebarElement implements UIElement {
 	@TagName("nav-item")
 	@TypeIcon("css:bi bi-link-45deg")
 	public interface NavItemConfig
-			extends SidebarItemConfig, WithAccessControl, WithVisibility, WithFinalTitle, WithBadge {
+			extends SidebarItemConfig, WithAccessControl, WithVisibility, WithFinalTitle, WithBadge, ContentPartConfig {
 
 		@Override
 		@ClassDefault(NavItemElement.class)
@@ -517,10 +530,6 @@ public class SidebarElement implements UIElement {
 
 		@Override
 		public SidebarItem createSidebarItem(ViewContext context, ItemSite site) {
-			if (!AccessChecks.isOffered(_access)) {
-				// Access denied for the current user: omit the navigation item entirely.
-				return null;
-			}
 			ViewContext itemContext = site.contentContext(context, _id);
 			ChannelCondition visible = both(site.visible(), UnitVisibility.bind(_visibility, context));
 			String label = Resources.getInstance().getString(_label);
@@ -532,7 +541,9 @@ public class SidebarElement implements UIElement {
 				guards.add(_access);
 			}
 			NavigationItem item = new NavigationItem(_id, label, _icon,
-				() -> createContent(_children, itemContext, dirtyChannel, guards, visible), dirtyChannel);
+				() -> ViewUnitControl.create(itemContext,
+					ctx -> createContent(_children, ctx, _id, dirtyChannel, guards, visible)),
+				dirtyChannel);
 			String effectiveRoute = resolveRoute(_route, _id);
 			if (effectiveRoute != null) {
 				item.withRoute(effectiveRoute);
@@ -551,13 +562,15 @@ public class SidebarElement implements UIElement {
 
 	/**
 	 * Leaves the entry of the given item out of the sidebar while its visibility condition does not
-	 * hold, or while its access check fails on its object, if the item is
+	 * hold, while the current user can perform the operation of its access check on no object, or
+	 * while its access check fails on its object, if the item is
 	 * {@link com.top_logic.layout.view.security.DeniedUnitDisplay#HIDE hidden} then.
 	 *
 	 * <p>
 	 * Used by navigation items, groups and sections alike. An open navigation item whose entry is
 	 * left out stays open: its content shows the "no access" placeholder while it is denied, and
-	 * nothing while its visibility condition does not hold.
+	 * nothing while its visibility condition does not hold or the user can perform its operation on
+	 * no object.
 	 * </p>
 	 *
 	 * @param item
@@ -637,6 +650,12 @@ public class SidebarElement implements UIElement {
 	 * context its content is built in.
 	 */
 	private static final String FOOTER_COLLAPSED_SEGMENT = "sidebar-footer-collapsed";
+
+	/**
+	 * Segment naming the content of a navigation item in the context it is built in, followed by
+	 * the {@link SidebarItemConfig#getId() id} of the item.
+	 */
+	private static final String ITEM_SEGMENT = "sidebar-item";
 
 	private final List<SidebarItemElement> _items;
 
@@ -868,6 +887,18 @@ public class SidebarElement implements UIElement {
 	/**
 	 * Creates the content of a navigation item.
 	 *
+	 * <p>
+	 * The {@link ViewContext#getPersonalizationKey() personalization key} of the content names the
+	 * item, so that stateful elements in the contents of two items keep apart personalizations.
+	 * </p>
+	 *
+	 * <p>
+	 * The content is the {@link MaximizeArea area} a maximizable panel inside covers when it is
+	 * maximized, so that the sidebar stays in view.
+	 * </p>
+	 *
+	 * @param itemId
+	 *        The {@link SidebarItemConfig#getId() id} of the item.
 	 * @param guards
 	 *        The access checks of the enclosing groups and sections and of the item itself,
 	 *        outermost first. The content is displayed as far as each of them allows, and sees the
@@ -876,22 +907,23 @@ public class SidebarElement implements UIElement {
 	 *        The condition under which the item and the groups and sections enclosing it are
 	 *        shown, {@code null} for none. While it does not hold, the checks are not consulted.
 	 */
-	private static ReactControl createContent(List<UIElement> elements, ViewContext context,
+	private static ReactControl createContent(List<UIElement> elements, ViewContext context, String itemId,
 			DirtyChannel dirtyChannel, List<UnitAccess> guards, ChannelCondition visible) {
-		ViewContext itemContext = context.childContext("sidebar-item");
+		ViewContext itemContext = context.childContext(ITEM_SEGMENT).childContext(itemId);
 		itemContext.setDirtyChannel(dirtyChannel);
 
-		return guarded(elements, itemContext, guards, visible, 0);
+		return guarded(elements, itemId, itemContext, guards, visible, 0);
 	}
 
-	private static ReactControl guarded(List<UIElement> elements, ViewContext context, List<UnitAccess> guards,
-			ChannelCondition visible, int index) {
+	private static ReactControl guarded(List<UIElement> elements, String itemId, ViewContext context,
+			List<UnitAccess> guards, ChannelCondition visible, int index) {
 		if (index == guards.size()) {
-			return ContentControls.toControl(elements, context);
+			return MaximizeArea.create(context,
+				areaContext -> ContentControls.toControl(elements, areaContext, itemId));
 		}
 		UnitAccess access = guards.get(index);
 		return AccessChecks.guard(access, visible, AccessChecks.contentContext(access, context),
-			inner -> guarded(elements, inner, guards, visible, index + 1));
+			inner -> guarded(elements, itemId, inner, guards, visible, index + 1));
 	}
 
 	/**

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Overlay contributing the tab "Assistant" to the settings dialog of tl-layout-view
+	(WEB-INF/views/settings-tabs.view.xml): what the account tells every agent about itself
+	(tl.accounts:Person#aiPreferences). A same-path overlay, merged onto the base in dependency order,
+	so tl-layout-view needs no knowledge of this module. The tab stands after the tabs of the account
+	itself and before the connected applications.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<tab-bar config:ref="settings-tabs">
+		<tabs>
+			<tab id="assistant"
+				config:operation="add"
+				config:position="before"
+				config:reference="connections"
+				icon="css:bi bi-stars"
+			>
+				<label>
+					<en>Assistant</en>
+					<de>Assistent</de>
+				</label>
+				<view-ref view="tl-ai-core/assistant-settings.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

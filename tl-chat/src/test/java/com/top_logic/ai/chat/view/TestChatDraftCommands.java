@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.view;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -22,6 +23,9 @@ import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
@@ -66,7 +70,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 			Map<String, Object> reply = _driver.upload(conversation, "bild.png", "image/png", PNG);
 
 			assertEquals("Nothing was refused: " + reply, List.of(), reply.get(AttachmentUploadReply.REASON__PROP));
-			List<?> shown = (List<?>) conversation.state(ChatControl.STATE_DRAFT_ATTACHMENTS);
+			List<?> shown = shown(conversation, ChatViewBinding.NEW_CONVERSATION);
 			assertEquals(1, shown.size());
 			DraftAttachmentDto file = (DraftAttachmentDto) shown.get(0);
 			assertEquals("bild.png", file.getFileName());
@@ -87,7 +91,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 			assertEquals(List.of(Resources.getInstance().getString(
 				I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("notiz.txt", AttachmentPolicy.MODEL_READABLE.typesLabel()))),
 				reply.get(AttachmentUploadReply.REASON__PROP));
-			assertEquals(List.of(), ChatCommandDriver.attachments(conversation).entries());
+			assertEquals(List.of(), ChatCommandDriver.attachments(conversation, null).entries());
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -106,7 +110,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 				I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("daten.csv",
 					AttachmentPolicy.MODEL_READABLE.typesLabel()))),
 				_driver.upload(conversation, "daten.csv", "text/csv", PNG).get(AttachmentUploadReply.REASON__PROP));
-			assertEquals(1, ChatCommandDriver.attachments(conversation).entries().size());
+			assertEquals(1, ChatCommandDriver.attachments(conversation, null).entries().size());
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -126,18 +130,20 @@ public class TestChatDraftCommands extends BasicTestCase {
 				I18NConstants.ERROR_TOO_MANY_ATTACHMENTS__FILE_MAX.fill("zuviel.png",
 					Integer.valueOf(AttachmentPolicy.MODEL_READABLE_MAX_FILES)))),
 				reply.get(AttachmentUploadReply.REASON__PROP));
-			assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILES, ChatCommandDriver.attachments(conversation).entries().size());
+			assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILES, ChatCommandDriver.attachments(conversation, null).entries().size());
 		} finally {
 			conversation.cleanupTree();
 		}
 	}
 
-	/** A file larger than a message may carry is refused before it is held. */
-	public void testTheUploadLimitIsTheAttachmentLimit() throws Exception {
+	/**
+	 * The upload's limit before it is read is the application's: it is asked before the upload
+	 * names its chat, whose attachment policy then checks the size of each file.
+	 */
+	public void testTheUploadLimitIsTheApplicationsLimit() throws Exception {
 		ChatCommandDriver.Conversation conversation = _driver.conversation(anna);
 		try {
-			assertTrue(conversation.maxUploadSize() > 0);
-			assertTrue(conversation.maxUploadSize() <= AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE);
+			assertEquals(UploadSupport.maxUploadSize(), conversation.maxUploadSize());
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -149,12 +155,12 @@ public class TestChatDraftCommands extends BasicTestCase {
 		try {
 			_driver.upload(conversation, "eins.png", "image/png", PNG);
 			_driver.upload(conversation, "zwei.png", "image/png", PNG);
-			String first = ChatCommandDriver.attachments(conversation).entries().get(0).id();
+			String first = ChatCommandDriver.attachments(conversation, null).entries().get(0).id();
 
 			_driver.command(conversation, ChatControl.CMD_REMOVE_ATTACHMENT,
 				Map.of(ChatControl.ARG_ATTACHMENT_ID, first));
 
-			List<?> shown = (List<?>) conversation.state(ChatControl.STATE_DRAFT_ATTACHMENTS);
+			List<?> shown = shown(conversation, ChatViewBinding.NEW_CONVERSATION);
 			assertEquals(1, shown.size());
 			assertEquals("zwei.png", ((DraftAttachmentDto) shown.get(0)).getFileName());
 		} finally {
@@ -192,6 +198,64 @@ public class TestChatDraftCommands extends BasicTestCase {
 			conversation.cleanupTree();
 		}
 		assertEquals(List.of(), binding.facts());
+	}
+
+	/**
+	 * A fact of the page that fails or whose value is empty is no fact of the run: an empty line
+	 * tells the model nothing.
+	 */
+	public void testAPageFactThatFailsOrIsEmptyIsLeftOut() throws Exception {
+		ChatCommandDriver.Conversation conversation = _driver.conversation(anna, "<context>"
+			+ "<fact name='Broken' stable='true'><value>throw(\"boom\")</value></fact>"
+			+ "<fact name='Empty' stable='false'><value>\"\"</value></fact>"
+			+ "<fact name='Application' stable='true'><value>\"Demo\"</value></fact>"
+			+ "</context>");
+		try {
+			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.binding().facts());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/**
+	 * A selection that cannot be stated is no fact of the run either: the rule "no value, no line" of
+	 * the facts holds for it too.
+	 */
+	public void testASelectionThatFailsIsLeftOut() throws Exception {
+		AtomicBoolean broken = new AtomicBoolean();
+		ViewChannel picked = new DefaultViewChannel("picked") {
+			@Override
+			public Object get() {
+				if (broken.get()) {
+					throw new IllegalStateException("The selection cannot be read.");
+				}
+				return super.get();
+			}
+		};
+		_driver.registerChannel("picked", picked);
+		ChatCommandDriver.Conversation conversation = _driver.conversation(anna,
+			"<selection channel='picked' name='Picked'/>"
+				+ "<context><fact name='Application' stable='true'><value>\"Demo\"</value></fact></context>");
+		try {
+			assertEquals("Precondition: the selection is a fact while it can be read.", 2,
+				conversation.binding().facts().size());
+
+			broken.set(true);
+
+			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.binding().facts());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/**
+	 * The files the state of the given control shows for the given chat session, an empty list for
+	 * a session without files.
+	 */
+	static List<?> shown(ChatCommandDriver.Conversation conversation, String sessionId) {
+		Map<?, ?> all = (Map<?, ?>) conversation.state(ChatControl.STATE_DRAFT_ATTACHMENTS);
+		List<?> files = (List<?>) all.get(sessionId);
+		return files == null ? List.of() : files;
 	}
 
 	/** The model, a login and the services a chat control reads. */

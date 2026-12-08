@@ -35,6 +35,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
@@ -196,6 +197,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		/** Configuration name for {@link #getActivationButton()}. */
 		String ACTIVATION_BUTTON = "activation-button";
 
+		/** Configuration name for {@link #getRowCommands()}. */
+		String ROW_COMMANDS = "row-commands";
+
 		/** Configuration name for {@link #getFilterBar()}. */
 		String FILTER_BAR = "filter-bar";
 
@@ -317,11 +321,16 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		boolean getEditInPlace();
 
 		/**
-		 * Which rows are editable while the enclosing form is in edit mode.
+		 * Which rows are editable.
 		 *
 		 * <p>
-		 * When set, the table must be nested inside a form; cell edits buffer on row overlays and
-		 * are committed together with the form's save. By default the table is read-only.
+		 * Within a form, the rows are editable while the form is in edit mode: cell edits buffer on
+		 * row overlays and are committed together with the form's save, and the form locks as its
+		 * {@link #getLockHandler() lock handler} says. Without a form, the table edits its rows
+		 * itself, each row as an edit of its own: the object of a row is locked through the
+		 * {@link #getLockHandler() lock handler} of the table with the first input in the row, and
+		 * the row is saved in a transaction of its own when it is left or Enter is pressed, see
+		 * {@link com.top_logic.layout.view.form.RowByRowEdit}. By default the table is read-only.
 		 * </p>
 		 *
 		 * <p>
@@ -445,12 +454,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		String getOnActivateAs();
 
 		/**
-		 * The {@link #getOnActivate() command} runs with the activated row as argument named by
-		 * {@link #getOnActivateAs()}.
+		 * The {@link #getOnActivate() command} and the {@link #getRowCommands() row commands} run
+		 * with their row as argument named by {@link #getOnActivateAs()}.
 		 */
 		@Override
 		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
-			if (part != null && part == getOnActivate()) {
+			if (part != null && (part == getOnActivate()
+				|| getRowCommands().stream().anyMatch(command -> command == part))) {
 				return ActionScope.single(getOnActivateAs());
 			}
 			return outer;
@@ -479,6 +489,36 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		@Name(ACTIVATION_BUTTON)
 		@BooleanDefault(true)
 		boolean getActivationButton();
+
+		/**
+		 * Commands offered on every row, each as a button in a column of its own at the right edge
+		 * of the table.
+		 *
+		 * <p>
+		 * Each is an ordinary command, configured like the {@link #getOnActivate() activation
+		 * command} - a rename behind an {@code <open-dialog>}, a delete behind a {@code <confirm>}.
+		 * It runs with the row of the pressed button as its main argument, named by
+		 * {@link #getOnActivateAs() activate-as}; the values of its own inputs are available beside
+		 * it. Pressing the button leaves the selection of the table as it is.
+		 * </p>
+		 *
+		 * <p>
+		 * The command's executability rules decide for each row: a row the rules reject shows a
+		 * disabled button with the reason as tooltip, a row they hide shows an empty cell. The
+		 * button shows the command's image, or a neutral one for a command without image, and the
+		 * command's label as tooltip.
+		 * </p>
+		 *
+		 * <p>
+		 * The columns stand in the order of the configuration, before the button of the
+		 * {@link #getActivationButton() activation command}, which is always the last column. They
+		 * are not part of an export of the table.
+		 * </p>
+		 */
+		@Name(ROW_COMMANDS)
+		@EntryTag("command")
+		@TreeProperty
+		List<PolymorphicConfiguration<? extends ViewCommand>> getRowCommands();
 
 		/**
 		 * Whether the table shows its filter bar: the named filters it offers as chips, a search
@@ -894,6 +934,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/** The configuration {@link #_onActivate} was instantiated from, {@code null} without one. */
 	private final ViewCommand.Config _onActivateConfig;
 
+	/** The instantiated {@link Config#getRowCommands() row commands}, in configuration order. */
+	private final List<ViewCommand> _rowCommands = new ArrayList<>();
+
+	/** The configurations of the {@link #_rowCommands}, in the same order. */
+	private final List<ViewCommand.Config> _rowCommandConfigs = new ArrayList<>();
+
 	/** The instantiated {@link Config#getExport()} command, {@code null} for a table not exported. */
 	private final TableExportCommand _export;
 
@@ -970,6 +1016,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		PolymorphicConfiguration<? extends ViewCommand> onActivate = config.getOnActivate();
 		_onActivateConfig = onActivate instanceof ViewCommand.Config activateConfig ? activateConfig : null;
 		_onActivate = ViewCommands.instantiate(context, onActivate, config.getOnActivateAs());
+		for (PolymorphicConfiguration<? extends ViewCommand> rowCommand : config.getRowCommands()) {
+			ViewCommand command = ViewCommands.instantiate(context, rowCommand, config.getOnActivateAs());
+			if (command != null && rowCommand instanceof ViewCommand.Config commandConfig) {
+				_rowCommands.add(command);
+				_rowCommandConfigs.add(commandConfig);
+			}
+		}
 
 		TableExportCommand.Config export = config.getExport();
 		_export = export == null ? null : new TableExportCommand(export);
@@ -1030,14 +1083,19 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/**
 	 * The form a table with {@link Config#getRowEdit() row-edit} is edited in.
 	 *
+	 * @return The enclosing form, {@code null} for a table that is not nested in a form and edits
+	 *         its rows itself.
 	 * @throws IllegalStateException
-	 *         If the table is not nested in a form.
+	 *         If the table is nested in something editing that is no form.
 	 */
 	protected final FormControl rowEditForm(ViewContext context) {
 		FormModel formModel = context.getFormModel();
+		if (formModel == null) {
+			return null;
+		}
 		if (!(formModel instanceof FormControl formControl)) {
 			throw new IllegalStateException(
-				"A <" + tagName() + "> with '" + Config.ROW_EDIT + "' requires an enclosing <form>.");
+				"A <" + tagName() + "> with '" + Config.ROW_EDIT + "' is edited in a <form> or on its own.");
 		}
 		return formControl;
 	}
@@ -1054,7 +1112,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * </p>
 	 *
 	 * @param formControl
-	 *        The form the rows are edited in, see {@link #rowEditForm(ViewContext)}.
+	 *        The form the rows are edited in, see {@link #rowEditForm(ViewContext)}; {@code null} for
+	 *        a table editing its rows itself.
 	 * @param binding
 	 *        The semantics of the row set.
 	 * @param types
@@ -1083,8 +1142,14 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		List<ColumnDeclaration> declarations = columns(types, rowType);
 		List<String> declaredNames = ColumnDeclarations.declaredNames(declarations);
 		TableId tableId = tableId(types);
-		RowSetTableControl control =
-			new RowSetTableControl(context, formControl, binding, declarations, _config.getRowEdit());
+		RowSetTableControl control;
+		if (formControl != null) {
+			control = new RowSetTableControl(context, formControl, binding, declarations, _config.getRowEdit());
+		} else {
+			control = RowSetTableControl.forTable(context, LockHandlerOptions.createLockHandler(_config), binding,
+				declarations, _config.getRowEdit());
+			control.getRowEdit().setDirtyChannel(context.getDirtyChannel());
+		}
 		if (!types.isEmpty()) {
 			// Without configured types, the columns follow the type of the rows the binding creates.
 			control.setRowTypes(rowTypes);
@@ -1107,7 +1172,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setSelectionChannel(selectionChannel);
 		control.setSelectionMode(_config.getSelectionMode());
 		control.setActivationHandler(activationHandler(activation));
-		control.setTrailingColumns(this.<TLObject> rowCommandColumns(activation, control::activate));
+		control.setTrailingColumns(this.<TLObject> rowCommandColumns(context, activation, control::activate));
 		control.setRowCssClass(rowCssClass);
 		control.setRowColor(rowColor);
 		control.setRowEditable(rowEditable(inputChannels));
@@ -1150,9 +1215,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * row-edit} to the enclosing command scope (next to the form's save and cancel commands): the
 	 * {@link RowSetTableControl#getAddRowCommand() add-row command}, when the table creates rows,
 	 * and the {@link RowSetTableControl#getRemoveSelectedRowsCommand() removal of the selected
-	 * rows}, when it removes rows and lets the user select several. The table itself renders
-	 * frameless, so it has no own toolbar to host them.
+	 * rows}, when it removes rows and lets the user select several. A table editing its rows itself
+	 * contributes the commands {@link RowSetTableControl#getSaveRowCommand() saving} and
+	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row as well. The
+	 * table itself renders frameless, so it has no own toolbar to host them.
 	 *
+	 * @param formControl
+	 *        The form the rows are edited in, {@code null} for a table editing its rows itself.
 	 * @param createsRows
 	 *        Whether the table creates rows, see {@link RowSetTableControl#setRowCreation}.
 	 */
@@ -1162,18 +1231,26 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (scope == null) {
 			return;
 		}
+		ReactControl lifetime = formControl != null ? formControl : control;
 		if (createsRows) {
-			contribute(scope, formControl, control.getAddRowCommand());
+			contribute(scope, lifetime, control.getAddRowCommand());
 		}
 		if (binding.getRemoveMode() != RowSetBinding.RemoveMode.NONE
 			&& _config.getSelectionMode() == SelectionMode.MULTI) {
-			contribute(scope, formControl, control.getRemoveSelectedRowsCommand());
+			contribute(scope, lifetime, control.getRemoveSelectedRowsCommand());
+		}
+		if (formControl == null) {
+			contribute(scope, lifetime, control.getSaveRowCommand());
+			contribute(scope, lifetime, control.getDiscardRowCommand());
 		}
 	}
 
-	private static void contribute(CommandScope scope, FormControl formControl, CommandModel command) {
+	/**
+	 * Adds the given command to the given scope for as long as the given control lives.
+	 */
+	private static void contribute(CommandScope scope, ReactControl lifetime, CommandModel command) {
 		scope.addCommand(command);
-		formControl.addCleanupAction(() -> scope.removeCommand(command));
+		lifetime.addCleanupAction(() -> scope.removeCommand(command));
 	}
 
 	/**
@@ -1298,7 +1375,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler)
 				: setup.buildColumn());
 		}
-		columns.addAll(this.<Object> rowCommandColumns(activation, activate));
+		columns.addAll(this.<Object> rowCommandColumns(context, activation, activate));
 		S source = sourceFactory.apply(columns);
 		Set<String> hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		TableViewState initialState = DefaultTableView.initialState(columns, defaultSort(), hiddenByDefault);
@@ -1807,10 +1884,14 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * row.
 	 *
 	 * <p>
-	 * The activation button of a row activates that row like the activation gesture does: the
+	 * The {@link Config#getRowCommands() row commands} come first, in the order of the
+	 * configuration; each runs with the row of its button and leaves the selection as it is. The
+	 * activation button comes last. It activates its row like the activation gesture does: the
 	 * row becomes the table's selection, then the activation command runs with it.
 	 * </p>
 	 *
+	 * @param context
+	 *        The context the row commands run in, resolving their inputs and executability rules.
 	 * @param activation
 	 *        The model of the activation command, {@code null} when the table configures none. It
 	 *        decides the button's state for each row.
@@ -1818,14 +1899,20 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 *        Activates a row in the table control displaying it - the selection, then the
 	 *        {@link #activationHandler(ViewCommandModel) activation handler}.
 	 */
-	protected final <R> List<Column<R, R>> rowCommandColumns(ViewCommandModel activation,
+	protected final <R> List<Column<R, R>> rowCommandColumns(ViewContext context, ViewCommandModel activation,
 			Consumer<? super R> activate) {
-		if (activation == null || !_config.getActivationButton()) {
-			return List.of();
+		List<RowCommandColumn.RowCommand<R>> commands = new ArrayList<>(_rowCommands.size() + 1);
+		for (int n = 0, cnt = _rowCommands.size(); n < cnt; n++) {
+			ViewCommandModel model = ViewCommandModel.forCommand(context, _rowCommands.get(n),
+				_rowCommandConfigs.get(n), _config.getOnActivateAs());
+			commands.add(RowCommandColumn.RowCommand.of(model, Icons.TABLE_ROW_COMMAND,
+				I18NConstants.TABLE_ROW_COMMAND));
 		}
-		return RowCommandColumn.columns(List.of(
-			new RowCommandColumn.RowCommand<R>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
-				I18NConstants.TABLE_ACTIVATE_ROW)));
+		if (activation != null && _config.getActivationButton()) {
+			commands.add(new RowCommandColumn.RowCommand<R>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
+				I18NConstants.TABLE_ACTIVATE_ROW));
+		}
+		return RowCommandColumn.columns(commands);
 	}
 
 	/**

@@ -44,6 +44,7 @@ import java.util.stream.Stream;
 import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
@@ -62,9 +63,13 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.BasicCredentials;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.FileSecretSource;
+import com.top_logic.basic.credential.SecretReference;
+import com.top_logic.basic.credential.SecretReferences;
+import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.credential.oauth.ClientAssertionAuthentication;
 import com.top_logic.credential.oauth.ClientCredentialsProvider;
 import com.top_logic.credential.oauth.ClientSecretAuthentication;
@@ -95,8 +100,13 @@ public class TestClientCredentialsProvider extends AbstractTypedConfigurationTes
 
 		String CREDENTIALS = "credentials";
 
+		String PROVIDERS = "providers";
+
 		@Name(CREDENTIALS)
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
+
+		@Name(PROVIDERS)
+		List<PolymorphicConfiguration<? extends CredentialProvider>> getProviders();
 
 	}
 
@@ -247,7 +257,9 @@ public class TestClientCredentialsProvider extends AbstractTypedConfigurationTes
 	public void testClientSecretBasic() throws ConfigurationException {
 		CredentialProvider provider = provider("token-url='" + tokenUrl() + "' scope='llm read'",
 			"<client-authentication class='" + ClientSecretAuthentication.class.getName()
-				+ "' method='basic' secret='unencrypted:s3cr:et'/>"
+				+ "' method='basic'>"
+				+ FixedSecretSource.element(ClientSecretAuthentication.Config.SECRET, "s3cr:et")
+				+ "</client-authentication>"
 				+ "<parameters><parameter name='audience' value='llm-gateway'/></parameters>");
 
 		assertEquals("Bearer token-1", authenticate(provider));
@@ -266,7 +278,9 @@ public class TestClientCredentialsProvider extends AbstractTypedConfigurationTes
 	public void testClientSecretPost() throws ConfigurationException {
 		CredentialProvider provider = provider("token-url='" + tokenUrl() + "'",
 			"<client-authentication class='" + ClientSecretAuthentication.class.getName()
-				+ "' method='post' secret='unencrypted:s3cr:et'/>");
+				+ "' method='post'>"
+				+ FixedSecretSource.element(ClientSecretAuthentication.Config.SECRET, "s3cr:et")
+				+ "</client-authentication>");
 
 		assertEquals("Bearer token-1", authenticate(provider));
 
@@ -547,6 +561,83 @@ public class TestClientCredentialsProvider extends AbstractTypedConfigurationTes
 		assertEquals(2, _tokenRequests.size());
 	}
 
+	public void testSecretIsAccessToken() throws ConfigurationException {
+		SecretSource source = (SecretSource) provider("token-url='" + tokenUrl() + "'", secretPost());
+
+		assertEquals("token-1", source.getSecret());
+		assertEquals("token-1", source.getSecret());
+		assertEquals(1, _tokenRequests.size());
+
+		assertEquals("The credentials use the same token cache.", "Bearer token-1",
+			authenticate((CredentialProvider) source));
+		assertEquals(1, _tokenRequests.size());
+
+		source.invalidate();
+		assertEquals("token-2", source.getSecret());
+		assertEquals(2, _tokenRequests.size());
+	}
+
+	public void testLookupWithoutRequest() throws ConfigurationException {
+		SecretSource source = (SecretSource) provider("token-url='" + tokenUrl() + "'", secretPost());
+
+		assertNull(source.lookup());
+		assertTrue(source.isAvailable());
+		assertEquals(0, _tokenRequests.size());
+
+		assertEquals("token-1", source.getSecret());
+		assertEquals("token-1", source.lookup());
+		assertEquals(1, _tokenRequests.size());
+
+		source.invalidate();
+		assertNull(source.lookup());
+		assertEquals(1, _tokenRequests.size());
+	}
+
+	public void testTokenAsBasicPassword() throws ConfigurationException {
+		Config config = read("<config><credentials class='" + BasicCredentials.class.getName()
+			+ "' user='x-access-token'>"
+			+ "<password class='" + ClientCredentialsProvider.class.getName() + "' client-id='" + CLIENT_ID
+			+ "' token-url='" + tokenUrl() + "'>" + secretPost() + "</password>"
+			+ "</credentials></config>");
+		CredentialProvider provider = getInstance(config.getCredentials());
+
+		assertEquals("Basic " + base64("x-access-token:token-1"), authenticate(provider));
+		assertEquals("Basic " + base64("x-access-token:token-1"), authenticate(provider));
+		assertEquals(1, _tokenRequests.size());
+
+		// A rejected request drops the token of the password source.
+		provider.invalidate();
+		assertEquals("Basic " + base64("x-access-token:token-2"), authenticate(provider));
+		assertEquals(2, _tokenRequests.size());
+	}
+
+	public void testSecretReferencesListOnlyClientSecret() throws ConfigurationException {
+		Config config = read("<config>"
+			+ "<credentials class='" + ClientCredentialsProvider.class.getName() + "' client-id='" + CLIENT_ID
+			+ "' token-url='" + tokenUrl() + "'>" + secretPost() + "</credentials>"
+			+ "<providers>"
+			+ "<provider class='" + BasicCredentials.class.getName() + "' user='x-access-token'>"
+			+ "<password class='" + ClientCredentialsProvider.class.getName() + "' client-id='" + CLIENT_ID
+			+ "' token-url='" + tokenUrl() + "'>" + secretPost() + "</password>"
+			+ "</provider>"
+			+ "</providers>"
+			+ "</config>");
+
+		List<SecretReference> references = SecretReferences.of(null, config);
+
+		Set<String> paths = new HashSet<>();
+		for (SecretReference reference : references) {
+			paths.add(reference.getPath());
+			assertEquals(FixedSecretSource.class, reference.getKind());
+			assertEquals(SecretReference.Status.AVAILABLE, reference.getStatus());
+		}
+		String sep = SecretReferences.PATH_SEPARATOR;
+		assertEquals(Set.of(
+			"credentials" + sep + "client-authentication" + sep + "secret",
+			"providers[0]" + sep + "password" + sep + "client-authentication" + sep + "secret"), paths);
+		assertEquals("Checking the secrets must not request a token.", 0, _tokenRequests.size());
+	}
+
 	public void testConcurrentSingleFlight() throws Exception {
 		_tokenDelay = 300;
 		CredentialProvider provider = provider("token-url='" + tokenUrl() + "'", secretPost());
@@ -580,7 +671,9 @@ public class TestClientCredentialsProvider extends AbstractTypedConfigurationTes
 
 		CredentialProvider secretProvider = provider("token-url='" + tokenUrl() + "'",
 			"<client-authentication class='" + ClientSecretAuthentication.class.getName()
-				+ "' method='post' secret='unencrypted:super-secret-value'/>");
+				+ "' method='post'>"
+				+ FixedSecretSource.element(ClientSecretAuthentication.Config.SECRET, "super-secret-value")
+				+ "</client-authentication>");
 		checkError(secretProvider, "super-secret-value");
 		checkError(assertionProvider(assertionFile), "secret-assertion-value");
 	}
@@ -674,7 +767,9 @@ public class TestClientCredentialsProvider extends AbstractTypedConfigurationTes
 
 	private static String secretPost() {
 		return "<client-authentication class='" + ClientSecretAuthentication.class.getName()
-			+ "' method='post' secret='unencrypted:s3cr3t'/>";
+			+ "' method='post'>"
+			+ FixedSecretSource.element(ClientSecretAuthentication.Config.SECRET, "s3cr3t")
+			+ "</client-authentication>";
 	}
 
 	private CredentialProvider provider(String attributes, String content) throws ConfigurationException {

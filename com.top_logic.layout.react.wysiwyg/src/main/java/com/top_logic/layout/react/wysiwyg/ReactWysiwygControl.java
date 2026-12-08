@@ -7,13 +7,14 @@ package com.top_logic.layout.react.wysiwyg;
 
 import java.io.IOException;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import jakarta.activation.MimeType;
@@ -26,11 +27,13 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -62,6 +65,7 @@ import com.top_logic.layout.wysiwyg.ui.HTMLTextExtractor;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.TLObjectLinkUtil;
 import com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredTextUtil;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.error.TopLogicException;
 
@@ -102,7 +106,16 @@ import de.haumacher.msgbuf.data.DataObject;
  *
  * <p>
  * A text received from the client is stored only if it passes the application's HTML safety check
- * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}.
+ * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}. A stored text that the check refuses is
+ * shown as plain text.
+ * </p>
+ *
+ * <p>
+ * An {@link TLObjectLinkUtil#TL_OBJECT object link} whose object the current user may not discover
+ * reaches the client as a placeholder without label, link and identity, see
+ * {@link TLObjectLinkUtil#maskLinks(String, java.util.function.Function)}. The placeholder holds a
+ * token of this editor. A text received from the client gets back the link of each token it holds,
+ * so that saving keeps each hidden link that the user did not delete.
  * </p>
  *
  * <p>
@@ -236,17 +249,11 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** The attribute of an {@link #IMG} naming its source. */
 	private static final String SRC = "src";
 
-	/** Path of the download URLs the images are served under by {@link #getDownloadData(String)}. */
-	private static final String DATA_PATH = "/react-api/data?";
-
 	/** Parameter of a download URL naming the image, the last parameter of the URL. */
-	private static final String KEY_PARAM = "&key=";
+	private static final String KEY_PARAM = "&" + DataProvider.KEY_PARAM + "=";
 
 	/** Start of every download URL of this editor, up to the query parameters. */
 	private final String _dataUrlBase;
-
-	/** Start of the download URL of an image, followed by the image key. */
-	private final String _imageUrlPrefix;
 
 	private StructuredText _shadowCopy;
 
@@ -262,11 +269,56 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** Whether the model holds the HTML source as {@link String}, see {@link #setTextOnly(boolean)}. */
 	private boolean _textOnly;
 
-	/** Whether the text received from the client is checked, see {@link #setCheckHtml(boolean)}. */
+	/** Whether the editor applies the HTML safety check, see {@link #setCheckHtml(boolean)}. */
 	private boolean _checkHtml = true;
+
+	/**
+	 * Whether the next stored text that the HTML safety check refuses is reported as a warning.
+	 * Further refusals of this editor are logged at the debug level, see {@link #reportRefusal()}.
+	 */
+	private boolean _warnRefusal = true;
 
 	/** The mentions the editor offers by their trigger characters, see {@link #setMentions(List)}. */
 	private Map<String, Mention> _mentions = Map.of();
+
+	/**
+	 * The markup of each object link the client received masked, by the token of its placeholder.
+	 *
+	 * <p>
+	 * A token is a random value that no other editor hands out and that cannot be guessed, so that
+	 * a placeholder copied from another editor brings in nothing. A token is valid for the object
+	 * whose text the editor shows: a text that the client sends after the server changed the value
+	 * still gets its links back. When the editor shows the text of another object, it forgets all
+	 * tokens, see {@link #forgetTokensOfOtherObject()}. An editor of a value that is no attribute of
+	 * an object has no object to bind its tokens to: it forgets them when the server sets another
+	 * value, see {@link #handleModelValueChanged(FieldModel, Object, Object)}.
+	 * </p>
+	 */
+	private final Map<String, String> _maskedLinks = new HashMap<>();
+
+	/**
+	 * The tokens of {@link #_maskedLinks} by the occurrence and the markup of the link.
+	 *
+	 * <p>
+	 * A link keeps its token when the text is sent again, so that the client's text stays valid. Two
+	 * equal links within one text as the server sends it get tokens of their own, so that the
+	 * client cannot tell that they name the same object. A link of markup inserted at the cursor
+	 * gets a fresh token, see {@link #insertAtCursor(String)}.
+	 * </p>
+	 */
+	private final Map<String, String> _maskTokens = new HashMap<>();
+
+	/**
+	 * The object whose text the tokens of {@link #_maskedLinks} are handed out for, see
+	 * {@link #forgetTokensOfOtherObject()}.
+	 */
+	private Object _tokenOwner;
+
+	/**
+	 * Whether the editor applies a text of the client to the model, so that a change of the model
+	 * value is no value that the server sets.
+	 */
+	private boolean _applyingClientText;
 
 	/**
 	 * Creates a {@link ReactWysiwygControl} that formats text and offers no commands of its own.
@@ -319,12 +371,10 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			List<ViewCommand.Config> commandConfigs, String insertChannel) {
 		super(context, model, "TLWysiwygEditor");
 
-		_dataUrlBase = context.getContextPath() + DATA_PATH;
-		_imageUrlPrefix = _dataUrlBase + "controlId=" + getID()
-			+ "&windowName=" + context.getWindowName() + KEY_PARAM;
+		_dataUrlBase = DataProvider.dataUrlBase(context);
 
 		initShadowCopy();
-		putState(FieldState.VALUE__PROP, rewriteImageUrls(extractHtml(_shadowCopy)));
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 
 		_insertChannel = insertChannel == null ? null : new DefaultViewChannel(insertChannel);
 		if (_insertChannel != null) {
@@ -445,7 +495,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Whether a text received from the client is stored only if it passes the application's HTML
-	 * safety check ({@link SafeHTML}).
+	 * safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as plain
+	 * text.
 	 */
 	public boolean isCheckHtml() {
 		return _checkHtml;
@@ -453,7 +504,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Sets whether a text received from the client is stored only if it passes the application's
-	 * HTML safety check ({@link SafeHTML}).
+	 * HTML safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as
+	 * plain text.
 	 *
 	 * <p>
 	 * A text the check rejects is not stored: the field reports the problem the check finds and
@@ -461,11 +513,20 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * </p>
 	 *
 	 * <p>
+	 * An editor without the check trusts the writers of its texts: it shows each stored text as
+	 * HTML. The value the client shows follows a change of this setting.
+	 * </p>
+	 *
+	 * <p>
 	 * An editor checks the text unless told otherwise.
 	 * </p>
 	 */
 	public void setCheckHtml(boolean checkHtml) {
+		if (checkHtml == _checkHtml) {
+			return;
+		}
 		_checkHtml = checkHtml;
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 	}
 
 	/**
@@ -555,7 +616,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * The object the edited text is an attribute of, {@code null} for a field editing no attribute
 	 * of an object.
 	 */
-	private Object editedObject() {
+	private TLObject editedObject() {
 		FieldModel model = getFieldModel();
 		if (model instanceof I18NLocalizedFieldModel localized) {
 			model = localized.getDelegate();
@@ -580,27 +641,53 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		return new StructuredText();
 	}
 
+	/**
+	 * Sends the new value to the client.
+	 *
+	 * <p>
+	 * When the server sets another value and the editor edits no attribute of an object, the editor
+	 * forgets the tokens of the former value, so that their number does not grow while the editor
+	 * lives. The client receives the new value with new tokens. A text that the client sent with a
+	 * token of the former value brings in no link for it.
+	 * </p>
+	 */
 	@Override
 	protected void handleModelValueChanged(FieldModel source, Object oldValue, Object newValue) {
+		if (!_applyingClientText && tokenOwner() == null && !Objects.equals(oldValue, newValue)) {
+			forgetTokens();
+		}
 		_shadowCopy = toStructuredText(newValue);
-		putState(FieldState.VALUE__PROP, rewriteImageUrls(extractHtml(_shadowCopy)));
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
 	}
 
 	/**
 	 * The visible text of the given HTML value, since the editor shows a placeholder as plain text.
+	 *
+	 * <p>
+	 * A link to an object that the current user may not discover shows the placeholder of a masked
+	 * element.
+	 * </p>
 	 */
 	@Override
 	protected String formatElement(Object value) {
 		if (value == null) {
 			return null;
 		}
-		return HTMLTextExtractor.INSTANCE.getLabel(toStructuredText(value));
+		String source = toStructuredText(value).getSourceCode();
+		StructuredText masked = new StructuredText(TLObjectLinkUtil.maskLinks(source, null));
+		return HTMLTextExtractor.INSTANCE.getLabel(masked);
 	}
 
 	@Override
 	protected Object parseClientValue(Object rawValue) {
-		String html = rawValue != null ? rawValue.toString() : "";
-		String cleanHtml = stripImageUrls(html);
+		return toModelValue(toStoredHtml(rawValue != null ? rawValue.toString() : ""));
+	}
+
+	/**
+	 * The model value for the given HTML in the form it is stored in, see
+	 * {@link #toStoredHtml(String)}.
+	 */
+	private Object toModelValue(String cleanHtml) {
 		if (isVisuallyEmpty(cleanHtml)) {
 			// An emptied editor means "no value": normalize to null so emptiness checks (e.g. a
 			// mandatory constraint) treat the field like a cleared text input rather than
@@ -710,7 +797,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * {@link #getDownloadData(String)}.
 	 */
 	private String imageUrl(String key) {
-		return _imageUrlPrefix + URLEncoder.encode(key, StandardCharsets.UTF_8);
+		return DataProvider.dataUrl(getReactContext(), getID(), key);
 	}
 
 	/**
@@ -770,6 +857,132 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		return doc.body().html();
 	}
 
+	/**
+	 * The value the client shows for the given HTML of the stored text.
+	 *
+	 * <p>
+	 * The client puts the value into the page as HTML. A stored text can come from another source
+	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
+	 * Therefore, the HTML that the client receives is checked again, unless the editor applies no
+	 * check, see {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain
+	 * text: the reader sees its characters, and the browser builds no element from it. A link to an
+	 * object that the reader may not discover is masked also in the plain text.
+	 * </p>
+	 *
+	 * @see #toClientHtml(String)
+	 */
+	private String clientValue(String html) {
+		String clientHtml = toClientHtml(html);
+		if (!_checkHtml) {
+			return clientHtml;
+		}
+		try {
+			SafeHTML.getInstance().check(clientHtml);
+			return clientHtml;
+		} catch (I18NException ex) {
+			reportRefusal();
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
+		}
+	}
+
+	/**
+	 * Logs that the stored text is shown as plain text, without the text.
+	 */
+	private void reportRefusal() {
+		Object object = editedObject();
+		String message = "The HTML safety check refuses the stored text of the editor '" + getID() + "'"
+			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.";
+		if (_warnRefusal) {
+			_warnRefusal = false;
+			Logger.warn(message, ReactWysiwygControl.class);
+		} else {
+			Logger.debug(message, ReactWysiwygControl.class);
+		}
+	}
+
+	/**
+	 * The HTML the client receives for the given HTML of the stored text: masked object links, and
+	 * download URLs for the images.
+	 */
+	private String toClientHtml(String html) {
+		forgetTokensOfOtherObject();
+		Map<String, Integer> occurrences = new HashMap<>();
+		String masked = TLObjectLinkUtil.maskLinks(html,
+			link -> maskToken(link, occurrences.merge(link, 1, Integer::sum)));
+		return rewriteImageUrls(masked);
+	}
+
+	/**
+	 * The token of the given occurrence of the given masked link, see {@link #_maskTokens}.
+	 */
+	private String maskToken(String link, int occurrence) {
+		return _maskTokens.computeIfAbsent(occurrence + ":" + link, key -> newToken(link));
+	}
+
+	/**
+	 * A token that names the given masked link and no other, see {@link #_maskedLinks}.
+	 */
+	private String newToken(String link) {
+		String token = SecureRandomService.getInstance().getRandomString();
+		_maskedLinks.put(token, link);
+		return token;
+	}
+
+	/**
+	 * Forgets the tokens of the masked links when the editor shows the text of another object than
+	 * the one they were handed out for, so that a token of the former text brings in nothing.
+	 *
+	 * <p>
+	 * An object edited in a form is compared by the persistent object behind it, so that switching
+	 * between view and edit mode keeps the tokens of the text the client holds.
+	 * </p>
+	 *
+	 * @implNote The client receives the placeholders of the new object's text with new tokens only
+	 *           because the value is sent again on a switch of the object: the form
+	 *           ({@code FormControl}) leaves and enters edit mode, and the field sends its value
+	 *           again. The tokens of the former text are dropped here, before the text of the new
+	 *           object is masked or a text of the client is taken back.
+	 */
+	private void forgetTokensOfOtherObject() {
+		Object owner = tokenOwner();
+		if (Objects.equals(owner, _tokenOwner)) {
+			return;
+		}
+		forgetTokens();
+		_tokenOwner = owner;
+	}
+
+	/**
+	 * The object the tokens of the shown text are valid for, {@code null} for an editor of a value
+	 * that is no attribute of an object.
+	 */
+	private Object tokenOwner() {
+		Object owner = editedObject();
+		if (owner instanceof TLObject object) {
+			return TLFormObjectBase.editedObject(object);
+		}
+		return owner;
+	}
+
+	private void forgetTokens() {
+		_maskedLinks.clear();
+		_maskTokens.clear();
+	}
+
+	/**
+	 * The HTML to store for the given HTML received from the client: the masked object links taken
+	 * back, and image references for the download URLs.
+	 *
+	 * <p>
+	 * The links are taken back first, so that the safety check and the image handling see the text
+	 * as it is stored.
+	 * </p>
+	 */
+	private String toStoredHtml(String clientHtml) {
+		forgetTokensOfOtherObject();
+		return stripImageUrls(TLObjectLinkUtil.restoreLinks(clientHtml, _maskedLinks::get));
+	}
+
 	private String extractHtml(StructuredText text) {
 		if (text == null) {
 			return "";
@@ -806,13 +1019,20 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * a second insertion and not a repetition of the first.
 	 * </p>
 	 *
+	 * <p>
+	 * A link of the markup to an object that the current user may not discover is masked as in the
+	 * text, and comes back as a link when the client reports the text. Its placeholder gets a fresh
+	 * token, equal to no token of a link the text holds already.
+	 * </p>
+	 *
 	 * @param html
 	 *        The markup to insert.
 	 */
 	public void insertAtCursor(String html) {
 		Map<String, Object> insert = new LinkedHashMap<>();
 		insert.put(INSERT_SEQ, Integer.valueOf(++_insertions));
-		insert.put(INSERT_HTML, html);
+		forgetTokensOfOtherObject();
+		insert.put(INSERT_HTML, rewriteImageUrls(TLObjectLinkUtil.maskLinks(html, this::newToken)));
 		putState(INSERT, insert);
 	}
 
@@ -827,20 +1047,34 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 */
 	@Override
 	protected void applyRawClientValue(Object rawValue) {
+		// The masked links are taken back once, for the safety check and the value alike.
+		String storedHtml = toStoredHtml(rawValue != null ? rawValue.toString() : "");
 		if (_checkHtml) {
-			ResKey problem = rawValue == null ? null : htmlProblem(stripImageUrls(rawValue.toString()));
+			ResKey problem = rawValue == null ? null : htmlProblem(storedHtml);
 			setInputError(problem);
 			if (problem == null) {
-				super.applyRawClientValue(rawValue);
+				applyClientText(storedHtml);
 			}
 		} else {
-			super.applyRawClientValue(rawValue);
+			applyClientText(storedHtml);
 		}
 
 		if (getState(INSERT) == null) {
 			return;
 		}
 		putState(INSERT, null);
+	}
+
+	/**
+	 * Applies the given text of the client, in the form it is stored, to the model.
+	 */
+	private void applyClientText(String storedHtml) {
+		_applyingClientText = true;
+		try {
+			applyClientValue(toModelValue(storedHtml));
+		} finally {
+			_applyingClientText = false;
+		}
 	}
 
 	/**

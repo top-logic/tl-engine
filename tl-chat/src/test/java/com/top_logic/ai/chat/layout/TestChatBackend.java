@@ -44,6 +44,7 @@ import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.Money;
@@ -56,10 +57,12 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.model.TLObject;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -88,6 +91,8 @@ public class TestChatBackend extends BasicTestCase {
 
 	private Person _previousPerson;
 
+	private TLObject _subject;
+
 	private AgentSession _session;
 
 	private String _sessionId;
@@ -103,7 +108,8 @@ public class TestChatBackend extends BasicTestCase {
 		TLSubSessionContext subSession = TLContextManager.getSubSession();
 		_previousPerson = subSession.getPerson();
 		subSession.setPerson(_owner);
-		_session = (AgentSession) ChatHistoryService.createSession("Backend", _owner);
+		_subject = ChatHistoryService.createSession("What the backend works on", _owner);
+		_session = (AgentSession) ChatHistoryService.createSession("Backend", _owner, ApprovalMode.MANUAL, _subject);
 		_sessionId = _session.tHandle().getObjectName().toExternalForm();
 		HistoryUtils.updateSessionRevision();
 
@@ -231,6 +237,39 @@ public class TestChatBackend extends BasicTestCase {
 	}
 
 	/**
+	 * The cancel marker that {@code aiAgentRunCancel} sets reaches the backend's token, as a stop of
+	 * the user does, and the run is recorded as cancelled (#30483).
+	 */
+	public void testCancelMarkerReachesTheBackend() throws Exception {
+		CountDownLatch working = new CountDownLatch(1);
+		CountDownLatch marked = new CountDownLatch(1);
+		claim((turn, sink, cancel) -> {
+			String runId = start(sink);
+			working.countDown();
+			assertTrue("The marker was not set.", marked.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+			sink.onEvent(new AgentEvent.TurnCompleted(runId, 1, Instant.now(), USAGE, List.of()));
+			// A run reads its marker at the start of a turn at the latest.
+			sink.onEvent(new AgentEvent.TurnStarted(runId, 2, Instant.now()));
+			sink.onEvent(new AgentEvent.TurnCompleted(runId, 2, Instant.now(), USAGE, List.of()));
+			complete(sink, runId, cancel.isCancelled() ? StopReason.ABORTED : StopReason.COMPLETE);
+			return "Partial";
+		});
+
+		ChatProcessor.SendResult sent = sendOnly("Take your time.");
+		ChatProcessor.AIProcessingState run = _window.getProcessingState(sent.getTaskId());
+		assertTrue("The backend did not start.", working.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+		HistoryUtils.updateSessionRevision();
+		assertTrue("aiAgentRunCancel found no running execution of the chat.",
+			AIScriptFunctions.agentRunCancel(_session, false));
+		marked.countDown();
+
+		run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertNull("A stop is no error: " + run.getError(), run.getError());
+		assertEquals("The run did not stop at its cancel marker.", "CANCELLED",
+			onlyExecution().getStatus().getName());
+	}
+
+	/**
 	 * A backend that throws ends the run in an error, reported to the window; the chat is not busy
 	 * afterwards and the next message is answered.
 	 */
@@ -326,7 +365,7 @@ public class TestChatBackend extends BasicTestCase {
 	 * once.
 	 */
 	public void testFailingAgentLoopIsRecorded() throws Exception {
-		ScriptedBackend.install(session -> null);
+		ScriptedBackend.install(subject -> null);
 		ScriptedModel.install((request, turn) -> {
 			throw new TopLogicException(REFUSAL);
 		});
@@ -374,7 +413,7 @@ public class TestChatBackend extends BasicTestCase {
 	/** A conversation no resolver claims is answered by the framework's own agent. */
 	public void testUnclaimedConversationRunsTheAgent() throws Exception {
 		AtomicBoolean asked = new AtomicBoolean();
-		ScriptedBackend.install(session -> {
+		ScriptedBackend.install(subject -> {
 			asked.set(true);
 			return null;
 		});
@@ -404,7 +443,7 @@ public class TestChatBackend extends BasicTestCase {
 				return script.send(turn, sink, cancel);
 			}
 		};
-		ScriptedBackend.install(session -> session.equals(_session) ? backend : null);
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend : null);
 	}
 
 	private static String answer(AgentEventListener sink, String text) {

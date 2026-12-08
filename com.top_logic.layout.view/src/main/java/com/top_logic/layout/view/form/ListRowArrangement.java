@@ -135,6 +135,25 @@ public class ListRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public void followModel(Display display) {
+		if (_rowFunction == null) {
+			return;
+		}
+		List<TLObject> stored = new ArrayList<>();
+		for (TLObject row : _source.elements()) {
+			TLObject base = row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
+			if (!base.tTransient()) {
+				stored.add(base);
+			}
+		}
+		_observer = new RowSourceObserver<>(stored, _rowFunction, _observedTypes, _inputChannels,
+			rows -> display.rowsReplaced())
+				.withRowIndependentInputs(_rowIndependentInputs)
+				.withCellInputs(_cellInputs)
+				.onInputsChanged(_cellIndependentInputs, display::inputsChanged);
+	}
+
+	@Override
 	public void attach(ModelScope scope) {
 		if (_observer != null) {
 			_observer.attach(scope);

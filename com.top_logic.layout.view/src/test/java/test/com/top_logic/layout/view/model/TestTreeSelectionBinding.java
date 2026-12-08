@@ -24,6 +24,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -35,6 +36,7 @@ import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.NodeLocator;
+import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.layout.view.model.TreeSelectionDisplay;
@@ -42,7 +44,13 @@ import com.top_logic.mig.html.DefaultMultiSelectionModel;
 import com.top_logic.mig.html.DefaultSingleSelectionModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.mig.html.SelectionModelOwner;
+import com.top_logic.table.Column;
+import com.top_logic.table.Row;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.table.TreeStructure;
+import com.top_logic.table.impl.DefaultColumn;
+import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.TreeRowSource;
 
 /**
  * Tests that the selection of a tree and a {@link ViewChannel} follow each other.
@@ -85,6 +93,12 @@ public class TestTreeSelectionBinding extends TestCase {
 	/** An object the tree holds no node for. */
 	private static final String FOREIGN = "foreign";
 
+	/** The business object at the root of the tree another input builds. */
+	private static final String OTHER_ROOT = "otherRoot";
+
+	/** The business object of a node below {@link #OTHER_ROOT}. */
+	private static final String D = "d";
+
 	/** The children of each object, as the tree computes them. */
 	private final Map<Object, List<Object>> _children = new HashMap<>();
 
@@ -101,11 +115,24 @@ public class TestTreeSelectionBinding extends TestCase {
 
 	private TreeSelectionBinding _binding;
 
+	/** The display the binding drives, the tree control or the table. */
+	private TreeSelectionDisplay _selectionDisplay;
+
+	/** The input the tree is built from, see {@link #observe(ObservableTreeModel.Display)}. */
+	private ViewChannel _input;
+
+	/** What displays the tree, told about its changes as the element owning the tree tells it. */
+	private ObservableTreeModel.Display _treeDisplay;
+
+	/** The table displaying the tree as its rows, {@code null} where a tree control displays it. */
+	private DefaultTableView<Object> _tableView;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 
 		_channel = new DefaultViewChannel("selection");
+		_input = new DefaultViewChannel("input");
 		_children.put(ROOT, new ArrayList<>(List.of(A, B, C)));
 		_children.put(A, new ArrayList<>(List.of(A1, A2)));
 		_children.put(B, new ArrayList<>(List.of(B1)));
@@ -580,6 +607,452 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that a tree built anew for another input - a search narrowing it - that holds no node for
+	 * the selected object leaves the channel alone, and selects the node again as soon as the tree
+	 * built anew holds it again.
+	 */
+	public void testRebuildHidingTheSelectionKeepsTheChannel() {
+		bindTree();
+		_channel.set(A1);
+		List<Object> written = new ArrayList<>();
+		_channel.addListener((sender, oldValue, newValue) -> written.add(newValue));
+
+		// The search hides the selected node.
+		_children.get(A).remove(A1);
+		_input.set("search");
+
+		assertEquals("A filter is a view of the objects, not a change of the selection.", A1, _channel.get());
+		assertEquals(List.of(), written);
+		assertTrue("The tree shows no node it does not hold as selected.",
+			_selectionDisplay.getSelectedObjects().isEmpty());
+
+		// The search is cleared.
+		_children.get(A).add(A1);
+		_input.set(null);
+
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+		assertEquals(List.of(), written);
+	}
+
+	/**
+	 * Tests that a tree control built anew for another input reveals the selected node, which hangs
+	 * below another, closed node there.
+	 */
+	public void testRebuildRevealsMovedSelectionInTree() {
+		bindTree();
+		doTestRebuildRevealsMovedSelection();
+	}
+
+	/**
+	 * Tests that a table built anew for another input reveals the selected row, which hangs below
+	 * another, closed row there.
+	 */
+	public void testRebuildRevealsMovedSelectionInTable() {
+		bindTable();
+		doTestRebuildRevealsMovedSelection();
+	}
+
+	private void doTestRebuildRevealsMovedSelection() {
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(B, D)));
+		_children.put(D, new ArrayList<>(List.of(A1)));
+		_channel.set(A1);
+		assertTrue(isVisible(A1));
+
+		_input.set(OTHER_ROOT);
+
+		assertEquals("The tree is the one of the other input.", OTHER_ROOT, root().getBusinessObject());
+		assertEquals("The selected object has a node in the tree built anew.", Set.of(A1),
+			_selectionDisplay.getSelectedObjects());
+		assertTrue("The node the selected node hangs in now is opened.", isOpen(D));
+		assertTrue("The selected node is displayed.", isVisible(A1));
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a tree built anew from another root object, which it does not display, holding the
+	 * selected node at the same displayed place, leaves the node above it the user closed closed.
+	 */
+	public void testOtherHiddenRootAtTheSamePlaceDoesNotReveal() {
+		bindTree();
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(A, B, C)));
+		_channel.set(A1);
+		collapse(A);
+
+		_input.set(OTHER_ROOT);
+
+		assertEquals(OTHER_ROOT, root().getBusinessObject());
+		assertFalse("The node above the selection the user closed stays closed.", isOpen(A));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a tree control built anew from another root object, which it does not display,
+	 * holding the selected node at the same displayed place, reveals the node again: the tree
+	 * starts afresh with the node above it closed, which the user did not close.
+	 */
+	public void testOtherHiddenRootClosingTheSelectionRevealsItInTree() {
+		bindTree();
+		doTestOtherHiddenRootClosingTheSelectionRevealsIt();
+	}
+
+	/**
+	 * Tests that a table built anew from another root object, which it does not display, holding
+	 * the selected row at the same displayed place, reveals the row again: the table starts afresh
+	 * with the row above it collapsed, which the user did not collapse.
+	 */
+	public void testOtherHiddenRootClosingTheSelectionRevealsItInTable() {
+		bindTable();
+		doTestOtherHiddenRootClosingTheSelectionRevealsIt();
+	}
+
+	private void doTestOtherHiddenRootClosingTheSelectionRevealsIt() {
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(A, B, C)));
+		_channel.set(A1);
+		assertTrue(isVisible(A1));
+
+		_input.set(OTHER_ROOT);
+
+		assertEquals(OTHER_ROOT, root().getBusinessObject());
+		assertTrue("The node above the selection is opened again.", isOpen(A));
+		assertTrue("The selected node is displayed.", isVisible(A1));
+		assertFalse("A node the selection does not need stays closed.", isOpen(B));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a table built anew from another root object, which it does not display, holding
+	 * the selected row at the same displayed place, leaves the row above it the user collapsed
+	 * collapsed.
+	 */
+	public void testOtherHiddenRootAtTheSamePlaceDoesNotRevealInTable() {
+		bindTable();
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(A, B, C)));
+		_channel.set(A1);
+		collapse(A);
+
+		_input.set(OTHER_ROOT);
+
+		assertEquals(OTHER_ROOT, root().getBusinessObject());
+		assertFalse("The row above the selection the user collapsed stays collapsed.", isOpen(A));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a tree control built anew with the same structure keeps the subtrees the user
+	 * opened and closed: an open one above the selected node stays open, a closed one stays closed.
+	 */
+	public void testSameStructureRebuildKeepsExpansionInTree() {
+		bindTree();
+		doTestSameStructureRebuildKeepsExpansion();
+	}
+
+	/**
+	 * Tests that a table built anew with the same structure keeps the rows the user opened and
+	 * closed: an open one above the selected row stays open, a closed one stays closed.
+	 */
+	public void testSameStructureRebuildKeepsExpansionInTable() {
+		bindTable();
+		doTestSameStructureRebuildKeepsExpansion();
+	}
+
+	private void doTestSameStructureRebuildKeepsExpansion() {
+		_channel.set(A1);
+		assertTrue(isOpen(A));
+		DefaultTreeUINodeModel treeBefore = _tree;
+
+		_input.set("same root");
+
+		assertNotSame("The tree is built anew.", treeBefore, _tree);
+		assertTrue("The opened node above the selection is open in the tree built anew.", isOpen(A));
+		assertTrue("The selection is displayed in the tree built anew.", isVisible(A1));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+
+		collapse(A);
+		_input.set("same root again");
+
+		assertFalse("The node above the selection the user closed stays closed.", isOpen(A));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that the selected node moved below a closed node of the tree control is revealed there.
+	 */
+	public void testMovedSelectionIsRevealedInTree() {
+		bindTree();
+		doTestMovedSelectionIsRevealed();
+	}
+
+	/**
+	 * Tests that the selected row moved below a closed row of the table is revealed there.
+	 */
+	public void testMovedSelectionIsRevealedInTable() {
+		bindTable();
+		doTestMovedSelectionIsRevealed();
+	}
+
+	private void doTestMovedSelectionIsRevealed() {
+		_channel.set(A1);
+		assertFalse(isOpen(B));
+
+		move(A1, A, B);
+
+		assertTrue("The node the selected node was moved into is opened.", isOpen(B));
+		assertTrue("The selected node is displayed where it went.", isVisible(A1));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that the selected node moved into a node of the tree control that had no children
+	 * opens that node.
+	 */
+	public void testSelectionMovedIntoALeafOpensItInTree() {
+		bindTree();
+		doTestSelectionMovedIntoALeafOpensIt();
+	}
+
+	/**
+	 * Tests that the selected row moved into a row of the table that had no children opens that
+	 * row.
+	 */
+	public void testSelectionMovedIntoALeafOpensItInTable() {
+		bindTable();
+		doTestSelectionMovedIntoALeafOpensIt();
+	}
+
+	private void doTestSelectionMovedIntoALeafOpensIt() {
+		_channel.set(A1);
+		assertFalse("The target has no children.", isOpen(C));
+
+		move(A1, A, C);
+
+		assertTrue("The former leaf the selected node was moved into is opened.", isOpen(C));
+		assertTrue("The selected node is displayed where it went.", isVisible(A1));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+	}
+
+	/**
+	 * Tests that a change of the tree control that leaves the selected node where it was does not
+	 * open the node above it the user closed.
+	 */
+	public void testUnrelatedChangeKeepsCollapsedParentInTree() {
+		bindTree();
+		doTestUnrelatedChangeKeepsCollapsedParent();
+	}
+
+	/**
+	 * Tests that a change of the table that leaves the selected row where it was does not open the
+	 * row above it the user closed.
+	 */
+	public void testUnrelatedChangeKeepsCollapsedParentInTable() {
+		bindTable();
+		doTestUnrelatedChangeKeepsCollapsedParent();
+	}
+
+	private void doTestUnrelatedChangeKeepsCollapsedParent() {
+		_channel.set(A1);
+		collapse(A);
+
+		move(B1, B, C);
+
+		assertFalse("The node above the selection the user closed stays closed.", isOpen(A));
+		assertFalse(isVisible(A1));
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Builds the tree, its tree control and the binding under test, observed for input changes.
+	 */
+	private void bindTree() {
+		bind(false, NodeLocator.SEARCHING);
+		observe(ObservableTreeModel.Display.of(_treeControl));
+	}
+
+	/**
+	 * Builds the tree, a table displaying it as its rows and the binding under test, observed for
+	 * input changes.
+	 */
+	private void bindTable() {
+		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
+		TreeStructure<DefaultTreeUINode, Object> structure = new TreeStructure<>() {
+			@Override
+			public List<DefaultTreeUINode> roots() {
+				return root().getChildren();
+			}
+
+			@Override
+			public List<DefaultTreeUINode> children(DefaultTreeUINode node) {
+				return node.getChildren();
+			}
+
+			@Override
+			public boolean isLeaf(DefaultTreeUINode node) {
+				return node.getChildren().isEmpty();
+			}
+
+			@Override
+			public Object businessObject(DefaultTreeUINode node) {
+				return node.getBusinessObject();
+			}
+
+			@Override
+			public Object key(DefaultTreeUINode node) {
+				return node.getBusinessObject();
+			}
+
+			@Override
+			public Object rootParent() {
+				return root().getBusinessObject();
+			}
+		};
+		List<Column<Object, ?>> columns =
+			List.of(DefaultColumn.<Object, String> builder("name", String::valueOf).build());
+		TreeRowSource<DefaultTreeUINode, Object> source = new TreeRowSource<>(structure, columns);
+		_tableView = DefaultTableView.create(columns, source);
+		TableViewControl<Object> table = new TableViewControl<>(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")), _tableView,
+			true);
+
+		_selectionDisplay = TreeSelectionDisplay.of(table, () -> _tree);
+		_binding = new TreeSelectionBinding(_selectionDisplay, () -> _tree, NodeLocator.SEARCHING, _channel);
+		observe(new ObservableTreeModel.Display() {
+			@Override
+			public void invalidateNode(DefaultTreeUINode node) {
+				// All rows are rendered anew on nodesChanged().
+			}
+
+			@Override
+			public void nodesChanged() {
+				source.refresh();
+				table.refreshData();
+			}
+
+			@Override
+			public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+					boolean rootChanged) {
+				// As the element displaying a tree as rows does: a tree of another root object
+				// starts afresh, with exactly the opened rows expanded.
+				List<Object> keys = new ArrayList<>();
+				for (DefaultTreeUINode node : opened) {
+					keys.add(node.getBusinessObject());
+				}
+				if (rootChanged) {
+					source.setExpandedKeys(keys);
+				} else {
+					source.expand(keys);
+				}
+				nodesChanged();
+			}
+		});
+	}
+
+	/**
+	 * Builds the tree anew from {@link #_input}, as the element owning the tree does, telling the
+	 * given display and then the binding about every change.
+	 */
+	private void observe(ObservableTreeModel.Display display) {
+		_treeDisplay = new ObservableTreeModel.Display() {
+			@Override
+			public void invalidateNode(DefaultTreeUINode node) {
+				display.invalidateNode(node);
+			}
+
+			@Override
+			public void nodesChanged() {
+				display.nodesChanged();
+			}
+
+			@Override
+			public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+					boolean rootChanged) {
+				_tree = treeModel;
+				display.treeReplaced(treeModel, opened, rootChanged);
+			}
+		};
+		ObservableTreeModel observable = new ObservableTreeModel(_treeDisplay, _tree,
+			values -> OTHER_ROOT.equals(values[0]) ? OTHER_ROOT : ROOT, builder(), null, Set.of(), List.of(_input));
+		observable.addRebuildListener(_binding::beforeRebuild);
+		observable.addStructureListener(_binding::structureChanged);
+		_input.addListener(observable);
+	}
+
+	/**
+	 * Moves the given object from one node to another, as a drop does: the structure changes, the
+	 * node it hung in loses it, and the node it went to gets it where its children were computed.
+	 */
+	private void move(Object businessObject, Object from, Object to) {
+		_children.get(from).remove(businessObject);
+		_children.computeIfAbsent(to, x -> new ArrayList<>()).add(businessObject);
+		DefaultTreeUINode target = node(to);
+		removeChild(node(from), businessObject);
+		if (target.isInitialized() && findChild(target, businessObject) == null) {
+			target.createChild(businessObject);
+		}
+		_treeDisplay.nodesChanged();
+		_binding.structureChanged();
+	}
+
+	/**
+	 * Whether the node of the given object is open.
+	 */
+	private boolean isOpen(Object businessObject) {
+		if (_tableView == null) {
+			return node(businessObject).isExpanded();
+		}
+		for (Row<Object> row : displayedRows()) {
+			if (businessObject.equals(row.key())) {
+				return row.expanded();
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the node of the given object is displayed: every node above it is open.
+	 */
+	private boolean isVisible(Object businessObject) {
+		if (_tableView == null) {
+			for (DefaultTreeUINode parent = node(businessObject).getParent(); parent != null; parent =
+				parent.getParent()) {
+				if (!parent.isExpanded()) {
+					return false;
+				}
+			}
+			return true;
+		}
+		for (Row<Object> row : displayedRows()) {
+			if (businessObject.equals(row.key())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Closes the node of the given object, as the user does.
+	 */
+	private void collapse(Object businessObject) {
+		if (_tableView == null) {
+			node(businessObject).setExpanded(false);
+		} else {
+			_tableView.setExpanded(businessObject, false);
+		}
+	}
+
+	/**
+	 * The rows the table displays, the ones closed rows hide left out.
+	 */
+	private List<Row<Object>> displayedRows() {
+		return _tableView.rows(0, _tableView.rowCount());
+	}
+
+	/**
 	 * A locator that records what it was asked for, and refuses an object that is gone, as a
 	 * locator computing over the object does.
 	 */
@@ -668,8 +1141,8 @@ public class TestTreeSelectionBinding extends TestCase {
 			_treeControl.setSelectionMode(SelectionMode.MULTI);
 		}
 
-		_binding = new TreeSelectionBinding(TreeSelectionDisplay.of(_treeControl, _selectionModel), () -> _tree, locator,
-			_channel);
+		_selectionDisplay = TreeSelectionDisplay.of(_treeControl, _selectionModel);
+		_binding = new TreeSelectionBinding(_selectionDisplay, () -> _tree, locator, _channel);
 	}
 
 	/**

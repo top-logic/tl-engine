@@ -5,7 +5,9 @@
  */
 package test.com.top_logic.layout.view.command;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -17,10 +19,12 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.button.CommandModel;
+import com.top_logic.layout.react.control.button.SimpleCommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.MenuRenderer;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
+import com.top_logic.layout.react.control.overlay.MenuPage;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.state.MenuState.EntryType;
 import com.top_logic.tool.execution.ExecutableState;
@@ -301,6 +305,234 @@ public class TestContextMenuOpener extends TestCase {
 		return renderer;
 	}
 
+	private static ContextMenuContribution contribution(MenuPage page, String heading, CommandModel... commands) {
+		return new ContextMenuContribution(new AtomicReference<>()::set, List.of(commands), heading, page);
+	}
+
+	private static List<MenuEntry> open(ContextMenuContribution... contributions) {
+		RecordingRenderer renderer = new RecordingRenderer();
+		List<Targeted> targeted = new ArrayList<>();
+		for (ContextMenuContribution c : contributions) {
+			targeted.add(new Targeted(c, "anything"));
+		}
+		new ContextMenuOpener(renderer).open(0, 0, targeted);
+		return renderer.lastItems;
+	}
+
+	private static List<String> shape(List<MenuEntry> items) {
+		List<String> result = new ArrayList<>();
+		for (MenuEntry e : items) {
+			String text = switch (e.type()) {
+				case PAGE -> "page " + e.id() + " " + e.label() + "=" + e.value();
+				case SEPARATOR -> "---";
+				case HEADER -> "# " + e.label();
+				default -> e.id() + " " + e.label();
+			};
+			result.add(text + (e.page() == null ? "" : " @" + e.page()));
+		}
+		return result;
+	}
+
+	/**
+	 * A page with one contribution is a row of the first level whose value is the alternative in
+	 * force; its entries follow, name the page and need no heading, the page's title names them.
+	 */
+	public void testAPageWithOneContributionIsARowWithTheValueInForce() {
+		MenuPage theme = new MenuPage("Theme");
+		List<MenuEntry> items = open(
+			contribution(theme, "Theme",
+				FakeCommandModels.contextMenu("dark", "Dark", true, true, false),
+				FakeCommandModels.contextMenu("light", "Light", true, true, true)));
+
+		assertEquals(List.of(
+			"page page:0 Theme=Light",
+			"0:0 Dark @page:0",
+			"0:1 Light @page:0"), shape(items));
+	}
+
+	/**
+	 * A page with several contributions names each by its heading and separates them; its value is
+	 * the first alternative in force, a switch is no alternative.
+	 */
+	public void testAPageWithSeveralContributionsKeepsHeadingsAndSeparators() {
+		MenuPage look = new MenuPage("Appearance");
+		CommandModel zebra = SimpleCommandModel.create("zebra", "Zebra", ctx -> {
+			// Not run.
+		}).setToggle(true).setActive(() -> true);
+		List<MenuEntry> items = open(
+			contribution(look, "Density",
+				FakeCommandModels.contextMenu("normal", "Normal", true, true, true),
+				FakeCommandModels.contextMenu("compact", "Compact", true, true, false)),
+			contribution(look, "Tables", zebra));
+
+		assertEquals(List.of(
+			"page page:0 Appearance=Normal",
+			"# Density @page:0",
+			"0:0 Normal @page:0",
+			"0:1 Compact @page:0",
+			"--- @page:0",
+			"# Tables @page:0",
+			"1:0 Zebra @page:0"), shape(items));
+	}
+
+	/** A page whose entries are all switches has no value. */
+	public void testAPageOfSwitchesHasNoValue() {
+		MenuPage tables = new MenuPage("Tables");
+		CommandModel zebra = SimpleCommandModel.create("zebra", "Zebra", ctx -> {
+			// Not run.
+		}).setToggle(true).setActive(() -> true);
+
+		assertNull(open(contribution(tables, null, zebra)).get(0).value());
+	}
+
+	/**
+	 * Consecutive pages form one section of the first level: a separator stands between it and the
+	 * entries before it, none between the rows.
+	 */
+	public void testConsecutivePagesFormOneSection() {
+		MenuPage language = new MenuPage("Language");
+		MenuPage theme = new MenuPage("Theme");
+		List<MenuEntry> items = open(
+			contribution(null, null, FakeCommandModels.contextMenu("logout", "Log out", true, true)),
+			contribution(language, "Language", FakeCommandModels.contextMenu("de", "Deutsch", true, true, true)),
+			contribution(theme, "Theme", FakeCommandModels.contextMenu("dark", "Dark", true, true, true)),
+			contribution(null, null, FakeCommandModels.contextMenu("about", "About", true, true)));
+
+		assertEquals(List.of(
+			"0:0 Log out",
+			"---",
+			"page page:0 Language=Deutsch",
+			"1:0 Deutsch @page:0",
+			"page page:1 Theme=Dark",
+			"2:0 Dark @page:1",
+			"---",
+			"3:0 About"), shape(items));
+	}
+
+	/** A page none of whose contributions offers anything is not shown at all. */
+	public void testAPageWithoutVisibleContributionIsLeftOut() {
+		MenuPage language = new MenuPage("Language");
+		List<MenuEntry> items = open(
+			contribution(language, "Language", FakeCommandModels.contextMenu("de", "Deutsch", false, true)),
+			contribution(null, null, FakeCommandModels.contextMenu("about", "About", true, true)));
+
+		assertEquals(List.of("1:0 About"), shape(items));
+	}
+
+	/** The contributions of a page must follow each other. */
+	public void testTheContributionsOfAPageMustBeConsecutive() {
+		MenuPage page = new MenuPage("Page");
+		try {
+			open(
+				contribution(page, null, FakeCommandModels.contextMenu("a", "A", true, true)),
+				contribution(null, null, FakeCommandModels.contextMenu("b", "B", true, true)),
+				contribution(page, null, FakeCommandModels.contextMenu("c", "C", true, true)));
+			fail("A page split by another contribution is a programming error.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
+	}
+
+	/**
+	 * A switch leaves the menu open: nothing is hidden, the entries are shown anew with the switch
+	 * in its new position, and the next selection still reaches its command.
+	 */
+	public void testASwitchLeavesTheMenuOpenAndShowsItsNewPosition() {
+		AtomicBoolean on = new AtomicBoolean();
+		AtomicInteger runs = new AtomicInteger();
+		CommandModel zebra = SimpleCommandModel.create("zebra", "Zebra", ctx -> {
+			runs.incrementAndGet();
+			on.set(!on.get());
+		}).setToggle(true).setActive(on::get);
+		AtomicInteger closed = new AtomicInteger();
+		RecordingRenderer renderer = new RecordingRenderer();
+		ContextMenuOpener opener = new ContextMenuOpener(renderer);
+
+		opener.open(0, 0, contributionsFor(zebra), closed::incrementAndGet);
+		assertFalse(renderer.lastItems.get(0).active());
+
+		renderer.selectHandler.accept("0:0");
+
+		assertEquals(1, runs.get());
+		assertTrue("The menu stays open.", renderer.opened);
+		assertEquals("The opener is not told of a close.", 0, closed.get());
+		assertEquals(1, renderer.updates);
+		assertTrue("The switch shows its new position.", renderer.lastItems.get(0).active());
+
+		renderer.selectHandler.accept("0:0");
+
+		assertEquals("The menu is still dispatched to.", 2, runs.get());
+		assertEquals(2, renderer.updates);
+		assertFalse(renderer.lastItems.get(0).active());
+	}
+
+	/** A theme chooser: the command chooses its alternative, which then is the one in force. */
+	private static CommandModel theme(String name, AtomicReference<String> inForce, Runnable alsoDo) {
+		return SimpleCommandModel.create(name, name, ctx -> {
+			inForce.set(name);
+			alsoDo.run();
+		}).setActive(() -> name.equals(inForce.get()));
+	}
+
+	/**
+	 * An alternative on a page leaves the menu open: nothing is hidden, the entries are shown anew
+	 * with the choice in force, and the row of the page shows it as its value. A command of the
+	 * first level closes the menu as before.
+	 */
+	public void testAnAlternativeOnAPageLeavesTheMenuOpenAndAFirstLevelCommandCloses() {
+		AtomicReference<String> inForce = new AtomicReference<>("Dark");
+		AtomicInteger closed = new AtomicInteger();
+		AtomicInteger logouts = new AtomicInteger();
+		RecordingRenderer renderer = new RecordingRenderer();
+		ContextMenuOpener opener = new ContextMenuOpener(renderer);
+		MenuPage page = new MenuPage("Theme");
+
+		opener.open(0, 0, List.of(
+			new Targeted(contribution(page, "Theme", theme("Dark", inForce, () -> {
+				// Nothing else.
+			}), theme("Light", inForce, () -> {
+				// Nothing else.
+			})), "x"),
+			new Targeted(contribution(null, null, SimpleCommandModel.create("logout", "Log out",
+				ctx -> logouts.incrementAndGet())), "x")), closed::incrementAndGet);
+		assertEquals("page page:0 Theme=Dark", shape(renderer.lastItems).get(0));
+
+		renderer.selectHandler.accept("0:1");
+
+		assertTrue("The menu stays open.", renderer.opened);
+		assertEquals(0, closed.get());
+		assertEquals(1, renderer.updates);
+		assertEquals("The row shows the choice in force.", "page page:0 Theme=Light",
+			shape(renderer.lastItems).get(0));
+
+		renderer.selectHandler.accept("1:0");
+
+		assertEquals(1, logouts.get());
+		assertFalse("A command of the first level closes the menu.", renderer.opened);
+		assertEquals(1, renderer.updates);
+		assertEquals(1, closed.get());
+	}
+
+	/**
+	 * A command on a page that ends the menu itself - as the reload of the window after a language
+	 * does - is not followed by an update: there is no menu to show the entries in.
+	 */
+	public void testACommandOnAPageThatClosesTheMenuIsNotFollowedByAnUpdate() {
+		AtomicReference<String> inForce = new AtomicReference<>("Dark");
+		RecordingRenderer renderer = new RecordingRenderer();
+		ContextMenuOpener opener = new ContextMenuOpener(renderer);
+
+		opener.open(0, 0, List.of(new Targeted(contribution(new MenuPage("Theme"), "Theme",
+			theme("Dark", inForce, () -> {
+				// Nothing else.
+			}), theme("Light", inForce, () -> renderer.closeHandler.run())), "x")));
+
+		renderer.selectHandler.accept("0:1");
+
+		assertEquals(0, renderer.updates);
+		assertFalse(renderer.opened);
+	}
+
 	static final class RecordingRenderer implements MenuRenderer {
 		List<MenuEntry> lastItems;
 
@@ -342,6 +574,14 @@ public class TestContextMenuOpener extends TestCase {
 		public void hide() {
 			this.opened = false;
 		}
+
+		@Override
+		public void update(List<MenuEntry> items) {
+			this.updates++;
+			this.lastItems = items;
+		}
+
+		int updates;
 	}
 
 	static final class CountingCommandModel extends FakeCommandModelBase {
@@ -418,5 +658,26 @@ public class TestContextMenuOpener extends TestCase {
 		assertEquals(2, items.size());
 		assertEquals(ButtonTone.DEFAULT, items.get(0).tone());
 		assertEquals(ButtonTone.DANGER, items.get(1).tone());
+	}
+
+	/**
+	 * The entry of a toggle command is a toggle whose position is the command's active state; the
+	 * entry of an ordinary command is none.
+	 */
+	public void testAToggleCommandMakesAToggleEntry() {
+		AtomicReference<Object> target = new AtomicReference<>();
+		CommandModel striped = SimpleCommandModel.create("striped", "Striped", ctx -> {
+			// Not run.
+		}).setToggle(true).setActive(() -> true);
+		CommandModel edit = FakeCommandModels.contextMenu("edit", "Edit", true, true, true);
+		ContextMenuContribution contribution = new ContextMenuContribution(target::set, List.of(striped, edit));
+
+		RecordingRenderer renderer = new RecordingRenderer();
+		new ContextMenuOpener(renderer).open(0, 0, List.of(new Targeted(contribution, "row")));
+
+		List<MenuEntry> items = renderer.lastItems;
+		assertTrue(items.get(0).toggle());
+		assertTrue(items.get(0).active());
+		assertFalse(items.get(1).toggle());
 	}
 }

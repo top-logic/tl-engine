@@ -200,13 +200,31 @@ test('der Haken der Option und der des Kästchens sind gleich gebaut: rechter un
 
 test('tl-split: Richtung aus dem Modifier, Griff space-xs mit Linie; unter dem Zeiger, beim Ziehen, mit Fokus kräftig', () => {
   assert.match(decl('split', '.tl-split--horizontal'), /flex-direction:\s*row/);
-  assert.match(decl('split', '.tl-split--vertical[data-tl-state~="all-collapsed"]'), /flex-direction:\s*row/);
+  // Alle eingeklappt, stehen die Flächen untereinander, gleich welcher Richtung: Teile einer Leiste oder Köpfe.
+  assert.match(decl('split', '.tl-split[data-tl-state~="all-collapsed"]'), /flex-direction:\s*column/);
   assert.match(decl('split', '.tl-split--horizontal > .tl-split__handle'), /width:\s*var\(--tl-space-xs\)/);
   assert.match(decl('split', '.tl-split--horizontal > .tl-split__handle'), /cursor:\s*col-resize/);
   assert.match(decl('split', '.tl-split__handle::after'), /background:\s*var\(--tl-border-separator\)/);
   const aktiv = ohneKommentar(readGenerated('split', 'split.css'));
   assert.match(aktiv, /\.tl-split__handle:focus-visible::after[\s\S]*?background:\s*var\(--tl-border-interactive\)/);
   assert.match(decl('split', '.tl-split__handle:focus-visible'), /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
+});
+
+// #30628: gestapelt hat ein füllender Inhalt keine eigene Höhe; seine Fläche nimmt die sichtbare Höhe des Splits.
+test('tl-split gestapelt: scrollende Spalte; Fläche so hoch wie ihr Inhalt, mit füllendem Inhalt so hoch wie der Split', () => {
+  const stacked = '.tl-split[data-tl-state~="stacked"]';
+  assert.match(decl('split', stacked), /flex-direction:\s*column/);
+  assert.match(decl('split', `${stacked}:not([data-tl-state~="flowing"])`), /overflow-y:\s*auto/);
+  assert.match(decl('split', `${stacked} > .tl-split__pane`), /flex:\s*0 0 auto/);
+  assert.match(decl('split', `${stacked} > .tl-split__pane:has(> .tl-fill)`), /flex:\s*0 0 100%/);
+});
+
+// #30650: ein Split in der Fläche eines gestapelten Splits steht in derselben Spalte: so hoch wie seine Flächen, ohne
+// eigenes Scrollen.
+test('tl-split im Fließbereich: so hoch wie seine Flächen, scrollt nicht selbst', () => {
+  const flowing = '.tl-split[data-tl-state~="flowing"]';
+  assert.match(decl('split', flowing), /height:\s*auto/);
+  assert.doesNotMatch(decl('split', flowing), /overflow/);
 });
 
 test('die kräftige Linie des Griffs steht im Kontrast-Gate auf Grund und Layer (Spec §9)', async () => {
@@ -237,6 +255,9 @@ test('Übergänge als Attribute: entering/exiting/backward in data-tl-state, ver
   assert.match(t, /\.tl-tile-stack\[data-tl-state~="backward"\] > \.tl-tile-stack__frame\[data-tl-state~="entering"\]/);
   assert.match(t, /:dir\(rtl\)/);
   assert.match(decl('tile-stack', '.tl-tile-stack__frame[data-tl-state~="covered"]'), /visibility:\s*hidden/);
+  // Ein verdeckter oder gehender Rahmen verlängert die Box, die den Stapel scrollt, nicht (Review !2521).
+  assert.match(decl('tile-stack', '.tl-tile-stack__frame[data-tl-state~="covered"]'), /overflow:\s*clip/);
+  assert.match(decl('tile-stack', '.tl-tile-stack__frame[data-tl-state~="exiting"]'), /overflow:\s*clip/);
   const w = ohneKommentar(readGenerated('wizard', 'wizard.css'));
   assert.match(w, /\.tl-wizard__step\[data-tl-state~="exiting"\]\s*\{[^}]*animation:\s*tl-slide-out-forward var\(--tl-duration-slow\) var\(--tl-easing-exit\) forwards/);
 });
@@ -262,7 +283,7 @@ test('Wizard: die Paare der Scheibe stehen im Kontrast-Gate', async () => {
     assert.ok(P.includes(p), p);
 });
 
-test('AdaptiveDetail: Behälter des Drawers, Leiste der Breadcrumb auf size-bar mit Linie', () => {
+test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () => {
   const r = decl('adaptive-detail', '.tl-adaptive-detail');
   assert.match(r, /position:\s*relative/);
   assert.match(r, /overflow:\s*clip/);
@@ -271,4 +292,28 @@ test('AdaptiveDetail: Behälter des Drawers, Leiste der Breadcrumb auf size-bar 
   const b = decl('adaptive-detail', '.tl-adaptive-detail__bar');
   assert.match(b, /min-height:\s*var\(--tl-size-bar\)/);
   assert.match(b, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
+});
+
+// Ticket #30644: kompakt rollt ein Panel höher als der Bildschirm in seinem Rumpf; der Pfad bleibt in der Breite.
+test('AdaptiveDetail: der Inhalt darf unter seinen Inhalt schrumpfen, die Breadcrumb unter ihre Breite', () => {
+  const c = decl('adaptive-detail', '.tl-adaptive-detail__content');
+  assert.match(c, /min-height:\s*0/);
+  assert.match(c, /flex:\s*1/);
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar'), /min-width:\s*0/);
+  // Die Auswahl bleibt kompakt hinter dem Detail stehen: unsichtbar, aber mit Layout, sonst verlöre sie ihre
+  // Scrollposition; auf die Box des Inhalts gelegt, damit sie dessen Höhe nicht mitbestimmt. Beide Regionen liegen in
+  // derselben Zelle.
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__pane'), /grid-area:\s*1 \/ 1/);
+  const parked = decl('adaptive-detail', '.tl-adaptive-detail__pane[data-tl-state~="covered"]');
+  assert.match(parked, /visibility:\s*hidden/);
+  assert.match(parked, /position:\s*absolute/);
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__content'), /position:\s*relative/);
+  assert.doesNotMatch(parked, /display:\s*none/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb'), /min-width:\s*0/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__list'), /min-width:\s*0/);
+  assert.doesNotMatch(decl('breadcrumb', '.tl-breadcrumb__list'), /flex-wrap:\s*wrap/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__entry'), /min-width:\s*0/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__entry > .tl-button'), /min-width:\s*0/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__separator'), /flex:\s*none/);
+  assert.match(decl('breadcrumb', '.tl-breadcrumb__current'), /text-overflow:\s*ellipsis/);
 });

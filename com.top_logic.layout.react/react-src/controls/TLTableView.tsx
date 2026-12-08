@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, isCompositionKey } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
@@ -11,7 +11,6 @@ import { isContextMenuKey } from './contextMenuKey';
 import { chipFocusTargets } from './chip/chipFocus';
 import { TableViewButton } from './table/TableViewOptions';
 import { FilterPresets } from './table/FilterPresets';
-import type { TableDensity, TableViewValues } from './table/TableViewOptions';
 
 /**
  * Registers the table's keyboard row-navigation bindings into the enclosing (focus-gated) scope.
@@ -98,7 +97,7 @@ const I18N_KEYS = {
   'js.table.columnWidth': 'Change the width of {0}',
   'js.table.search': 'Search',
   'js.table.searchHint': 'Search the displayed columns',
-  'js.table.clearFilter': 'Show all rows again',
+  'js.table.clearPreset': '{0} – show all rows again',
   'js.table.saveFilter': 'Save this filter',
   'js.table.filterName': 'Filter name',
   'js.table.deleteFilter': 'Delete this filter',
@@ -120,6 +119,15 @@ const SEARCH_DEBOUNCE_MS = 300;
 const RESTORE_TIMEOUT_MS = 1000;
 
 /**
+ * Whether the key event ends the edit of a row: a plain Enter or Escape that no input method
+ * composes and nothing handled before.
+ */
+export function rowEditKey(e: React.KeyboardEvent): boolean {
+  return (e.key === 'Enter' || e.key === 'Escape') && !e.defaultPrevented && !isCompositionKey(e.nativeEvent)
+    && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+}
+
+/**
  * Whether the given table body is bounded by its container, so that its height is a viewport onto
  * the rows rather than the height of all of them.
  *
@@ -131,19 +139,6 @@ const RESTORE_TIMEOUT_MS = 1000;
  */
 function isBoundedBody(body: HTMLElement): boolean {
   return body.scrollHeight > body.clientHeight || body.clientHeight <= window.innerHeight;
-}
-
-/**
- * The nearest ancestor of the given element that scrolls vertically, null if none does.
- */
-function scrollingAncestor(element: HTMLElement): HTMLElement | null {
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    const overflow = getComputedStyle(parent).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight) {
-      return parent;
-    }
-  }
-  return null;
 }
 
 /**
@@ -344,6 +339,41 @@ const NO_GROUPING: string[] = [];
  */
 const SELECT_ON_EDITOR_FOCUS = 'selectOnEditorFocus';
 
+/**
+ * State key (TableViewControl.ROW_EDIT_KEYS) telling whether Enter and Escape in an editor of a row
+ * save the row and discard its changes.
+ */
+const ROW_EDIT_KEYS = 'rowEditKeys';
+
+/**
+ * State key (TableViewControl.FOCUS_REQUEST) of the server's last request to move the focus to a row:
+ * its number, the index of the row, whether the row shows an editor, and the column of the editor.
+ */
+const FOCUS_REQUEST = 'focusRequest';
+
+/** A request of the server to move the focus to a row, see {@link FOCUS_REQUEST}. */
+interface FocusRequest {
+  id: number;
+  index: number;
+  editor: boolean;
+  col?: string;
+}
+
+/**
+ * The focus requests already answered, by table and number: a table mounted again (when its tab is
+ * shown again, say) does not take the focus a second time for the request it still holds.
+ */
+const answeredFocusRequests = new Set<string>();
+
+/** Argument (CommitRowArguments.COLUMN) naming the column of the editor a row edit key was pressed in. */
+const ARG_COLUMN = 'column';
+
+/** Command (TableViewControl.CMD_COMMIT_ROW) saving the row of the editor Enter was pressed in. */
+const CMD_COMMIT_ROW = 'commitRow';
+
+/** Command (TableViewControl.CMD_DISCARD_ROW) discarding the changes of the row of the editor Escape was pressed in. */
+const CMD_DISCARD_ROW = 'discardRow';
+
 /** State word (drag.css) of each marker drawn at a row. */
 const ROW_MARKER_STATE: Record<Exclude<TLDropMarker, 'control'>, string> = {
   before: 'drop-before',
@@ -429,9 +459,12 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  * React table component with virtual scrolling, server-driven cell controls,
  * multi-selection with checkbox column, and column resize.
  *
- * The table takes part in the fill contract (see {@link useFill}) and always fills: its body only
+ * The table takes part in the fill contract (see {@link useFill}) and fills: its body only
  * renders the rows its viewport shows, so the table needs a height bounded by its container rather
- * than one following its rows. Its containers fill in turn, up to the next bounded region.
+ * than one following its rows. Its containers fill in turn, up to the next bounded region. In a flow
+ * region (the column of a stacked split panel, see FlowRegion) the table does not fill: it is as high
+ * as all its rows, and the body renders the rows the scrolling column around it shows (see
+ * visiblePart).
  *
  * The headings arrange the columns: dragging a heading or Alt + Left / Right sends `columnMove`, which sets the
  * place and the freezing in one step. A drop behind the last frozen column freezes the dragged one, a drop in front
@@ -441,7 +474,9 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  */
 const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
-  const fillClass = useFill(true);
+  const fillClass = useFill(true, true);
+  // In a flow region the table spans its container as it does filling it: the design system draws it flush.
+  const flowing = useFlowRegion();
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
   const Button = usePart('Button');
@@ -480,7 +515,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // The client measures what the design system says (3b §3): a row is size-row high, so the table
   // follows the density (36 px normal, 32 px compact). The server knows no height. The grid is
   // rendered from the first layout on, so the token is read where the rows inherit it.
-  const viewDensity = (state.viewDensity as string) ?? '';
+  // The look of the table - stripes, column lines - is the person's, the same for every table of the page. The
+  // density is the page's, set in the user menu, and reaches the table through the tokens.
+  const { striped: viewStriped, columnLines: viewColumnLines } = useTableViewPreferences();
   const rowHeight = useTokenPx(gridRef, '--tl-size-row', 36);
   const selectionMode = (state.selectionMode as string) ?? 'single';
   /**
@@ -504,8 +541,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   /** The columns the rows are grouped by, outermost group level first, empty when they are not grouped. */
   const grouping = (state[STATE_GROUPING] as string[] | undefined) ?? NO_GROUPING;
   const columnSelect = (state.columnSelect as boolean) ?? false;
-  /** Whether the table offers the view of its own (density, stripes, column lines): the gear is there then. */
-  const viewOptions = (state.viewOptions as boolean) ?? false;
+  /** Whether the table keeps its state (columns, order, widths, sorting): the arrangement can then be reset. */
+  const canReset = (state.viewOptions as boolean) ?? false;
   const filterBar = (state.filterBar as boolean) ?? false;
   const namedFilters = (state.namedFilters as NamedFilterState[]) ?? [];
   const activeNamedFilter = (state.activeNamedFilter as string) ?? '';
@@ -525,6 +562,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   /** How many rows are selected; empty while nothing is or the table selects a single row only. */
   const rowCountSelected = (state.rowCountSelected as string) ?? '';
   const selectOnEditorFocus = (state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false;
+  const rowEditKeys = (state[ROW_EDIT_KEYS] as boolean) ?? false;
 
   const sortedColumnCount = React.useMemo(
     () => columns.filter((c) => c.sortPriority && c.sortPriority > 0).length,
@@ -594,8 +632,51 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // A cell whose editable input should receive the caret once the server has re-rendered its row
   // as editable. Set on a selecting cell-click (edit the clicked cell) and on Tab-wrap to a
   // neighbouring row; consumed by the focus effect below. Addressed by row index (stable across
-  // virtual scrolling) rather than the transient row id.
-  const pendingFocusRef = React.useRef<{ index: number; col?: string; last?: boolean } | null>(null);
+  // virtual scrolling) rather than the transient row id. With reveal, the cell that takes the focus
+  // is brought into view, horizontally as well: Tab-wrap lands on a cell that may lie outside the
+  // visible part, whereas a clicked cell is on screen.
+  const pendingFocusRef = React.useRef<{ index: number; col?: string; last?: boolean; requested?: boolean; reveal?: boolean } | null>(null);
+
+  // A focus request of the server becomes the pending focus, answered by the effect below once the
+  // row is shown: the server changed the rows on behalf of the user (saved or added a row) and moves
+  // the focus to where the user continues.
+  const focusRequest = state[FOCUS_REQUEST] as FocusRequest | undefined;
+  React.useEffect(() => {
+    if (!focusRequest) {
+      return;
+    }
+    const key = controlId + ':' + focusRequest.id;
+    if (answeredFocusRequests.has(key)) {
+      return;
+    }
+    answeredFocusRequests.add(key);
+    if (focusRequest.editor) {
+      pendingFocusRef.current = { index: focusRequest.index, col: focusRequest.col, requested: true };
+    } else {
+      pendingFocusRef.current = null;
+      gridRef.current?.focus({ preventScroll: true });
+    }
+  }, [focusRequest, controlId]);
+
+  // A focus entering the table by its first field - a form asked to take the focus whose fields
+  // start with this table - goes to where the user edits: the first editor of the selected row,
+  // without a selection the first editor shown.
+  useFocusEntry(() => gridRef.current, () => {
+    const body = scrollContainerRef.current;
+    if (!body) {
+      return null;
+    }
+    const editorOf = (candidates: RowState[]) => {
+      for (const row of candidates) {
+        const editor = focusTargetInRow(body, row.id);
+        if (editor) {
+          return editor;
+        }
+      }
+      return null;
+    };
+    return editorOf(rows.filter(isSelected)) ?? editorOf(rows);
+  });
 
   // -- Resize state --
   const [columnWidthOverrides, setColumnWidthOverrides] = React.useState<Record<string, number>>({});
@@ -1337,7 +1418,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   );
 
   // Keep the keyboard cursor row visible as it moves through the virtualized body. A body as high as
-  // all its rows does not scroll itself: the scroller around it brings the row into view.
+  // all its rows does not scroll itself: the scroller around it brings the row into view. Only the
+  // vertical position changes: a row is wider than the visible part of a table whose columns do not
+  // fit, and the horizontal position stays where the user has scrolled it.
   React.useEffect(() => {
     if (cursorIndex < 0) {
       return;
@@ -1356,12 +1439,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       }
       return;
     }
-    const row = document.getElementById(rowId(cursorIndex));
-    if (row) {
-      row.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    // The server has not sent the row yet: the scroller moves by where the row lies in it.
+    // The scroller moves by where the row lies in it, whether the server has sent the row or not.
     const scroller = scrollingAncestor(el);
     if (!scroller) {
       return;
@@ -1396,22 +1474,28 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     pendingFocusRef.current = null;
     // A click that opened a control of its own (a dropdown's option list, a date picker) has moved
     // the focus out of the table on purpose; taking it back would close what was just opened. The
-    // clicked row has given the focus to the grid, which holds the body.
+    // clicked row has given the focus to the grid, which holds the body. A focus the server asked for
+    // is taken from wherever it is - the button of the command that changed the rows, say.
     const active = document.activeElement;
-    if (active && active !== document.body && !gridRef.current?.contains(active)) {
+    if (!pending.requested && active && active !== document.body && !gridRef.current?.contains(active)) {
       return;
     }
     const input = focusTargetInRow(body, row.id, { col: pending.col, last: pending.last });
     if (!input) {
       return;
     }
-    // The cell was just clicked, so it is on screen: scrolling to it can only move the viewport away
-    // from where the user is looking.
+    // A cell reached by Tab-wrap may lie outside the visible part: it is brought into view - the
+    // cell, not the row, which is wider than the visible part of a table whose columns do not fit.
+    // The scroll padding of the body keeps it clear of the frozen columns. A clicked cell is on
+    // screen: scrolling to it could only move the viewport away from where the user is looking.
+    if (pending.reveal) {
+      input.closest('[data-row][data-col]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     input.focus({ preventScroll: true });
     if (input instanceof HTMLInputElement) {
       input.select();
     }
-  }, [rows, selectedRows]);
+  }, [rows, selectedRows, focusRequest]);
 
   // Tab at a row boundary wraps to the neighbouring row: forward from the last editable cell to the
   // start of the next row, backward from the first to the end of the previous row. In a single-row-
@@ -1421,6 +1505,19 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // client has not been sent yet; the viewport follows the cursor, and the focus moves once the row
   // has arrived editable.
   const handleBodyKeyDown = React.useCallback((e: React.KeyboardEvent) => {
+    if (rowEditKeys && rowEditKey(e)) {
+      // Enter saves the row of the editor, Escape discards its changes - in an editor of a row only,
+      // and not while an input method composes a character. A multi-line editor keeps Enter.
+      const active = e.target instanceof Element ? e.target : null;
+      const cell = active && isEditorTarget(active) ? active.closest<HTMLElement>('[data-row][data-col]') : null;
+      if (cell && !(e.key === 'Enter' && active instanceof HTMLTextAreaElement)) {
+        e.preventDefault();
+        e.stopPropagation();
+        sendCommand(e.key === 'Enter' ? CMD_COMMIT_ROW : CMD_DISCARD_ROW,
+          { [ARG_ROW_ID]: cell.dataset.row!, [ARG_COLUMN]: cell.dataset.col! });
+        return;
+      }
+    }
     if (e.key !== 'Tab') {
       return;
     }
@@ -1460,7 +1557,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     }
     if (row.index === cursorIndex) {
       e.preventDefault();
-      pendingFocusRef.current = { index: targetIndex, last: !forward };
+      pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
       sendCommand(CMD_MOVE_SELECTION, { direction: forward ? DIR_DOWN : DIR_UP, extend: false, move: false });
       return;
     }
@@ -1469,9 +1566,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
     e.preventDefault();
-    pendingFocusRef.current = { index: targetIndex, last: !forward };
+    pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
     sendCommand('select', { [ARG_ROW_ID]: neighbour.id, ctrlKey: false, shiftKey: false });
-  }, [rows, totalRowCount, cursorIndex, sendCommand]);
+  }, [rows, totalRowCount, cursorIndex, sendCommand, rowEditKeys]);
 
   const handleCheckboxClick = React.useCallback((row: RowState) => {
     // The box is no stop of its own (tabindex -1): the keyboard stays with the grid, whose cursor
@@ -1661,14 +1758,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     sendCommand('openFilter', { column: columnName });
   }, [sendCommand]);
 
-  // -- View: the gear opens the popover of the view of this table; its entries are these commands. --
-  const viewDensityWord: TableDensity = viewDensity === 'normal' || viewDensity === 'compact' ? viewDensity : '';
-  const handleViewChange = React.useCallback((values: TableViewValues) => {
-    sendCommand('setViewOptions', { density: values.density, striped: values.striped, columnLines: values.columnLines });
-  }, [sendCommand]);
-  // The page "Columns" of the view popover, its first: the server builds the column selection (`columnSelection`, a
-  // child control) when the popover opens and releases it when the popover closes. Every gesture in it changes the
-  // table at once.
+  // -- Columns: the gear opens the popover of the columns of this table; its entries are these commands. --
+  // The server builds the column selection (`columnSelection`, a child control) when the popover opens and releases it
+  // when the popover closes. Every gesture in it changes the table at once.
   const handleOpenColumns = React.useCallback(() => {
     sendCommand('openColumns', {});
   }, [sendCommand]);
@@ -1678,16 +1770,14 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const handleResetView = React.useCallback(() => {
     sendCommand('resetView', {});
   }, [sendCommand]);
-  const viewButton = (inCell: boolean) => (
+  // The gear is there where the popover has something to offer: the column selection or the reset.
+  const hasViewButton = columnSelect || canReset;
+  const viewButton = (inCell: boolean) => hasViewButton && (
     <TableViewButton
       inCell={inCell}
-      density={viewDensityWord}
-      striped={(state.striped as boolean) ?? false}
-      columnLines={(state.columnLines as boolean) ?? false}
-      viewOptions={viewOptions}
+      canReset={canReset}
       columnSelect={columnSelect}
       columnSelection={state.columnSelection ?? null}
-      onChange={handleViewChange}
       onColumns={handleOpenColumns}
       onColumnsClose={handleCloseColumns}
       onReset={handleResetView}
@@ -1835,7 +1925,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // A table ending in a pinned column has a heading without a label there, so the column button
   // goes into that heading: it then needs no room of its own, and the pinned column reaches the
   // right edge of the table.
-  const cogInHeaderCell = (viewOptions || columnSelect) && columns.length > 0 && !!columns[columns.length - 1].pinnedEnd;
+  const cogInHeaderCell = columns.length > 0 && !!columns[columns.length - 1].pinnedEnd;
 
   // Without such a heading, both the header row and the body end this much behind the last column,
   // keeping the column button clear of it: otherwise the button covers the last column's funnel as
@@ -1847,7 +1937,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // confined to the content box - ever reaching underneath the button. The design system sizes every
   // box as border-box, so a minimum width given for a row includes its padding: it must add the
   // reserve to the width of the columns, or a table wider than its viewport loses the reserve.
-  const buttonReserve = (viewOptions || columnSelect) && !cogInHeaderCell ? columnsButtonWidth : 0;
+  const buttonReserve = !cogInHeaderCell && hasViewButton ? columnsButtonWidth : 0;
 
   // Whether columns run on underneath the column button: the table is wider than its header and
   // not scrolled to its right end. The header then fades out in front of the button, so the column
@@ -2054,14 +2144,13 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     />
     <div ref={rootRef} id={controlId}
       className={rootClassName(state, 'tl-table', fillClass)}
-      // The look of the table the person chose (view options): its density, stripes and column lines. The
-      // package styles by these attributes; the density also reaches the row height (useTokenPx above).
-      data-tl-density={viewDensity === 'normal' || viewDensity === 'compact' ? viewDensity : undefined}
-      data-tl-striped={state.striped ? '' : undefined}
-      data-tl-column-lines={state.columnLines ? '' : undefined}
-      data-tl-state={dropState ? (dropRefused
-          ? (dropState.row === null ? 'drop-refused' : undefined)
-          : (dropMarker === 'control' ? 'drop-onto' : undefined)) : undefined}
+      // The look of the table the person chose in the user menu: its stripes and column lines. The package styles by
+      // these attributes; the density comes from the page and reaches the row height (useTokenPx above).
+      data-tl-striped={viewStriped ? '' : undefined}
+      data-tl-column-lines={viewColumnLines ? '' : undefined}
+      data-tl-state={stateAttr(flowing && 'flowing', dropState && (dropRefused
+          ? dropState.row === null && 'drop-refused'
+          : dropMarker === 'control' && 'drop-onto'))}
       onDragOver={handleRootDragOver}
       onDragLeave={handleRootDragLeave}
       onDrop={handleRootDrop}
@@ -2080,10 +2169,10 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
             <FilterPresets
               presets={namedFilters}
               activeId={activeNamedFilter}
-              densityKey={viewDensity}
+              densityKey={String(rowHeight)}
               chipAttr={FILTER_CHIP_ATTR}
               moreText={i18n['js.table.morePresets']}
-              clearLabel={i18n['js.table.clearFilter']}
+              clearText={i18n['js.table.clearPreset']}
               deleteLabel={i18n['js.table.deleteFilter']}
               onToggle={handleNamedFilter}
               onDelete={handleDeleteNamedFilter}
@@ -2331,6 +2420,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         role="rowgroup"
         tabIndex={bodyScrolls ? 0 : -1}
         aria-label={bodyScrolls ? i18n['js.table.rows'] : undefined}
+        // The frozen columns cover the start of the scrolled area: a cell scrolled into view - by
+        // Tab, or when Tab-wrap reveals it - stops behind them, not beneath them.
+        style={frozenWidth > 0 ? { scrollPaddingInlineStart: frozenWidth } : undefined}
         // A press on the body or a part of it that takes no focus - the empty area below the rows,
         // the selection cell beside its box - focuses the body (it carries a tabindex); the focus
         // belongs to the grid, which holds the keyboard and shows the ring.
@@ -2510,7 +2602,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
           {...tooltipProps(i18n['js.table.freezeSplitter'])}
           onPointerDown={handleFrozenSplitStart}
         />
-        {(viewOptions || columnSelect) && !cogInHeaderCell && viewButton(false)}
+        {!cogInHeaderCell && viewButton(false)}
         {/* Where the frozen area would end if the grip were dropped now, over heading and rows. */}
         {frozenPreview && (
           <div className="tl-table__freeze-preview" style={{ left: frozenPreview.x }} />

@@ -42,7 +42,7 @@
  */
 
 import { enqueueCommand, type CommandResponse } from './command-channel';
-import { withoutWindowName } from './page-leave';
+import { getContextPath, getWindowName, withoutWindowParam } from './page-context';
 
 export interface RouteChangeEventData {
   url: string;
@@ -202,16 +202,6 @@ function dropStepsBeyond(pos: number): void {
       _localSteps.delete(key);
     }
   }
-}
-
-/** The current page's window name (read from body data attribute). */
-function getWindowName(): string {
-  return document.body.dataset.windowName ?? '';
-}
-
-/** The context path for URL construction (read from body data attribute). */
-function getContextPath(): string {
-  return document.body.dataset.contextPath ?? '';
 }
 
 /**
@@ -426,17 +416,17 @@ function readNavState(state: unknown): NavState | null {
 }
 
 /**
- * Take up the entry the page was loaded into as the display's first one, hiding the window name
- * segment from the visible URL.
+ * Take up the entry the page was loaded into as the display's first one, removing the
+ * query parameter naming the window from the visible URL (see {@link withoutWindowParam}).
  *
- * <p>Server URL: /contextPath/view/v1a2b3c/property/42, visible URL:
- * /contextPath/view/property/42. The entry is rewritten in either case, so that it carries the
- * position every further entry is counted from.</p>
+ * <p>Loaded URL: /contextPath/view/property/42?tl-window=v0123456789abcdef, visible URL:
+ * /contextPath/view/property/42. The other query parameters and the fragment stay. The entry is
+ * rewritten in either case, so that it carries the position every further entry is counted from.</p>
  */
 function initHistoryState(): void {
   _displayPos = 0;
-  _displayUrl = visiblePath() + window.location.search;
-  history.replaceState(navState(0), '', _displayUrl);
+  _displayUrl = window.location.pathname + withoutWindowParam(window.location.search);
+  history.replaceState(navState(0), '', _displayUrl + window.location.hash);
   _pageViewFile = viewFileOf(extractRoutePath());
 }
 
@@ -476,14 +466,9 @@ function viewFileOf(route: string): string {
   return '';
 }
 
-/** The current path with the window name segment removed. */
-function visiblePath(): string {
-  return withoutWindowName(window.location.pathname);
-}
-
 /**
  * Extract the route path from the current URL (without base path).
- * The visible URL has no window name segment.
+ * The path is the route alone: the window name travels in the query, see {@link withoutWindowParam}.
  */
 function extractRoutePath(): string {
   const path = window.location.pathname;

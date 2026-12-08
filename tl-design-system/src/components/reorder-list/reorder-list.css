@@ -61,6 +61,10 @@
 }
 .tl-reorder-list__item[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten bleibt die Trefffläche der Knöpfe einer Zeile in ihrer Zeile (size-row, Review !2588): in
+   der kompakten Dichte reichte sie sonst über die Knöpfe der Nachbarzeile. */
+/* @tl-touch-target: .tl-reorder-list__item .tl-button--icon within calc((var(--tl-size-row) - 100%) / 2) none */
+
 /* In :where wie jede Fläche eines Ablage-Ziels (drag.css übermalt sie). */
 :where(.tl-reorder-list__item:hover) {
   background: var(--tl-surface-interactive-hover);

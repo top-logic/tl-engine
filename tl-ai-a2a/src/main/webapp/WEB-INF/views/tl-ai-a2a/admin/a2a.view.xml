@@ -2,116 +2,132 @@
 
 <!--
 	The A2A conversations of this application, for an administrator, read from what is persisted:
-
+	
 	- incoming: one row per served context, the AgentSession (kind BACKGROUND) whose metadata holds
-	  the "a2a" object AgentRunBackend writes - its tasks with their history and the runId of each;
+	the "a2a" object AgentRunBackend writes - its tasks with their history and the runId of each;
 	- outgoing: the calls of askAgent, replyAgent and getAgentTask in the recorded transcripts of
-	  the local runs, one row per remote context id their answers name. The client's own book of
-	  remote conversations (ContextBook) lives in memory only.
-
+	the local runs, one row per remote context id their answers name. The client's own book of
+	remote conversations (ContextBook) lives in memory only.
+	
 	A task's tool calls are those of its local run: the run that served it, or the run whose agent
 	asked. A table rather than the run's transcriptHtml, which the agent activity monitor shows: a
 	macro attribute renders in a classic form only. Rows are dictionaries; every commit of a session
-	or a run computes them again, and a selected conversation whose data changed is unselected.
+	or a run computes them again. The row-key of the tables (the session or the remote context id of
+	a conversation, the id of a task) keeps the selection on the recomputed row, so that the detail
+	of a running conversation follows its progress; the tasks are reset only when another
+	conversation is selected (conversationKey).
+	
+	Conversation, task and the detail of the task stand side by side on a wide screen and follow one
+	another on a narrow one, with a breadcrumb back. Since the rows are dictionaries, the levels name
+	the selected row by a label of their own: a conversation by its remote side (or the local agent),
+	a task by its state and id.
 -->
-<view>
+<view help="admin/a2a">
 	<channels>
 		<channel name="conversation"/>
 		<channel name="task"/>
+		<!-- What identifies the selected conversation, unchanged while its row is computed anew. -->
+		<derived-channel name="conversationKey"
+			expr="$conversation['key']"
+			inputs="conversation"
+		/>
 	</channels>
-	<split-panel
-		orientation="vertical"
-		resizable="true"
+	<adaptive-detail id="main"
+		label="isEmpty($entry['remote']) ? $entry['agent'] : $entry['remote']"
+		selection="conversation"
 	>
-		<panes>
-			<pane
-				min-size="150"
-				size="45"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>A2A conversations</en>
-						<de>A2A-Unterhaltungen</de>
-					</title>
-					<table
-						observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution"
-						selection="conversation"
-					>
-						<columns>
-							<computed-column name="direction"
-								type="tl.core:String"
-								width="120"
-							>
-								<label>
-									<en>Direction</en>
-									<de>Richtung</de>
-								</label>
-								<value><![CDATA[$row["direction"]]]></value>
-							</computed-column>
-							<computed-column name="agent"
-								type="tl.core:String"
-								width="150"
-							>
-								<label>
-									<en>Local agent</en>
-									<de>Lokaler Agent</de>
-								</label>
-								<value><![CDATA[$row["agent"]]]></value>
-							</computed-column>
-							<computed-column name="remote"
-								type="tl.core:String"
-								width="170"
-							>
-								<label>
-									<en>Remote side</en>
-									<de>Gegenseite</de>
-								</label>
-								<value><![CDATA[$row["remote"]]]></value>
-							</computed-column>
-							<computed-column name="topic"
-								type="tl.core:String"
-								width="320"
-							>
-								<label>
-									<en>Topic</en>
-									<de>Thema</de>
-								</label>
-								<value><![CDATA[$row["topic"]]]></value>
-							</computed-column>
-							<computed-column name="state"
-								type="tl.core:String"
-								width="190"
-							>
-								<label>
-									<en>State of the latest task</en>
-									<de>Status der letzten Aufgabe</de>
-								</label>
-								<value><![CDATA[$row["state"]]]></value>
-							</computed-column>
-							<computed-column name="started"
-								type="tl.core:DateTime"
-								width="150"
-							>
-								<label>
-									<en>Started</en>
-									<de>Begonnen</de>
-								</label>
-								<value><![CDATA[$row["started"]]]></value>
-							</computed-column>
-							<computed-column name="lastActivity"
-								sort="DESC"
-								type="tl.core:DateTime"
-								width="150"
-							>
-								<label>
-									<en>Last activity</en>
-									<de>Letzte Aktivität</de>
-								</label>
-								<value><![CDATA[$row["lastActivity"]]]></value>
-							</computed-column>
-						</columns>
-						<rows><![CDATA[{
+		<home-label>
+			<en>A2A conversations</en>
+			<de>A2A-Unterhaltungen</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="40"
+		>
+			<panel>
+				<title>
+					<en>A2A conversations</en>
+					<de>A2A-Unterhaltungen</de>
+				</title>
+				<table
+					observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution"
+					row-key="$row['key']"
+					selection="conversation"
+				>
+					<columns>
+						<computed-column name="direction"
+							type="tl.core:String"
+							width="120"
+						>
+							<label>
+								<en>Direction</en>
+								<de>Richtung</de>
+							</label>
+							<value><![CDATA[$row["direction"]]]></value>
+						</computed-column>
+						<computed-column name="agent"
+							type="tl.core:String"
+							width="150"
+						>
+							<label>
+								<en>Local agent</en>
+								<de>Lokaler Agent</de>
+							</label>
+							<value><![CDATA[$row["agent"]]]></value>
+						</computed-column>
+						<computed-column name="remote"
+							type="tl.core:String"
+							width="170"
+						>
+							<label>
+								<en>Remote side</en>
+								<de>Gegenseite</de>
+							</label>
+							<value><![CDATA[$row["remote"]]]></value>
+						</computed-column>
+						<computed-column name="topic"
+							type="tl.core:String"
+							width="320"
+						>
+							<label>
+								<en>Topic</en>
+								<de>Thema</de>
+							</label>
+							<value><![CDATA[$row["topic"]]]></value>
+						</computed-column>
+						<computed-column name="state"
+							type="tl.core:String"
+							width="190"
+						>
+							<label>
+								<en>State of the latest task</en>
+								<de>Status der letzten Aufgabe</de>
+							</label>
+							<value><![CDATA[$row["state"]]]></value>
+						</computed-column>
+						<computed-column name="started"
+							type="tl.core:DateTime"
+							width="150"
+						>
+							<label>
+								<en>Started</en>
+								<de>Begonnen</de>
+							</label>
+							<value><![CDATA[$row["started"]]]></value>
+						</computed-column>
+						<computed-column name="lastActivity"
+							sort="DESC"
+							type="tl.core:DateTime"
+							width="150"
+						>
+							<label>
+								<en>Last activity</en>
+								<de>Letzte Aktivität</de>
+							</label>
+							<value><![CDATA[$row["lastActivity"]]]></value>
+						</computed-column>
+					</columns>
+					<rows><![CDATA[{
 	labels = {
 		"SUBMITTED": #('Submitted'@en, 'Angenommen'@de),
 		"WORKING": #('Working'@en, 'In Arbeit'@de),
@@ -140,35 +156,36 @@
 		.map(s -> {
 			a2a = parseJson($s.get(`tl.ai.execution:AgentSession#metadata`))["a2a"];
 			runs = $s.referers(`tl.ai.execution:AgentExecution#session`)
-				.indexBy(e -> $e.get(`tl.ai.execution:AgentExecution#runId`));
+			.indexBy(e -> $e.get(`tl.ai.execution:AgentExecution#runId`));
 			tasks = $a2a["tasks"].values().map(r -> {
-				t = $r["task"];
-				run = $runs[$t["metadata"]["runId"]];
-				{
-					"id": $t["id"],
-					"state": $state($t["status"]["state"]),
-					"started": isEmpty($run) ? null : $run.get(`tl.ai.execution:AgentExecution#startedAt`),
-					"ended": isEmpty($run) ? null : $run.get(`tl.ai.execution:AgentExecution#endedAt`),
-					"run": $run,
-					"messages": $t["history"].map(m -> {
-						"from": $m["role"] == "ROLE_USER" ? $a2a["peer"] : $a2a["agent"],
-						"text": $text($m["parts"])
-					})
-				};
+			t = $r["task"];
+			run = $runs[$t["metadata"]["runId"]];
+			{
+				"id": $t["id"],
+				"state": $state($t["status"]["state"]),
+				"started": isEmpty($run) ? null : $run.get(`tl.ai.execution:AgentExecution#startedAt`),
+				"ended": isEmpty($run) ? null : $run.get(`tl.ai.execution:AgentExecution#endedAt`),
+				"run": $run,
+				"messages": $t["history"].map(m -> {
+					"from": $m["role"] == "ROLE_USER" ? $a2a["peer"] : $a2a["agent"],
+					"text": $text($m["parts"])
+				})
+			};
 			}).sort($byTime);
 			peer = $a2a["peer"];
 			caller = $a2a["caller"];
 			{
-				"direction": #('Incoming'@en, 'Eingehend'@de).localize(),
-				"agent": $a2a["agent"],
-				"remote": $peer == $caller ? $peer : $peer + " (" + $caller + ")",
-				"topic": $tasks.firstElement()["messages"].firstElement()["text"],
-				"state": $tasks.lastElement()["state"],
-				"started": $s.get(`tl.ai.execution:AgentSession#createdAt`),
-				"lastActivity": isEmpty($s.get(`tl.ai.execution:AgentSession#lastUpdated`))
-					? $s.get(`tl.ai.execution:AgentSession#createdAt`)
-					: $s.get(`tl.ai.execution:AgentSession#lastUpdated`),
-				"tasks": $tasks
+			"key": $s,
+			"direction": #('Incoming'@en, 'Eingehend'@de).localize(),
+			"agent": $a2a["agent"],
+			"remote": $peer == $caller ? $peer : $peer + " (" + $caller + ")",
+			"topic": $tasks.firstElement()["messages"].firstElement()["text"],
+			"state": $tasks.lastElement()["state"],
+			"started": $s.get(`tl.ai.execution:AgentSession#createdAt`),
+			"lastActivity": isEmpty($s.get(`tl.ai.execution:AgentSession#lastUpdated`))
+				? $s.get(`tl.ai.execution:AgentSession#createdAt`)
+				: $s.get(`tl.ai.execution:AgentSession#lastUpdated`),
+			"tasks": $tasks
 			};
 		});
 
@@ -196,21 +213,21 @@
 			.flatMap(t -> $t["assistantParts"])
 			.filter(p -> $p["type"] == "tool_call" && $tools.regexSearch(toString($p["toolCallData"]["toolName"])).size() > 0)
 			.map(p -> {
-				answer = toString($p["toolCallData"]["result"]);
-				args = $p["toolCallData"]["argsJson"];
-				millis = $p["timestamp"];
-				{
-					"run": $e,
-					"time": toDate($millis),
-					"end": toDate($millis + (isEmpty($p["toolCallData"]["durationMs"]) ? 0 : $p["toolCallData"]["durationMs"])),
-					"message": isEmpty($args) ? null : parseJson($args)["message"],
-					"answer": $answer,
-					"remote": $field($remoteLine)($answer),
-					"taskId": $field($taskLine)($answer),
-					"contextId": $field($contextLine)($answer),
-					"state": $field($stateLine)($answer),
-					"topic": $field($topicLine)($answer)
-				};
+			answer = toString($p["toolCallData"]["result"]);
+			args = $p["toolCallData"]["argsJson"];
+			millis = $p["timestamp"];
+			{
+				"run": $e,
+				"time": toDate($millis),
+				"end": toDate($millis + (isEmpty($p["toolCallData"]["durationMs"]) ? 0 : $p["toolCallData"]["durationMs"])),
+				"message": isEmpty($args) ? null : parseJson($args)["message"],
+				"answer": $answer,
+				"remote": $field($remoteLine)($answer),
+				"taskId": $field($taskLine)($answer),
+				"contextId": $field($contextLine)($answer),
+				"state": $field($stateLine)($answer),
+				"topic": $field($topicLine)($answer)
+			};
 			}))
 		.filter(c -> !isEmpty($c["contextId"]) && $c["contextId"] != "null");
 	outgoing = $calls.groupBy(c -> $c["contextId"]).values().map(group -> {
@@ -219,6 +236,7 @@
 		last = $sorted.lastElement();
 		agent = $first["run"].get(`tl.ai.execution:AgentExecution#agentName`);
 		{
+			"key": $first["contextId"],
 			"direction": #('Outgoing'@en, 'Ausgehend'@de).localize(),
 			"agent": $agent,
 			"remote": $first["remote"],
@@ -227,211 +245,207 @@
 			"started": $first["time"],
 			"lastActivity": $last["end"],
 			"tasks": $sorted.filter(c -> !isEmpty($c["taskId"])).groupBy(c -> $c["taskId"]).values().map(steps -> {
-				end = $steps.lastElement();
-				{
-					"id": $end["taskId"],
-					"state": $state($end["state"]),
-					"started": $steps.firstElement()["time"],
-					"ended": $end["end"],
-					"run": $end["run"],
-					"messages": $steps.flatMap(c -> [
-						{"from": $agent, "text": $c["message"]},
-						{"from": $c["remote"], "text": $said($c["answer"])}
-					]).filter(m -> !isEmpty($m["text"]))
-				};
+			end = $steps.lastElement();
+			{
+				"id": $end["taskId"],
+				"state": $state($end["state"]),
+				"started": $steps.firstElement()["time"],
+				"ended": $end["end"],
+				"run": $end["run"],
+				"messages": $steps.flatMap(c -> [
+					{"from": $agent, "text": $c["message"]},
+					{"from": $c["remote"], "text": $said($c["answer"])}
+				]).filter(m -> !isEmpty($m["text"]))
+			};
 			}).sort($byTime)
 		};
 	});
 
 	concat($incoming, $outgoing);
 }]]></rows>
-					</table>
-				</panel>
-			</pane>
-			<pane
-				size="55"
-				unit="%"
+				</table>
+			</panel>
+		</selector>
+		<detail>
+			<adaptive-detail id="task-detail"
+				label="$entry['state'] + ' · ' + $entry['id']"
+				reset-on="conversationKey"
+				selection="task"
 			>
-				<split-panel
-					orientation="horizontal"
-					resizable="true"
+				<selector
+					min-size="240"
+					size="40"
 				>
-					<panes>
-						<pane
-							min-size="200"
-							size="42"
-							unit="%"
+					<panel>
+						<title>
+							<en>Tasks</en>
+							<de>Aufgaben</de>
+						</title>
+						<table
+							row-key="$row['id']"
+							selection="task"
 						>
-							<panel>
-								<title>
-									<en>Tasks</en>
-									<de>Aufgaben</de>
-								</title>
-								<table selection="task">
+							<inputs>
+								<input channel="conversation"/>
+							</inputs>
+							<columns>
+								<computed-column name="state"
+									type="tl.core:String"
+									width="150"
+								>
+									<label>
+										<en>State</en>
+										<de>Status</de>
+									</label>
+									<value><![CDATA[$row["state"]]]></value>
+								</computed-column>
+								<computed-column name="started"
+									sort="DESC"
+									type="tl.core:DateTime"
+									width="140"
+								>
+									<label>
+										<en>Started</en>
+										<de>Begonnen</de>
+									</label>
+									<value><![CDATA[$row["started"]]]></value>
+								</computed-column>
+								<computed-column name="duration"
+									type="tl.core:Long"
+									width="90"
+								>
+									<label>
+										<en>Duration (s)</en>
+										<de>Dauer (s)</de>
+									</label>
+									<value><![CDATA[isEmpty($row["started"]) || isEmpty($row["ended"]) ? null
+	: round(($row["ended"].toMillis() - $row["started"].toMillis()) / 1000)]]></value>
+								</computed-column>
+								<computed-column name="id"
+									type="tl.core:String"
+									width="150"
+								>
+									<label>
+										<en>Task ID</en>
+										<de>Aufgaben-ID</de>
+									</label>
+									<value><![CDATA[$row["id"]]]></value>
+								</computed-column>
+							</columns>
+							<rows><![CDATA[$conversation["tasks"]]]></rows>
+						</table>
+					</panel>
+				</selector>
+				<detail>
+					<tab-bar active-tab="messages">
+						<tabs>
+							<tab id="messages">
+								<label>
+									<en>Messages</en>
+									<de>Nachrichten</de>
+								</label>
+								<table>
 									<inputs>
-										<input channel="conversation"/>
+										<input channel="task"/>
 									</inputs>
 									<columns>
-										<computed-column name="state"
+										<computed-column name="from"
 											type="tl.core:String"
+											width="160"
+										>
+											<label>
+												<en>From</en>
+												<de>Von</de>
+											</label>
+											<value><![CDATA[$row["from"]]]></value>
+										</computed-column>
+										<computed-column name="text"
+											type="tl.core:Text"
+											width="700"
+										>
+											<label>
+												<en>Text</en>
+												<de>Text</de>
+											</label>
+											<value><![CDATA[$row["text"]]]></value>
+										</computed-column>
+									</columns>
+									<rows><![CDATA[$task["messages"]]]></rows>
+								</table>
+							</tab>
+							<tab id="tool-calls">
+								<label>
+									<en>Tool calls of the run</en>
+									<de>Tool-Aufrufe des Laufs</de>
+								</label>
+								<table>
+									<inputs>
+										<input channel="task"/>
+									</inputs>
+									<columns>
+										<computed-column name="time"
+											sort="ASC"
+											type="tl.core:DateTime"
 											width="150"
 										>
 											<label>
-												<en>State</en>
-												<de>Status</de>
+												<en>Time</en>
+												<de>Zeit</de>
 											</label>
-											<value><![CDATA[$row["state"]]]></value>
+											<value><![CDATA[$row["time"]]]></value>
 										</computed-column>
-										<computed-column name="started"
-											sort="DESC"
-											type="tl.core:DateTime"
-											width="140"
+										<computed-column name="tool"
+											type="tl.core:String"
+											width="200"
 										>
 											<label>
-												<en>Started</en>
-												<de>Begonnen</de>
+												<en>Tool</en>
+												<de>Tool</de>
 											</label>
-											<value><![CDATA[$row["started"]]]></value>
+											<value><![CDATA[$row["tool"]]]></value>
+										</computed-column>
+										<computed-column name="status"
+											type="tl.core:String"
+											width="130"
+										>
+											<label>
+												<en>Status</en>
+												<de>Status</de>
+											</label>
+											<value><![CDATA[$row["status"]]]></value>
 										</computed-column>
 										<computed-column name="duration"
 											type="tl.core:Long"
-											width="90"
+											width="100"
 										>
 											<label>
-												<en>Duration (s)</en>
-												<de>Dauer (s)</de>
+												<en>Duration (ms)</en>
+												<de>Dauer (ms)</de>
 											</label>
-											<value><![CDATA[isEmpty($row["started"]) || isEmpty($row["ended"]) ? null
-	: round(($row["ended"].toMillis() - $row["started"].toMillis()) / 1000)]]></value>
+											<value><![CDATA[$row["duration"]]]></value>
 										</computed-column>
-										<computed-column name="id"
-											type="tl.core:String"
-											width="150"
+										<computed-column name="arguments"
+											type="tl.core:Text"
+											width="300"
 										>
 											<label>
-												<en>Task ID</en>
-												<de>Aufgaben-ID</de>
+												<en>Arguments</en>
+												<de>Argumente</de>
 											</label>
-											<value><![CDATA[$row["id"]]]></value>
+											<value><![CDATA[$row["arguments"]]]></value>
+										</computed-column>
+										<computed-column name="result"
+											type="tl.core:Text"
+											width="400"
+										>
+											<label>
+												<en>Result</en>
+												<de>Ergebnis</de>
+											</label>
+											<value><![CDATA[$row["result"]]]></value>
 										</computed-column>
 									</columns>
-									<rows><![CDATA[$conversation["tasks"]]]></rows>
-								</table>
-							</panel>
-						</pane>
-						<pane
-							size="58"
-							unit="%"
-						>
-							<tab-bar active-tab="messages">
-								<tabs>
-									<tab id="messages">
-										<label>
-											<en>Messages</en>
-											<de>Nachrichten</de>
-										</label>
-										<table>
-											<inputs>
-												<input channel="task"/>
-											</inputs>
-											<columns>
-												<computed-column name="from"
-													type="tl.core:String"
-													width="160"
-												>
-													<label>
-														<en>From</en>
-														<de>Von</de>
-													</label>
-													<value><![CDATA[$row["from"]]]></value>
-												</computed-column>
-												<computed-column name="text"
-													type="tl.core:Text"
-													width="700"
-												>
-													<label>
-														<en>Text</en>
-														<de>Text</de>
-													</label>
-													<value><![CDATA[$row["text"]]]></value>
-												</computed-column>
-											</columns>
-											<rows><![CDATA[$task["messages"]]]></rows>
-										</table>
-									</tab>
-									<tab id="tool-calls">
-										<label>
-											<en>Tool calls of the run</en>
-											<de>Tool-Aufrufe des Laufs</de>
-										</label>
-										<table>
-											<inputs>
-												<input channel="task"/>
-											</inputs>
-											<columns>
-												<computed-column name="time"
-													sort="ASC"
-													type="tl.core:DateTime"
-													width="150"
-												>
-													<label>
-														<en>Time</en>
-														<de>Zeit</de>
-													</label>
-													<value><![CDATA[$row["time"]]]></value>
-												</computed-column>
-												<computed-column name="tool"
-													type="tl.core:String"
-													width="200"
-												>
-													<label>
-														<en>Tool</en>
-														<de>Tool</de>
-													</label>
-													<value><![CDATA[$row["tool"]]]></value>
-												</computed-column>
-												<computed-column name="status"
-													type="tl.core:String"
-													width="130"
-												>
-													<label>
-														<en>Status</en>
-														<de>Status</de>
-													</label>
-													<value><![CDATA[$row["status"]]]></value>
-												</computed-column>
-												<computed-column name="duration"
-													type="tl.core:Long"
-													width="100"
-												>
-													<label>
-														<en>Duration (ms)</en>
-														<de>Dauer (ms)</de>
-													</label>
-													<value><![CDATA[$row["duration"]]]></value>
-												</computed-column>
-												<computed-column name="arguments"
-													type="tl.core:Text"
-													width="300"
-												>
-													<label>
-														<en>Arguments</en>
-														<de>Argumente</de>
-													</label>
-													<value><![CDATA[$row["arguments"]]]></value>
-												</computed-column>
-												<computed-column name="result"
-													type="tl.core:Text"
-													width="400"
-												>
-													<label>
-														<en>Result</en>
-														<de>Ergebnis</de>
-													</label>
-													<value><![CDATA[$row["result"]]]></value>
-												</computed-column>
-											</columns>
-											<rows><![CDATA[{
+									<rows><![CDATA[{
 	raw = isEmpty($task["run"]) ? null : $task["run"].get(`tl.ai.execution:AgentExecution#transcript`);
 	cut = s -> isEmpty($s) ? $s : (length($s) > 1000 ? subString($s, 0, 1000) + "…" : $s);
 	isEmpty($raw) ? list() : parseJson($raw)["turns"]
@@ -449,14 +463,12 @@
 			};
 		});
 }]]></rows>
-										</table>
-									</tab>
-								</tabs>
-							</tab-bar>
-						</pane>
-					</panes>
-				</split-panel>
-			</pane>
-		</panes>
-	</split-panel>
+								</table>
+							</tab>
+						</tabs>
+					</tab-bar>
+				</detail>
+			</adaptive-detail>
+		</detail>
+	</adaptive-detail>
 </view>

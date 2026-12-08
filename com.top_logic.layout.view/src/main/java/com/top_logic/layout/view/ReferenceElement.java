@@ -12,14 +12,15 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.layout.react.control.IReactControl;
-import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
 
 /**
@@ -72,6 +73,9 @@ public class ReferenceElement implements UIElement {
 		@Mandatory
 		@Format(ViewRefFormat.class)
 		ViewRef getView();
+
+		/** @see #getView() */
+		void setView(ViewRef value);
 	}
 
 	private final ViewRef _view;
@@ -88,6 +92,18 @@ public class ReferenceElement implements UIElement {
 		_view = config.getView();
 		_bindings = config.getBindings();
 		_cssClass = config.getCssClass();
+	}
+
+	/**
+	 * A {@link ReferenceElement} embedding the given view file without bindings.
+	 *
+	 * @param view
+	 *        The view file to embed.
+	 */
+	public static ReferenceElement of(ViewRef view) {
+		Config config = TypedConfiguration.newConfigItem(Config.class);
+		config.setView(view);
+		return (ReferenceElement) TypedConfigUtil.createInstance(config);
 	}
 
 	@Override
@@ -113,8 +129,8 @@ public class ReferenceElement implements UIElement {
 
 		ViewContext childContext = ViewBindings.embeddedContext(parentContext, _bindings);
 
-		ReloadableControl viewControl = new ReloadableControl(fullPath, childContext,
-			(ReactControl) referencedView.createControl(childContext));
+		// A view that fails while it is built replaces only itself as well.
+		ViewUnitControl viewControl = ViewUnitControl.forView(childContext, fullPath, referencedView);
 		viewControl.setViewSource(fullPath);
 		viewControl.setCssClass(_cssClass);
 		return viewControl;

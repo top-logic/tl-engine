@@ -6,29 +6,30 @@
 package com.top_logic.ai.core.provider;
 
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
-import com.top_logic.basic.config.constraint.algorithm.ValueDependency;
+import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.security.ModelSecurity;
 
 /**
  * Constraint that warns when a model does not support tool calls but the agent has tools assigned.
  */
-public class ModelToolCallConstraint extends ValueDependency<String> {
+public class ModelToolCallConstraint extends GenericValueDependency<ModelRef, String> {
 
 	/** */
 	@SuppressWarnings("unused")
 	public ModelToolCallConstraint() {
-		super(String.class);
+		super(ModelRef.class, String.class);
 	}
 
 	@Override
-	protected void checkValue(PropertyModel<String> modelProperty, PropertyModel<String> nameProperty) {
-		String model = modelProperty.getValue();
+	protected void checkValue(PropertyModel<ModelRef> modelProperty, PropertyModel<String> nameProperty) {
+		ModelRef ref = modelProperty.getValue();
 		String agentName = nameProperty.getValue();
 
-		if (model == null || model.isBlank() || agentName == null || agentName.isBlank()) {
+		if (ref == null || agentName == null || agentName.isBlank()) {
 			return;
 		}
 
@@ -37,6 +38,12 @@ public class ModelToolCallConstraint extends ValueDependency<String> {
 			return;
 		}
 
+		ModelRef target = registry.tryResolve(ref);
+		if (target == null) {
+			// Reported by the ModelRefConstraint.
+			return;
+		}
+		String model = target.model();
 		ModelInfo info = registry.getModel(model);
 		if (info == null) {
 			return;
@@ -46,7 +53,8 @@ public class ModelToolCallConstraint extends ValueDependency<String> {
 			return;
 		}
 
-		AgentDefinition agent = AgentDefinitionQuery.getInstance().findAgentByName(agentName);
+		// A check of the configuration, which holds for every account.
+		AgentDefinition agent = AgentDefinitionQuery.getInstance().findAgentByName(agentName, ModelSecurity.UNCHECKED);
 		if (agent == null || agent.tools().isEmpty()) {
 			return;
 		}

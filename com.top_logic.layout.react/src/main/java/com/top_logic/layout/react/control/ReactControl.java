@@ -90,6 +90,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public static final String DIAGNOSTICS = "diagnostics";
 
+	/** Result of {@link #withoutControls(Object)} for a value with nothing left. */
+	private static final Object NO_VALUE = new Object();
+
 	private static final ConcurrentHashMap<Class<?>, ReactCommandMap> COMMAND_MAPS = new ConcurrentHashMap<>();
 
 	private final String _id;
@@ -138,6 +141,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	private List<RoutingParticipant> _routeParticipants;
 
 	/**
+	 * The values {@link #anchorValue(String, Object) anchored} at this control by key, or
+	 * {@code null} while there are none.
+	 */
+	private Map<String, Object> _anchoredValues;
+
+	/**
 	 * The source {@code .view.xml} path of the view whose root this control is, or {@code null}.
 	 *
 	 * @see #setViewSource(String)
@@ -150,6 +159,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * it sends SSE patch events to the client.
 	 */
 	private boolean _rendered;
+
+	/** The number of the last {@link #requestFocus() focus request}. */
+	private int _focusRequests;
 
 	/**
 	 * Whether this control is currently attached to the displayed UI tree.
@@ -589,11 +601,13 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 					// Rendering-only (e.g. padding, variant, css class).
 					return;
 				}
-				if (containsControl(value)) {
-					// Child controls are projected as separate addressable nodes.
+				// Child controls are projected as separate addressable nodes; the rest of the
+				// value stays.
+				Object scalar = withoutControls(value);
+				if (scalar == NO_VALUE) {
 					return;
 				}
-				result.put(entry.getKey(), value);
+				result.put(entry.getKey(), scalar);
 			});
 		if (_diagnostics != null && !_diagnostics.isEmpty()) {
 			result.put(DIAGNOSTICS, diagnostics());
@@ -655,11 +669,11 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * are dropped automatically and need not be listed.
 	 * </p>
 	 *
-	 * @return The rendering-only state keys; the {@link #setCssClass(String) CSS class} every
-	 *         control carries.
+	 * @return The rendering-only state keys; the {@link #setCssClass(String) CSS class} and the
+	 *         {@link #requestFocus() focus request} every control carries.
 	 */
 	protected Set<String> scriptingPresentationKeys() {
-		return Set.of(ControlState.CSS_CLASS__PROP);
+		return Set.of(ControlState.CSS_CLASS__PROP, ControlState.FOCUS__PROP);
 	}
 
 	/**
@@ -854,6 +868,52 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		return item;
 	}
 
+	/**
+	 * The given state value without the child controls it holds, for the
+	 * {@link #scriptingScalarState() headless projection}.
+	 *
+	 * <p>
+	 * A control is left out of the map or list holding it, at any depth, and the rest of that map or
+	 * list stays. A map or list that held only controls is left out as a whole, as is a control
+	 * itself.
+	 * </p>
+	 *
+	 * @return The value itself where it holds no control, a copy without the controls otherwise;
+	 *         {@link #NO_VALUE} for a value with nothing left.
+	 */
+	private static Object withoutControls(Object value) {
+		if (value instanceof ReactControl) {
+			return NO_VALUE;
+		}
+		if (value instanceof Map<?, ?> map) {
+			if (!containsControl(map)) {
+				return map;
+			}
+			Map<Object, Object> result = new LinkedHashMap<>();
+			for (Map.Entry<?, ?> entry : map.entrySet()) {
+				Object element = withoutControls(entry.getValue());
+				if (element != NO_VALUE) {
+					result.put(entry.getKey(), element);
+				}
+			}
+			return result.isEmpty() ? NO_VALUE : result;
+		}
+		if (value instanceof Iterable<?> elements) {
+			if (!containsControl(elements)) {
+				return elements;
+			}
+			List<Object> result = new ArrayList<>();
+			for (Object element : elements) {
+				Object scalar = withoutControls(element);
+				if (scalar != NO_VALUE) {
+					result.add(scalar);
+				}
+			}
+			return result.isEmpty() ? NO_VALUE : result;
+		}
+		return value;
+	}
+
 	private static boolean containsControl(Object value) {
 		if (value instanceof ReactControl) {
 			return true;
@@ -1045,6 +1105,22 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public String getCssClass() {
 		return (String) getState(ControlState.CSS_CLASS__PROP);
+	}
+
+	/**
+	 * Asks the client to move the keyboard focus into this control.
+	 *
+	 * <p>
+	 * The client focuses the element the component marks as its focus target, otherwise the first
+	 * form field of the control, otherwise its first focusable element. Every call is a request of
+	 * its own: a second call focuses the control again, even if nothing changed in between. A
+	 * control that is not displayed yet takes the focus as soon as the client shows it.
+	 * </p>
+	 *
+	 * @see ControlState#getFocus()
+	 */
+	public void requestFocus() {
+		putState(ControlState.FOCUS__PROP, Integer.valueOf(++_focusRequests));
 	}
 
 	/**
@@ -1481,6 +1557,47 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public final List<RoutingParticipant> routeParticipants() {
 		return _routeParticipants == null ? List.of() : _routeParticipants;
+	}
+
+	/**
+	 * Anchors a value at this control, so that it describes what the user sees wherever this
+	 * control is displayed.
+	 *
+	 * <p>
+	 * A value anchored under a key is a property of the part of the display this control stands
+	 * for - e.g. the help page describing a view, anchored at the control of the view. While the
+	 * control is displayed, the value is found by a lookup over the visible display, see
+	 * {@link VisibleTree#lookup(ReactControl, String)}: a value anchored at a control inside
+	 * another one describes the more specific part of the display.
+	 * </p>
+	 *
+	 * @param key
+	 *        The key the value is looked up by.
+	 * @param value
+	 *        The value to anchor, {@code null} to remove the value anchored under the key.
+	 */
+	public final void anchorValue(String key, Object value) {
+		if (value == null) {
+			if (_anchoredValues != null) {
+				_anchoredValues.remove(key);
+			}
+			return;
+		}
+		if (_anchoredValues == null) {
+			_anchoredValues = new HashMap<>();
+		}
+		_anchoredValues.put(key, value);
+	}
+
+	/**
+	 * The value {@link #anchorValue(String, Object) anchored} at this control under the given key.
+	 *
+	 * @param key
+	 *        The key the value was anchored under.
+	 * @return The value, {@code null} if none is anchored under the key.
+	 */
+	public final Object anchoredValue(String key) {
+		return _anchoredValues == null ? null : _anchoredValues.get(key);
 	}
 
 	/**

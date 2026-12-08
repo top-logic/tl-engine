@@ -90,6 +90,7 @@ Die Texte der Platzhalter: `js.table.columnDropLocked`, `js.table.columnDropMova
 | Griff | `tl-button--icon --sm --ghost`, Icon in `--tl-icon-secondary`; der Fokusring aus `base.css` liegt innen (`outline-offset` −`--tl-focus-offset`), weil die Liste scrollt; das gilt auch für Schloss, Minus und Plus |
 | Suche | Abstand zur Liste `--tl-space-xs`, an der `tl-field-group` |
 | Gezogen, Einfügemarke | aus `drag.css` (`drag.contract.md`) |
+| Trefffläche der Knöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Zeile `--tl-size-row` begrenzt; zwischen Nachbarn in der Zeile wächst sie nicht |
 
 Schrift: `.tl-type-body` an der Liste, von außen gesetzt; `tl-reorder-list` hat keine Schriftregel.
 Die Beschriftung endet mit Ellipse.

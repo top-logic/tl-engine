@@ -25,6 +25,7 @@ import com.nimbusds.openid.connect.sdk.Prompt;
 import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
@@ -204,8 +205,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		 * Recommended is a reference to the secret by its name, so that the secret is not part of
 		 * the configuration, e.g. <code>&lt;secret name="OIDC_CLIENT_SECRET"/&gt;</code>, which
 		 * the default secret store reads from the environment variable of that name holding the
-		 * plain secret. An attribute value is an encrypted secret, or a plain secret with the
-		 * prefix <code>unencrypted:</code>.
+		 * plain secret.
 		 * </p>
 		 * 
 		 * <p>
@@ -299,7 +299,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 					return OIDCProviderMetadata.parse(propertyValue.toString());
 				} catch (ParseException ex) {
 					throw new ConfigurationException(
-						I18NConstants.INVALID_FORMAT__DETAILS.fill(ex.getMessage()),
+						I18NConstants.INVALID_FORMAT__DETAILS.fill(ExceptionUtil.reasonKey(ex)),
 						propertyName, propertyValue, ex);
 				}
 			}

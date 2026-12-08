@@ -20,6 +20,7 @@ import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.SkillDefinition;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.skills.Skill;
+import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.tools.DynamicToolCatalog;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.interaction.SkillTool;
@@ -42,11 +43,11 @@ import com.top_logic.ai.core.tools.interaction.SkillTool;
  * {@link AgentDefinitionQuery}, so the assertions are about the deployed skill catalog:
  * </p>
  * <ul>
- * <li>{@code TL_modelExploration} - eight {@code model.read} tools and three {@code data.read} ones,
+ * <li>{@code tl-model-exploration} - eight {@code model.read} tools and three {@code data.read} ones,
  * both of which every persona of this fixture holds, so it is the nothing-denied case.</li>
- * <li>{@code TL_taskManagement} - three tools, all {@code workspace}, so it is the all-or-nothing
+ * <li>{@code tl-task-management} - three tools, all {@code workspace}, so it is the all-or-nothing
  * case.</li>
- * <li>{@code TL_promptModelExplorer} - no tools at all, so it must survive for everyone.</li>
+ * <li>{@code tl-prompt-model-explorer} - no tools at all, so it must survive for everyone.</li>
  * </ul>
  *
  * <p>
@@ -62,26 +63,26 @@ import com.top_logic.ai.core.tools.interaction.SkillTool;
 public class SecDemoCapabilityNoticeTest extends SecDemoPersonaTest {
 
 	/** Eight {@code model.read} tools, three {@code data.read} tools. */
-	private static final String MIXED_SKILL = "TL_modelExploration";
+	private static final String MIXED_SKILL = "tl-model-exploration";
 
 	/** Three tools, all in {@code workspace}. */
-	private static final String WORKSPACE_SKILL = "TL_taskManagement";
+	private static final String WORKSPACE_SKILL = "tl-task-management";
 
 	/** Pure instruction text, no tools. */
-	private static final String TOOLLESS_SKILL = "TL_promptModelExplorer";
+	private static final String TOOLLESS_SKILL = "tl-prompt-model-explorer";
 
 	/** Three tools, all in the privileged {@code script} group. */
-	private static final String SCRIPT_SKILL = "TL_writingDataChanges";
+	private static final String SCRIPT_SKILL = "tl-change-data";
 
 	/** Precondition: the skills this test reasons about have the shape it assumes. */
 	public void testFixtureSkillsHaveTheAssumedShape() {
-		assertEquals("TL_modelExploration needs both read groups, which both roles hold.",
+		assertEquals("tl-model-exploration needs both read groups, which both roles hold.",
 			Set.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ), groupsOf(MIXED_SKILL));
-		assertEquals("TL_taskManagement is the all-or-nothing case and must sit in one group.",
+		assertEquals("tl-task-management is the all-or-nothing case and must sit in one group.",
 			Set.of(ToolGroups.WORKSPACE), groupsOf(WORKSPACE_SKILL));
-		assertEquals("TL_writingDataChanges must sit in the privileged script group.",
+		assertEquals("tl-change-data must sit in the privileged script group.",
 			Set.of(ToolGroups.SCRIPT), groupsOf(SCRIPT_SKILL));
-		assertTrue("TL_promptModelExplorer must declare no tools.",
+		assertTrue("tl-prompt-model-explorer must declare no tools.",
 			skill(TOOLLESS_SKILL).tools().isEmpty());
 	}
 
@@ -89,7 +90,7 @@ public class SecDemoCapabilityNoticeTest extends SecDemoPersonaTest {
 	 * A skill every one of whose tools is denied is not offered at all.
 	 *
 	 * <p>
-	 * No role of this fixture holds {@code workspace}, so {@code TL_taskManagement} can do nothing for
+	 * No role of this fixture holds {@code workspace}, so {@code tl-task-management} can do nothing for
 	 * any persona. Offering it would cost a prompt line and a wasted {@code loadSkill} turn that comes
 	 * back with no tools.
 	 * </p>
@@ -97,7 +98,7 @@ public class SecDemoCapabilityNoticeTest extends SecDemoPersonaTest {
 	public void testFullyDeniedSkillIsDropped() {
 		AgentCapabilities.Unusable unusable = capabilitiesOf(BEN).unusableReason(skill(WORKSPACE_SKILL));
 
-		assertNotNull("TL_taskManagement must be dropped for a persona without workspace.", unusable);
+		assertNotNull("tl-task-management must be dropped for a persona without workspace.", unusable);
 		assertEquals("A capability is what withholds it, so a capability is what the message names.",
 			AgentCapabilities.Unusable.Cause.NO_REACHABLE_TOOL, unusable.cause());
 		String reason = unusable.message();
@@ -243,7 +244,7 @@ public class SecDemoCapabilityNoticeTest extends SecDemoPersonaTest {
 	}
 
 	private static SkillDefinition skill(String name) {
-		SkillDefinition definition = AgentDefinitionQuery.getInstance().findSkillByName(name);
+		SkillDefinition definition = AgentDefinitionQuery.getInstance().findSkillByName(name, ModelSecurity.UNCHECKED);
 		assertNotNull("The framework skill '" + name + "' must exist; this test bed assumes the"
 			+ " skills shipped in 'tl-ai-core.conf.config.xml'.", definition);
 		return definition;

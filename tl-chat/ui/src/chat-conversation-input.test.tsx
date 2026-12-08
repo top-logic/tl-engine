@@ -8,7 +8,7 @@ import { answerCommands, resetTLBridge, setTLState, TL_DATA_URL, tlCommand, tlCo
 
 /**
  * `<chat-conversation input=…>` against a host that binds one conversation to what the page is
- * about, as BOS/Consulting binds one per project (#576).
+ * about, as an application may bind one per project (#576).
  *
  * Mounted in a live DOM because both faults live in the element's effects: what it reports onto
  * the channel when it mounts, and what it does when the server says the channel refused a report.
@@ -71,19 +71,32 @@ describe('the input channel of a conversation', () => {
     expect(chatStore(CHAT, readBootstrap(state({}))).getState().sessionId).toBe('own')
   })
 
-  it('leaves a chat the host refused, although the channel was empty before and after', async () => {
+  it('leaves the chat of another page when it mounts on an empty channel, and does not report it', async () => {
     // The chat this window had open on another project's page, through the element there.
     const store = chatStore(CHAT, readBootstrap(state({})))
     const leave = store.subscribe(() => undefined, tlCommand, TL_DATA_URL)
     await store.actions.selectSession('other')
     await render({ selected: '' })
     leave()
-    expect(sessionReports()).toEqual(['other'])
 
-    // The host pushed it back: the channel is empty again, and the server counts the refusal.
+    // The empty channel is the selection: the element shows a new conversation at once, so there is
+    // nothing for the host to refuse, and the chat of the other page never reaches this channel.
+    expect(store.getState().sessionId).toBeNull()
+    expect(sessionReports()).toEqual([])
+  })
+
+  it('leaves a chat the host refused, although the channel was empty before and after', async () => {
+    await render({ selected: '' })
+    const store = chatStore(CHAT, readBootstrap(state({})))
+    // The store opens a chat itself - a pick from the rail - and reports it.
+    await store.actions.selectSession('picked')
+    await render({ selected: '' })
+    expect(sessionReports()).toEqual(['picked'])
+
+    // The host refused it: the channel stays empty, and the server counts the refusal.
     await render({ selected: '', selectedCorrections: 1 })
 
-    expect(chatStore(CHAT, readBootstrap(state({}))).getState().sessionId).toBeNull()
+    expect(store.getState().sessionId).toBeNull()
   })
 
   it('does not go back to the chat the channel names while it answers a chat the store opened', async () => {

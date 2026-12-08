@@ -5,34 +5,39 @@
  */
 package com.top_logic.ai.chat.sched;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatProcessor;
-import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatProcessor.ChatRunOptions;
-import com.top_logic.ai.chat.layout.ChatProcessor.SendResult;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
-import com.top_logic.base.context.TLSubSessionContext;
-import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.ai.chat.run.HeadlessChatOutcome;
+import com.top_logic.ai.chat.run.HeadlessChatRequest;
+import com.top_logic.ai.chat.run.HeadlessChatRun;
+import com.top_logic.ai.chat.run.SessionRecord;
+import com.top_logic.ai.chat.view.ChatViewBinding;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
-import com.top_logic.basic.thread.CancelScope;
-import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.ai.core.agent.approval.ApprovalMode;
-import com.top_logic.util.TLContextManager;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.task.impl.StateHandlingTask;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 
@@ -44,8 +49,14 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  * a scheduled run appears in the chat history of the account it ran as, next to that account's own
  * conversations, and can be opened, read and continued there. {@code AgentRunner} would execute the
  * same agent with less plumbing, but what it leaves behind is an execution row, not a sitting the
- * user can open. Everything else this task does - the tracker, the approval mode, the sub-session -
- * follows from taking that route.
+ * user can open. The run goes through {@link HeadlessChatRun}, the chat without a window.
+ * </p>
+ *
+ * <p>
+ * <b>Result.</b> A run that ends with a complete answer is a success. A run that ends at one of its
+ * limits or without an answer has not done the job and is a {@link ResultType#FAILURE}, with a
+ * message naming why it stopped; a run that failed is an {@link ResultType#ERROR}, a run that was
+ * stopped is {@link ResultType#CANCELED}.
  * </p>
  *
  * <p>
@@ -67,11 +78,13 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  *
  * <p>
  * <b>Nobody is there.</b> A scheduled run has no browser window, so it cannot be asked anything. In
- * the default {@link ApprovalMode#AUTO_APPROVE} mode the task marks its tracker
- * {@link TaskProgressTracker#isUnattended() unattended}: the run is bounded by the policy's
+ * the default {@link ApprovalMode#AUTO_APPROVE} mode the run is
+ * {@link TaskProgressTracker#isUnattended() unattended}: it is bounded by the policy's
  * {@code <background-allowlist>} instead of by an approval prompt, and {@code askUser} answers the
  * model at once rather than parking the run until the interaction timeout. See the developer
- * article {@code ai/script-and-scheduled-runs}.
+ * article {@code ai/script-and-scheduled-runs}. The {@code prompt-expression} and the
+ * {@code subject-expression} have nobody either, in every approval mode: a run that they start with
+ * {@code aiCallTool}, {@code aiAgentChat} or {@code aiChat} is bounded by the allowlist, too.
  * </p>
  *
  * <p>
@@ -95,6 +108,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 
 		/** @see #getPromptExpression() */
 		String PROMPT_EXPRESSION = "prompt-expression";
+
+		/** @see #getSubjectExpression() */
+		String SUBJECT_EXPRESSION = "subject-expression";
 
 		/** @see #getRunAs() */
 		String RUN_AS = "run-as";
@@ -135,12 +151,13 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		String getPrompt();
 
 		/**
-		 * TL-Script computing the message to put to the agent, evaluated at the start of every run.
+		 * Computation of the message to put to the agent, evaluated at the start of every run, see
+		 * {@link PromptComputation}.
 		 *
 		 * <p>
 		 * The alternative to {@link #getPrompt()}, for a task whose message depends on what the
 		 * application holds at that moment - "these are the invoices already summarised, take the
-		 * rest". The expression takes no arguments and its result is used as text.
+		 * rest". As TL-Script an expression without arguments, whose result is used as text.
 		 * </p>
 		 *
 		 * <p>
@@ -149,7 +166,70 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 */
 		@Name(PROMPT_EXPRESSION)
 		@Nullable
-		Expr getPromptExpression();
+		PolymorphicConfiguration<? extends PromptComputation> getPromptExpression();
+
+		/**
+		 * The computation of the message of an {@link AgentTask}.
+		 *
+		 * @see Config#getPromptExpression()
+		 */
+		interface PromptComputation {
+
+			/**
+			 * Computes the message to put to the agent.
+			 *
+			 * <p>
+			 * Runs without access checks, in the system context of the task: the message names what
+			 * the application holds, whatever the {@code run-as} account may see.
+			 * </p>
+			 *
+			 * @return The message; its text is sent. Nothing or an empty text sends nothing.
+			 */
+			Object prompt();
+
+		}
+
+		/**
+		 * Computation of the object the run is about, evaluated at the start of every run, see
+		 * {@link SubjectComputation}.
+		 *
+		 * <p>
+		 * For a task about one object - "summarise the week of this project". The agent reads the
+		 * object in the environment block of its run, as the line {@code - Subject:} with the
+		 * identity of the object. The object reaches the run only if the {@code run-as} account may
+		 * read it. The recorded chat session gets no subject.
+		 * </p>
+		 *
+		 * <p>
+		 * As TL-Script an expression without arguments. Its result is one object, or nothing for a
+		 * run without a subject. Any other result ends the run with an error, as an expression that
+		 * fails does.
+		 * </p>
+		 */
+		@Name(SUBJECT_EXPRESSION)
+		@Nullable
+		PolymorphicConfiguration<? extends SubjectComputation> getSubjectExpression();
+
+		/**
+		 * The computation of the object a run of an {@link AgentTask} is about.
+		 *
+		 * @see Config#getSubjectExpression()
+		 */
+		interface SubjectComputation {
+
+			/**
+			 * Computes the object the run is about.
+			 *
+			 * <p>
+			 * Runs without access checks, in the system context of the task. Whether the run may
+			 * read the object is decided with the rights of the {@code run-as} account.
+			 * </p>
+			 *
+			 * @return One object, or nothing for a run without a subject.
+			 */
+			Object subject();
+
+		}
 
 		/**
 		 * Login name of the account the run acts as.
@@ -209,16 +289,6 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	}
 
 	/**
-	 * How long to wait between two looks at the running agent.
-	 *
-	 * <p>
-	 * The task thread has nothing to do but notice that the run ended and that it was asked to stop.
-	 * A second is short enough for both and cheap enough to spend on a run measured in minutes.
-	 * </p>
-	 */
-	private static final long POLL_INTERVAL_MILLIS = 1000;
-
-	/**
 	 * Whether a run of this task is in flight.
 	 *
 	 * <p>
@@ -230,8 +300,14 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 */
 	private final AtomicBoolean _running = new AtomicBoolean(false);
 
-	/** The compiled {@link Config#getPromptExpression()}, or <code>null</code> if none is configured. */
-	private final QueryExecutor _promptExpression;
+	/** Stops the sitting in flight; <code>null</code> when none is. */
+	private volatile StopToken _stop;
+
+	/** The {@link Config#getPromptExpression()} function, or <code>null</code> if none is configured. */
+	private final Config.PromptComputation _promptExpression;
+
+	/** The {@link Config#getSubjectExpression()} function, or <code>null</code> if none is configured. */
+	private final Config.SubjectComputation _subjectExpression;
 
 	/** Creates an {@link AgentTask} from configuration. */
 	@CalledByReflection
@@ -248,16 +324,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 				+ (hasText ? "both" : "neither") + ".");
 			_promptExpression = null;
 		} else {
-			_promptExpression = hasExpression ? QueryExecutor.compile(config.getPromptExpression()) : null;
-			if (_promptExpression != null) {
-				// The prompt is computed by the task itself, like the script of a ScriptTask: backend
-				// logic that names what the application holds, not a user's query. Evaluated secured it
-				// would see only what the account the sitting runs as may discover - and nothing at all
-				// where no account is set yet. What the agent then does with the data is governed by
-				// the run's own security context.
-				_promptExpression.disableSecurity();
-			}
+			_promptExpression = context.getInstance(config.getPromptExpression());
 		}
+		_subjectExpression = context.getInstance(config.getSubjectExpression());
 	}
 
 	/**
@@ -286,23 +355,22 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			if (account == null) {
 				return;
 			}
-			// StateHandlingTask has already established a system context, in which the security
-			// checks are bypassed. TLContextManager.inPersonContext puts the account onto this
-			// sub-session for the sitting, with the security checks on, and restores the system
-			// context afterwards.
-			TLContextManager.inPersonContext(account, () -> {
-				TLSubSessionContext subSession = TLContextManager.getSubSession();
-				TaskProgressTracker tracker = newTracker(account);
-				try {
-					runSitting(account, subSession, tracker);
-				} finally {
-					// The sitting is this run's window, and it ends here.
-					tracker.close();
-				}
-			});
+			// The prompt and the subject are computed in the system context StateHandlingTask has
+			// established; the run binds the account itself.
+			runSitting(account);
 		} finally {
 			_running.set(false);
 		}
+	}
+
+	@Override
+	protected boolean signalStopHook() {
+		StopToken stop = _stop;
+		if (stop != null) {
+			Logger.info("Task '" + getName() + "' was stopped; cancelling its agent run.", AgentTask.class);
+			stop.cancel();
+		}
+		return super.signalStopHook();
 	}
 
 	/**
@@ -311,29 +379,22 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 * <p>
 	 * One sitting: everything the overlap guard brackets and everything the stop signal has to end.
 	 * A subclass that wants a different shape of sitting - several prompts, a step before and after
-	 * - replaces this and keeps the guard, the account binding and the scheduler's result handling.
-	 * It is called with {@code account} already bound to {@code subSession}, and it reports the
-	 * task's result itself.
+	 * - replaces this and keeps the guard, the account resolution and the scheduler's result
+	 * handling. It reports the task's result itself.
 	 * </p>
 	 *
 	 * @param account
-	 *        The account the run acts as, already bound to {@code subSession}.
-	 * @param subSession
-	 *        The sub-session the agent's tools operate in - this task's own, since a scheduled run
-	 *        has no application window.
-	 * @param tracker
-	 *        The chat state of the sitting, as {@link #newTracker(Person)} prepared it.
+	 *        The account the run acts as.
 	 */
-	protected void runSitting(Person account, TLSubSessionContext subSession,
-			TaskProgressTracker tracker) {
+	protected void runSitting(Person account) {
 		String prompt;
-		try {
+		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			prompt = prompt();
 		} catch (RuntimeException ex) {
 			Logger.error("Task '" + getName() + "': computing the prompt failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
-				I18NConstants.PROMPT_FAILED__MESSAGE.fill(message(ex)), ex);
+				I18NConstants.PROMPT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
 			return;
 		}
 		if (isEmpty(prompt)) {
@@ -341,132 +402,88 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			getLog().taskEnded(ResultType.FAILURE, I18NConstants.PROMPT_EMPTY);
 			return;
 		}
-
-		if (getConfig().isRecordSession() && !openSession(tracker, account)) {
-			return;
-		}
-
-		SendResult sent = ChatProcessor.sendMessage(tracker, subSession, account.getName(), prompt, null,
-			new ChatRunOptions(getConfig().getAgent(), null, false, List.of()));
-		if (sent.isBusy()) {
-			Logger.info("Task '" + getName() + "' skipped: its chat session is already processing.",
+		Object computedSubject;
+		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
+			computedSubject = computedSubject();
+		} catch (RuntimeException ex) {
+			Logger.error("Task '" + getName() + "': computing the subject failed: " + ex.getMessage(), ex,
 				AgentTask.class);
-			getLog().taskEnded(ResultType.WARNING, I18NConstants.RUN_SKIPPED_SESSION_BUSY);
+			getLog().taskEnded(ResultType.ERROR,
+				I18NConstants.SUBJECT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
 			return;
 		}
-		reportOutcome(tracker, awaitCompletion(tracker), sent.getTaskId());
-	}
-
-	/**
-	 * The chat state of one sitting: what a browser window would have brought, made by the task
-	 * because a scheduled run has none.
-	 *
-	 * <p>
-	 * Only the approval mode and the account are settled here; the session is opened afterwards,
-	 * because a task configured not to record one has no session at all.
-	 * </p>
-	 */
-	protected TaskProgressTracker newTracker(Person account) {
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		tracker.claim(account);
-		tracker.setApprovalMode(getConfig().getApprovalMode());
-		// Only AUTO_APPROVE is truly unattended. MANUAL says the operator expects to answer, and
-		// since #393 any window of this account can: the run is then an ordinary attended one that
-		// happens to have been started by a clock.
-		tracker.setUnattended(getConfig().getApprovalMode() == ApprovalMode.AUTO_APPROVE);
-		return tracker;
-	}
-
-	/**
-	 * Creates the chat session this run is recorded in and activates it on {@code tracker}.
-	 *
-	 * @return Whether the session is now the tracker's active one. A failure is reported as the
-	 *         task's result, because an unrecorded run of a task configured to record one is not
-	 *         the job that was asked for.
-	 */
-	private boolean openSession(TaskProgressTracker tracker, Person account) {
-		// With the task's mode: activating a chat that stores none would set the tracker to MANUAL.
-		TLObject session =
-			ChatHistoryService.createSession(sessionTitle(), account, getConfig().getApprovalMode());
-		if (session == null) {
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.SESSION_NOT_CREATED);
-			return false;
-		}
-		// The row was written in a transaction of its own, at a revision newer than this thread's
-		// stable read view. Without this the session the tracker is about to activate cannot be
-		// found, and the run would be recorded nowhere (Gitea #405 is the same revision boundary
-		// seen from a tool).
-		HistoryUtils.updateSessionRevision();
-		String sessionId = session.tHandle().getObjectName().toExternalForm();
-		if (!tracker.setActiveSessionId(sessionId, account)) {
-			Logger.error("Task '" + getName() + "': the chat session just created for " + account.getName()
-				+ " could not be activated.", AgentTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.SESSION_NOT_CREATED);
-			return false;
-		}
-		return true;
-	}
-
-	/**
-	 * Waits for the agent to finish, or for this task to be stopped.
-	 *
-	 * <p>
-	 * Package-visible for testing: what it does with a stopped task is worth pinning, and a test
-	 * can hand it a tracker with a run in it without having a model to run.
-	 * </p>
-	 *
-	 * @return Whether the agent finished by itself. {@code false} means the task was asked to stop
-	 *         and the run was cancelled.
-	 */
-	boolean awaitCompletion(TaskProgressTracker tracker) {
-		while (ChatProcessor.isProcessing(tracker)) {
-			if (getShouldStop()) {
-				cancelAgent(tracker);
-				return false;
-			}
-			try {
-				CancelScope.sleep(POLL_INTERVAL_MILLIS);
-			} catch (InterruptedException ex) {
-				Thread.currentThread().interrupt();
-				cancelAgent(tracker);
-				return false;
-			} catch (AbortExecutionException ex) {
-				// The scheduler cancelled the scope of this task's thread.
-				cancelAgent(tracker);
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * Stops the run through its cancellation token, as the chat's stop button does - never by
-	 * interrupting the agent thread, which may be reading the database: an interrupt during a read
-	 * closes H2's file for the whole application.
-	 */
-	private void cancelAgent(TaskProgressTracker tracker) {
-		AIProcessingState state = tracker.getAnyActiveProcessingState();
-		if (state != null) {
-			Logger.info("Task '" + getName() + "' was stopped; cancelling its agent run.", AgentTask.class);
-			state.getCancellationToken().cancel();
-		}
-	}
-
-	/** Reports what the run did as this task's result. */
-	private void reportOutcome(TaskProgressTracker tracker, boolean finished, String taskId) {
-		if (!finished) {
-			getLog().taskEnded(ResultType.CANCELED, I18NConstants.RUN_STOPPED);
-			return;
-		}
-		AIProcessingState state = taskId == null ? null : tracker.getProcessingState(taskId);
-		Throwable error = state == null ? null : state.getError();
-		if (error != null) {
-			Logger.error("Task '" + getName() + "': the agent run failed: " + error.getMessage(), error,
+		TLObject subject = ChatViewBinding.singleObject(computedSubject);
+		if (subject == null && !isNothing(computedSubject)) {
+			Logger.error("Task '" + getName() + "': the subject expression computed no single object.",
 				AgentTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.RUN_FAILED__MESSAGE.fill(message(error)), error);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.SUBJECT_NOT_ONE_OBJECT);
 			return;
 		}
-		Logger.info("Task '" + getName() + "' finished its agent run.", AgentTask.class);
+
+		// The subject travels with the message and never goes onto the session: a task that records no
+		// session has its subject too, and a role rule over the subject of a session would open the
+		// transcript of a run that acts as the run-as account to each reader of the object.
+		SessionRecord session = getConfig().isRecordSession() ? new SessionRecord(sessionTitle(), null) : null;
+		HeadlessChatRequest request = new HeadlessChatRequest(account, prompt,
+			new ChatRunOptions(getConfig().getAgent(), null, false, List.of(), null, subject),
+			getConfig().getApprovalMode(), session);
+
+		StopToken stop = new StopToken();
+		_stop = stop;
+		HeadlessChatOutcome outcome;
+		try {
+			outcome = runChat(request, stop);
+		} catch (TopLogicException ex) {
+			Logger.error("Task '" + getName() + "': the agent run could not be started: " + ex.getMessage(), ex,
+				AgentTask.class);
+			getLog().taskEnded(ResultType.ERROR, ex.getErrorKey(), ex);
+			return;
+		} finally {
+			_stop = null;
+		}
+		reportOutcome(outcome);
+	}
+
+	/**
+	 * Runs the chat of one sitting and waits for its end.
+	 *
+	 * @param request
+	 *        What {@link #runSitting(Person)} sends.
+	 * @param stop
+	 *        Cancelled when this task is asked to stop.
+	 * @return How the run ended.
+	 *
+	 * @see HeadlessChatRun#run(HeadlessChatRequest, CancellationToken)
+	 */
+	protected HeadlessChatOutcome runChat(HeadlessChatRequest request, CancellationToken stop) {
+		return HeadlessChatRun.run(request, stop);
+	}
+
+	/** Reports how the run ended as this task's result. */
+	private void reportOutcome(HeadlessChatOutcome outcome) {
+		switch (outcome.status()) {
+			case COMPLETED:
+				Logger.info("Task '" + getName() + "' finished its agent run.", AgentTask.class);
+				return;
+			case INCOMPLETE:
+				Logger.warn("Task '" + getName() + "': its agent run ended without a complete answer ("
+					+ outcome.stopReason() + ").", AgentTask.class);
+				getLog().taskEnded(ResultType.FAILURE,
+					I18NConstants.RUN_INCOMPLETE__STOP_REASON.fill(ResKey.forEnum(outcome.stopReason())));
+				return;
+			case STOPPED:
+				Logger.info("Task '" + getName() + "': its agent run was stopped.", AgentTask.class);
+				getLog().taskEnded(ResultType.CANCELED, I18NConstants.RUN_STOPPED);
+				return;
+			case FAILED:
+				Throwable error = outcome.error();
+				Logger.error("Task '" + getName() + "': the agent run failed"
+					+ (error == null ? "." : ": " + error.getMessage()), error, AgentTask.class);
+				getLog().taskEnded(ResultType.ERROR, I18NConstants.RUN_FAILED__MESSAGE.fill(outcome.problem()),
+					error);
+				return;
+		}
+		throw new IllegalArgumentException("Unknown outcome: " + outcome.status());
 	}
 
 	/**
@@ -499,8 +516,47 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		if (_promptExpression == null) {
 			return getConfig().getPrompt();
 		}
-		Object computed = _promptExpression.execute();
+		// The prompt is computed by the task itself, like the script of a ScriptTask: backend logic
+		// that names what the application holds, not a user's query. Evaluated secured it would see
+		// only what the account the sitting runs as may discover - and nothing at all where no account
+		// is set yet. What the agent then does with the data is governed by the run's own security
+		// context.
+		Object computed = ThreadContext.<Object, RuntimeException, RuntimeException> withoutSecurityChecks(
+			_promptExpression::prompt);
 		return computed == null ? null : computed.toString();
+	}
+
+	/**
+	 * Binds the security context under which the task computes its prompt and its subject.
+	 *
+	 * <p>
+	 * The scheduler computes both, and nobody approves what an expression does, whatever the approval
+	 * mode of the run: a run that an expression starts has the limits of a background run of the
+	 * account.
+	 * </p>
+	 */
+	private static RunSecurityBinding.Binding bindExpressionRun(Person account) {
+		return RunSecurityBinding.bind(
+			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCHEDULED, true)));
+	}
+
+	/**
+	 * The result of the configured subject expression evaluated now, or <code>null</code> when none
+	 * is configured.
+	 */
+	private Object computedSubject() {
+		if (_subjectExpression == null) {
+			return null;
+		}
+		// Like the prompt, the subject is named by the task itself. Whether the run may read it is
+		// decided where the run's security context is built, with the run-as account's rights.
+		return ThreadContext.<Object, RuntimeException, RuntimeException> withoutSecurityChecks(
+			_subjectExpression::subject);
+	}
+
+	/** Whether a computed subject names no object at all, which is a run without a subject. */
+	private static boolean isNothing(Object computed) {
+		return computed == null || computed instanceof Collection<?> none && none.isEmpty();
 	}
 
 	/** The title the recorded session is created with. */
@@ -509,12 +565,26 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		return isEmpty(configured) ? getName() : configured;
 	}
 
-	private static String message(Throwable ex) {
-		String message = ex.getMessage();
-		return message == null || message.isEmpty() ? ex.getClass().getSimpleName() : message;
-	}
-
 	private static boolean isEmpty(String value) {
 		return value == null || value.isBlank();
+	}
+
+	/**
+	 * The token a sitting is stopped by: cancelled by {@link #signalStopHook()} for a stop on this
+	 * cluster node, and cancelled as well when {@link #getShouldStop()} says so.
+	 *
+	 * <p>
+	 * The task runs on one cluster node of several. A stop requested on another node reaches the
+	 * node that runs the sitting only through {@link #getShouldStop()} - {@link #signalStopHook()}
+	 * is not called there. {@link HeadlessChatRun} asks the token once per poll interval, so asking
+	 * {@link #getShouldStop()} in {@link #isCancelled()} is what makes such a stop end the run.
+	 * </p>
+	 */
+	private final class StopToken extends CancellationToken {
+
+		@Override
+		public boolean isCancelled() {
+			return super.isCancelled() || getShouldStop();
+		}
 	}
 }

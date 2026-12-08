@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic and on vertex, a provider that accepts only some tool choices (tool-choice), the providers tl-ai-core ships and when a provider without its key is inactive, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -12,11 +12,11 @@ An agent run reads its configuration from four services, cut by who sets them, s
 | Service (service editor) | Package | Sections | Set by |
 |---|---|---|---|
 | `LLMProviderService` (*LLM providers*) | `provider/` | `<providers>`, `<model-catalog>`, `<failover>` (including `rate-limit-wait-seconds`) - which models exist and how to reach them | operations |
-| `AgentRuntimeService` (*Agent runtime*) | `agent/` | `default-model`, `default-provider`, `<agent-overrides>`, `max-turns` (the turn limit of an agent whose override names none, 60 when unset), `chat-entry-point`, `<capacity>`, `<security-context>`, `<run-observers>` | operations, development |
+| `AgentRuntimeService` (*Agent runtime*) | `agent/` | `default-model`, `<agent-overrides>`, `max-turns` (the turn limit of an agent whose override names none, 60 when unset), `chat-entry-point`, `<capacity>`, `<security-context>`, `<run-observers>` | operations, development |
 | `AgentApplicationService` (*Agent application knowledge*) | `agent/` | `<environment>` (`<application>`, `<template>`), `<object-ids>`, `<prompt-contributors>` - development material, kept in the application's source | development |
 | `AgentPolicyService` (*Agent policy*) | `agent/` | `<budget>`, `<user-memory>`, `user-preferences`, `max-preferences-length` - what a run may cost and what an agent may keep about a person | administration |
 
-`AgentRuntimeService` depends on `LLMProviderService`, and its start refuses a default or override model that no provider exposes, that more than one provider exposes, or that the provider named for it does not expose. Restarting `LLMProviderService` restarts `AgentRuntimeService`; restarting any of the other three touches nothing else. `chat-workers` and `chat-queue` take effect only at an application restart.
+`AgentRuntimeService` depends on `LLMProviderService`, and its start refuses a default or override model that does not [resolve](#model-references): one no provider exposes, an abbreviated one more than one provider exposes, or one the provider named for it does not expose. Restarting `LLMProviderService` restarts `AgentRuntimeService`; restarting any of the other three touches nothing else. `chat-workers` and `chat-queue` take effect only at an application restart.
 
 A configuration that names the service `com.top_logic.ai.core.provider.LLMService`, which these four services split up, stops the application at the start of `LLMProviderService`, with a message naming the file and where each section it sets belongs; [migrating from `LLMService`](#migrating-from-llmservice) lists where every property went. Code reaches the providers through `LLMProviderService.getInstance()`; `resolveModelAssignment` and `getDefaultModel` are on `AgentRuntimeService`. `TestAgentRuntimeService`, `TestAgentApplicationService`, `TestAgentPolicyService` and `TestOldLLMServiceConfiguration` pin it.
 
@@ -28,25 +28,45 @@ A configuration that names the service `com.top_logic.ai.core.provider.LLMServic
 - `openai/` - OpenAI,
 - `mistral/` - Mistral,
 - `xai/` - xAI,
-- `bedrock/` - Amazon Bedrock (Converse API),
+- `bedrock/` - Amazon Bedrock (Converse API), see [Claude on Amazon Bedrock](#claude-on-amazon-bedrock),
 - `vertex/` - Google Vertex AI, for Claude (publisher `anthropic`), see [Claude on Google Vertex AI](#claude-on-google-vertex-ai),
 - `chatcompletions/` and `local/` - OpenAI-compatible chat-completions endpoints, for local models and custom providers with a configurable base URL.
 
-All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`). A provider's models are discovered from its endpoint (`ModelDiscoveryHelper`) or listed in its `models` attribute. The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices - from a bundled copy of models.dev, refreshed from the remote catalog (`catalog-url`) in the background only with `fetch-remote-catalog="true"`; `<model-overrides>` add what the catalog does not know. The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (bundled, remote, override) and the state of the remote load (disabled, loading, loaded, failed). Each provider authenticates its requests through one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`: the configured `<credentials>`, else its `api-key` (a `SecretSource`; in the attribute form an encrypted value, so a key in plain text carries the prefix `unencrypted:`) in the header of its API, else none. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
+All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`). A provider's models are discovered from its endpoint (`ModelDiscoveryHelper`) or listed in its `models` attribute. The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices - from a bundled copy of models.dev, refreshed from the remote catalog (`catalog-url`) in the background only with `fetch-remote-catalog="true"`; `<model-overrides>` add what the catalog does not know. The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (bundled, remote, override) and the state of the remote load (disabled, loading, loaded, failed). Each provider authenticates its requests through one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`: the configured `<credentials>`, else its `api-key` (a `SecretSource`, usually the name of the secret) in the header of its API, else none. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
 
-The catalog looks a model up in the entries of its provider's `catalog-provider-id` under the model name, then under the name with the suffix `@default` - the form in which models.dev lists the models of some providers (`claude-sonnet-5-5@default` on `google-vertex`). An entry under the plain name takes precedence; either way the metadata is stored under the configured model name.
+The catalog looks a model up in the entries of its provider's `catalog-provider-id` under the model name, then under the name with the suffix `@default` - the form in which models.dev lists the models of some providers (`claude-sonnet-5-5@default` on `google-vertex`). An entry under the plain name takes precedence; either way the metadata is stored under the configured model name. A provider without a `catalog-provider-id` (or with an empty one) gets no catalog data.
 
 `ProviderException.Kind` classifies a failure (`ErrorClassifier`): `RATE_LIMITED`, `BILLING`, `OVERLOADED`, `CONTEXT_WINDOW_EXCEEDED`, `AUTHENTICATION` (credentials rejected), `NO_CREDENTIALS` (none available, the provider was not called), `INVALID_REQUEST`, `UNKNOWN`; the chat turns the kind into the message the user reads.
 
 ### The API family of a model
 
-Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `thinking_effort`, `top_k` and `cacheTtl` on `anthropic` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, `EffortLevels`, the provider-specific fields of the agent override).
+Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `bedrock` answers `anthropic` for a model ID containing `claude`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `thinking_effort`, `top_k` and `cacheTtl` on `anthropic`, `bedrock` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, `EffortLevels`, the provider-specific fields of the agent override).
 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 
 ### Restricted tool choice
 
 `LLMProviderConfig#getToolChoices(String)` says which tool choices a provider accepts, all of them by default. A request with another one is restricted before it is sent (`ToolChoice.restrict`): `none` becomes `auto` - the tools stay in the request and the model decides -, `required` fails with `INVALID_REQUEST` without a request. The final turn of a run, which asks for `none`, is therefore sent with `auto` to such a provider. The agent settings (`tool-choice` of an agent override) warn when an agent forces a tool call on a model whose provider does not accept that (`ModelToolChoiceConstraint`). `vertex` takes the accepted tool choices from its attribute `tool-choice`.
+
+### Claude on Amazon Bedrock
+
+`BedrockConverseProviderConfig` reaches the models of Amazon Bedrock through the Converse API (`{base-url}/model/{model}/converse-stream`), directly at `https://bedrock-runtime.{region}.amazonaws.com` or through a gateway. Bedrock has no endpoint that lists models, so the provider lists them in `models`, with their Bedrock model IDs, e.g. `eu.anthropic.claude-opus-5-5` (a cross-region inference profile):
+
+```xml
+<provider class="com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig"
+	name="bedrock"
+	base-url="https://bedrock-runtime.eu-central-1.amazonaws.com"
+	models="eu.anthropic.claude-opus-5-5,eu.anthropic.claude-sonnet-5-5"
+>
+	<api-key name="tl_bedrock_api_key"/>
+</provider>
+```
+
+A model whose ID contains `claude` is of the API family `anthropic` (`BedrockConverseProviderConfig#isClaude`) and is asked as the Anthropic API asks it (`BedrockConverseRequestBuilder`): the thinking configuration, the effort and `top_k` travel in `additionalModelRequestFields` in the Messages API's spelling (`thinking`, `output_config.effort`, `top_k`), decided by the same rules as on `anthropic` (`AnthropicRequestBuilder#thinkingParams`) - a Claude model that thinks unasked thinks on Bedrock too -, and `cacheTtl` becomes the `ttl` of every `cachePoint`. Another model gets none of these fields.
+
+Bedrock streams Claude's thinking as `reasoningContent` deltas (text and signature); the response carries it as a thinking block, which is sent back in the next request as a `reasoningContent` block (`reasoningText` with text and signature) in front of the text and tool calls of its message. A `redactedContent` is not kept, like a `redacted_thinking` block of the Anthropic API.
+
+The default `catalog-provider-id` is `amazon-bedrock`, under which models.dev lists the Bedrock model IDs, so `eu.anthropic.claude-opus-5-5` gets its catalog data without further configuration. A gateway that exposes other model names sets the ID whose entries list them, or `catalog-provider-id=""` and describes its models in `<model-overrides>`.
 
 ### Claude on Google Vertex AI
 
@@ -80,13 +100,43 @@ A model is called at `{base-url}/projects/{project}/locations/{location}/publish
 
 The publisher of a model whose name starts with `claude-` is `anthropic`; another model names its publisher in `<model-settings><model name="my-model" publisher="anthropic"/></model-settings>`. A model whose publisher is unknown or not supported refuses the start.
 
-**Name collision with `anthropic`.** The shipped provider `anthropic` exposes the Claude models under the same names - also without its key -, so a `claude-sonnet-5-5` of `vertex` is exposed twice, and `AgentRuntimeService` refuses an unqualified reference to it at its start. Name the provider: `default-provider="vertex"` next to `default-model`, `provider="vertex"` on an agent override and on a `<fallback>`; or replace the shipped list with `<providers config:override="true">`.
+**Name collision with `anthropic`.** The shipped provider `anthropic` exposes the Claude models under the same names - also without its key -, so a `claude-sonnet-5-5` of `vertex` is exposed twice, and `AgentRuntimeService` refuses an abbreviated reference to it at its start. Name the provider in the [model reference](#model-references): `default-model="vertex/claude-sonnet-5-5"` (or `tl_ai_default_model=vertex/claude-sonnet-5-5`), the same on an agent override and on a `<fallback>`; or replace the shipped list with `<providers config:override="true">`.
+
+## Model references
+
+Every setting that selects a model takes a **model reference** (`ModelRef`, configuration format `ModelRefFormat`): `default-model` of `AgentRuntimeService` and the variable `tl_ai_default_model` behind it, `model` of an agent override, `model` of a `<fallback>`, the model argument of `aiChat`, and the models of tl-ai-eval (`model` of an arm and of an `<agent-model>`, `judge-model`). A reference is written `provider/model`, e.g. `vertex/claude-opus-5-5`, or only `model`.
+
+- **The provider is the name of a provider entry** - the `name` of a `<provider>` of `LLMProviderService` -, not the vendor. Two entries of the same class with different names are two providers, each with its own endpoint, account and data location:
+
+  ```xml
+  <providers>
+  	<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
+  		name="anthropic"
+  		models="claude-opus-5-5"
+  	>
+  		<api-key name="tl_anthropic_api_key"/>
+  	</provider>
+  	<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
+  		name="anthropic-eu"
+  		base-url="https://gateway-eu.example.com"
+  		models="claude-opus-5-5"
+  	>
+  		<api-key name="tl_anthropic_eu_api_key"/>
+  	</provider>
+  </providers>
+  ```
+
+  An agent that must run through the gateway names it: `model="anthropic-eu/claude-opus-5-5"`.
+- **A model name alone is an abbreviation.** It is valid as long as exactly one provider exposes the model. A model two providers expose must be referenced with its provider: the configuration decides which account pays and where the data goes, so no reference is resolved by configuration order.
+- **Model names may contain `/`** (e.g. `meta-llama/llama-4` at an OpenAI-compatible gateway). The part before the first `/` is a provider only if a provider of that name is configured; otherwise the whole value is the model name. `gateway/meta-llama/llama-4` names the provider explicitly.
+
+`LLMProviderService#resolve(ModelRef)` turns a reference into the provider entry and the model name that provider knows; `#refusal(ModelRef)` says why one does not resolve, naming the references that would, e.g. "The model claude-opus-5-5 is offered by several providers. Reference it together with one of them: anthropic/claude-opus-5-5, vertex/claude-opus-5-5." Every configured reference is resolved when its service starts - fallbacks by `LLMProviderService`, the default model and the agent overrides by `AgentRuntimeService` - and one that does not resolve refuses that start with this message. The service editor shows the same message at the field (`ModelRefConstraint`) and offers the references that resolve (`LLMProviderService#getModelReferences()`). `TestModelRefResolution`, `TestProviderRouting` and `TestAgentRuntimeService` pin the rules.
 
 ## The shipped providers
 
 `tl-ai-core.conf.config.xml` configures `anthropic`, `openai`, `mistral` and `xai`, in this order, each with its key as the named secret `tl_<provider>_api_key` and its models from the alias `%<PROVIDER>_MODELS%` (variable `tl_<provider>_models`, with a default list of `tl-ai-core.conf.xml`); `default-model` of `AgentRuntimeService` is the alias `%AI_DEFAULT_MODEL%` (variable `tl_ai_default_model`, empty by default). `fetch-remote-catalog` of the `<model-catalog/>` is the alias `%AI_FETCH_MODEL_CATALOG%` (variable `tl_ai_fetch_model_catalog`, `false` by default). [The chapter introduction](doc:ai#configuring-the-llm-providers) lists the defaults and shows how an application changes them. `TestShippedProviders` pins that every shipped model is in the bundled catalog and can call tools.
 
-A provider is **available** when its credentials can authenticate now (`LLMProviderConfig#isAvailable()`, answered by `CredentialProvider#isAvailable()` from its secret sources, without a request). An unavailable provider is configured and exposes its models - routing, the startup checks and the access policy see them - but it is **inactive**: the chat's model picker leaves its models out (`LLMProviderService#isServable(String)`, asked for each request; a model of several providers is offered while one of them has its key), `AgentLoop` never calls it, failover passes over it without a mark, and a run left with no model of an available provider ends with a provider error of the kind `NO_CREDENTIALS` - distinct from `AUTHENTICATION`, a key the provider rejected - whose message is a resource key naming the secret to provide (`LLMProviderService#unavailableReason(String, String)`, or `#noProviderAvailable()` for a model several providers expose), shown in the user's language. `NO_CREDENTIALS` sets no health mark. A run assigned no model while no provider is available fails before it starts, with a `TopLogicException` naming the missing secrets (`AgentRuntimeService#defaultTarget()`). Availability is asked for each run, so a key provided later serves the next run without a restart.
+A provider is **available** when its credentials can authenticate now (`LLMProviderConfig#isAvailable()`, answered by `CredentialProvider#isAvailable()` from its secret sources, without a request). An unavailable provider is configured and exposes its models - routing, the startup checks and the access policy see them - but it is **inactive**: the chat's model picker leaves its models out (`LLMProviderService#isServable(String)`, asked for each request; a model of several providers is offered while one of them has its key), `AgentLoop` never calls it, failover passes over it without a mark, and a run left with no model of an available provider ends with a provider error of the kind `NO_CREDENTIALS` - distinct from `AUTHENTICATION`, a key the provider rejected - whose message is a resource key naming the secret to provide (`LLMProviderService#unavailableReason(ModelRef)`, or `#noProviderAvailable()` for a model several providers expose), shown in the user's language. `NO_CREDENTIALS` sets no health mark. A run assigned no model while no provider is available fails before it starts, with a `TopLogicException` naming the missing secrets (`AgentRuntimeService#defaultTarget()`). Availability is asked for each run, so a key provided later serves the next run without a restart.
 
 A run that is assigned no model - no `default-model` (an empty one counts as none) and no model in its agent's override - takes `LLMProviderService#defaultTarget()`: the first model of the first available provider, in configuration order (`AgentRuntimeService#defaultTarget()`). The startup check of `AgentRuntimeService` therefore has nothing to refuse for an empty default model.
 
@@ -118,7 +168,7 @@ A malformed request would fail on the next model too, and a context overflow is 
 		<model name="claude-sonnet-4-6">
 			<fallbacks>
 				<fallback model="gpt-5.5"/>
-				<fallback model="claude-sonnet-4-6" provider="bedrock"/>
+				<fallback model="bedrock/claude-sonnet-4-6"/>
 			</fallbacks>
 		</model>
 	</chains>
@@ -126,17 +176,17 @@ A malformed request would fail on the next model too, and a context overflow is 
 ```
 
 - A chain is keyed by the model **name**, whichever provider serves it: the agents that ask for the same model want the same way out.
-- A `<fallback>` may name its `provider`, which a model exposed by two providers needs, and which makes the same model served by two accounts or two vendors a fallback for itself.
+- A `<fallback>` is a [model reference](#model-references) and may name its provider, which a model exposed by two providers needs, and which makes the same model served by two accounts or two vendors a fallback for itself.
 - A fallback that cannot be routed **refuses the start**, like every other model reference; otherwise it would be found out on the day the primary is down.
 - An entry repeating one already in the chain is dropped when the chain is built; the same model on another provider is no repeat.
 
 ### What the run does
 
-`AgentLoop.callRouted` wraps the retry-and-compact stack: before each attempt it asks `ModelAvailability` whether the chain's current entry may be called, after a failure it reports it and moves one entry on. A chain of one calls the provider directly. **A switch lasts for the rest of the run**, not for the turn, because every provider caches by prefix; the next run starts at the configured model and is routed by the marks then in force. For the target, `LLMProviderService.buildProvider(model, provider)` builds the provider, `maxOutputTokens` and `contextWindowTokens` become the lower of the run's and the target's, and `ModelOptions.forTarget` rebuilds the sampling options (`thinking_effort` does not reach an OpenAI model, `reasoning_effort` not an Anthropic one, a model without temperature gets none). Tool schemas and the response format travel unchanged - the target's request builder renders them. The conversation memory's budget is not changed: a run that fails over to a smaller context window relies on the reactive compaction of `callProviderWithReactiveCompaction`.
+`AgentLoop.callRouted` wraps the retry-and-compact stack: before each attempt it asks `ModelAvailability` whether the chain's current entry may be called, after a failure it reports it and moves one entry on. A chain of one calls the provider directly. **A switch lasts for the rest of the run**, not for the turn, because every provider caches by prefix; the next run starts at the configured model and is routed by the marks then in force. For the target, `LLMProviderService.buildProvider(ModelRef)` builds the provider, `maxOutputTokens` and `contextWindowTokens` become the lower of the run's and the target's, and `ModelOptions.forTarget` rebuilds the sampling options (`thinking_effort` does not reach an OpenAI model, `reasoning_effort` not an Anthropic one, a model without temperature gets none). Tool schemas and the response format travel unchanged - the target's request builder renders them. The conversation memory's budget is not changed: a run that fails over to a smaller context window relies on the reactive compaction of `callProviderWithReactiveCompaction`.
 
 | Where | What an operator sees |
 |---|---|
-| `AgentEvent.ModelSwitched` | `fromModel`, `toModel`, and a `reason` naming every model skipped and why |
+| `AgentEvent.ModelSwitched` | `fromModel`, `toModel` - each a model reference `provider/model` -, and a `reason` naming every model skipped and why |
 | the transcript | a `Part.SystemEventType.MODEL_CHANGED` part `from -> to: reason`, worded like the chat's notice |
 | `AgentExecution.model` / `.provider`, `RunInfo.model()` | corrected to the model that answered |
 | the chat | a quiet notice line above the answer |
@@ -153,7 +203,7 @@ Releases of `tl-ai` before its split configured everything an agent run reads on
 |---|---|
 | `<providers>`, `<model-catalog>` (`catalog-url`, `<model-overrides>`), `<failover>` | the same sections of `LLMProviderService` |
 | `<model-catalog><llm-configuration>` | nowhere - the resolved metadata is state of the running service (`LLMProviderService#catalog()`); a file that still contains it fails at startup |
-| `<agent-execution default-model / default-provider / chat-entry-point>` | `AgentRuntimeService` `default-model`, `default-provider`, `chat-entry-point` |
+| `<agent-execution default-model / chat-entry-point>` | `AgentRuntimeService` `default-model`, `chat-entry-point` |
 | `<agent-execution><agent-overrides>` | `AgentRuntimeService` `<agent-overrides>`, entries unchanged |
 | `<run-limits chat-workers / chat-queue / concurrent-runs-per-account>` | `AgentRuntimeService` `<capacity ...>` |
 | `<security-context>` | `AgentRuntimeService` `<security-context>` |
@@ -166,8 +216,8 @@ Write one file per service, named as the service editor names it (`WEB-INF/autoc
 
 | Java API of `LLMService` | now |
 |---|---|
-| `LLMService`, `LLMService.Module`, `LLMService.getInstance()` | `LLMProviderService`, its `Module` and `getInstance()` (`buildProvider`, `getModel`, `getProviderId`, `getConfiguredModelNames`, `failoverChain`, `modelHealth` unchanged) |
-| `resolveModelAssignment(agent)`, `resolveModel(agent)`, `getDefaultModel()`, `getDefaultProvider()` | the same methods of `AgentRuntimeService.getInstance()` |
+| `LLMService`, `LLMService.Module`, `LLMService.getInstance()` | `LLMProviderService`, its `Module` and `getInstance()` (`getModel`, `getConfiguredModelNames`, `modelHealth`; `buildProvider`, `failoverChain` and `getProviderId` of a model reference take a [`ModelRef`](#model-references)) |
+| `resolveModelAssignment(agent)`, `resolveModel(agent)`, `getDefaultModel()` | the same methods of `AgentRuntimeService.getInstance()`; the assignment and the default model are a `ModelRef` |
 | `getEntryPointAgentName()` | `AgentRuntimeService.chatEntryPoint()` |
 | `promptContributors()` | `AgentApplicationService.promptContributors()` |
 | `LLMService.AgentOverride`, `LLMService.AllAgentNameOptions` | `AgentRuntimeService.AgentOverride`, `AgentRuntimeService.AllAgentNameOptions` |

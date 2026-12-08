@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.classic;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -32,6 +33,8 @@ import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl;
+import com.top_logic.layout.react.control.table.TableViewPreferences;
+import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.theme.UITheme;
@@ -42,6 +45,7 @@ import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.structure.ControlRepresentable;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.RenderedView;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewRef;
@@ -104,7 +108,11 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	/** The CSS class of the element the React view is written into. */
 	private static final String HOST_CSS_CLASS = "tlReactHost";
 
-	/** Classic script that loads the React view layer into a classic page, see its header. */
+	/**
+	 * Classic script that loads the React view layer into a classic page, see its header. Written
+	 * with its content version ({@link ClientResources#getURL(String, String)}), so that a browser
+	 * loads it anew after a deployment that changed it.
+	 */
 	private static final String HOST_SCRIPT = "/script/tl-react-host.js";
 
 	private ReactWindowRegistry _registry;
@@ -164,6 +172,9 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		out.writeAttribute(UIThemeService.THEME_ATTRIBUTE, themeId);
 		themes.writeModeAttribute(out, theme);
 		out.writeAttribute(UIThemeService.DS_DENSITY_ATTRIBUTE, UIThemeService.DS_DENSITY_NORMAL);
+		// The table view the user has chosen: stripes and column lines. The density is fixed to normal
+		// on this page, and tables follow it.
+		TableViewPreferences.writeAttributes(out);
 		// Before the scoped stylesheets have arrived, the host already takes the cell's height.
 		out.writeAttribute(HTMLConstants.STYLE_ATTR, "height:100%");
 		out.endBeginTag();
@@ -207,7 +218,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		out.writeJsString(buffer.toString());
 		out.append(";if(window.TLReactHost){TLReactHost.boot(head);return;}");
 		out.append("var s=document.createElement('script');s.src=");
-		out.writeJsString(contextPath + HOST_SCRIPT);
+		out.writeJsString(resources.getURL(contextPath, HOST_SCRIPT));
 		out.append(";s.onload=function(){TLReactHost.boot(head);};document.head.appendChild(s);})();");
 		out.endScript();
 	}
@@ -250,12 +261,17 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		windowEntry.markConnected();
 		releaseReplacedTree(windowEntry);
 
+		AtomicReference<ViewContext> contentContext = new AtomicReference<>();
 		ReactControl root = windowRoot(
 			new DefaultReactContext(context.getContextPath(), windowName, queue, registry),
-			reactContext -> createContent(reactContext, viewPath, view));
+			reactContext -> {
+				ViewContext viewContext = new DefaultViewContext(reactContext, viewPath);
+				contentContext.set(viewContext);
+				return createContent(viewContext, viewPath, view);
+			});
 		queue.setRootControl(root);
 		windowEntry.setRootControl(root);
-		takeOverPage(registry, windowName, subSession, viewPath, view);
+		takeOverPage(registry, windowName, subSession, viewPath, view, contentContext.get().getDirtyChannel());
 
 		_windowName = windowName;
 		_root = root;
@@ -296,10 +312,10 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	 * </p>
 	 */
 	private static void takeOverPage(ReactWindowRegistry registry, String windowName, TLSubSessionContext subSession,
-			String viewPath, ViewElement view) {
+			String viewPath, ViewElement view, DirtyChannel dirtyChannel) {
 		registry.issuePageLoad(windowName);
 		RenderedView.store(subSession,
-			new RenderedView(viewPath, view, Resources.getCurrentLocale(), subSession.getPerson()));
+			new RenderedView(viewPath, view, Resources.getCurrentLocale(), subSession.getPerson(), dirtyChannel));
 	}
 
 	private ViewElement loadView(String viewPath) {
@@ -311,8 +327,8 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		}
 	}
 
-	private static ReactControl createContent(ReactContext reactContext, String viewPath, ViewElement view) {
-		ReactControl content = (ReactControl) view.createControl(new DefaultViewContext(reactContext, viewPath));
+	private static ReactControl createContent(ViewContext viewContext, String viewPath, ViewElement view) {
+		ReactControl content = (ReactControl) view.createControl(viewContext);
 		content.setViewSource(viewPath);
 		return content;
 	}
@@ -363,6 +379,11 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 			@Override
 			public void hide() {
 				menu.close();
+			}
+
+			@Override
+			public void update(List<ReactMenuControl.MenuEntry> items) {
+				menu.updateItems(items);
 			}
 		});
 		ReactContext result = new ForwardingReactContext(reporting) {

@@ -2,13 +2,14 @@
    Ein Raster (tl-table__grid, role=grid, im Baum- und Gruppenmodus treegrid): ein Kopf und ein virtuell
    gerenderter Körper. Zustände sind Attribute — aria-selected (ausgewählt), aria-sort, aria-expanded,
    data-tl-state~="cursor" (Tastaturposition; den Ring zeichnet base.css), "frozen" / "frozen-last" /
-   "pinned" / "pinned-first" (Lage), "filtered" (Spalte mit aktivem Filter); die Ziehen-Zustände zeichnet
+   "pinned" / "pinned-first" (Lage), "filtered" (Spalte mit aktivem Filter), an tl-table "flowing" (in einem
+   Fließbereich so hoch wie alle Zeilen, statt zu füllen); die Ziehen-Zustände zeichnet
    drag.css. Breiten, Versätze und die Lage der Zeilen sind Daten und stehen inline; alles andere hier.
    Eine Zeile schwebt nicht (skalen.md „Elevation“): kein Schatten, Kanten sind Linien. Die Tabelle als Ganzes steht
    abgesetzt (UI-Durchgang 1, „Tiefe“): Fläche, Rundung, Rand und ein leichter Schatten — außer sie füllt eine ganze
-   Fläche (tl-fill). Zebra, Spaltenlinien und Dichte sind Attribute an tl-table (data-tl-striped, data-tl-column-lines,
-   data-tl-density), Zahlenspalten data-tl-align="end" an Kopf- und Datenzelle; beide Zeilenformen, Gruppe und gerade
-   Zeile, sind Wörter in data-tl-state der Zeile ("group", "even"). */
+   Fläche (tl-fill). Zebra und Spaltenlinien sind Attribute an tl-table (data-tl-striped, data-tl-column-lines; die
+   Dichte erbt die Tabelle von der Seite), Zahlenspalten data-tl-align="end" an Kopf- und Datenzelle; beide Zeilenformen,
+   Gruppe und gerade Zeile, sind Wörter in data-tl-state der Zeile ("group", "even"). */
 
 /* isolation hält die Marke an der Wurzel (drop-onto, drop-refused: Fläche ::before auf layer-sticky,
    drag.css) im Stapel der Tabelle: sie liegt über Filterleiste, Kopf und Zeilen, nie über einem Nachbarn
@@ -29,8 +30,10 @@
 /* Die abgesetzte Fläche (UI-Durchgang 1, Hendrik 26.10.): surface-layer mit Rundung und Rand, ohne Schatten: die
    Tabelle liegt in der Oberfläche wie die Karte (docs/skalen.md „Schatten bekommt nur, was wirklich schwebt“). Eine
    Tabelle, die eine ganze Fläche füllt (tl-fill), trägt auch Rundung und Rand nicht — dort kommt die Tiefe vom
-   abgesetzten Kopf. overflow: hidden (oben) schneidet Kopf und Zeilen an der Rundung. */
-.tl-table:not(.tl-fill) {
+   abgesetzten Kopf —, ebenso wenig eine, die in einem Fließbereich (data-tl-state~="flowing", die Spalte eines
+   untereinander gestellten Splits) so hoch wie alle ihre Zeilen ist, statt zu füllen. overflow: hidden (oben)
+   schneidet Kopf und Zeilen an der Rundung. */
+.tl-table:not(.tl-fill, [data-tl-state~="flowing"]) {
   border: var(--tl-border-width-sm) solid var(--tl-border-separator);
   border-radius: var(--tl-radius-md);
   background: var(--tl-surface-layer);
@@ -73,6 +76,23 @@
   gap: var(--tl-space-2xs);
 }
 
+/* Ein benannter Filter, als Chip der Leiste und als Eintrag des Menüs „+ n weitere“: so breit wie sein Name, höchstens
+   size-filter-preset-max. Ein längerer Name endet mit Ellipse (tl-chip__label, tl-menu__label); das Entfernen liegt
+   außerhalb des Labels und bleibt sichtbar. Ohne Prozentwert: die Breite, die das TSX misst, um die Leiste zu füllen,
+   ist schon die begrenzte. Im Menü steht die Grenze an der Zeile aus Eintrag und Entfernen-Knopf (oder am Eintrag ohne
+   Entfernen). Umschalter und Eintrag geben nach, der Entfernen-Knopf (tl-chip__remove, im Menü ein tl-button) nicht. */
+.tl-table__preset {
+  max-width: var(--tl-size-filter-preset-max);
+}
+
+.tl-table__preset > .tl-menu__item {
+  min-width: 0;
+}
+
+.tl-table__preset > .tl-button {
+  flex-shrink: 0;
+}
+
 /* Suche und Speichern stehen am rechten Ende, gleich wie viele Filter davor stehen. */
 .tl-table__search {
   flex: 0 1 auto;
@@ -86,21 +106,19 @@
 }
 .tl-table__save[hidden] { display: none; }
 
-/* --- Ansicht: das Popover des Zahnrads ---------------------------------------------- */
+/* --- Spalten: das Popover des Zahnrads ---------------------------------------------- */
 
-/* Der Inhalt des Popovers des Zahnrads (tl-popover tl-picker tl-menu tl-table-view-options): zwei Seiten, nie beide zugleich.
-   Seite 1 „Spalten“: Titel, die Spaltenwahl, Trennlinie, am Fuß die Zeile „Ansicht“. Seite 2 „Ansicht“: Kopf mit
-   Zurück-Knopf, darunter das Menü — Abschnitt „Dichte“ mit Segmenten, zwei Schalterzeilen, Trennlinie, „Zurücksetzen“.
-   Alles steht auf der Einrückung der Menüeinträge (space-control-x), damit die Zeilen untereinander bündig sind. Die Hülle
-   tl-picker setzt eine Lücke von space-sm zwischen die Kinder; hier gilt die dichte Folge eines Menüs. */
+/* Der Inhalt des Popovers des Zahnrads (tl-popover tl-picker tl-menu tl-table-view-options): eine Seite — Titel, die
+   Spaltenwahl, Trennlinie, am Fuß „Spalten zurücksetzen“. Alles steht auf der Einrückung der Menüeinträge
+   (space-control-x), damit die Zeilen untereinander bündig sind. Die Hülle tl-picker setzt eine Lücke von space-sm
+   zwischen die Kinder; hier gilt die dichte Folge eines Menüs. */
 .tl-popover.tl-table-view-options {
   gap: var(--tl-space-2xs);
-  /* Eine Breite für beide Seiten: der Wechsel zwischen „Spalten“ und „Ansicht“ springt nicht (Hendrik 20.11.). Lange
-     Spaltennamen kürzen mit Ellipse; am schmalen Fenster gibt das Popover nach. */
+  /* Lange Spaltennamen kürzen mit Ellipse; am schmalen Fenster gibt das Popover nach. */
   inline-size: min(var(--tl-size-popover-view), calc(var(--tl-size-viewport-width) - 2 * var(--tl-space-xs)));
 }
 
-/* Jede Seite ist eine Flex-Spalte, die das Popover füllt und mit ihm schrumpft (min-block-size 0): wo das Popover am
+/* Die Seite ist eine Flex-Spalte, die das Popover füllt und mit ihm schrumpft (min-block-size 0): wo das Popover am
    Fensterrand gedeckelt ist (usePopover setzt maxHeight), gibt die Seite nach, und es rollt genau ein Bereich — die Liste der
    Spaltenwahl. Die Seite selbst rollt nie. Die Lücke der Folge zieht sie vom Popover mit. */
 .tl-table-view-options__page {
@@ -108,14 +126,6 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-block-size: 0;
-  gap: var(--tl-space-2xs);
-}
-.tl-table-view-options__page[hidden] { display: none; }
-
-/* Das Menü der Seite „Ansicht“ unter ihrem Kopf: die Einträge in der Folge der Seite. */
-.tl-table-view-options__menu {
-  display: flex;
-  flex-direction: column;
   gap: var(--tl-space-2xs);
 }
 
@@ -126,30 +136,13 @@
   block-size: auto;
 }
 
-/* Der Titel ist ein Titel, kein Abschnittskopf: Primärtext in tl-type-label-strong (die Klasse setzt das Element),
-   der Abschnitt „Dichte“ darunter bleibt der leise Kopf tl-menu__header. Auf Seite 2 „Ansicht“ steht der Zurück-Knopf
-   davor. */
+/* Der Titel ist ein Titel, kein Abschnittskopf: Primärtext in tl-type-label-strong (die Klasse setzt das Element). */
 .tl-table-view-options__title {
   display: flex;
   align-items: center;
   gap: var(--tl-space-2xs);
   padding: var(--tl-space-2xs) var(--tl-space-control-x);
   color: var(--tl-text-primary);
-}
-
-/* Zurück: ein tl-button--icon --sm --ghost vor dem Titel der Seite „Ansicht“. Das Popover schneidet (overflow), darum liegt
-   der Fokusring innen. */
-.tl-table-view-options__back {
-  flex: 0 0 auto;
-}
-
-.tl-table-view-options__back:focus-visible {
-  outline-offset: calc(-1 * var(--tl-focus-offset));
-}
-
-/* Die Segmente rücken von den Rändern des Popovers ab wie der Text der Einträge. */
-.tl-table-view-options__segments {
-  margin-inline: var(--tl-space-control-x);
 }
 
 /* --- Rahmen und Raster ------------------------------------------------------------ */
@@ -243,6 +236,10 @@
   cursor: pointer;
 }
 .tl-table__sort[hidden] { display: none; }
+
+/* Auf reinen Finger-Geräten trägt die sortierbare Beschriftung eine unsichtbare Trefffläche von size-touch-target um
+   ihre Mitte (WCAG 2.5.5, Ticket 30630); die Kopfzelle schneidet sie an ihrem Rand, der Griff der Breite liegt darüber. */
+/* @tl-touch-target: .tl-table__sort */
 
 /* Unter dem Zeiger zeigt die ganze Kopfzelle ihre Fläche, nicht nur der Sortierknopf (Review !2014): die Fläche reicht
    bis an den Griff der Breite und zeigt so, wo die Spalte endet und wo man zieht. Nur Kopfzellen, die etwas tun —
@@ -368,6 +365,12 @@
   background: transparent;
 }
 
+/* Auf reinen Finger-Geräten wächst die Trefffläche der Spaltenwahl nicht zu ihrem Anfang (Review !2588): dort liegt der
+   Kopf mit dem Griff der Breite der Spalte, die unter ihr endet. Oben und unten bleibt sie in der Kopfzeile (size-bar).
+   Im Streifen der Engine ist der Knopf sein einziges Kind; der Marker trifft ihn dort und im Specimen, wo der Knopf
+   selbst tl-table__columns trägt. */
+/* @tl-touch-target: :is(.tl-button.tl-table__columns, .tl-table__columns > .tl-button) within calc((var(--tl-size-bar) - 100%) / 2) none calc((var(--tl-size-bar) - 100%) / 2) 0 */
+
 /* Laufen Spalten unter der Spaltenwahl weiter (Kopf data-tl-state~="covered": breiter als sein Fenster und
    nicht ganz nach rechts gescrollt), blenden die Überschriften vor ihr aus: die dort abgeschnittene
    Überschrift — ihr Trichter zumal — liest sich als hinausgescrollt, nicht als Bruchstück, das der Knopf
@@ -394,6 +397,15 @@
   z-index: var(--tl-layer-raised);
   width: var(--tl-space-xs);
   cursor: col-resize;
+}
+
+/* Auf reinen Finger-Geräten ist der Griff size-touch-target-min breit (WCAG 2.5.8, Ticket 30630), über die volle Höhe
+   der Kopfzelle an ihrem Ende; die Linie bleibt auf der Spaltengrenze. Nicht size-touch-target: die Kopfzelle schneidet,
+   was über die Spaltengrenze ragt, und ein breiterer Griff nähme der sortierbaren Beschriftung ihre Fläche. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__resize {
+    width: var(--tl-size-touch-target-min);
+  }
 }
 
 .tl-table__freeze {
@@ -550,6 +562,14 @@
 
 :where(.tl-table__row:hover) {
   background: var(--tl-surface-interactive-hover);
+}
+
+/* Zebra- und Gruppenzeilen liegen schon auf surface-layer-muted; surface-interactive-hover ist dort im Hellen fast
+   dieselbe Farbe (gray-4 auf gray-3, 1,01:1) — unter dem Zeiger geschah sichtbar nichts (U62). Sie zeigen darum eine
+   Stufe kräftiger, surface-interactive-strong, wie der Tabellenkopf auf derselben Fläche (skalen.md „Der Tabellenkopf
+   zeigt seine Spaltengrenzen“). Nach dem Zeigen, vor der Auswahl: gewählt vor gezeigt vor Zebra bleibt. */
+:where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:hover, .tl-table__row[data-tl-state~="group"]:hover) {
+  background: var(--tl-surface-interactive-strong);
 }
 
 /* Gewählt heißt überall Markenton und Kante (UI-Durchgang 1): die Fläche surface-selected, die Kante als innerer Schatten

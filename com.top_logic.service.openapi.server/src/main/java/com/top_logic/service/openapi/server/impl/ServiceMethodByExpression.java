@@ -16,6 +16,7 @@ import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -71,6 +72,18 @@ public class ServiceMethodByExpression implements ServiceMethod {
 		_operation = operation;
 	}
 
+	/**
+	 * The script executed upon request.
+	 *
+	 * <p>
+	 * Exposed for direct unit testing; not intended to be called by application code.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public final QueryExecutor getOperation() {
+		return _operation;
+	}
+
 	@Override
 	public void handleRequest(Person account, Map<String, Object> arguments, HttpServletResponse resp)
 			throws IOException, ComputationFailure {
@@ -124,7 +137,7 @@ public class ServiceMethodByExpression implements ServiceMethod {
 			charset = mimeType.getParameter("charset");
 		} catch (MimeTypeParseException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_INVALID_CONTENT_TYPE__VALUE_MSG
-				.fill(contentType, ex.getMessage()), ex);
+				.fill(contentType, ExceptionUtil.reasonKey(ex)), ex);
 		}
 		if (charset == null) {
 			charset = "utf-8";

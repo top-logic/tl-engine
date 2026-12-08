@@ -16,7 +16,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.TypedRuntimeModule;
-import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 
 /**
  * Decides which conversations of the chat are answered by a {@link ConversationBackend} rather
@@ -125,31 +126,37 @@ public class ConversationBackendService extends ConfiguredManagedClass<Conversat
 	}
 
 	/**
-	 * The backend that answers the given conversation, or <code>null</code> when the framework's
-	 * own agent answers it.
+	 * The backend that answers a conversation about the given subject, or <code>null</code> when
+	 * the framework's own agent answers it.
 	 *
-	 * @param session
-	 *        The conversation; <code>null</code> (a run that is not recorded) is answered by the
-	 *        framework's own agent.
+	 * @param subject
+	 *        What the conversation is about; <code>null</code> (a conversation about nothing) is
+	 *        answered by the framework's own agent without asking a resolver.
+	 * @see ConversationBackendResolver#backendFor(TLObject)
 	 */
-	public static ConversationBackend backendFor(AgentSession session) {
+	public static ConversationBackend backendFor(TLObject subject) {
 		ConversationBackendService service = _instance;
-		if (service == null || session == null) {
+		if (service == null || subject == null) {
 			return null;
 		}
-		return service.resolve(session);
+		for (ConversationBackendResolver resolver : service._resolvers) {
+			ConversationBackend backend = resolver.backendFor(subject);
+			if (backend != null) {
+				return backend;
+			}
+		}
+		return null;
 	}
 
 	/**
-	 * Which files a message may carry in the given conversation.
-	 *
-	 * @param session
-	 *        The conversation; <code>null</code> for one that does not exist yet, which the
-	 *        framework's own agent answers until a resolver claims it.
-	 * @see #attachmentPolicy(ConversationBackend)
+	 * What the framework's own agent offers in a conversation: {@link BackendFeatures#INTERNAL} with
+	 * the files of the configured {@link Config#getInternalAttachments()}, and
+	 * {@link AttachmentPolicy#MODEL_READABLE} while this service is not started.
 	 */
-	public static AttachmentPolicy attachmentPolicy(AgentSession session) {
-		return attachmentPolicy(backendFor(session));
+	public static BackendFeatures internalFeatures() {
+		ConversationBackendService service = _instance;
+		return service == null ? BackendFeatures.INTERNAL
+			: BackendFeatures.INTERNAL.withAttachments(service._internalAttachments);
 	}
 
 	/**
@@ -157,23 +164,58 @@ public class ConversationBackendService extends ConfiguredManagedClass<Conversat
 	 *
 	 * @param backend
 	 *        The backend answering the conversation, <code>null</code> for the framework's own agent.
-	 * @return The backend's {@link BackendFeatures#attachments()}, for the framework's own agent the
-	 *         configured {@link Config#getInternalAttachments()}, and
-	 *         {@link AttachmentPolicy#MODEL_READABLE} while this service is not started.
+	 * @see #attachmentPolicy(BackendFeatures)
 	 */
 	public static AttachmentPolicy attachmentPolicy(ConversationBackend backend) {
-		if (backend != null) {
-			return backend.features().attachments();
-		}
-		ConversationBackendService service = _instance;
-		return service == null ? AttachmentPolicy.MODEL_READABLE : service._internalAttachments;
+		return attachmentPolicy(backend == null ? null : backend.features());
 	}
 
-	private ConversationBackend resolve(AgentSession session) {
-		for (ConversationBackendResolver resolver : _resolvers) {
-			ConversationBackend backend = resolver.backendFor(session);
-			if (backend != null) {
-				return backend;
+	/**
+	 * Which files a message may carry in a conversation with the given features.
+	 *
+	 * @param features
+	 *        What the backend answering the conversation offers, <code>null</code> for the
+	 *        framework's own agent.
+	 * @return The backend's {@link BackendFeatures#attachments()}, for the framework's own agent
+	 *         those of {@link #internalFeatures()}.
+	 */
+	public static AttachmentPolicy attachmentPolicy(BackendFeatures features) {
+		return (features == null ? internalFeatures() : features).attachments();
+	}
+
+	/**
+	 * What a conversation about a subject of the given type offers.
+	 *
+	 * @param subjectType
+	 *        The type of the subject; <code>null</code> (a conversation about nothing) is answered
+	 *        by the framework's own agent.
+	 * @return The features the first resolver answering subjects of this type names, or the
+	 *         {@link #internalFeatures()} of the framework's own agent when no resolver answers them.
+	 * @see #backendFeaturesFor(TLStructuredType)
+	 */
+	public static BackendFeatures featuresFor(TLStructuredType subjectType) {
+		BackendFeatures features = backendFeaturesFor(subjectType);
+		return features == null ? internalFeatures() : features;
+	}
+
+	/**
+	 * What a conversation about a subject of the given type offers, when a backend answers it.
+	 *
+	 * @param subjectType
+	 *        The type of the subject; <code>null</code> for a conversation about nothing.
+	 * @return The features the first resolver answering subjects of this type names, or
+	 *         <code>null</code> when no resolver answers them and the framework's own agent does.
+	 * @see ConversationBackendResolver#featuresFor(TLStructuredType)
+	 */
+	public static BackendFeatures backendFeaturesFor(TLStructuredType subjectType) {
+		ConversationBackendService service = _instance;
+		if (service == null || subjectType == null) {
+			return null;
+		}
+		for (ConversationBackendResolver resolver : service._resolvers) {
+			BackendFeatures features = resolver.featuresFor(subjectType);
+			if (features != null) {
+				return features;
 			}
 		}
 		return null;

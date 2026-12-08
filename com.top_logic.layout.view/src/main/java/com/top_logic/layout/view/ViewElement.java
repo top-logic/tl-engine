@@ -16,11 +16,13 @@ import java.util.stream.Collectors;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
@@ -29,11 +31,13 @@ import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RoutingParticipant;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.view.channel.ChannelConfig;
 import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.FocusAction;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.routing.ParamBindingConfig;
@@ -130,7 +134,42 @@ public class ViewElement implements UIElement {
 		 */
 		@Name(QUERY_BINDINGS)
 		List<QueryBindingConfig> getQueryBindings();
+
+		/** Configuration name for {@link #getHelp()}. */
+		String HELP = "help";
+
+		/**
+		 * The page of the application help describing this view.
+		 *
+		 * <p>
+		 * The name of the page as a {@code doc:} link of the help names it, relative to the root
+		 * of the help, e.g. {@code orders/editing} for the page
+		 * {@code WEB-INF/help/<language>/orders/editing.md}. While the view is displayed, the help
+		 * command of the application shell opens the help on this page; a view displayed inside
+		 * this one that names a page of its own is the more specific one and wins.
+		 * </p>
+		 *
+		 * <p>
+		 * Without a page, the view leaves the help to the view it is displayed in.
+		 * </p>
+		 *
+		 * @implNote The view anchors the page at its control under {@link ViewElement#HELP_KEY}.
+		 */
+		@Name(HELP)
+		@Nullable
+		String getHelp();
 	}
+
+	/**
+	 * The key under which a view {@link ReactControl#anchorValue(String, Object) anchors} the name
+	 * of its {@link Config#getHelp() help page} at its control.
+	 *
+	 * <p>
+	 * The help page of what a window displays is the value {@link SSEUpdateQueue#displayedValue(String)}
+	 * finds under this key: the page of the most deeply nested displayed view naming one.
+	 * </p>
+	 */
+	public static final String HELP_KEY = Config.HELP;
 
 	private final List<Map.Entry<String, ChannelFactory>> _channelEntries;
 
@@ -142,7 +181,11 @@ public class ViewElement implements UIElement {
 
 	private String _viewRef;
 
+	private Map<UIElement, String> _elementIds = Map.of();
+
 	private final String _cssClass;
+
+	private final String _help;
 
 	/**
 	 * Creates a new {@link ViewElement} from configuration.
@@ -156,6 +199,9 @@ public class ViewElement implements UIElement {
 			.map(binding -> new ParamBinding(binding, labelProvider(context, binding)))
 			.collect(Collectors.toList());
 		_queryBindings = config.getQueryBindings();
+		for (QueryBindingConfig binding : _queryBindings) {
+			QueryBindingParticipant.checkQueryParam(context, binding);
+		}
 		PolymorphicConfiguration<? extends UIElement> contentConfig = config.getContent();
 		if (contentConfig == null) {
 			context.error("View element must have a content element.");
@@ -164,6 +210,8 @@ public class ViewElement implements UIElement {
 			_content = context.getInstance(contentConfig);
 		}
 		_cssClass = config.getCssClass();
+		_help = StringServices.nonEmpty(config.getHelp());
+		FocusAction.checkTargets(context, config);
 	}
 
 	@Override
@@ -196,6 +244,30 @@ public class ViewElement implements UIElement {
 	}
 
 	/**
+	 * The {@link UIElement.Config#getId() ids} of the elements of this view, by element.
+	 *
+	 * <p>
+	 * Each displayed instance of the view records the controls of these elements in its
+	 * {@link FocusTargets}, so that a command can move the focus to an element by its id.
+	 * </p>
+	 *
+	 * @return The ids, empty for a view instantiated without recording them.
+	 */
+	public Map<UIElement, String> getElementIds() {
+		return _elementIds;
+	}
+
+	/**
+	 * Sets the {@link #getElementIds() ids of the elements} of this view.
+	 *
+	 * @implNote Called by {@link ViewLoader} right after instantiation: an element does not keep its
+	 *           configuration, so only the instantiation sees which element has which id.
+	 */
+	public void initElementIds(Map<UIElement, String> elementIds) {
+		_elementIds = elementIds;
+	}
+
+	/**
 	 * The names of the channels this view declares, in declaration order.
 	 *
 	 * <p>
@@ -209,7 +281,12 @@ public class ViewElement implements UIElement {
 	}
 
 	@Override
-	public IReactControl createControl(ViewContext context) {
+	public IReactControl createControl(ViewContext viewContext) {
+		// Phase 1: The elements of this view a command can move the focus to. A view embedded in
+		// another one has elements of its own; its ids address none of the enclosing view, and the
+		// ids of the enclosing view none of its elements.
+		ViewContext context = viewContext.withScope(FocusTargets.class, new FocusTargets(_elementIds));
+
 		// Phase 2a: Create and register channels via factories. The channels created here are owned
 		// by this instance of the view; the ones a parent pre-bound belong to the parent.
 		Map<String, ViewChannel> ownChannels = new LinkedHashMap<>();
@@ -239,7 +316,7 @@ public class ViewElement implements UIElement {
 
 		// Phase 3: Create the content control.
 		IReactControl rootControl = _content != null
-			? _content.createControl(context)
+			? context.createControl(_content)
 			: new ReactStackControl(context, List.of());
 
 		// Phase 3b: Announce this instance as what is displayed at its place, so that displaying an
@@ -265,6 +342,11 @@ public class ViewElement implements UIElement {
 				// in a dialog or window - a click into it is mapped to its file. A content control that
 				// is the root of a nested view already names that view, which is what is displayed.
 				rc.setViewSource(ViewLoader.fullPath(_viewRef));
+			}
+			if (_help != null && rc.anchoredValue(HELP_KEY) == null) {
+				// Like the view source: a content control that is the root of a nested view already
+				// carries the help of that view, which describes what is displayed more closely.
+				rc.anchorValue(HELP_KEY, _help);
 			}
 			RouteManager rm = context.getRouteManager();
 			if (!participants.isEmpty() && rm != null) {

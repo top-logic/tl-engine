@@ -279,6 +279,13 @@
 							roles=""
 						/>
 					</part>
+					<!-- The stored agents and skills of a project follow the project. -->
+					<class name="pm:ProjectAgent">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="pm:ProjectSkill">
+						<access-parent><container/></access-parent>
+					</class>
 				</security-config>
 			</instance>
 		</config>
@@ -301,7 +308,7 @@
 			"secdemo-reporting.countVisibleTickets" is the counterpart of countTickets: a count is a
 			number by the time the read filter sees it, so what narrows it is the secured evaluation of
 			the script itself - all() delivers only the tickets the acting account may discover - and,
-			in countVisibleTickets, the filterSecurity inside the script, which also drops a ticket the
+			in countVisibleTickets, the canRead() filter inside the script, which also drops a ticket the
 			account may discover but not read. Neither tool lies about which one it is.
 		-->
 		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
@@ -326,7 +333,7 @@
 										<en>Counts the tickets the acting account may read, by filtering for the Read right inside the script before counting; a ticket the account may discover but not read is left out.</en>
 										<de>Zählt die für das ausführende Konto lesbaren Tickets, indem im Skript vor dem Zählen nach dem Leserecht gefiltert wird; ein Ticket, das das Konto sehen, aber nicht lesen darf, bleibt außen vor.</de>
 									</description>
-									<implementation>filterSecurity(all(`pm:Ticket`)).size()</implementation>
+									<implementation>all(`pm:Ticket`).filter(t -> $t.canRead()).size()</implementation>
 								</tool>
 							</tools>
 						</implementation>
@@ -538,12 +545,13 @@
 					because he holds no data.write.
 
 					So the element is written and left empty, which says out loud that nothing is
-					granted to everyone here. Two capabilities are granted implicitly to every role and
+					granted to everyone here. config:override replaces the baseline of the demo's
+					regular configuration (tl-ai-demo.conf.config.xml) instead of adding to it. Two capabilities are granted implicitly to every role and
 					every run anyway: "interaction" - asking a question, loading a skill, delegating -
 					and "introspection" - listTools, the agent saying which tools and skills it carries.
 					Both are things an agent is broken without, so neither is withholdable by omission.
 				-->
-				<baseline/>
+				<baseline config:override="true"/>
 
 				<!--
 					The ceiling for a run with nobody to answer an approval prompt - aiAgentChatAsync,
@@ -558,8 +566,11 @@
 					(anything but a dry run) additionally costs "data.write", which is off the list, so
 					an unattended run cannot persist through the script tool either - not even as an
 					administrator, since the allowlist binds them too.
+
+					config:override replaces the allowlist of the demo's regular configuration and of
+					the aspects loaded before this one (research.config.xml) instead of adding to it.
 				-->
-				<background-allowlist>
+				<background-allowlist config:override="true">
 					<grant group="model.read"/>
 					<grant group="data.read"/>
 					<grant group="script"/>

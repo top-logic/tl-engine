@@ -72,8 +72,9 @@ public class LoginCommandsElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		List<ReactControl> children = new ArrayList<>(_commands.size());
 		for (int i = 0; i < _commands.size(); i++) {
-			ViewContext childContext = context.withChildSlotPath(Integer.toString(i));
-			children.add((ReactControl) _commands.get(i).createControl(childContext));
+			String segment = Integer.toString(i);
+			ViewContext childContext = context.childContext(segment).withChildSlotPath(segment);
+			children.add((ReactControl) childContext.createControl(_commands.get(i)));
 		}
 		// A column whose cross-axis end alignment right-aligns the contributed commands (e.g. the
 		// self-service "Forgot password?" link sits at the right, below the password field).

@@ -998,8 +998,8 @@ public class TLModelUtil {
 	 * storing and loading it from a persistent object (e.g. an {@link Integer} for a long
 	 * attribute becomes a {@link Long}). For a {@link TLStructuredTypePart#isMultiple() multiple}
 	 * part, each element of the given collection is checked and converted; the result is a
-	 * modifiable list for an {@link TLStructuredTypePart#isOrdered() ordered} part and a
-	 * modifiable set otherwise. A <code>null</code> value of a multiple part is returned
+	 * modifiable list for an {@link TLStructuredTypePart#isOrdered() ordered} part and for a
+	 * {@link TLStructuredTypePart#isBag() bag}, and a modifiable set otherwise. A <code>null</code> value of a multiple part is returned
 	 * unchanged.
 	 * </p>
 	 *
@@ -1025,7 +1025,7 @@ public class TLModelUtil {
 			if (value == null) {
 				return null;
 			}
-			Collection<Object> result = part.isOrdered() ? new ArrayList<>() : new HashSet<>();
+			Collection<Object> result = part.isOrdered() || part.isBag() ? new ArrayList<>() : new HashSet<>();
 			for (Object element : (Collection<?>) value) {
 				result.add(normalizeSingleValue(part, mapping, element));
 			}
@@ -1489,6 +1489,48 @@ public class TLModelUtil {
 		List<TLClassPart> result = list(parts.values());
 		Collections.sort(result, TLStructuredTypePartComparator.INSTANCE);
 		return result;
+	}
+
+	/**
+	 * All {@link TLClassPart}s of the given {@link TLClass} including the inherited ones, the
+	 * inherited ones first.
+	 *
+	 * <p>
+	 * The parts of a generalization come before the parts of its specializations, starting with the
+	 * root of the type hierarchy; each type contributes its own parts in declaration order. A part
+	 * declared in several types appears once, at the position of its first declaration, as the
+	 * declaration of the most specific type (the overriding part). As in {@link TLClass#getAllParts()},
+	 * parts with a {@link TLSortOrder} are ordered by it.
+	 * </p>
+	 *
+	 * <p>
+	 * This is the order in which a form lists the attributes of an object: what all objects of a
+	 * hierarchy have in common comes first.
+	 * </p>
+	 *
+	 * @param tlClass
+	 *        The {@link TLClass} to find {@link TLClassPart}s of.
+	 * @return The list of all {@link TLClassPart}s of the given class.
+	 */
+	public static List<TLClassPart> getAllPartsInheritedFirst(TLClass tlClass) {
+		LinkedHashMap<String, TLClassPart> parts = linkedMap();
+		addPartsInheritedFirst(parts, new HashSet<>(), tlClass);
+		List<TLClassPart> result = list(parts.values());
+		Collections.sort(result, TLStructuredTypePartComparator.INSTANCE);
+		return result;
+	}
+
+	private static void addPartsInheritedFirst(Map<String, TLClassPart> parts, Set<TLClass> seen, TLClass type) {
+		if (!seen.add(type)) {
+			return;
+		}
+		for (TLClass generalization : type.getGeneralizations()) {
+			addPartsInheritedFirst(parts, seen, generalization);
+		}
+		for (TLClassPart part : type.getLocalClassParts()) {
+			// An existing key keeps its position and takes the overriding part.
+			parts.put(part.getName(), part);
+		}
 	}
 
 	/**

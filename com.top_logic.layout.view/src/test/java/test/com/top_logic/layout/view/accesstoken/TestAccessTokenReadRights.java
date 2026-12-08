@@ -25,6 +25,7 @@ import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
+import com.top_logic.element.connection.Connection;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLClass;
@@ -38,16 +39,20 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * with the shipped security configuration of the type; another account does not.
  *
  * <p>
- * A table shows the column of an attribute only when the user may read the attribute on the type
- * of its rows, see {@link ModelAccessPolicy#onAttributeOfType}; the cells then by the attribute
- * on each row, see {@link ModelAccessPolicy#onAttribute}.
+ * A table withholds the column of an attribute only when the attribute has a read grant of its
+ * own listing no role the user holds, see {@link ModelAccessPolicy#onAttributeColumn}; the cells
+ * are decided by the attribute on each row, see {@link ModelAccessPolicy#onAttribute}.
  * </p>
  */
 public class TestAccessTokenReadRights extends AbstractSearchExpressionTest {
 
-	/** The attributes of the list of the own tokens, <code>access-tokens.view.xml</code>. */
-	private static final List<String> LISTED = List.of(AccessToken.NAME_ATTRIBUTE, AccessToken.HINT_ATTR,
-		AccessToken.PERMISSIONS_ATTR, AccessToken.EXPIRES_AT_ATTR);
+	/**
+	 * The attributes of the list of the own connections, <code>connections.view.xml</code>, and of
+	 * the token columns the column selection offers.
+	 */
+	private static final List<String> LISTED = List.of(Connection.CONNECTION_NAME_ATTR,
+		Connection.CONNECTION_KIND_ATTR, Connection.CONNECTION_CREATED_ATTR, Connection.CONNECTION_PERMISSIONS_ATTR,
+		AccessToken.NAME_ATTRIBUTE, AccessToken.HINT_ATTR, AccessToken.PERMISSIONS_ATTR, AccessToken.EXPIRES_AT_ATTR);
 
 	private final List<Person> _persons = new ArrayList<>();
 
@@ -90,20 +95,25 @@ public class TestAccessTokenReadRights extends AbstractSearchExpressionTest {
 		TLClass type = AccessTokens.accessTokenType();
 		for (String name : LISTED) {
 			TLStructuredTypePart part = type.getPart(name);
-			assertTrue("Column of " + name, ModelAccessPolicy
-				.onAttributeOfType(SimpleBoundCommandGroup.READ, type, part).isExecutable());
+			assertTrue("Column of " + name, ModelAccessPolicy.onAttributeColumn(type, part).isExecutable());
 			assertTrue("Cell of " + name, ModelAccessPolicy
 				.onAttribute(SimpleBoundCommandGroup.READ, _token, part).isExecutable());
 		}
 	}
 
 	/**
-	 * Another account does not read the token of the owner.
+	 * Another account does not read the token of the owner, but is offered the columns of the
+	 * listed attributes: the token is no row of its table.
 	 */
 	public void testStrangerReadsNothing() {
 		becomeUser(_stranger);
-		TLStructuredTypePart name = AccessTokens.accessTokenType().getPart(AccessToken.NAME_ATTRIBUTE);
-		assertFalse(ModelAccessPolicy.onAttribute(SimpleBoundCommandGroup.READ, _token, name).isExecutable());
+		TLClass type = AccessTokens.accessTokenType();
+		for (String name : LISTED) {
+			TLStructuredTypePart part = type.getPart(name);
+			assertTrue("Column of " + name, ModelAccessPolicy.onAttributeColumn(type, part).isExecutable());
+			assertFalse("Cell of " + name, ModelAccessPolicy
+				.onAttribute(SimpleBoundCommandGroup.READ, _token, part).isExecutable());
+		}
 	}
 
 	private Person person(String name) {

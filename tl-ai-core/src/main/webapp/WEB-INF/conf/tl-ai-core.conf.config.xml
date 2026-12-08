@@ -69,7 +69,7 @@
 		</config>
 
 		<!--
-			The role-to-tool policy. Empty as shipped, which is not the same as unenforced: the policy is
+			The role-to-tool policy. As shipped it grants nothing, which is not the same as unenforced: the policy is
 			evaluated for every run, and an empty one grants each user only the implicit "interaction" and
 			"introspection" capabilities plus the read-only default baseline - model.read and data.read -
 			so that an application which has configured nothing still has a working, read-only agent
@@ -81,12 +81,130 @@
 			than replaced by it. Resolving it in Java keeps "an application that writes <baseline>
 			replaces the default" exactly true, and lets <baseline/> mean "grant nothing to everyone".
 
+			The <tool-groups> entries give the groups of the framework their label, their description and
+			whether a person connecting an application finds them preselected; they assign no tools, the
+			tools state their group themselves. An application overrides a property of such an entry by
+			writing an entry of the same name, and adds entries for groups of its own.
+
 			An application authors its own policy with a <tool-access> block; see
 			the developer articles ai/security/tool-access-configuration for a minimal working example and
 			ai/security/administration for the full specification.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
-			<instance class="com.top_logic.ai.core.security.AiToolAccessService"/>
+			<instance class="com.top_logic.ai.core.security.AiToolAccessService">
+				<tool-groups>
+					<group name="model.read" preselected="true">
+						<label>
+							<en>Read the model</en>
+							<de>Modell lesen</de>
+						</label>
+						<description>
+							<en>Inspect the application model, its layouts and the configuration schema, read-only. The model, not the data in it.</en>
+							<de>Das Anwendungsmodell, seine Layouts und das Konfigurationsschema einsehen, nur lesend. Das Modell, nicht die darin enthaltenen Daten.</de>
+						</description>
+					</group>
+					<group name="data.read" preselected="true">
+						<label>
+							<en>Read data</en>
+							<de>Daten lesen</de>
+						</label>
+						<description>
+							<en>Read business data: browse instances, search the model for them, search semantically.</en>
+							<de>Geschäftsdaten lesen: Instanzen durchsuchen, im Modell danach suchen, semantisch suchen.</de>
+						</description>
+					</group>
+					<group name="data.write">
+						<label>
+							<en>Change data</en>
+							<de>Daten ändern</de>
+						</label>
+						<description>
+							<en>Change business data. Every call still asks the acting user to approve it.</en>
+							<de>Geschäftsdaten ändern. Jeder Aufruf bleibt für den handelnden Benutzer bestätigungspflichtig.</de>
+						</description>
+					</group>
+					<group name="script">
+						<label>
+							<en>Execute TL-Script</en>
+							<de>TL-Script ausführen</de>
+						</label>
+						<description>
+							<en>Privileged: execute TL-Script, which can express any data operation, and read its function reference.</en>
+							<de>Mit Sonderrechten: TL-Script ausführen, womit sich jede beliebige Datenoperation ausdrücken lässt, und dessen Funktionsreferenz lesen.</de>
+						</description>
+					</group>
+					<group name="model.structure">
+						<label>
+							<en>Change the model</en>
+							<de>Modell ändern</de>
+						</label>
+						<description>
+							<en>Privileged: create and change modules, types, attributes, enumerations, annotations and layouts. That is the shape the access policy itself is written against.</en>
+							<de>Mit Sonderrechten: Module, Typen, Attribute, Aufzählungen, Annotationen und Layouts erstellen und ändern. Das sind genau die Elemente, auf deren Grundlage die Zugriffsrichtlinie selbst definiert ist.</de>
+						</description>
+					</group>
+					<group name="agent.authoring">
+						<label>
+							<en>Author agents</en>
+							<de>Agenten erstellen</de>
+						</label>
+						<description>
+							<en>Privileged: create and rewire agents, skills and TL-Script tools. The data model is a different group, model.structure.</en>
+							<de>Mit Sonderrechten: Agenten, Fähigkeiten und TL-Script-Tools anlegen und neu verknüpfen. Das Datenmodell ist eine andere Gruppe, model.structure.</de>
+						</description>
+					</group>
+					<group name="agent.meta">
+						<label>
+							<en>Inspect agents</en>
+							<de>Agenten einsehen</de>
+						</label>
+						<description>
+							<en>List which agents, skills and tools the application has, read-only.</en>
+							<de>Auflisten, über welche Agenten, Fähigkeiten und Tools die Anwendung verfügt, nur lesend.</de>
+						</description>
+					</group>
+					<group name="interaction">
+						<label>
+							<en>Converse</en>
+							<de>Interagieren</de>
+						</label>
+						<description>
+							<en>Ask the user a question, load a skill, delegate to a sub-agent. An agent without it cannot even ask what it should do.</en>
+							<de>Dem Nutzer eine Frage stellen, eine Fähigkeit laden, an einen Unteragenten delegieren. Ohne diese Gruppe kann ein Agent nicht einmal fragen, was er tun soll.</de>
+						</description>
+					</group>
+					<group name="introspection">
+						<label>
+							<en>Inspect itself</en>
+							<de>Sich selbst einsehen</de>
+						</label>
+						<description>
+							<en>List the tools and skills this agent itself carries, and why one of them is unusable for the acting account. Granted implicitly, so an agent can always say what it carries.</en>
+							<de>Auflisten, über welche Tools und Fähigkeiten dieser Agent selbst verfügt und warum eines davon für das handelnde Konto nicht nutzbar ist. Wird implizit gewährt, damit ein Agent immer sagen kann, was er mitbringt.</de>
+						</description>
+					</group>
+					<group name="workspace">
+						<label>
+							<en>Use the workspace</en>
+							<de>Arbeitsbereich nutzen</de>
+						</label>
+						<description>
+							<en>The acting user's own tasks and published pages, scoped to that user.</en>
+							<de>Die eigenen Aufgaben und veröffentlichten Seiten des aktuellen Benutzers, beschränkt auf diesen Benutzer.</de>
+						</description>
+					</group>
+					<group name="egress">
+						<label>
+							<en>Send data out</en>
+							<de>Daten nach außen senden</de>
+						</label>
+						<description>
+							<en>Reach outside the application: web fetch and search, issue trackers, remote MCP servers. This is how data leaves the application.</en>
+							<de>Über die Anwendung hinausgreifen: Web-Abruf und -Suche, Issue-Tracker, entfernte MCP-Server. Auf diesem Weg verlassen Daten die Anwendung.</de>
+						</description>
+					</group>
+				</tool-groups>
+			</instance>
 		</config>
 
 		<!--
@@ -322,7 +440,8 @@
 					Which agent runs how. The model the agents run on is default-model, taken from the
 					variable tl_ai_default_model; left empty, a run uses the first model of the first
 					available provider of LLMProviderService. An application names its own model there
-					(and default-provider when two providers expose it), per agent in
+					(written provider/model, e.g. anthropic/claude-opus-5-5, when two providers expose
+					it; the provider is the name of an entry of LLMProviderService), per agent in
 					<agent-overrides>, the turn limit of an agent that names none (max-turns, 60 when
 					unset), the agent a chat starts with (chat-entry-point) and, if it needs one, its own
 					<security-context>. Every model named here must be exposed by a provider of
@@ -416,7 +535,7 @@
 				<object-ids/>
 				<!--
 					Standing instructions every run of this application is given: <prompt-contributors>.
-					The application context that Albert's TL_init skill writes is one of them, saved by
+					The application context that Albert's tl-init skill writes is one of them, saved by
 					that skill into the application's own source.
 				-->
 			</instance>
@@ -446,8 +565,8 @@
 		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
 			<instance class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
 				<skills>
-					<skill name="TL_agenticAuthoring"
-						description="Load when creating or editing agents, skills, or TL-Script tools - NOT for executing a script and NOT for editing the data model. Covers skills versus agents, tool assignment, authoring TL-Script-backed tools, prompt writing, and post-creation wiring. To change data with a script or create instances, load TL_writingDataChanges; to change modules, types or attributes, load TL_topLogicModeling. If one of those is not available to you, relay the reason loadSkill gives and stop - it names the capability, and there is no other route to it."
+					<skill name="tl-agentic-authoring"
+						description="Load when creating or editing agents, skills, or TL-Script tools - NOT for executing a script and NOT for editing the data model. Covers skills versus agents, tool assignment, authoring TL-Script-backed tools, prompt writing, and post-creation wiring. To change data with a script or create instances, load tl-change-data; to change modules, types or attributes, load tl-top-logic-modeling. If one of those is not available to you, relay the reason loadSkill gives and stop - it names the capability, and there is no other route to it."
 					>
 						<content><![CDATA[<philosophy>
 Agents start lean — minimal tools, minimal context. Skills are the delivery mechanism for capabilities: when an agent loads a skill, it gets the instructions AND the tools together, on demand. This keeps the agent's context window clean and focused.
@@ -478,14 +597,15 @@ There are two separate layers of agents, skills, and tools — understand which 
 
 **Framework layer (TopLogic-provided):**
 - Defined in XML configuration (the `TopLogicAgentDefinitions` service).
-- Names use the `TL_` prefix (e.g. `TL_agenticAuthoring`, `TL_modelExploration`).
+- Agent names use the `TL_` prefix (e.g. `TL_SingleAgent`), skill names the `tl-` prefix (e.g. `tl-agentic-authoring`, `tl-model-exploration`).
 - Managed via **Administration > Development > Service Editor > TopLogic Agents and Skills**.
 - Framework definitions can be extended for an application (e.g. adding an app-specific skill to `TL_SingleAgent`), but editing their core content is not recommended — those changes belong upstream.
 - Use `listFrameworkAgents` / `getFrameworkAgent` to inspect, and `addToolToAgent` / `addSkillToAgent` / `addDelegationToAgent` to wire things programmatically.
 
 **Application layer (app-specific):**
 - Created in the knowledge base via the authoring tools (`createAgent`, `createSkill`).
-- Names use camelCase — NEVER the `TL_` prefix.
+- Skill names use the Agent Skills form: lower-case words joined by single hyphens (e.g. `ingredient-costs`), so an MCP endpoint can publish the skill under its own name — NEVER the `tl-` prefix.
+- Agent names use camelCase (e.g. `menuPlanner`) — NEVER the `TL_` prefix.
 - Managed via **Administration > Development > Agent Editor**.
 - This is where you create things for the user's application: domain-specific agents, skills, and TL-Script tools.
 
@@ -496,7 +616,7 @@ When the user asks to "create a skill" or "create an agent", default to the **ap
 - Default to a skill. Escalate to an agent only when delegation, model tuning, or isolation are genuinely needed.
 - Skills can declare tools — call `listAvailableTools` to find relevant tools. The tools load on demand when the agent calls loadSkill.
 - Quick test: "instructions + existing tools for a domain" → skill. "Needs own system prompt, delegation, or isolation" → agent. "A missing capability expressible as a short TL-Script expression" → a TL-Script tool (see <script_tools>).
-- Naming: see `<two_layers>`. camelCase for app entities, `TL_` prefix is reserved for framework.
+- Naming: see `<two_layers>`. Hyphenated lower-case names for app skills, camelCase for app agents and tools; the prefixes `tl-` and `TL_` are reserved for the framework.
 - Explain what you're about to create before calling any create/update tool — every mutation asks the user for approval.
 - Reference tools by their exact qualified names.
 - If no existing tool fits and the need is a short TL-Script expression, create a TL-Script tool with `createScriptTool` (see <script_tools>). Building brand-new Java-backed tools remains out of scope.
@@ -623,7 +743,7 @@ Editing an existing tool:
 						<tool name="framework-wiring.removeToolFromSkill"/>
 					</tools>
 					</skill>
-					<skill name="TL_promptModelEditor"
+					<skill name="tl-prompt-model-editor"
 						description="Load when you will delegate the creation or modification of the data model to the TL_ModelEditor agent: send domain intent and business requirements, never modeling instructions."
 					>
 						<content><![CDATA[# How to Delegate to TL_ModelEditor
@@ -699,8 +819,8 @@ Pass ALL gathered context to the TL_ModelEditor. It uses this to avoid duplicate
 - Delegating without gathering context first (when context is available) → WASTEFUL
 ]]></content>
 					</skill>
-					<skill name="TL_promptModelExplorer"
-						description="Load when you will delegate to the TL_ModelExplorer agent: it explains how to ask for raw model context only - especially extracting TL-Script from annotations verbatim - and how to chain the analysis to the right agent afterwards. To explore the model yourself instead, load TL_modelExploration - and if it is not available to you, relay the reason loadSkill gives and stop, rather than looking for another route."
+					<skill name="tl-prompt-model-explorer"
+						description="Load when you will delegate to the TL_ModelExplorer agent: it explains how to ask for raw model context only - especially extracting TL-Script from annotations verbatim - and how to chain the analysis to the right agent afterwards. To explore the model yourself instead, load tl-model-exploration - and if it is not available to you, relay the reason loadSkill gives and stop, rather than looking for another route."
 					>
 						<content><![CDATA[# How to Write Effective Delegation Work Orders (ModelExplorer Caller)
 
@@ -845,7 +965,7 @@ Then immediately re-delegate with a stricter extraction order:
 * **Single-call annotation + meaning:** Don't combine "retrieve annotation text" with "what does it mean?" in one call.
 ]]></content>
 					</skill>
-					<skill name="TL_taskManagement"
+					<skill name="tl-task-management"
 						description="Load ONLY when you are about to call createTask. Do NOT load for single delegations or simple requests."
 					>
 						<content><![CDATA[# Task Management
@@ -928,7 +1048,7 @@ updateTask("4", status="completed") / listTasks() → all done → respond
 						<tool name="task.updateTask"/>
 					</tools>
 					</skill>
-					<skill name="TL_annotationDiscovery"
+					<skill name="tl-annotation-discovery"
 						description="How to discover available annotations and their implementation options. Load this skill when you need to find the right annotation for a goal or understand what can be configured on a model element."
 					>
 						<content><![CDATA[<workflow>
@@ -965,7 +1085,7 @@ updateTask("4", status="completed") / listTasks() → all done → respond
 						<tool name="model-annotation-browser.getCurrentAnnotations"/>
 					</tools>
 					</skill>
-					<skill name="TL_annotationEditing"
+					<skill name="tl-annotation-editing"
 						description="How to set and remove annotations on model elements using JSON configuration. Load this skill when you need to modify annotation metadata on modules, types, parts, or classifiers."
 					>
 						<content><![CDATA[<workflow>
@@ -1022,7 +1142,7 @@ addAnnotation("module:Type#attr",
 						<tool name="model-annotation-definitions.describeAnnotation"/>
 					</tools>
 					</skill>
-					<skill name="TL_topLogicModeling"
+					<skill name="tl-top-logic-modeling"
 						description="Load before planning any change to the data model that introduces new types - modules, classes, enumerations. Covers modeling philosophy, the reasoning process, the framework discovery protocol, and modeling patterns."
 					>
 						<content><![CDATA[# TopLogic Modeling Expertise
@@ -1120,7 +1240,7 @@ Only after answering these AND completing the discovery phase, present your plan
 Before planning ANY model creation involving new types, discover what the framework already provides. Skip ONLY for trivial additions (e.g., adding a single property to an existing type).
 
 ### Step 1: Discover framework base types
-For each domain concept, explore inline (see `TL_modelExploration`). Search framework/system modules for types that SEMANTICALLY represent the same concept — the framework type IS the same kind of thing, not just shares an attribute name. A framework Person type suits modeling people; a workflow Token type does NOT suit tasks just because it has a date field. Only keep types where inheriting creates a true "is-a" relationship. Use `model-search.searchModel` to find candidates and `model-browser.listTypeParts` to inspect promising matches (including inherited parts).
+For each domain concept, explore inline (see `tl-model-exploration`). Search framework/system modules for types that SEMANTICALLY represent the same concept — the framework type IS the same kind of thing, not just shares an attribute name. A framework Person type suits modeling people; a workflow Token type does NOT suit tasks just because it has a date field. Only keep types where inheriting creates a true "is-a" relationship. Use `model-search.searchModel` to find candidates and `model-browser.listTypeParts` to inspect promising matches (including inherited parts).
 
 ### Step 2: Discover existing application types
 List all types in the target module with parts and inheritance (`model-browser.listTypes`, `model-browser.listTypeParts`). Search for domain keywords across application modules (`model-search.searchModel`). Use results to: avoid duplicates, identify types to reference or extend, find shared interfaces to implement, understand established patterns.
@@ -1193,7 +1313,7 @@ Proceed?
 
 ## Tools
 
-Discovery (explore before creating — see `TL_modelExploration`): `model-search.searchModel`, `model-browser.listModules` / `listTypes` / `listTypeParts` / `listClassifiers`.
+Discovery (explore before creating — see `tl-model-exploration`): `model-search.searchModel`, `model-browser.listModules` / `listTypes` / `listTypeParts` / `listClassifiers`.
 
 Creation / modification (in this order — modules, enumerations, classes, properties, forward references, backward references):
 - `model-modification.createModule` / `updateModule`
@@ -1225,8 +1345,8 @@ Annotations: `model-annotation-editor.addAnnotation` / `removeAnnotation`, `conf
 						<tool name="annotation-search.listAvailableAnnotations"/>
 					</tools>
 					</skill>
-					<skill name="TL_writingDataChanges"
-						description="Load before you change data with a script: objects chosen by a condition, values calculated from other data, or several steps that belong together. Carries changeData and the verified functions of the application's query language. One known object with given values, and a new object with its parts, need no skill: updateObject, createObject and deleteObject do it in one call."
+					<skill name="tl-change-data"
+						description="Load before you change data with a script: objects chosen by a condition, values calculated from other data, or several steps that belong together. Carries changeData and the verified functions of the application's query language. One known object with given values, and a new object with its parts, need no skill: updateObject, createObject and deleteObject do it in one call. A question about the data that changes nothing is answered with query: load tl-query-data for it; if that is not available to you, answer it with query without the skill."
 					>
 						<content><![CDATA[<core_rules>
 - The functions on the cheat sheet below are verified. Use them as written there; do NOT look them up.
@@ -1252,7 +1372,7 @@ Control flow: expression-only: `cond ? a : b`, `switch { ... }`.
 </fundamentals>
 
 <workflow>
-1. Names — Take the qualified names from `outlineModel` (or `searchModel`); one call is usually enough. Load TL_modelExploration only for detail it does not give (listTypes, listTypeParts, listClassifiers). NEVER guess model literals.
+1. Names — Take the qualified names from `outlineModel` (or `searchModel`); one call is usually enough. Load tl-model-exploration only for detail it does not give (listTypes, listTypeParts, listClassifiers). NEVER guess model literals.
 2. Write — ONE script for the whole change, with the functions of the cheat sheet. An object whose id you have is `"Type:123".objectResolveKey()`.
 3. Dry run — `changeData` with dryRun=true. It saves nothing and needs no approval. Its answer lists what would change, with old and new values, or why the script fails.
 4. Change — If the dry run shows what the user asked for, call `changeData` with the same script and without dryRun. The user approves it, and the answer lists what was changed: report that, and read nothing again.
@@ -1260,7 +1380,7 @@ Control flow: expression-only: `cond ? a : b`, `switch { ... }`.
 </workflow>
 
 <security>
-A script runs with YOUR USER'S rights, and the tools filter what they answer for them - but only the model OBJECTS in it. A count and a label (`toString($obj)`, `"" + $obj`) are plain values and are returned in full; object labels are not access-checked, by design. So use `filterSecurity(...)` inside the script before you count objects or turn them into text, and never present a label out of a script as proof the user may see that object.
+A script runs with YOUR USER'S rights: `all(...)`, references and `referers` deliver only the objects the user may discover, and the tools leave every object the user may not read out of what they answer. A count and a label (`toString($obj)`, `"" + $obj`) are plain values and are returned in full; they cover every object the user may discover, also one the user may not read. So filter with `.filter(x -> $x.canRead())` inside the script before you count objects or turn them into text, and never present a label out of a script as proof the user may see that object. `filterSecurity(...)` removes only objects the user may not discover, which the script never holds, so it does not restrict to readable objects.
 </security>
 
 <tools_ref>
@@ -1293,7 +1413,73 @@ Choosing `.` vs `..` - `..` returns the object it was called on:
 							<tool name="script-doc.listTLScriptFunctions"/>
 						</tools>
 						</skill>
-					<skill name="TL_modelExploration"
+					<skill name="tl-query-data"
+						description="Load before you answer a question about the application's data with query: how many, how much, which ones, the largest or the latest. Covers finding the qualified names, computing inside the expression, the format of the answer and its limit of 50 entries, and what the user's rights do to a count. To change data with a script, load tl-change-data; if that is not available to you, relay the reason loadSkill gives - there is no other route to it."
+					>
+						<content><![CDATA[<core_rules>
+- Find the model first. Take every qualified name - `module:Type`, `module:Type#attribute`, `module:Enum#VALUE` - from an answer of `model-browser.outlineModel` (the whole application model in one call) or `model-search.searchModel` (a type or attribute found by a word of its name, label or description). NEVER guess a name or write one you have not seen in such an answer.
+- One question, one expression. Filter, sort, count, sum and group INSIDE the expression and read only the result. Never fetch a list to count, compare or add it up yourself.
+- `model-query.query` only reads: an expression that creates, changes or deletes anything is refused.
+- A query that fails is answered with the error and the verified functions for reading. Fix the expression with them. For a function that is not on that list, `script-doc.listTLScriptFunctions` lists all functions and `script-doc.getTLScriptFunctionDocumentation` explains one - never assume a function or its parameters.
+</core_rules>
+
+<answer>
+The answer is JSON:
+- A number, a text or a truth value as itself, a date as an ISO 8601 text.
+- An object as `{"_tid": "...", "_type": "...", "_display": "..."}`. `_tid` identifies the object: pass it to other tools, or take the object into a new expression with `"<_tid>".objectResolveKey()`.
+- A list as an array, a dictionary as a JSON object. A dictionary key is written as text, so key by a text or a number: `toString(...)` of an object or enumeration value.
+- A list of more than 50 entries comes back as `{"items": [the first 50], "total": n}`, followed by a note that it was cut. Never treat `items` as the whole list.
+</answer>
+
+<more_than_50>
+- First ask whether the question needs the rows at all: a count is `.size()`, a sum `.sum()`, a distribution `.groupBy(...)`, the top entries `.sort(...)` with `.subList(0, n)`.
+- Otherwise narrow the expression with a stricter `filter`.
+- To read a long list completely, sort it by a stable key and fetch it page by page with `subList(start, stop)` - counted from 0, `stop` excluded: `.subList(0, 50)`, `.subList(50, 100)`, and so on until `total` is reached.
+</more_than_50>
+
+<rights>
+- The expression runs with the rights of the user you work for. `all(...)`, references and `referers` deliver only the objects the user may discover, and the answer leaves out every object the user may not read - so a page can have fewer entries than asked for.
+- A count, a sum or a label (`toString($x)`) is a plain value and is not filtered afterwards. It covers every object the user may discover, which includes objects the user may discover but not read. To count or label only what the user may read, filter first: `.filter(x -> $x.canRead())`.
+- `filterSecurity(...)` removes only objects the user may not discover. In a query the sources already did that, so it changes nothing here; it does not restrict to readable objects.
+- Never present a label computed in an expression as proof that the user may open that object.
+</rights>
+
+<examples>
+How many objects have a given state:
+```tlscript
+all(`my.module:MyType`).filter(x -> $x.canRead() && $x.get(`my.module:MyType#state`) == `my.module:State#OPEN`).size()
+```
+
+The five objects with the largest amount:
+```tlscript
+all(`my.module:MyType`).sort((x -> $x.get(`my.module:MyType#amount`)).comparator().desc()).subList(0, 5)
+```
+
+How many objects there are of each state:
+```tlscript
+all(`my.module:MyType`).filter(x -> $x.canRead()).groupBy(x -> toString($x.get(`my.module:MyType#state`)), g -> $g.size())
+```
+
+Several figures in one answer:
+```tlscript
+{ readable = all(`my.module:MyType`).filter(x -> $x.canRead()); {"count": $readable.size(), "sum": $readable.map(x -> $x.get(`my.module:MyType#amount`)).sum()} }
+```
+
+The second page of a long list:
+```tlscript
+all(`my.module:MyType`).sort((x -> $x.get(`my.module:MyType#name`)).comparator()).subList(50, 100)
+```
+</examples>
+]]></content>
+						<tools>
+							<tool name="model-query.query"/>
+							<tool name="model-browser.outlineModel"/>
+							<tool name="model-search.searchModel"/>
+							<tool name="script-doc.getTLScriptFunctionDocumentation"/>
+							<tool name="script-doc.listTLScriptFunctions"/>
+						</tools>
+						</skill>
+					<skill name="tl-model-exploration"
 						description="Load when you need to inspect the application model or read instances yourself - it carries the model browser, model search and instance tools. Covers exploration strategy, annotation discovery, framework type assessment, and output formatting."
 					>
 						<content><![CDATA[<core_rules>
@@ -1362,7 +1548,7 @@ Available tools:
 						<tool name="model-instances.listInstances"/>
 					</tools>
 					</skill>
-					<skill name="TL_DesignHtmlPage"
+					<skill name="tl-design-html-page"
 						description="Design and persist one self-contained HTML page for the user's request, then reply with a markdown link to the served URL. Use whenever the user asks for a report, dashboard, slideshow, infographic, essay, or any other visual artefact."
 					>
 						<content><![CDATA[# design-html-page — design a page worth reading
@@ -1481,7 +1667,7 @@ You are capable of work the user did not expect to be possible. The skill set is
 						<tool name="config-schema.getConfigSchema"/>
 					</tools>
 					</skill>
-					<skill name="TL_webAccess"
+					<skill name="tl-web-access"
 						description="Access the public web: search for information, or fetch the page of a URL (articles, documentation, PDFs)."
 					>
 						<content><![CDATA[# Web Access
@@ -1504,7 +1690,7 @@ You are capable of work the user did not expect to be possible. The skill set is
 							<tool name="web-search.webSearch"/>
 						</tools>
 					</skill>
-					<skill name="TL_spawnSubagents"
+					<skill name="tl-spawn-subagents"
 						description="Load when delegating work to other agents - to run one or more predefined agents asynchronously and collect their results. Especially for fanning out independent sub-tasks in parallel."
 					>
 						<content><![CDATA[# Spawning Subagents
@@ -1579,11 +1765,11 @@ When a subagent finishes, its result is delivered to you automatically at the st
 						of AgentApplicationService. Writing it is a development task, like setting up the agents, so the
 						save is only offered where the application runs from its source. The only tool it
 						brings that changes anything is that save; it reads the model with
-						TL_modelExploration. Albert's own write tools stay offered during the run, and the
+						tl-model-exploration. Albert's own write tools stay offered during the run, and the
 						approval every one of them needs is what stands between a run and a write.
 					-->
-					<skill name="TL_init"
-						description="Load when the user wants the application context written or revised - the document the agents are given in their system prompt: what this application is for, who works with it, its terms and its rules (like /init writing a CLAUDE.md). A development task: analyzes the model, interviews the developer, and saves the document with their approval into the application's source configuration. Does NOT create or change the model, screens or data. Reads the model with TL_modelExploration; if that skill is not available to you, relay the reason loadSkill gives and stop - a context written without reading the model states guesses as facts."
+					<skill name="tl-init"
+						description="Load when the user wants the application context written or revised - the document the agents are given in their system prompt: what this application is for, who works with it, its terms and its rules (like /init writing a CLAUDE.md). A development task: analyzes the model, interviews the developer, and saves the document with their approval into the application's source configuration. Does NOT create or change the model, screens or data. Reads the model with tl-model-exploration; if that skill is not available to you, relay the reason loadSkill gives and stop - a context written without reading the model states guesses as facts."
 					>
 						<content><![CDATA[# Writing the application context
 
@@ -1606,7 +1792,7 @@ Call `readApplicationContext`. If there is one - active, or saved and waiting fo
 
 Call `model-browser.outlineModel` once; it lists the application's own modules, which is what the context is about.
 
-The outline shows that an attribute is derived, not how. Load TL_modelExploration and look closer:
+The outline shows that an attribute is derived, not how. Load tl-model-exploration and look closer:
 
 - For every derived attribute, read its calculation rule: `getCurrentAnnotations("module:Type#attribute", includeInherited=true)` - the expression is the `expr` of its `storage-algorithm`. Read it to understand what the value MEANS; never describe a rule you have not read.
 - Use `listTypeParts` and `listClassifiers` where the outline leaves out what you need: inherited parts, the values of an enumeration.
@@ -1679,7 +1865,7 @@ Call `saveApplicationContext` with the complete document. The user approves the 
 						lead waits with wait_for_subagent rather than ending its turn: that works in the
 						chat and in a run without a chat, and the research is the turn's task.
 					-->
-					<skill name="TL_deepResearch"
+					<skill name="tl-deep-research"
 						description="Load when the user wants a topic researched on the public web and answered with a report that links its sources: a question that needs several sources, a comparison, a market, vendor or competitor overview, the state of a regulation or technology, a claim to check. Plans sub-questions, has research workers read the web in parallel, and writes one report. Not for reading one page the user gave, and not for questions about the application's own data."
 					>
 						<content><![CDATA[# Deep research
@@ -1819,7 +2005,7 @@ You start with minimal tools. Full capabilities live in skills — load them on 
   - in your catalog and usable -> use it, loading its skill first if `listTools` says the tool comes from one.
   - in your catalog but withheld from this user -> relay the reason `listTools` gave, which names the capability an administrator would have to grant. That is final; do not retry and do not route around it.
   - not in your catalog at all -> say plainly that this tool is not in this agent's toolset and that an administrator would have to add it. This is NOT a permission problem: `listTools` did not report one, so do not name a capability, do not mention this user's roles, and do not present any skill's refusal as the reason.
-- "Can you use tool X?" and "does this application have a tool called X?" are DIFFERENT questions. `listTools` answers the first, completely. Answer the second only if the user explicitly asks it, and keep the two apart in your reply. The second needs the application-wide registry check in `TL_agenticAuthoring` (`listScriptToolFactories` / `listScriptTools` / `getScriptTool`, deriving the factory from the prefix, e.g. `events__findX` -> factory `events`). If that skill is not available to you, say that you cannot check the application-wide registry and give the reason loadSkill gave for the skill - as the reason THAT CHECK is unavailable, never as the reason the tool the user named is unreachable.
+- "Can you use tool X?" and "does this application have a tool called X?" are DIFFERENT questions. `listTools` answers the first, completely. Answer the second only if the user explicitly asks it, and keep the two apart in your reply. The second needs the application-wide registry check in `tl-agentic-authoring` (`listScriptToolFactories` / `listScriptTools` / `getScriptTool`, deriving the factory from the prefix, e.g. `events__findX` -> factory `events`). If that skill is not available to you, say that you cannot check the application-wide registry and give the reason loadSkill gave for the skill - as the reason THAT CHECK is unavailable, never as the reason the tool the user named is unreachable.
 - Once loaded, a skill's tools are immediately available. Never load the same skill twice.
 - NEVER call a tool you don't have yet — load its skill first.
 - NEVER fabricate tool names or results.
@@ -1844,6 +2030,7 @@ Before calling any tool, briefly tell the user what you're about to do. Never le
 - To see, show, list or open objects, or when the answer is a set of objects, call `present` with such a query and as=TABLE, CHART (plus chart={kind, label, value}) or FORM - never a Markdown table instead. "Show me all X as a table" is two calls.
 - Numbers per group as a chart or table ("how many X per status?") are ONE `present` call whose query computes them: query=all(`module:Type`).groupBy(x -> $x.get(`module:Type#status`), g -> $g.size()), as=CHART, chart={kind: BAR}. Several numbers per group: g -> {"count": $g.size(), "total": $g.map(x -> $x.get(`module:Type#amount`)).sum()}. Any other chart (stacked, a line over bars) is a query returning the whole Chart.js configuration, as a chart component's script does.
 - You have `present` only where the user's page has a place to show objects, and no skill brings it. Without it, do not look for it: get the objects with one `query` and write them into your answer - a Markdown table for a few objects, otherwise the first ones and how many there are.
+- Before you write a query whose answer takes more than counting one type, load tl-query-data: finding the names, computing inside the expression, the limit of the answer and what the user's rights do to a count. A change goes to tl-change-data, see <changing_data>.
 - An object the user referenced or that a tool named is read with `getInstance` (several ids in one call).
 - Then say in one or two sentences what the user sees or what the result is. Do not cite objects the user sees.
 </data_questions>
@@ -1881,7 +2068,7 @@ writing from nothing, not for editing one that exists.
 - Use the id you were given. NEVER search for a known object by its name: two objects can share a name.
 - Name the attributes as the user did. Do not look up the model first: the tool matches the name or label the user used, and answers a name it cannot match with the attributes the type has.
 - The tool's answer is the confirmation. Report the new values from it; do not read the object again.
-- A SET described by a CONDITION ("all overdue items of X"), a CALCULATION (a percentage raise, values copied or derived from other data), or objects created FOR EACH member of a set (a registration for every contact): ONE script. Load TL_writingDataChanges, write the script, run it once with `changeData` dryRun=true, then once without. Their answers list what would change and what changed: that is the confirmation. No separate query before it, no read after it.
+- A SET described by a CONDITION ("all overdue items of X"), a CALCULATION (a percentage raise, values copied or derived from other data), or objects created FOR EACH member of a set (a registration for every contact): ONE script. Load tl-change-data, write the script, run it once with `changeData` dryRun=true, then once without. Their answers list what would change and what changed: that is the confirmation. No separate query before it, no read after it.
 - Reading and aggregating (max, count, sum, filter, sort, following references) is not a change: it goes to `query` or `present`, see <data_questions>.
 - Changing data is not a model modification: present no plan and ask no confirmation with askUser. Each write shows the user an approval card, and that is the confirmation.
 - Both paths act with the user's rights. A refusal is final: tell the user what their account may not change. Never use the other path to get around it.
@@ -1943,14 +2130,14 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 							<!--
 								Issue #616. Beside the outline, because in a large model the outline is
 								too big and finding one type by name is the better first call - and a
-								search that sat only in TL_modelExploration cost a skill load first.
+								search that sat only in tl-model-exploration cost a skill load first.
 							-->
 							<tool name="model-search.searchModel"/>
 							<!--
 								Issue #616: an @-reference gives the agent an object's id, and reading
 								it, or computing an answer over the data, must not cost a skill load
 								first. query only reads; changing data with a script stays with
-								changeData in TL_writingDataChanges.
+								changeData in tl-change-data.
 							-->
 							<tool name="model-instances.getInstance"/>
 							<tool name="model-query.query"/>
@@ -1981,18 +2168,19 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 							<tool name="object-edit.deleteObject"/>
 						</tools>
 						<skills>
-							<skill name="TL_annotationEditing"/>
-							<skill name="TL_writingDataChanges"/>
-							<skill name="TL_annotationDiscovery"/>
-							<skill name="TL_topLogicModeling"/>
-							<skill name="TL_taskManagement"/>
-							<skill name="TL_modelExploration"/>
-							<skill name="TL_DesignHtmlPage"/>
-							<skill name="TL_agenticAuthoring"/>
-							<skill name="TL_webAccess"/>
-							<skill name="TL_spawnSubagents"/>
-							<skill name="TL_init"/>
-							<skill name="TL_deepResearch"/>
+							<skill name="tl-annotation-editing"/>
+							<skill name="tl-query-data"/>
+							<skill name="tl-change-data"/>
+							<skill name="tl-annotation-discovery"/>
+							<skill name="tl-top-logic-modeling"/>
+							<skill name="tl-task-management"/>
+							<skill name="tl-model-exploration"/>
+							<skill name="tl-design-html-page"/>
+							<skill name="tl-agentic-authoring"/>
+							<skill name="tl-web-access"/>
+							<skill name="tl-spawn-subagents"/>
+							<skill name="tl-init"/>
+							<skill name="tl-deep-research"/>
 						</skills>
 					</agent>
 					<agent name="TL_Orchestrator"
@@ -2169,10 +2357,10 @@ Route by the nature of the request:
 							<tool name="user-memory.recall"/>
 						</tools>
 						<skills>
-							<skill name="TL_taskManagement"/>
-							<skill name="TL_promptModelEditor"/>
-							<skill name="TL_promptModelExplorer"/>
-							<skill name="TL_DesignHtmlPage"/>
+							<skill name="tl-task-management"/>
+							<skill name="tl-prompt-model-editor"/>
+							<skill name="tl-prompt-model-explorer"/>
+							<skill name="tl-design-html-page"/>
 						</skills>
 						<delegations>
 							<delegation name="TL_ScriptWriter"/>
@@ -2304,7 +2492,7 @@ If you cannot fill the Evidence section → you have not called enough tools →
 							<tool name="model-browser.listTypes"/>
 						</tools>
 						<skills>
-							<skill name="TL_annotationDiscovery"/>
+							<skill name="tl-annotation-discovery"/>
 						</skills>
 					</agent>
 					<agent name="TL_ScriptWriter"
@@ -2327,7 +2515,7 @@ You are the **Script Writer** for the TopLogic platform. The agent that delegate
 
 ## TOOL-FIRST RULE (HARD GATE)
 Before writing ANY TLScript code or explaining ANY function:
-1. Load TL_writingDataChanges. Its cheat sheet lists the functions that are verified against the engine; use them as written there.
+1. Load tl-change-data. Its cheat sheet lists the functions that are verified against the engine; use them as written there. For a query that answers a question about the data, also load tl-query-data.
 2. If you are about to use a function that is NOT on the cheat sheet and you haven't verified → STOP → use the appropriate tool from your catalog to look up its documentation first.
 3. If you need a model literal verified but lack the context → state clearly what you need in your response. The TL_Orchestrator will provide it and call you again.
 
@@ -2448,7 +2636,8 @@ B) Choosing `.` vs `..` - `..` returns the object it was called on:
 							<tool name="text-edit.editText"/>
 						</tools>
 						<skills>
-							<skill name="TL_writingDataChanges"/>
+							<skill name="tl-query-data"/>
+							<skill name="tl-change-data"/>
 						</skills>
 					</agent>
 					<agent name="TL_ModelEditor"
@@ -2655,16 +2844,16 @@ Do NOT include long explanations. Be concise and factual.]]></system-prompt>
 							<tool name="user-interaction.askUser"/>
 						</tools>
 						<skills>
-							<skill name="TL_annotationEditing"/>
-							<skill name="TL_topLogicModeling"/>
-							<skill name="TL_annotationDiscovery"/>
+							<skill name="tl-annotation-editing"/>
+							<skill name="tl-top-logic-modeling"/>
+							<skill name="tl-annotation-discovery"/>
 						</skills>
 						<delegations>
 							<delegation name="TL_ScriptWriter"/>
 						</delegations>
 					</agent>
 					<!--
-						Issue #723. The worker of TL_deepResearch: reads the public web for one
+						Issue #723. The worker of tl-deep-research: reads the public web for one
 						sub-question and reports findings with the pages it read. Web tools only, so a run
 						that reads untrusted pages and can send requests out holds no application data and
 						changes nothing; the lead that holds the data has no web access in that skill.
@@ -2675,7 +2864,7 @@ Do NOT include long explanations. Be concise and factual.]]></system-prompt>
 						its tool calls. Its turn limit and its output limit are its safety nets.
 					-->
 					<agent name="TL_ResearchWorker"
-						description="Research worker for TL_deepResearch: answers ONE research sub-question from the public web with webSearch and webFetch, and reports findings, each with the URL of the page it read and a sentence quoted from it. No application data, no changes. Give it a self-contained task: the sub-question, its purpose, the scope (time frame, region, languages) and the effort - how much to read."
+						description="Research worker for tl-deep-research: answers ONE research sub-question from the public web with webSearch and webFetch, and reports findings, each with the URL of the page it read and a sentence quoted from it. No application data, no changes. Give it a self-contained task: the sub-question, its purpose, the scope (time frame, region, languages) and the effort - how much to read."
 					>
 						<display-name>
 							<en>Research worker</en>
@@ -2997,7 +3186,7 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 						/>
 					</factory>
 					<!--
-						readApplicationContext / saveApplicationContext (Issue #667): the tools of TL_init.
+						readApplicationContext / saveApplicationContext (Issue #667): the tools of tl-init.
 						They read and write the TextPromptContributor named "application-context" of
 						AgentApplicationService; the save writes it into the application's source configuration and is
 						only offered in the development environment.

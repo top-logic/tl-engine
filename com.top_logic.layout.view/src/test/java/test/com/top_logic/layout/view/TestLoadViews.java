@@ -17,6 +17,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -24,6 +25,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.util.model.ModelService;
 
 /**
  * Loads every view a module ships - parsing its configuration and instantiating it - and fails on
@@ -32,14 +34,13 @@ import com.top_logic.layout.view.ViewLoader;
  * <p>
  * Instantiating a view compiles its scripts, so a view whose script is rejected at load time - for
  * instance a script declaring a parameter where it sees its values as variables - fails here
- * instead of when it is first displayed. The scripts are checked, but not compiled against the
- * application model, which the test does not start; a reference to an unknown model part is
- * therefore not reported.
+ * instead of when it is first displayed. The test starts the application model, so that a channel
+ * declaring its value type finds the type it names.
  * </p>
  *
  * <p>
  * Instantiating needs whatever services the elements of the views need when they are created; for
- * modules whose elements need the application model, {@link TestViewScripts} checks the scripts
+ * modules whose elements need further services, {@link TestViewScripts} checks the scripts
  * without instantiating the views.
  * </p>
  *
@@ -91,7 +92,7 @@ public class TestLoadViews extends TestCase {
 	 *        The test class in the module, naming the suite.
 	 */
 	public static Test suite(Class<?> owner) {
-		return viewSuite(owner, TestLoadViews::new);
+		return KBSetup.getSingleKBTest(viewServiceSetup(owner, TestLoadViews::new, ModelService.Module.INSTANCE));
 	}
 
 	/**
@@ -109,6 +110,16 @@ public class TestLoadViews extends TestCase {
 	 */
 	public static Test viewSuite(Class<?> owner, Function<String, Test> testForView,
 			BasicRuntimeModule<?>... services) {
+		return TLTestSetup.createTLTestSetup(viewServiceSetup(owner, testForView, services));
+	}
+
+	/**
+	 * A suite with one test per view of the module the test runs in, set up with the services
+	 * parsing and instantiating a view needs, but without the common setups of a test, see
+	 * {@link #viewSuite(Class, Function, BasicRuntimeModule...)}.
+	 */
+	private static Test viewServiceSetup(Class<?> owner, Function<String, Test> testForView,
+			BasicRuntimeModule<?>... services) {
 		TestSuite suite = new TestSuite(owner.getName());
 		File viewsDir = new File(VIEWS_DIR);
 		for (String viewRef : viewRefs(viewsDir)) {
@@ -120,11 +131,18 @@ public class TestLoadViews extends TestCase {
 		List<BasicRuntimeModule<?>> modules = new ArrayList<>(
 			List.of(TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
 		modules.addAll(List.of(services));
-		return TLTestSetup.createTLTestSetup(
-			ServiceTestSetup.createSetup(suite, modules.toArray(new BasicRuntimeModule<?>[modules.size()])));
+		return ServiceTestSetup.createSetup(suite, modules.toArray(new BasicRuntimeModule<?>[modules.size()]));
 	}
 
-	private static List<String> viewRefs(File viewsDir) {
+	/**
+	 * The views below the given directory.
+	 *
+	 * @param viewsDir
+	 *        The directory of the views, e.g. {@link #VIEWS_DIR}.
+	 * @return The reference of each view relative to the directory, as a {@code <view-ref>} names
+	 *         it, in alphabetical order.
+	 */
+	public static List<String> viewRefs(File viewsDir) {
 		List<String> result = new ArrayList<>();
 		collect(viewsDir, "", result);
 		Collections.sort(result);

@@ -59,12 +59,19 @@ public record BackendFeatures(boolean regenerate, boolean editMessages, boolean 
 	 *
 	 * <p>
 	 * The files the framework's own agent takes are those of
-	 * {@link ConversationBackendService#attachmentPolicy(ConversationBackend)}, which the application
-	 * configures.
+	 * {@link ConversationBackendService#internalFeatures()}, which the application configures.
 	 * </p>
 	 */
 	public static final BackendFeatures INTERNAL =
 		new BackendFeatures(true, true, true, true, true, true, AttachmentPolicy.MODEL_READABLE, true);
+
+	/**
+	 * These features with the given files a message may carry.
+	 */
+	public BackendFeatures withAttachments(AttachmentPolicy policy) {
+		return new BackendFeatures(regenerate, editMessages, agentPicker, modelPicker, effortPicker, mcpPicker,
+			policy, approvals);
+	}
 
 	/** Sending a message and nothing beyond. */
 	public static final BackendFeatures NONE =

@@ -176,6 +176,15 @@ public class ToString implements Visitor<Void, StringBuilder> {
 		out.append(expr.getQuery());
 		out.append(" : ");
 		out.append(expr.getClassType());
+		for (SearchExpression filter : expr.getFilters()) {
+			out.append(", filter: ");
+			filter.visit(this, out);
+		}
+		KBQuery unrestricted = expr.getUnrestricted();
+		if (unrestricted != null) {
+			out.append(", unrestricted: ");
+			unrestricted.visit(this, out);
+		}
 		out.append(")");
 		return none();
 	}

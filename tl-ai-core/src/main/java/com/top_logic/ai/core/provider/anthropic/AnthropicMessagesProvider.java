@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
@@ -94,15 +95,18 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 	/**
 	 * Creates an {@link AnthropicMessagesProvider} with configurable timeouts and headers.
 	 *
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param catalogProviderId
 	 *        The {@link com.top_logic.ai.core.provider.LLMProviderConfig#getCatalogProviderId()
 	 *        catalog provider ID} of the configured provider, stamped onto the thinking blocks it
 	 *        produces; <code>null</code> if none is configured.
 	 */
-	public AnthropicMessagesProvider(CredentialProvider credentials, String baseUrl, String apiVersion,
+	public AnthropicMessagesProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl, String apiVersion,
 			int connectTimeoutSeconds, int requestTimeoutSeconds, Map<String, String> customHeaders,
 			String catalogProviderId) {
-		super(credentials, baseUrl, defaultHttpClient(connectTimeoutSeconds),
+		super(credentials, tls, baseUrl, connectTimeoutSeconds,
 			Duration.ofSeconds(requestTimeoutSeconds), customHeaders);
 		_apiVersion = Objects.requireNonNull(apiVersion, "API version must not be null.");
 		_catalogProviderId = catalogProviderId;
@@ -166,16 +170,26 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 				case "content_block_start" -> {
 					ContentBlockStartEvent e = ContentBlockStartEvent.readContentBlockStartEvent(jsonReader(data));
 					ContentBlockInfo block = e.getContentBlock();
-					int idx = e.getIndex();
-					accumulator.addBlock(idx, block.getType(), block.getId(), block.getName());
-
-					switch (block.getType()) {
-						case "text" -> handler.onEvent(new StreamEvent.TextStart(idx));
-						case "thinking" -> handler.onEvent(new StreamEvent.ThinkingStart(idx));
+					String type = block.getType();
+					switch (type) {
+						case "text" -> {
+							int idx = accumulator.openBlock(e.getIndex(), type, null, null);
+							handler.onEvent(new StreamEvent.TextStart(idx));
+						}
+						case "thinking" -> {
+							int idx = accumulator.openBlock(e.getIndex(), type, null, null);
+							handler.onEvent(new StreamEvent.ThinkingStart(idx));
+						}
 						case "tool_use" -> {
+							int idx = accumulator.openBlock(e.getIndex(), type, block.getId(), block.getName());
 							if (block.getId() != null && block.getName() != null) {
 								handler.onEvent(new StreamEvent.ToolCallStart(idx, block.getId(), block.getName()));
 							}
+						}
+						default -> {
+							// A block the response does not keep (e.g. redacted_thinking) takes no
+							// content index, so the indices of the following blocks stay
+							// consecutive.
 						}
 					}
 				}
@@ -183,7 +197,11 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 				case "content_block_delta" -> {
 					ContentBlockDeltaEvent e = ContentBlockDeltaEvent.readContentBlockDeltaEvent(jsonReader(data));
 					DeltaInfo delta = e.getDelta();
-					int idx = e.getIndex();
+					Integer open = accumulator.contentIndex(e.getIndex());
+					if (open == null) {
+						continue;
+					}
+					int idx = open.intValue();
 
 					switch (delta.getType()) {
 						case "text_delta" -> {
@@ -216,9 +234,10 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 
 				case "content_block_stop" -> {
 					ContentBlockStopEvent e = ContentBlockStopEvent.readContentBlockStopEvent(jsonReader(data));
-					int idx = e.getIndex();
-					String blockType = accumulator.getBlockType(idx);
+					Integer open = accumulator.contentIndex(e.getIndex());
+					String blockType = open == null ? null : accumulator.getBlockType(open.intValue());
 					if (blockType != null) {
+						int idx = open.intValue();
 						switch (blockType) {
 							case "text" -> handler.onEvent(new StreamEvent.TextEnd(idx));
 							case "thinking" -> handler.onEvent(new StreamEvent.ThinkingEnd(idx));

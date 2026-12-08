@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.base.locking.handler.LockHandler;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.service.Transaction;
@@ -41,6 +42,7 @@ import com.top_logic.layout.form.component.I18NConstants;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.util.Resources;
 
 /**
  * Session-scoped form control managing the editing lifecycle (view/edit mode, locking, KB
@@ -141,6 +143,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	private DirtyChannel _scopeDirtyChannel;
 
+	/** See {@link #setTitle(ResKey)}. */
+	private ResKey _title;
+
 	/**
 	 * Guard flag to prevent re-entrant loops when publishing to and reacting from the edit mode
 	 * channel.
@@ -159,6 +164,13 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/** Whether this control was {@link #detach() detached} and has not been attached again. */
 	private boolean _suspended;
+
+	/**
+	 * Whether this form enters edit mode by itself the next time it is displayed.
+	 *
+	 * @see #enterEditModeWhenDisplayed()
+	 */
+	private boolean _resumeEditMode;
 
 	private ViewExecutabilityRule _editRule = ViewExecutabilityRule.ALWAYS_EXECUTABLE;
 
@@ -557,10 +569,28 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			_suspended = false;
 			catchUp();
 		}
+		if (_resumeEditMode || _autoEditMode) {
+			_resumeEditMode = false;
+			enterEditModeByItself();
+		}
 	}
 
 	/**
-	 * Stops observing the current object while this control is not displayed.
+	 * Stops observing the current object while this control is not displayed, and gives up the edit
+	 * session of a form that entered it by itself.
+	 *
+	 * <p>
+	 * A form holds the lock of its object only while it is displayed, whatever stops displaying it:
+	 * a tab or sidebar item left, a unit hidden by its condition, a dialog closed. A form in edit
+	 * mode leaves it here, releasing the lock, and enters it again when it is displayed again (as
+	 * does a form {@link #setAutoEditMode(boolean) editable whenever an object is available}) - so
+	 * another form displayed in its place may edit the same object meanwhile. Cancelling the edit
+	 * while the form is hidden ends that: it is displayed in view mode. A form that still {@link #isDirty() holds unsaved
+	 * changes} keeps them and its lock: the container hiding it asks the user to save or discard
+	 * before it does (see the veto of its
+	 * {@link com.top_logic.layout.react.dirty.DirtyChannel dirty channel}), and nothing typed is
+	 * dropped because a form went out of view another way.
+	 * </p>
 	 *
 	 * @see #onAttach()
 	 */
@@ -568,6 +598,10 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	protected void onDetach() {
 		deregisterModelListener();
 		_suspended = true;
+		if (_editMode && !isDirty()) {
+			_resumeEditMode = true;
+			exitEditMode();
+		}
 	}
 
 	/**
@@ -736,6 +770,28 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Starts editing on request of the user, as the Edit button does: {@link #enterEditMode()
+	 * enters edit mode} and moves the keyboard focus to the first input field of the form, so that
+	 * the user types right away.
+	 *
+	 * <p>
+	 * A transition the form does by itself or on behalf of a command leaves the focus where it is,
+	 * see {@link #enterEditModeByItself()} and {@link #enterEditMode()}.
+	 * </p>
+	 *
+	 * @return Whether this call started an edit session.
+	 * @throws TopLogicException
+	 *         If someone else holds the lock of the displayed object. The form stays in view mode.
+	 */
+	public boolean executeEdit() {
+		boolean entered = enterEditMode();
+		if (entered) {
+			requestFocus();
+		}
+		return entered;
+	}
+
+	/**
 	 * Enters edit mode without the user having asked for it, e.g. when the form is displayed with
 	 * its edit-mode channel set or switches to another object of a form that is
 	 * {@link #setAutoEditMode(boolean) editable whenever an object is available}.
@@ -752,6 +808,27 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	public boolean enterEditModeByItself() {
 		return enterEditMode(true);
+	}
+
+	/**
+	 * Enters edit mode by itself while this form is displayed: now, if it is displayed, otherwise
+	 * when it is displayed next.
+	 *
+	 * <p>
+	 * The edit session - and the lock of the object - then lasts as long as the form is displayed
+	 * (see {@link #onDetach()}): two forms on the same object, displayed one at a time - on two tabs,
+	 * say - each edit it while it is the one shown.
+	 * </p>
+	 *
+	 * @see #enterEditModeByItself()
+	 */
+	public void enterEditModeWhenDisplayed() {
+		if (isAttached()) {
+			_resumeEditMode = false;
+			enterEditModeByItself();
+		} else {
+			_resumeEditMode = true;
+		}
 	}
 
 	private boolean enterEditMode(boolean yieldToLock) {
@@ -976,6 +1053,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Cancels editing, discarding overlay changes and releasing the lock.
 	 */
 	public void executeCancel() {
+		_resumeEditMode = false;
 		if (!_editMode) {
 			return;
 		}
@@ -1188,12 +1266,43 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		executeCancel();
 	}
 
+	/**
+	 * The title of the enclosing window or panel, followed by the label of the edited object if it
+	 * has one.
+	 *
+	 * <p>
+	 * The title tells forms on the same object apart, the object label tells the objects of the same
+	 * view apart. Without either, the form is described by
+	 * {@link com.top_logic.layout.react.control.overlay.I18NConstants#DIRTY_CONFIRM_UNNAMED}, never by
+	 * an empty text.
+	 * </p>
+	 */
 	@Override
 	public String getDescription() {
-		if (_currentObject != null) {
-			return MetaLabelProvider.INSTANCE.getLabel(_currentObject);
+		Resources resources = Resources.getInstance();
+		String title = _title != null ? resources.getString(_title) : null;
+		String objectLabel = _currentObject != null ? MetaLabelProvider.INSTANCE.getLabel(_currentObject) : null;
+		if (StringServices.isEmpty(title)) {
+			if (StringServices.isEmpty(objectLabel)) {
+				return resources.getString(com.top_logic.layout.react.control.overlay.I18NConstants.DIRTY_CONFIRM_UNNAMED);
+			}
+			return objectLabel;
 		}
-		return "Form";
+		if (StringServices.isEmpty(objectLabel)) {
+			return title;
+		}
+		return title + ": " + objectLabel;
+	}
+
+	/**
+	 * Sets the title of the window or panel displaying this form, used in its
+	 * {@link #getDescription() description}.
+	 *
+	 * @param title
+	 *        The title, {@code null} for a form displayed without one.
+	 */
+	public void setTitle(ResKey title) {
+		_title = title;
 	}
 
 	/**
@@ -1353,8 +1462,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		if (_autoEditMode) {
 			// The form is configured to be editable whenever an object is available, so the
 			// object switch re-enters edit mode for the new object, if its edit permission allows
-			// and nobody else holds its lock.
-			enterEditModeByItself();
+			// and nobody else holds its lock - once the form is displayed.
+			enterEditModeWhenDisplayed();
 		}
 	}
 
@@ -1397,7 +1506,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		if (!permission.isExecutable()) {
 			throw CommandErrors.notExecutable(permission);
 		}
-		if (!enterEditMode()) {
+		if (!executeEdit()) {
 			throw notExecutable();
 		}
 	}

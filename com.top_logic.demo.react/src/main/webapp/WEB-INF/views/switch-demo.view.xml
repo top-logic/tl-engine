@@ -15,11 +15,17 @@
 	
 	The progress bar and the line above the switch read their texts from the selected object; while
 	that object is deleted they keep the display they have, until the selection is cleared.
+	
+	"Reset progress" in the overflow menu discards the amount of the selected object. It runs a
+	script, so it states its destructive tone itself (tone="danger"): its menu entry and the
+	affirmative answer of its confirmation are drawn as destructive.
 -->
 <view>
 	<channels>
 		<channel name="model"/>
-		<channel name="selectedDemo"/>
+		<channel name="selectedDemo"
+			type="demo.react:Demo"
+		/>
 		<derived-channel name="selectedLabel"
 			expr="if($selectedDemo == null, '', #('Selected: {0}'@en, 'Ausgewählt: {0}'@de).fill($selectedDemo.get(`demo.react:Demo#name`)))"
 			inputs="selectedDemo"
@@ -89,13 +95,35 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 							<write-channel name="selectedDemo"
 								clear="true"
 							/>
+						</generic-command>
+						<generic-command
+							clique="more"
+							image="css:bi bi-arrow-counterclockwise"
+							inputs="selectedDemo as demo"
+							placement="TOOLBAR"
+							tone="danger"
+						>
+							<label>
+								<en>Reset progress</en>
+								<de>Fortschritt zurücksetzen</de>
+							</label>
+							<access>
+								<operation name="Write"
+									object="$demo"
+									type="demo.react:Demo"
+								/>
+							</access>
+							<executability>
+								<null-input-disabled/>
+							</executability>
+							<confirm expr="#('Reset the progress of {0} to 0? The amount entered so far is lost.'@en, 'Fortschritt von {0} auf 0 zurücksetzen? Der bisher eingetragene Betrag geht verloren.'@de).fill($demo.get(`demo.react:Demo#name`))"/>
+							<with-transaction>
+								<execute-script function="$demo.set(`demo.react:Demo#amount`, 0.0)"/>
+							</with-transaction>
 						</generic-command>
 					</commands>
 					<table

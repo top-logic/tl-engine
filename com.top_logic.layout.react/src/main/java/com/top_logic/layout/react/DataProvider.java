@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.react;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.servlet.ReactServlet;
 
@@ -18,6 +21,52 @@ import com.top_logic.layout.react.servlet.ReactServlet;
  * </p>
  */
 public interface DataProvider {
+
+	/** Path of the data endpoint below the context path, followed by the query parameters. */
+	String DATA_PATH = "/react-api/data?";
+
+	/** Parameter of a {@link #dataUrl(ReactContext, String, String) data URL} naming the control. */
+	String CONTROL_ID_PARAM = "controlId";
+
+	/** Parameter of a {@link #dataUrl(ReactContext, String, String) data URL} naming the window. */
+	String WINDOW_NAME_PARAM = "windowName";
+
+	/** Parameter of a {@link #dataUrl(ReactContext, String, String) data URL} naming the item. */
+	String KEY_PARAM = "key";
+
+	/**
+	 * The start of every URL of the data endpoint of the given context, up to the query
+	 * parameters.
+	 */
+	static String dataUrlBase(ReactContext context) {
+		return context.getContextPath() + DATA_PATH;
+	}
+
+	/**
+	 * The URL the client fetches an item of a control from, answered by
+	 * {@link #getDownloadData(String)} of that control.
+	 *
+	 * @param context
+	 *        The context the control is displayed in.
+	 * @param controlId
+	 *        The ID of the control.
+	 * @param key
+	 *        The key of the item, the last parameter of the URL; {@code null} for the URL without
+	 *        a key.
+	 */
+	static String dataUrl(ReactContext context, String controlId, String key) {
+		StringBuilder result = new StringBuilder(dataUrlBase(context));
+		result.append(CONTROL_ID_PARAM).append('=').append(encode(controlId));
+		result.append('&').append(WINDOW_NAME_PARAM).append('=').append(encode(context.getWindowName()));
+		if (key != null) {
+			result.append('&').append(KEY_PARAM).append('=').append(encode(key));
+		}
+		return result.toString();
+	}
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
 
 	/**
 	 * Returns the binary data for the given key, or {@code null} if no data is available.

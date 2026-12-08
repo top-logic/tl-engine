@@ -26,7 +26,7 @@
 
 	<groupId>com.top-logic</groupId>
 	<artifactId>tl-bom</artifactId>
-	<version>8.0.0-SNAPSHOT</version>
+	<version>8.1.0-SNAPSHOT</version>
 
 	<name>${project.artifactId}</name>
 	<description>Dependency versions of the TopLogic application engine (bill of materials).</description>
@@ -72,11 +72,11 @@
 			The engine version, equal to the version of this POM. A literal instead of ${project.version},
 			because an inheriting project interpolates the property in its own context.
 		-->
-		<tl.version>8.0.0-SNAPSHOT</tl.version>
-		<jetty.version>12.1.15</jetty.version>
+		<tl.version>8.1.0-SNAPSHOT</tl.version>
+		<jetty.version>12.1.16</jetty.version>
 		<poi.version>5.5.1</poi.version>
 		<kafka.version>3.9.2</kafka.version>
-		<zookeeper.version>3.9.7</zookeeper.version>
+		<zookeeper.version>3.10.0</zookeeper.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<log4j.version>2.26.1</log4j.version>
 		<fasterxml.version>2.23.0</fasterxml.version>
@@ -84,8 +84,8 @@
 		<tools.jackson.version>3.2.4</tools.jackson.version>
 		<!-- Also the version of the msgbuf generator plugin of the modules. -->
 		<msgbuf.version>1.3.0</msgbuf.version>
-		<mcp.sdk.version>2.1.0</mcp.sdk.version>
-		<langchain4j.version>1.24.0</langchain4j.version>
+		<mcp.sdk.version>2.2.0</mcp.sdk.version>
+		<langchain4j.version>1.24.1</langchain4j.version>
 		<langchain4j.beta.version>1.22.0-beta32</langchain4j.beta.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<!-- WebAuthn relying party library (passkeys), see tl-security-passkey. -->
@@ -96,7 +96,7 @@
 		<commonmark.version>0.33.0</commonmark.version>
 		<!-- Runtime class generation, see TypedObjectClasses in tl-core. -->
 		<bytebuddy.version>1.18.17</bytebuddy.version>
-		<tl.license.version>7.8.2</tl.license.version>
+		<tl.license.version>8.0.0</tl.license.version>
 	</properties>
 
 	<dependencyManagement>
@@ -496,6 +496,18 @@
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-credential-oauth</artifactId>
 				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-credential-tls</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-credential-tls</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -1136,7 +1148,7 @@
 			<dependency>
 				<groupId>com.github.librepdf</groupId>
 				<artifactId>openpdf</artifactId>
-				<version>1.4.2</version>
+				<version>1.4.3</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -1443,10 +1455,16 @@
 				<version>${mcp.sdk.version}</version>
 			</dependency>
 			<dependency>
+				<!-- Reactive runtime of the MCP SDK; its pom names a release candidate, the final release is used. -->
+				<groupId>io.projectreactor</groupId>
+				<artifactId>reactor-core</artifactId>
+				<version>3.9.0</version>
+			</dependency>
+			<dependency>
 				<!-- Headless Chromium for the browser tools of tl-ai-browser. -->
 				<groupId>com.microsoft.playwright</groupId>
 				<artifactId>playwright</artifactId>
-				<version>1.65.1</version>
+				<version>1.65.2</version>
 			</dependency>
 			<dependency>
 				<!-- In-process embedder of tl-ai-index-onnx (MIT). -->
@@ -1474,7 +1492,7 @@
 			<dependency>
 				<groupId>io.grpc</groupId>
 				<artifactId>grpc-protobuf</artifactId>
-				<version>1.85.1</version>
+				<version>1.86.0</version>
 			</dependency>
 			<dependency>
 				<!-- LangChain4j: embedding models and vector stores of tl-ai-vector-index. -->
@@ -1633,12 +1651,12 @@
 			<dependency>
 				<groupId>com.nimbusds</groupId>
 				<artifactId>oauth2-oidc-sdk</artifactId>
-				<version>11.39</version>
+				<version>11.39.1</version>
 			</dependency>
 			<dependency>
 				<groupId>com.nimbusds</groupId>
 				<artifactId>nimbus-jose-jwt</artifactId>
-				<version>10.10</version>
+				<version>10.11</version>
 			</dependency>
 			<dependency>
 				<groupId>net.minidev</groupId>

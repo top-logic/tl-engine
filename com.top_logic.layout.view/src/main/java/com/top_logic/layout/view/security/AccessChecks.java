@@ -9,6 +9,7 @@ import java.util.function.Function;
 
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelCondition;
 
 /**
@@ -20,17 +21,22 @@ import com.top_logic.layout.view.channel.ChannelCondition;
  * {@link AccessControl}:
  * </p>
  * <ol>
- * <li>{@link #isOffered(UnitAccess)} when the unit is built: a unit the user can never see is
- * omitted.</li>
  * <li>{@link #contentContext(UnitAccess, ViewContext)} when its content context is created: the
  * {@link SecuredObject} of the unit is published to the content.</li>
  * <li>{@link #guard(UnitAccess, ChannelCondition, ViewContext, Function)} when the content is
  * created: the content is displayed as the access check decides for the current object of the
- * unit.</li>
+ * unit, and is not created at all while the user can perform the operation on no object.</li>
  * <li>{@link #hiding(UnitAccess, ChannelCondition, ViewContext)} when the container builds the
- * entry of the unit: a unit {@link DeniedUnitDisplay#HIDE hidden} while it is denied is left out of
- * its container for as long as the check fails on its object.</li>
+ * entry of the unit: the unit is left out of its container for as long as the user can perform its
+ * operation on no object, and a unit {@link DeniedUnitDisplay#HIDE hidden} while it is denied for as
+ * long as the check fails on its object.</li>
  * </ol>
+ *
+ * <p>
+ * A unit is always built: whether the user can perform its operation at all is part of its current
+ * display, decided anew after every commit, since the user may gain or lose a role during the
+ * session.
+ * </p>
  *
  * <p>
  * The last two steps also take the visibility condition of the unit, if it has one: while it does
@@ -41,11 +47,12 @@ import com.top_logic.layout.view.channel.ChannelCondition;
 public class AccessChecks {
 
 	/**
-	 * Whether the UI unit with the given access check is displayed to the current user at all.
+	 * Whether the current user can currently perform the operation of the given access check on
+	 * any object.
 	 *
 	 * @param access
 	 *        The access check of the unit, {@code null} when the unit is not guarded.
-	 * @return {@code true} when the unit is built.
+	 * @return {@code true} for a unit without access check.
 	 *
 	 * @see UnitAccess#isOffered()
 	 */
@@ -75,8 +82,9 @@ public class AccessChecks {
 
 	/**
 	 * The state telling whether a UI unit is currently left out of its container: while its
-	 * visibility condition does not hold, or while its operation is refused on its object and it is
-	 * configured to be {@link DeniedUnitDisplay#HIDE hidden} then.
+	 * visibility condition does not hold, while the current user can perform its operation on no
+	 * object at all (see {@link UnitAccess#isOffered()}), or while its operation is refused on its
+	 * object and it is configured to be {@link DeniedUnitDisplay#HIDE hidden} then.
 	 *
 	 * <p>
 	 * Each container implements the state once for its kind of entry: it builds the entry as
@@ -92,28 +100,28 @@ public class AccessChecks {
 	 *        has none.
 	 * @param context
 	 *        The context the unit is displayed in.
-	 * @return {@code null} when the unit is never left out: it has no visibility condition, and it
-	 *         is not guarded, is checked on the security root, or shows a placeholder when denied.
+	 * @return {@code null} when the unit is never left out: it has neither a visibility condition
+	 *         nor an access check.
 	 */
 	public static UnitHiding hiding(UnitAccess access, ChannelCondition visible, ViewContext context) {
-		boolean hidesDenied =
-			access != null && access.isReactive() && access.getDenied() == DeniedUnitDisplay.HIDE;
-		if (!hidesDenied) {
+		if (access == null) {
 			if (visible == null) {
 				return null;
 			}
 			return new UnitHiding(visible, null, null, context);
 		}
-		return new UnitHiding(visible, access, access.bind(context), context);
+		boolean hidesDenied = access.isReactive() && access.getDenied() == DeniedUnitDisplay.HIDE;
+		return new UnitHiding(visible, access, hidesDenied ? access.bind(context) : null, context);
 	}
 
 	/**
 	 * Creates the content of a UI unit with the given access check.
 	 *
 	 * <p>
-	 * For a check over an object, the content is wrapped in an {@link AccessGuardControl} that
-	 * displays it while the operation is allowed on the current object. While the given visibility
-	 * condition does not hold, the guard shows no content and does not consult the check.
+	 * The content is wrapped in an {@link AccessGuardControl} that creates and displays it while the
+	 * operation is allowed on the current object of the unit (the security root for a unit without
+	 * object). While the given visibility condition does not hold, the guard shows no content and
+	 * does not consult the check.
 	 * </p>
 	 *
 	 * @param access
@@ -128,11 +136,13 @@ public class AccessChecks {
 	 */
 	public static ReactControl guard(UnitAccess access, ChannelCondition visible, ViewContext contentContext,
 			Function<ViewContext, ReactControl> content) {
-		if (access == null || !access.isReactive()) {
+		if (access == null) {
 			return content.apply(contentContext);
 		}
+		// The content is built anew each time it becomes accessible again, from inside a channel
+		// notification: a failure replaces only the content.
 		return new AccessGuardControl(contentContext, access, access.bind(contentContext), visible,
-			() -> content.apply(contentContext));
+			() -> ViewUnitControl.create(contentContext, content::apply));
 	}
 
 }

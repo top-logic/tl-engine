@@ -59,6 +59,76 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey APPLICATION_MONITOR_SECTION_SYSTEM;
 
 	/**
+	 * @en Used
+	 */
+	public static ResKey APPLICATION_MONITOR_MEMORY_USED;
+
+	/**
+	 * @en Free
+	 */
+	public static ResKey APPLICATION_MONITOR_MEMORY_FREE;
+
+	/**
+	 * @en Allocated
+	 */
+	public static ResKey APPLICATION_MONITOR_MEMORY_ALLOCATED;
+
+	/**
+	 * @en Available
+	 */
+	public static ResKey APPLICATION_MONITOR_MEMORY_AVAILABLE;
+
+	/**
+	 * @en Maximum
+	 */
+	public static ResKey APPLICATION_MONITOR_MEMORY_MAXIMUM;
+
+	/**
+	 * @en Name
+	 */
+	public static ResKey APPLICATION_MONITOR_JAVA_NAME;
+
+	/**
+	 * @en Version
+	 */
+	public static ResKey APPLICATION_MONITOR_JAVA_VERSION;
+
+	/**
+	 * @en Vendor
+	 */
+	public static ResKey APPLICATION_MONITOR_JAVA_VENDOR;
+
+	/**
+	 * @en Info
+	 */
+	public static ResKey APPLICATION_MONITOR_JAVA_INFO;
+
+	/**
+	 * @en Application
+	 */
+	public static ResKey APPLICATION_MONITOR_SYSTEM_APPLICATION;
+
+	/**
+	 * @en Host
+	 */
+	public static ResKey APPLICATION_MONITOR_SYSTEM_HOST;
+
+	/**
+	 * @en Time zone
+	 */
+	public static ResKey APPLICATION_MONITOR_SYSTEM_TIME_ZONE;
+
+	/**
+	 * @en Started
+	 */
+	public static ResKey APPLICATION_MONITOR_SYSTEM_STARTED;
+
+	/**
+	 * @en Current time
+	 */
+	public static ResKey APPLICATION_MONITOR_SYSTEM_CURRENT_TIME;
+
+	/**
 	 * @en Name
 	 */
 	public static ResKey THREAD_COLUMN_NAME;

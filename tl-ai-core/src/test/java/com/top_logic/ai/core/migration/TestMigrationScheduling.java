@@ -45,8 +45,8 @@ import com.top_logic.knowledge.service.migration.Version;
  *
  * <p>
  * Each case here is a database state some installation has: the stored versions are what tl-ai
- * 2.0.4 on 8.0.0-alpha8 wrote, and the application's own migration is modelled after the ones
- * Consulting wrote on 2.0.4 and after its move to {@code Issue_487} on 2.0.5.
+ * 2.0.4 on 8.0.0-alpha8 wrote, and the application's own migration is modelled after the ones an
+ * application wrote on 2.0.4 and after its move to {@code Issue_487} on 2.0.5.
  * </p>
  */
 public class TestMigrationScheduling extends BasicTestCase {
@@ -69,6 +69,12 @@ public class TestMigrationScheduling extends BasicTestCase {
 	private static final String TICKET_30367 = "Ticket_30367_access_tokens_to_tl_accounts";
 
 	private static final String TICKET_30375 = "Ticket_30375_rename_ai_packages";
+
+	private static final String TICKET_30419 = "Ticket_30419_create_ai_models";
+
+	private static final String TICKET_30617 = "Ticket_30617_delete_agent_endpoint_tokens";
+
+	private static final String TICKET_30618 = "Ticket_30618_rename_shipped_skills";
 
 	/**
 	 * The engine versions a database created or last started by tl-ai 2.0.4 stores - the heads of
@@ -99,19 +105,19 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testApplicationMigrationOnIssue230() throws Exception {
 		List<String> pending = pending(ISSUE_230, ISSUE_230);
 
-		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375), pending);
+		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618), pending);
 	}
 
 	/**
 	 * A database that did start on tl-ai 2.0.5 with the old {@code Issue_487} and skipped it, and
-	 * whose application then moved its migrations to depend on {@code Issue_487} - Consulting. The
+	 * whose application then moved its migrations to depend on {@code Issue_487}. The
 	 * stored {@code tl-ai-core} version is still {@code Issue_230}, but the application's own
 	 * version now reaches {@code Issue_487}, so only the migrations after it run there.
 	 */
 	public void testApplicationMovedToIssue487() throws Exception {
 		List<String> pending = pending(ISSUE_230, ISSUE_487);
 
-		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375), pending);
+		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618), pending);
 	}
 
 	/**
@@ -121,7 +127,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testNoApplicationMigration() throws Exception {
 		List<String> pending = pending(ISSUE_230, null);
 
-		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375), pending);
+		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618), pending);
 	}
 
 	/**
@@ -131,7 +137,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testIssue487Applied() throws Exception {
 		List<String> pending = pending(ISSUE_487, ISSUE_487);
 
-		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375), pending);
+		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618), pending);
 	}
 
 	/**
@@ -143,8 +149,8 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 * migration written on alpha8.
 	 */
 	public void testAlpha8DatabaseOnAlpha9() throws Exception {
-		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375), pending(ISSUE_594, null));
-		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375),
+		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618), pending(ISSUE_594, null));
+		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618),
 			pending(ISSUE_594, ISSUE_594));
 	}
 
@@ -161,7 +167,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 * </p>
 	 */
 	public void testTicket30054Applied() throws Exception {
-		assertEquals(List.of(TICKET_30357, TICKET_30367, TICKET_30375), pending(TICKET_30054, null));
+		assertEquals(List.of(TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618), pending(TICKET_30054, null));
 	}
 
 	/**

@@ -184,6 +184,7 @@ public class TestControlStateSchema extends TestCase {
 			setHasWarnings(true);
 			setErrorMessage("error");
 			setHidden(true);
+			requestFocus();
 			setCssClass("css");
 		}
 	}
@@ -200,6 +201,7 @@ public class TestControlStateSchema extends TestCase {
 		RecordingButton button = new RecordingButton(createContext());
 		button.setDisabled(true);
 		button.setActive(true);
+		button.setToggle(true);
 		button.setImage(null);
 		button.setTooltip("tooltip");
 		button.setKeyGesture(KeyStroke.ENTER);
@@ -211,6 +213,7 @@ public class TestControlStateSchema extends TestCase {
 		button.setNavigateUrl("https://example.com/");
 		button.setNavigateNewWindow(true);
 		button.setHidden(true);
+		button.requestFocus();
 		button.setCssClass("css");
 		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
 
@@ -509,18 +512,23 @@ public class TestControlStateSchema extends TestCase {
 	public void testAccordionKeys() {
 		ReactAccordionControl control = new ReactAccordionControl(createContext(), null, List.of(
 			new AccordionSection("a", "A", this::toggle).withExpanded(true).withIcon("css:fas fa-home")
-				.withActions(toggle()).withHidden(true),
-			new AccordionSection("b", "B", this::toggle)), true);
+				.withActions(toggle()),
+			new AccordionSection("b", "B", this::toggle).withHidden(true)), true);
 		// Creates the content of the expanded section.
 		control.attach();
 		control.setHidden(true);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
 		assertEquals(properties(AccordionState.class), state.keySet());
 		assertEachDeclared(state.get(AccordionState.SECTIONS__PROP), AccordionState.Section.class);
 		Map<?, ?> first = (Map<?, ?>) ((List<?>) state.get(AccordionState.SECTIONS__PROP)).get(0);
-		assertEquals(properties(AccordionState.Section.class), first.keySet());
+		Map<?, ?> second = (Map<?, ?>) ((List<?>) state.get(AccordionState.SECTIONS__PROP)).get(1);
+		// A hidden section sends neither its header actions nor its content.
+		Set<Object> keys = new HashSet<>(first.keySet());
+		keys.addAll(second.keySet());
+		assertEquals(properties(AccordionState.Section.class), keys);
 		assertChild(first.get(AccordionState.Section.ACTIONS__PROP));
 		assertChild(first.get(AccordionState.Section.CONTENT__PROP));
 	}
@@ -574,6 +582,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setLabel("Label");
 		control.setIcon(ThemeImage.cssIcon("fas fa-home"));
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -608,6 +617,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
 			MenuEntry.header("Header"),
 			MenuEntry.item("a", "A", "css:fas fa-home", ExecutableState.NOT_EXEC_DISABLED, "css", true, ButtonTone.DANGER),
+			MenuEntry.item("t", "T", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
 			MenuEntry.separator()),
 			id -> {}, () -> {
 				// Never closed.
@@ -617,9 +627,35 @@ public class TestControlStateSchema extends TestCase {
 		Map<?, ?> state = state(control);
 		assertDeclared(state, MenuState.class);
 		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
-		assertEquals(List.of("header", "item", "separator"),
+		assertEquals(List.of("header", "item", "item", "separator"),
 			((List<?>) state.get(MenuState.ITEMS__PROP)).stream()
 				.map(entry -> ((Map<?, ?>) entry).get(MenuState.Entry.TYPE__PROP)).toList());
+	}
+
+	/**
+	 * A page row sends its title, icon and value, the entries on the page name it; an entry of the first
+	 * level sends no {@code page}.
+	 */
+	public void testMenuPages() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.page("page:0", "Theme", "css:bi bi-palette", "Dark"),
+			MenuEntry.item("0:0", "Dark").onPage("page:0"),
+			MenuEntry.item("1:0", "About")),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		Map<?, ?> state = state(control);
+		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
+		List<?> items = (List<?>) state.get(MenuState.ITEMS__PROP);
+		Map<?, ?> page = (Map<?, ?>) items.get(0);
+		assertEquals("page", page.get(MenuState.Entry.TYPE__PROP));
+		assertEquals("Theme", page.get(MenuState.Entry.LABEL__PROP));
+		assertEquals("css:bi bi-palette", page.get(MenuState.Entry.ICON__PROP));
+		assertEquals("Dark", page.get(MenuState.Entry.VALUE__PROP));
+		assertFalse(page.containsKey(MenuState.Entry.PAGE__PROP));
+		assertEquals("page:0", ((Map<?, ?>) items.get(1)).get(MenuState.Entry.PAGE__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.PAGE__PROP));
 	}
 
 	/**
@@ -637,6 +673,25 @@ public class TestControlStateSchema extends TestCase {
 		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
 		assertEquals(ButtonTone.DANGER.getExternalName(), ((Map<?, ?>) items.get(0)).get(MenuState.Entry.TONE__PROP));
 		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.TONE__PROP));
+	}
+
+	/**
+	 * A toggle entry sends {@code toggle} together with its position; an ordinary one sends no
+	 * {@code toggle}, since an absent flag means an ordinary item.
+	 */
+	public void testMenuEntryToggle() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.item("a", "Striped", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
+			MenuEntry.item("b", "Edit", null, ExecutableState.EXECUTABLE, null, true)),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		Map<?, ?> toggle = (Map<?, ?>) items.get(0);
+		assertEquals(Boolean.TRUE, toggle.get(MenuState.Entry.TOGGLE__PROP));
+		assertEquals(Boolean.TRUE, toggle.get(MenuState.Entry.ACTIVE__PROP));
+		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.TOGGLE__PROP));
 	}
 
 	/**
@@ -664,7 +719,7 @@ public class TestControlStateSchema extends TestCase {
 	public void testMenuEntryRequiresTone() {
 		try {
 			new MenuEntry(MenuState.EntryType.ITEM, "a", "Delete", null, ExecutableState.EXECUTABLE, null, false,
-				null);
+				false, null);
 			fail("A null tone must be rejected.");
 		} catch (NullPointerException ex) {
 			// Expected.
@@ -692,6 +747,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setClosable(true);
 		control.setActions(List.of(toggle()));
 		control.setCssClass("css");
+		control.requestFocus();
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, AlertState.class);
@@ -714,6 +770,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setTooltip("<p>Tooltip</p>", null);
 		control.setTooltipText("Tooltip");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 		control.setResetAction(() -> {
 			// Nothing to reset.
@@ -748,6 +805,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setRole("alert");
 		control.setTooltip("<p>Tooltip</p>", null, false);
 		control.setHidden(false);
+		control.requestFocus();
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, TextState.class);
@@ -792,6 +850,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setKind(LinkKind.EMAIL);
 		control.setNewWindow(false);
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -814,6 +873,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactCardControl control = new ReactCardControl(createContext(), "Title", CardVariant.ELEVATED,
 			CardPadding.COMPACT, List.of(toggle()), toggle());
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -849,6 +909,7 @@ public class TestControlStateSchema extends TestCase {
 			new ReactToolbarControl(context), List.of(toggle()), toggle());
 		control.setTitle("Other title");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -878,6 +939,7 @@ public class TestControlStateSchema extends TestCase {
 				// Not navigated.
 			});
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -894,6 +956,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactProgressControl control = new ReactProgressControl(createContext(), null, null);
 		control.setProgress(Double.valueOf(0.5), "1 / 2");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -931,6 +994,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setPlaceholder("placeholder");
 		control.setSubmitListener(value -> {});
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 	}
 

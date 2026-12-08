@@ -83,8 +83,8 @@ The [module table](doc:ai#modules) tells what each module gives.
 `tl-ai-core` has four providers: `anthropic`, `openai`, `mistral` and `xai`. A provider without a key is inactive. The application starts without a key, but Albert does not answer.
 
 1. Select the provider and the model together with the owner of the data. The data that Albert reads goes to the provider.
-2. Set the key as the named secret of the provider: `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key` or `tl_xai_api_key`. The default secret store reads the environment variable or system property of that name. The value is the plain key, without the prefix `unencrypted:`.
-3. Optional: set the model of the agents with `tl_ai_default_model`. Without it, Albert uses the first model of the first provider that has a key. A model that is not in the default model list of its provider also needs the variable `tl_<provider>_models`, for example `tl_openai_models`. Without it, the start logs the error "no provider exposes model ...".
+2. Set the key as the named secret of the provider: `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key` or `tl_xai_api_key`. The default secret store reads the environment variable or system property of that name. The value is the plain key.
+3. Optional: set the model of the agents with `tl_ai_default_model`. Without it, Albert uses the first model of the first provider that has a key. A model that is not in the default model list of its provider also needs the variable `tl_<provider>_models`, for example `tl_openai_models`. Without it, the start logs the error "No configured provider offers the model ...". A model that two providers offer is written with its provider, for example `tl_ai_default_model="openai/gpt-5.5"` ([model references](doc:ai/providers#model-references)).
 
 ```bash
 export tl_openai_api_key="sk-..."
@@ -191,9 +191,9 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 - A conversation in a closed dock offers Albert nothing: no channel for `present`, no page command and no facts. Albert presents tables, charts and forms in the pane that the user sees.
 - The dock hides itself while a page shows the same conversation, for example the Albert page. An open dock closes when such a page appears.
 
-**Change the page.** Do not copy the page. Write a same-path overlay `views/tl-chat/albert.view.xml` in the application and address the elements by their ids: `albert` (the `<chat>`), `chats` (the chat list), `conversation` (the `<chat-conversation>`) and `rail` (the `<chat-rail>`). See [overlays](doc:view-layer/overlays).
+**Change the page.** Do not copy the page. Write a same-path overlay `views/tl-chat/albert.view.xml` in the application and address the elements by their ids: `albert` (the `<chat>`), `chatSplit` (the `<split-panel>` inside it, with the panes `chatListPane`, `conversationPane` and `railPane`; a pane of your own beside them is added here), `chats` (the chat list), `conversation` (the `<chat-conversation>`) and `rail` (the `<side-rail>`, see [side rail](doc:view-layer/side-rail)). See [overlays](doc:view-layer/overlays).
 
-The sections of the rail have the names `progress`, `sources` and `memories`. The name is the key of a section. A `<section>` with a new name adds a section. Use `config:position` and `config:reference` to put it between the shipped sections. A `<section>` with a shipped name changes that section, and `config:operation="remove"` removes it.
+The sections of the rail have the names `presented`, `progress`, `sources` and `memories`. `presented` holds the `<presentation-pane>`, which shows what Albert presents; it is visible while the channel `paneObject` holds something and the other sections give way to it, so a section of your own carries the visibility `isEmpty($paneObject)` as well. The name is the key of a section. A `<section>` with a new name adds a section. Use `config:position` and `config:reference` to put it between the shipped sections. A `<section>` with a shipped name changes that section, and `config:operation="remove"` removes it.
 
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
@@ -204,15 +204,16 @@ The sections of the rail have the names `progress`, `sources` and `memories`. Th
 		</placeholder>
 		<controls model-picker="false"/>
 	</chat-conversation>
-	<chat-rail config:ref="rail">
+	<side-rail config:ref="rail">
 		<section name="orders" config:position="after" config:reference="sources"
-			icon="css:bi bi-receipt"
+			icon="css:bi bi-receipt" open="false"
 		>
 			<label>
 				<en>Orders</en>
 				<de>Aufträge</de>
 			</label>
-			<data-list selection="paneObject" search="false" collapsible="false">
+			<visibility inputs="paneObject" expr="isEmpty($paneObject)"/>
+			<data-list selection="paneObject" search="false">
 				<lines>
 					<line attribute="name"/>
 				</lines>
@@ -220,17 +221,18 @@ The sections of the rail have the names `progress`, `sources` and `memories`. Th
 			</data-list>
 		</section>
 		<section name="memories" open="true"/>
-	</chat-rail>
+	</side-rail>
 </view>
 ```
 
-A row of the section *Orders* opens the order in the pane of the rail.
+A row of the section *Orders* opens the order in the section *Presented* of the rail.
 
 | Goal | Change on `conversation` |
 |---|---|
 | Hide the selection of model, agent, MCP servers, attachments or thinking | `<controls model-picker="false" agent-picker="false" mcp="false" attachments="false" thinking="false"/>` |
 | Hide copy, rate or regenerate below the answers | `<actions copy="false" rate="false" regenerate="false"/>` |
 | Own text in the input field, first questions | `<placeholder>`, `<prompts>` |
+| Offer a first question only to who may read its answer | `<access-control operation="..."/>` in the `<prompt>`, as on a `<nav-item>` |
 | Tell Albert what the page shows | `<context>`, `<selection>`; for a dock: `<chat-channels>` in the shell and `<page-selection>` in the pages |
 
 The view hides controls only. What an account can do is the decision of the policy of step 5. [The chat UI](doc:ai/chat-ui) and the module documentation of `tl-chat` describe the elements.
@@ -361,7 +363,7 @@ Ein Auftrag ist 'offen', bis er abgerechnet ist.]]></de>
 </application>
 ```
 
-The name `application-context` marks the entry that the skill `TL_init` reads and writes. See [prompt contributors](doc:ai/environment#prompt-contributors).
+The name `application-context` marks the entry that the skill `tl-init` reads and writes. See [prompt contributors](doc:ai/environment#prompt-contributors).
 
 ## 7. Check the result
 
@@ -388,9 +390,9 @@ Use a new database. Use accounts that are no administrators: an administrator by
 |---|---|---|
 | The start stops with "The command group ... does not exist". | An `<access-control operation="...">` names an operation that is not registered. | Do all three parts of the optional operation of step 3. |
 | The start stops after the upgrade to 8.0.0-alpha12. | `<model-catalog>` still has `<llm-configuration>`. | Remove `<llm-configuration>`. |
-| The start stops because a model is ambiguous. | An own provider and a shipped provider have the same model. | Write `<providers config:override="true">`, or name the provider with `default-provider`. |
+| The start stops because a model is ambiguous. | An own provider and a shipped provider have the same model. | Write `<providers config:override="true">`, or write the model with its provider, `provider/model`, as the message of the start suggests. |
 | Albert does not answer. | The provider has no key. | Set the secret of step 2. The chat names the missing secret. |
-| A key does not work as an alias value. | `api-key="%ALIAS%"` reads an encrypted value. | Use `<api-key name="..."/>` (step 2). |
+| The start stops because a property "must not hold a secret". | The key is given as value, e.g. `api-key="%ALIAS%"` or `api-key="sk-..."`. | Use `<api-key name="..."/>` (step 2). |
 | [Classic] An account that is no administrator does not see the Albert tab. | The role has no read right on the tab. | Add the profile entries of step 3 to `conf/security.xml`. |
 | A view fails with "Undefined variable". | A script in a view uses a lambda head, or `rows` of a `<data-list>` uses `$<channel>`. | In views, scripts have no lambda head. Only the row functions of `<data-list>` take their inputs as positional arguments (`session -> ...`). |
 | A view overlay stops the start with a duplicate id. | An `id` is used two times in the merged view. | Make each `id` unique in the complete view. |

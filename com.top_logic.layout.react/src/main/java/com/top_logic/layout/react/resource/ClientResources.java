@@ -217,6 +217,42 @@ public class ClientResources extends ConfiguredManagedClass<ClientResources.Conf
 		provider().writeStyleRefs(out, contextPath);
 	}
 
+	/**
+	 * The entries of the import map {@link #writeScriptRefs(TagWriter, String)} writes.
+	 *
+	 * <p>
+	 * For a page that is not rendered by the React view layer but loads its modules later, e.g. a
+	 * classic page: it has to name these entries in its own import map, since a page has only
+	 * one, which must precede every module script.
+	 * </p>
+	 *
+	 * @param contextPath
+	 *        The web application context path.
+	 * @return Module specifier to the URL of the module.
+	 */
+	public Map<String, String> getImports(String contextPath) {
+		return provider().getImports(contextPath);
+	}
+
+	/**
+	 * The URL of a resource the page loads besides the registered ones, versioned as they are.
+	 *
+	 * <p>
+	 * The URL carries the content version of the resource (see {@link DefaultResourceResolver}), so
+	 * a browser that caches it loads the resource anew when its content changed, e.g. after a
+	 * deployment.
+	 * </p>
+	 *
+	 * @param contextPath
+	 *        The web application context path.
+	 * @param resource
+	 *        The context-relative path of the resource.
+	 * @return The URL of the resource.
+	 */
+	public String getURL(String contextPath, String resource) {
+		return contextPath + _resolver.resolvePath(resource);
+	}
+
 	private ClientResourceProvider provider() {
 		return new UnbundledResourceProvider(_ordered, _resolver);
 	}

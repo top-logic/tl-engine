@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, rootClassName, useTLCommand, useTLState } from 'tl-react-bridge'
+import { BACKGROUND_COMMAND, React, rootClassName, TLChild, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import type { ApprovalRequest, InteractionRequest } from './types'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
@@ -8,8 +8,6 @@ import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
 import { agentLabel } from './models'
 import type { ReferenceToken } from './reference'
-import { RailToggle } from './rail'
-import { seenCounts, unseenRailBadge } from './rail-model'
 import {
   registeredAnnotationRenderer,
   registeredReferenceSource,
@@ -19,12 +17,18 @@ import {
 import { ThemeIcon } from './theme-icon'
 import { Thread } from './thread'
 import { preloadWorkingIndicator, workingIndicatorForm } from './working-indicator'
-import { effectivePolicy, gateComposerControls, gateThreadConfig } from './features'
+import { gateComposerControls, gateThreadConfig } from './features'
 
 const { useCallback, useEffect, useMemo, useRef } = React
 
 /** A conversation opens no source pane of its own; one function, so the transcript's memo holds. */
 const OPEN_NO_SOURCE = (): void => undefined
+
+/**
+ * State key of the toolbar of commands the view configured for the head of the transcript, e.g. the
+ * button opening a side rail. Absent: none. The server's `ChatConversationControl.HEADER_COMMANDS`.
+ */
+export const HEADER_COMMANDS = 'headerCommands'
 
 export interface ThreadConfig {
   citationMarkers: boolean
@@ -187,19 +191,27 @@ export function channelName(raw: unknown): string | undefined {
 /**
  * What the chat has to do to show what the `input` channel holds.
  *
+ * `wasSelected` is `undefined` on the first run after the element mounted: it has not seen the
+ * channel yet. `holdsChat` says whether the store of the `chat-id` shows a chat or is opening one.
+ *
  * - `select`: the channel names a session. The store decides whether that is news: it ignores the
  *   chat it already shows or is opening, and lets anything else supersede an opening in flight.
  * - `new`: the channel was emptied - by a write, or by the host refusing the session this store
  *   reported (`corrected`). Also when no session has landed yet: one may be on its way, and it must
- *   not arrive after the channel said "none" (#577).
- * - `keep`: an empty channel that has always been empty; there is nothing to follow.
+ *   not arrive after the channel said "none" (#577). And when the element mounts on an empty
+ *   channel while the store holds a chat: the store outlives the element, so it still holds the
+ *   chat an earlier element showed - of another subject, possibly - and the channel says "none".
+ * - `keep`: an empty channel that has always been empty, or one the element mounted on while the
+ *   store holds no chat; there is nothing to follow.
  */
 function followSelection(
   selected: string,
-  wasSelected: string,
+  wasSelected: string | undefined,
   corrected: boolean,
+  holdsChat: boolean,
 ): 'select' | 'new' | 'keep' {
   if (selected) return 'select'
+  if (wasSelected === undefined) return holdsChat ? 'new' : 'keep'
   return wasSelected || corrected ? 'new' : 'keep'
 }
 
@@ -288,8 +300,8 @@ function PromptCards({
  *
  * It joins the chat through {@code chat-id}. A configured {@code input} channel selects the
  * session; without one the store is the source. A configured {@code busy} channel is written while
- * the agent works. Every picker can be switched off; sending still works. The pane a source or a
- * host section opens lives in a sibling {@code <chat-rail/>} on the same {@code chat-id}.
+ * the agent works. Every picker can be switched off; sending still works. The commands the view
+ * configures for the conversation stand at the end of the head of the transcript.
  *
  * The four turn settings - agent, model, effort and the attached MCP servers - travel over their own
  * two-way channels: a write from outside is applied as if the user had picked it, and what the user
@@ -304,19 +316,15 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   const command = useTLCommand()
   const boot = useMemo(() => readBootstrap(state), [state])
   const chatId = chatIdOf(state, controlId)
-  const { chat, actions, runs } = useChat(chatId, boot)
+  const { chat, actions, runs, chosenSession, currentState } = useChat(chatId, boot)
   const labels = useMemo(() => bundle(chat.language), [chat.language])
   // Where this conversation's requests go. Memoised, because the composer is `React.memo`d and a
   // fresh object on every render would defeat that.
   // What the element configured, as far as the open conversation supports it.
   const config = useMemo(() => gateThreadConfig(readThreadConfig(state), chat.features), [state, chat.features])
-  const policy = useMemo(
-    () => effectivePolicy(chat.features, chat.publishedPolicy),
-    [chat.features, chat.publishedPolicy],
-  )
   const controls = useMemo(
-    () => gateComposerControls(readComposerControls(state), chat.features, policy),
-    [state, chat.features, policy],
+    () => gateComposerControls(readComposerControls(state), chat.features),
+    [state, chat.features],
   )
   const selected = typeof state.selected === 'string' ? state.selected : ''
   const corrections = typeof state.selectedCorrections === 'number' ? state.selectedCorrections : 0
@@ -345,7 +353,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
 
   // Tell the chat a conversation is on the page. A `<chat-dock/>` asks for this: it must not open a
   // second copy of the conversation the page is already showing, which would give one draft channel
-  // two composers and one remembered layout two rails. Its own nested conversation does not count -
+  // two composers. Its own nested conversation does not count -
   // `insideDock` says which is which, and comes from the view context rather than from the React tree.
   const insideDock = state.insideDock === true
   useEffect(() => actions.registerConversation(insideDock), [actions, insideDock])
@@ -360,13 +368,19 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   // to empty) means "new chat" - a deselect shows a fresh, empty conversation, and a chat still on
   // its way is dropped. An empty channel that has always been empty changes nothing.
   //
+  // Mounting on an empty channel means "new chat" as well, as long as the store holds a chat. The
+  // store of a `chat-id` outlives its elements - a tab bar builds the active tab only, a `<switch>`
+  // builds its current case - so an element built anew finds the chat the last one showed, which
+  // may be the chat of another subject. Whether the store holds one is read when the effect runs,
+  // not followed: the effect must not run when the store moves (see below).
+  //
   // A correction is the other way to an empty channel: the host refused the session this store
   // reported - the one this window still had open from another page, typically - and left the
   // channel empty, which it already was. `selected` does not change then, so the count is what
   // says the refused session has to go (#576).
   //
   // It runs when the channel moves, never when the store does. The store moves first whenever it
-  // opens a chat itself - a pick from the rail, a first send - and reports it; until the
+  // opens a chat itself - a pick from the chat list, a first send - and reports it; until the
   // channel answers, `selected` still names the chat that was left. Following it then opened that
   // chat again, the report of it went out, and the channel's answer to the first report asked for
   // the other one: the transcript switched between two conversations every few milliseconds, for as
@@ -376,33 +390,40 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   // server, which keeps the open chat over a reload of the page. A chat the window switched to on
   // the server, one a command of the page started, arrives the same way.
 
-  const prevSelected = useRef(selected)
+  // `undefined` until the first run: the element has not seen the channel yet.
+  const prevSelected = useRef<string | undefined>(undefined)
   const prevCorrections = useRef(corrections)
   useEffect(() => {
     const wasSelected = prevSelected.current
     const corrected = prevCorrections.current !== corrections
     prevSelected.current = selected
     prevCorrections.current = corrections
-    const follow = followSelection(selected, wasSelected, corrected)
+    const follow = followSelection(selected, wasSelected, corrected, chosenSession() !== null)
     if (follow === 'select') void actions.selectSession(selected)
     else if (follow === 'new') actions.newChat()
-  }, [selected, corrections, actions])
+  }, [selected, corrections, actions, chosenSession])
 
   // Write-back: publish the store's own session onto the channel (two-way), so a session list
-  // highlights it after the store creates one on first send or the user opens one from the rail.
+  // highlights it after the store creates one on first send or the user opens one from the list.
   //
   // It starts from "no chat" rather than from nothing. An element mounts with an empty store while
   // the chat its channel names is still loading, and reporting that emptiness cleared the channel
   // the host had just set - the host then answered the clear, and the page showed whatever it
   // answered with until the load came back (#576). An empty report means "the chat was left", so it
   // is only sent after a chat was reported.
+  //
+  // A report states what the element shows. A chat the store has left since the render is not
+  // reported: an element that mounts on an empty channel renders the chat the store still holds and
+  // leaves it in its first effects, and reporting it would write a chat of another subject into the
+  // channel for one round trip. The render that follows the store's move reports what it moved to.
   const published = useRef<string | null>('')
   useEffect(() => {
     const id = chat.sessionId ?? ''
     if (published.current === id) return
+    if ((currentState().sessionId ?? '') !== id) return
     published.current = id
     void command('publishSession', { id }, BACKGROUND_COMMAND)
-  }, [chat.sessionId, command])
+  }, [chat.sessionId, command, currentState])
 
   // The reports of the store's state to the channels (the session, the busy state, the turn
   // settings, the draft) run in the background: the user does not wait for them.
@@ -492,12 +513,15 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     [command],
   )
   useEffect(() => reporter.cancel, [reporter])
+  // The store keeps what the composer reports as the draft of the chat on screen; a switch to
+  // another chat puts that chat's draft into the composer, which then reports it here like typed text.
   const onDraft = useCallback(
     (text: string, settled: boolean) => {
+      actions.noteDraft(text)
       if (settled) reporter.flush(text)
       else reporter.report(text)
     },
-    [reporter],
+    [reporter, actions],
   )
   const channelDraft = channelName(state.draftText)
   const wroteDraft = useRef<string | undefined>(undefined)
@@ -592,11 +616,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           onEditSend={onEditSend}
           onRegenerate={actions.regenerate}
           onRate={actions.rate}
-          onOpenRail={() => undefined}
-          railCollapsed={false}
-          onToggleRail={() => undefined}
           title={chat.sessionTitle}
-          sessionListToggle={false}
           canCopy={config.copy}
           canRate={config.rate && !readOnly}
           canRegenerate={config.regenerate && !readOnly}
@@ -608,7 +628,6 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           renderAnnotation={registeredAnnotationRenderer(
             typeof state.citationRenderer === 'string' ? state.citationRenderer : '',
           )}
-          openInPane={actions.openPane}
           subagents={chat.subagents}
           subagentLive={chat.subagentLive}
           delegationLive={chat.delegationLive}
@@ -616,18 +635,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           onSendSubagentMessage={readOnly ? undefined : actions.messageSubagent}
           leadName={agentLabel(chat.agent, chat.caps.agents)}
           onCancelSubagent={readOnly ? undefined : actions.cancelSubagent}
-          headerEnd={
-            // Derived, not configured: the badge button appears exactly when a `<chat-rail/>` on
-            // this `chat-id` is mounted, because with no rail it would toggle nothing visible.
-            chat.railMounted ? (
-              <RailToggle
-                open={chat.railDrawer ? chat.railDrawerOpen : chat.sideOpen}
-                badge={unseenRailBadge(chat.railBadge, chat.badgeSeen, labels.sideRailBadge)}
-                labels={labels}
-                onToggle={() => actions.toggleSide(seenCounts(chat.railBadge))}
-              />
-            ) : null
-          }
+          headerEnd={state[HEADER_COMMANDS] ? <TLChild control={state[HEADER_COMMANDS]} /> : null}
           onOpenSource={OPEN_NO_SOURCE}
         />
         {promptCards.length > 0 && promptCardsVisible(chat.sessionId, chat.messages.length) ? (
@@ -679,7 +687,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onDismissNotice={() => actions.showNotice('')}
             onSend={onSend}
             attachments={chat.draftAttachments}
-            attachmentAccept={policy?.accept}
+            attachmentAccept={chat.features.attachments?.accept}
             onAttach={actions.attach}
             onRemoveAttachment={actions.removeAttachment}
             onStop={actions.stop}

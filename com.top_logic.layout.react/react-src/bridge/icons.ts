@@ -47,6 +47,9 @@ export const ICON_ADD = 'css:fa-solid fa-plus';
 /** The toggle of an expandable row; pointing right while closed, turned down by the stylesheet. */
 export const ICON_EXPAND = 'css:fa-solid fa-chevron-right';
 
+/** Opens an element: the open button of an item of a selectable list. */
+export const ICON_OPEN = 'css:fa-solid fa-chevron-right';
+
 /** The arrow of a closed list that opens downwards. */
 export const ICON_LIST_CLOSED = 'css:fa-solid fa-chevron-down';
 
@@ -70,9 +73,6 @@ export const ICON_FILTER = 'css:fa-solid fa-filter';
 
 /** The gear of a table, opening its view and column selection. */
 export const ICON_COLUMNS = 'css:fa-solid fa-gear';
-
-/** The entry leading to the view settings of a table: density, stripes, column lines. */
-export const ICON_VIEW_SETTINGS = 'css:fa-solid fa-sliders';
 
 /** An entry resetting something to how it is defined (the view of a table). */
 export const ICON_RESET = 'css:fa-solid fa-arrow-rotate-left';
@@ -128,17 +128,14 @@ export const ICON_MIRROR = 'css:fa-solid fa-left-right';
 /** Prints the document (the print button over an HTML document). */
 export const ICON_PRINT = 'css:fa-solid fa-print';
 
-/** The button moving to the previous period, e.g. of a calendar. */
+/**
+ * The button moving to the previous period, e.g. of a calendar, and the link back to the previous
+ * level or page (the bar of a compact drill-in, a page of a menu).
+ */
 export const ICON_PREVIOUS = 'css:fa-solid fa-chevron-left';
 
 /** The button moving to the next period, e.g. of a calendar. */
 export const ICON_NEXT = 'css:fa-solid fa-chevron-right';
-
-/** Scrolls a strip towards its start, showing what is hidden before (tab strip). */
-export const ICON_SCROLL_START = 'css:fa-solid fa-chevron-left';
-
-/** Scrolls a strip towards its end, showing what is hidden after (tab strip). */
-export const ICON_SCROLL_END = 'css:fa-solid fa-chevron-right';
 
 /** Bold text (the toolbar of the rich text editor). */
 export const ICON_BOLD = 'css:fa-solid fa-bold';

@@ -17,10 +17,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.top_logic.ai.mcp.server.discovery.McpServerCard;
 import com.top_logic.ai.mcp.server.discovery.ServerCardResource;
 
+import io.modelcontextprotocol.modern.McpHttp;
 import io.modelcontextprotocol.spec.HttpHeaders;
 
 /**
- * Static servlet that delegates MCP protocol requests to the current transport provider from
+ * Static servlet that delegates MCP protocol requests to the current transports of
  * {@link MCPServerService}.
  *
  * <p>
@@ -31,6 +32,16 @@ import io.modelcontextprotocol.spec.HttpHeaders;
  * </p>
  *
  * <p>
+ * The endpoint serves two MCP transports, one per family of protocol revisions. A request of the
+ * stateless revision {@value io.modelcontextprotocol.modern.McpSchema#LATEST_PROTOCOL_VERSION}
+ * carries the header {@link #MCP_METHOD_HEADER} and is served by
+ * {@link MCPServerService#getStatelessTransport()}; every other request - {@code initialize}, a
+ * request naming an {@code mcp-session-id}, the {@code GET} of an event stream, the {@code DELETE}
+ * of a session - by the session-based {@link MCPServerService#getTransportProvider()}, see
+ * {@link #isStatelessRequest(HttpServletRequest)}.
+ * </p>
+ *
+ * <p>
  * Besides the endpoint it serves the server card at {@link McpServerCard#PATH}, see
  * {@link ServerCardResource}.
  * </p>
@@ -38,6 +49,15 @@ import io.modelcontextprotocol.spec.HttpHeaders;
  * @author Bernhard Haumacher
  */
 public class MCPTransportServlet extends HttpServlet {
+
+	/**
+	 * The header that mirrors the JSON-RPC method of a request of the stateless protocol revision.
+	 *
+	 * <p>
+	 * Every request of that revision carries it, and no request of a session-based revision does.
+	 * </p>
+	 */
+	public static final String MCP_METHOD_HEADER = McpHttp.Headers.MCP_METHOD;
 
 	/**
 	 * Answer for a request that arrives while {@link MCPServerService} is not started.
@@ -58,8 +78,9 @@ public class MCPTransportServlet extends HttpServlet {
 	 */
 	static final String SERVICE_DISABLED_MESSAGE =
 		"MCP server not available: MCPServerService is not started. This endpoint is off by default,"
-			+ " because publishing it is a deployment decision; enable the module"
-			+ " com.top_logic.ai.mcp.server.MCPServerService$Module to switch it on, and configure an"
+			+ " because publishing it is a deployment decision; set the environment variable"
+			+ " tl_mcp_server_enabled=true (the module com.top_logic.ai.mcp.server.MCPServerService$Module)"
+			+ " to switch it on, and configure an"
 			+ " authentication for it - it serves no request it cannot attribute to an account. See"
 			+ " the article ai/security/mcp-endpoint in the developer documentation.";
 
@@ -81,11 +102,31 @@ public class MCPTransportServlet extends HttpServlet {
 			return;
 		}
 
+		if (isStatelessRequest(req)) {
+			// No session: the request stands alone and opens nothing a later request could name.
+			service.getStatelessTransport().service(endpointRequest(req), resp);
+			return;
+		}
+
 		// Delegate to the transport provider from the current service instance
 		service.noteSessionRequest(req.getHeader(HttpHeaders.MCP_SESSION_ID));
 		service.getTransportProvider().service(endpointRequest(req), resp);
 		// An initialize request has its session id only in the answer.
 		service.noteSessionRequest(resp.getHeader(HttpHeaders.MCP_SESSION_ID));
+	}
+
+	/**
+	 * Whether the given request belongs to the stateless protocol revision, and is served by
+	 * {@link MCPServerService#getStatelessTransport()}.
+	 *
+	 * <p>
+	 * Decided by the header {@link #MCP_METHOD_HEADER}, which the stateless revision requires on
+	 * every request and the session-based revisions do not know. The stateless transport checks
+	 * that the header matches the method of the request body before it dispatches.
+	 * </p>
+	 */
+	public static boolean isStatelessRequest(HttpServletRequest req) {
+		return req.getHeader(MCP_METHOD_HEADER) != null;
 	}
 
 	/**

@@ -16,12 +16,15 @@ import com.top_logic.basic.util.ResKey2;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * Error message when an agent or skill name uses the reserved {@code TL_} prefix.
+	 * Error message when an agent or skill name uses the prefix reserved for the definitions shipped
+	 * with TopLogic.
 	 *
-	 * @en The prefix ''TL_'' is reserved for TopLogic platform definitions: {0}
-	 * @de Das Präfix „TL_“ ist für TopLogic-Plattformdefinitionen reserviert: {0}
+	 * @see ReservedPrefixConstraint
+	 *
+	 * @en The prefix ''{0}'' is reserved for the definitions shipped with TopLogic: {1}
+	 * @de Das Präfix „{0}“ ist für die mit TopLogic ausgelieferten Definitionen reserviert: {1}
 	 */
-	public static ResKey1 RESERVED_PREFIX_ERROR__NAME;
+	public static ResKey2 RESERVED_PREFIX_ERROR__PREFIX_NAME;
 
 	/**
 	 * Error message when an agent or skill name is already in use.
@@ -30,6 +33,19 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Der Name ''{0}'' ist bereits in Gebrauch.
 	 */
 	public static ResKey1 DUPLICATE_NAME_ERROR__NAME;
+
+	/**
+	 * Error message when an agent or skill name starts or ends with a blank.
+	 *
+	 * <p>
+	 * A database that ignores trailing blanks would find such a record also for the name without
+	 * the blank.
+	 * </p>
+	 *
+	 * @en The name ''{0}'' must not start or end with a blank.
+	 * @de Der Name ''{0}'' darf nicht mit einem Leerzeichen beginnen oder enden.
+	 */
+	public static ResKey1 OUTER_BLANK_ERROR__NAME;
 
 	/**
 	 * Success message after exporting instances to the data folder.

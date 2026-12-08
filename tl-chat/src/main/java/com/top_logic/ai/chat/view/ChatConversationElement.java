@@ -8,6 +8,8 @@ package com.top_logic.ai.chat.view;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -17,6 +19,7 @@ import com.top_logic.basic.config.ConfigurationDescriptorConfig;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.EntryTag;
@@ -30,14 +33,19 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.MandatoryIfSet;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
@@ -48,6 +56,11 @@ import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.security.AccessControl;
+import com.top_logic.layout.view.security.DeniedUnitDisplay;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.WithAccessControl;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
@@ -60,7 +73,7 @@ import com.top_logic.ai.core.tools.parameters.DeclaredParameters;
  * <p>
  * Merges what used to be the separate {@code <chat-thread/>} and {@code <chat-composer/>} elements.
  * Transcript and input almost always sit together, so they are one placeable box; a session list (a
- * {@code <data-list>} of {@code AgentSession}s) and a rail ({@code <chat-rail/>}) stay separate
+ * {@code <data-list>} of {@code AgentSession}s) and a rail ({@code <side-rail>}) stay separate
  * because those genuinely want independent placement. Several chat elements on one page join the
  * same conversation through {@code chat-id}. The optional {@code input} channel carries the open
  * {@code AgentSession}; the optional {@code busy} channel is written {@code true} while the agent
@@ -158,6 +171,20 @@ public class ChatConversationElement implements UIElement {
 		 * @see #getSubject()
 		 */
 		String SUBJECT = "subject";
+
+		/**
+		 * Configuration property name for {@link #getSubjectFactory()}.
+		 *
+		 * @see #getSubjectFactory()
+		 */
+		String SUBJECT_FACTORY = "subject-factory";
+
+		/**
+		 * Configuration property name for {@link #getSubjectType()}.
+		 *
+		 * @see #getSubjectType()
+		 */
+		String SUBJECT_TYPE = "subject-type";
 
 		/**
 		 * Configuration property name for {@link #getWritable()}.
@@ -342,6 +369,13 @@ public class ChatConversationElement implements UIElement {
 		String MENU_ITEMS = "menu-items";
 
 		/**
+		 * Configuration property name for {@link #getCommands()}.
+		 *
+		 * @see #getCommands()
+		 */
+		String COMMANDS = "commands";
+
+		/**
 		 * Configuration property name for {@link #getReactElement()}.
 		 *
 		 * @see #getReactElement()
@@ -423,6 +457,13 @@ public class ChatConversationElement implements UIElement {
 		 * </pre>
 		 *
 		 * <p>
+		 * Every run of the conversation is about that object: the agent reads it in the environment
+		 * block of the run, as the line {@code - Subject:} with the identity of the object, if the
+		 * user may read it. So a question such as "which tickets are still open here?" needs no
+		 * further word about which project is meant.
+		 * </p>
+		 *
+		 * <p>
 		 * Only on the way out. Which conversation is shown stays the {@code input} channel's
 		 * business, and which conversations a user may pick from stays the {@code <data-list>}'s -
 		 * scoped by asking the object for the sessions that refer to it:
@@ -439,7 +480,9 @@ public class ChatConversationElement implements UIElement {
 		 * message is sent, so that a {@link com.top_logic.ai.chat.backend.ConversationBackendResolver}
 		 * deciding from the subject already answers that message. Opening an older one while
 		 * another object stands here does not move it, and a conversation started while the channel
-		 * was empty keeps no subject rather than being given one later.
+		 * was empty keeps no subject rather than being given one later - unless the
+		 * {@link #getSubjectFactory() subject factory} creates one with its first message, which
+		 * this channel then shows.
 		 * </p>
 		 */
 		@Name(SUBJECT)
@@ -449,8 +492,84 @@ public class ChatConversationElement implements UIElement {
 		ChannelRef getSubject();
 
 		/**
-		 * Optional TL-Script function of the open {@code tl.ai.execution:AgentSession} deciding
-		 * whether it may be written in this element at all.
+		 * Optional function creating the subject of a conversation with its first message, see
+		 * {@link SubjectFactory}.
+		 *
+		 * <p>
+		 * For an application in which every conversation has an object of its own that comes into
+		 * being with the conversation. The function takes the text of the first message and the list
+		 * of its attached files (as binary data) and returns the subject. As TL-Script:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;chat-conversation input="chatSession" subject="task"
+		 *     subject-type="my.module:Task"
+		 *     subject-factory="text -&gt; attachments -&gt; {
+		 *         task = new(`my.module:Task`);
+		 *         $task.set(`my.module:Task#name`, $text);
+		 *         $task;
+		 *     }"/&gt;
+		 * </pre>
+		 *
+		 * <p>
+		 * It is called only by the first message of a conversation, which creates the conversation,
+		 * and only while the {@link #getSubject() subject} channel holds no object; an object there is
+		 * the subject as without a function. It runs after everything that may refuse the message
+		 * without the conversation, in a transaction of its own and as the signed-in account. A
+		 * {@link com.top_logic.util.error.TopLogicException} it throws refuses the message with its
+		 * text and creates nothing; so does a result that is no object of the
+		 * {@link #getSubjectType() subject type}. Afterwards, the conversation is created about the
+		 * new object, and the subject channel shows it.
+		 * </p>
+		 */
+		@Name(SUBJECT_FACTORY)
+		@Label("Subject factory")
+		@Nullable
+		PolymorphicConfiguration<? extends SubjectFactory> getSubjectFactory();
+
+		/**
+		 * Creation of the subject of a conversation with its first message.
+		 *
+		 * @see Config#getSubjectFactory()
+		 */
+		interface SubjectFactory {
+
+			/**
+			 * Creates the subject of a conversation.
+			 *
+			 * <p>
+			 * Runs in a transaction of its own, as the signed-in account.
+			 * </p>
+			 *
+			 * @param text
+			 *        The text of the first message.
+			 * @param attachments
+			 *        The files attached to the first message.
+			 * @return The created subject, an object of the {@link Config#getSubjectType() subject
+			 *         type}.
+			 */
+			Object create(String text, List<BinaryData> attachments);
+
+		}
+
+		/**
+		 * The type of the objects the {@link #getSubjectFactory() subject factory} creates.
+		 *
+		 * <p>
+		 * Required with a subject factory. An empty chat offers the controls of a conversation about
+		 * an object of this type, as long as the {@link #getSubject() subject} channel holds no
+		 * object.
+		 * </p>
+		 */
+		@Name(SUBJECT_TYPE)
+		@Label("Subject type")
+		@Nullable
+		@Constraint(value = MandatoryIfSet.class, args = @Ref(SUBJECT_FACTORY))
+		TLModelPartRef getSubjectType();
+
+		/**
+		 * Optional function of the open {@code tl.ai.execution:AgentSession} deciding whether it may
+		 * be written in this element at all, see {@link Writable}.
 		 *
 		 * <p>
 		 * Who may read or write a conversation is decided by the model-based security: Read on the
@@ -474,7 +593,26 @@ public class ChatConversationElement implements UIElement {
 		@Name(WRITABLE)
 		@Label("Writable")
 		@Nullable
-		Expr getWritable();
+		PolymorphicConfiguration<? extends Writable> getWritable();
+
+		/**
+		 * Decision whether a conversation may be written in a {@code <chat-conversation>}.
+		 *
+		 * @see Config#getWritable()
+		 */
+		interface Writable {
+
+			/**
+			 * Whether the given conversation may be written here.
+			 *
+			 * @param session
+			 *        The open {@code tl.ai.execution:AgentSession}.
+			 * @return Whether the account may send into the conversation and change it, provided it
+			 *         has Write on it.
+			 */
+			boolean writable(TLObject session);
+
+		}
 
 		/**
 		 * Optional output channel written {@code true} while the agent is working.
@@ -555,7 +693,7 @@ public class ChatConversationElement implements UIElement {
 		 *
 		 * <p>
 		 * The agent writes the objects, not the rendering: what the value looks like is whatever
-		 * element reads that channel - a {@code <chat-rail>}'s pane, a {@code <form>}, a
+		 * element reads that channel - a {@code <presentation-pane>}, a {@code <form>}, a
 		 * {@code <data-list>}. Usually one channel, the one the pane reads:
 		 * {@code present="paneObject"}.
 		 * </p>
@@ -619,6 +757,22 @@ public class ChatConversationElement implements UIElement {
 		@Key(ViewCommand.Config.NAME)
 		@EntryTag(AgentCommand.TAG_NAME)
 		List<AgentCommand> getAgentCommands();
+
+		/**
+		 * Commands shown as buttons at the end of the head of the transcript.
+		 *
+		 * <p>
+		 * Each is a standard view command - a {@code <generic-command>} with label, image, badge,
+		 * executability and input. A page with a {@code <side-rail>} beside the conversation puts the
+		 * button here that opens and closes the rail: it toggles the {@code open-channel} of the rail
+		 * and shows the {@code badge-channel} of the rail as its badge.
+		 * </p>
+		 */
+		@Name(COMMANDS)
+		@Label("Commands")
+		@EntryTag("command")
+		@TreeProperty
+		List<PolymorphicConfiguration<? extends ViewCommand>> getCommands();
 
 		/**
 		 * Optional two-way channel holding the text standing in the composer, unsent.
@@ -1517,7 +1671,7 @@ public class ChatConversationElement implements UIElement {
 	 * @see Prompts
 	 */
 	@TagName("prompt")
-	public interface Prompt extends ConfigurationItem {
+	public interface Prompt extends WithAccessControl {
 
 		/**
 		 * Configuration property name for {@link #getLabel()}.
@@ -1557,7 +1711,7 @@ public class ChatConversationElement implements UIElement {
 		 * The icon on the card, e.g. {@code css:bi bi-receipt}.
 		 *
 		 * <p>
-		 * Named the way a {@code <chat-rail/>} section names its icon. Cards without one show their
+		 * Named the way a {@code <side-rail>} section names its icon. Cards without one show their
 		 * label alone, which is what a set of cards that say nothing an icon could add should do.
 		 * </p>
 		 */
@@ -1575,6 +1729,28 @@ public class ChatConversationElement implements UIElement {
 		@Mandatory
 		@NonNullable
 		Expr getValue();
+
+		/**
+		 * The operation the user needs for this card to be offered.
+		 *
+		 * <p>
+		 * The same {@code <access-control>} a navigation item or a tile declares, decided for the
+		 * acting user whenever the cards are computed: a card whose answer the user may not read is
+		 * left out instead of leading to a "no access" answer. Without an
+		 * {@link AccessControl#getObject() object}, the operation is checked on the security root;
+		 * with one, on the object it computes from its own {@link AccessControl#getInputs() inputs},
+		 * and the card follows these channels. A card is left out while the operation is refused or
+		 * there is no object to check; it has no placeholder, so
+		 * {@link DeniedUnitDisplay#PLACEHOLDER} is a configuration error.
+		 * </p>
+		 *
+		 * @return {@code null} for a card offered to everybody.
+		 */
+		@Override
+		@Name(ACCESS_CONTROL)
+		@Label("Access control")
+		@Nullable
+		AccessControl getAccessControl();
 	}
 
 	/**
@@ -1651,7 +1827,8 @@ public class ChatConversationElement implements UIElement {
 		String getName();
 
 		/**
-		 * TL-Script computing what to call one selected object, taking that object as its argument.
+		 * Computation of what to call one selected object, taking that object as its argument, e.g.
+		 * the TL-Script {@code e -> $e.get(`my.module:Named#name`)}.
 		 *
 		 * <p>
 		 * Left empty the application's own label is used - which is what the user sees on the
@@ -1662,7 +1839,7 @@ public class ChatConversationElement implements UIElement {
 		@Name(LABEL)
 		@Label("Label")
 		@Nullable
-		Expr getLabel();
+		PolymorphicConfiguration<? extends LabelProvider> getLabel();
 	}
 
 	/**
@@ -1716,31 +1893,48 @@ public class ChatConversationElement implements UIElement {
 		String LIMIT = "limit";
 
 		/**
-		 * TL-Script function computing the objects {@code @} may mention (a {@link java.util.Collection}),
-		 * the same way {@code <data-list>} and {@code <table>} bind {@code rows}.
+		 * Computation of the objects {@code @} may mention, the way {@code <data-list>} and
+		 * {@code <table>} bind {@code rows}; as TL-Script an expression without arguments, see
+		 * {@link Rows}.
 		 */
 		@Name(ROWS)
 		@Mandatory
 		@NonNullable
-		Expr getRows();
+		PolymorphicConfiguration<? extends Rows> getRows();
 
 		/**
-		 * Optional TL-Script of one object computing its shown label and the mention's label. Empty
-		 * uses the object's own label.
+		 * The objects {@code @} may mention.
+		 *
+		 * @see Mention#getRows()
+		 */
+		interface Rows {
+
+			/**
+			 * Computes the objects {@code @} may offer.
+			 *
+			 * @return The candidates; values that are no objects are skipped.
+			 */
+			Collection<?> rows();
+
+		}
+
+		/**
+		 * Optional computation of the shown label of one object and the mention's label, e.g. the
+		 * TL-Script {@code o -> $o.label()}. Empty uses the object's own label.
 		 */
 		@Name(LABEL)
 		@Label("Label")
 		@Nullable
-		Expr getLabel();
+		PolymorphicConfiguration<? extends LabelProvider> getLabel();
 
 		/**
-		 * Optional TL-Script of one object computing the quoted text the mention puts into the message -
+		 * Optional computation of the quoted text the mention of one object puts into the message -
 		 * what the agent reads. Empty uses the label.
 		 */
 		@Name(TEXT)
 		@Label("Text")
 		@Nullable
-		Expr getText();
+		PolymorphicConfiguration<? extends LabelProvider> getText();
 
 		/**
 		 * Types whose object changes (create / update / delete) re-run {@link #getRows()}, so the
@@ -1760,20 +1954,146 @@ public class ChatConversationElement implements UIElement {
 		int getLimit();
 	}
 
+	/**
+	 * The functions of a {@link Config}, instantiated once for every control of the element.
+	 *
+	 * @param writable
+	 *        {@link Config#getWritable()}, <code>null</code> for none.
+	 * @param subjectFactory
+	 *        {@link Config#getSubjectFactory()}, <code>null</code> for none.
+	 * @param selectionLabel
+	 *        {@link Selection#getLabel()}, <code>null</code> for none.
+	 * @param mentionRows
+	 *        {@link Mention#getRows()}, <code>null</code> without a {@link Config#getMention()
+	 *        mention}.
+	 * @param mentionLabel
+	 *        {@link Mention#getLabel()}, <code>null</code> for none.
+	 * @param mentionText
+	 *        {@link Mention#getText()}, <code>null</code> for none.
+	 */
+	public record Functions(Config.Writable writable, Config.SubjectFactory subjectFactory,
+			LabelProvider selectionLabel, Mention.Rows mentionRows, LabelProvider mentionLabel,
+			LabelProvider mentionText) {
+
+		/**
+		 * Instantiates the functions of the given configuration.
+		 */
+		public static Functions instantiate(InstantiationContext context, Config config) {
+			Selection selection = config.getSelection();
+			Mention mention = config.getMention();
+			return new Functions(
+				context.getInstance(config.getWritable()),
+				context.getInstance(config.getSubjectFactory()),
+				selection == null ? null : context.getInstance(selection.getLabel()),
+				mention == null ? null : context.getInstance(mention.getRows()),
+				mention == null ? null : context.getInstance(mention.getLabel()),
+				mention == null ? null : context.getInstance(mention.getText()));
+		}
+	}
+
 	private final Config _config;
 
 	private final List<ViewCommand> _agentCommands;
+
+	private final HeaderCommands _commands;
+
+	private final List<UnitAccess> _promptAccess;
+
+	private final Functions _functions;
 
 	/** Creates a {@link ChatConversationElement}. */
 	@CalledByReflection
 	public ChatConversationElement(InstantiationContext context, Config config) {
 		_config = config;
 		_agentCommands = instantiateAgentCommands(context, config);
+		_commands = HeaderCommands.instantiate(context, config);
+		_promptAccess = promptAccess(context, config);
+		_functions = Functions.instantiate(context, config);
+		String missingType = missingSubjectType(config);
+		if (missingType != null) {
+			context.error(missingType);
+		}
+	}
+
+	/**
+	 * Why the given configuration lacks the {@link Config#getSubjectType() subject type} its
+	 * {@link Config#getSubjectFactory() subject factory} requires, <code>null</code> when it does
+	 * not.
+	 */
+	static String missingSubjectType(Config config) {
+		if (config.getSubjectFactory() == null || config.getSubjectType() != null) {
+			return null;
+		}
+		return "A <chat-conversation> with '" + Config.SUBJECT_FACTORY + "' needs a '" + Config.SUBJECT_TYPE + "'.";
 	}
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new ChatConversationControl(context, _config, _agentCommands);
+		return new ChatConversationControl(context, _config, _agentCommands, _commands, _promptAccess,
+			_functions);
+	}
+
+	/**
+	 * The access checks of the {@link Config#getPrompts() cards}, in their order.
+	 *
+	 * <p>
+	 * The checks are shared by every session displaying the element; what they decide is asked for
+	 * the acting user each time the cards are computed.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context reporting a check that cannot be created.
+	 * @return One entry per card, {@code null} for a card without {@link Prompt#getAccessControl()
+	 *         access control}.
+	 */
+	static List<UnitAccess> promptAccess(InstantiationContext context, Config config) {
+		Prompts prompts = config.getPrompts();
+		if (prompts == null) {
+			return List.of();
+		}
+		List<UnitAccess> result = new ArrayList<>();
+		for (Prompt prompt : prompts.getCards()) {
+			AccessControl access = prompt.getAccessControl();
+			if (access != null && access.getDenied() == DeniedUnitDisplay.PLACEHOLDER) {
+				context.error("The '" + WithAccessControl.ACCESS_CONTROL + "' of a chat prompt card declares '"
+					+ AccessControl.DENIED + "=\"" + DeniedUnitDisplay.PLACEHOLDER.getExternalName()
+					+ "\"', but a card has no placeholder: it is left out while its operation is refused.");
+			}
+			result.add(UnitAccess.create(context, access));
+		}
+		return Collections.unmodifiableList(result);
+	}
+
+	/**
+	 * The instantiated {@link Config#getCommands() commands} with their configurations, in their
+	 * order.
+	 *
+	 * @param commands
+	 *        The commands.
+	 * @param configs
+	 *        Their configurations.
+	 */
+	record HeaderCommands(List<ViewCommand> commands, List<ViewCommand.Config> configs) {
+
+		/**
+		 * Instantiates the {@link Config#getCommands() commands} of the given configuration.
+		 *
+		 * @param context
+		 *        The context to instantiate the commands in; reports a command that cannot be
+		 *        created.
+		 */
+		static HeaderCommands instantiate(InstantiationContext context, Config config) {
+			List<ViewCommand> commands = new ArrayList<>();
+			List<ViewCommand.Config> configs = new ArrayList<>();
+			for (PolymorphicConfiguration<? extends ViewCommand> commandConfig : config.getCommands()) {
+				ViewCommand command = context.getInstance(commandConfig);
+				if (command != null && commandConfig instanceof ViewCommand.Config viewConfig) {
+					commands.add(command);
+					configs.add(viewConfig);
+				}
+			}
+			return new HeaderCommands(commands, configs);
+		}
 	}
 
 	/**

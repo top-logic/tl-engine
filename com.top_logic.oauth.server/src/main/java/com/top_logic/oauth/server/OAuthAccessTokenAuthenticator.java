@@ -22,6 +22,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.oauth.server.model.OAuthGrant;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.GrantedScopes;
 
 /**
  * Resolves <code>Authorization: Bearer &lt;access token&gt;</code> to the person whose grant the
@@ -30,6 +31,11 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  * <p>
  * Must run in an interaction that may read every grant, e.g. the system interaction an endpoint
  * opens for resolving a credential.
+ * </p>
+ *
+ * <p>
+ * An accepted token reports the scope of its grant through {@link GrantedScopes}, so that the
+ * endpoint learns what the person allowed the client.
  * </p>
  *
  * <p>
@@ -80,6 +86,7 @@ public class OAuthAccessTokenAuthenticator implements Authenticator {
 		}
 		try {
 			OAuthGrant grant = server.authenticate(token.getValue(), resource(req));
+			GrantedScopes.report(req, OAuthAuthorizationServer.scopeNames(grant.getScope()));
 			return grant.getOwner();
 		} catch (OAuthException ex) {
 			ErrorObject error = ex.getError();

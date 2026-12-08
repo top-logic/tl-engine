@@ -2,6 +2,14 @@
 
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
+		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
+			<instance>
+				<modules>
+					<module name="tl-ai-views" />
+				</modules>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.basic.util.ResourcesModule">
 			<instance>
 				<bundles>
@@ -30,12 +38,12 @@
 
 		<!--
 			The skill "Build views". An application gives it to its agent with
-			<skill name="TL_buildViews"/> in the agent's <skills>; loading it delivers the tools.
+			<skill name="tl-build-views"/> in the agent's <skills>; loading it delivers the tools.
 		-->
 		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
 			<instance>
 				<skills>
-					<skill name="TL_buildViews"
+					<skill name="tl-build-views"
 						description="Build or change a page (view, screen, Ansicht, Seite, Maske) of this application from TopLogic's view elements - tables, forms, master-detail, tabs, charts, navigation entries - or from .view.xml the user gives; see the page the user has open; undo view changes. Load it whenever the user asks for a page, a list, a form, an overview, a change to what a page shows, or points at something on their page."
 					>
 						<content><![CDATA[# Build views
@@ -196,6 +204,16 @@ Answer in the user's language and name pages by the label the user sees.
 						</tools>
 					</skill>
 				</skills>
+			</instance>
+		</config>
+		<!-- A change of a view is decided by the change set holding it. -->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="tl.ai.views:ViewChange">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
 			</instance>
 		</config>
 	</services>

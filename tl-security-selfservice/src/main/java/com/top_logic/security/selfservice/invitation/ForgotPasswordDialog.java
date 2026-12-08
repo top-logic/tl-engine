@@ -12,6 +12,7 @@ import java.util.List;
 
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
+import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.contact.business.Account;
 import com.top_logic.html.template.TagTemplate;
@@ -24,6 +25,8 @@ import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.component.configuration.ChangePasswordDialog;
+import com.top_logic.layout.component.configuration.CheckOTPDialog;
+import com.top_logic.layout.component.configuration.LoginDeadline;
 import com.top_logic.layout.component.configuration.LogoutView;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
@@ -39,6 +42,19 @@ import com.top_logic.util.Resources;
 
 /**
  * Dialog to display when a user has forgot its password.
+ *
+ * <p>
+ * The dialog mails a verification code to the account of the entered user name. Once the code is
+ * confirmed, an account with a second factor confirms it in the {@link CheckOTPDialog}, then the
+ * user chooses the new password in the {@link ChangePasswordDialog}. Both steps must be completed
+ * within the {@link InvitationModule#passwordResetDeadline() password-reset timeout}; a confirmed
+ * code is used up, so that an expired reset needs a new code.
+ * </p>
+ *
+ * <p>
+ * The {@link CheckOTPDialog} opens {@link CheckOTPDialog#withoutToolbarCommands() without} the
+ * command resetting the second factor by mail: the mailbox alone must not replace both factors.
+ * </p>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -99,19 +115,38 @@ public class ForgotPasswordDialog extends AbstractVerificationCodeDialog {
 		buttons.add(MessageBox.button(ButtonType.OK,
 			checkContextCommand()
 				.andThen(ctx -> checkCode(this::failureKey))
-				.andThen(this::openChangePasswordDialog)));
+				.andThen(this::continueReset)));
 
 		buttons.add(MessageBox.button(I18NConstants.REQUEST_CODE,
 			checkContextCommand()
 				.andThen(ctx -> updateCode(this::handleNewCode, this::failureKey))));
 	}
 
-	private HandlerResult openChangePasswordDialog(DisplayContext context) {
-		Person account = _account;
+	private HandlerResult continueReset(DisplayContext context) {
+		// The code starts one reset only: after its deadline, the user requests a new code.
+		setCode(null);
 
+		Person account = _account;
+		if (account == null) {
+			// The code was not sent to any account.
+			return HandlerResult.error(I18NConstants.ERROR_NO_VALID_CODE);
+		}
+		LoginDeadline deadline = InvitationModule.getInstance().passwordResetDeadline();
+		Command openChangePassword = ctx -> openChangePasswordDialog(ctx, account, deadline);
+
+		Password mfaSecret = account.getMFASecret();
+		if (mfaSecret == null) {
+			return openChangePassword.executeCommand(context);
+		}
+		return new CheckOTPDialog(openChangePassword, account, mfaSecret)
+			.withoutToolbarCommands()
+			.setDeadline(deadline)
+			.open(context);
+	}
+
+	private HandlerResult openChangePasswordDialog(DisplayContext context, Person account, LoginDeadline deadline) {
 		Command continuation = getDiscardClosure().andThen(this::logoutUserAfterPasswordChange);
-		ChangePasswordDialog changePassword = new ChangePasswordDialog(account, continuation);
-		return changePassword.open(context);
+		return new ChangePasswordDialog(account, continuation).setDeadline(deadline).open(context);
 	}
 
 	private HandlerResult logoutUserAfterPasswordChange(DisplayContext context) {

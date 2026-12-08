@@ -74,6 +74,7 @@ import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -88,7 +89,7 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Albert's {@code TL_init} skill, run end to end: the shipped {@code TL_SingleAgent} loads the skill,
+ * Albert's {@code tl-init} skill, run end to end: the shipped {@code TL_SingleAgent} loads the skill,
  * reads the existing context, reads a derived attribute's calculation rule and saves the application
  * context with the user's approval into the application's source configuration - and once the agent
  * application service is restarted, the next run of Albert is given it (Gitea #667, #691).
@@ -190,9 +191,9 @@ public class TestInitSkill extends BasicTestCase {
 		Path file = copyServiceFile();
 		ScriptedProvider.install((request, turn) -> switch (turn) {
 			case 0 -> Reply.of(new TextContent("I will write the application context."),
-				call("loadSkill", "{\"skillId\": \"TL_init\"}"));
+				call("loadSkill", "{\"skillId\": \"tl-init\"}"));
 			case 1 -> Reply.of(call("readApplicationContext", "{}"));
-			case 2 -> Reply.of(call("loadSkill", "{\"skillId\": \"TL_modelExploration\"}"));
+			case 2 -> Reply.of(call("loadSkill", "{\"skillId\": \"tl-model-exploration\"}"));
 			case 3 -> Reply.of(call("getCurrentAnnotations",
 				"{\"targetRef\": \"" + DERIVED + "\", \"includeInherited\": true}"));
 			case 4 -> Reply.of(call("saveApplicationContext", "{\"text\": " + json(DOCUMENT) + "}"));
@@ -248,7 +249,7 @@ public class TestInitSkill extends BasicTestCase {
 		activate(file);
 
 		ScriptedProvider.install((request, turn) -> switch (turn) {
-			case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"TL_init\"}"));
+			case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"tl-init\"}"));
 			case 1 -> Reply.of(call("readApplicationContext", "{}"));
 			case 2 -> Reply.of(call("saveApplicationContext", "{\"text\": " + json(REVISED) + "}"));
 			default -> Reply.of(new TextContent("Saved."));
@@ -278,7 +279,7 @@ public class TestInitSkill extends BasicTestCase {
 		assertFalse(read(created).contains("config:override=\""));
 		activate(created);
 
-		assertEquals("eval-scripted", AgentRuntimeService.getInstance().getDefaultModel());
+		assertEquals(ModelRef.parse("eval-scripted"), AgentRuntimeService.getInstance().getDefaultModel());
 		assertEquals("eval-no-tools", AgentRuntimeService.getInstance().resolveModel("Eval_NoTools"));
 		assertTrue(nextPrompt().contains(DOCUMENT));
 	}
@@ -295,7 +296,7 @@ public class TestInitSkill extends BasicTestCase {
 		ScriptedProvider.install((request, turn) -> {
 			offered.add(request.tools().stream().map(ToolSchema::name).toList());
 			return switch (turn) {
-				case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"TL_init\"}"));
+				case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"tl-init\"}"));
 				case 1 -> Reply.of(call("saveApplicationContext", "{\"text\": " + json(DOCUMENT) + "}"));
 				default -> Reply.of(new TextContent("Here is the document."));
 			};
@@ -322,7 +323,7 @@ public class TestInitSkill extends BasicTestCase {
 		Path file = copyServiceFile();
 		String before = read(file);
 		ScriptedProvider.install((request, turn) -> switch (turn) {
-			case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"TL_init\"}"));
+			case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"tl-init\"}"));
 			case 1 -> Reply.of(call("saveApplicationContext", "{\"text\": " + json(DOCUMENT) + "}"));
 			default -> Reply.of(new TextContent("What shall I change?"));
 		});
@@ -334,7 +335,7 @@ public class TestInitSkill extends BasicTestCase {
 
 	private void saveWithScript(String document) {
 		ScriptedProvider.install((request, turn) -> switch (turn) {
-			case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"TL_init\"}"));
+			case 0 -> Reply.of(call("loadSkill", "{\"skillId\": \"tl-init\"}"));
 			case 1 -> Reply.of(call("saveApplicationContext", "{\"text\": " + json(document) + "}"));
 			default -> Reply.of(new TextContent("Saved."));
 		});

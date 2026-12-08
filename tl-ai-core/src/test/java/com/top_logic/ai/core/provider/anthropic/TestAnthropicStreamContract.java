@@ -11,11 +11,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.provider.AbstractProviderStreamTest;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.StreamEvent;
+import com.top_logic.ai.core.provider.StreamEventContractAssertions;
 
 /**
  * Contract tests for {@link AnthropicMessagesProvider} stream parsing.
@@ -28,7 +30,7 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 		}
 
 		TestableProvider(String catalogProviderId) {
-			super(FixedCredentials.NONE, "https://api.example.com", "2023-06-01", 10, 10, Map.of(),
+			super(FixedCredentials.NONE, null, "https://api.example.com", "2023-06-01", 10, 10, Map.of(),
 				catalogProviderId);
 		}
 
@@ -153,6 +155,53 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 	public void testThinkingStampedWithCatalogId() throws Exception {
 		assertEquals("my-anthropic", thinkingOrigin(new TestableProvider("my-anthropic")));
 		assertEquals(AnthropicProviderConfig.DEFAULT_CATALOG_PROVIDER_ID, thinkingOrigin(_provider));
+	}
+
+	/**
+	 * A {@code redacted_thinking} block takes no content index: the following text block is
+	 * content 0, the stream contract holds, and the response carries only the text.
+	 */
+	public void testRedactedThinkingIsSkipped() throws Exception {
+		String sse = ""
+			+ "event: message_start\n"
+			+ "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_04\",\"type\":\"message\","
+			+ "\"role\":\"assistant\",\"model\":\"claude-sonnet-4-20250514\","
+			+ "\"usage\":{\"input_tokens\":12,\"output_tokens\":0}}}\n\n"
+
+			+ "event: content_block_start\n"
+			+ "data: {\"type\":\"content_block_start\",\"index\":0,"
+			+ "\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"AAEC\"}}\n\n"
+
+			+ "event: content_block_stop\n"
+			+ "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+
+			+ "event: content_block_start\n"
+			+ "data: {\"type\":\"content_block_start\",\"index\":1,"
+			+ "\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+
+			+ "event: content_block_delta\n"
+			+ "data: {\"type\":\"content_block_delta\",\"index\":1,"
+			+ "\"delta\":{\"type\":\"text_delta\",\"text\":\"The answer is 42.\"}}\n\n"
+
+			+ "event: content_block_stop\n"
+			+ "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+
+			+ "event: message_delta\n"
+			+ "data: {\"type\":\"message_delta\","
+			+ "\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":15}}\n\n"
+
+			+ "event: message_stop\n"
+			+ "data: {\"type\":\"message_stop\"}\n\n";
+
+		List<StreamEvent> events = parseStream(toStream(sse));
+		StreamEventContractAssertions.assertValidStream(events);
+		assertFalse("Redacted thinking must not open a thinking block.",
+			events.stream().anyMatch(StreamEvent.ThinkingStart.class::isInstance));
+
+		StreamEvent.MessageComplete complete = (StreamEvent.MessageComplete) events.stream()
+			.filter(StreamEvent.MessageComplete.class::isInstance).findFirst().orElseThrow();
+		assertEquals(1, complete.content().size());
+		assertEquals("The answer is 42.", ((TextContent) complete.content().get(0)).text());
 	}
 
 	private String thinkingOrigin(TestableProvider provider) throws Exception {

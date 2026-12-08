@@ -143,7 +143,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		AttributeRowSetBinding binding = new AttributeRowSetBinding(_model.getPart().getName());
 		binding.resolve(row);
 		RowSetEditSession session =
-			new RowSetEditSession(RowSetOwner.ofRow(_model.getForm(), row), binding, _model.getLevel());
+			new RowSetEditSession(RowSetOwner.ofRow(_model.getOwner(), row), binding, _model.getLevel());
 		session.setEditable(editable);
 		session.start();
 		return new Session(_model, session);
@@ -191,9 +191,9 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 			}
 			_session.commit();
 			detach();
-			// The parts reached the row: the row's field and the form show the change.
+			// The parts reached the row: the row's field and the owner of the rows show the change.
 			_model.refreshFromObject();
-			_model.getForm().updateDirtyState();
+			_model.getOwner().updateDirtyState();
 			return true;
 		}
 

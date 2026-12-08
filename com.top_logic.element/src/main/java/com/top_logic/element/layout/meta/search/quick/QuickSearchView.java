@@ -9,8 +9,10 @@ import java.io.IOException;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.layout.meta.search.quick.QuickSearchCommand.QuickSearchConfig;
+import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.KeyEventListener;
 import com.top_logic.layout.basic.Command;
@@ -28,6 +30,7 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.StringField;
 import com.top_logic.layout.template.WithPropertiesBase;
+import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 
@@ -104,10 +107,34 @@ public class QuickSearchView extends WithPropertiesBase implements HTMLFragment 
 		searchCommand.setLabel(I18NConstants.EXECUTE_QUICK_SEARCH);
 		form.addMember(searchCommand);
 
-		searchField.addKeyListener(toKeyEventListener(searchCommand));
+		searchField.addKeyListener(toKeyEventListener(executeIfExecutable(searchCommand)));
 
 		ButtonControl button = new ButtonControl(searchCommand, BUTTON_RENDERER);
 		setButton(button);
+	}
+
+	/**
+	 * Creates a {@link Command} executing the given {@link CommandField} only when it is
+	 * executable.
+	 *
+	 * <p>
+	 * A key event reaches the server even if the button of the command is disabled. Executing the
+	 * disabled {@link CommandField} would report an internal error, so the user is informed about
+	 * the reason why the command is not executable instead.
+	 * </p>
+	 */
+	private static Command executeIfExecutable(CommandField searchCommand) {
+		return context -> {
+			if (!searchCommand.isExecutable()) {
+				ResKey reason = searchCommand.getNotExecutableReasonKey();
+				if (reason == null || reason == ResKey.NONE) {
+					reason = com.top_logic.tool.execution.I18NConstants.ERROR_DISABLED;
+				}
+				InfoService.showInfo(reason);
+				return HandlerResult.DEFAULT_RESULT;
+			}
+			return searchCommand.executeCommand(context);
+		};
 	}
 
 	private ExecutabilityModel executability(StringField searchField, QuickSearchConfig config) {

@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.KBUtils;
@@ -26,7 +27,6 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentRunner;
-import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -48,7 +48,7 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * A web research run of Albert's {@code TL_deepResearch} skill that needs no chat window (#767).
+ * A web research run of Albert's {@code tl-deep-research} skill that needs no chat window (#767).
  *
  * <p>
  * The run is started by TL-Script - {@code aiResearch}, also from a scheduled {@code ScriptTask} -
@@ -76,7 +76,7 @@ public final class HeadlessResearch {
 	static final String LEAD = AgentRuntimeService.DEFAULT_CHAT_ENTRY_POINT;
 
 	/** The skill that tells the lead how to research. */
-	static final String SKILL = "TL_deepResearch";
+	static final String SKILL = "tl-deep-research";
 
 	/** The effort a research gets when the caller names none. */
 	static final String DEFAULT_EFFORT = ResearchReport.STANDARD;
@@ -213,17 +213,15 @@ public final class HeadlessResearch {
 		CancellationToken cancellation = new CancellationToken();
 		ToolContext context = new ToolContext(
 			RunSecurity.contextFor(new RunPrincipal(owner, RunEntryPoint.SCRIPT, true,
-				ExecutionRecorder.conversationIdOf(session))),
+				ExecutionRecorder.conversationIdOf(session), null)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellation), cancellation).unattended();
-		// aiAgentRunCancel sets the persisted marker from any node; this node holds the token.
-		CancelSignalObserver cancelObserver = new CancelSignalObserver(context.executionHandle(), cancellation);
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
 			ConversationLog log = env.logListener().log();
 			Turn turn = log.startTurn();
 			turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), text)));
 			try {
-				AgentRunner.run(LEAD, conversation, null, context, cancelObserver, null, log, session, null);
+				AgentRunner.run(LEAD, conversation, null, context, null, null, log, session, null);
 			} catch (RunLimitExceededException ex) {
 				// Refused where every run enters: no model was asked. Said as the run's answer, in the
 				// owner's language, because the owner looks for the report in the chat.
@@ -266,8 +264,8 @@ public final class HeadlessResearch {
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			AgentExecution execution =
 				store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
-			String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getName();
-			store.finishExecution(execution, ExecutionStatus.ERROR, StopReason.ERROR, message, null, null);
+			store.finishExecution(execution, ExecutionStatus.ERROR, StopReason.ERROR, ExceptionUtil.reason(ex), null,
+				null);
 		} catch (RuntimeException recordEx) {
 			Logger.error("Could not record the failure of a research run: " + recordEx.getMessage(), recordEx,
 				HeadlessResearch.class);

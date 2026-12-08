@@ -59,7 +59,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `activeNamedFilter` | string | Id des wirkenden benannten Filters; sein `tl-chip__toggle` trägt `aria-pressed="true"`. |
 | `search` | string | Suchtext über die angezeigten Spalten. |
 | `filterSaving` | boolean | Die aktuellen Kriterien lassen sich speichern (`tl-table__save`). |
-| `columnSelection` | Control \| `null` | Die Spaltenwahl der ersten Seite „Spalten“ des Popovers am Zahnrad (`TLColumnSelect`, `reorder-list.contract.md`) als Kind der Tabelle, solange das Popover offen ist — auch während es die Seite „Ansicht“ zeigt; `null`: das Popover ist nicht offen. Jede Handlung darin ändert die Tabelle sofort, es gibt nichts zu bestätigen. |
+| `columnSelection` | Control \| `null` | Die Spaltenwahl im Popover am Zahnrad (`TLColumnSelect`, `reorder-list.contract.md`) als Kind der Tabelle, solange das Popover offen ist; `null`: das Popover ist nicht offen. Jede Handlung darin ändert die Tabelle sofort, es gibt nichts zu bestätigen. |
 | `dragEnabled` | boolean | Zeilen lassen sich ziehen. |
 | `dragKind` | string | Art der gezogenen Daten (#29776). |
 | `dropAcceptsAny` | boolean | Die Tabelle nimmt jede Art an. |
@@ -83,7 +83,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `setFrozenColumnCount` | Griff `tl-table__freeze` losgelassen, Kontextmenü „Bis hier fixieren“ / „Alle lösen“ |
 | `openFilter` | Trichter |
 | `openColumns` | Öffnen des Popovers am Zahnrad, wo die Tabelle die Spaltenwahl anbietet (`columnSelect`): der Server legt die Spaltenwahl in `columnSelection`, die erste Seite „Spalten“ zeigt sie |
-| `closeColumns` | Schließen dieses Popovers auf jeder seiner Seiten (`Escape`, Druck außerhalb, zweiter Druck aufs Zahnrad, „Zurücksetzen“, das Zahnrad verschwindet), nicht der Wechsel zwischen den Seiten: der Server gibt die Spaltenwahl frei; die Tabelle bleibt, wie sie ist |
+| `closeColumns` | Schließen dieses Popovers auf jeder seiner Seiten (`Escape`, Druck außerhalb, zweiter Druck aufs Zahnrad, „Spalten zurücksetzen“, das Zahnrad verschwindet), nicht der Wechsel zwischen den Seiten: der Server gibt die Spaltenwahl frei; die Tabelle bleibt, wie sie ist |
 | `search` | Eingabe in der Suche (verzögert) |
 | `applyNamedFilter` | `tl-chip__toggle` eines benannten Filters |
 | `clearFilter` | `tl-chip__toggle` des wirkenden Filters |
@@ -144,55 +144,43 @@ außen wäre weg. Ebenso innen: der Körper und die Spaltenwahl in der Ecke (`fo
 Cursorzeile ab: `base.css` zeichnet ihn innen auf ihrem `::after`. Ein `aria-activedescendant` auf eine
 Id, die es nicht gibt, ließe den Fokus unsichtbar.
 
-## Ansicht (Popover des Zahnrads)
+## Spalten (Popover des Zahnrads)
 
 Das Zahnrad (`tl-table__columns`) öffnet ein Popover `tl-popover tl-picker tl-menu tl-table-view-options` mit
-`role="dialog"`, benannt nach der Seite, die es zeigt. Die Einträge, die Anatomie und das Verhalten des Menüs gelten
-(`menu.contract.md`). Das Popover hat zwei Seiten, nie beide zugleich sichtbar (`tl-table-view-options__page`, die andere
-trägt `hidden`): zuerst die Spalten, dahinter die Ansicht. Die Seite „Spalten“ ist kein Menü: Titel, die Spaltenwahl und
-am Fuß nach einer Trennlinie die Zeile „Ansicht“, ein schlichter Knopf ohne Rolle. Die Seite „Ansicht“ trägt unter ihrem
-Kopf ein Menü (`tl-table-view-options__menu`, `role="menu"`, benannt per `aria-labelledby` nach dem Text ihres Titels, nicht
-nach dem Zurück-Knopf): Pfeile, Pos1 und Ende gehen über seine Einträge, die drei Segmente sind ein Halt. Was darin kein
-Eintrag ist, trägt `role="presentation"` — der Kopf „Dichte“; die Trennlinie ist ein `hr` (Trenner im Menü). Der Kopf mit
-Zurück-Knopf und Titel steht außerhalb des Menüs.
-Es ist nicht modal und wirkt sofort; was die Seiten zeigen:
+`role="dialog"`, benannt „Spalten“ — so heißt auch das Zahnrad. Das Popover hat eine einzige Seite
+(`tl-table-view-options__page`): Titel, die Spaltenwahl und, wo die Tabelle ihren Zustand speichert, nach einer Trennlinie
+„Spalten zurücksetzen“. Es ist kein Menü: der Knopf ist ein schlichter `<button>` ohne Rolle. Es ist nicht modal und wirkt
+sofort. Das Zahnrad steht nur da, wo das Popover etwas anbietet — mit Spaltenwahl oder mit „Spalten zurücksetzen“; ohne
+beides fehlt es, und die Tabelle hält keinen Platz dafür frei. Wo nur „Spalten zurücksetzen“ da ist, besteht das Popover aus
+diesem Knopf allein, ohne Titel und ohne Trennlinie. Was es zeigt:
 
 | Element | Aufbau |
 |---|---|
-| `tl-table-view-options__page` | eine Seite des Popovers: Flex-Spalte, die das Popover füllt und mit ihm schrumpft (`flex: 1 1 auto`, `min-block-size: 0`); sie rollt nie selbst, auf der Seite „Spalten“ rollt allein die Liste |
-| `tl-table-view-options__title` | Titel der Seite („Spalten“, „Ansicht“): `tl-type-label-strong` in Primärtext, kein Abschnittskopf; Zeile, in der auf der Seite „Ansicht“ der Zurück-Knopf vor dem Text steht. Dort trägt der Text ein `span` mit `id`, das das Menü der Seite benennt (`aria-labelledby`) |
-| `tl-table-view-options__back` | der Zurück-Knopf im Titel der Seite „Ansicht“, wo sie hinter der Seite „Spalten“ steht: `tl-button tl-button--ghost tl-button--sm tl-button--icon` mit `aria-label`, Icon `tl-icon-sm bi bi-chevron-left`; der Fokusring liegt innen, das Popover schneidet |
-| `tl-table-view-options__menu` | das Menü der Seite „Ansicht“ unter ihrem Kopf (`role="menu"`, `aria-labelledby`): Flex-Spalte mit der Lücke der Seite |
-| `tl-menu__header` | Abschnittskopf „Dichte“ (`tl-type-label`, leiser Sekundärtext), `role="presentation"`; er benennt die Gruppe der Segmente (`aria-labelledby`) |
-| `tl-segmented tl-table-view-options__segments` | die drei Dichten als Gruppe (`role="group"`, `aria-labelledby`) von Segmenten mit Rolle `menuitemradio` und `aria-checked` (`menu.contract.md`; `choice.css` liest `aria-checked`, gleich welche Rolle), von den Rändern um `--tl-space-control-x` eingerückt wie der Text der Einträge |
-| `tl-menu__item`, `tl-menu__item--check` | Streifen und Spaltenlinien: Zeilen des Menüs mit Rolle `menuitemcheckbox` und `aria-checked`, die ganze Zeile klickt; der Schalter steht rechts als gezeichnetes `tl-checkbox` mit `tl-checkbox--switch` (`<span aria-hidden="true">`) ohne Eingabe (`choice.contract.md`) — dasselbe Bild wie der Schalter mit Eingabe |
-| `tl-menu__item`, `tl-menu__item--nav` | die Zeile „Ansicht“ am Fuß der Seite „Spalten“: ein `<button>` ohne Rolle, links Icon und Beschriftung `tl-menu__label`, am Zeilenende ein Chevron (`<i class="tl-menu__chevron tl-icon-sm" aria-hidden="true">`, `menu.contract.md`), kein Wert; der zugängliche Name ist die Beschriftung, ein Klick zeigt die Seite „Ansicht“ |
-| `tl-divider` | Trennlinien in `--tl-border-separator`: auf der Seite „Spalten“ vor der Zeile „Ansicht“ (bzw. „Zurücksetzen“), im Menü vor „Zurücksetzen“ |
-| `tl-reorder-list__host` | die Wurzel der Spaltenwahl auf der Seite „Spalten“ (`reorder-list.contract.md`): Suche und Liste in einer Flex-Spalte, ohne Fensterabstand und Fensterhöhe; die Liste ist der einzige Rollbereich |
-| `tl-menu__icon` | die Zeile „Ansicht“ und „Zurücksetzen“ (im Menü wie am Fuß der Seite „Spalten“) tragen je ein Icon vor der Beschriftung (`menu.contract.md`), damit die Befehle auch bei weiteren Einträgen auffindbar bleiben (Review !2226); Dichte und Schalter haben keins, sie haben ihre eigene Form |
+| `tl-table-view-options__page` | die Seite des Popovers: Flex-Spalte, die das Popover füllt und mit ihm schrumpft (`flex: 1 1 auto`, `min-block-size: 0`); sie rollt nie selbst, allein die Liste der Spaltenwahl rollt |
+| `tl-table-view-options__title` | Titel „Spalten“: `tl-type-label-strong` in Primärtext, kein Abschnittskopf; nur mit Spaltenwahl |
+| `tl-menu__item` | „Spalten zurücksetzen“: ein `<button>` ohne Rolle, der letzte Eintrag der Seite. Er setzt die Anordnung der Spalten zurück (Spalten, Reihenfolge, Breiten, Fixierung, Sortierung, Gruppierung), nicht die Ansicht der Person, und schließt das Popover |
+| `tl-divider` | Trennlinie in `--tl-border-separator` zwischen Spaltenwahl und „Spalten zurücksetzen“; nur, wo beide da sind |
+| `tl-reorder-list__host` | die Wurzel der Spaltenwahl (`reorder-list.contract.md`): Suche und Liste in einer Flex-Spalte, ohne Fensterabstand und Fensterhöhe; die Liste ist der einzige Rollbereich |
+| `tl-menu__icon` | „Spalten zurücksetzen“ trägt ein Icon vor der Beschriftung (`menu.contract.md`), damit der Befehl auch bei weiteren Einträgen auffindbar bleibt (Review !2226) |
 
-Reihenfolge der Seiten: „Spalten“ zuerst, „Ansicht“ dahinter. Die Spaltenwahl steht zuerst, denn sie ist, was man an einer
-Tabelle am häufigsten einstellt (Review !2226); das Zahnrad öffnet sie und heißt darum „Spalten“, ohne Spaltenwahl
-„Ansicht“. Erneutes Öffnen beginnt immer auf „Spalten“. Reihenfolge der Seite „Ansicht“: Kopf (Zurück, Titel), Dichte,
-Streifen, Spaltenlinien, „Zurücksetzen“; die Pfeile, `Home` und `End` folgen ihr, der des DOM.
+Reihenfolge: Titel, Spaltenwahl, Trennlinie, „Spalten zurücksetzen“.
 
-Die Spaltenwahl lebt, solange das Popover offen ist: `openColumns` beim Öffnen, `closeColumns` beim Schließen, der Wechsel
-der Seiten gibt sie nicht frei — die Seite „Spalten“ bleibt dabei verborgen stehen. Sie kommt einen Roundtrip nach dem
-Öffnen; bis dahin zeigt die Seite Titel und Fuß. Gibt der Server sie von sich aus frei, bleibt die Seite stehen und zeigt
-nichts, bis eine neue kommt. Eine Auswahl, die der Client freigegeben hat (Schließen und erneutes Öffnen innerhalb eines
-Roundtrips), wird nicht mehr gezeichnet.
+Die Spaltenwahl lebt, solange das Popover offen ist: `openColumns` beim Öffnen, `closeColumns` beim Schließen. Sie kommt
+einen Roundtrip nach dem Öffnen; bis dahin zeigt das Popover Titel und Fuß. Gibt der Server sie von sich aus frei, bleibt
+das Popover stehen und zeigt nichts, bis eine neue kommt. Eine Auswahl, die der Client freigegeben hat (Schließen und
+erneutes Öffnen innerhalb eines Roundtrips), wird nicht mehr gezeichnet.
 
-Fokus: Beim Öffnen mit Spaltenwahl liegt er auf der Zeile „Ansicht“ (bzw. „Zurücksetzen“), der einzigen bedienbaren
-Stelle, bis die Auswahl ankommt; steht er dann noch dort, wandert er einmal in deren Suche, wenn sie eine hat (mehr als zehn
-Spalten) — ohne Suche bleibt er, der Griff der ersten Zeile zeigt sich nur unter dem Zeiger. Verschwindet die Auswahl mit dem
-Fokus, geht er an den Fuß. „Ansicht“ legt ihn auf den Zurück-Knopf, der Zurück-Knopf auf die Zeile „Ansicht“. Ohne
-Spaltenwahl startet er auf dem geltenden Segment der Dichte. `Escape` und Druck außerhalb schließen auf jeder Seite, der
-Fokus geht ans Zahnrad.
+Fokus: Beim Öffnen liegt er auf dem Popover selbst, nie auf „Spalten zurücksetzen“; kommt die Auswahl an und steht er dann
+noch dort, wandert er einmal in deren Suche, wenn sie eine hat (mehr als zehn Spalten) — ohne Suche bleibt er, der Griff der
+ersten Zeile zeigt sich nur unter dem Zeiger. Verschwindet die Auswahl mit dem Fokus, geht er auf das Popover. `Escape` und
+Druck außerhalb schließen, der Fokus geht ans Zahnrad.
 
-Die Ansichtsoptionen (Dichte, Streifen, Spaltenlinien) gibt es nur, wo sie bleiben: Der Server schickt `viewOptions`
-nur für eine Tabelle, die ihre Ansicht speichert (`TableView.isPersonalized()`). Ohne sie gibt es keine Seite „Ansicht“:
-das Popover zeigt nur „Spalten“ (falls `columnSelect`) mit „Zurücksetzen“ als schlichtem Knopf am Fuß, nach einer
-Trennlinie; ohne beides steht das Zahnrad nicht da.
+Wie Tabellen aussehen — Dichte, Zebrastreifen, Spaltenlinien — gehört der Person, gleich für alle Tabellen des Fensters, und
+steht darum nicht an der Tabelle, sondern im Benutzermenü (Gruppen „Dichte“ und „Tabellen“, `TableViewPreferences`). Die
+Dichte ist die der Seite (`data-tl-density` an `<html>`); die Tabelle erbt sie und hat keine eigene. Zebra und Spaltenlinien
+setzt das Benutzermenü als Attribute an die Wurzel der Seite, die Tabelle liest sie von dort und zeichnet sie als
+`data-tl-striped` und `data-tl-column-lines` (Zustand der Tabelle unten). `viewOptions` sagt nur, dass die Tabelle ihren
+Zustand speichert (`TableView.isPersonalized()`); nur dann gibt es „Spalten zurücksetzen“.
 
 Die Höhe gibt der Anker: `usePopover` setzt `maxHeight` an der Hülle (Raum bis zum Fensterrand), die Seite gibt nach, die Liste
 rollt (`picker.contract.md`).
@@ -220,13 +208,16 @@ Kopfzelle isoliert ihren Stapel (`isolation: isolate`): die Einfügemarke eines 
 `drag.css`) bleibt in ihrer Zelle und malt nicht über fixierte Kopfzellen, unter die die Überschrift
 gerollt ist. Fixierte und angeheftete Kopfzellen sind deckend: sie erben die Fläche der Kopfzeile. Kopf und
 Körper scrollen waagerecht gemeinsam: das TSX überträgt `scrollLeft` des Körpers auf den Kopf
-(`overflow: hidden`).
+(`overflow: hidden`). Solange Spalten fixiert sind, setzt das TSX am Körper `scroll-padding-inline-start`
+(Inline-Stil) auf die Breite der fixierten Spalten (mit der Auswahlspalte): eine Zelle, die Tab oder der Sprung
+in die Nachbarzeile einblendet, hält vor den fixierten Spalten, nicht unter ihnen. Das Einblenden der
+Cursorzeile ändert nur die senkrechte Lage; die waagerechte bleibt, wie der Benutzer sie gerollt hat.
 
 ## Tokens
 
 | Teil | Token |
 |---|---|
-| Tabelle | abgesetzte Fläche (außer `tl-fill`): `--tl-surface-layer`, Rundung `--tl-radius-md`, Rand `--tl-border-width-sm` in `--tl-border-separator`, kein Schatten (sie liegt in der Oberfläche wie die Karte; eine Tabelle, die eine ganze Fläche füllt, trägt auch weder Rundung noch Rand — ihre Tiefe kommt vom Kopf) |
+| Tabelle | abgesetzte Fläche (außer `tl-fill` und `flowing`): `--tl-surface-layer`, Rundung `--tl-radius-md`, Rand `--tl-border-width-sm` in `--tl-border-separator`, kein Schatten (sie liegt in der Oberfläche wie die Karte; eine Tabelle, die eine ganze Fläche füllt, trägt auch weder Rundung noch Rand — ihre Tiefe kommt vom Kopf) |
 | Schrift | `--tl-text-primary`; Titel im Kopf `--tl-text-secondary` in Großbuchstaben (`text-transform: uppercase`), die Sperrung trägt `tl-type-overline` am `tl-table__label`; Anzahl der Gruppenzeile `--tl-text-primary` |
 | Filterleiste | Lücke `--tl-space-xs`, Innenabstand `--tl-space-xs` `--tl-space-sm`, Fläche `--tl-surface-layer`, Linie darunter `--tl-border-width-sm` in `--tl-border-separator`; Speichern mit Lücke `--tl-space-2xs` |
 | Kopf | Linie darunter `--tl-border-width-sm` in `--tl-border-emphasis`; Kopfzeile `--tl-size-bar` hoch auf `--tl-surface-layer-muted` (dieselbe Fläche wie Zebra und Gruppenzeile; Text darauf `--tl-text-secondary`, `--tl-text-primary` mit Kontrast gegen sie geprüft) |
@@ -234,9 +225,10 @@ Körper scrollen waagerecht gemeinsam: das TSX überträgt `scrollLeft` des Kör
 | Sortiermarke, Trichter | `--tl-icon-secondary`; Trichter bei aktivem Filter `--tl-icon-primary` (Spalte mit `filtered`: Glyphe in `--tl-text-link`). Der Trichter trägt `tl-reveal-on-hover` (`layout.contract.md`; das TSX setzt die Klasse, Task 9) und steht direkt in der Kopfzelle: verborgen per `opacity` (Tab erreicht ihn), sichtbar beim Zeigen auf die Kopfzelle, bei Tastaturfokus und ohne Zeigen (Touch). An einer Spalte mit `data-tl-state~="filtered"` steht er immer (`table.css`, schlägt `tl-reveal-on-hover` durch Spezifität). Verborgen hält er keine Breite (`@media (hover: hover)`, Review !2206): beim Zeigen, bei Tastaturfokus in der Kopfzelle und bei aktivem Filter fährt sein Platz auf; ohne Zeigen (Touch) steht er immer, der Titel einer Zahlenspalte dann um seine Breite vor den Ziffern. Das Auffahren läuft über `--tl-duration-fast` mit `--tl-easing-standard`. Sortierpfeil und Gruppenmarke (`tl-table__mark`) bleiben stets sichtbar: sie stehen nur dort, wo sie gelten |
 | Spaltenwahl | `--tl-size-control` breit (`tl-button--icon`), `--tl-size-bar` hoch, Fläche `--tl-surface-layer-muted` (wie der Kopf; auch der Verlauf davor), unter dem Zeiger `--tl-surface-interactive-strong` wie die Kopfzelle; die Reserve, mit der Kopf und Körper hinter der letzten Spalte enden, ist dasselbe Token (das TSX liest `--tl-size-control`) und passt so in jeder Dichte |
 | Griffe (Breite, Fixiergrenze) | `--tl-space-xs` breit, Fixiergrenze `--tl-size-bar` hoch. Der Griff der Breite zeigt immer einen Trenner im Kopf: in Ruhe `--tl-border-width-sm` in `--tl-border-separator`, oben und unten um `--tl-space-sm` eingerückt (entfällt, wo die Zelle ihre Kante selbst zeichnet: `frozen-last`, `data-tl-column-lines`); unter dem Zeiger, beim Ziehen und bei Tastaturfokus volle Höhe, `--tl-border-width-md` in `--tl-border-interactive` (Review !2014). Die Fixiergrenze zeigt ihre Linie nur unter dem Zeiger und beim Ziehen |
+| Treffflächen auf Finger-Geräten | Auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) trägt der Sortierknopf `tl-table__sort` eine unsichtbare Trefffläche von mindestens `--tl-size-touch-target` (44 px) je Achse um seine Mitte (Marker `@tl-touch-target`, WCAG 2.5.5); die Kopfzelle schneidet sie an ihrem Rand. Der Griff der Breite ist dort `--tl-size-touch-target-min` (24 px, WCAG 2.5.8) breit, über die volle Höhe der Kopfzelle an ihrem Ende, über dem Sortierknopf (`--tl-layer-raised`); sein Trenner bleibt auf der Spaltengrenze. Nicht breiter: die Kopfzelle schneidet, was über die Spaltengrenze ragt, und ein breiterer Griff nähme der Beschriftung ihre Fläche. Die Trefffläche der Spaltenwahl (`tl-table__columns`) wächst nicht zu ihrem Anfang, wo der Griff der Spalte liegt, die unter ihr endet, und oben und unten nicht über die Kopfzeile (`--tl-size-bar`) hinaus. Maße und Layout bleiben, mit Maus und Trackpad gilt beides nicht |
 | Vorschau der Fixiergrenze | `--tl-border-width-md` in `--tl-border-interactive` |
 | Ebenen | Griff der Breite, haftende Zellen `--tl-layer-raised`; Fixiergrenze, Vorschau, Ring und Marke der Zeile `--tl-layer-sticky` |
-| Zeile | `--tl-size-row` hoch (`min-height`), Fläche `--tl-surface-layer`, Linie darunter `--tl-border-width-sm` in `--tl-border-separator`; gerade Zeile mit `data-tl-striped` an der Tabelle (`data-tl-state~="even"`) und Gruppenzeile (`data-tl-state~="group"`) auf `--tl-surface-layer-muted`; gezeigt `--tl-surface-interactive-hover`, ausgewählt `--tl-surface-selected`, ausgewählt und gezeigt `--tl-surface-selected-hover`, dazu an der ersten Zelle die Kante (innerer Schatten `--tl-border-width-accent` links (Anfangsseite in LTR; RTL ist nicht gelöst) in `--tl-border-selected`; haftende Zellen erben die Fläche, die Kante sitzt auf der Zelle; ohne fixierte Spalte rollt sie mit der ersten Zelle weg); jede Fläche der Zeile steht in `:where`, Ablegen darauf (`drop-onto`, `drag.css`) übermalt sie. **Vorrang: gewählt vor gezeigt vor Zebra und Gruppe** — gleiche Spezifität, die Reihenfolge in `table.css` entscheidet; eine getönte Zeile (`data-tl-role`) übermalt Zebra und Gruppe |
+| Zeile | `--tl-size-row` hoch (`min-height`), Fläche `--tl-surface-layer`, Linie darunter `--tl-border-width-sm` in `--tl-border-separator`; gerade Zeile mit `data-tl-striped` an der Tabelle (`data-tl-state~="even"`) und Gruppenzeile (`data-tl-state~="group"`) auf `--tl-surface-layer-muted`; gezeigt `--tl-surface-interactive-hover`, Zebra- und Gruppenzeile gezeigt eine Stufe kräftiger `--tl-surface-interactive-strong` (`surface-interactive-hover` ist auf `surface-layer-muted` im Hellen unsichtbar; U62), ausgewählt `--tl-surface-selected`, ausgewählt und gezeigt `--tl-surface-selected-hover`, dazu an der ersten Zelle die Kante (innerer Schatten `--tl-border-width-accent` links (Anfangsseite in LTR; RTL ist nicht gelöst) in `--tl-border-selected`; haftende Zellen erben die Fläche, die Kante sitzt auf der Zelle; ohne fixierte Spalte rollt sie mit der ersten Zelle weg); jede Fläche der Zeile steht in `:where`, Ablegen darauf (`drop-onto`, `drag.css`) übermalt sie. **Vorrang: gewählt vor gezeigt vor Zebra und Gruppe** — gleiche Spezifität, die Reihenfolge in `table.css` entscheidet; eine getönte Zeile (`data-tl-role`) übermalt Zebra und Gruppe |
 | Zelle | Innenabstand `--tl-space-control-x`; ohne Trennlinie, mit `data-tl-column-lines` rechts `--tl-border-width-sm` in `--tl-border-separator` (die letzte Zelle nie; die Kante von `frozen-last` bleibt `--tl-border-emphasis`). Zahlenspalte (`data-tl-align="end"`): rechtsbündig, `justify-content: flex-end`, `font-variant-numeric: tabular-nums`; der Kopf einer solchen Spalte behält die Folge Titel, Sortiermarke, Gruppenmarke, Trichter wie jede Spalte, nur sein Inhalt rückt ans Ende der Zelle; der Titel endet bündig mit den Ziffern, weil der verborgene Trichter keine Breite hält (`test/table-align.test.mjs`) |
 | Kante zur scrollenden Fläche | `frozen-last` rechts, `pinned-first` links: `--tl-border-width-sm` in `--tl-border-emphasis` |
 | Feld in der Zelle | wie im Formular, eine Stufe niedriger (#30383): Fläche `--tl-surface-field`, voller Rahmen `--tl-border-width-sm` in `--tl-border-control`, auf gezeigter und ausgewählter Zeile `--tl-border-emphasis`, Radius `--tl-radius-sm`; Höhe `--tl-size-control` − `--tl-space-2xs` (die Zeile behält ihre Höhe), oben `--tl-space-2xs` − `--tl-border-width-sm`, seitlich `--tl-space-2xs`, Innenabstand `--tl-space-control-x` − `--tl-space-2xs` (der Text steht wie beim Lesen); `disabled`, `readonly` und `aria-disabled` ohne Fläche und Rahmen; Knöpfe im Feld (Leeren, Pfeil, Öffner des kompakten Felds) eine Rahmenbreite kürzer als das Feld; Fokusring innen (`outline-offset` −`--tl-focus-offset`); Warnung innere Linie `--tl-border-width-md` in `--tl-status-warning-border`, Fehler in `--tl-status-error-border` |
@@ -245,7 +237,7 @@ Körper scrollen waagerecht gemeinsam: das TSX überträgt `scrollLeft` des Kör
 | Zelle mit Feldmarke | am Ende eine halbe Markenbreite frei: `--tl-size-icon-sm` / 2; der Fokusring der Marke liegt innen (`outline-offset` −`--tl-focus-offset`) |
 | Platzhalter | Innenabstand `--tl-space-control-x`, Linie darunter wie die Zeile |
 | Ablehnung | Rand `--tl-status-error-border`, Text `--tl-status-error-text` |
-| Ansicht, Popover | Fläche, Rand und Schatten die von `tl-popover`; eine Breite für beide Seiten `--tl-size-popover-view`, am schmalen Fenster höchstens `--tl-size-viewport-width` abzüglich zweimal `--tl-space-xs`; Lücke zwischen den Zeilen `--tl-space-2xs`; Titel `--tl-text-primary` in `tl-type-label-strong`, Innenabstand `--tl-space-2xs` `--tl-space-control-x`; Segmente und Schalter rücken um `--tl-space-control-x` ein; Trennlinie `--tl-border-width-sm` in `--tl-border-separator` (`tl-divider`) |
+| Spalten, Popover | Fläche, Rand und Schatten die von `tl-popover`; Breite `--tl-size-popover-view`, am schmalen Fenster höchstens `--tl-size-viewport-width` abzüglich zweimal `--tl-space-xs`; Lücke zwischen den Zeilen `--tl-space-2xs`; Titel `--tl-text-primary` in `tl-type-label-strong`, Innenabstand `--tl-space-2xs` `--tl-space-control-x`; Trennlinie `--tl-border-width-sm` in `--tl-border-separator` (`tl-divider`) |
 | „+ n weitere“ | der Chevron steht im Label, die Lücke zum Text ist `--tl-space-2xs` |
 
 Der Kopf scrollt waagerecht ohne eigenen Balken (`scrollbar-width: none`); Kopf und Körper folgen einander in beide Richtungen (12.10.). Schrift: `.tl-type-body` am `tl-table__body`, von der Komponente gesetzt. Die Gruppenzeile ist stark: jede ihrer Zellen
@@ -267,12 +259,12 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `data-tl-state~="even"` | an jeder zweiten Zeile, gezählt aus `rows[].index` (nicht aus dem DOM: die Zeilen sind virtuell gerendert und absolut gelegt, `nth-child` zählte die Fenster-Position); sie liest nur mit `data-tl-striped` an der Tabelle |
 | `data-tl-striped` | an `tl-table`, vorhanden = an: Zebra (die geraden Zeilen auf `--tl-surface-layer-muted`); ab Werk aus |
 | `data-tl-column-lines` | an `tl-table`, vorhanden = an: Linien zwischen den Spalten in Kopf und Zeilen; ab Werk aus |
-| `data-tl-density="normal"` \| `"compact"` | an `tl-table`: die Dichte dieser Tabelle, gegen die Dichte der Seite (`tokens.css` hat einen Block für `normal`, damit eine Tabelle eine kompakte Seite überstimmt); fehlt das Attribut, gilt die Dichte der Seite |
 | `data-tl-align="end"` | an Kopf- und Datenzelle einer Zahlenspalte (`ColumnKind.NUMBER`): rechtsbündig, Ziffern gleich breit; fehlt es, steht die Spalte am Anfang |
 | `data-tl-state~="frozen"` | an Kopf- und Zellen der fixierten Spalten; die letzte zusätzlich `"frozen-last"` |
 | `data-tl-state~="pinned"` | an Kopf- und Zellen der angehefteten Spalten; die erste zusätzlich `"pinned-first"` |
 | `data-tl-state~="drop-target"` | an den Kopfzellen des Blocks, in den die Ablage die gezogene Spalte fixiert oder löst (nur wenn sich ihr Zustand ändern würde); Fläche `--tl-surface-interactive-strong`, auch an fixierten Zellen |
 | `data-tl-state~="filtered"` | an der Kopfzelle einer Spalte mit aktivem Filter |
+| `data-tl-state~="flowing"` | an `tl-table`, die in einem Fließbereich steht (die Spalte eines untereinander gestellten Splits, `split.contract.md`): sie füllt nicht, ist so hoch wie alle ihre Zeilen und zeigt die Zeilen, die die scrollende Spalte um sie zeigt; wie eine füllende Tabelle ohne Rundung und Rand |
 | `data-tl-state~="covered"` | am Kopf, solange Spalten unter der Spaltenwahl weiterlaufen (Kopf breiter als sein Fenster, nicht ganz nach rechts gescrollt); vor der Spaltenwahl blenden die Überschriften dann aus |
 | `data-tl-state~="dragging"`, `"drop-before"`, `"drop-after"`, `"drop-onto"`, `"drop-refused"` | an Zeile, Kopfzelle oder `tl-table` als Ganzem (`drag.contract.md`) |
 | `draggable="true"` | an ziehbaren Zeilen und verschiebbaren Kopfzellen |
@@ -303,6 +295,7 @@ Klassen:
 | `tl-table` | die Wurzel; Ziel, wenn auf der Tabelle als Ganzem abgelegt wird |
 | `tl-table__filter-bar` | die Filterleiste über dem Rahmen |
 | `tl-table__more` | der Chip „+ n weitere“ in der Filterleiste: ein `tl-chip` (`tl-chip__toggle`, `aria-haspopup="menu"`), der die übrigen benannten Filter als Menü öffnet; die Klasse gibt ihm nur `flex: none`, die Form liefert `tl-chip` |
+| `tl-table__preset` | ein benannter Filter: sein `tl-chip` in der Filterleiste und sein Eintrag im Menü „+ n weitere“ (die Zeile `tl-stack` aus `tl-menu__item` und Entfernen-Knopf, ohne Entfernen der `tl-menu__item` selbst); höchstens `--tl-size-filter-preset-max` breit, ein längerer Name endet mit Ellipse (`tl-chip__label`, `tl-menu__label`), der volle Name steht im Tooltip; der Entfernen-Knopf schrumpft nicht und bleibt sichtbar |
 | `tl-table__search` | die `tl-field-group` der Suche, am rechten Ende |
 | `tl-table__save` | Speichern der Kriterien (Name, Speichern, Abbrechen) |
 | `tl-table__frame` | der Rahmen um Raster, Spaltenwahl und Fixiergrenze |

@@ -21,6 +21,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 
@@ -138,12 +139,13 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	String MCP_ACCESS = "mcp-access";
 
 	/**
-	 * Assigns tools to a capability group when the tool does not state its own.
+	 * The capability groups: their label and description, and the tools assigned to a group when the
+	 * tool does not state its own.
 	 *
 	 * <p>
-	 * Needed for tools that appear only while the application runs: those of a connected MCP server,
-	 * and TL-Script tools. Such a tool is usable by nobody until it is listed here, and an entry here
-	 * also overrides the group a tool states itself.
+	 * Assigning tools is needed for tools that appear only while the application runs: those of a
+	 * connected MCP server, and TL-Script tools. Such a tool is usable by nobody until it is listed
+	 * here, and an entry here also overrides the group a tool states itself.
 	 * </p>
 	 */
 	@Name(TOOL_GROUPS)
@@ -241,12 +243,12 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * What an agent run may use when nobody approves its tool calls: a scheduled or asynchronous run,
-	 * or a request of an external client over MCP or A2A.
+	 * What an agent run the application starts without a person may use: a scheduled or
+	 * asynchronous run, a detached subagent.
 	 *
 	 * <p>
-	 * Such a run confirms every tool call itself, so this is its upper limit; the acting user's roles
-	 * apply on top. An application that lists any role above and leaves this out does not start.
+	 * The acting user's roles apply on top. An application that lists any role above and leaves this
+	 * out does not start. A client over MCP or A2A is bounded by its credential instead.
 	 * </p>
 	 *
 	 * @see BackgroundAllowlist
@@ -364,11 +366,19 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * One capability group and the tools belonging to it.
+	 * One capability group: how it is shown to people, and the tools belonging to it.
 	 *
 	 * <p>
-	 * For tools that do not state a group themselves.
+	 * The label and the description are what an administrator reads when granting the group, and what
+	 * a person reads when choosing what a connected application may use. Tools are listed here only
+	 * when they do not state this group themselves.
 	 * </p>
+	 */
+	/*
+	 * An entry without tools is legal: a group whose tools assign themselves through
+	 * @ToolMethod(group = ...) gets only its presentation here. tl-ai-core declares an entry of this
+	 * kind for every group of ToolGroups.ALL; an application overrides single properties of such an
+	 * entry by writing an entry with the same name, or adds entries for groups of its own.
 	 */
 	interface GroupMembership extends NamedConfigMandatory {
 
@@ -378,6 +388,27 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * @see #getTools()
 		 */
 		String TOOLS = "tools";
+
+		/**
+		 * Configuration property name for {@link #getLabel()}.
+		 *
+		 * @see #getLabel()
+		 */
+		String LABEL = "label";
+
+		/**
+		 * Configuration property name for {@link #getDescription()}.
+		 *
+		 * @see #getDescription()
+		 */
+		String DESCRIPTION = "description";
+
+		/**
+		 * Configuration property name for {@link #isPreselected()}.
+		 *
+		 * @see #isPreselected()
+		 */
+		String PRESELECTED = "preselected";
 
 		/**
 		 * The capability group the tools listed here belong to.
@@ -414,6 +445,54 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * Setter for {@link #getTools()}.
 		 */
 		void setTools(List<String> value);
+
+		/**
+		 * The name of this group in front of a person, in the person's language.
+		 *
+		 * <p>
+		 * Without it, the group is shown under its technical name.
+		 * </p>
+		 */
+		@Name(LABEL)
+		@Nullable
+		ResKey getLabel();
+
+		/**
+		 * Setter for {@link #getLabel()}.
+		 */
+		void setLabel(ResKey value);
+
+		/**
+		 * One sentence saying what granting this group lets an agent or a connected application do.
+		 *
+		 * <p>
+		 * Name what the group allows, not how it is built, and say "privileged" where the group is one.
+		 * </p>
+		 */
+		@Name(DESCRIPTION)
+		@Nullable
+		ResKey getDescription();
+
+		/**
+		 * Setter for {@link #getDescription()}.
+		 */
+		void setDescription(ResKey value);
+
+		/**
+		 * Whether this group is ticked in advance when a person chooses what a connected application
+		 * may use.
+		 *
+		 * <p>
+		 * Switch this on only for groups that read and change nothing outside the application.
+		 * </p>
+		 */
+		@Name(PRESELECTED)
+		boolean isPreselected();
+
+		/**
+		 * Setter for {@link #isPreselected()}.
+		 */
+		void setPreselected(boolean value);
 	}
 
 	/**
@@ -544,7 +623,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 *
 	 *     <agent-access default="all">
 	 *         <role name="SalesUser">
-	 *             <grants><grant agents="sales-assistant, pietro"/></grants>
+	 *             <grants><grant agents="sales-assistant, planner"/></grants>
 	 *             <denies><deny agents="framework-wiring-agent"/></denies>
 	 *         </role>
 	 *     </agent-access>

@@ -1,5 +1,5 @@
 ---
-description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, colored values and progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
+description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, the PDF viewer <pdf> and its annotation tools (editable), colored values, tooltips on a touch screen, progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
 order: 30
 ---
 
@@ -176,7 +176,30 @@ A value of any other type has no HTML representation; the element reports that i
 
 The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/html-demo.view.xml`: an inline agent answer and a refused fragment above, the three exposés as a grid of previews beside the selected one below.
 
+**Links and resources of the content.** Content may name targets and files for the application rather than for the browser. A link carrying `data-tl-link` (`ReactHtmlControl.LINK_ATTRIBUTE`) runs the `<on-link>` command with the value of the attribute as `$link` instead of navigating, e.g. to select another article of a documentation. An element carrying `data-tl-resource="<key>"` (`ReactHtmlControl.RESOURCE_ATTRIBUTE`) - an image, a link to a file - refers to a resource the element serves itself: the control gives it the URL of its data endpoint for that key (`src`, for a link `href`), and the `<resource>` function delivers the content when the browser fetches it, with the key as `$key` and the element's `inputs` as variables. This works in every `display`. Without a `<resource>` function, such elements stay without URL. `docsHtml($doc)` writes both attributes for the links and images of a documentation page, `docsResource($doc, $key)` delivers its images:
+
+```xml
+<html
+	input="docHtml"
+	inputs="doc"
+>
+	<resource>docsResource($doc, $key)</resource>
+</html>
+```
+
 **PDF, server-side.** The print dialog is the reader's way to a PDF. An application that produces the file itself — to store it, mail it, attach it — converts the HTML in TL-Script instead: `pdfFile($html, name: "expose.pdf")` yields a `BinaryData` that `<pdf input="ch"/>` displays and a download hands out. That conversion is Flying Saucer rather than a browser, so it takes well-formed XHTML and CSS 2.1 and renders a document written for it, not any page a browser shows.
+
+## PDF documents: `<pdf>`
+
+`<pdf input="ch"/>` (`PdfElement`, client `TLPdfViewer`) shows the PDF document of a channel — a `BinaryData`, e.g. the binary attribute of a model object, an upload or the result of `pdfFile(...)` — in the bundled PDF.js viewer, in a frame filling the space the element is given. The control serves the bytes through its data endpoint (`ReactPdfViewerControl` is the `DataProvider`), with a `dataRevision` in the URL, so a replaced document is fetched anew. Without a value, or with a value that is no `BinaryData`, the element shows a hint that no document is available.
+
+The viewer only **displays** the document: paging, zoom, search, the sidebar, printing and downloading the original are there, the annotation tools of PDF.js (highlight, text, drawing, image) are not. `editable="true"` adds them. What a user annotates with them lives in the browser only — it is not stored with the document — but printing and downloading from the viewer include it, so switch the tools on only where annotating a copy is the purpose:
+
+```xml
+<pdf input="data" editable="true"/>
+```
+
+The client switches the tools off through PDF.js's public start hook: the viewer dispatches `webviewerloaded` on the embedding page before it reads its options, and `TLPdfViewer` sets the option `annotationEditorMode` of the viewer in its own frame to `-1` (disabled). The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/pdf-demo.view.xml`.
 
 ## Colored values
 
@@ -197,11 +220,58 @@ default) leaves it as it was: a pill for a value with a colour, plain text for o
 asked for by the element reads in the size of the text's own `variant`; one the value's colour
 produced reads in the pill's own size.
 
+A `tooltip` on `<text>` explains the value to the user pointing at it - what a status means, say.
+It is a TL-Script expression. With an `input`, it sees the channel value as a variable named after
+the channel, or by the name given with `as`, and is recomputed together with the text and the
+colour, so it follows a new value on the channel and an edit of the object it holds. Without an
+`input`, it is a constant, e.g. a text in the languages of the application. An empty result or
+`null` leaves the text without a tooltip. On a touch screen, a tap on the text shows the tooltip; in
+a cell of a table, whose row a tap selects, a tap selects and shows no tooltip (see
+[tooltips on a touch screen](doc:view-layer/display#tooltips-on-a-touch-screen)).
+
+```xml
+<text
+	appearance="pill"
+	input="status as s"
+	tooltip="#('Status {0}'@en, 'Status {0}'@de).fill($s)"
+/>
+<text
+	label="Draft"
+	tooltip="#('Not yet published'@en, 'Noch nicht veröffentlicht'@de)"
+/>
+```
+
+The pill of a status in a [`<data-list>`](doc:view-layer/lists#the-entry) entry is a `<text>` in the
+template of its `<trailing>` slot.
+
 The sites that fill the field:
 
 - **`ReactDropdownSelectControl`** — every option and every selected value passes through its one descriptor factory, so the pill appears in the read-only display of a reference or enumeration attribute (a `<table>` cell, a view-mode `<form>` field), on the chips of the selection while editing, and on the rows of the open dropdown.
 - **`ReactResourceCellControl`** — resource cells and tree nodes, beside the type icon.
 - **`ReactTextControl`** / `<text>` (`TextElement`) — a channel value rendered through `MetaLabelProvider`; `setText(text, cssColor)` updates both in one patch.
+
+## Tooltips on a touch screen
+
+A finger does not rest on an element, so a touch screen has no hover. In the React UI, a tap shows the tooltip there:
+
+- **On by default, for each touch.** The rule applies to each touch (`pointerType` "touch"), not to a device: on a notebook with a touch screen and a mouse, a tap of the finger shows the tooltip and the mouse shows it on hover. There is no switch. Hover with a mouse or a pen does not change.
+- **Which tap shows a tooltip.** A short tap (the finger does not move and lifts before a long press) on an element without an action of its own shows the tooltip that hover shows there, at once: an icon, a status pill, the full text of a cut-off text, a disabled button with the reason. A tap on an element that acts only does its action and shows no tooltip: a button, a link, a field, a field label, a tab, an entry of a tree, a row or an entry that a tap selects (also each cell of a table), and each element with the hand cursor (`cursor: pointer`).
+- **When it closes.** After 5 seconds, on the next tap (a second tap on the same element only closes it), and when a scroll moves its element. An interactive tooltip (one with links) that the user touches or moves the focus into stays open while the user works in it, and closes on the next tap outside it or when a scroll moves its element.
+
+**An application that does nothing** gets this for each tooltip that it declares already: the `tooltip` of a `<text>`, the label of an icon button, the reason of a disabled command, the `data-tooltip` of a React component of its own, and the full text of a cut-off text. There is no new attribute.
+
+**To adapt it**, declare the tooltip as for hover. On a phone, an explanation in the tooltip of an element that acts (a button, a table row) is not visible: put it on an element without an action, for example an info icon, or into the visible text. A React component of the application that acts on a click, but is not a button, a link or a field, shows the hand cursor or has a role such as `button`; otherwise a tap on it also shows its tooltip:
+
+```tsx
+import { tooltipProps } from 'tl-react-bridge';
+
+// No action of its own: a tap shows the hint.
+<span className="bi bi-info-circle" {...tooltipProps(hint)} />
+// Acts on a click: a tap opens it and shows no tooltip.
+<div role="button" tabIndex={0} onClick={open} {...tooltipProps(hint)}>…</div>
+```
+
+**See it in a desktop browser**: in Chrome DevTools, switch on the device mode with a phone (for example "iPhone 12 Pro"). A click is then a touch. Click a status pill: its tooltip shows at once and closes after 5 seconds. Without the device mode, the mouse shows it on hover after a short time.
 
 ## Progress
 

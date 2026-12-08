@@ -8,7 +8,6 @@ import {
   ALL_FEATURES,
   gateComposerControls,
   gateThreadConfig,
-  effectivePolicy,
   readAttachmentPolicy,
   readFeatures,
   sameFeatures,
@@ -65,13 +64,6 @@ describe('readFeatures', () => {
     })
   })
 
-  it('applies the published policy where the conversation states none', () => {
-    const published = { ...CSV_AND_ZIP, types: ['image/png'] }
-    expect(effectivePolicy(ALL_FEATURES, published)).toBe(published)
-    expect(effectivePolicy({ ...ALL_FEATURES, attachments: CSV_AND_ZIP }, published)).toBe(CSV_AND_ZIP)
-    expect(effectivePolicy(ALL_FEATURES, null)).toBeNull()
-  })
-
   it('compares by value', () => {
     expect(sameFeatures(readFeatures({}), ALL_FEATURES)).toBe(true)
     expect(sameFeatures(NONE, ALL_FEATURES)).toBe(false)
@@ -103,9 +95,9 @@ describe('the gates', () => {
   })
 
   it('take the attachment button away where the policy allows no file', () => {
-    expect(gateComposerControls(controls, ALL_FEATURES, CSV_AND_ZIP).attachmentsEnabled).toBe(true)
-    expect(gateComposerControls(controls, ALL_FEATURES, NONE.attachments).attachmentsEnabled).toBe(false)
-    expect(gateComposerControls(controls, ALL_FEATURES, null).attachmentsEnabled).toBe(true)
+    expect(gateComposerControls(controls, { ...ALL_FEATURES, attachments: CSV_AND_ZIP }).attachmentsEnabled).toBe(true)
+    expect(gateComposerControls(controls, { ...ALL_FEATURES, attachments: NONE.attachments }).attachmentsEnabled).toBe(false)
+    expect(gateComposerControls(controls, ALL_FEATURES).attachmentsEnabled).toBe(true)
   })
 
   it('never switch on what the element switched off', () => {
@@ -195,9 +187,6 @@ function thread(features: ConversationFeatures): string {
       onEditSend: async () => true,
       onRegenerate: () => undefined,
       onRate: () => undefined,
-      onOpenRail: () => undefined,
-      railCollapsed: true,
-      onToggleRail: () => undefined,
       title: 'Title',
       canRegenerate: gateThreadConfig(readThreadConfig({}), features).regenerate,
       canEdit: features.editMessages,

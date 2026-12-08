@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The help button: opens the help of the application (app-help.view.xml) in a window of its own on
+	the page that describes what the user sees - the page named by the attribute help of the most
+	deeply nested displayed view, or of the topmost open dialog naming one; the start page of the
+	help where no displayed view names one. A help window open already moves to that page. Shown to
+	a logged-in user of an application that ships a help (WEB-INF/help/<language>/).
+	
+	Referenced rather than copied: the app bar of the shell places it with
+	<view-ref id="help" view="help-button.view.xml"/>, and every dialog naming a help page shows it
+	in its title bar, because the ViewConfig of tl-layout-view lists it among its dialog-title-views.
+-->
+<view>
+	<button>
+		<action class="com.top_logic.layout.view.command.GenericViewCommand"
+			display="icon-only"
+			image="css:bi bi-question-circle"
+		>
+			<label>
+				<en>Help</en>
+				<de>Hilfe</de>
+			</label>
+			<tooltip>
+				<en>Open the help on the page describing what is displayed.</en>
+				<de>Öffnet die Hilfe auf der Seite, die das Angezeigte beschreibt.</de>
+			</tooltip>
+			<executability>
+				<authenticated-only/>
+				<visible-if expr="docsHasHelp()"/>
+			</executability>
+			<open-window
+				height="800"
+				singleton-key="app-help"
+				view="app-help.view.xml"
+				width="1100"
+			>
+				<title>
+					<en>Help</en>
+					<de>Hilfe</de>
+				</title>
+				<channel-values>
+					<channel-value
+						channel="doc"
+						value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"
+					/>
+				</channel-values>
+			</open-window>
+		</action>
+	</button>
+</view>

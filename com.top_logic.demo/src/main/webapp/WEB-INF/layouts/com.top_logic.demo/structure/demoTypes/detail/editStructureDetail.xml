@@ -32,6 +32,12 @@
 		securityObject="${securityObject}"
 		structure="${structure}"
 	>
+		<typeOptions class="com.top_logic.element.layout.create.CombinedCreateTypeOptions">
+			<option class="com.top_logic.element.layout.create.StructureChildTypeOptions"/>
+			<option class="com.top_logic.model.search.providers.CreateTypeOptionsByExpression"
+				possible-types="parent -> demoCType($parent)"
+			/>
+		</typeOptions>
 		<createForms>
 			<form type="DemoTypes:A">
 				<formDefinition>

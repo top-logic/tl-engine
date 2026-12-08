@@ -16,6 +16,7 @@ import java.util.function.Function;
 import com.top_logic.base.services.simpleajax.AJAXCommandHandler;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.DebugHelper;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.FilterUtil;
 import com.top_logic.basic.col.LazyListUnmodifyable;
@@ -532,7 +533,7 @@ public class ShowSecurityComponent extends FormComponent {
                 }
                 catch (Exception e) {
                     Logger.error("Failed to compute roles.", e, RefreshCommand.class);
-					theResult.addErrorText(aComponent.getResString("failedUpdate") + ": " + e.getMessage());
+					theResult.addErrorText(aComponent.getResString("failedUpdate") + ": " + ExceptionUtil.reason(e));
                 }
             }
             else {

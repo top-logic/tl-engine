@@ -81,7 +81,7 @@ public class ScriptToolExecutor implements Tool {
 
 	private final boolean _concurrencySafe;
 
-	private final QueryExecutor _summary;
+	private final ScriptToolFactory.ScriptToolConfig.Summary _summary;
 
 	private final int _truncationHint;
 
@@ -112,7 +112,7 @@ public class ScriptToolExecutor implements Tool {
 	 */
 	public ScriptToolExecutor(String name, String description, DeclaredParameters parameters,
 			QueryExecutor executor, ToolMode mode,
-			boolean concurrencySafe, QueryExecutor summary, int truncationHint,
+			boolean concurrencySafe, ScriptToolFactory.ScriptToolConfig.Summary summary, int truncationHint,
 			QueryExecutor commitMessage, ResKey label) {
 		_name = name;
 		_description = description;
@@ -204,7 +204,7 @@ public class ScriptToolExecutor implements Tool {
 			// raw value, so a summary naming an object would otherwise reach the model past the check
 			// the result itself passed.
 			String summary = _summary == null ? null
-				: readFilter.markedJson(_name, _summary.execute(result));
+				: readFilter.markedJson(_name, _summary.summarize(result));
 			return new ToolResult(readFilter.markedJson(_name, result), summary, _truncationHint);
 		} catch (Exception ex) {
 			Logger.error("Error executing script tool '" + _name + "': " + ex.getMessage(), ex,

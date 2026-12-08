@@ -6,13 +6,16 @@
 package com.top_logic.oauth.server;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
@@ -36,7 +39,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
- *           {@link #approve(String)} is called <code>oauthApprove</code>.
+ *           {@link #approve(String, Collection)} is called <code>oauthApprove</code>.
  */
 @ScriptPrefix(OAuthFunctions.PREFIX)
 public class OAuthFunctions extends TLScriptFunctions {
@@ -98,9 +101,12 @@ public class OAuthFunctions extends TLScriptFunctions {
 	 * @param detail
 	 *        The value the message names, from the query parameter
 	 *        {@link OAuthAuthorizationServer#DETAIL_PARAMETER}.
-	 * @return The message naming the reason; a general message if the reason is unknown.
+	 * @return The message naming the reason; a general message if the reason is unknown. For a
+	 *         {@link AuthorizationRefusal#REJECTED_CLIENT rejected client ID metadata document}, the
+	 *         message names why it was rejected, as long as the server remembers it.
 	 *
 	 * @see AuthorizationRefusal#message(String)
+	 * @see OAuthAuthorizationServer#refusalReason(String)
 	 */
 	@Label("Message of a refused OAuth authorization request")
 	@SideEffectFree
@@ -166,28 +172,97 @@ public class OAuthFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The current user agrees to a pending authorization.
+	 * The scopes the current user may grant in a pending authorization, to choose from on the
+	 * consent page.
+	 *
+	 * <p>
+	 * Example: <code>oauthScopes($pending)</code>
+	 * </p>
+	 *
+	 * @param pending
+	 *        The identifier of the pending authorization.
+	 * @return The scopes, shown by their labels with their descriptions as tooltip; empty for an
+	 *         endpoint without scopes and for a request nobody can decide about.
+	 *
+	 * @implNote Calls {@link OAuthAuthorizationServer#offeredScopes(String, Person)}.
+	 */
+	@Label("Scopes of an OAuth authorization request")
+	@SideEffectFree
+	public static List<PermissionConfig> scopes(String pending) {
+		try {
+			return server().offeredScopes(pending, TLContext.currentUser());
+		} catch (OAuthException ex) {
+			return List.of();
+		}
+	}
+
+	/**
+	 * The scopes of <code>oauthScopes()</code> that are chosen in advance.
+	 *
+	 * <p>
+	 * Example: <code>oauthPreselectedScopes($pending)</code>
+	 * </p>
+	 *
+	 * @param pending
+	 *        The identifier of the pending authorization.
+	 * @return The preselected scopes.
+	 */
+	@Label("Preselected scopes of an OAuth authorization request")
+	@SideEffectFree
+	public static List<PermissionConfig> preselectedScopes(String pending) {
+		List<PermissionConfig> result = new ArrayList<>();
+		for (PermissionConfig scope : scopes(pending)) {
+			if (scope.isPreselected()) {
+				result.add(scope);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The current user agrees to a pending authorization, granting the chosen scopes.
 	 *
 	 * <p>
 	 * Issues the authorization code for the client and ends the pending authorization; a second
 	 * decision about it is refused.
 	 * </p>
 	 *
+	 * <p>
+	 * Example: <code>oauthApprove($pending, $scopes)</code>
+	 * </p>
+	 *
 	 * @param pending
 	 *        The identifier of the pending authorization.
+	 * @param scopes
+	 *        The scopes the client may use, as offered by <code>oauthScopes()</code> or by their
+	 *        names. Only offered scopes are granted.
 	 * @return The address to send the browser to: the redirect URI of the client with the code and
 	 *         the state of the client.
 	 *
-	 * @implNote Calls {@link OAuthAuthorizationServer#approve(String, com.top_logic.knowledge.wrap.person.Person)}
-	 *           with the current user, who must be logged in.
+	 * @implNote Calls {@link OAuthAuthorizationServer#approve(String, Person, Collection)} with the
+	 *           current user, who must be logged in.
 	 */
 	@Label("Allow OAuth authorization request")
-	public static String approve(@Mandatory String pending) {
+	public static String approve(@Mandatory String pending, Collection<?> scopes) {
 		try {
-			return server().approve(pending, TLContext.currentUser()).toString();
+			return server().approve(pending, TLContext.currentUser(), scopeNames(scopes)).toString();
 		} catch (OAuthException ex) {
 			throw new TopLogicException(ex.getErrorKey(), ex);
 		}
+	}
+
+	private static List<String> scopeNames(Collection<?> scopes) {
+		List<String> result = new ArrayList<>();
+		if (scopes != null) {
+			for (Object scope : scopes) {
+				if (scope instanceof PermissionConfig permission) {
+					result.add(permission.getName());
+				} else if (scope != null) {
+					result.add(scope.toString());
+				}
+			}
+		}
+		return result;
 	}
 
 	/**

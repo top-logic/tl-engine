@@ -6,9 +6,14 @@
 package test.com.top_logic.layout.admin.component;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
+import java.util.regex.Pattern;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -16,11 +21,19 @@ import junit.framework.TestSuite;
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.BasicTestCase;
 
+import com.top_logic.basic.FileManager;
+import com.top_logic.basic.MultiFileManager;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
@@ -31,6 +44,7 @@ import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.layout.admin.component.TLServiceUtils;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 import com.top_logic.util.error.TopLogicException;
@@ -104,6 +118,104 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 			@Override
 			protected ConfiguredService newImplementationInstance() throws ModuleException {
 				return new ConfiguredService();
+			}
+		}
+
+	}
+
+	/**
+	 * Service with a keyed list in its configuration, configured in a base configuration layer.
+	 */
+	public static class ListService extends ManagedClass {
+
+		/**
+		 * Configuration of {@link ListService}.
+		 */
+		public interface Config<I extends ListService> extends ServiceConfiguration<I> {
+
+			/** Configuration name of {@link #getEntries()}. */
+			String ENTRIES = "entries";
+
+			/**
+			 * Entries identified by their name.
+			 */
+			@Name(ENTRIES)
+			@Key(Entry.NAME)
+			@EntryTag(Entry.TAG)
+			List<Entry> getEntries();
+
+		}
+
+		/**
+		 * An entry of {@link Config#getEntries()}.
+		 */
+		public interface Entry extends ConfigurationItem {
+
+			/** Tag of an entry. */
+			String TAG = "entry";
+
+			/** Configuration name of {@link #getName()}. */
+			String NAME = "name";
+
+			/** Configuration name of {@link #getValue()}. */
+			String VALUE = "value";
+
+			/** Configuration name of {@link #getLabel()}. */
+			String LABEL = "label";
+
+			/**
+			 * The key of the entry.
+			 */
+			@Name(NAME)
+			@Mandatory
+			String getName();
+
+			/**
+			 * @see #getName()
+			 */
+			void setName(String value);
+
+			/**
+			 * An example value.
+			 */
+			@Name(VALUE)
+			String getValue();
+
+			/**
+			 * @see #getValue()
+			 */
+			void setValue(String value);
+
+			/**
+			 * Another example value.
+			 */
+			@Name(LABEL)
+			String getLabel();
+
+		}
+
+		/**
+		 * Creates a {@link ListService} from configuration.
+		 */
+		public ListService(InstantiationContext context, Config<?> config) {
+			super(context, config);
+		}
+
+		/**
+		 * Module of {@link ListService}.
+		 */
+		public static final class Module extends TestModule<ListService> {
+
+			/** Singleton {@link Module} instance. */
+			public static final Module INSTANCE = new Module();
+
+			private Module() {
+				super(ListService.class);
+			}
+
+			@Override
+			protected ListService newImplementationInstance() throws ModuleException {
+				throw new UnsupportedOperationException("Test module is not started.");
 			}
 		}
 
@@ -368,6 +480,213 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 	}
 
 	/**
+	 * The stored configuration holds the changes compared to the configuration of the underlying
+	 * layers only: entries added later to the underlying layers take effect, an entry removed in
+	 * the editor stays removed, and resetting returns to the underlying configuration.
+	 */
+	public void testStoreOverlay() throws Exception {
+		ListService.Module module = ListService.Module.INSTANCE;
+		writeBase(baseEntry("a", "a1") + baseEntry("b", "b1") + baseEntry("c", "c1"));
+		assertEquals(Arrays.asList("a", "b", "c"), names(listConfig(module)));
+
+		ListService.Config<?> config = listConfig(module);
+		List<ListService.Entry> entries = config.getEntries();
+		entry(entries, "a").setValue("a2");
+		entries.remove(entry(entries, "b"));
+		ListService.Entry added = TypedConfiguration.newConfigItem(ListService.Entry.class);
+		added.setName("d");
+		added.setValue("d1");
+		entries.add(added);
+		TLServiceUtils.storeServiceConfiguration(module, config);
+
+		String stored = FileUtilities.readFileToString(storedFile(module));
+		assertFalse(stored, stored.contains("override"));
+		assertFalse("Unchanged entry is not stored: " + stored, stored.contains("\"c\""));
+		assertFalse("Unchanged property is not stored: " + stored, stored.contains(ListService.Entry.LABEL));
+		assertTrue(stored, stored.contains("operation=\"remove\""));
+		assertTrue(stored, stored.contains("value=\"a2\""));
+		assertTrue(stored, stored.contains("value=\"d1\""));
+		assertEquals(Arrays.asList("a", "c", "d"), names(listConfig(module)));
+		assertEquals("a2", entry(listConfig(module).getEntries(), "a").getValue());
+		assertEquals("Unchanged property keeps following the underlying layers.", "label-a",
+			entry(listConfig(module).getEntries(), "a").getLabel());
+
+		// A later change of the underlying layers.
+		writeBase(baseEntry("a", "a1") + baseEntry("b", "b1") + baseEntry("c", "c1") + baseEntry("e", "e1"));
+		List<ListService.Entry> effective = listConfig(module).getEntries();
+		assertEquals(Arrays.asList("a", "c", "e", "d"), names(listConfig(module)));
+		assertEquals("a2", entry(effective, "a").getValue());
+
+		assertTrue(TLServiceUtils.resetServiceConfiguration(module));
+		assertEquals(Arrays.asList("a", "b", "c", "e"), names(listConfig(module)));
+		assertEquals("a1", entry(listConfig(module).getEntries(), "a").getValue());
+	}
+
+	/**
+	 * A configuration stored in the autoconf folder of the application module, where it is a
+	 * resource of the web application and no file of an external autoconf folder, is not part of
+	 * its own base configuration: an entry it added is stored again as added entry when it is
+	 * changed later on.
+	 */
+	public void testStoreInApplicationModule() throws Exception {
+		inApplicationModule(webappAutoconf -> {
+			ListService.Module module = ListService.Module.INSTANCE;
+			writeBase(webappAutoconf, baseEntry("a", "a1"));
+
+			ListService.Config<?> config = listConfig(module);
+			ListService.Entry added = TypedConfiguration.newConfigItem(ListService.Entry.class);
+			added.setName("d");
+			added.setValue("d1");
+			config.getEntries().add(added);
+			TLServiceUtils.storeServiceConfiguration(module, config);
+			assertEquals(Arrays.asList("a", "d"), names(listConfig(module)));
+
+			ListService.Config<?> changed = listConfig(module);
+			entry(changed.getEntries(), "d").setValue("d2");
+			TLServiceUtils.storeServiceConfiguration(module, changed);
+
+			String stored = FileUtilities.readFileToString(storedFile(module));
+			assertTrue("The entry is not in the base configuration, it is added: " + stored,
+				Pattern.compile("name=\"d\"\\s+config:operation=\"add\"").matcher(stored).find());
+			assertEquals(Arrays.asList("a", "d"), names(listConfig(module)));
+			assertEquals("d2", entry(listConfig(module).getEntries(), "d").getValue());
+		});
+	}
+
+	/**
+	 * A file of the external autoconf folder that is deleted after the configuration layers have
+	 * been determined contributes nothing to the base configuration, storing still works.
+	 */
+	public void testStoreWithDeletedLayerFile() throws Exception {
+		ListService.Module module = ListService.Module.INSTANCE;
+		writeBase(baseEntry("a", "a1"));
+		assertStoreWithDeletedLayer(module, _autoconf);
+	}
+
+	/**
+	 * A configuration resource of the autoconf folder of the application module that is deleted
+	 * after the configuration layers have been determined contributes nothing to the base
+	 * configuration, storing still works.
+	 */
+	public void testStoreWithDeletedLayerResource() throws Exception {
+		inApplicationModule(webappAutoconf -> {
+			ListService.Module module = ListService.Module.INSTANCE;
+			writeBase(webappAutoconf, baseEntry("a", "a1"));
+			assertStoreWithDeletedLayer(module, webappAutoconf);
+		});
+	}
+
+	private static void assertStoreWithDeletedLayer(ListService.Module module, File autoconf) throws IOException {
+		File vanished = new File(autoconf, "1-vanished" + InAppServiceConfigStore.FILE_SUFFIX);
+		FileUtilities.writeStringToFile(
+			"<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<application/>\n", vanished, StringServices.UTF8);
+		TLServiceUtils.reloadConfigurations();
+		assertTrue(vanished.delete());
+
+		ListService.Config<?> config = listConfig(module);
+		entry(config.getEntries(), "a").setValue("a2");
+		TLServiceUtils.storeServiceConfiguration(module, config);
+
+		String stored = FileUtilities.readFileToString(storedFile(module));
+		assertTrue(stored, stored.contains("value=\"a2\""));
+		assertFalse("The base entry is changed, not added: " + stored, stored.contains("operation=\"add\""));
+		assertEquals("a2", entry(listConfig(module).getEntries(), "a").getValue());
+	}
+
+	/**
+	 * Runs the given test with an application module whose web application folder has an autoconf
+	 * folder and no external autoconf folder.
+	 */
+	private void inApplicationModule(AutoconfTest test) throws Exception {
+		FileManager formerFileManager = FileManager.getInstance();
+		File webapp = BasicTestCase.createNamedTestFile("webapp");
+		FileUtilities.deleteR(webapp);
+		File webappAutoconf = new File(webapp, ModuleLayoutConstants.AUTOCONF_PATH);
+		FileUtilities.enforceDirectory(webappAutoconf);
+		List<Path> paths = new ArrayList<>();
+		paths.add(webapp.toPath());
+		paths.addAll(formerFileManager.getPaths());
+		FileManager.setInstance(MultiFileManager.createMultiFileManager(paths, webapp.toPath()));
+		System.clearProperty(XMLProperties.Setting.AUTO_CONF);
+		try {
+			TLServiceUtils.reloadConfigurations();
+			assertEquals(webappAutoconf.getAbsoluteFile(),
+				XMLProperties.Setting.resolveAutoconfFolder().getAbsoluteFile());
+			test.run(webappAutoconf);
+		} finally {
+			System.setProperty(XMLProperties.Setting.AUTO_CONF, _autoconf.getAbsolutePath());
+			FileManager.setInstance(formerFileManager);
+			FileUtilities.deleteR(webapp);
+			TLServiceUtils.reloadConfigurations();
+		}
+	}
+
+	/**
+	 * A test operating on an autoconf folder.
+	 */
+	private interface AutoconfTest {
+
+		/**
+		 * Runs the test.
+		 *
+		 * @param autoconf
+		 *        The autoconf folder of the application module.
+		 */
+		void run(File autoconf) throws Exception;
+
+	}
+
+	private void writeBase(String entries) throws IOException {
+		writeBase(_autoconf, entries);
+	}
+
+	private static void writeBase(File autoconf, String entries) throws IOException {
+		String content = "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n"
+			+ "<application xmlns:config=\"http://www.top-logic.com/ns/config/6.0\">\n"
+			+ "	<services>\n"
+			+ "		<config service-class=\"" + ListService.class.getName() + "\">\n"
+			+ "			<instance class=\"" + ListService.class.getName() + "\">\n"
+			+ "				<" + ListService.Config.ENTRIES + ">\n"
+			+ entries
+			+ "				</" + ListService.Config.ENTRIES + ">\n"
+			+ "			</instance>\n"
+			+ "		</config>\n"
+			+ "	</services>\n"
+			+ "</application>\n";
+		// Sorts before the stored file, so that it is read as one of the underlying layers.
+		FileUtilities.writeStringToFile(content, new File(autoconf, "0-base" + InAppServiceConfigStore.FILE_SUFFIX),
+			StringServices.UTF8);
+		TLServiceUtils.reloadConfigurations();
+	}
+
+	private static String baseEntry(String name, String value) {
+		return "					<" + ListService.Entry.TAG + " " + ListService.Entry.NAME + "=\"" + name + "\" "
+			+ ListService.Entry.VALUE + "=\"" + value + "\" " + ListService.Entry.LABEL + "=\"label-" + name
+			+ "\"/>\n";
+	}
+
+	private static ListService.Config<?> listConfig(ListService.Module module) {
+		return (ListService.Config<?>) TLServiceUtils.getServiceConfiguration(module);
+	}
+
+	private static ListService.Entry entry(List<ListService.Entry> entries, String name) {
+		for (ListService.Entry entry : entries) {
+			if (name.equals(entry.getName())) {
+				return entry;
+			}
+		}
+		throw new AssertionError("No entry '" + name + "'.");
+	}
+
+	private static List<String> names(ListService.Config<?> config) {
+		List<String> result = new ArrayList<>();
+		for (ListService.Entry entry : config.getEntries()) {
+			result.add(entry.getName());
+		}
+		return result;
+	}
+
+	/**
 	 * A service annotated with {@link InApp} <code>false</code> is not editable.
 	 */
 	public void testNotInAppEditable() {
@@ -386,7 +705,7 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 		TLServiceUtils.storeServiceConfiguration(module, config);
 	}
 
-	private static File storedFile(ConfiguredService.Module module) {
+	private static File storedFile(BasicRuntimeModule<?> module) {
 		return InAppServiceConfigStore.fileFor(module);
 	}
 

@@ -41,15 +41,27 @@ export interface ConversationFeatures {
   /** The user can choose the MCP servers attached to the run. */
   mcpPicker: boolean
   /**
-   * Which files a message may carry; `null` where the server stated none - a new chat -, so that the
-   * policy the chat control publishes applies (see `effectivePolicy`).
+   * Which files a message may carry; `null` where the server stated no features at all, which leaves
+   * the check to the server alone.
    */
   attachments: AttachmentPolicy | null
   /** The run asks for approvals in the chat, which the auto-approve switch answers. */
   approvals: boolean
 }
 
-/** Everything: what the framework's own agent supports, and what a new conversation starts with. */
+/**
+ * State key of a `<chat-conversation>` under which the server states what a conversation about the
+ * element's subject offers - the features a new conversation starts with, read with
+ * {@link readFeatures}. Absent on every other chat element.
+ *
+ * Must match `ChatConversationControl.STATE_SUBJECT_FEATURES`.
+ */
+export const STATE_SUBJECT_FEATURES = 'subjectFeatures'
+
+/**
+ * Everything: what the framework's own agent supports, and what a new conversation starts with
+ * where the element states no {@link STATE_SUBJECT_FEATURES}.
+ */
 export const ALL_FEATURES: ConversationFeatures = Object.freeze({
   regenerate: true,
   editMessages: true,
@@ -97,18 +109,6 @@ function count(raw: unknown): number {
   return typeof raw === 'number' && raw > 0 ? raw : 0
 }
 
-/**
- * The policy a message of the open conversation is checked against: the one the conversation stated
- * with its features, or else the one the chat control published; `null` while neither is known, and
- * the server alone decides.
- */
-export function effectivePolicy(
-  features: ConversationFeatures,
-  published: AttachmentPolicy | null,
-): AttachmentPolicy | null {
-  return features.attachments ?? published
-}
-
 /** Whether two feature sets say the same, so that an unchanged answer writes no state. */
 export function sameFeatures(a: ConversationFeatures, b: ConversationFeatures): boolean {
   return (Object.keys(ALL_FEATURES) as (keyof ConversationFeatures)[]).every((key) =>
@@ -127,17 +127,11 @@ export function gateThreadConfig(config: ThreadConfig, features: ConversationFea
 }
 
 /**
- * What the composer offers: what the element configured, as far as the conversation supports it.
- *
- * @param policy
- *        the files a message may carry (`effectivePolicy`); a policy allowing no file takes the
- *        attachment button away, an unknown one (`null`) leaves it
+ * What the composer offers: what the element configured, as far as the conversation supports it. A
+ * policy allowing no file takes the attachment button away, an unknown one (`null`) leaves it.
  */
-export function gateComposerControls(
-  controls: ComposerControls,
-  features: ConversationFeatures,
-  policy: AttachmentPolicy | null = features.attachments,
-): ComposerControls {
+export function gateComposerControls(controls: ComposerControls, features: ConversationFeatures): ComposerControls {
+  const policy = features.attachments
   return {
     ...controls,
     agentPicker: controls.agentPicker && features.agentPicker,

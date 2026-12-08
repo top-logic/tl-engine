@@ -12,7 +12,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.form.AttributeChanges;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.EditLevel;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.RowSetOwner;
 
 /**
  * {@link CellEditing} offering the edit of another one only on the rows a condition accepts as
@@ -45,8 +45,8 @@ final class RestrictedCellEditing implements CellEditing {
 	}
 
 	@Override
-	public BoundFieldModel createModel(Object row, FormControl form, EditLevel level) {
-		return _editing.createModel(row, form, level);
+	public BoundFieldModel createModel(Object row, RowSetOwner owner, EditLevel level) {
+		return _editing.createModel(row, owner, level);
 	}
 
 	@Override

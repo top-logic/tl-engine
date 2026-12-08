@@ -423,6 +423,15 @@
 							<de>Switch-Demo</de>
 						</label>
 					</nav-item>
+					<nav-item id="type-fields"
+						icon="css:bi bi-ui-checks-grid"
+					>
+						<view-ref view="demo/type-fields-demo.view.xml"/>
+						<label>
+							<en>Fields of the type</en>
+							<de>Felder des Typs</de>
+						</label>
+					</nav-item>
 					<nav-item id="repeater"
 						icon="css:bi bi-grid-3x3-gap"
 					>
@@ -430,6 +439,15 @@
 						<label>
 							<en>Repeater</en>
 							<de>Repeater</de>
+						</label>
+					</nav-item>
+					<nav-item id="openable-cards"
+						icon="css:bi bi-box-arrow-up-right"
+					>
+						<view-ref view="demo/openable-cards-demo.view.xml"/>
+						<label>
+							<en>Openable cards</en>
+							<de>Öffenbare Karten</de>
 						</label>
 					</nav-item>
 					<nav-item id="images"
@@ -538,6 +556,24 @@
 						<label>
 							<en>List</en>
 							<de>Liste</de>
+						</label>
+					</nav-item>
+					<nav-item id="side-rail-demo"
+						icon="css:bi bi-layout-sidebar"
+					>
+						<view-ref view="demo/side-rail-demo.view.xml"/>
+						<label>
+							<en>Side rail</en>
+							<de>Seitenspalte</de>
+						</label>
+					</nav-item>
+					<nav-item id="data-list-status-demo"
+						icon="css:bi bi-card-checklist"
+					>
+						<view-ref view="demo/data-list-status-demo.view.xml"/>
+						<label>
+							<en>Status list</en>
+							<de>Statusliste</de>
 						</label>
 					</nav-item>
 					<nav-item id="sensor-locking"

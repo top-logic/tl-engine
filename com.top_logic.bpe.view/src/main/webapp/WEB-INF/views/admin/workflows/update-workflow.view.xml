@@ -6,7 +6,7 @@
 	elements keep their identity by their BPMN ID. The application specific extensions (forms,
 	actors, step views, ...) are taken from the file only on request.
 -->
-<view>
+<view help="admin/workflows">
 	<channels>
 		<channel name="model"/>
 		<channel name="file"/>

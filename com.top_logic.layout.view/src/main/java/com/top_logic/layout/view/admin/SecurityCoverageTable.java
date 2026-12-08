@@ -56,6 +56,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
+import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLClass;
@@ -65,7 +66,9 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.rules.PathByExpression;
 import com.top_logic.model.security.AccessParentFunction;
+import com.top_logic.model.security.AnyOfRelation;
 import com.top_logic.model.security.ContainerRelation;
+import com.top_logic.model.security.RefererRelation;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
@@ -107,7 +110,8 @@ import com.top_logic.util.Resources;
  * <p>
  * A module can be selected as well: it is written to the {@link Config#getSelectedModule() module
  * channel} for the commands acting on a whole module, while the channels describing a type are
- * empty.
+ * empty. The {@link Config#getSelectedNode() node channel} holds whatever is selected and is the
+ * one bound both ways, for a master-detail that shows a detail for every kind of node.
  * </p>
  *
  * @implNote The rows come from {@link #analysisRows()}; a row is keyed by its
@@ -246,6 +250,9 @@ public class SecurityCoverageTable implements UIElement {
 		/** Configuration name for {@link #getSelectedModule()}. */
 		String SELECTED_MODULE = "selected-module";
 
+		/** Configuration name for {@link #getSelectedNode()}. */
+		String SELECTED_NODE = "selected-node";
+
 		/** Configuration name for {@link #getPending()}. */
 		String PENDING = "pending";
 
@@ -354,6 +361,22 @@ public class SecurityCoverageTable implements UIElement {
 		ChannelRef getSelectedModule();
 
 		/**
+		 * Channel holding the selected node of the tree, whatever it is: a module, a type, or a
+		 * finding belonging to no analyzed type; <code>null</code> while nothing is selected.
+		 *
+		 * <p>
+		 * Unlike the other channels, this one is bound both ways: a node written to it from outside
+		 * selects that node in the table, and clearing it clears the selection of the table, and
+		 * with it every channel describing the selection. An enclosing master-detail returning to
+		 * the table clears its selection this way.
+		 * </p>
+		 */
+		@Name(SELECTED_NODE)
+		@Nullable
+		@Format(ChannelRefFormat.class)
+		ChannelRef getSelectedNode();
+
+		/**
 		 * Channel marking the stored changes of the access definition that are not yet applied.
 		 *
 		 * <p>
@@ -384,6 +407,8 @@ public class SecurityCoverageTable implements UIElement {
 
 	private final ChannelRef _selectedModuleRef;
 
+	private final ChannelRef _selectedNodeRef;
+
 	private final ChannelRef _pendingRef;
 
 	/**
@@ -399,6 +424,7 @@ public class SecurityCoverageTable implements UIElement {
 		_selectedFindingsRef = config.getSelectedFindings();
 		_selectedModuleRef = config.getSelectedModule();
 		_selectedRulesRef = config.getSelectedRules();
+		_selectedNodeRef = config.getSelectedNode();
 		_pendingRef = config.getPending();
 	}
 
@@ -445,6 +471,13 @@ public class SecurityCoverageTable implements UIElement {
 				detail.show(node, tree::coverage);
 			});
 		}
+		TableSelectionBinding nodeBinding;
+		if (_selectedNodeRef != null) {
+			nodeBinding = new TableSelectionBinding(control, context.resolveChannel(_selectedNodeRef));
+			control.addCleanupAction(nodeBinding::dispose);
+		} else {
+			nodeBinding = null;
+		}
 
 		if (dataChannel != null) {
 			ChannelListener listener = (sender, oldValue, newValue) -> {
@@ -452,6 +485,9 @@ public class SecurityCoverageTable implements UIElement {
 				source.refresh();
 				openNew(view, tree, opened);
 				control.refreshData();
+				if (nodeBinding != null) {
+					nodeBinding.rowsRefreshed();
+				}
 				if (detail.isBound()) {
 					// The rows are fresh instances, so the display of the node that stays selected
 					// would otherwise keep describing the analysis that was replaced.
@@ -1190,32 +1226,55 @@ public class SecurityCoverageTable implements UIElement {
 	 *
 	 * <p>
 	 * An access parent deciding only some operations is described with these operations, the
-	 * other operations being decided by the type itself.
+	 * other operations being decided by the type itself. An {@link AnyOfRelation} is described as
+	 * several access parents, its label naming the candidates. An access parent not restricted to
+	 * some operations that does not {@link AccessParentFunction#delegatesCreation() decide Create},
+	 * like a {@link RefererRelation}, is described as several access parents leaving Create to the
+	 * type.
 	 * </p>
 	 */
-	private static ResKey delegation(TypeCoverage coverage) {
+	static ResKey delegation(TypeCoverage coverage) {
 		AccessParentFunction parent = coverage.accessParent();
 		if (parent == null) {
 			return null;
 		}
+		if (parent.includesSelf()) {
+			return I18NConstants.COVERAGE_DELEGATED_WITH_SELF__CANDIDATES.fill(parent.getLabel());
+		}
 		Set<BoundCommandGroup> operations = parent.getOperations();
+		if (operations == null && !parent.delegatesCreation()) {
+			return I18NConstants.COVERAGE_DELEGATED_ANY_OF_OWN_CREATE__CANDIDATES.fill(parent.getLabel());
+		}
+		if (parent instanceof AnyOfRelation) {
+			if (operations == null) {
+				return I18NConstants.COVERAGE_DELEGATED_ANY_OF__CANDIDATES.fill(parent.getLabel());
+			}
+			return (delegatesDiscover(parent) ? I18NConstants.COVERAGE_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS
+				: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_ANY_OF_DISCOVER_IMPLIED__CANDIDATES_OPERATIONS)
+					.fill(parent.getLabel(), SecurityGrantFunctions.operationLabels(operations));
+		}
 		if (parent.getRelation() instanceof ContainerRelation container && container.composition() == null) {
 			String containers = coverage.containerReferences().stream()
 				.map(TLModelUtil::qualifiedName)
 				.collect(Collectors.joining(VALUE_SEPARATOR));
 			if (operations != null) {
-				return I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER__CONTAINERS_OPERATIONS.fill(containers,
-					SecurityGrantFunctions.operationLabels(operations));
+				return (delegatesDiscover(parent)
+					? I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER__CONTAINERS_OPERATIONS
+					: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_CONTAINER_DISCOVER_IMPLIED__CONTAINERS_OPERATIONS)
+						.fill(containers, SecurityGrantFunctions.operationLabels(operations));
 			}
-			return container.configured()
-				? I18NConstants.COVERAGE_DELEGATED_CONTAINER__CONTAINERS.fill(containers)
-				: I18NConstants.COVERAGE_DELEGATED_DEFAULT__CONTAINERS.fill(containers);
+			return I18NConstants.COVERAGE_DELEGATED_CONTAINER__CONTAINERS.fill(containers);
 		}
 		if (operations != null) {
-			return I18NConstants.COVERAGE_DELEGATED_RESTRICTED__PARENT_OPERATIONS.fill(parent.getRelation().getLabel(),
-				SecurityGrantFunctions.operationLabels(operations));
+			return (delegatesDiscover(parent) ? I18NConstants.COVERAGE_DELEGATED_RESTRICTED__PARENT_OPERATIONS
+				: I18NConstants.COVERAGE_DELEGATED_RESTRICTED_DISCOVER_IMPLIED__PARENT_OPERATIONS)
+					.fill(parent.getRelation().getLabel(), SecurityGrantFunctions.operationLabels(operations));
 		}
 		return I18NConstants.COVERAGE_DELEGATED__PARENT.fill(accessParent(coverage));
+	}
+
+	private static boolean delegatesDiscover(AccessParentFunction parent) {
+		return SecurityGrantFunctions.delegatesDiscover(parent);
 	}
 
 	/**
@@ -1233,6 +1292,9 @@ public class SecurityCoverageTable implements UIElement {
 						.collect(Collectors.joining(VALUE_SEPARATOR)));
 			case SHADOWED_RULES -> I18NConstants.COVERAGE_PROBLEM_SHADOWED_RULES__RULES
 				.fill(String.join(VALUE_SEPARATOR, finding.getRuleIds()));
+			case IGNORED_GRANT -> I18NConstants.COVERAGE_PROBLEM_IGNORED_GRANT__OPERATION_ROLES.fill(
+				finding.getOperationLabel(),
+				finding.getRoles().stream().map(BoundedRole::getName).sorted().collect(Collectors.joining(VALUE_SEPARATOR)));
 			case UNGRANTED_OPERATION -> I18NConstants.COVERAGE_PROBLEM_UNGRANTED_OPERATION__OPERATION
 				.fill(finding.getOperationLabel());
 			case INAPPLICABLE_OPERATION -> I18NConstants.COVERAGE_PROBLEM_INAPPLICABLE_OPERATION__OPERATION_USERS
@@ -1279,6 +1341,10 @@ public class SecurityCoverageTable implements UIElement {
 			case SHADOWED_RULES -> {
 				solutions.add(I18NConstants.COVERAGE_SOLUTION_REMOVE_SHADOWED_RULES);
 				solutions.add(I18NConstants.COVERAGE_SOLUTION_REMOVE_ACCESS_PARENT);
+			}
+			case IGNORED_GRANT -> {
+				solutions.add(I18NConstants.COVERAGE_SOLUTION_SELF_CANDIDATE);
+				solutions.add(I18NConstants.COVERAGE_SOLUTION_REVOKE_IGNORED_GRANT);
 			}
 			case UNGRANTED_OPERATION -> {
 				solutions.add(I18NConstants.COVERAGE_SOLUTION_GRANT_OPERATION);

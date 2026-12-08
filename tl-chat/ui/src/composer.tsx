@@ -1,4 +1,17 @@
-import { React } from 'tl-react-bridge'
+import {
+  ICON_NEXT,
+  ICON_SEARCH,
+  Menu,
+  MenuHeader,
+  MenuItem,
+  MenuSeparator,
+  React,
+  ThemeIcon,
+  useMenuPages,
+  usePart,
+  usePopupTrigger,
+} from 'tl-react-bridge'
+import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
 import type { InteractionAnswer, PromptImproved } from './api'
 import { dragHasFiles } from './attachments'
@@ -40,7 +53,26 @@ const DefaultSourceIcon = (
   </svg>
 )
 
-type MenuPane = 'root' | 'agent' | 'model' | 'mcp' | 'trace' | 'effort'
+/** The pages of the "+" menu, each behind a row of its first level. */
+type MenuPane = 'agent' | 'model' | 'mcp' | 'trace' | 'effort'
+
+/** The page of the "+" menu choosing the agent. */
+const PANE_AGENT: MenuPane = 'agent'
+
+/** The page choosing the model, in the "+" menu and in the model menu. */
+const PANE_MODEL: MenuPane = 'model'
+
+/** The page switching the MCP servers on and off. */
+const PANE_MCP: MenuPane = 'mcp'
+
+/** The page choosing the detail of the trace. */
+const PANE_TRACE: MenuPane = 'trace'
+
+/** The page choosing the effort, in the "+" menu and in the model menu. */
+const PANE_EFFORT: MenuPane = 'effort'
+
+/** The keys that stay in the search field of the "+" menu: they move its caret rather than the focus over the entries. */
+const SEARCH_FIELD_KEYS = ['Home', 'End']
 
 type Labels = ReturnType<typeof bundle>
 
@@ -52,7 +84,7 @@ function traceOptions(labels: Labels): { id: TraceMode; label: string; descripti
   ]
 }
 
-function paneTitle(pane: Exclude<MenuPane, 'root'>, labels: Labels): string {
+function paneTitle(pane: MenuPane, labels: Labels): string {
   switch (pane) {
     case 'agent':
       return labels.agent
@@ -105,16 +137,6 @@ const Icon = {
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <path d="M8 2.5a5.5 5.5 0 0 1 3 10.1V14H5v-1.4A5.5 5.5 0 0 1 8 2.5z" />
       <path d="M6.5 14h3" />
-    </svg>
-  ),
-  back: (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M9.5 3.5 5 8l4.5 4.5" />
-    </svg>
-  ),
-  chevron: (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m6.5 3.5 4.5 4.5-4.5 4.5" />
     </svg>
   ),
   caret: (
@@ -173,61 +195,82 @@ const SendButton = React.memo(function SendButton({
   )
 })
 
-function MenuRow({
-  icon,
-  label,
-  description,
-  value,
-  selected,
-  more,
-  onClick,
-}: {
-  icon?: React.ReactNode
-  label: string
-  description?: string
-  value?: string
-  selected?: boolean
-  more?: boolean
-  onClick: () => void
-}) {
-  // The row is named by its label and value and described by its hint, rather than named by all
-  // three run together: a screen reader then reads "Model, GPT 5.6 Luna" and the sentence after it.
-  const id = React.useId()
+/**
+ * The icon of an entry of a chat menu, before its label: one of the chat's own drawings, or the icon a host gave its
+ * menu item. An entry without one keeps the space, so that the labels of the first level align.
+ */
+function menuIcon(icon?: React.ReactNode): React.ReactNode {
   return (
-    <button
-      type="button"
-      className={`plus-row${selected ? ' is-selected' : ''}`}
-      aria-labelledby={value ? `${id}-label ${id}-value` : `${id}-label`}
-      aria-describedby={description ? `${id}-hint` : undefined}
-      onClick={onClick}
-    >
-      {icon ? (
-        <span className="plus-ico" aria-hidden="true">
-          {icon}
-        </span>
-      ) : (
-        <span className="plus-ico" aria-hidden="true" />
-      )}
-      <strong className="plus-label" id={`${id}-label`}>
-        {label}
-      </strong>
-      {value ? (
-        <span className="plus-value" id={`${id}-value`}>
-          {value}
-        </span>
-      ) : null}
-      {description ? (
-        <span className="plus-hint" id={`${id}-hint`}>
-          {description}
-        </span>
-      ) : null}
-      {more ? (
-        <span className="plus-more" aria-hidden="true">
-          {Icon.chevron}
-        </span>
-      ) : null}
-    </button>
+    <span className="tl-menu__icon tl-icon-sm chat-menu-icon" aria-hidden="true">
+      {icon}
+    </span>
   )
+}
+
+/** The value at the end of an entry, e.g. the size of the context window of a model. */
+function menuValue(value: string): React.ReactNode {
+  // The space before the value makes the name "Model GPT 5.6".
+  return (
+    <>
+      {' '}
+      <span className="tl-menu__value tl-type-body">{value}</span>
+    </>
+  )
+}
+
+/** The end of a row opening a page: its value, and the chevron pointing to the page. */
+function pageRowTrailing(value: string): React.ReactNode {
+  return (
+    <>
+      {menuValue(value)}
+      <ThemeIcon encoded={ICON_NEXT} className="tl-menu__chevron tl-icon-sm" />
+    </>
+  )
+}
+
+/** The groups of entries of a menu level, the empty ones left out, a separator between two. */
+function groups(...parts: React.ReactNode[][]): React.ReactNode[] {
+  const present = parts.filter((part) => part.length > 0)
+  return present.flatMap((part, index) => (index === 0 ? part : [<MenuSeparator key={`separator-${index}`} />, ...part]))
+}
+
+/**
+ * The search field of the "+" menu, on its first level: the part `TextInput` as a search with the magnifier. The arrow
+ * keys go on to the entries of the menu (down to the first hit); Home and End stay in the field and move its caret.
+ */
+function MenuSearch({
+  value,
+  onChange,
+  label,
+  placeholder,
+}: {
+  value: string
+  onChange: (value: string) => void
+  label: string
+  placeholder: string
+}) {
+  const TextInput = usePart('TextInput')
+  return (
+    <div className="plus-search">
+      <TextInput
+        type="search"
+        icon={ICON_SEARCH}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        aria-label={label}
+        onKeyDown={(event) => {
+          if (SEARCH_FIELD_KEYS.includes(event.key)) event.stopPropagation()
+        }}
+      />
+    </div>
+  )
+}
+
+/** The "@" list: the part `Listbox`, drawn while it is open. */
+function MentionList(props: ListboxPartProps) {
+  const Listbox = usePart('Listbox')
+  return <Listbox {...props} />
 }
 
 /** Whether the plus menu has anything to offer. Used by {@code <chat-conversation/>} when every picker is off. */
@@ -413,11 +456,12 @@ export const Composer = React.memo(
   const [attachError, setAttachError] = useState('')
   const [dropping, setDropping] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [modelMenuOpen, setModelMenuOpen] = useState(false)
   // The compact dropdown beside the send button: effort and model, one level deep each.
-  const [modelPane, setModelPane] = useState<'root' | 'effort' | 'model'>('root')
-  const [pane, setPane] = useState<MenuPane>('root')
+  const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
+  // The triggers of the two menus, at which the menus stand.
+  const [plusTrigger, setPlusTrigger] = useState<HTMLButtonElement | null>(null)
+  const [modelTrigger, setModelTrigger] = useState<HTMLButtonElement | null>(null)
   /**
    * The draft the "improve" pause has elapsed for, or null while none has.
    *
@@ -435,10 +479,15 @@ export const Composer = React.memo(
   /** The "@…" being typed, or null when the picker is closed. */
   const [mention, setMention] = useState<string | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
+  // The box around the input, at which the "@" list stands.
+  const [inputBox, setInputBox] = useState<HTMLDivElement | null>(null)
   const area = useRef<TokenInputHandle>(null)
   const file = useRef<HTMLInputElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const modelMenu = useRef<HTMLDivElement>(null)
+  /**
+   * What an entry of the "+" menu does once the menu has closed: a host's menu item that moves the focus (into the
+   * field, say) does so after the menu has given the focus back to its trigger, not before.
+   */
+  const afterMenuClose = useRef<(() => void) | null>(null)
   const surface = useRef<HTMLDivElement>(null)
   const improveId = useRef<string | null>(null)
   // No model to choose while no provider has its credentials; the run's error names the missing secret.
@@ -466,47 +515,22 @@ export const Composer = React.memo(
   // rather than waiting another 700 ms, which is the same answer to the same draft.
   const improveVisible = improvePausedFor === text
 
+  const closeMenu = () => {
+    setMenuOpen(false)
+    setQuery('')
+  }
+  const closeModelMenu = () => setModelMenuOpen(false)
+  const plusPages = useMenuPages({ open: menuOpen })
+  const modelPages = useMenuPages({ open: modelMenuOpen })
+  const plusTriggerProps = usePopupTrigger(menuOpen, (open) => (open ? setMenuOpen(true) : closeMenu()), 'menu')
+  const modelTriggerProps = usePopupTrigger(modelMenuOpen, setModelMenuOpen, 'menu')
+
   useEffect(() => {
-    if (!menuOpen && !modelMenuOpen) return
-    const onDoc = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (menuOpen && !menu.current?.contains(target)) {
-        setMenuOpen(false)
-        setPane('root')
-        setQuery('')
-      }
-      if (modelMenuOpen && !modelMenu.current?.contains(target)) {
-        setModelMenuOpen(false)
-        setModelPane('root')
-      }
-    }
-    // Escape closes one level at a time, and closing the menu hands the focus back to the button
-    // that opened it - otherwise the focus falls to the document and the next Tab starts over.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (modelMenuOpen) {
-        if (modelPane !== 'root') {
-          setModelPane('root')
-        } else {
-          setModelMenuOpen(false)
-          modelMenu.current?.querySelector<HTMLButtonElement>('.model-trigger')?.focus()
-        }
-        return
-      }
-      if (pane !== 'root') {
-        setPane('root')
-      } else {
-        setMenuOpen(false)
-        menu.current?.querySelector<HTMLButtonElement>('.plus-trigger')?.focus()
-      }
-    }
-    document.addEventListener('mousedown', onDoc)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDoc)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [menuOpen, modelMenuOpen, modelPane, pane])
+    if (menuOpen) return
+    const action = afterMenuClose.current
+    afterMenuClose.current = null
+    action?.()
+  }, [menuOpen])
 
   const addFiles = async (incoming: File[]) => {
     if (!attachmentsEnabled) return
@@ -526,7 +550,7 @@ export const Composer = React.memo(
    */
   useEffect(() => {
     if (!attachmentsEnabled) return
-    const root = surface.current?.closest('.tl-cockpit, .tl-chat-conversation') as HTMLElement | null
+    const root = surface.current?.closest('.tl-chat-conversation') as HTMLElement | null
     if (!root) return
     let depth = 0
     const onEnter = (event: DragEvent) => {
@@ -589,7 +613,11 @@ export const Composer = React.memo(
         (item) => !q || item.label.toLocaleLowerCase().includes(q) || item.description.toLocaleLowerCase().includes(q),
       )
     : []
-  const effortHits = thinking ? effortLevels.filter((level) => !q || level.includes(q)) : []
+  const effortHits = thinking
+    ? effortLevels.filter(
+        (level) => !q || effortLabel(level, labels).toLocaleLowerCase().includes(q) || level.toLocaleLowerCase().includes(q),
+      )
+    : []
   // With a search term the root pane is a result list across all four sections, as in a command
   // palette: typing "opus" must find the model without first walking into the model pane.
   const searching = q.length > 0
@@ -599,6 +627,7 @@ export const Composer = React.memo(
     () => ({
       insertReference: (token: ReferenceToken) => area.current?.insertReference(token),
       setDraft: (draft: string) => area.current?.setDraft(draft),
+      restoreDraft: (draft: string) => area.current?.restoreDraft(draft),
       focus: () => area.current?.focus(),
     }),
     [],
@@ -617,6 +646,19 @@ export const Composer = React.memo(
     () => (mention == null ? [] : (referenceCandidates?.(mentionQuery) ?? []).slice(0, 8)),
     [mention, mentionQuery, referenceCandidates],
   )
+
+  // The "@" list is the part Listbox at the input, which keeps the focus: the input is a combobox naming the list and
+  // its active entry.
+  const mentionOpen = mention != null && candidates.length > 0
+  const mentionListId = React.useId()
+  const mentionOptionId = (index: number) => `${mentionListId}-${index}`
+  const mentionEntries: ListboxEntry[] = candidates.map((candidate, index) => ({
+    id: mentionOptionId(index),
+    label: candidate.label,
+    // The drawing, in the chat's stroke style; the part draws the space for it.
+    icon: <span className="chat-menu-icon">{candidate.icon ?? DefaultSourceIcon}</span>,
+    description: candidate.hint,
+  }))
 
   const takeCandidate = (candidate: ReferenceCandidate) => {
     // The "@query" the user typed is replaced by the token it stood for.
@@ -695,16 +737,220 @@ export const Composer = React.memo(
     area.current?.focus()
   }
 
-  const closeMenu = () => {
-    setMenuOpen(false)
-    setPane('root')
-    setQuery('')
-  }
-
   // The composer says what a turn will actually run with: the model, and the effort when one is set.
   const modelName = model ? modelLabel(model) : labels.model
   const triggerLabel = effort ? `${modelName} · ${effortLabel(effort, labels)}` : modelName
   const defaultEffort = models.find((item) => item.id === model)?.defaultEffort ?? ''
+
+  /** Runs what an entry chose and closes the "+" menu; the focus goes back to its trigger. */
+  const choose = (action: () => void) => {
+    action()
+    closeMenu()
+  }
+
+  const agentEntries = (items: AgentOption[]) =>
+    items.map((item) => (
+      <MenuItem
+        key={item.name}
+        label={agentLabel(item.name, agents)}
+        description={item.summary || undefined}
+        current={item.name === agent}
+        onSelect={() => choose(() => onAgent(item.name))}
+      />
+    ))
+
+  const modelEntries = (items: ModelOption[], close: () => void) =>
+    items.map((item) => (
+      <MenuItem
+        key={item.id}
+        label={modelLabel(item.id)}
+        description={item.id}
+        current={item.id === model}
+        trailing={item.contextWindow ? menuValue(formatTokens(item.contextWindow)) : undefined}
+        onSelect={() => {
+          onModel(item.id)
+          close()
+        }}
+      />
+    ))
+
+  const effortEntries = (levels: string[], close: () => void) =>
+    levels.map((level) => (
+      <MenuItem
+        key={level}
+        label={effortLabel(level, labels)}
+        description={level === defaultEffort ? labels.defaultValue : undefined}
+        current={level === effort}
+        onSelect={() => {
+          // Choosing the effort in force again goes back to the model's default.
+          onEffort(level === effort ? '' : level)
+          close()
+        }}
+      />
+    ))
+
+  // A switch: the menu stays open, and the entry shows the new state when the host has it.
+  const mcpEntries = (items: McpServerOption[]) =>
+    items.map((item) => (
+      <MenuItem
+        key={item.name}
+        label={item.name}
+        description={item.status === 'connected' ? labels.connected : labels.notConnected}
+        checked={selectedMcp.includes(item.name)}
+        onSelect={() => onToggleMcp(item.name)}
+      />
+    ))
+
+  const traceEntries = (items: { id: TraceMode; label: string; description: string }[]) =>
+    items.map((item) => (
+      <MenuItem
+        key={item.id}
+        label={item.label}
+        description={item.description}
+        current={item.id === traceMode}
+        onSelect={() => choose(() => onTraceMode(item.id))}
+      />
+    ))
+
+  /** A row of the first level of the "+" menu that opens a page. */
+  const plusPageRow = (pane: MenuPane, icon: React.ReactNode, hint: string, value: string) => (
+    <MenuItem
+      key={pane}
+      {...plusPages.rowProps(pane)}
+      label={paneTitle(pane, labels)}
+      description={hint}
+      leading={menuIcon(icon)}
+      trailing={pageRowTrailing(value)}
+    />
+  )
+
+  /** The entries of the level of the "+" menu shown: the first level, a page, or the hits of a search. */
+  const plusEntries = (): React.ReactNode => {
+    switch (plusPages.page as MenuPane | null) {
+      case PANE_AGENT:
+        return agentEntries(agentHits)
+      case PANE_MODEL:
+        return modelEntries(modelHits, closeMenu)
+      case PANE_EFFORT:
+        return effortEntries(effortHits, closeMenu)
+      case PANE_MCP:
+        return mcpServers.length ? mcpEntries(mcpHits) : <MenuHeader label={labels.noMcpServers} />
+      case PANE_TRACE:
+        return traceEntries(traceHits)
+    }
+    if (searching) {
+      // A result list across all sections, as in a command palette: typing "opus" finds the model without first
+      // walking into the page of the models.
+      const found = groups(
+        agentHits.length ? [<MenuHeader key="agent" label={labels.agent} />, ...agentEntries(agentHits)] : [],
+        modelHits.length ? [<MenuHeader key="model" label={labels.model} />, ...modelEntries(modelHits, closeMenu)] : [],
+        effortHits.length
+          ? [<MenuHeader key="effort" label={labels.effort} />, ...effortEntries(effortHits, closeMenu)]
+          : [],
+        mcpHits.length ? [<MenuHeader key="mcp" label={labels.mcpServers} />, ...mcpEntries(mcpHits)] : [],
+        traceHits.length ? [<MenuHeader key="trace" label={labels.traceLevel} />, ...traceEntries(traceHits)] : [],
+      )
+      return found.length ? found : <MenuHeader label={labels.nothingMatches(query.trim())} />
+    }
+    return groups(
+      [
+        ...(attachmentsEnabled
+          ? [
+              <MenuItem
+                key="upload"
+                label={labels.uploadFile}
+                description={labels.uploadFileHint}
+                leading={menuIcon(Icon.paperclip)}
+                onSelect={() => choose(() => file.current?.click())}
+              />,
+            ]
+          : []),
+        ...(extraMenuItems ?? []).map((item) => (
+          <MenuItem
+            key={item.id}
+            label={item.label}
+            description={item.description}
+            leading={menuIcon(item.icon)}
+            onSelect={() => {
+              afterMenuClose.current = () => item.action(composerApi)
+              closeMenu()
+            }}
+          />
+        )),
+      ],
+      [
+        ...(agentPicker
+          ? [plusPageRow(PANE_AGENT, Icon.agent, labels.agentHint, agent ? agentLabel(agent, agents) : labels.defaultValue)]
+          : []),
+        ...(modelPicker ? [plusPageRow(PANE_MODEL, Icon.model, labels.modelHint, modelName)] : []),
+        ...(thinking && effortLevels.length
+          ? [
+              plusPageRow(
+                PANE_EFFORT,
+                Icon.effort,
+                labels.effortHint,
+                effort ? effortLabel(effort, labels) : labels.defaultValue,
+              ),
+            ]
+          : []),
+      ],
+      [
+        ...(mcp
+          ? [
+              plusPageRow(
+                PANE_MCP,
+                Icon.mcp,
+                labels.mcpHint,
+                selectedMcp.length ? labels.enabledCount(selectedMcp.length) : labels.none,
+              ),
+            ]
+          : []),
+        ...(tracePicker
+          ? [
+              plusPageRow(
+                PANE_TRACE,
+                Icon.trace,
+                labels.traceHint,
+                traces.find((item) => item.id === traceMode)?.label ?? labels.traceSummary,
+              ),
+            ]
+          : []),
+      ],
+    )
+  }
+
+  /** The entries of the level of the model menu shown. */
+  const modelMenuEntries = (): React.ReactNode => {
+    switch (modelPages.page as MenuPane | null) {
+      case PANE_EFFORT:
+        return effortEntries(effortLevels, closeModelMenu)
+      case PANE_MODEL:
+        return models.length ? modelEntries(models, closeModelMenu) : <MenuHeader label={labels.none} />
+    }
+    return [
+      // Offered only where the provider accepts it - see ModelOptionDto.effortLevels.
+      ...(thinking && effortLevels.length
+        ? [
+            <MenuItem
+              key={PANE_EFFORT}
+              {...modelPages.rowProps(PANE_EFFORT)}
+              label={labels.effort}
+              trailing={pageRowTrailing(effort ? effortLabel(effort, labels) : labels.defaultValue)}
+            />,
+          ]
+        : []),
+      ...(modelPicker
+        ? [
+            <MenuItem
+              key={PANE_MODEL}
+              {...modelPages.rowProps(PANE_MODEL)}
+              label={labels.model}
+              trailing={pageRowTrailing(modelName)}
+            />,
+          ]
+        : []),
+    ]
+  }
 
   // Subagents whose question or approval is open: said before the working chip, because it is the
   // one thing about them that needs the user.
@@ -815,9 +1061,19 @@ export const Composer = React.memo(
           controls beneath. One row made the text column collapse to 45 px beside a document
           pane, which broke German compounds over twenty lines.
         */}
-        <div className="composer-input">
+        <div className="composer-input" ref={setInputBox}>
           <TokenInput
             ref={area}
+            focusTarget
+            combobox={
+              referenceCandidates
+                ? {
+                    expanded: mentionOpen,
+                    controls: mentionOpen ? mentionListId : undefined,
+                    activeDescendant: mentionOpen ? mentionOptionId(mentionIndex) : undefined,
+                  }
+                : undefined
+            }
             value={text}
             onBlur={() => onDraft?.(text, true)}
             onChange={(next) => {
@@ -874,30 +1130,19 @@ export const Composer = React.memo(
               }
             }}
           />
-          {mention != null && candidates.length > 0 ? (
-            <div className="mention-popover" role="listbox" aria-label={labels.addSource}>
-              {candidates.map((candidate, index) => (
-                <button
-                  type="button"
-                  key={candidate.id}
-                  role="option"
-                  aria-selected={index === mentionIndex}
-                  className={`mention-row${index === mentionIndex ? ' is-active' : ''}`}
-                  onMouseEnter={() => setMentionIndex(index)}
-                  onMouseDown={(event) => {
-                    // mousedown, not click: the editor must not lose its caret before the insert.
-                    event.preventDefault()
-                    takeCandidate(candidate)
-                  }}
-                >
-                  <span className="mention-icon" aria-hidden="true">
-                    {candidate.icon ?? DefaultSourceIcon}
-                  </span>
-                  <span className="mention-label">{candidate.label}</span>
-                  {candidate.hint ? <span className="mention-hint">{candidate.hint}</span> : null}
-                </button>
-              ))}
-            </div>
+          {mentionOpen ? (
+            <MentionList
+              id={mentionListId}
+              aria-label={labels.addSource}
+              anchor={inputBox}
+              // Above the input, as the controls of the composer stand below it.
+              placement="top-start"
+              entries={mentionEntries}
+              activeIndex={mentionIndex}
+              onPick={(index) => takeCandidate(candidates[index])}
+              onActivate={setMentionIndex}
+              onDismiss={() => setMention(null)}
+            />
           ) : null}
         </div>
 
@@ -919,314 +1164,67 @@ export const Composer = React.memo(
           ) : null}
 
           {showPlus ? (
-          <div className="plus-menu" ref={menu}>
-            <button
-              type="button"
-              className={`plus-trigger${menuOpen ? ' is-open' : ''}`}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-label={labels.plusMenuLabel}
-              onClick={() => {
-                setMenuOpen((value) => !value)
-                setPane('root')
-                setQuery('')
-              }}
-            >
-              {Icon.plus}
-            </button>
-            {menuOpen ? (
-              <div className="plus-popover" role="menu">
-                <label className="plus-search">
-                  <span className="sr-only">{labels.searchMenuLabel}</span>
-                  <input
+            <div className="plus-menu">
+              <button
+                type="button"
+                ref={setPlusTrigger}
+                className={`plus-trigger${menuOpen ? ' is-open' : ''}`}
+                aria-haspopup={plusTriggerProps.haspopup}
+                aria-expanded={plusTriggerProps.expanded}
+                aria-label={labels.plusMenuLabel}
+                onClick={plusTriggerProps.onClick}
+              >
+                {Icon.plus}
+              </button>
+              <Menu
+                open={menuOpen}
+                anchor={plusTrigger}
+                placement="top-start"
+                onClose={closeMenu}
+                {...plusPages.menuProps}
+              >
+                {plusPages.page === null ? (
+                  <MenuSearch
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={setQuery}
+                    label={labels.searchMenuLabel}
                     placeholder={labels.searchMenu}
-                    autoFocus
                   />
-                </label>
-
-                {pane !== 'root' && !searching ? (
-                  <button type="button" className="plus-back" onClick={() => setPane('root')}>
-                    {Icon.back}
-                    {paneTitle(pane, labels)}
-                  </button>
                 ) : null}
-
-                {pane === 'root' && !searching ? (
-                  <div className="plus-list">
-                    <div className="plus-section">
-                      {attachmentsEnabled ? (
-                        <MenuRow
-                          icon={Icon.paperclip}
-                          label={labels.uploadFile}
-                          description={labels.uploadFileHint}
-                          onClick={() => file.current?.click()}
-                        />
-                      ) : null}
-                      {extraMenuItems?.map((item) => (
-                        <MenuRow
-                          key={item.id}
-                          icon={item.icon}
-                          label={item.label}
-                          description={item.description}
-                          onClick={() => {
-                            item.action(composerApi)
-                            closeMenu()
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <div className="plus-section">
-                      {agentPicker ? (
-                        <MenuRow
-                          icon={Icon.agent}
-                          label={labels.agent}
-                          description={labels.agentHint}
-                          value={agent ? agentLabel(agent, agents) : labels.defaultValue}
-                          more
-                          onClick={() => setPane('agent')}
-                        />
-                      ) : null}
-                      {modelPicker ? (
-                        <MenuRow
-                          icon={Icon.model}
-                          label={labels.model}
-                          description={labels.modelHint}
-                          value={modelName}
-                          more
-                          onClick={() => setPane('model')}
-                        />
-                      ) : null}
-                      {thinking && effortLevels.length ? (
-                        <MenuRow
-                          icon={Icon.effort}
-                          label={labels.effort}
-                          description={labels.effortHint}
-                          value={effort ? effortLabel(effort, labels) : labels.defaultValue}
-                          more
-                          onClick={() => setPane('effort')}
-                        />
-                      ) : null}
-                    </div>
-                    <div className="plus-section">
-                      {mcp ? (
-                        <MenuRow
-                          icon={Icon.mcp}
-                          label={labels.mcpServers}
-                          description={labels.mcpHint}
-                          value={selectedMcp.length ? labels.enabledCount(selectedMcp.length) : labels.none}
-                          more
-                          onClick={() => setPane('mcp')}
-                        />
-                      ) : null}
-                      {tracePicker ? (
-                        <MenuRow
-                          icon={Icon.trace}
-                          label={labels.traceLevel}
-                          description={labels.traceHint}
-                          value={traces.find((item) => item.id === traceMode)?.label ?? labels.traceSummary}
-                          more
-                          onClick={() => setPane('trace')}
-                        />
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-
-                {(pane === 'agent' || searching) && agentHits.length ? (
-                  <div className="plus-list">
-                    {searching ? <div className="plus-heading">{labels.agent}</div> : null}
-                    {agentHits.map((item) => (
-                      <MenuRow
-                        key={item.name}
-                        label={agentLabel(item.name, agents)}
-                        description={item.summary || undefined}
-                        selected={item.name === agent}
-                        onClick={() => {
-                          onAgent(item.name)
-                          closeMenu()
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-
-                {(pane === 'model' || searching) && modelHits.length ? (
-                  <div className="plus-list">
-                    {searching ? <div className="plus-heading">{labels.model}</div> : null}
-                    {modelHits.map((item) => (
-                      <MenuRow
-                        key={item.id}
-                        label={modelLabel(item.id)}
-                        description={item.id}
-                        value={item.contextWindow ? formatTokens(item.contextWindow) : undefined}
-                        selected={item.id === model}
-                        onClick={() => {
-                          onModel(item.id)
-                          closeMenu()
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-
-                {(pane === 'effort' || searching) && effortHits.length ? (
-                  <div className="plus-list">
-                    {searching ? <div className="plus-heading">{labels.effort}</div> : null}
-                    {effortHits.map((level) => (
-                      <MenuRow
-                        key={level}
-                        label={effortLabel(level, labels)}
-                        description={level === defaultEffort ? labels.defaultValue : undefined}
-                        selected={level === effort}
-                        onClick={() => {
-                          onEffort(level === effort ? '' : level)
-                          closeMenu()
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-
-                {pane === 'mcp' && !mcpServers.length ? (
-                  <div className="plus-empty">{labels.noMcpServers}</div>
-                ) : null}
-
-                {(pane === 'mcp' || searching) && mcpHits.length ? (
-                  <div className="plus-list">
-                    {searching ? <div className="plus-heading">{labels.mcpServers}</div> : null}
-                    {mcpHits.map((item) => {
-                      const on = selectedMcp.includes(item.name)
-                      return (
-                        <MenuRow
-                          key={item.name}
-                          label={item.name}
-                          description={item.status === 'connected' ? labels.connected : labels.notConnected}
-                          value={on ? labels.on : labels.off}
-                          selected={on}
-                          onClick={() => onToggleMcp(item.name)}
-                        />
-                      )
-                    })}
-                  </div>
-                ) : null}
-
-                {(pane === 'trace' || searching) && traceHits.length ? (
-                  <div className="plus-list">
-                    {searching ? <div className="plus-heading">{labels.traceLevel}</div> : null}
-                    {traceHits.map((item) => (
-                      <MenuRow
-                        key={item.id}
-                        label={item.label}
-                        description={item.description}
-                        selected={item.id === traceMode}
-                        onClick={() => {
-                          onTraceMode(item.id)
-                          closeMenu()
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-
-                {searching &&
-                !agentHits.length &&
-                !modelHits.length &&
-                !mcpHits.length &&
-                !traceHits.length &&
-                !effortHits.length ? (
-                  <div className="plus-empty">{labels.nothingMatches(query.trim())}</div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+                {plusPages.level(plusEntries(), plusPages.page === null ? undefined : paneTitle(plusPages.page as MenuPane, labels))}
+              </Menu>
+            </div>
           ) : null}
 
           <div className="composer-actions">
             {showModelMenu ? (
-            <div className="model-menu" ref={modelMenu}>
-              <button
-                type="button"
-                className={`model-trigger${modelMenuOpen ? ' is-open' : ''}`}
-                aria-haspopup="menu"
-                aria-expanded={modelMenuOpen}
-                aria-label={`${labels.model}: ${triggerLabel}`}
-                title={`${labels.model}: ${triggerLabel}`}
-                onClick={() => {
-                  setModelMenuOpen((value) => !value)
-                  setModelPane('root')
-                }}
-              >
-                <span>{triggerLabel}</span>
-                {Icon.caret}
-              </button>
-              {modelMenuOpen ? (
-                <div className="model-popover" role="menu">
-                  {modelPane === 'root' ? (
-                    <div className="plus-list">
-                      {/* Offered only where the provider accepts it - see ModelOptionDto.effortLevels. */}
-                      {thinking && effortLevels.length ? (
-                        <MenuRow
-                          label={labels.effort}
-                          value={effort ? effortLabel(effort, labels) : labels.defaultValue}
-                          more
-                          onClick={() => setModelPane('effort')}
-                        />
-                      ) : null}
-                      {modelPicker ? (
-                        <MenuRow
-                          label={labels.model}
-                          value={modelName}
-                          more
-                          onClick={() => setModelPane('model')}
-                        />
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {modelPane !== 'root' ? (
-                    <button type="button" className="plus-back" onClick={() => setModelPane('root')}>
-                      {Icon.back}
-                      {modelPane === 'effort' ? labels.effort : labels.model}
-                    </button>
-                  ) : null}
-                  {modelPane === 'effort' ? (
-                    <div className="plus-list">
-                      {effortLevels.map((level) => (
-                        <MenuRow
-                          key={level}
-                          label={effortLabel(level, labels)}
-                          description={level === defaultEffort ? labels.defaultValue : undefined}
-                          selected={level === effort}
-                          onClick={() => {
-                            onEffort(level === effort ? '' : level)
-                            setModelMenuOpen(false)
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
-                  {modelPane === 'model' ? (
-                    <div className="plus-list">
-                      {models.length === 0 ? <div className="plus-empty">{labels.none}</div> : null}
-                      {models.map((item) => (
-                        <MenuRow
-                          key={item.id}
-                          label={modelLabel(item.id)}
-                          description={item.id}
-                          value={item.contextWindow ? formatTokens(item.contextWindow) : undefined}
-                          selected={item.id === model}
-                          onClick={() => {
-                            onModel(item.id)
-                            setModelMenuOpen(false)
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+              <div className="model-menu">
+                <button
+                  type="button"
+                  ref={setModelTrigger}
+                  className={`model-trigger${modelMenuOpen ? ' is-open' : ''}`}
+                  aria-haspopup={modelTriggerProps.haspopup}
+                  aria-expanded={modelTriggerProps.expanded}
+                  aria-label={`${labels.model}: ${triggerLabel}`}
+                  title={`${labels.model}: ${triggerLabel}`}
+                  onClick={modelTriggerProps.onClick}
+                >
+                  <span>{triggerLabel}</span>
+                  {Icon.caret}
+                </button>
+                <Menu
+                  open={modelMenuOpen}
+                  anchor={modelTrigger}
+                  placement="top-end"
+                  onClose={closeModelMenu}
+                  {...modelPages.menuProps}
+                >
+                  {modelPages.level(
+                    modelMenuEntries(),
+                    modelPages.page === null ? undefined : paneTitle(modelPages.page as MenuPane, labels),
+                  )}
+                </Menu>
+              </div>
             ) : null}
             <ContextUsage labels={labels} runs={runs} />
             <SendButton

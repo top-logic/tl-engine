@@ -5,12 +5,14 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
+import com.top_logic.layout.view.FocusTargets;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -55,15 +57,48 @@ public class ContentControls {
 	 *        The child elements to instantiate; may be empty (yields an empty
 	 *        {@link ReactStackControl}).
 	 * @param context
-	 *        The context each child is created in.
+	 *        The context the children are created in. Of several children, each extends its
+	 *        {@link ViewContext#getPersonalizationKey() personalization key} by its index, so that
+	 *        stateful elements in different children keep apart personalizations.
 	 * @return A single control: the sole child's control, or a {@link ReactStackControl} wrapping
 	 *         all of them.
 	 */
 	public static ReactControl toControl(List<UIElement> elements, ViewContext context) {
-		List<IReactControl> controls = elements.stream()
-			.map(element -> element.createControl(context))
-			.collect(Collectors.toList());
-		return combine(context, controls);
+		return toControl(elements, context, null);
+	}
+
+	/**
+	 * Instantiates the given {@link UIElement}s, the content of a part of a container, in the given
+	 * context and {@link #combine(ViewContext, List) combines} their controls into one.
+	 *
+	 * <p>
+	 * Like {@link #toControl(List, ViewContext)}; the resulting control is recorded in the
+	 * {@link FocusTargets} of the view under the id of the part, so that a command can move the focus
+	 * into the part by its id.
+	 * </p>
+	 *
+	 * @param elements
+	 *        The child elements to instantiate; may be empty (yields an empty
+	 *        {@link ReactStackControl}).
+	 * @param context
+	 *        The context the children are created in, see {@link #toControl(List, ViewContext)}.
+	 * @param partId
+	 *        The id of the part (a tab, a pane, a case, a sidebar item) whose content the elements
+	 *        are, {@code null} for a part without id.
+	 * @return A single control: the sole child's control, or a {@link ReactStackControl} wrapping
+	 *         all of them.
+	 */
+	public static ReactControl toControl(List<UIElement> elements, ViewContext context, String partId) {
+		if (elements.size() == 1) {
+			return (ReactControl) context.createControl(elements.get(0), partId);
+		}
+		List<IReactControl> controls = new ArrayList<>(elements.size());
+		for (int i = 0; i < elements.size(); i++) {
+			controls.add(context.childContext(Integer.toString(i)).createControl(elements.get(i)));
+		}
+		ReactControl result = combine(context, controls);
+		FocusTargets.contentBuilt(context, partId, result);
+		return result;
 	}
 
 	/**

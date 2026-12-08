@@ -15,7 +15,7 @@
 	It puts the frame into the address bar as .../service/<implementation class name>, and names
 	its crumb by the service label.
 -->
-<view>
+<view help="admin/system/services">
 	<channels>
 		<channel name="services"/>
 		<channel name="serviceNavPath"/>

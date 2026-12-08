@@ -13,6 +13,7 @@ import java.util.Locale;
 
 import javax.net.ssl.HttpsURLConnection;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
@@ -120,8 +121,7 @@ public abstract class TranslationService<C extends TranslationService.Config> ex
 		 * </pre>
 		 *
 		 * <p>
-		 * An attribute value is an encrypted key, or a plain key with the prefix
-		 * <code>unencrypted:</code>. Configuring both an API key and {@link #getCredentials()
+		 * Configuring both an API key and {@link #getCredentials()
 		 * credentials} is an error.
 		 * </p>
 		 */
@@ -225,7 +225,7 @@ public abstract class TranslationService<C extends TranslationService.Config> ex
 		try {
 			return _translator.translate(text, sourceLanguage, targetLanguage);
 		} catch (Exception ex) {
-			throw new I18NRuntimeException(I18NConstants.HTTP_REQUEST_ERROR__REASON.fill(ex.getMessage()), ex);
+			throw new I18NRuntimeException(I18NConstants.HTTP_REQUEST_ERROR__REASON.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 
@@ -245,7 +245,7 @@ public abstract class TranslationService<C extends TranslationService.Config> ex
 		try {
 			return _translator.translateDetecting(text, targetLanguage);
 		} catch (Exception ex) {
-			throw new I18NRuntimeException(I18NConstants.HTTP_REQUEST_ERROR__REASON.fill(ex.getMessage()), ex);
+			throw new I18NRuntimeException(I18NConstants.HTTP_REQUEST_ERROR__REASON.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

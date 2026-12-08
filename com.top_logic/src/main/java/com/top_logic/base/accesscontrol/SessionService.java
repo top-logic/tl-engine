@@ -56,6 +56,7 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
@@ -220,6 +221,69 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
             return(null);
         }
     }
+
+	/**
+	 * The user logged in with the session of the given request, or <code>null</code> when nobody
+	 * is logged in.
+	 *
+	 * <p>
+	 * Decides on the user of a request that belongs to no window of the application, e.g. a request
+	 * for content of a page opened in its own browser tab. Within a window, the acting user is the
+	 * one of its sub-session ({@link TLContext}), which need not be the user of the HTTP session.
+	 * </p>
+	 *
+	 * <p>
+	 * The session of the request is the one {@link #getSession(HttpServletRequest)} accepts; its
+	 * user is determined by {@link #getLoggedInUser(HttpSession)}.
+	 * </p>
+	 *
+	 * @param request
+	 *        The request to find the logged-in user of.
+	 * @return The {@link TLSessionContext#getOriginalUser() user} of the request's session;
+	 *         <code>null</code> if the request has no valid session, or if its user is the
+	 *         {@link PersonManager#isAnonymous(Person) anonymous user}.
+	 */
+	public Person getLoggedInUser(HttpServletRequest request) {
+		HttpSession session = getSession(request);
+		if (session == null) {
+			return null;
+		}
+		return getLoggedInUser(session);
+	}
+
+	/**
+	 * The user logged in with the given session, or <code>null</code> when nobody is logged in.
+	 *
+	 * <p>
+	 * Decides on the user of a request that belongs to no window of the application, see
+	 * {@link #getLoggedInUser(HttpServletRequest)}. Within a window, the acting user is the one of
+	 * its sub-session ({@link TLContext}), which need not be the user of the HTTP session.
+	 * </p>
+	 *
+	 * @param session
+	 *        The HTTP session to find the logged-in user of.
+	 * @return The {@link TLSessionContext#getOriginalUser() user} of the session;
+	 *         <code>null</code> if the session has been invalidated, carries no
+	 *         {@link TLSessionContext}, or its user is the
+	 *         {@link PersonManager#isAnonymous(Person) anonymous user}.
+	 */
+	public Person getLoggedInUser(HttpSession session) {
+		TLSessionContext context;
+		try {
+			context = getSession(session);
+		} catch (IllegalStateException ex) {
+			// The session has been invalidated.
+			return null;
+		}
+		if (context == null) {
+			return null;
+		}
+		Person user = context.getOriginalUser();
+		if (user == null || PersonManager.getManager().isAnonymous(user)) {
+			return null;
+		}
+		return user;
+	}
 
     /**
      * Invalidates the given session and removes it
@@ -457,14 +521,19 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		return null;
 	}
 
-    /**
-     * Returns the User object associated to the given session
-     *
-     *
-     * @param  sessionid    a Session ID
-     *
-     * @return the user which is associated with the given session id
-     */
+	/**
+	 * Returns the User object associated to the given session
+	 *
+	 * <p>
+	 * The result is the anonymous user for a session of a visitor who has not logged in. For the
+	 * user actually logged in with a request, see {@link #getLoggedInUser(HttpServletRequest)}.
+	 * </p>
+	 *
+	 * @param sessionid
+	 *        a Session ID
+	 *
+	 * @return the user which is associated with the given session id
+	 */
 	public Person getUser(String sessionid) {
 		SessionInfo sessioninfo = info(sessionid);
 
@@ -754,7 +823,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 					if (current instanceof TLSubSessionContext tlCurrent) {
 						tlCurrent.setPerson(user);
 					} else {
-						current.setCurrentLocale(user.getLocale());
+						current.setCurrentLocale(sessionContext.getLocale(user));
 					}
 				}
 				interaction.installSessionContext(sessionContext);
@@ -829,7 +898,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		
 		setSecureSessionCookie(request, response, session);
 
-		TLSessionContext sessionContext = installSession(aUser, session);
+		TLSessionContext sessionContext = installSession(aUser, session, request);
         
         this.putSession (session, aUser, request, sessionContext);            
 
@@ -869,10 +938,21 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		response.setHeader("SET-COOKIE", cookieBuffer.toString());
 	}
 
-	private TLSessionContext installSession(Person aUser, HttpSession session) {
+	/**
+	 * Installs a new {@link TLSessionContext} for the given user in the given session and in the
+	 * current interaction.
+	 *
+	 * <p>
+	 * The language of the given request is negotiated once and kept as
+	 * {@link TLSessionContext#getRequestLocale() request language} of the session, the language of
+	 * every user without an own account language in this session.
+	 * </p>
+	 */
+	private TLSessionContext installSession(Person aUser, HttpSession session, HttpServletRequest request) {
 		DefaultSessionContext context = (DefaultSessionContext) _threadContextManager.newSessionContext(session);
 		Person person = aUser;
 		context.setOriginalUser(person);
+		context.setRequestLocale(HTMLUtil.getLocale(request));
 		session.setAttribute(CONTEXT_NAME, context);
 		// install new context in current subsession and interaction.
 		InteractionContext interaction = ThreadContextManager.getInteraction();
@@ -881,7 +961,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 			if (subsession != null) {
 				subsession.setSessionContext(context);
 
-				subsession.setCurrentLocale(aUser.getLocale());
+				subsession.setCurrentLocale(context.getLocale(aUser));
 			}
 			interaction.installSessionContext(context);
 		}

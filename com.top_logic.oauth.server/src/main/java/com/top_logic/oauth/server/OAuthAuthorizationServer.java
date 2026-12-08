@@ -10,10 +10,11 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,7 +62,9 @@ import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.DateUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.col.LRUCache;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
@@ -78,6 +81,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.accesstoken.SecretTokens;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -258,6 +262,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		String CLIENT_METADATA_CACHE_LIFETIME = "client-metadata-cache-lifetime";
 
 		/**
+		 * Configuration name of {@link #getRefusalReasonLifetime()}.
+		 */
+		String REFUSAL_REASON_LIFETIME = "refusal-reason-lifetime";
+
+		/**
 		 * Configuration name of {@link #getMaxRegisteredClients()}.
 		 */
 		String MAX_REGISTERED_CLIENTS = "max-registered-clients";
@@ -347,6 +356,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 
 		/**
 		 * The number of client ID metadata documents kept in memory.
+		 *
+		 * <p>
+		 * The same number bounds the remembered reasons why a client ID metadata document was
+		 * rejected, see {@link #getRefusalReasonLifetime()}.
+		 * </p>
 		 */
 		@Name(CLIENT_METADATA_CACHE_SIZE)
 		@IntDefault(1000)
@@ -359,6 +373,24 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		@Format(MillisFormat.class)
 		@LongDefault(DateUtil.HOUR_MILLIS)
 		long getClientMetadataCacheLifetime();
+
+		/**
+		 * How long the reason why a client ID metadata document was rejected or could not be
+		 * fetched is remembered for the {@link #getRefusalPage() refusal page}.
+		 *
+		 * <p>
+		 * The refusal page is shown without a login and takes its parameters from the URL, so it
+		 * does not show a reason from the URL but asks the server for the reason of the latest
+		 * refusal of the client. After this time, the page shows a general message. A rejected
+		 * document is fetched again with the next request regardless of this setting.
+		 * </p>
+		 *
+		 * @see OAuthAuthorizationServer#refusalReason(String)
+		 */
+		@Name(REFUSAL_REASON_LIFETIME)
+		@Format(MillisFormat.class)
+		@LongDefault(10 * DateUtil.MINUTE_MILLIS)
+		long getRefusalReasonLifetime();
 
 		/**
 		 * The number of dynamically registered clients beyond which no further client is
@@ -469,9 +501,23 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		// Pure value.
 	}
 
+	/**
+	 * Why a client ID metadata document was rejected or could not be fetched.
+	 *
+	 * @param reason
+	 *        The reason, the message of the {@link OAuthException} the client was refused with.
+	 * @param refusedAt
+	 *        When the client was refused.
+	 */
+	private record ClientRefusal(ResKey reason, long refusedAt) {
+		// Pure value.
+	}
+
 	private final ClientMetadataFetcher _fetcher;
 
 	private final Map<String, CachedClient> _clientCache;
+
+	private final Map<String, ClientRefusal> _clientRefusals;
 
 	/**
 	 * Creates a {@link OAuthAuthorizationServer} from configuration.
@@ -480,12 +526,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		super(context, config);
 		_fetcher = context.getInstance(config.getClientMetadataFetcher());
 		int cacheSize = config.getClientMetadataCacheSize();
-		_clientCache = new LinkedHashMap<>(16, 0.75f, true) {
-			@Override
-			protected boolean removeEldestEntry(Map.Entry<String, CachedClient> eldest) {
-				return size() > cacheSize;
-			}
-		};
+		_clientCache = new LRUCache<>(cacheSize);
+		_clientRefusals = new LRUCache<>(cacheSize);
 	}
 
 	/**
@@ -601,11 +643,16 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			throw new OAuthException(OAuth2Error.INVALID_REQUEST, I18NConstants.ERROR_NO_CLIENT_ID);
 		}
 		if (isMetadataDocumentClientId(clientId)) {
-			if (!getConfig().getClientIdMetadataDocuments()) {
-				throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-					I18NConstants.ERROR_CLIENT_METADATA_DOCUMENTS_DISABLED__CLIENT.fill(clientId));
+			try {
+				if (!getConfig().getClientIdMetadataDocuments()) {
+					throw new OAuthException(OAuth2Error.INVALID_CLIENT,
+						I18NConstants.ERROR_CLIENT_METADATA_DOCUMENTS_DISABLED__CLIENT.fill(clientId));
+				}
+				return metadataDocumentClient(clientId);
+			} catch (OAuthException ex) {
+				rememberRefusal(clientId, ex.getErrorKey());
+				throw ex;
 			}
-			return metadataDocumentClient(clientId);
 		}
 		OAuthClient registered = findRegisteredClient(clientId);
 		if (registered == null) {
@@ -616,7 +663,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			metadata = ClientMetadata.parse(JSONObjectUtils.parse(registered.getMetadata()));
 		} catch (ParseException ex) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill(clientId, ex.getMessage()));
+				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM
+					.fill(clientId, ExceptionUtil.reasonKey(ex)));
 		}
 		return new OAuthClientInfo(clientId, metadata.getName(), metadata.getRedirectionURIs());
 	}
@@ -633,7 +681,46 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		synchronized (_clientCache) {
 			_clientCache.put(clientId, new CachedClient(client, now));
 		}
+		synchronized (_clientRefusals) {
+			_clientRefusals.remove(clientId);
+		}
 		return client;
+	}
+
+	private void rememberRefusal(String clientId, ResKey reason) {
+		synchronized (_clientRefusals) {
+			_clientRefusals.put(clientId, new ClientRefusal(reason, System.currentTimeMillis()));
+		}
+	}
+
+	/**
+	 * Why the client ID metadata document of the given client was rejected or could not be fetched
+	 * the last time it was asked for.
+	 *
+	 * <p>
+	 * The reason is remembered on the cluster node that refused the client, for
+	 * {@link Config#getRefusalReasonLifetime()}, at most for {@link Config#getClientMetadataCacheSize()}
+	 * clients.
+	 * </p>
+	 *
+	 * @param clientId
+	 *        The client ID, the URL of its client ID metadata document.
+	 * @return The reason, or <code>null</code> if none is remembered: the client was not refused,
+	 *         it was accepted afterwards, or the reason has expired.
+	 */
+	public ResKey refusalReason(String clientId) {
+		if (clientId == null) {
+			return null;
+		}
+		ClientRefusal refusal;
+		synchronized (_clientRefusals) {
+			refusal = _clientRefusals.get(clientId);
+		}
+		if (refusal == null
+			|| System.currentTimeMillis() - refusal.refusedAt() >= getConfig().getRefusalReasonLifetime()) {
+			return null;
+		}
+		return refusal.reason();
 	}
 
 	private OAuthClientInfo fetchMetadataDocumentClient(String clientId) throws OAuthException {
@@ -659,7 +746,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			information = ClientInformation.parse(json);
 		} catch (ParseException ex) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill(clientId, ex.getMessage()));
+				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM
+					.fill(clientId, ExceptionUtil.reasonKey(ex)));
 		}
 		if (!clientId.equals(information.getID().getValue())) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
@@ -686,6 +774,13 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	/**
 	 * Why {@code metadata} does not describe a public client of this server.
 	 *
+	 * <p>
+	 * The grant and response types of the metadata say what the client may use, not what this
+	 * server must support: they must contain {@link GrantType#AUTHORIZATION_CODE} and
+	 * {@link ResponseType#CODE} (or be absent); further types are ignored, since the
+	 * {@link #token(TokenRequest) token endpoint} refuses every grant not in {@link #GRANT_TYPES}.
+	 * </p>
+	 *
 	 * @return The reason, or <code>null</code> if it does.
 	 */
 	private static ResKey checkPublicClient(ClientMetadata metadata) {
@@ -694,16 +789,26 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			return I18NConstants.ERROR_ONLY_PUBLIC_CLIENTS__METHOD.fill(authMethod.getValue());
 		}
 		Set<GrantType> grantTypes = metadata.getGrantTypes();
-		if (grantTypes != null) {
-			if (!grantTypes.contains(GrantType.AUTHORIZATION_CODE) || !GRANT_TYPES.containsAll(grantTypes)) {
-				return I18NConstants.ERROR_UNSUPPORTED_GRANT_TYPES__TYPES.fill(grantTypes.toString());
-			}
+		if (grantTypes != null && !grantTypes.contains(GrantType.AUTHORIZATION_CODE)) {
+			return I18NConstants.ERROR_UNSUPPORTED_GRANT_TYPES__TYPES.fill(grantTypes.toString());
 		}
 		Set<ResponseType> responseTypes = metadata.getResponseTypes();
-		if (responseTypes != null && !Set.of(ResponseType.CODE).containsAll(responseTypes)) {
+		if (responseTypes != null && !responseTypes.contains(ResponseType.CODE)) {
 			return I18NConstants.ERROR_UNSUPPORTED_RESPONSE_TYPES__TYPES.fill(responseTypes.toString());
 		}
 		return RedirectUris.checkRegistered(metadata.getRedirectionURIs());
+	}
+
+	/**
+	 * The grant types of {@link #GRANT_TYPES} a client's metadata lists, all of them if it lists
+	 * none.
+	 */
+	private static Set<GrantType> supportedGrantTypes(Set<GrantType> grantTypes) {
+		Set<GrantType> result = new LinkedHashSet<>(GRANT_TYPES);
+		if (grantTypes != null) {
+			result.retainAll(grantTypes);
+		}
+		return result;
 	}
 
 	private static OAuthClient findRegisteredClient(String clientId) {
@@ -717,9 +822,16 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *
 	 * <p>
 	 * Only public clients are registered: <code>token_endpoint_auth_method</code> is
-	 * <code>none</code> (and set to it if missing), the grant types are
-	 * <code>authorization_code</code> and <code>refresh_token</code>, the response type is
-	 * <code>code</code>, and every redirect URI satisfies {@link RedirectUris#checkRegistered(URI)}.
+	 * <code>none</code> (and set to it if missing), the grant types (if given) contain
+	 * {@link GrantType#AUTHORIZATION_CODE}, the response types (if given) contain
+	 * {@link ResponseType#CODE}, and every redirect URI satisfies
+	 * {@link RedirectUris#checkRegistered(URI)}.
+	 * </p>
+	 *
+	 * <p>
+	 * The stored metadata, and the registration response, list only what this server supports: the
+	 * requested grant types that are in {@link #GRANT_TYPES} (all of them if none are requested)
+	 * and the response type {@link ResponseType#CODE}. Further types the client lists are dropped.
 	 * </p>
 	 *
 	 * @return A {@link ClientInformationResponse} with the new client ID, or a
@@ -730,12 +842,6 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (metadata.getTokenEndpointAuthMethod() == null) {
 			metadata.setTokenEndpointAuthMethod(ClientAuthenticationMethod.NONE);
 		}
-		if (metadata.getGrantTypes() == null) {
-			metadata.setGrantTypes(Set.copyOf(GRANT_TYPES));
-		}
-		if (metadata.getResponseTypes() == null) {
-			metadata.setResponseTypes(Set.of(ResponseType.CODE));
-		}
 		ResKey redirectProblem = RedirectUris.checkRegistered(metadata.getRedirectionURIs());
 		if (redirectProblem != null) {
 			return registrationError(RegistrationError.INVALID_REDIRECT_URI, redirectProblem);
@@ -744,6 +850,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (problem != null) {
 			return registrationError(RegistrationError.INVALID_CLIENT_METADATA, problem);
 		}
+		metadata.setGrantTypes(supportedGrantTypes(metadata.getGrantTypes()));
+		metadata.setResponseTypes(Set.of(ResponseType.CODE));
 
 		String clientId = SecretTokens.newToken(CLIENT_ID_PREFIX);
 		Date now = new Date();
@@ -918,6 +1026,55 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	}
 
 	/**
+	 * The scopes the given person may grant in the pending authorization: those of the resource
+	 * that are available to the person, and - if the client asked for scopes of the resource - only
+	 * the ones it asked for.
+	 *
+	 * <p>
+	 * A scope the client asked for that the resource does not declare is dropped; a request naming
+	 * only such scopes is treated as one naming none.
+	 * </p>
+	 *
+	 * @param pendingId
+	 *        The identifier from {@link #createPendingAuthorization(ValidatedAuthorization)}.
+	 * @param person
+	 *        The person deciding about the request.
+	 * @return The scopes in the order of the resource; empty for a resource without scopes.
+	 * @throws OAuthException
+	 *         If there is no such pending authorization, or it expired.
+	 */
+	public List<PermissionConfig> offeredScopes(String pendingId, Person person) throws OAuthException {
+		return offeredScopes(pendingAuthorization(pendingId), person);
+	}
+
+	private static List<PermissionConfig> offeredScopes(ValidatedAuthorization authorization, Person person) {
+		String resource = authorization.resource().toString();
+		List<PermissionConfig> available = ProtectedResources.scopes(resource, person);
+		Scope requested = authorization.scope();
+		if (requested == null || !namesAny(requested, ProtectedResources.scopes(resource, null))) {
+			// No scope of the resource was asked for: a scope the resource does not declare is
+			// dropped, and the person chooses among all.
+			return available;
+		}
+		List<PermissionConfig> asked = new ArrayList<>();
+		for (PermissionConfig scope : available) {
+			if (requested.contains(scope.getName())) {
+				asked.add(scope);
+			}
+		}
+		return asked;
+	}
+
+	private static boolean namesAny(Scope requested, List<PermissionConfig> scopes) {
+		for (PermissionConfig scope : scopes) {
+			if (requested.contains(scope.getName())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The person agrees to the pending authorization: issues the authorization code and ends the
 	 * pending authorization.
 	 *
@@ -925,25 +1082,30 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *        The identifier from {@link #createPendingAuthorization(ValidatedAuthorization)}.
 	 * @param owner
 	 *        The logged-in person who agreed, on whose behalf the client acts.
+	 * @param chosenScopes
+	 *        The names of the scopes the person chose. Only those {@link #offeredScopes(String,
+	 *        Person) offered} are granted, a scope that was not offered is dropped. What was granted
+	 *        is what the grant stores, not what the client asked for.
 	 * @return The URI to send the browser to: the redirect URI of the request with the code and the
 	 *         state of the client.
 	 * @throws OAuthException
 	 *         If the person is not logged in, or the pending authorization does not exist (any more)
 	 *         or expired.
 	 */
-	public URI approve(String pendingId, Person owner) throws OAuthException {
+	public URI approve(String pendingId, Person owner, Collection<String> chosenScopes) throws OAuthException {
 		if (owner == null || PersonManager.getManager().isAnonymous(owner)) {
 			throw new OAuthException(OAuth2Error.ACCESS_DENIED, I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN);
 		}
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_ISSUE_CODE)) {
 			OAuthPendingAuthorization pending = livePending(pendingId);
-			ValidatedAuthorization authorization = toAuthorization(pending);
+			ValidatedAuthorization requested = toAuthorization(pending);
+			ValidatedAuthorization authorization = requested.withScope(chosen(requested, owner, chosenScopes));
 			pending.tDelete();
 			String code = issueCode(authorization, owner);
 			tx.commit();
 			Logger.info("Account '" + owner.getName() + "' authorized OAuth client '"
-				+ authorization.client().clientId() + "' for '" + authorization.resource() + "'.",
-				OAuthAuthorizationServer.class);
+				+ authorization.client().clientId() + "' for '" + authorization.resource() + "' with the scope '"
+				+ scopeValue(authorization.scope()) + "'.", OAuthAuthorizationServer.class);
 			return new AuthorizationSuccessResponse(authorization.redirectUri(), new AuthorizationCode(code), null,
 				authorization.state(), null).toURI();
 		} catch (KnowledgeBaseRuntimeException ex) {
@@ -1303,10 +1465,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * </p>
 	 */
 	public void revoke(OAuthGrant grant) {
-		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_REVOKE)) {
-			grant.tDelete();
-			tx.commit();
-		}
+		grant.revoke();
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -1456,6 +1615,40 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 
 	private static boolean isExpired(Date expiresAt, Instant now) {
 		return expiresAt == null || !now.isBefore(expiresAt.toInstant());
+	}
+
+	/**
+	 * The scope granted for the chosen names: those of them that are offered.
+	 */
+	private static Scope chosen(ValidatedAuthorization requested, Person owner, Collection<String> chosenScopes) {
+		Scope result = new Scope();
+		if (chosenScopes != null) {
+			for (PermissionConfig offered : offeredScopes(requested, owner)) {
+				if (chosenScopes.contains(offered.getName())) {
+					result.add(offered.getName());
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The names of the scopes of a stored scope value, as a grant stores it.
+	 *
+	 * @param scope
+	 *        The space-separated scope, may be <code>null</code>.
+	 * @return The names, empty for no scope.
+	 */
+	public static Set<String> scopeNames(String scope) {
+		Scope parsed = scope(scope);
+		if (parsed == null) {
+			return Set.of();
+		}
+		Set<String> result = new LinkedHashSet<>();
+		for (Scope.Value value : parsed) {
+			result.add(value.getValue());
+		}
+		return result;
 	}
 
 	private static String scopeValue(Scope scope) {

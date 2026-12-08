@@ -6,6 +6,7 @@
 package test.com.top_logic.element.boundsec.manager.coverage;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -26,12 +27,14 @@ import com.top_logic.element.boundsec.manager.coverage.TypeCoverage;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.security.AccessParentFunction;
+import com.top_logic.model.security.AnyOfRelation;
 import com.top_logic.model.security.ContainerRelation;
 import com.top_logic.model.security.TargetRelation;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.Resources;
 
 /**
  * Test for the {@link SecurityCoverageAnalysis} against the model module
@@ -52,6 +55,12 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 
 	/** Name of the module that is kept out of the analysis. */
 	private static final String EXCLUDED_MODULE = "TestSecurityCoverageExcluded";
+
+	/** Part delegating to its container, with a grant of its module only. */
+	private static final String MODULE_PART = "TestSecurityCoverageModuleGrant:ModulePart";
+
+	/** Part delegating to its container, with a grant of its own besides the grant of its module. */
+	private static final String OWN_GRANT_PART = "TestSecurityCoverageModuleGrant:OwnGrantPart";
 
 	/** Type with a role rule and a read grant. */
 	private static final String COVERED = MODULE + ":Covered";
@@ -127,6 +136,9 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 
 	/** The to-one composition of {@link #RECURSIVE} holding objects of its own type. */
 	private static final String DETAIL_REFERENCE = MODULE + ":Recursive#detail";
+
+	/** Type delegating to its folder or, for Read, to the documents relating it. */
+	private static final String ANY_OF_PART = "TestAccessParentAnyOf:Part";
 
 	/** Type with a read grant to a role that no rule delivers on it. */
 	private static final String DEAD_GRANT = MODULE + ":DeadGrant";
@@ -301,21 +313,23 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		assertNotNull(finding.getMessage());
 	}
 
-	public void testCompositionPartDelegatesToContainerByDefault() {
+	public void testCompositionPartWithoutAccessParent() {
 		TypeCoverage coverage = coverage(SINGLE_CONTAINED);
-		assertEquals(coverage.toString(), CoverageStatus.DELEGATED, coverage.status());
-		assertTrue(coverage.toString(), coverage.findings().isEmpty());
-		AccessParentFunction parent = coverage.accessParent();
-		assertSame("A composition part without a role source has its container as access parent by default.",
-			ContainerRelation.DEFAULT, parent);
+		assertNull("A composition part has an access parent only by configuration.", coverage.accessParent());
+		assertEquals(coverage.toString(), CoverageStatus.INCOMPLETE, coverage.status());
+		assertEquals(Set.of(FindingKind.NO_ROLE_SOURCE, FindingKind.NO_READ_GRANT), findingKinds(coverage));
 		assertEquals(List.of(SINGLES_REFERENCE), qualifiedNames(coverage.containerReferences()));
+
+		CoverageFinding finding = singleFinding(coverage, FindingKind.NO_ROLE_SOURCE);
+		assertEquals("The finding names the compositions holding the type.",
+			I18NConstants.NO_ROLE_SOURCE_PART__TYPE_CONTAINERS.getKey(), finding.getMessage().plain().getKey());
 	}
 
 	public void testPartOfSeveralCompositionsDelegatesToContainer() {
 		TypeCoverage coverage = coverage(DOUBLE_CONTAINED);
 		assertEquals(coverage.toString(), CoverageStatus.DELEGATED, coverage.status());
 		assertSame("Several compositions are no ambiguity: the container holding the object decides.",
-			ContainerRelation.DEFAULT, coverage.accessParent());
+			ContainerRelation.ANY, coverage.accessParent());
 		assertEquals(List.of(DOUBLES_A_REFERENCE, DOUBLES_B_REFERENCE),
 			qualifiedNames(coverage.containerReferences()));
 	}
@@ -325,10 +339,21 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		assertEquals(CoverageStatus.DELEGATED, coverage(SUB_PART).status());
 	}
 
+	public void testModuleGrantIsNotIgnored() {
+		TypeCoverage modulePart = coverage(MODULE_PART);
+		assertEquals("A grant of the module entry only is no ignored grant of the type: " + modulePart,
+			Set.of(), findingKinds(modulePart));
+		assertEquals(CoverageStatus.DELEGATED, modulePart.status());
+
+		TypeCoverage ownGrantPart = coverage(OWN_GRANT_PART);
+		CoverageFinding finding = singleFinding(ownGrantPart, FindingKind.IGNORED_GRANT);
+		assertEquals("Only the grant of the type itself is reported: " + finding,
+			SimpleBoundCommandGroup.WRITE, finding.getOperation());
+	}
+
 	public void testConfiguredAccessParentBackwards() {
 		TypeCoverage coverage = coverage(EXPLICIT_PART);
 		ContainerRelation parent = (ContainerRelation) coverage.accessParent();
-		assertTrue(parent.configured());
 		assertEquals("A composition is navigated backwards to the container.", EXPLICIT_PARTS_REFERENCE,
 			TLModelUtil.qualifiedName(parent.composition()));
 
@@ -354,6 +379,39 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 
 		CoverageFinding finding = singleFinding(coverage, FindingKind.SHADOWED_RULES);
 		assertEquals(List.of(ANY_CONTAINER_RULE_ID), finding.getRuleIds());
+	}
+
+	/**
+	 * A type deciding by any of several access parents delegates like a type with a single one, and
+	 * its label names every candidate.
+	 */
+	public void testAnyOfType() {
+		TypeCoverage coverage = coverage(ANY_OF_PART);
+		assertEquals(coverage.toString(), Set.of(), findingKinds(coverage));
+		assertEquals(coverage.toString(), CoverageStatus.DELEGATED, coverage.status());
+
+		AnyOfRelation parent = (AnyOfRelation) coverage.accessParent();
+		assertEquals(2, parent.candidates().size());
+		Resources resources = Resources.getInstance(Locale.ENGLISH);
+		String label = resources.getString(parent.getLabel());
+		for (AccessParentFunction candidate : parent.candidates()) {
+			String candidateLabel = resources.getString(candidate.getLabel());
+			assertTrue("The label names the candidate '" + candidateLabel + "': " + label,
+				label.contains(candidateLabel));
+		}
+		assertTrue("The candidates are set apart from the comma of a restricted candidate: " + label,
+			label.contains("; "));
+	}
+
+	/**
+	 * A type deciding by any of several access parents without a container candidate decides Create
+	 * itself, like a type deciding for itself: without a grant of the built-in Create there is no
+	 * finding.
+	 */
+	public void testAnyOfWithoutContainerDecidesCreate() {
+		TypeCoverage coverage = coverage("TestAccessParentAnyOf:Node");
+		assertFalse(coverage.accessParent().delegates(SimpleBoundCommandGroup.CREATE));
+		assertEquals(coverage.toString(), Set.of(), findingKinds(coverage));
 	}
 
 	public void testConfiguredContainerTellsDirectionOfRecursiveComposition() {
@@ -551,6 +609,48 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		for (TypeCoverage coverage : _coverage.values()) {
 			assertFalse("An abstract type has no objects: " + coverage, coverage.type().isAbstract());
 		}
+	}
+
+	/**
+	 * A grant of an operation the access parent decides alone is reported as ignored; with the
+	 * object itself as candidate of the access parent, the grants decide as well.
+	 */
+	public void testIgnoredGrant() {
+		TypeCoverage entry = coverage("TestAccessParentOperations:Entry");
+		CoverageFinding finding = singleFinding(entry, FindingKind.IGNORED_GRANT);
+		assertEquals(SimpleBoundCommandGroup.READ, finding.getOperation());
+		assertEquals("Inherited from the generalization.", Set.of("TestAccessParentOperations.EntryEditor"),
+			roleNames(finding.getRoles()));
+		assertEquals(CoverageStatus.INCOMPLETE, entry.status());
+
+		TypeCoverage session = coverage("TestAccessParentAnyOf:Session");
+		assertFalse("The grants of a type naming itself as candidate decide: " + session,
+			session.hasFinding(FindingKind.IGNORED_GRANT));
+		assertEquals(session.toString(), CoverageStatus.DELEGATED, session.status());
+	}
+
+	/**
+	 * A type deciding itself beside an access parent delegating every operation has a role source
+	 * through the access parent; its grant no rule delivers is a dead grant.
+	 */
+	public void testSelfCandidateWithoutRoleRule() {
+		TypeCoverage coverage = coverage("TestAccessParentAnyOf:SelfPart");
+		assertFalse("The folder decides every operation as well: " + coverage,
+			coverage.hasFinding(FindingKind.NO_ROLE_SOURCE));
+		CoverageFinding finding = singleFinding(coverage, FindingKind.DEAD_GRANT);
+		assertEquals(SimpleBoundCommandGroup.READ, finding.getOperation());
+	}
+
+	/**
+	 * A type naming itself as candidate of an access parent without having any grant is delegated
+	 * completely, as if the access parent were its only candidate.
+	 */
+	public void testSelfCandidateWithoutGrants() {
+		TypeCoverage bare = coverage("TestAccessParentAnyOf:BarePart");
+		TypeCoverage direct = coverage("TestAccessParentAnyOf:Direct");
+		assertEquals(bare.toString(), direct.status(), bare.status());
+		assertEquals(bare.toString(), CoverageStatus.DELEGATED, bare.status());
+		assertTrue("No finding: " + bare, bare.findings().isEmpty());
 	}
 
 	private TypeCoverage coverage(String qualifiedTypeName) {

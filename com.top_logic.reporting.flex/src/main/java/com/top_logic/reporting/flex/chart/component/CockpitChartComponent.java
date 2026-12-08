@@ -235,7 +235,7 @@ public class CockpitChartComponent extends AbstractChartComponent {
 	 */
 	protected ChartDescription createChartDescription(FlexReport report) {
 		@SuppressWarnings("deprecation")
-		String content = (String) report.getValue(FlexReport.ATTRIBUTE_REPORT);
+		String content = (String) report.tValueByName(FlexReport.ATTRIBUTE_REPORT);
 
 		return new ChartDescription(report.getName(), content, false);
 	}

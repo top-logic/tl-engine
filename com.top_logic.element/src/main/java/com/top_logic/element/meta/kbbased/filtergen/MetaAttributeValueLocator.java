@@ -56,7 +56,7 @@ public class MetaAttributeValueLocator extends CustomSingleSourceValueLocator {
 		// Derefence all but the last path elements
 		for (int i=0; i<this.pathConfig.length-1; i++) {
 			String theAttName = this.pathConfig[i];
-			theWrap = (Wrapper) theWrap.getValue(theAttName);
+			theWrap = (Wrapper) theWrap.tValueByName(theAttName);
 		}
 		
 		TLStructuredTypePart part =

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -735,6 +735,43 @@ lists the delegated operations: a combinator of restricted building blocks that 
 the type inherits do not apply. `getParentTypes(type)` returns the union of the parent types of
 the building blocks, `null` where they are not known statically.
 
+### Removing a part from a composition
+
+To take a part out of a composition does not delete the part. The part stays without container,
+and it can be added to another composition, also of another object: a move is a remove followed by
+an add. This needs only the `Write` right on the composition. The TL-Script functions `set` and
+`remove` and `<persist-transient>` into a single-valued composition take a part out in this way.
+
+The view layer deletes the part that the user removes from a composition. This delete needs the
+`Delete` right on the part, as `delete()` does, in addition to the `Write` right on the
+composition. The check runs before the save changes anything: the save of a form, of a
+`<composition-table>` and of a row-editing `<table>` or `<tree-table>` with `on-remove="DELETE"`
+(also for the parts removed in the dialogs that edit the compositions of the rows, at any depth),
+and the delete of rows in a row-editing `<table>` without a form, which deletes them at once.
+A refusal has the message of `delete()`, and nothing changes. For a part the user may not discover
+(a dialog sees only the parts the user may discover), the refusal names only the container and the
+composition, not the part. A row-editing `<table>` or `<tree-table>` with
+`on-remove="DELETE"` deletes each removed row, so it asks the `Delete` right also for a row that is
+no part of a composition.
+
+- A part with an access parent (such as `<container/>`) needs `Write` on its parent for `Delete`,
+  see above. A user who writes the container and the composition removes its parts.
+- A part type that decides for itself (`<self/>`, or a role rule of its own) needs a `Delete`
+  grant for each role that removes such parts in the view layer. The rule "a member adds, only
+  an owner removes" is configuration: grant `Create` to the member and the owner, and `Delete` to
+  the owner only.
+- A part that is deleted with another removed part is not checked on its own, as a delete checks
+  only the deleted object.
+
+The view layer does not offer the remove of a row the user may not delete: a table shows no delete
+button for it and does not execute *Delete selected* while it is selected
+(`RowSetTableControl#isRemovable(Object)`).
+
+The classic layout UI does not check this `Delete` right: its composition field deletes a removed
+part with the `Write` right on the composition alone, as it does not apply the model based
+security throughout (see the note on attribute rights above). An application that relies on the
+`Delete` right of parts must use the view layer for such compositions.
+
 ### Caching of decisions
 
 Every decision of `isAllowed` is memoized per interaction (request) in an `AccessDecisionCache`
@@ -824,6 +861,10 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A rule's `<step attribute="…" inverse="true|false"/>` elements form the navigation path from the
   object to the role holder (role rule) or to the role parent: `inverse="false"` follows the
   attribute value, `inverse="true"` the objects referencing the object through the attribute.
+- The engine ships the role parent rule `FolderForDocument`: a `tl.folder:Document` inherits the
+  roles of the folder owning it, navigating `tl.folder:WebFolder#ownedContent` backwards (the
+  inverse reference is `tl.folder:Document#folder`). A folder merely linking the document passes
+  on nothing.
 - Several role parent rules for one type (or a path reaching several objects) give an object
   several role parents; the user holds the roles of all of them, collected transitively with a
   guard against cycles.

@@ -29,6 +29,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.cache.TLModelCacheService;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.impl.generated.TLObjectBase;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -95,8 +96,19 @@ public interface TLObject extends IdentifiedObject, TableTyped, TLObjectBase {
 	 * @return The value associated with the given part in this instance.
 	 * @throws IllegalArgumentException
 	 *         If the given part is no part of {@link #tType()}.
+	 * 
+	 * @implNote The default implementation reads the {@link #tGetData(String) raw data} with the
+	 *           part's name. In a {@link TracingScope}, the read is traced and resolved through the
+	 *           scope's overlays.
 	 */
 	default Object tValue(TLStructuredTypePart part) {
+		TracingScope scope = TracingScope.current();
+		if (scope != null) {
+			Object overlayValue = scope.read(this, part);
+			if (overlayValue != TracingScope.PLAIN) {
+				return overlayValue;
+			}
+		}
 		return tGetData(part.getName());
 	}
 
@@ -164,14 +176,27 @@ public interface TLObject extends IdentifiedObject, TableTyped, TLObjectBase {
 
 	/**
 	 * Updates the value of the {@link TLStructuredTypePart} with the given name.
-	 * 
+	 *
+	 * <p>
+	 * A name that is no part of {@link #tType()} updates the {@link #tSetData(String, Object) raw
+	 * data} with this name, as {@link #tValueByName(String)} reads it.
+	 * </p>
+	 *
 	 * @param partName
-	 *        Name of a part of {@link #tType()}.
+	 *        Name of a part of {@link #tType()}, or of a storage attribute without model part.
 	 * @param value
 	 *        The new value to set.
 	 */
 	default void tUpdateByName(String partName, Object value) {
-		tUpdate(tType().getPartOrFail(partName), value);
+		TLStructuredType type = tType();
+		if (type != null) {
+			TLStructuredTypePart part = type.getPart(partName);
+			if (part != null) {
+				tUpdate(part, value);
+				return;
+			}
+		}
+		tSetData(partName, value);
 	}
 
 	/**

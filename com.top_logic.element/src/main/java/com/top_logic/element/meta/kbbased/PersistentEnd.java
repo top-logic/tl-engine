@@ -99,7 +99,7 @@ public class PersistentEnd extends ConfiguredAttributeImpl implements TLAssociat
 
 	@Override
 	public TLReference getReference() {
-		Set<TLReference> result = resolveLinks(REFERENCE_QUERY);
+		Set<TLReference> result = resolveLinks(this, REFERENCE_QUERY);
 		if (result.isEmpty()) {
 			return null;
 		}

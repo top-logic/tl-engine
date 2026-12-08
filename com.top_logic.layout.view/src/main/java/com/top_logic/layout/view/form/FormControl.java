@@ -1317,7 +1317,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/**
 	 * Ensures that the current user may write all changes of this form: those of every
-	 * {@link FormParticipant} and those of the form's own overlay.
+	 * {@link FormParticipant} and those of the form's own overlay, including the delete of each part
+	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}.
 	 *
 	 * <p>
 	 * Runs before anything is persisted or applied, so a refused save leaves all buffered changes in
@@ -1332,7 +1333,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			participant.checkApplyState();
 		}
 		if (_overlay != null) {
-			_overlay.checkApply();
+			BufferSave.checkApply(List.of(_overlay));
 		}
 	}
 

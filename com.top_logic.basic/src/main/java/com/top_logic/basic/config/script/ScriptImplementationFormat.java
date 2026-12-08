@@ -28,6 +28,13 @@ import com.top_logic.basic.config.TypedConfiguration;
  * </p>
  *
  * <p>
+ * The {@link #getSpecification(Object) text} of a value that is no script is the name of its
+ * implementation class: the configured class of a configuration of a Java implementation, the class
+ * of an instance that was not created from a configuration. An editor showing the property as text
+ * displays this name.
+ * </p>
+ *
+ * <p>
  * The format is not declared but created for each property that
  * {@link ScriptImplementations#acceptsScript(PropertyDescriptor) accepts scripts} and implements a
  * functional interface, see {@link PropertyDescriptorImpl}.
@@ -107,7 +114,15 @@ public final class ScriptImplementationFormat extends AbstractConfigurationValue
 
 	@Override
 	protected String getSpecificationNonNull(Object value) {
-		return _provider.getSpecification(config(value));
+		PolymorphicConfiguration<?> config = config(value);
+		if (config == null) {
+			return value.getClass().getName();
+		}
+		if (_provider.isScript(config)) {
+			return _provider.getSpecification(config);
+		}
+		Class<?> implementationClass = config.getImplementationClass();
+		return implementationClass == null ? "" : implementationClass.getName();
 	}
 
 	/**

@@ -15,6 +15,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 
 /**
  * Test case for editing properties that are defined polymorphic but are de-facto monomorphic, since
@@ -59,7 +60,13 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 
 	/**
 	 * Functional interface of some configured instance.
+	 *
+	 * <p>
+	 * The interface is not implemented by a script, so that {@link Impl} is its single
+	 * implementation.
+	 * </p>
 	 */
+	@NoScriptImplementation
 	interface F {
 		/** Computes some string value. */
 		String foo();
@@ -101,37 +108,19 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 
 	/**
 	 * Optional configuration of implementation of {@link F}.
-	 *
-	 * <p>
-	 * The property is typed with the configuration of {@link Impl}: A property of type
-	 * {@link PolymorphicConfiguration PolymorphicConfiguration&lt;F&gt;} additionally accepts a TL-Script
-	 * implementation of {@link F} and therefore has more than one implementation option.
-	 * </p>
 	 */
-	Impl.Config<?> getIOptional();
+	PolymorphicConfiguration<? extends F> getIOptional();
 
 	/**
 	 * Mandatory configuration of implementation of {@link F}.
-	 *
-	 * <p>
-	 * The property is typed with the configuration of {@link Impl}: A property of type
-	 * {@link PolymorphicConfiguration PolymorphicConfiguration&lt;F&gt;} additionally accepts a TL-Script
-	 * implementation of {@link F} and therefore has more than one implementation option.
-	 * </p>
 	 */
 	@Mandatory
-	Impl.Config<?> getIMandatory();
+	PolymorphicConfiguration<? extends F> getIMandatory();
 
 	/**
 	 * List of implementations of {@link F}.
-	 *
-	 * <p>
-	 * The property is typed with the configuration of {@link Impl}: A property of type
-	 * {@link PolymorphicConfiguration PolymorphicConfiguration&lt;F&gt;} additionally accepts a TL-Script
-	 * implementation of {@link F} and therefore has more than one implementation option.
-	 * </p>
 	 */
-	List<Impl.Config<?>> getIs();
+	List<PolymorphicConfiguration<? extends F>> getIs();
 
 	/**
 	 * Optional direct instance of {@link F}.

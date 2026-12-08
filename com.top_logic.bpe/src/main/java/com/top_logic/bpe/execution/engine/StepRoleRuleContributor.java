@@ -59,7 +59,7 @@ import com.top_logic.tool.boundsec.wrap.Group;
  * {@link Lane#getActorRule() actor function} of the lane are delivered by separate rules. The actor
  * function is used as path step unchanged; it must compute accounts or groups, other objects hold
  * no role. A workflow whose step cannot give its roles this way is refused by
- * {@link StepRolesConstraint}, see {@link #problems(ManualTask)}.
+ * {@link StepRolesConstraint}.
  * </p>
  *
  * <p>
@@ -74,6 +74,8 @@ import com.top_logic.tool.boundsec.wrap.Group;
  * execution when its active tokens change. When the actor function navigates references only, a
  * change of the data it reads updates the roles of the executions reaching that data, too.
  * </p>
+ *
+ * @see #problems(ManualTask)
  */
 public class StepRoleRuleContributor implements RoleRuleContributor {
 

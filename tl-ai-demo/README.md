@@ -264,8 +264,8 @@ context of the person (developer article `ai/mcp-sign-in`). The agents *Veransta
 person signs in with their own account. So the same question gets different answers: `root` counts
 the four invoices of the demo data, an account outside the group `accounting` sees none.
 
-1. In `metaConf.txt`, uncomment `mcp-sign-in-demo.xml` and `mcp-sign-in-demo.config.xml`. Start with
-   `tl_mcp_server_enabled=true`, with `tl_host=http://localhost:<port>` when the port is not 8080,
+1. The sign-in with a token is switched on in `metaConf.txt` (`mcp-sign-in-demo.xml` and
+   `mcp-sign-in-demo.config.xml`). Start with `tl_mcp_server_enabled=true`, with `tl_host=http://localhost:<port>` when the port is not 8080,
    and with a key in `tl_secret_store_key` (`openssl rand -base64 32`, the same value at every start):
    it encrypts the stored sign-ins.
 2. **Token.** Log in as `root`. In *Einstellungen › Verbundene Anwendungen*, *Neues Token* creates a

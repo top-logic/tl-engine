@@ -2,7 +2,7 @@
 
 <!--
 	The sign-in of each person at an MCP server, with a personal access token (developer article
-	ai/mcp-sign-in). Enable it in metaConf.txt together with mcp-sign-in-demo.xml.
+	ai/mcp-sign-in). metaConf.txt switches it on together with mcp-sign-in-demo.xml.
 
 	The server "events-token" is the MCP endpoint /mcp of this demo itself, so the demo needs no
 	second application: start it with tl_mcp_server_enabled=true. The agent "Veranstaltungen über MCP

@@ -18,9 +18,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -35,10 +37,13 @@ import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -61,6 +66,7 @@ import com.top_logic.model.search.expr.DynamicGet;
 import com.top_logic.model.search.expr.DynamicInstanceOf;
 import com.top_logic.model.search.expr.DynamicReferers;
 import com.top_logic.model.search.expr.DynamicSet;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.Recursion;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
@@ -159,9 +165,81 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		@Name("method-resolvers")
 		List<PolymorphicConfiguration<? extends MethodResolver>> getMethodResolvers();
 
+		/** @see #getRequiredOperations() */
+		String REQUIRED_OPERATIONS = "required-operations";
+
+		/**
+		 * Functions that require another operation than the one they declare.
+		 *
+		 * <p>
+		 * A function that reads the configuration of the application or has an effect outside of it
+		 * declares the operation a user must hold on the security root to call it from a script
+		 * evaluated with the access rights of that user. An entry gives a single function an
+		 * operation of its own, so that a role can be granted this function without the other
+		 * functions requiring the declared operation.
+		 * </p>
+		 *
+		 * <p>
+		 * An entry must name a function that exists and that either declares an operation or checks
+		 * the access rights of the current user. An entry naming another function, or an operation
+		 * that is no registered command group, is a configuration error.
+		 * </p>
+		 */
+		@Name(REQUIRED_OPERATIONS)
+		@Key(RequiredOperation.NAME_ATTRIBUTE)
+		@EntryTag(RequiredOperation.TAG_NAME)
+		List<RequiredOperation> getRequiredOperations();
+
+	}
+
+	/**
+	 * Assignment of the operation a TL-Script function requires of its caller.
+	 *
+	 * @see Config#getRequiredOperations()
+	 */
+	public interface RequiredOperation extends NamedConfigMandatory {
+
+		/** Tag name of an entry in {@link Config#getRequiredOperations()}. */
+		String TAG_NAME = "function";
+
+		/** @see #getOperation() */
+		String OPERATION = "operation";
+
+		/**
+		 * The name of the TL-Script function.
+		 */
+		@Override
+		String getName();
+
+		/**
+		 * The operation a user must hold on the security root to call the function from a script
+		 * evaluated with the access rights of that user.
+		 *
+		 * <p>
+		 * The value is the name of a command group that is declared as operation of the security
+		 * root and granted to roles there. A user holding the operation the function declares
+		 * keeps the function only, if the operation given here is declared to be implied by that
+		 * operation.
+		 * </p>
+		 */
+		@Name(OPERATION)
+		@Mandatory
+		String getOperation();
+
+		/**
+		 * @see #getOperation()
+		 */
+		void setOperation(String value);
+
 	}
 
 	private Map<String, MethodBuilder<?>> _builders = new HashMap<>();
+
+	/**
+	 * The ids of the operations {@link Config#getRequiredOperations() assigned} to functions, by
+	 * the names of the functions.
+	 */
+	private final Map<String, String> _assignedOperations = new LinkedHashMap<>();
 
 	private final TreeMaterializer _treeMaterializer;
 
@@ -218,15 +296,186 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		};
 
 		_treeMaterializer = new TreeMaterializer(factoryResolver);
+
+		for (RequiredOperation assignment : config.getRequiredOperations()) {
+			String functionName = assignment.getName();
+			String operationId = assignment.getOperation();
+			if (StringServices.isEmpty(operationId)) {
+				context.error("No operation is given for the TL-Script function '" + functionName + "' in '"
+					+ Config.REQUIRED_OPERATIONS + "': the requirement of a function cannot be removed.");
+				continue;
+			}
+			if (CommandGroupRegistry.resolve(operationId) == null) {
+				context.error("The operation '" + operationId + "' assigned to the TL-Script function '"
+					+ functionName + "' in '" + Config.REQUIRED_OPERATIONS + "' is no command group of the "
+					+ CommandGroupRegistry.class.getSimpleName() + ".");
+				continue;
+			}
+			_assignedOperations.put(functionName, operationId);
+		}
+		for (String problem : assignmentProblems()) {
+			context.error(problem);
+		}
+	}
+
+	/**
+	 * The problems of the {@link Config#getRequiredOperations() assigned operations} with the
+	 * functions that are available.
+	 *
+	 * <p>
+	 * An assignment to an unknown function is a problem only, if every {@link MethodResolver} is
+	 * {@link MethodResolver#isAvailable() available}: a resolver that is not, may define the
+	 * function.
+	 * </p>
+	 */
+	private List<String> assignmentProblems() {
+		List<String> problems = new ArrayList<>();
+		boolean complete = true;
+		for (MethodResolver resolver : _resolvers) {
+			complete &= resolver.isAvailable();
+		}
+		for (String functionName : _assignedOperations.keySet()) {
+			MethodBuilder<?> builder = getBuilder(functionName);
+			if (builder == null) {
+				if (complete) {
+					problems.add("There is no TL-Script function '" + functionName
+						+ "' an operation is assigned to in '" + Config.REQUIRED_OPERATIONS + "'.");
+				}
+				continue;
+			}
+			if (builder.getDeclaredOperation() == null && !checksOperation(builder)) {
+				problems.add("The TL-Script function '" + functionName + "' an operation is assigned to in '"
+					+ Config.REQUIRED_OPERATIONS + "' cannot require an operation: it is no "
+					+ GenericMethodWithSecurity.class.getSimpleName() + ".");
+			}
+		}
+		addAliasProblems(problems);
+		return problems;
+	}
+
+	/**
+	 * Reports functions that are built by the same {@link MethodBuilder} class without an
+	 * {@link MethodBuilder#getId() identifier} of their own, but are assigned different operations.
+	 *
+	 * <p>
+	 * A call of such a function may be rebuilt under the name of the other one when its expression
+	 * is transformed, so both names must require the same operation.
+	 * </p>
+	 */
+	private void addAliasProblems(List<String> problems) {
+		Map<Class<?>, String> nameByExpressionType = new HashMap<>();
+		for (Entry<String, MethodBuilder<?>> entry : new TreeMap<>(_builders).entrySet()) {
+			MethodBuilder<?> builder = entry.getValue();
+			if (builder.getId() != null) {
+				continue;
+			}
+			String name = entry.getKey();
+			Class<?> expressionType = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
+			String other = nameByExpressionType.putIfAbsent(expressionType, name);
+			if (other == null) {
+				continue;
+			}
+			if (!Objects.equals(_assignedOperations.get(name), _assignedOperations.get(other))) {
+				problems.add("The TL-Script functions '" + other + "' and '" + name
+					+ "' share their implementation and must be assigned the same operation in '"
+					+ Config.REQUIRED_OPERATIONS + "'.");
+			}
+		}
+	}
+
+	/**
+	 * Whether the function of the given builder checks the operation it requires.
+	 */
+	private static boolean checksOperation(MethodBuilder<?> builder) {
+		Class<?> expressionType = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
+		return GenericMethodWithSecurity.class.isAssignableFrom(expressionType);
+	}
+
+	/**
+	 * Checks the {@link Config#getRequiredOperations() assigned operations} against the functions
+	 * that are available.
+	 *
+	 * <p>
+	 * A {@link MethodResolver} whose functions become {@link MethodResolver#isAvailable()
+	 * available} after this service has started calls this method when it has defined its
+	 * functions.
+	 * </p>
+	 *
+	 * @throws ConfigurationError
+	 *         If an operation is assigned to a function that does not exist, or to one that cannot
+	 *         require an operation.
+	 */
+	public void checkRequiredOperations() {
+		List<String> problems = assignmentProblems();
+		if (!problems.isEmpty()) {
+			throw new ConfigurationError(String.join(" ", problems));
+		}
+	}
+
+	/**
+	 * The id of the operation the function with the given name requires of its caller.
+	 *
+	 * <p>
+	 * This is the operation {@link Config#getRequiredOperations() assigned} to the function in the
+	 * configuration, or else the one the function {@link MethodBuilder#getDeclaredOperation()
+	 * declares}.
+	 * </p>
+	 *
+	 * @param functionName
+	 *        The name of a TL-Script function.
+	 * @return The {@link BoundCommandGroup#getID() id} of the required operation, or
+	 *         <code>null</code>, if the function is open to every user or does not exist.
+	 */
+	public String getRequiredOperation(String functionName) {
+		MethodBuilder<?> builder = getBuilder(functionName);
+		if (builder == null) {
+			return null;
+		}
+		return getRequiredOperation(functionName, builder.getDeclaredOperation());
+	}
+
+	/**
+	 * The id of the operation the function with the given name requires of its caller.
+	 *
+	 * @param functionName
+	 *        The name of a TL-Script function.
+	 * @param declaredOperation
+	 *        The id of the operation the function declares, or <code>null</code>.
+	 * @return The id of the operation {@link Config#getRequiredOperations() assigned} to the
+	 *         function, or else the declared one.
+	 */
+	public String getRequiredOperation(String functionName, String declaredOperation) {
+		String assigned = _assignedOperations.get(functionName);
+		return assigned != null ? assigned : declaredOperation;
+	}
+
+	/**
+	 * The id of the operation the function with the given name requires of its caller in the
+	 * running application.
+	 *
+	 * @param functionName
+	 *        The name of a TL-Script function.
+	 * @param declaredOperation
+	 *        The id of the operation the function declares, or <code>null</code>.
+	 * @return The id of the operation {@link Config#getRequiredOperations() assigned} to the
+	 *         function, or else the declared one.
+	 *
+	 * @see #getRequiredOperation(String, String)
+	 */
+	public static String requiredOperation(String functionName, String declaredOperation) {
+		if (!Module.INSTANCE.isActive()) {
+			return declaredOperation;
+		}
+		return getInstance().getRequiredOperation(functionName, declaredOperation);
 	}
 
 	private void createBuilder(InstantiationContext context, MethodBuilder.Config<?> builderConfig,
 			Map<Object, Factory> factories) {
 		MethodBuilder<?> builder = context.getInstance(builderConfig);
-		String requiredOperation = builder.getRequiredOperation();
-		if (requiredOperation != null) {
+		String declaredOperation = builder.getDeclaredOperation();
+		if (declaredOperation != null) {
 			// An unknown operation is a configuration error.
-			FunctionOperations.resolve(builderConfig.getName(), requiredOperation);
+			FunctionOperations.resolve(builderConfig.getName(), declaredOperation);
 		}
 		_builders.put(builderConfig.getName(), builder);
 		
@@ -258,7 +507,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 * <p>
 	 * A function is listed, if a script evaluated with the access rights of the current user may
 	 * call it only for a user holding the operation on the security root, see
-	 * {@link MethodBuilder#getRequiredOperation()}.
+	 * {@link #getRequiredOperation(String)}.
 	 * </p>
 	 *
 	 * @return The required operations by the names of the functions, in the order of the names.
@@ -266,11 +515,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	public SortedMap<String, BoundCommandGroup> getRequiredOperations() {
 		SortedMap<String, BoundCommandGroup> result = new TreeMap<>();
 		for (String name : getMethodNames()) {
-			MethodBuilder<?> builder = getBuilder(name);
-			if (builder == null) {
-				continue;
-			}
-			String requiredOperation = builder.getRequiredOperation();
+			String requiredOperation = getRequiredOperation(name);
 			if (requiredOperation != null) {
 				result.put(name, FunctionOperations.resolve(name, requiredOperation));
 			}

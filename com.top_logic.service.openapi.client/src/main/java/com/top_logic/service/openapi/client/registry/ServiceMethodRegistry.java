@@ -202,6 +202,8 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		_builders.values().forEach(ServiceMethodBuilder::init);
 
 		_requestContext = createContext();
+
+		SearchBuilder.getInstance().checkRequiredOperations();
 	}
 
 	@Override
@@ -550,6 +552,11 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 
 		private ServiceMethodResolver() {
 			// Singleton constructor.
+		}
+
+		@Override
+		public boolean isAvailable() {
+			return isActive();
 		}
 
 		@Override

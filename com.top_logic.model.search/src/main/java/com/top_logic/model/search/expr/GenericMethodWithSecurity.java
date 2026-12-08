@@ -7,6 +7,7 @@
 package com.top_logic.model.search.expr;
 
 import com.top_logic.model.search.WithSecurityCheck;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.model.search.expr.config.operations.RequiresOperation;
@@ -61,12 +62,28 @@ public abstract class GenericMethodWithSecurity extends GenericMethod implements
 	 * function is open to every user.
 	 *
 	 * <p>
+	 * This is the operation the configuration of the functions assigns to the function with the
+	 * {@link #getName() name} of this call, or else the {@link #getDeclaredOperation() declared}
+	 * one.
+	 * </p>
+	 *
+	 * @see SearchBuilder#getRequiredOperation(String)
+	 */
+	public final String getRequiredOperation() {
+		return SearchBuilder.requiredOperation(getName(), getDeclaredOperation());
+	}
+
+	/**
+	 * The id of the operation this function declares to require, or <code>null</code>, if it
+	 * declares none.
+	 *
+	 * <p>
 	 * A function declares the operation with a {@link RequiresOperation} annotation at its class.
 	 * </p>
 	 *
-	 * @see MethodBuilder#getRequiredOperation()
+	 * @see MethodBuilder#getDeclaredOperation()
 	 */
-	public String getRequiredOperation() {
+	public String getDeclaredOperation() {
 		return FunctionOperations.declaredOperation(getClass());
 	}
 

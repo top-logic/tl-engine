@@ -1,5 +1,5 @@
 ---
-description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, opening one specific call with a privileged-script, declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, GenericMethodWithSecurity), and where the administration lists the functions requiring an operation (SearchBuilder.getRequiredOperations, OperationUseIndex).
+description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, giving one function an operation of its own (required-operations of the SearchBuilder), opening one specific call with a privileged-script, declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, GenericMethodWithSecurity), and where the administration lists the functions requiring an operation (SearchBuilder.getRequiredOperations, OperationUseIndex).
 order: 25
 ---
 
@@ -56,12 +56,89 @@ operation to its roles in the entry of the security root singleton of the
 ```
 
 The grant takes effect for a user holding the role on the security root. A grant of `ExternalCommunication` opens every function of that
-kind to the role: sending mail and every configured external call.
+kind to the role: sending mail and every configured external call. To open less, either
+[give one function an operation of its own](#giving-one-function-an-operation-of-its-own) or
+[let a user make one specific call](#letting-a-user-make-one-specific-call).
+
+## Giving one function an operation of its own
+
+The operation a function declares is the default of the engine. An application that wants to allow
+one of these functions to a role without the others - a role may read web resources with
+`webResource`, but call no other administrative function - assigns that function an operation of its
+own in the configuration of the script functions. Three entries are needed.
+
+The operation is a command group of the `CommandGroupRegistry`, with the labels
+`commandGroup.ReadWebResources` and `commandGroup.ReadWebResources.tooltip` in a resource bundle of
+the application:
+
+```xml
+<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+	<instance>
+		<group name="ReadWebResources" type="read"/>
+	</instance>
+</config>
+```
+
+The security root declares the operation and grants it:
+
+```xml
+<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+	<instance>
+		<security-config>
+			<singleton name="SecurityStructure#ROOT">
+				<operations>
+					<operation name="ReadWebResources" implied-by="Administration"/>
+				</operations>
+				<grant operation="ReadWebResources" roles="myapp.ResourceReader"/>
+			</singleton>
+		</security-config>
+	</instance>
+</config>
+```
+
+The function is assigned the operation by its TL-Script name in `required-operations` of the
+`SearchBuilder`:
+
+```xml
+<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
+	<instance>
+		<required-operations>
+			<function name="webResource" operation="ReadWebResources"/>
+		</required-operations>
+	</instance>
+</config>
+```
+
+From then on `webResource` requires `ReadWebResources` instead of `Administration`: the check of a
+call, the error message, `SearchBuilder.getRequiredOperations()` and the administration all name
+the assigned operation. The entries of all configuration layers are merged by the name of the
+function; an entry of a higher layer for the same function replaces the operation.
+
+- **Who keeps the function.** A holder of the declared operation holds the assigned one only where
+  the declaration says so: with `implied-by="Administration"` administrators keep `webResource`,
+  without it only the roles granted `ReadWebResources` may call it (see
+  [operations](doc:access-configuration#operations-which-operations-apply-to-a-type)).
+- **Which functions.** The name is the one used in a script, whatever defines the function: a
+  method of a `TLScriptFunctions` class, a function registered in `methods`, or a function a
+  service defines, such as an external call of the OpenAPI client (`ServiceMethodRegistry`). A
+  function declaring no operation can be given one this way, too, if it is a
+  `GenericMethodWithSecurity` - every method of a `TLScriptFunctions` class is.
+- **What is refused at startup.** An entry naming a function that does not exist, a function that
+  cannot check an operation, an operation that is no registered command group, or no operation at
+  all is a configuration error. The requirement of a function cannot be removed by configuration. Two
+  names registered in `methods` for the same `MethodBuilder` class without an id of their own
+  (`getId()`) must be assigned the same operation, since a call may be rebuilt under the other
+  name when its expression is transformed.
+
+Use the assignment to open **the whole function** - every call with every argument - to a role. To
+open one fixed call with fixed arguments, use a privileged script instead.
 
 ## Letting a user make one specific call
 
 A user who should trigger one well-defined effect - send exactly this notification about exactly
-this object - does not need the operation. The application wraps the call in a
+this object - needs neither the operation of the function nor
+[an operation assigned to the function](#giving-one-function-an-operation-of-its-own), which would
+let the user call the function with any argument. The application wraps the call in a
 [privileged function](doc:access-privileged-scripts) with an operation of its own: the
 `<privileged-script>` checks that operation on a security object computed from its arguments and
 then evaluates its implementation unsecured, where the function requiring an operation is not
@@ -117,18 +194,21 @@ registered command group - one of the two above, or one the application register
 
   `GenericMethodWithSecurity` performs the check before it evaluates the function; `eval` contains
   no check of its own. The `MethodBuilder` reports the operation of the expression class it builds
-  (`getRequiredOperation()`); a builder that is not typed with its expression class overrides that
+  (`getDeclaredOperation()`); a builder that is not typed with its expression class overrides that
   method.
 
 In both forms the declaration has the same consequences: an id that is no registered command group
 is a configuration error when the functions are registered at startup, and a function requiring an
 operation is not evaluated at compile time, since its outcome depends on the user and on the
-security setting of the calling script.
+security setting of the calling script. The declared operation is the default an application can
+replace for the single function, see
+[giving one function an operation of its own](#giving-one-function-an-operation-of-its-own).
 
 ## Where the administration sees the functions
 
 `SearchBuilder.getRequiredOperations()` lists every registered function requiring an operation with
-that operation - annotated methods, hand-written expressions and dynamically registered functions
+that operation - the assigned one, if the configuration assigns the function an operation, else the
+declared one - for annotated methods, hand-written expressions and dynamically registered functions
 alike. The `OperationUseIndex` of `com.top_logic.layout.view` reports each of them to the
 [coverage check](doc:access-configuration#checking-that-the-definition-is-complete-the-coverage-check)
 as a place checking the operation on the security root, named `TL-Script <function>()`.

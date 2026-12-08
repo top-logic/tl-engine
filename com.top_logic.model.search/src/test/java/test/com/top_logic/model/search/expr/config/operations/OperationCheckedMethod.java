@@ -34,6 +34,12 @@ public class OperationCheckedMethod extends GenericMethodWithSecurity {
 	 */
 	public static final String NAME = "testOperationChecked";
 
+	/**
+	 * The name the function is registered with in the test configuration, which assigns it another
+	 * operation.
+	 */
+	public static final String REASSIGNED_NAME = "testOperationCheckedReassigned";
+
 	private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
 		.mandatory("text")
 		.build();
@@ -61,6 +67,14 @@ public class OperationCheckedMethod extends GenericMethodWithSecurity {
 	}
 
 	/**
+	 * The function is registered under several names, so its name identifies its builder.
+	 */
+	@Override
+	public Object getId() {
+		return getName();
+	}
+
+	/**
 	 * Builder for {@link OperationCheckedMethod}.
 	 */
 	public static class Builder extends AbstractSimpleMethodBuilder<OperationCheckedMethod> {
@@ -70,6 +84,11 @@ public class OperationCheckedMethod extends GenericMethodWithSecurity {
 		 */
 		public Builder(InstantiationContext context, Config<?> config) {
 			super(context, config);
+		}
+
+		@Override
+		public Object getId() {
+			return getConfig().getName();
 		}
 
 		@Override

@@ -52,6 +52,46 @@ public class RequiresOperationFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Echoes the given text; declares {@link FunctionOperations#ADMINISTRATION}, the test
+	 * configuration assigns an operation that is not implied by it.
+	 *
+	 * @param text
+	 *        The text to echo.
+	 * @return The given text.
+	 */
+	@RequiresOperation(FunctionOperations.ADMINISTRATION)
+	@SideEffectFree(canEvaluateAtCompileTime = true)
+	public static String reassigned(@Mandatory String text) {
+		return text;
+	}
+
+	/**
+	 * Echoes the given text; declares {@link FunctionOperations#ADMINISTRATION}, the test
+	 * configuration assigns an operation that is implied by it.
+	 *
+	 * @param text
+	 *        The text to echo.
+	 * @return The given text.
+	 */
+	@RequiresOperation(FunctionOperations.ADMINISTRATION)
+	@SideEffectFree(canEvaluateAtCompileTime = true)
+	public static String reassignedImplied(@Mandatory String text) {
+		return text;
+	}
+
+	/**
+	 * Echoes the given text; declares no operation, the test configuration assigns one.
+	 *
+	 * @param text
+	 *        The text to echo.
+	 * @return The given text.
+	 */
+	@SideEffectFree(canEvaluateAtCompileTime = true)
+	public static String restricted(@Mandatory String text) {
+		return text;
+	}
+
+	/**
 	 * Echoes the given text; every user may call it.
 	 *
 	 * @param text

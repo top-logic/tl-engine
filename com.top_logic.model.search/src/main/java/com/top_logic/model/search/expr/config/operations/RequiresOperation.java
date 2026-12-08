@@ -43,6 +43,11 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
  * </p>
  *
  * <p>
+ * The configuration of the functions can assign a single function another operation, see
+ * {@link com.top_logic.model.search.expr.config.SearchBuilder.Config#getRequiredOperations()}.
+ * </p>
+ *
+ * <p>
  * A function annotated this way depends on the current user and is therefore never evaluated at
  * compile time, even if it is annotated {@link SideEffectFree} with
  * {@link SideEffectFree#canEvaluateAtCompileTime()}.
@@ -50,7 +55,7 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
  *
  * @see FunctionOperations
  * @see TLScriptMethod
- * @see MethodBuilder#getRequiredOperation()
+ * @see MethodBuilder#getDeclaredOperation()
  */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RUNTIME)

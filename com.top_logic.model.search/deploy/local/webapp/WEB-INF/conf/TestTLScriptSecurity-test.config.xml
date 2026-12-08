@@ -27,6 +27,7 @@
 					<role name="TestTLScriptSecurity.NameWriter"/>
 					<role name="TestTLScriptSecurity.FunctionAdministrator"/>
 					<role name="TestTLScriptSecurity.FunctionCommunicator"/>
+					<role name="TestTLScriptSecurity.FunctionOperator"/>
 				</roles>
 			</instance>
 		</config>
@@ -39,6 +40,9 @@
 				<group name="Inspect" type="read"/>
 				<group name="Review" type="write"/>
 				<group name="Audit" type="read"/>
+				<!-- Operations assigned to single TL-Script functions, see TestRequiresOperation. -->
+				<group name="TestFunctionOperation" type="write"/>
+				<group name="TestImpliedFunctionOperation" type="write"/>
 			</instance>
 		</config>
 
@@ -394,6 +398,16 @@
 					</singleton>
 					<!-- The operations a TL-Script function may require (TestRequiresOperation). -->
 					<singleton name="SecurityStructure#ROOT">
+						<operations>
+							<operation name="TestFunctionOperation"/>
+							<operation name="TestImpliedFunctionOperation"
+								implied-by="Administration"
+							/>
+						</operations>
+						<grant
+							operation="TestFunctionOperation"
+							roles="TestTLScriptSecurity.FunctionOperator"
+						/>
 						<grant
 							operation="Administration"
 							roles="TestTLScriptSecurity.FunctionAdministrator"

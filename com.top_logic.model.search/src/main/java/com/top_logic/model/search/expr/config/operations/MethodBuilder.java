@@ -12,6 +12,7 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.Argument;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Method;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -90,20 +91,23 @@ public interface MethodBuilder<E extends SearchExpression> {
 	}
 
 	/**
-	 * The id of the operation the current user must hold on the security root to call the built
-	 * function from a script that is evaluated with the user's access rights.
+	 * The id of the operation the built function declares to require: the one the current user
+	 * must hold on the security root to call the function from a script that is evaluated with the
+	 * user's access rights, unless the configuration of the functions assigns the function another
+	 * operation.
 	 *
 	 * <p>
 	 * The operation is the one the class of the built expression declares with a
 	 * {@link RequiresOperation} annotation.
 	 * </p>
 	 *
-	 * @return The {@link BoundCommandGroup#getID() id} of the required operation, or
-	 *         <code>null</code>, if the function is open to every user.
+	 * @return The {@link BoundCommandGroup#getID() id} of the declared operation, or
+	 *         <code>null</code>, if the function declares none.
 	 *
-	 * @see GenericMethodWithSecurity#getRequiredOperation()
+	 * @see GenericMethodWithSecurity#getDeclaredOperation()
+	 * @see SearchBuilder#getRequiredOperation(String)
 	 */
-	default String getRequiredOperation() {
+	default String getDeclaredOperation() {
 		return FunctionOperations.declaredOperation(JavaTypeUtil.getTypeBound(getClass(), MethodBuilder.class, 0));
 	}
 }

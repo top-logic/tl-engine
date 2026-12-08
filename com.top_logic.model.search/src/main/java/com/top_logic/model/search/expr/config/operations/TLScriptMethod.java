@@ -87,20 +87,20 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	private final boolean _canEvaluateAtCompileTime;
 
 	/**
-	 * The id of the operation the Java method {@link RequiresOperation requires}, or
+	 * The id of the operation the Java method {@link RequiresOperation declares} to require, or
 	 * <code>null</code>.
 	 */
-	private final String _requiredOperation;
+	private final String _declaredOperation;
 
 	/**
 	 * Creates a {@link TLScriptMethod}.
 	 */
 	protected TLScriptMethod(String name, Method java, boolean sideEffectFree, boolean canEvaluateAtCompileTime,
-			String requiredOperation, Converter[] conversions, int securityIndex,
+			String declaredOperation, Converter[] conversions, int securityIndex,
 			SearchExpression[] arguments, boolean usesSecurity) {
 		super(name, arguments, usesSecurity);
 		_java = java;
-		_requiredOperation = requiredOperation;
+		_declaredOperation = declaredOperation;
 		_canEvaluateAtCompileTime = canEvaluateAtCompileTime;
 		_conversions = conversions;
 		_securityIndex = securityIndex;
@@ -110,7 +110,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
 		return new TLScriptMethod(getName(), _java, _sideEffectFree, _canEvaluateAtCompileTime,
-			_requiredOperation, _conversions, _securityIndex, arguments, usesSecurity());
+			_declaredOperation, _conversions, _securityIndex, arguments, usesSecurity());
 	}
 
 	@Override
@@ -125,12 +125,12 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 	@Override
 	public boolean canEvaluateAtCompileTime(Object[] arguments) {
-		return _canEvaluateAtCompileTime;
+		return _canEvaluateAtCompileTime && super.canEvaluateAtCompileTime(arguments);
 	}
 
 	@Override
-	public String getRequiredOperation() {
-		return _requiredOperation;
+	public String getDeclaredOperation() {
+		return _declaredOperation;
 	}
 
 	@Override
@@ -213,7 +213,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 		private final boolean _canEvaluateAtCompileTime;
 
-		private final String _requiredOperation;
+		private final String _declaredOperation;
 
 		private final List<DocumentationParameter> _documentationParams = new ArrayList<>();
 
@@ -311,11 +311,11 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 				_securityIndex = securityIndex;
 
 				RequiresOperation requiresOperation = _method.getAnnotation(RequiresOperation.class);
-				_requiredOperation = requiresOperation != null ? requiresOperation.value()
+				_declaredOperation = requiresOperation != null ? requiresOperation.value()
 					: FunctionOperations.declaredOperation(_method.getDeclaringClass());
-				if (_requiredOperation != null) {
+				if (_declaredOperation != null) {
 					// An unknown operation is a configuration error.
-					FunctionOperations.resolve(getName(), _requiredOperation);
+					FunctionOperations.resolve(getName(), _declaredOperation);
 				}
 
 				SideEffectFree sideEffectFree = _method.getAnnotation(SideEffectFree.class);
@@ -324,7 +324,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 					// The result of a function receiving the security flag or requiring an
 					// operation depends on the current user.
 					_canEvaluateAtCompileTime = sideEffectFree.canEvaluateAtCompileTime()
-						&& securityIndex == NO_SECURITY_PARAMETER && _requiredOperation == null;
+						&& securityIndex == NO_SECURITY_PARAMETER && _declaredOperation == null;
 				} else {
 					_sideEffectFree = false;
 					_canEvaluateAtCompileTime = false;
@@ -597,7 +597,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		@Override
 		public TLScriptMethod build(Expr expr, SearchExpression[] args) throws ConfigurationException {
 			return new TLScriptMethod(getName(), _method, _sideEffectFree, _canEvaluateAtCompileTime,
-				_requiredOperation, _conversions, _securityIndex, args, true);
+				_declaredOperation, _conversions, _securityIndex, args, true);
 		}
 
 		@Override
@@ -606,8 +606,8 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		}
 
 		@Override
-		public String getRequiredOperation() {
-			return _requiredOperation;
+		public String getDeclaredOperation() {
+			return _declaredOperation;
 		}
 
 		/**

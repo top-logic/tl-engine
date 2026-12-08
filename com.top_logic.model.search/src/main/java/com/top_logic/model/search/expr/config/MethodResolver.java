@@ -35,6 +35,19 @@ public interface MethodResolver extends FactoryResolver {
 	MethodBuilder<?> getMethodBuilder(String functionName);
 
 	/**
+	 * Whether the functions of this resolver are defined.
+	 *
+	 * <p>
+	 * A resolver whose functions are defined by a service that starts after the
+	 * {@link SearchBuilder} is not available until that service has started. Such a service calls
+	 * {@link SearchBuilder#checkRequiredOperations()} when it has defined its functions.
+	 * </p>
+	 */
+	default boolean isAvailable() {
+		return true;
+	}
+
+	/**
 	 * All function names of functions defined by this resolver.
 	 */
 	Collection<String> getMethodNames();

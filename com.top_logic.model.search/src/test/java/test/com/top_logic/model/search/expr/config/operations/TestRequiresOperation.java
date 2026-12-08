@@ -18,6 +18,7 @@ import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.mime.MimeTypesModule;
@@ -26,6 +27,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
@@ -73,6 +75,36 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 
 	private static final String CHECKED_COMMUNICATION = OperationCheckedMethod.NAME;
 
+	/** Role granted {@link #TEST_OPERATION} on the security root. */
+	private static final String OPERATOR_ROLE = "TestTLScriptSecurity.FunctionOperator";
+
+	/**
+	 * Operation of the security root that no other operation implies; the test configuration
+	 * assigns it to {@link #REASSIGNED}, {@link #RESTRICTED} and {@link #CHECKED_REASSIGNED}.
+	 */
+	private static final String TEST_OPERATION = "TestFunctionOperation";
+
+	/**
+	 * Operation of the security root implied by {@link FunctionOperations#ADMINISTRATION}; the test
+	 * configuration assigns it to {@link #REASSIGNED_IMPLIED}.
+	 */
+	private static final String IMPLIED_OPERATION = "TestImpliedFunctionOperation";
+
+	/** Declares {@link FunctionOperations#ADMINISTRATION}, assigned {@link #TEST_OPERATION}. */
+	private static final String REASSIGNED = RequiresOperationFunctions.PREFIX + "Reassigned";
+
+	/** Declares {@link FunctionOperations#ADMINISTRATION}, assigned {@link #IMPLIED_OPERATION}. */
+	private static final String REASSIGNED_IMPLIED = RequiresOperationFunctions.PREFIX + "ReassignedImplied";
+
+	/** Declares no operation, assigned {@link #TEST_OPERATION}. */
+	private static final String RESTRICTED = RequiresOperationFunctions.PREFIX + "Restricted";
+
+	/**
+	 * Declares {@link FunctionOperations#EXTERNAL_COMMUNICATION} at its expression class, assigned
+	 * {@link #TEST_OPERATION}.
+	 */
+	private static final String CHECKED_REASSIGNED = OperationCheckedMethod.REASSIGNED_NAME;
+
 	/** A configuration variable defined in the test configuration <code>modelSearchConf.test.xml</code>. */
 	private static final String DEFINED_VARIABLE =
 		"TEST.COM.TOP_LOGIC.MODEL.SEARCH.EXPR.CONFIG.OPERATIONS.TESTCONFIGFUNCTIONS__PLAIN";
@@ -99,6 +131,8 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 
 	private Person _communicator;
 
+	private Person _operator;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -106,12 +140,14 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 			_user = TestPerson.createPerson("operationUser");
 			_administrator = TestPerson.createPerson("operationAdministrator");
 			_communicator = TestPerson.createPerson("operationCommunicator");
+			_operator = TestPerson.createPerson("operationOperator");
 			tx.commit();
 		}
 		// The roles of an account are computed for a committed account only.
 		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
 			BoundedRole.assignRole(securityRoot(), _administrator, BoundedRole.getRoleByName(ADMINISTRATOR_ROLE));
 			BoundedRole.assignRole(securityRoot(), _communicator, BoundedRole.getRoleByName(COMMUNICATOR_ROLE));
+			BoundedRole.assignRole(securityRoot(), _operator, BoundedRole.getRoleByName(OPERATOR_ROLE));
 			tx.commit();
 		}
 	}
@@ -123,14 +159,18 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 				BoundedRole.getRoleByName(ADMINISTRATOR_ROLE));
 			BoundedRole.removeRoleForPerson(securityRoot(), _communicator,
 				BoundedRole.getRoleByName(COMMUNICATOR_ROLE));
+			BoundedRole.removeRoleForPerson(securityRoot(), _operator, BoundedRole.getRoleByName(OPERATOR_ROLE));
 			_user.tDelete();
 			_administrator.tDelete();
 			_communicator.tDelete();
+			_operator.tDelete();
 			tx.commit();
 		}
 		_user = null;
 		_administrator = null;
 		_communicator = null;
+		_operator = null;
+		LateMethodResolver.INSTANCE.setAvailable(false);
 		super.tearDown();
 	}
 
@@ -293,10 +333,11 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	 */
 	public void testBuilderDeclaresCheckedOperation() throws Exception {
 		MethodBuilder<?> builder = SearchBuilder.getInstance().getBuilder(CHECKED_COMMUNICATION);
-		assertEquals(FunctionOperations.EXTERNAL_COMMUNICATION, builder.getRequiredOperation());
+		assertEquals(FunctionOperations.EXTERNAL_COMMUNICATION, builder.getDeclaredOperation());
 		GenericMethodWithSecurity call = (GenericMethodWithSecurity) builder.build(null,
 			new SearchExpression[] { SearchExpressionFactory.literal("a") });
-		assertEquals(builder.getRequiredOperation(), call.getRequiredOperation());
+		assertEquals(builder.getDeclaredOperation(), call.getDeclaredOperation());
+		assertEquals(builder.getDeclaredOperation(), call.getRequiredOperation());
 		assertFalse("A function requiring an operation must be checked when the script runs.",
 			call.canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
@@ -321,6 +362,205 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		}
 		assertTrue("A function requiring an unknown operation must not be registered.", log.hasErrors());
 		assertMentionsUnknownOperation(log.getError());
+	}
+
+	/**
+	 * A function assigned an operation of its own is refused for a holder of the operation it
+	 * declares, if that operation does not imply the assigned one.
+	 */
+	public void testReassignedRefusedWithDeclaredOperation() throws Exception {
+		becomeUser(_administrator);
+		assertRefused(REASSIGNED, TEST_OPERATION);
+		assertRefused(RESTRICTED, TEST_OPERATION);
+
+		becomeUser(_communicator);
+		assertRefused(CHECKED_REASSIGNED, TEST_OPERATION);
+
+		becomeUser(_user);
+		assertRefused(REASSIGNED, TEST_OPERATION);
+		assertRefused(REASSIGNED_IMPLIED, IMPLIED_OPERATION);
+		assertRefused(RESTRICTED, TEST_OPERATION);
+		assertRefused(CHECKED_REASSIGNED, TEST_OPERATION);
+	}
+
+	public void testReassignedAllowedWithAssignedOperation() throws Exception {
+		becomeUser(_operator);
+		assertEquals("a", eval(call(REASSIGNED)));
+		assertEquals("a", eval(call(RESTRICTED)));
+		assertEquals("a", eval(call(CHECKED_REASSIGNED)));
+
+		// The assigned operation opens nothing but the functions it is assigned to.
+		assertRefused(ADMINISTRATION, FunctionOperations.ADMINISTRATION);
+		assertRefused(REASSIGNED_IMPLIED, IMPLIED_OPERATION);
+		assertRefused(CHECKED_COMMUNICATION, FunctionOperations.EXTERNAL_COMMUNICATION);
+	}
+
+	/**
+	 * A holder of the declared operation keeps the function, if the assigned operation is declared
+	 * to be implied by the declared one.
+	 */
+	public void testReassignedImpliedAllowedWithDeclaredOperation() throws Exception {
+		becomeUser(_administrator);
+		assertEquals("a", eval(call(REASSIGNED_IMPLIED)));
+	}
+
+	public void testReassignedUnsecuredCallIsNotChecked() throws Exception {
+		becomeUser(_user);
+		assertEquals("a", evalUnsecured(call(REASSIGNED)));
+		assertEquals("a", evalUnsecured(call(REASSIGNED_IMPLIED)));
+		assertEquals("a", evalUnsecured(call(RESTRICTED)));
+		assertEquals("a", evalUnsecured(call(CHECKED_REASSIGNED)));
+	}
+
+	public void testReassignedAllowedForAdministrator() throws Exception {
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals("a", eval(call(REASSIGNED)));
+		assertEquals("a", eval(call(REASSIGNED_IMPLIED)));
+		assertEquals("a", eval(call(RESTRICTED)));
+		assertEquals("a", eval(call(CHECKED_REASSIGNED)));
+	}
+
+	/**
+	 * The registry of the functions lists a function with the operation assigned to it.
+	 */
+	public void testAssignedOperationsEnumerated() {
+		SearchBuilder<?> functions = SearchBuilder.getInstance();
+		Map<String, BoundCommandGroup> operations = functions.getRequiredOperations();
+
+		assertOperation(operations, TEST_OPERATION, REASSIGNED);
+		assertOperation(operations, IMPLIED_OPERATION, REASSIGNED_IMPLIED);
+		assertOperation(operations, TEST_OPERATION, RESTRICTED);
+		assertOperation(operations, TEST_OPERATION, CHECKED_REASSIGNED);
+		assertOperation(operations, FunctionOperations.EXTERNAL_COMMUNICATION, CHECKED_COMMUNICATION);
+
+		assertEquals(TEST_OPERATION, functions.getRequiredOperation(REASSIGNED));
+		assertEquals(FunctionOperations.ADMINISTRATION, functions.getBuilder(REASSIGNED).getDeclaredOperation());
+		assertNull(functions.getBuilder(RESTRICTED).getDeclaredOperation());
+		assertNull(functions.getRequiredOperation(OPEN));
+		assertNull(functions.getRequiredOperation("noSuchFunction"));
+	}
+
+	/**
+	 * A function that is assigned an operation depends on the current user like one declaring it.
+	 */
+	public void testAssignedOperationPreventsCompileTimeEvaluation() throws Exception {
+		TLScriptMethod call = build(RESTRICTED);
+		assertEquals(TEST_OPERATION, call.getRequiredOperation());
+		assertNull(call.getDeclaredOperation());
+		assertFalse(call.canEvaluateAtCompileTime(new Object[] { "a" }));
+		assertFalse(((TLScriptMethod) call.copy(call.getArguments())).canEvaluateAtCompileTime(new Object[] { "a" }));
+	}
+
+	public void testAssignmentToUnknownFunctionIsConfigurationError() {
+		String errors = assignmentErrors("testNoSuchFunction", TEST_OPERATION);
+		assertNotNull("An operation must not be assigned to a function that does not exist.", errors);
+		assertTrue(errors, errors.contains("testNoSuchFunction"));
+	}
+
+	public void testAssignmentOfUnknownOperationIsConfigurationError() {
+		String errors = assignmentErrors(ADMINISTRATION, UnknownOperationFunctions.UNKNOWN_OPERATION);
+		assertNotNull("An unknown operation must not be assigned.", errors);
+		assertMentionsUnknownOperation(errors);
+	}
+
+	public void testAssignmentOfNoOperationIsConfigurationError() {
+		String errors = assignmentErrors(ADMINISTRATION, "");
+		assertNotNull("The requirement of a function must not be removed.", errors);
+		assertTrue(errors, errors.contains(ADMINISTRATION));
+	}
+
+	/**
+	 * A function that does not check the access rights of the current user cannot require an
+	 * operation.
+	 */
+	public void testAssignmentToUncheckedFunctionIsConfigurationError() {
+		String errors = assignmentErrors("toString", TEST_OPERATION);
+		assertNotNull("A function without access check must not be assigned an operation.", errors);
+		assertTrue(errors, errors.contains("toString"));
+	}
+
+	/**
+	 * Two names of one implementation that is not identified by its name cannot require different
+	 * operations: a transformed call may be rebuilt under the other name.
+	 */
+	public void testAssignmentToOneOfSeveralNamesIsConfigurationError() {
+		String errors = assignmentErrors("isEqual", TEST_OPERATION);
+		assertNotNull("Functions sharing their implementation must not require different operations.", errors);
+		assertTrue(errors, errors.contains("share their implementation"));
+	}
+
+	public void testValidAssignmentIsAccepted() {
+		assertNull(assignmentErrors(ADMINISTRATION, TEST_OPERATION));
+		assertNull(assignmentErrors(OPEN, TEST_OPERATION));
+	}
+
+	/**
+	 * An operation assigned to a function of a resolver that defines its functions later is checked
+	 * when that resolver has defined them.
+	 */
+	public void testAssignmentToLateFunction() throws Exception {
+		SearchBuilder.Config<?> config = configWithAssignment(LateMethodResolver.FUNCTION, TEST_OPERATION);
+		config.getMethodResolvers().add(TypedConfiguration.createConfigItemForImplementationClass(
+			LateMethodResolver.class));
+
+		BufferingProtocol log = new BufferingProtocol();
+		SearchBuilder<?> functions = new DefaultInstantiationContext(log).getInstance(config);
+		assertFalse(String.valueOf(log.getErrors()), log.hasErrors());
+		assertNull(functions.getRequiredOperation(LateMethodResolver.FUNCTION));
+
+		LateMethodResolver.INSTANCE.setAvailable(true);
+		functions.checkRequiredOperations();
+		assertEquals(TEST_OPERATION, functions.getRequiredOperation(LateMethodResolver.FUNCTION));
+		assertOperation(functions.getRequiredOperations(), TEST_OPERATION, LateMethodResolver.FUNCTION);
+	}
+
+	/**
+	 * An operation assigned to a function that no resolver defines is reported when the last
+	 * resolver has defined its functions.
+	 */
+	public void testAssignmentToUnknownLateFunction() throws Exception {
+		SearchBuilder.Config<?> config = configWithAssignment("testNoSuchLateFunction", TEST_OPERATION);
+		config.getMethodResolvers().add(TypedConfiguration.createConfigItemForImplementationClass(
+			LateMethodResolver.class));
+
+		BufferingProtocol log = new BufferingProtocol();
+		SearchBuilder<?> functions = new DefaultInstantiationContext(log).getInstance(config);
+		assertFalse(String.valueOf(log.getErrors()), log.hasErrors());
+
+		LateMethodResolver.INSTANCE.setAvailable(true);
+		try {
+			functions.checkRequiredOperations();
+			fail("An operation must not be assigned to a function that does not exist.");
+		} catch (ConfigurationError ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("testNoSuchLateFunction"));
+		}
+	}
+
+	/**
+	 * The configuration of the running functions with an additional assignment.
+	 */
+	private static SearchBuilder.Config<?> configWithAssignment(String function, String operation) {
+		SearchBuilder.Config<?> config = TypedConfiguration.copy(SearchBuilder.getInstance().getConfig());
+		SearchBuilder.RequiredOperation assignment =
+			TypedConfiguration.newConfigItem(SearchBuilder.RequiredOperation.class);
+		assignment.setName(function);
+		assignment.setOperation(operation);
+		config.getRequiredOperations().add(assignment);
+		return config;
+	}
+
+	/**
+	 * The errors of registering the functions with the given additional assignment, or
+	 * <code>null</code>, if there is none.
+	 */
+	private static String assignmentErrors(String function, String operation) {
+		BufferingProtocol log = new BufferingProtocol();
+		try {
+			new DefaultInstantiationContext(log).getInstance(configWithAssignment(function, operation));
+		} catch (RuntimeException ex) {
+			return String.valueOf(ex.getMessage()) + " " + ex.getCause() + " " + log.getErrors();
+		}
+		return log.hasErrors() ? String.valueOf(log.getErrors()) : null;
 	}
 
 	public void testUnknownOperationInCheck() throws Exception {
@@ -377,7 +617,10 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 			InitialRolesManager.Module.INSTANCE,
 			SecurityConfigurationService.Module.INSTANCE,
 			BoundHelper.Module.INSTANCE,
-			MimeTypesModule.Module.INSTANCE);
+			MimeTypesModule.Module.INSTANCE,
+			// Every resolver of the functions must have defined its functions for an assignment
+			// to an unknown function to be reported.
+			ConfiguredTLScriptFunctions.Module.INSTANCE);
 	}
 
 }

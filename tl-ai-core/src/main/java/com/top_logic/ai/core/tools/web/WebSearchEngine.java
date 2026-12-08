@@ -16,7 +16,7 @@ import java.io.IOException;
  * provider. Select the active implementation via {@link WebToolsService} configuration.
  * </p>
  */
-public interface WebSearchEngine {
+public interface WebSearchEngine extends AutoCloseable {
 
 	/**
 	 * Performs a web search.
@@ -46,4 +46,18 @@ public interface WebSearchEngine {
 	 * Whether this engine can restrict results by {@link WebSearchQuery#language() language}.
 	 */
 	boolean supportsLanguage();
+
+	/**
+	 * Releases what this engine holds, e.g. the client of its requests with the threads of that
+	 * client.
+	 *
+	 * <p>
+	 * Called by the owner of the engine when it needs the engine no longer, {@link WebToolsService}
+	 * when it shuts down. The engine is not searched with afterwards.
+	 * </p>
+	 */
+	@Override
+	default void close() {
+		// Nothing to release.
+	}
 }

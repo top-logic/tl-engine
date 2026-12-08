@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.mcp;
 
 import java.net.HttpURLConnection;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
@@ -74,6 +75,12 @@ class McpClientConnection {
 
 	private McpAsyncClient _client;
 
+	/**
+	 * The builder of the HTTP client of the transport, <code>null</code> for a transport without
+	 * one. It ends the client when this connection is closed.
+	 */
+	private TrackingHttpClientBuilder _httpClients;
+
 	private volatile List<McpSchema.Tool> _tools = Collections.emptyList();
 
 	/**
@@ -110,17 +117,39 @@ class McpClientConnection {
 			.toolsChangeConsumer(tools -> Mono.fromRunnable(() -> onToolsChanged(tools)))
 			.build();
 
-		send(_client::initialize);
-		refreshTools();
+		try {
+			send(_client::initialize);
+			refreshTools();
+		} catch (RuntimeException | Error ex) {
+			// A connection that failed is not kept by anybody, so nobody else closes its client.
+			close();
+			throw ex;
+		}
 
 		Logger.info("Connected to MCP server '" + _serverName + "', discovered "
 			+ _tools.size() + " tools.", McpClientConnection.class);
 	}
 
 	private McpClientTransport createTransport() {
-		return _transportConfig instanceof HttpMcpTransport http
-			? http.createTransport(() -> _lastSucceeded, () -> _rejected.set(true))
-			: _transportConfig.createTransport();
+		return _transportConfig.createTransport(new HttpMcpTransport.CredentialState() {
+			@Override
+			public CredentialHeaders lastSucceeded() {
+				return _lastSucceeded;
+			}
+
+			@Override
+			public void credentialsRejected() {
+				_rejected.set(true);
+			}
+
+			@Override
+			public HttpClient.Builder httpClientBuilder() {
+				if (_httpClients == null) {
+					_httpClients = new TrackingHttpClientBuilder();
+				}
+				return _httpClients;
+			}
+		});
 	}
 
 	/**
@@ -187,7 +216,7 @@ class McpClientConnection {
 	 * The library repeats a rejected request only with the same {@link McpTransportContext}, so its
 	 * repeat cannot carry fresh headers: these need the credential provider, which must not run on a
 	 * thread of the library. The transport only marks the rejection, see
-	 * {@link HttpMcpTransport#createTransport(Supplier, Runnable)}.
+	 * {@link HttpMcpTransport#createTransport(McpTransportConfig.Connection)}.
 	 * </p>
 	 *
 	 * @param call
@@ -276,16 +305,33 @@ class McpClientConnection {
 	 * Closes the connection gracefully.
 	 */
 	void close() {
-		if (_client != null) {
-			try {
-				_client.closeGracefully().block(CLOSE_TIMEOUT);
-			} catch (Exception e) {
-				Logger.warn("Error closing MCP client for '" + _serverName + "': "
-					+ e.getMessage(), McpClientConnection.class);
-			}
-			_client = null;
-		}
+		McpAsyncClient client = _client;
+		_client = null;
 		_tools = Collections.emptyList();
+		try {
+			if (client != null) {
+				try {
+					client.closeGracefully().block(CLOSE_TIMEOUT);
+				} catch (Exception e) {
+					Logger.warn("Error closing MCP client for '" + _serverName + "': "
+						+ e.getMessage(), McpClientConnection.class);
+				}
+			}
+		} finally {
+			// Also when the library fails with an error: nobody else ends the HTTP client.
+			closeHttpClients();
+		}
+	}
+
+	/**
+	 * Ends the HTTP client of the transport, which the library leaves open.
+	 */
+	private void closeHttpClients() {
+		TrackingHttpClientBuilder httpClients = _httpClients;
+		_httpClients = null;
+		if (httpClients != null) {
+			httpClients.close();
+		}
 	}
 
 	/**

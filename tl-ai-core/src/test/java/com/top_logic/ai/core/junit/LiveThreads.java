@@ -89,6 +89,29 @@ public final class LiveThreads {
 	}
 
 	/**
+	 * Waits a bounded time for a thread of this kind that was not in the given set, and fails if
+	 * there is none.
+	 *
+	 * @param message
+	 *        What the test expects.
+	 * @param before
+	 *        The threads {@link #live() living} before the tested component was used.
+	 * @return The threads found.
+	 */
+	public Set<Thread> assertSomeStartedSince(String message, Set<Thread> before) throws InterruptedException {
+		long deadline = System.nanoTime() + PATIENCE_NANOS;
+		Set<Thread> started = startedSince(before);
+		while (started.isEmpty() && System.nanoTime() - deadline < 0) {
+			Thread.sleep(POLL_MILLIS);
+			started = startedSince(before);
+		}
+		if (started.isEmpty()) {
+			throw new AssertionFailedError(message + ": no " + _description + " was started.");
+		}
+		return started;
+	}
+
+	/**
 	 * Fails, if a thread of this kind that was not in the given set is still alive after a bounded
 	 * wait.
 	 *

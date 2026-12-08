@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -262,8 +263,7 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 		 * gone. The {@link #proxy()} stays open.
 		 */
 		void closeClient() {
-			client().shutdownNow();
-			client().close();
+			HttpClients.close(client());
 		}
 	}
 
@@ -337,12 +337,23 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 			egress = _egress;
 			_egress = null;
 		}
-		if (egress != null) {
-			egress.close();
-		}
+		WebSearchEngine searchEngine = _searchEngine;
 		_searchEngine = null;
 		_browsingPolicies = BrowsingPolicies.unrestricted();
-		super.shutDown();
+		// Each step runs also when one before it fails.
+		try {
+			if (searchEngine != null) {
+				searchEngine.close();
+			}
+		} finally {
+			try {
+				if (egress != null) {
+					egress.close();
+				}
+			} finally {
+				super.shutDown();
+			}
+		}
 	}
 
 	/**

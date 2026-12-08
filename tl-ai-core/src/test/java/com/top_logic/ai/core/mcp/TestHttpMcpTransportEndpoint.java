@@ -12,6 +12,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +25,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import com.top_logic.ai.core.junit.LiveThreads;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -104,6 +106,57 @@ public class TestHttpMcpTransportEndpoint extends TestCase {
 	 */
 	public void testPathBelowContext() throws Exception {
 		assertServed("/app/mcp", "/app/mcp");
+	}
+
+	/**
+	 * Closing a connection ends the HTTP client of its transport, which the library leaves open.
+	 */
+	public void testCloseEndsHttpClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+
+		assertServed("/mcp", "/mcp");
+
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the connection", before);
+	}
+
+	/**
+	 * A connection whose graceful close fails still ends the HTTP client of its transport. The close
+	 * of the library fails here because the closing thread is interrupted.
+	 */
+	public void testFailingCloseEndsHttpClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+		_target = "/mcp";
+		McpClientConnection connection = new McpClientConnection("test", transport("/mcp"), 10);
+		connection.connect();
+		assertEquals(1, connection.tools().size());
+
+		Thread.currentThread().interrupt();
+		try {
+			connection.close();
+		} finally {
+			assertTrue("The close was interrupted.", Thread.interrupted());
+		}
+
+		assertFalse(connection.isConnected());
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the failed close", before);
+	}
+
+	/**
+	 * A connection that could not be established leaves no HTTP client behind.
+	 */
+	public void testFailedConnectEndsHttpClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+		_target = "/mcp";
+		McpClientConnection connection = new McpClientConnection("test", transport("/elsewhere"), 10);
+		try {
+			connection.connect();
+			fail("The server answers this address with 404.");
+		} catch (RuntimeException expected) {
+			// No connection.
+		}
+
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the failed connection",
+			before);
 	}
 
 	/** A server at the path <code>/mcp</code>. */

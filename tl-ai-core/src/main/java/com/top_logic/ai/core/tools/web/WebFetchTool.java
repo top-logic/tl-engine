@@ -77,7 +77,7 @@ import com.top_logic.ai.core.scripting.Converters;
  * {@link ToolGroups#EGRESS}, which is where an administrator gates outbound access.
  * </p>
  */
-public class WebFetchTool {
+public class WebFetchTool implements AutoCloseable {
 
 	private static final int MAX_REDIRECTS = 5;
 
@@ -136,6 +136,12 @@ public class WebFetchTool {
 
 	private final EgressSource _egress;
 
+	/**
+	 * The way out this tool created for itself, <code>null</code> if it fetches through the one of
+	 * {@link WebToolsService}.
+	 */
+	private final WebToolsService.Egress _ownEgress;
+
 	private final FetchedDocuments _documents;
 
 	/**
@@ -144,26 +150,40 @@ public class WebFetchTool {
 	 */
 	public WebFetchTool() {
 		// Required public no-arg constructor for ReflectiveToolFactory.
-		this(UrlSafety.NameLookup.SYSTEM, SERVICE_EGRESS, DOCUMENTS);
+		this(UrlSafety.NameLookup.SYSTEM, SERVICE_EGRESS, null, DOCUMENTS);
 	}
 
 	/**
 	 * Creates a {@link WebFetchTool} that resolves with {@code names}, connects through
 	 * {@code egress} and keeps the documents it fetched for itself. Package-visible for testing; the
-	 * caller owns and closes {@code egress}.
+	 * caller owns and closes {@code egress}, and {@link #close() closes} this tool to end the client
+	 * the tool sends with.
 	 */
 	WebFetchTool(UrlSafety.NameLookup names, FilteringProxy egress) {
-		this(names, fixed(WebToolsService.Egress.through(egress)), new FetchedDocuments());
+		this(names, WebToolsService.Egress.through(egress));
 	}
 
-	private WebFetchTool(UrlSafety.NameLookup names, EgressSource egress, FetchedDocuments documents) {
+	private WebFetchTool(UrlSafety.NameLookup names, WebToolsService.Egress ownEgress) {
+		this(names, () -> ownEgress, ownEgress, new FetchedDocuments());
+	}
+
+	private WebFetchTool(UrlSafety.NameLookup names, EgressSource egress, WebToolsService.Egress ownEgress,
+			FetchedDocuments documents) {
 		_names = names;
 		_egress = egress;
+		_ownEgress = ownEgress;
 		_documents = documents;
 	}
 
-	private static EgressSource fixed(WebToolsService.Egress egress) {
-		return () -> egress;
+	/**
+	 * Ends the client this tool created for itself. A tool that fetches through the proxy of
+	 * {@link WebToolsService} holds nothing: that proxy and its client end with the service.
+	 */
+	@Override
+	public void close() {
+		if (_ownEgress != null) {
+			_ownEgress.closeClient();
+		}
 	}
 
 	/**

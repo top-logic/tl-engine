@@ -30,7 +30,7 @@ groups and declared for the security root in `modelSearchConf.config.xml` of
 
 | Operation | Kind of function | Examples |
 |---|---|---|
-| `Administration` | reads or changes the configuration or the technical state of the application: configuration values, aliases, services, the database, logs, schedulers, the access definition, data that is not filtered by access rights | `appConfig`, `resolveAlias`, `changeLog`, `webResource`, the functions behind the views of the administration |
+| `Administration` | reads or changes the configuration or the technical state of the application: configuration values, aliases, services, the database, logs, schedulers, the access definition, data that is not filtered by access rights | `appConfig`, `resolveAlias`, `configVariable`, `changeLog`, `webResource`, the functions behind the views of the administration |
 | `ExternalCommunication` | sends a message to, or calls, a system outside of the application | `sendMail`, the functions calling an external API configured in the OpenAPI client (`ServiceMethodRegistry`) |
 
 `Administration` is also the operation the administration area of the user interface checks. A role
@@ -134,3 +134,12 @@ alike. The `OperationUseIndex` of `com.top_logic.layout.view` reports each of th
 as a place checking the operation on the security root, named `TL-Script <function>()`. In
 *Administration → Access control → Grants*, the tooltip of the operation's column for the type of
 the security root therefore lists the functions a grant of the operation opens.
+
+## Demo
+
+The page *Demos → Functions requiring an operation* of the React demo
+(`com.top_logic.demo.react`, `views/demo/function-operations-demo.view.xml`) shows the rule with
+three commands: a direct call of `configVariable`, the same value read through the privileged
+function `demoTranslationEnabled`, and a call of `sendMail`. The roles `demo.react.Administrator`
+and `demo.react.Notifier` are granted the two operations in `demoReactConf.config.xml`; the members
+of the groups `demoAdministrators` and `demoNotifiers` hold them on the security root.

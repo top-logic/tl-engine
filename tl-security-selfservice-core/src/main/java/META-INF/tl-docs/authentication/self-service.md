@@ -140,9 +140,11 @@ the result of the script.
 <reset-password-mail>com.example.mail.MyCodeMail</reset-password-mail>
 ```
 
-`reset-password-mail`, `reset-mfa-mail` and `verification-mail` run before anyone is
-logged in and are therefore executed without access checks; `invitation-mail` runs with the access
-rights of the administrator sending it.
+All mail functions are executed without access checks: `reset-password-mail`, `reset-mfa-mail` and
+`verification-mail` run before anyone is logged in, and the recipient of `invitation-mail` is fixed
+by the invitation, so the account sending an invitation needs no right to
+[send mail](doc:access-script-functions) on its own. Whether an account may send an invitation is
+decided by the command that calls `sendInvitation` or `invitationResend`.
 
 ### Language of the mails
 

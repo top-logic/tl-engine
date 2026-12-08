@@ -73,6 +73,10 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 
 	private static final String CHECKED_COMMUNICATION = OperationCheckedMethod.NAME;
 
+	/** A configuration variable defined in the test configuration <code>modelSearchConf.test.xml</code>. */
+	private static final String DEFINED_VARIABLE =
+		"TEST.COM.TOP_LOGIC.MODEL.SEARCH.EXPR.CONFIG.OPERATIONS.TESTCONFIGFUNCTIONS__PLAIN";
+
 	/**
 	 * Calls of functions of the application that require {@link FunctionOperations#ADMINISTRATION},
 	 * by the name of the function.
@@ -83,6 +87,7 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		Map<String, String> result = new LinkedHashMap<>();
 		result.put("appConfig", "appConfig(config: '" + ApplicationPages.Config.class.getName() + "')");
 		result.put("resolveAlias", "resolveAlias('NoAlias')");
+		result.put("configVariable", "configVariable('" + DEFINED_VARIABLE + "')");
 		result.put("changeLog", "changeLog(null, 1)");
 		result.put("webResource", "webResource('/webResource/sample.svg')");
 		return result;

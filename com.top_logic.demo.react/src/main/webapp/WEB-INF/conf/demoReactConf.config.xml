@@ -102,12 +102,16 @@
 			of the "user" group on the security root; the chart reader role that
 			makes the sales and purchases of the chart demo visible to a visitor without an account,
 			granted by a role rule below as well; and the ticket watcher and project path viewer
-			roles of the ticket-watcher scenario, see the grants and role rules below.
+			roles of the ticket-watcher scenario, see the grants and role rules below. The
+			administrator role and the notifier role, granted the operation "ExternalCommunication" on
+			the security root, are held by the members of the groups "demoAdministrators" and
+			"demoNotifiers", by the role rules on the security root below.
 		-->
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
 					<role name="demo.react.Administrator"/>
+					<role name="demo.react.Notifier"/>
 					<role name="demo.react.AccountReader"/>
 					<role name="demo.react.User"/>
 					<role name="demo.react.ProjectMember"/>
@@ -119,6 +123,19 @@
 					<role name="demo.react.BaselineReviewer"/>
 					<role name="demo.react.EstimateReader"/>
 				</roles>
+			</instance>
+		</config>
+		<!--
+			The groups whose members hold the administrator role and the notifier role on the
+			security root. They start without members: an administrator adds accounts to them in
+			Administration > Access control > Groups.
+		-->
+		<config service-class="com.top_logic.base.services.InitialGroupManager">
+			<instance>
+				<groups>
+					<group name="demoAdministrators"/>
+					<group name="demoNotifiers"/>
+				</groups>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
@@ -162,6 +179,19 @@
 							$milestones.foreach(m -> $m.set(`tl.demo.projectManagement:Milestone#approved`, true));
 							$milestones;
 						}</implementation>
+					</privileged-script>
+					<!--
+						Whether the automatic translation is switched on, for every logged-in account:
+						the function reads one configuration variable, which requires the operation
+						"Administration" in a secured script, and answers nothing but that one setting.
+						Its check is the right of an account to read itself, which every account holds
+						(views/demo/function-operations-demo.view.xml).
+					-->
+					<privileged-script name="demoTranslationEnabled"
+						command-group="Read"
+						security-object="currentUser()"
+					>
+						<implementation>configVariable('TRANSLATION_ENABLED') == 'true'</implementation>
 					</privileged-script>
 					<!--
 						The comment views enter the attachments of a comment as a list of files and store
@@ -948,11 +978,20 @@
 							roles="demo.react.User"
 						/>
 					</module>
-					<!-- The administrator role opens the administration area. -->
+					<!--
+						The administrator role opens the administration area and calls the TL-Script
+						functions reading the configuration of the application. The notifier role calls
+						the functions reaching out of the application, such as sending a mail
+						(views/demo/function-operations-demo.view.xml).
+					-->
 					<singleton name="SecurityStructure#ROOT">
 						<grant
 							operation="Administration"
 							roles="demo.react.Administrator"
+						/>
+						<grant
+							operation="ExternalCommunication"
+							roles="demo.react.Notifier"
 						/>
 					</singleton>
 					<!--
@@ -1227,6 +1266,23 @@
 								<step attribute="tl.demo.projectManagement:ProjectScope#tickets"/>
 							</path>
 						</inheritance-rule>
+						<!--
+							The members of the group "demoAdministrators" are administrators and the
+							members of the group "demoNotifiers" notifiers on the security root, where
+							the operations "Administration" and "ExternalCommunication" are granted.
+						-->
+						<singleton-rule id="AdministratorsOnRoot"
+							role="demo.react.Administrator"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoAdministrators"/>
+						</singleton-rule>
+						<singleton-rule id="NotifiersOnRoot"
+							role="demo.react.Notifier"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoNotifiers"/>
+						</singleton-rule>
 						<!--
 							Every member of the "user" group is a user on the security root, from which
 							the units and currencies inherit their roles.

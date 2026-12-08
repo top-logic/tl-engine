@@ -414,6 +414,15 @@
 							<de>Fehler und Hinweise</de>
 						</label>
 					</nav-item>
+					<nav-item id="function-operations"
+						icon="css:bi bi-shield-lock"
+					>
+						<view-ref view="demo/function-operations-demo.view.xml"/>
+						<label>
+							<en>Functions requiring an operation</en>
+							<de>Funktionen mit erforderlicher Operation</de>
+						</label>
+					</nav-item>
 					<nav-item id="switch-demo"
 						icon="css:bi bi-signpost-split"
 					>

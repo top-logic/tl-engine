@@ -429,8 +429,6 @@ export function useI18N<K extends string>(keys: Record<K, string>): Record<K, st
 }
 
 /** See the icon constants of the real bridge. */
-export const ICON_COPY = 'css:fa-regular fa-copy'
-export const ICON_COPIED = 'css:fa-solid fa-check'
 export const ICON_STOP = 'css:fa-solid fa-stop'
 export const ICON_EDIT = 'css:fa-solid fa-pen'
 export const ICON_SEND = 'css:fa-solid fa-arrow-up'
@@ -494,6 +492,206 @@ function ButtonStub({
     showLabel ? label : null,
     badge ? RealReact.createElement(StateBadge, { badge, alone: !showLabel }) : null,
   )
+}
+
+/** See `ICON_ADD`, `ICON_FILE`, `ICON_UNDO` and `ICON_IMPROVE` of the real bridge. */
+export const ICON_ADD = 'css:fa-solid fa-plus'
+export const ICON_FILE = 'css:fa-regular fa-file'
+export const ICON_UNDO = 'css:fa-solid fa-arrow-rotate-left'
+export const ICON_IMPROVE = 'css:fa-solid fa-wand-magic-sparkles'
+
+/** The tooltip attributes of the real bridge's `tooltipProps`, as one attribute a test can read. */
+export function tooltipProps(text?: string | null): Record<string, string> {
+  return text ? { 'data-tooltip': text } : {}
+}
+
+/**
+ * The part `MenuTrigger` as a plain button: its free content, else the icon alone named by the label,
+ * else the label; marked with the kind of surface it opens and whether that is open.
+ */
+function MenuTriggerStub({
+  ref,
+  appearance,
+  expanded,
+  haspopup = 'menu',
+  label,
+  icon,
+  small: _small,
+  children,
+  className,
+  onClick,
+  ...attributes
+}: {
+  ref?: RealReact.Ref<HTMLButtonElement>
+  appearance?: string
+  expanded: boolean
+  haspopup?: string
+  label?: string
+  icon?: string
+  small?: boolean
+  children?: RealReact.ReactNode
+  className?: string
+  onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  [attribute: string]: unknown
+}) {
+  const iconOnly = children === undefined && !!icon
+  return RealReact.createElement(
+    'button',
+    {
+      ref,
+      type: 'button',
+      className,
+      'aria-expanded': expanded,
+      'aria-haspopup': haspopup,
+      'aria-label': iconOnly ? label : undefined,
+      'data-image': icon,
+      'data-appearance': appearance,
+      ...attributes,
+      onClick,
+    },
+    children !== undefined ? children : iconOnly ? null : label,
+  )
+}
+
+/** The part `DisclosureToggle` as a plain button named by its label and marked with `aria-expanded`. */
+function DisclosureToggleStub({
+  expanded,
+  label,
+  opens: _opens,
+  disabled,
+  className,
+  onClick,
+  ...attributes
+}: {
+  expanded: boolean
+  label: string
+  opens?: string
+  disabled?: boolean
+  className?: string
+  onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  [attribute: string]: unknown
+}) {
+  return RealReact.createElement('button', {
+    type: 'button',
+    className,
+    disabled,
+    'aria-expanded': expanded,
+    'aria-label': label,
+    ...attributes,
+    onClick,
+  })
+}
+
+/** The part `Checkbox` as a native checkbox (`role="switch"` for a switch), in a label naming it. */
+function CheckboxStub({
+  checked,
+  display,
+  label,
+  disabled,
+  className,
+  onChange,
+  ...attributes
+}: {
+  checked: boolean
+  display?: string
+  label?: RealReact.ReactNode
+  disabled?: boolean
+  className?: string
+  onChange?: (checked: boolean) => void
+  [attribute: string]: unknown
+}) {
+  const box = RealReact.createElement('input', {
+    type: 'checkbox',
+    role: display === 'switch' ? 'switch' : undefined,
+    className: label === undefined ? className : undefined,
+    checked,
+    disabled,
+    ...attributes,
+    onChange: (event: RealReact.ChangeEvent<HTMLInputElement>) => onChange?.(event.target.checked),
+  })
+  return label === undefined ? box : RealReact.createElement('label', { className }, box, label)
+}
+
+/**
+ * The part `Chip`: a button for a chip running an action, else a plain element; a removable chip
+ * holds a remove button named by its `removeLabel`. The color role stands in `data-color-role`.
+ */
+function ChipStub({
+  label,
+  detail,
+  icon,
+  colorRole,
+  disabled,
+  tooltip,
+  className,
+  onClick,
+  onRemove,
+  removeLabel,
+  ...attributes
+}: {
+  label: RealReact.ReactNode
+  detail?: string
+  icon?: string
+  colorRole?: string
+  disabled?: boolean
+  tooltip?: string
+  className?: string
+  onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  onRemove?: (event: RealReact.SyntheticEvent<HTMLElement>) => void
+  removeLabel?: string
+  [attribute: string]: unknown
+}) {
+  const content = [label, detail !== undefined ? ' ' + detail : null]
+  const own = {
+    className,
+    'data-image': icon,
+    'data-color-role': colorRole,
+    'data-tooltip': tooltip,
+    ...attributes,
+  }
+  const remove = onRemove
+    ? RealReact.createElement('button', { type: 'button', 'aria-label': removeLabel, disabled, onClick: onRemove })
+    : null
+  if (onClick && !onRemove) {
+    return RealReact.createElement('button', { type: 'button', disabled, ...own, onClick }, ...content)
+  }
+  return RealReact.createElement(
+    'span',
+    own,
+    onClick ? RealReact.createElement('button', { type: 'button', disabled, onClick }, ...content) : content,
+    remove,
+  )
+}
+
+/** The part `Spinner`: a progress bar named by its label, else decoration hidden from assistive technology. */
+function SpinnerStub({ size, label, className }: { size?: string; label?: string; className?: string }) {
+  return RealReact.createElement('tl-spinner', {
+    className,
+    'data-size': size,
+    role: label ? 'progressbar' : undefined,
+    'aria-label': label,
+    'aria-hidden': label ? undefined : 'true',
+  })
+}
+
+/** The part `CopyButton` as a button named by its label that copies its text to the clipboard. */
+function CopyButtonStub({
+  text,
+  label,
+  className,
+}: {
+  text: string
+  label: string
+  copiedLabel: string
+  failedLabel: string
+  className?: string
+}) {
+  return RealReact.createElement('button', {
+    type: 'button',
+    className,
+    'aria-label': label,
+    onClick: () => void navigator.clipboard?.writeText(text),
+  })
 }
 
 /** The part `TextInput` as a plain input passing on what the component gave the part. */
@@ -585,12 +783,20 @@ function ListboxStub({
   )
 }
 
-/** See `usePart` of the real bridge; the parts `Button`, `TextInput` and `Listbox` are drawn in a test run. */
-export function usePart(name: 'Button'): typeof ButtonStub
-export function usePart(name: 'TextInput'): typeof TextInputStub
-export function usePart(name: 'Listbox'): typeof ListboxStub
-export function usePart(
-  name: 'Button' | 'TextInput' | 'Listbox',
-): typeof ButtonStub | typeof TextInputStub | typeof ListboxStub {
-  return name === 'TextInput' ? TextInputStub : name === 'Listbox' ? ListboxStub : ButtonStub
+/** The parts the stub draws, by name. */
+const PARTS = {
+  Button: ButtonStub,
+  MenuTrigger: MenuTriggerStub,
+  DisclosureToggle: DisclosureToggleStub,
+  Checkbox: CheckboxStub,
+  Chip: ChipStub,
+  Spinner: SpinnerStub,
+  CopyButton: CopyButtonStub,
+  TextInput: TextInputStub,
+  Listbox: ListboxStub,
+}
+
+/** See `usePart` of the real bridge; each part the chat draws is drawn in a test run by its stand-in above. */
+export function usePart<K extends keyof typeof PARTS>(name: K): (typeof PARTS)[K] {
+  return PARTS[name]
 }

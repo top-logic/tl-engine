@@ -183,12 +183,6 @@ declare module 'tl-react-bridge' {
    */
   export function useI18N<K extends string>(keys: Record<K, string>): Record<K, string>
 
-  /** The encoded theme image of a copy to the clipboard. */
-  export const ICON_COPY: string
-
-  /** The encoded theme image saying that a text was copied to the clipboard a moment ago. */
-  export const ICON_COPIED: string
-
   /** The encoded theme image of a stop, e.g. of a running task. */
   export const ICON_STOP: string
 
@@ -284,8 +278,145 @@ declare module 'tl-react-bridge' {
     [attribute: `aria-${string}`]: string | number | boolean | undefined
   }
 
+  /** The encoded theme image of adding an entry. */
+  export const ICON_ADD: string
+
+  /** The encoded theme image of a file, e.g. on the chip of an attached file. */
+  export const ICON_FILE: string
+
+  /** The encoded theme image undoing the last change. */
+  export const ICON_UNDO: string
+
+  /** The encoded theme image of the improvement of a text the user wrote. */
+  export const ICON_IMPROVE: string
+
+  /** The attributes giving an element the tooltip `text`; none for an empty text. */
+  export function tooltipProps(text?: string | null): Record<string, string>
+
+  /** The kind of surface a menu trigger opens, the value of its `aria-haspopup`. */
+  export type MenuTriggerPopup = 'menu' | 'listbox' | 'tree' | 'grid' | 'dialog'
+
+  /** The props of the part `MenuTrigger`: the button opening a menu or another surface anchored to it. */
+  export interface MenuTriggerPartProps {
+    /** Receives the drawn element, the anchor of the surface. */
+    ref?: ((instance: HTMLButtonElement | null) => void) | { current: HTMLButtonElement | null } | null
+    appearance: 'primary' | 'secondary' | 'ghost' | 'link' | 'menu-item'
+    /** Whether the surface of the trigger is open. */
+    expanded: boolean
+    /** The kind of surface the trigger opens, `menu` if not given. */
+    haspopup?: MenuTriggerPopup
+    /** The label; the accessible name of an icon-only trigger. */
+    label?: string
+    /** The icon of an icon-only trigger, an encoded theme image. */
+    icon?: string
+    /** Whether a trigger showing its icon alone is drawn small. */
+    small?: boolean
+    /** Free content of the trigger, drawn instead of label and icon. */
+    children?: ReactTypes.ReactNode
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The props of the part `DisclosureToggle`: the button showing or hiding content belonging to it. */
+  export interface DisclosureTogglePartProps {
+    /** Whether the content of the toggle is shown. */
+    expanded: boolean
+    /** The accessible name and tooltip: what pressing it does. */
+    label: string
+    /** Where the content opens from the toggle; absent: `below`. */
+    opens?: 'below' | 'end'
+    disabled?: boolean
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The props of the part `Checkbox`: a box that is ticked, or a switch that is flipped. */
+  export interface CheckboxPartProps {
+    /** Whether the box is ticked, the switch on. */
+    checked: boolean
+    /** The shape; absent: `checkbox`. */
+    display?: 'checkbox' | 'switch'
+    /** The label beside the box, which names it. */
+    label?: ReactTypes.ReactNode
+    disabled?: boolean
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    /** Called when the checkbox is pressed, with the state it asks for. */
+    onChange?: (checked: boolean) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The color role of a value, e.g. of a chip. */
+  export type ColorRole = 'neutral' | 'brand' | 'error' | 'warning' | 'success' | 'info'
+    | 'category-1' | 'category-2' | 'category-3' | 'category-4'
+    | 'category-5' | 'category-6' | 'category-7' | 'category-8'
+
+  /**
+   * The props of the part `Chip`: a compact, rounded value. Without `onClick` it only shows its value;
+   * with `onClick` it is a button running an action; with `onRemove` it offers to remove its value.
+   */
+  export interface ChipPartProps {
+    /** The label: a text, or content. */
+    label: ReactTypes.ReactNode
+    /** A second, less prominent text after the label. */
+    detail?: string
+    /** The icon ahead of the label, an encoded theme image. */
+    icon?: string
+    /** The color role; absent: the plain look. */
+    colorRole?: ColorRole
+    disabled?: boolean
+    tooltip?: string
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    /** Called when a chip running an action is pressed. */
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    /** Called when the value of the chip is to be removed. */
+    onRemove?: (event: ReactTypes.SyntheticEvent<HTMLElement>) => void
+    /** The accessible name and tooltip of the means removing the value; required with `onRemove`. */
+    removeLabel?: string
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The props of the part `Spinner`: a turning ring showing that something is going on. */
+  export interface SpinnerPartProps {
+    /** The size; absent: `medium`. */
+    size?: 'small' | 'medium'
+    /** The accessible name; absent: the spinner is decoration. */
+    label?: string
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+  }
+
+  /** The props of the part `CopyButton`: the button copying a text to the clipboard. */
+  export interface CopyButtonPartProps {
+    /** The text copied. */
+    text: string
+    /** The name of the button. */
+    label: string
+    /** What is announced after a successful copy. */
+    copiedLabel: string
+    /** What is announced, and shown as tooltip, where the text could not be copied. */
+    failedLabel: string
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+  }
+
   /** The drawing of a part, which a component library may replace. */
   export function usePart(name: 'Button'): ReactTypes.FC<ButtonPartProps>
+  export function usePart(name: 'MenuTrigger'): ReactTypes.FC<MenuTriggerPartProps>
+  export function usePart(name: 'DisclosureToggle'): ReactTypes.FC<DisclosureTogglePartProps>
+  export function usePart(name: 'Checkbox'): ReactTypes.FC<CheckboxPartProps>
+  export function usePart(name: 'Chip'): ReactTypes.FC<ChipPartProps>
+  export function usePart(name: 'Spinner'): ReactTypes.FC<SpinnerPartProps>
+  export function usePart(name: 'CopyButton'): ReactTypes.FC<CopyButtonPartProps>
   export function usePart(name: 'TextInput'): ReactTypes.FC<TextInputPartProps>
   export function usePart(name: 'Listbox'): ReactTypes.FC<ListboxPartProps>
 

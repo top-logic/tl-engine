@@ -120,6 +120,7 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
   const [loadingTranscript, setLoadingTranscript] = useState<string | null>(null)
   const [error, setError] = useState('')
   const Button = usePart('Button')
+  const MenuTrigger = usePart('MenuTrigger')
 
   const activeCount = useMemo(
     () => subagents.filter((item) => !isEnded(item.status)).length,
@@ -164,19 +165,18 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
 
   return (
     <div className="subagent-activity">
-      <button
-        type="button"
+      <MenuTrigger
         ref={setChip}
-        className="overlay-chip working-chip"
-        aria-expanded={trigger.expanded}
-        aria-haspopup={trigger.haspopup}
+        appearance="secondary"
+        expanded={trigger.expanded}
+        haspopup={trigger.haspopup}
         aria-controls={open ? PANEL_ID : undefined}
         onClick={trigger.onClick}
       >
         <span className={`status-spinner${activeCount ? ' is-active' : ''}`} aria-hidden="true" />
         {activeCount ? `${labels.working_plural} · ${activeCount}` : `${labels.tasks} · ${subagents.length}`}
         <span aria-hidden="true">{open ? '⌃' : '⌄'}</span>
-      </button>
+      </MenuTrigger>
 
       <span className="sr-only" aria-live="polite">
         {activeCount ? `${activeCount} × ${labels.working_plural}` : ''}

@@ -11,7 +11,7 @@ import { cardsForTurn, cardSummary, SubagentCard, SubagentCards, type SubagentCa
 import { SubagentActivityPanel, subagentCosts } from './subagents'
 import { showSubagentCard } from './thread'
 import type { ChatMessage, SubagentActivity, SubagentRef } from './types'
-import { buttonNamed } from '../test/buttons'
+import { buttonMatching, buttonNamed } from '../test/buttons'
 import { eventually } from '../test/eventually'
 
 /**
@@ -593,7 +593,7 @@ describe('many cards on one turn', () => {
       subagents: jobs, labels, waiting: new Set(['sa-4']),
       onCancel: async () => undefined, onStopAll: async () => undefined, onLoadTranscript: async () => [],
     })))
-    commit(() => (container.querySelector('.working-chip') as HTMLButtonElement).click())
+    commit(() => buttonMatching(container, /· \d+$/)!.click())
     const rows = Array.from(document.querySelectorAll('#subagent-activity-panel .activity-item strong')).map((el) => el.textContent)
     expect(rows).toEqual(['four', 'three', 'two', 'one'])
   })
@@ -629,7 +629,7 @@ describe('what the subagents spent', () => {
         subagents: [job({ status: 'DONE', detail: '**Evidenz** - `listInstances`' })], labels,
         onCancel: async () => undefined, onStopAll: async () => undefined, onLoadTranscript: async () => [],
       })))
-      commit(() => (container.querySelector('.working-chip') as HTMLButtonElement).click())
+      commit(() => buttonMatching(container, /· \d+$/)!.click())
       const row = document.querySelector('#subagent-activity-panel .activity-item strong')
       expect(row?.textContent).toBe('Evidenz - listInstances')
     } finally {

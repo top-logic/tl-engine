@@ -1,6 +1,4 @@
 import {
-  ICON_COPIED,
-  ICON_COPY,
   ICON_EDIT,
   ICON_RATE_BAD,
   ICON_RATE_GOOD,
@@ -413,10 +411,10 @@ function AnswerFooter({
   canRate?: boolean
   showTime?: boolean
 }) {
-  const [copied, setCopied] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
   const Button = usePart('Button')
+  const CopyButton = usePart('CopyButton')
   if (!text.trim()) return null
   const hasActions =
     canCopy || canRate || Boolean(onRegenerate) || Boolean(extraActions && extraActions.length && message)
@@ -434,20 +432,11 @@ function AnswerFooter({
     <div className="answer-footer-wrap">
       <div className="answer-footer">
         {canCopy ? (
-          <IconButton
-            label={copied ? labels.copied : labels.copyAnswer}
-            image={copied ? ICON_COPIED : ICON_COPY}
-            onClick={() => {
-              void navigator.clipboard
-                .writeText(text)
-                .then(() => {
-                  setCopied(true)
-                  window.setTimeout(() => setCopied(false), 1500)
-                })
-                .catch(() => {
-                  /* the clipboard may be blocked */
-                })
-            }}
+          <CopyButton
+            text={text}
+            label={labels.copyAnswer}
+            copiedLabel={labels.copied}
+            failedLabel={labels.copyFailed}
           />
         ) : null}
         {canRate ? (

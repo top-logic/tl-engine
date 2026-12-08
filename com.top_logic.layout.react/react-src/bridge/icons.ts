@@ -205,3 +205,6 @@ export const ICON_REGENERATE = 'css:fa-solid fa-arrow-rotate-right';
 
 /** Scrolls a list that grows at its end to its newest entry (the transcript of a chat). */
 export const ICON_SCROLL_TO_END = 'css:fa-solid fa-arrow-down';
+
+/** Improves a text written by the user (the prompt improvement of a chat). */
+export const ICON_IMPROVE = 'css:fa-solid fa-wand-magic-sparkles';

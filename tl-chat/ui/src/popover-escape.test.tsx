@@ -8,7 +8,7 @@ import { Markdown } from './markdown'
 import { createRunStore, EMPTY_RUN } from './store'
 import { SubagentActivityPanel } from './subagents'
 import type { Citation, SubagentActivity } from './types'
-import { buttonNamed } from '../test/buttons'
+import { buttonMatching, buttonNamed } from '../test/buttons'
 import { eventually } from '../test/eventually'
 
 /**
@@ -95,12 +95,22 @@ async function escapeClosesOnly(selector: string) {
   expect(closed).toBe(1)
 }
 
+/** The ring of the context usage, named by what it measures. */
+function contextRing(): HTMLElement | null {
+  return buttonMatching(document.body, new RegExp(`^${labels.contextUsage}: `))
+}
+
+/** The chip of the subagents, named by how many work. */
+function workingChip(): HTMLElement | null {
+  return buttonMatching(document.body, new RegExp(`^${labels.working_plural} · `))
+}
+
 /** Mounts the ring of the context usage, with something measured. */
 async function mountContextUsage() {
   const runs = createRunStore()
   runs.set({ ...EMPTY_RUN, measuredTokens: 12_000, contextWindow: 200_000 })
   mount(React.createElement(ContextUsage, { labels, runs }))
-  await eventually(() => expect(find('.context-gauge')).not.toBeNull())
+  await eventually(() => expect(contextRing()).not.toBeNull())
 }
 
 /** Mounts the chip of the subagents, with one working. */
@@ -123,7 +133,7 @@ async function mountSubagents() {
       onLoadTranscript: async () => [],
     }),
   )
-  await eventually(() => expect(find('.working-chip')).not.toBeNull())
+  await eventually(() => expect(workingChip()).not.toBeNull())
 }
 
 /** A web source with an archived copy: its popover offers two actions. */
@@ -166,7 +176,7 @@ async function focusMarker(marker: HTMLElement) {
 describe('Escape in a popover of the chat', () => {
   it('closes the popup of the context usage and leaves the surface around it open', async () => {
     await mountContextUsage()
-    click(find('.context-gauge')!)
+    click(contextRing()!)
     await eventually(() => expect(find('.context-popover')).not.toBeNull())
 
     await escapeClosesOnly('.context-popover')
@@ -174,7 +184,7 @@ describe('Escape in a popover of the chat', () => {
 
   it('closes the panel of the subagents and leaves the surface around it open', async () => {
     await mountSubagents()
-    click(find('.working-chip')!)
+    click(workingChip()!)
     await eventually(() => expect(find('#subagent-activity-panel')).not.toBeNull())
 
     await escapeClosesOnly('#subagent-activity-panel')
@@ -195,7 +205,7 @@ describe('Escape in a popover of the chat', () => {
 describe('the focus in a popup of the chat', () => {
   it('goes into the popup of the context usage and back to the ring on Escape', async () => {
     await mountContextUsage()
-    const gauge = find('.context-gauge')!
+    const gauge = contextRing()!
     click(gauge)
     await eventually(() => expect(find('.context-popover')).not.toBeNull())
     expect(find('.context-popover')!.contains(document.activeElement)).toBe(true)
@@ -209,7 +219,7 @@ describe('the focus in a popup of the chat', () => {
 
   it('goes into the panel of the subagents and back to the chip on Escape', async () => {
     await mountSubagents()
-    const chip = find('.working-chip')!
+    const chip = workingChip()!
     click(chip)
     await eventually(() => expect(find('#subagent-activity-panel')).not.toBeNull())
     expect(find('#subagent-activity-panel')!.contains(document.activeElement)).toBe(true)
@@ -221,7 +231,7 @@ describe('the focus in a popup of the chat', () => {
 
   it('goes back to the chip when the panel of the subagents is closed with its "×"', async () => {
     await mountSubagents()
-    const chip = find('.working-chip')!
+    const chip = workingChip()!
     click(chip)
     await eventually(() => expect(find('#subagent-activity-panel')).not.toBeNull())
 

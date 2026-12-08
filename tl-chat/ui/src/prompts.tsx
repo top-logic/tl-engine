@@ -104,22 +104,17 @@ function OverlayCard({
   footer: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
+  const DisclosureToggle = usePart('DisclosureToggle')
   return (
     <section className={`prompt-card${open ? '' : ' is-collapsed'}`}>
       <header className="prompt-card-head">
         <strong>{kind}</strong>
         {countdown}
-        <button
-          type="button"
-          className="icon-button tiny"
-          aria-expanded={open}
-          aria-label={open ? labels.collapse(kind) : labels.expand(kind)}
+        <DisclosureToggle
+          expanded={open}
+          label={open ? labels.collapse(kind) : labels.expand(kind)}
           onClick={() => setOpen((value) => !value)}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d={open ? 'M4 9.5 8 5.5l4 4' : 'M4 6.5 8 10.5l4-4'} />
-          </svg>
-        </button>
+        />
       </header>
       {open ? (
         <>

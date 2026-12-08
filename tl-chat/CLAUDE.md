@@ -556,7 +556,7 @@ One container carries all of it:
 
 | Container | On | What it decides |
 |--|--|--|
-| `chat-stage` | `.stage` - the transcript plus the composer of a `<chat-conversation/>` | Thread gutters (≤ 1080 px), Enter hint long/short (≤ 35 rem), the auto-approve label (≤ 19 rem), the model name on its picker (≤ 18 rem), and whether the composer's controls wrap (≤ 16 rem). |
+| `chat-stage` | `.stage` - the transcript plus the composer of a `<chat-conversation/>` | Thread gutters (≤ 1080 px), Enter hint long/short (≤ 35 rem), and whether the composer's controls wrap (≤ 16 rem). |
 
 Rules to know when touching this:
 

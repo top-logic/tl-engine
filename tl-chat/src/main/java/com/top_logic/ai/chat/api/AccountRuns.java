@@ -15,6 +15,7 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentInbox;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
@@ -48,9 +49,6 @@ public final class AccountRuns {
 	/** The response that denies a tool call. */
 	public static final String REJECTED = "REJECTED";
 
-	/** Separates the user's comment from {@link #REJECTED} in what the waiting run receives. */
-	private static final String COMMENT_SEPARATOR = ":";
-
 	private AccountRuns() {
 		// Static utility.
 	}
@@ -59,8 +57,8 @@ public final class AccountRuns {
 	 * Hands the user's answer to the run of this account that waits for the given request.
 	 *
 	 * <p>
-	 * Everything the decision changes is written before the waiting thread is let go: resolving the
-	 * future unparks the agent mid-turn, and it may call the next tool before this call has returned.
+	 * Everything the decision changes is written before the waiting thread is let go: ending the
+	 * request unparks the agent mid-turn, and it may call the next tool before this call has returned.
 	 * A tool approved "for this session" that the run learns of only afterwards would be asked about
 	 * again. The account's other windows that listed the request are told it was answered; the run's
 	 * own window hears that from the run.
@@ -79,7 +77,8 @@ public final class AccountRuns {
 	 *        Why a {@link #REJECTED} call was denied; may be <code>null</code>.
 	 * @param ownWords
 	 *        What the user typed for a choice question, beside the labels in the response (#679).
-	 * @return Whether a run of the account was waiting for the request. <code>false</code> for a
+	 * @return Whether this answer ended a request a run of the account was waiting for.
+	 *         <code>false</code> for an answer that came after another one, and for a
 	 *         late answer to a request whose run already ended - cancelled, timed out - and for a
 	 *         request of another account alike: the user must not see a failure for answering a
 	 *         question the system already tore down, and the two must not be told apart.
@@ -97,34 +96,35 @@ public final class AccountRuns {
 		}
 		UserInteractionStore store = run.store();
 
-		// The rejection comment travels in the response, so the approval callback receives it.
-		String resolvedResponse = response;
-		if (REJECTED.equals(response) && comment != null && !comment.isEmpty()) {
-			resolvedResponse = REJECTED + COMMENT_SEPARATOR + comment;
-		}
-
-		ConversationLogListener logListener = run.logListener();
-		if (logListener != null) {
-			if (APPROVED_FOR_SESSION.equals(response)) {
-				logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED_FOR_SESSION, null);
-			} else if (resolvedResponse.startsWith(REJECTED)) {
-				logListener.resolveApproval(requestId, Part.ApprovalDecision.DENIED, comment);
-			} else {
-				logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED, null);
+		// Everything the decision changes is done before the waiting thread is let go, and only by
+		// the answer that ends the request.
+		Runnable beforeRelease = () -> {
+			ConversationLogListener logListener = run.logListener();
+			if (logListener != null) {
+				if (APPROVED_FOR_SESSION.equals(response)) {
+					logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED_FOR_SESSION, null);
+				} else if (REJECTED.equals(response)) {
+					logListener.resolveApproval(requestId, Part.ApprovalDecision.DENIED, comment);
+				} else {
+					logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED, null);
+				}
 			}
+
+			// Into the run's own chat, not the answering window's nor the one its own window shows by
+			// now: that chat's next runs are given the set. A subagent whose window has ended has no
+			// such set any more.
+			if (APPROVED_FOR_SESSION.equals(response) && toolName != null && !toolName.isEmpty()
+				&& run.chat() != null) {
+				run.chat().addApprovedTool(toolName);
+			}
+		};
+		if (!store.end(requestId, InteractionAnswer.resolved(response, comment, ownWords, null), beforeRelease)) {
+			Logger.info("Ignoring interaction response for request " + requestId
+				+ ": it ended before this answer came.", AccountRuns.class);
+			return false;
 		}
 
-		// Into the run's own chat, not the answering window's nor the one its own window shows by
-		// now: that chat's next runs are given the set. A subagent whose window has ended has no such
-		// set any more.
-		if (APPROVED_FOR_SESSION.equals(response) && toolName != null && !toolName.isEmpty()
-			&& run.chat() != null) {
-			run.chat().addApprovedTool(toolName);
-		}
-
-		store.resolve(requestId, resolvedResponse, ownWords);
-
-		notifyInteractionResolved(responder, run.tracker(), requestId, resolvedResponse);
+		notifyInteractionResolved(responder, run.tracker(), requestId, response);
 		return true;
 	}
 

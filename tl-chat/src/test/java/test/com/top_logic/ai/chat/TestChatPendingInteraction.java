@@ -45,6 +45,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -102,7 +103,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	private AIProcessingState _run;
 
 	/** The future the agent thread is parked on. */
-	private CompletableFuture<String> _waiting;
+	private UserInteractionStore _store;
 
 	/** The id of the approval the run is waiting for. */
 	private String _requestId;
@@ -121,16 +122,16 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		_windowA = newWindow(anna);
 
-		UserInteractionStore store = new UserInteractionStore();
+		_store = new UserInteractionStore();
 		_run = new AIProcessingState();
 		_taskId = UUID.randomUUID().toString();
 		_run.setCurrentTaskId(_taskId);
 		_run.setSessionId(chatId());
-		_run.setUserInteractionStore(store);
+		_run.setUserInteractionStore(_store);
 		_windowA.tracker().addProcessingState(_taskId, _run);
 
 		_requestId = UUID.randomUUID().toString();
-		_waiting = store.registerApproval(new ApprovalRequest(_requestId, "createObject",
+		_store.registerApproval(new ApprovalRequest(_requestId, "createObject",
 			"call-1", Map.of(), ToolMode.DATA_WRITE, "Creates a contract.", Duration.ofMinutes(30)));
 
 		PendingInteractionRegistry.register(_taskId, anna, _windowA.tracker(), _run);
@@ -150,7 +151,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	public void testTheRunsOwnWindowAnswers() throws Exception {
 		assertEquals(ChatControl.STATUS_OK, respond(_windowA, anna, "APPROVED"));
 
-		assertEquals("APPROVED", answer());
+		assertEquals("APPROVED", answer().response());
 	}
 
 	/**
@@ -165,7 +166,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));
 
 		assertEquals("The run must have been unparked by the other window's answer.",
-			"APPROVED", answer());
+			"APPROVED", answer().response());
 	}
 
 	/**
@@ -183,7 +184,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_OK, respond(afterReload, anna, "REJECTED"));
 
-		assertEquals("REJECTED", answer());
+		assertEquals("REJECTED", answer().response());
 	}
 
 	/** A rejection comment reaches the run from another window as it does from its own. */
@@ -193,15 +194,16 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_OK, status(newWindow(anna).command(anna, ChatControl.CMD_RESPOND, arguments)));
 
-		assertEquals("REJECTED:Falscher Vertrag.", answer());
+		InteractionAnswer answer = answer();
+		assertEquals("REJECTED", answer.response());
+		assertEquals("Falscher Vertrag.", answer.comment());
 	}
 
 	/** Another account may not answer - not from its own window, and not by naming the id. */
 	public void testAnotherAccountMayNotAnswer() throws Exception {
 		assertEquals(ChatControl.STATUS_IGNORED, respond(newWindow(ben), ben, "APPROVED"));
 
-		assertFalse("Ben's answer must not have unparked Anna's run.", _waiting.isDone());
-		assertTrue("Anna's request must still be hers to answer.",
+		assertTrue("Ben's answer must not have unparked Anna's run, the request must still be hers to answer.",
 			_run.getUserInteractionStore().isPending(_requestId));
 	}
 
@@ -223,7 +225,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_IGNORED, respond(_windowA, anna, "APPROVED"));
 
-		assertFalse("Nothing is waiting for this any more.", _waiting.isDone());
+		assertTrue("The late answer must not have ended the request.", _store.isPending(_requestId));
 	}
 
 	/**
@@ -308,7 +310,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		listener.started(job);
 		try {
 			UserInteractionRequest question =
-				job.interactionStore().createRequest("Which region?", "Clarify", "text", null, false);
+				job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
 			assertEquals("The question names the subagent that asks.",
 				new InteractionAsker("sa-1", "researcher"), question.getAskedBy());
 			assertEquals("The chat lists the subagent's store for its conversation.",
@@ -318,7 +320,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 				answering(question.getId(), "Nordics"))));
 
 			assertEquals("The subagent must have been unparked by the answer.", "Nordics",
-				question.getFuture().get(5, TimeUnit.SECONDS));
+				job.interactionStore().await(question.getId(), Duration.ZERO).response());
 		} finally {
 			listener.finished(job);
 		}
@@ -332,13 +334,14 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		listener.started(job);
 		try {
 			UserInteractionRequest question =
-				job.interactionStore().createRequest("Which region?", "Clarify", "text", null, false);
+				job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
 
 			assertEquals(List.of(), PendingInteractionRegistry.subagentStores(ben, chatId()));
 			assertEquals(ChatControl.STATUS_IGNORED, status(newWindow(ben).command(ben, ChatControl.CMD_RESPOND,
 				answering(question.getId(), "Nordics"))));
 
-			assertFalse("Ben's answer must not have unparked Anna's subagent.", question.getFuture().isDone());
+			assertTrue("Ben's answer must not have unparked Anna's subagent.",
+				job.interactionStore().isPending(question.getId()));
 		} finally {
 			listener.finished(job);
 		}
@@ -352,13 +355,13 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		int before = PendingInteractionRegistry.subagentCount();
 		listener.started(job);
 		UserInteractionRequest question =
-			job.interactionStore().createRequest("Which region?", "Clarify", "text", null, false);
+			job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
 		listener.finished(job);
 
 		assertEquals(before, PendingInteractionRegistry.subagentCount());
 		assertEquals(ChatControl.STATUS_IGNORED, status(_windowA.command(anna, ChatControl.CMD_RESPOND,
 			answering(question.getId(), "Nordics"))));
-		assertFalse(question.getFuture().isDone());
+		assertTrue(job.interactionStore().isPending(question.getId()));
 	}
 
 	/**
@@ -478,9 +481,9 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	}
 
 	/** The answer the agent thread would have received, or a failure when it received none. */
-	private String answer() throws Exception {
-		assertTrue("The run is still parked; the answer never reached it.", _waiting.isDone());
-		return _waiting.get(5, TimeUnit.SECONDS);
+	private InteractionAnswer answer() {
+		assertFalse("The run is still parked; the answer never reached it.", _store.isPending(_requestId));
+		return _store.await(_requestId, Duration.ZERO);
 	}
 
 	/**

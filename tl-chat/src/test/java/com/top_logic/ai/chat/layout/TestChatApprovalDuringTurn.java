@@ -38,6 +38,7 @@ import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
@@ -109,7 +110,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		_chat.setApprovalMode(ApprovalMode.MANUAL);
 		AgentEventListener answersAtOnce = event -> {
 			if (event instanceof AgentEvent.ApprovalRequired required) {
-				_store.resolve(required.approvalRequestId(), "APPROVED");
+				_store.end(required.approvalRequestId(), answer("APPROVED"), null);
 			}
 		};
 
@@ -131,7 +132,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 					// The person switches the chat to auto-approve at the first card; the browser
 					// then answers that card for them, and leaves.
 					_chat.setApprovalMode(ApprovalMode.AUTO_APPROVE);
-					_store.resolve(required.approvalRequestId(), "APPROVED");
+					_store.end(required.approvalRequestId(), answer("APPROVED"), null);
 				}
 			}
 		};
@@ -154,7 +155,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 				}
 				if (_store.isPending(required.approvalRequestId())) {
 					asked.add(required.toolCallId());
-					_store.resolve(required.approvalRequestId(), "APPROVED");
+					_store.end(required.approvalRequestId(), answer("APPROVED"), null);
 				}
 			}
 		};
@@ -195,11 +196,15 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 			List<String> waiting = new ArrayList<>();
 			for (PendingApproval pending : _store.getPendingApprovals()) {
 				waiting.add(pending.request().toolCallId());
-				_store.resolve(pending.id(), "REJECTED");
+				_store.end(pending.id(), answer("REJECTED"), null);
 			}
 			fail("The run still waits for an approval nobody is going to give: " + waiting);
 			return null;
 		}
+	}
+
+	private static InteractionAnswer answer(String response) {
+		return InteractionAnswer.resolved(response, null, null, "test");
 	}
 
 	/** A model that makes one write per turn, the given number of times, and then answers. */

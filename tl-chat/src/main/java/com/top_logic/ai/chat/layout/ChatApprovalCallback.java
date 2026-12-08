@@ -5,18 +5,15 @@
  */
 package com.top_logic.ai.chat.layout;
 
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.time.Duration;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.ai.core.agent.RunCancellationBinding;
+import com.top_logic.ai.chat.api.AccountRuns;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 
@@ -77,68 +74,52 @@ final class ChatApprovalCallback implements ApprovalCallback {
 		// this run's turn. On the run's own thread both are the same.
 		UserInteractionStore bound = UserInteractionStoreBinding.getStore();
 		UserInteractionStore store = bound != null ? bound : _runStore;
-		CompletableFuture<String> future = store.registerApproval(request);
+		store.registerApproval(request);
 		return new ApprovalWait() {
+			private boolean _awaited;
+
 			@Override
 			public ApprovalResult await() {
-				return awaitAnswer(request, future);
+				_awaited = true;
+				// Stopping the asking run ends this wait - the lead, or the background subagent that
+				// asks on its own thread with its own token.
+				InteractionAnswer answer = store.await(request.approvalRequestId(), request.timeout());
+				Logger.info("Approval for '" + request.toolName() + "' ended: " + answer.state() + " "
+					+ answer.response(), ChatApprovalCallback.class);
+				return approvalResult(answer);
 			}
 
 			@Override
 			public void close() {
-				// Nobody waits on this future any more. Answering removes the registration already,
-				// this drops it on every other exit so that a timed-out approval does not linger as a
-				// phantom in getPendingApprovals().
-				store.discardApproval(request.approvalRequestId());
+				if (!_awaited) {
+					// The loop never waited: end the request and take its answer out of the store.
+					store.end(request.approvalRequestId(), InteractionAnswer.cancelled(), null);
+					store.await(request.approvalRequestId(), Duration.ZERO);
+				}
 			}
 		};
 	}
 
-	private static ApprovalResult awaitAnswer(ApprovalRequest request, CompletableFuture<String> future) {
-		try {
-			// Stopping the asking run ends this wait - the lead, or the background subagent that
-			// asks on its own thread with its own token.
-			String response = RunCancellationBinding.await(future,
-				request.timeout().toMillis(), TimeUnit.MILLISECONDS);
-			Logger.info("Approval response for '" + request.toolName()
-				+ "': " + response, ChatApprovalCallback.class);
-			return mapApprovalResponse(response);
-		} catch (TimeoutException e) {
-			Logger.warn("Approval timed out for tool '" + request.toolName() + "'.",
-				ChatApprovalCallback.class);
-			return new ApprovalResult.TimedOut();
-		} catch (CancellationException e) {
-			// The run was stopped; the loop sees its token and ends the turn.
-			return new ApprovalResult.TimedOut();
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			return new ApprovalResult.TimedOut();
-		} catch (ExecutionException e) {
-			Logger.error("Approval future failed for tool '" + request.toolName()
-				+ "': " + e.getMessage(), e, ChatApprovalCallback.class);
-			return new ApprovalResult.TimedOut();
-		}
+	/**
+	 * Maps how an approval request ended to an {@link ApprovalResult}.
+	 */
+	private static ApprovalResult approvalResult(InteractionAnswer answer) {
+		return switch (answer.state()) {
+			case RESOLVED -> decision(answer);
+			case TIMED_OUT, CANCELLED, PENDING -> new ApprovalResult.TimedOut();
+		};
 	}
 
-	/**
-	 * Maps the raw response string from the UI to an {@link ApprovalResult}.
-	 */
-	private static ApprovalResult mapApprovalResponse(String response) {
+	private static ApprovalResult decision(InteractionAnswer answer) {
+		String response = answer.response();
 		if (response == null) {
 			return new ApprovalResult.TimedOut();
 		}
 		return switch (response) {
-			case "APPROVED" -> new ApprovalResult.Approved();
-			case "APPROVED_FOR_SESSION" -> new ApprovalResult.ApprovedForSession();
-			default -> {
-				if (response.startsWith("REJECTED")) {
-					String comment = response.length() > "REJECTED".length()
-						? response.substring("REJECTED:".length()).trim()
-						: "";
-					yield new ApprovalResult.Rejected(comment);
-				}
-				yield new ApprovalResult.Rejected(response);
-			}
+			case AccountRuns.APPROVED -> new ApprovalResult.Approved();
+			case AccountRuns.APPROVED_FOR_SESSION -> new ApprovalResult.ApprovedForSession();
+			case AccountRuns.REJECTED -> new ApprovalResult.Rejected(answer.comment());
+			default -> new ApprovalResult.Rejected(response);
 		};
 	}
 }
